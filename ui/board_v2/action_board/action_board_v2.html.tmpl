@@ -461,15 +461,22 @@ body.full{background:#000}
    warm opaque black among a boardful of cold translucent ones reads as a different material,
    and it was the only thing left on the old colour. Taken from the token rather than copied
    as a literal, so a change to --plate or --tile-alpha moves all three together. */
-/* NO .panel.eligible RULE. The box wore the same wash for a round and it has been taken back
-   out: a box with nothing in it already writes "no tithe available" across its own middle, so
-   the light was the board saying one thing twice on one object. The rectangles keep it because
-   they have nowhere to write a sentence -- a duty tile is figures and icons and no room. */
+/* NO .panel.eligible RULE, and the reason is simpler than it was. The box wore the same wash as
+   an eligible tile for a round and it was taken back out; it is now only on the board at all
+   when the Merchant's wildcard is being tithed, which is a state you reached by clicking, so
+   there is nothing for a cue to tell you. The rectangles keep the wash because they are the
+   thing you are choosing BETWEEN. */
 .panel .lb{position:absolute;left:0;right:0;text-align:center;font-family:Georgia,serif;font-weight:600;
   letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
 /* Take Tithe stands in a row with the two action names, so it is tracked like them rather than
    like the City's label below it. The City keeps the panel tracking above. */
 #tithe .lb{letter-spacing:.11em}
+/* AND THE BOX IS NOT THERE MOST OF THE TIME. It opens for the cornucopia and for nothing else,
+   because that is the only counter that asks a question -- see drawTithe. Its slot in the
+   layout is NOT reclaimed: the control column is positioned from GEO.tithe rather than from
+   this element, so nothing reflows when it goes, and an empty rectangle top right is a cheaper
+   thing to live with than a column that moves under the pointer three turns in four. */
+#tithe.away{display:none}
 /* THE .tok RULES ARE GONE WITH THE THREE RESOURCES. They described a grey disc with a rim, a
    letter fallback inside it, and a `.filled` override that took both off the moment a picture
    landed -- a correction tokens/README.md warns about, because each PNG paints its own rim and a
@@ -608,11 +615,25 @@ body.full{background:#000}
    the rectangle that carries `cursor:pointer`. What it gained is a line in the status bar and
    nothing else; see hoverTithe. */
 .tmark{position:absolute;pointer-events:auto}
+/* AND IT IS A CHOICE NOW, WHERE YOU STAND. The rule above this one said for a round that a
+   resource is "a label, not a choice", and that was right while a tithe came out of a pool: you
+   did not get Build Roads' stone by clicking Build Roads' stone. The tithe is declared ON a tile
+   now -- see canTitheAt -- so at a tile you may act on, its counter is the third thing you may
+   choose there, beside the two actions. It answers like one: the pointer on the tiles you stand
+   on, and nothing at all on the tiles you do not.
+   LIT LIKE A MARK, NOT FRAMED LIKE ONE. A chosen duty mark brightens and its tile takes the rim;
+   this does the same, through the same render() loop, so the two cannot come apart. The frame
+   around it is left alone because its fill already means something else -- the Merchant. */
+.tmark.filled.takeable{cursor:pointer}
+.tmark.filled.takeable:hover, .tmark.filled.on{filter:brightness(1.12)}
 /* FED, which is the box pointing back at the board. Hovering a resource in the Take Tithe box
    brightens the resource on every tile feeding it -- a cornucopia tile among them, for any
    resource, which is the wildcard explaining itself. Brightness rather than a border because
    `bare` is the state the board opens in and there are no borders to light. */
-.tmark.filled.feeds{filter:brightness(1.12)}
+/* THE `feeds` WASH IS GONE WITH THE POOL. Hovering a resource in the box used to brighten that
+   resource on every tile feeding it, which is what made a union legible -- a cornucopia tile lit
+   for every resource and the wildcard explained itself without a word. The box holds one tile's
+   counter now, so there is nothing to point back at. */
 /* A RESOURCE IN THE TAKE TITHE BOX, which IS a choice and answers like every other one. */
 .tslot{position:absolute;pointer-events:auto;cursor:pointer}
 .tslot img{width:100%;height:100%;object-fit:contain;display:block}
@@ -951,11 +972,10 @@ function phaseLine(){
   // describing a choice already made, and saying nothing about the one still open.
   //
   // TWO STATES, NOT THREE. A line for the empty pool was written here -- "No tithe to take" --
-  // and driving the page found it unreachable: takeTithe REFUSES an empty pool, the box has no
-  // slots to click when there is nothing in it, and reconcileTithe puts the whole choice down
-  // when a change of seat empties it. So `S.slot === TITHE_SLOT` with nothing to take cannot
-  // happen, and a seat with no tithe correctly keeps the phase line, because it has not chosen
-  // anything. Removed rather than kept as reassurance: this file has carried three conditions
+  // and driving the page found it unreachable even then. It is now unreachable by construction:
+  // a tithe is declared at a tile and titheAtTile refuses one you may not take, so
+  // `S.slot === TITHE_SLOT` always names a counter. Removed rather than kept as reassurance:
+  // this file has carried three conditions
   // that could not fail, and each one was trusted for protection it was not giving.
   //
   // THE CHOSEN LINE NAMES THE RESOURCE, so it and the lit mark in the box agree without the
@@ -1030,7 +1050,8 @@ function hoverMark(name){
 //
 // IT STILL LIGHTS THE TILE. A resource on a tile is PART of that tile, so the face it belongs to
 // stays lit under the pointer -- what changes is only what the line SAYS. The box's slots pass no
-// duty and light nothing, which is right: a slot belongs to the pool, not to any one tile.
+// duty and light nothing, which is right: a slot in the box is the wildcard's answer and not a
+// tile -- the tile was chosen when the cornucopia was clicked.
 function hoverTithe(key, duty){
   hovered = {tithe: key};
   setStatus();
@@ -1065,11 +1086,11 @@ function hover(duty, slot){
 // WHERE THIS SEAT MAY ACT, WHICH IS ONE RULE WITH TWO READERS.
 //
 // Both moves available in Action Selection need an Acolyte of yours standing on a duty tile. A
-// duty's actions are open to you if your figures are on it; the tithe pool is drawn from the same
-// tiles. So this is the one question underneath both -- "does this seat stand here" -- and the
-// pool below is built on it rather than asking it again in its own words.
+// duty's actions are open to you if your figures are on it, and so is its tithe. So this is the
+// one question underneath both -- "does this seat stand here" -- and canTitheAt is built on it
+// rather than asking it again in its own words.
 //
-// WRITTEN TWICE THEY WOULD DISAGREE, and the disagreement would be ON SCREEN: the box offering a
+// WRITTEN TWICE THEY WOULD DISAGREE, and the disagreement would be ON SCREEN: a tile offering a
 // resource from a tile the board had just refused to let you act on, or the reverse. That is the
 // rule drawGrid and lightFace already follow for the hover pair, applied to the thing that now
 // decides what is pressable.
@@ -1099,62 +1120,49 @@ function eligible(slug){
 }
 
 // =================================================================================================
-// THE TITHE POOL: WHICH RESOURCES THIS SEAT MAY TAKE.
+// THE TITHE, WHICH IS DECLARED ON A TILE.
 //
-// NOT A PROPERTY OF THE SELECTED DUTY, which is what the box looked like it was for and is not.
-// Taking a tithe moves nobody, so it does not matter which duty is selected when you take one --
-// what matters is where your figures already are. The pool is the resources offered by every
-// tile this seat stands on, and the box shows it whatever is selected.
+// IT IS THE THIRD THING YOU MAY CHOOSE AT A DUTY, beside its two actions, and it was a pool
+// across the whole board until 2026-11-28. The comment this replaces said so in as many words --
+// "NOT A PROPERTY OF THE SELECTED DUTY ... it does not matter which duty is selected when you
+// take one" -- and the engine says the opposite: FullTurnAction carries `selected_duty` and a
+// `resolution` of RESOLVE_DUTY or TITHE, tithe_resources_for_position is keyed by position, and
+// the event text reads "took the tithe at {duty} and gained {gained}".
 //
-// A SET, NOT A TALLY. Figures on two stone tiles and one silver give you stone and silver, not
-// stone twice: you take ONE resource, so a second stone changes nothing you could choose. The
-// order is the generator's own, so the box lists them the same way every time rather than in
-// whatever order the duties happen to be walked.
+// WHAT THE POOL COULD NOT SAY. S.tithe held a resource and no position, so two tiles carrying
+// stone were one entry in the box and the board could not name which stone you had taken.
+// =================================================================================================
+
+// WHAT COUNTER A DUTY CARRIES, or null where it carries none.
 //
-// THE CORNUCOPIA UNIONS EVERYTHING IN, which is the whole of its rule in one line. It is the
-// wildcard -- a figure there lets you take any resource -- so rather than appearing in the box
-// as a fourth thing to choose, it puts the other three in. That also means it can never be
-// chosen itself, which is right: you do not take a cornucopia, you take what it stands for.
-function tithePool(seat){
-  var have = {};
-  GEO.duties.forEach(function(d){
-    if (!standsOn(seat, d.slug)) return;
-    var info = dutyOf(d.slug);
-    var key = info && info.tithe != null ? info.tithe : null;
-    if (key === null) return;                    // Taxation offers none, so it adds none
-    if (key === TITHE.wild){
-      TITHE.order.forEach(function(k){ have[k] = 1; });
-      return;
-    }
-    have[key] = 1;
-  });
-  return TITHE.order.filter(function(k){ return have[k]; });
+// ONE PLACE THAT ASKS, because four now do: the tile that draws it, the click that takes it, the
+// wildcard box and the reconcile. Four copies of `info && info.tithe != null ? info.tithe : null`
+// is four chances for one of them to treat "" or 0 as absent.
+function titheAt(slug){
+  var info = dutyOf(slug);
+  return info && info.tithe != null ? info.tithe : null;
 }
 
-// ONE RESOURCE ANSWERS ITSELF, exactly as a duty holding one action does. `onlySlot` already
-// settled this shape: where there is nothing to choose, choosing the thing chooses it, and the
-// board does not sit waiting for a second click that has only one possible target.
-function onlyTithe(){
-  var pool = tithePool(S.seat);
-  return pool.length === 1 ? pool[0] : null;
-}
-
-// WHICH TILES ARE FEEDING A RESOURCE, lit on the tile's own mark rather than on its border.
-// The border would be the obvious place and is invisible in `bare`, which is the state the board
-// opens in -- so the cue would be missing exactly when it is wanted. Brightening the resource
-// itself also points at the thing rather than at the box around it, and a cornucopia tile lights
-// for every resource, which is what makes the wildcard legible without a word of explanation.
-function lightTithe(key){
-  var feeds = {};
-  if (key) GEO.duties.forEach(function(d){
-    if (!standsOn(S.seat, d.slug)) return;
-    var info = dutyOf(d.slug);
-    var k = info && info.tithe != null ? info.tithe : null;
-    if (k === key || k === TITHE.wild) feeds[d.slug] = 1;
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("#board .tmark"), function(m){
-    m.classList.toggle("feeds", !!feeds[m.dataset.duty]);
-  });
+// WHETHER THIS SEAT MAY TITHE HERE, which is the same question as whether it may act here.
+//
+// A TITHE IS DECLARED ON A TILE, exactly as an action is. pilgrim/rules/tithe.py: "Choosing
+// TITHE instead of a duty's own action gains the TITHE COUNTER sitting on the selected position",
+// and tithe_resources_for_position is keyed by position -- nothing on Taxation, ONE resource on a
+// plain counter, three on the cornucopia. So a duty's two actions and its tithe are three things
+// you may choose at that tile, gated by the same standing, and the resource is only a decision
+// where the counter is the wildcard.
+//
+// THE POOL WENT WITH THIS. The box used to offer the UNION of every resource under this seat's
+// figures, which is a question the rules do not ask: it could not say which tile the tithe was
+// declared on, so two tiles carrying stone were one entry and the board could not tell you which
+// stone you had taken. The tiles themselves are the list now -- every one of them draws its own
+// counter already -- and the box is left with the one case that is a real choice.
+//
+// AND THE MIST HAS BEEN DRAWING THIS ALL ALONG. markStanding() turns a tile's smoke on where
+// standsOn(S.seat, slug), so the set of tiles a seat may tithe at has been on screen since
+// before any of them could be clicked.
+function canTitheAt(slug){
+  return titheAt(slug) !== null && standsOn(S.seat, slug) && eligible(slug);
 }
 
 function lightFace(slug){
@@ -1470,16 +1478,25 @@ function drawTithe(){
   var old = box.querySelectorAll(".tslot");
   for (var i = 0; i < old.length; i++) old[i].remove();
 
-  var pool = tithePool(S.seat);
-  if (!pool.length){
-    var L0 = titheLayout(0, lineMarkHeight());
-    var none = el("div", "tslot none",
-                  {left: px(L0.left), width: px(L0.width),
-                   top: px(L0.top + L0.height / 2 - 8)}, box);
-    none.textContent = "no tithe available";
-    return;
-  }
+  // THE BOX IS THE WILDCARD'S AND NOTHING ELSE'S, which is the whole of what it is for now.
+  //
+  // tithe_resources_for_position returns nothing on Taxation, ONE resource on a plain counter and
+  // three on the cornucopia -- so a panel that appears exactly when that tuple is three long is
+  // the function drawn. Anywhere else it would be a question with one possible answer, and a
+  // panel that is always there and usually rhetorical is one people learn to stop reading.
+  //
+  // THERE IS NO "NO TITHE AVAILABLE" ANY MORE. It said the pool was empty, which was a thing only
+  // the box could know; a tile with no counter now says so by having no resource on its line, in
+  // the place the choice is made.
+  //
+  // ALL THREE, ALWAYS, AND NOT A POOL. The cornucopia is a wildcard and the tithing player picks,
+  // with no affordability filter anywhere -- tithe.py is explicit that a tithe gains rather than
+  // spends, so there is no stock any of the three could be short of.
+  var open = S.slot === TITHE_SLOT && titheAt(S.duty) === TITHE.wild;
+  box.classList.toggle("away", !open);
+  if (!open) return;
 
+  var pool = TITHE.order;
   var L = titheLayout(pool.length, lineMarkHeight());
   pool.forEach(function(key, i){
     var slot = el("div", "tslot",
@@ -1501,7 +1518,6 @@ function drawTithe(){
     // answers would be the board knowing the name in one place and not the other.
     slot.dataset.hoverTithe = key;
     slot.addEventListener("click", titheClick);
-    slot.addEventListener("mouseenter", function(){ lightTithe(key); });
   });
 }
 
@@ -1509,7 +1525,6 @@ function drawSide(){
   var t = GEO.tithe;
   var p = el("div", "panel", box(lifted(t)));
   p.id = "tithe";
-  p.addEventListener("click", takeTithe);
   // THE THREE RESOURCES ARE GONE AND SO IS THE LOOP THAT DREW THEM. It read wheat, stone and
   // silver out of GEO.tithe.order and placed each at GEO.tithe.slots[i] -- geometry no longer
   // publishes either, so this cannot quietly half-work: the page would throw on `t.order` rather
@@ -1517,7 +1532,6 @@ function drawSide(){
   var lb = el("div", "lb", {top: px(t.labelTop), fontSize: px(t.labelSize),
                             lineHeight: String(t.lh)}, p);
   lb.textContent = "Take Tithe";
-  p.addEventListener("mouseleave", function(){ lightTithe(null); });
   drawTithe();
 
   // THE CITY PANEL IS NOT DRAWN IN v2, AND GEO.city IS LEFT ALONE. geometry.py still publishes
@@ -2321,18 +2335,20 @@ function drawGrid(){
     // in what happened on hover -- the marks brightened and this did not -- so a still board
     // said nothing at all about which of the three objects on that line could be pressed.
     //
-    // AND IT IS A LABEL, NOT A CHOICE. It was clickable for a round, and the mechanic that
-    // arrived afterwards took that back: you do not get Build Roads' stone by clicking Build
-    // Roads' stone. You get stone because one of YOUR figures is standing on a tile that offers
-    // it, and the tile draws its resource whether you are standing there or not -- so a click
-    // here would offer something you may have no claim to, and would put one decision in two
-    // places. The choosing happens in the Take Tithe box, against the pool; this says what the
-    // tile provides, which is a permanent fact about the tile.
+    // AND IT IS A CHOICE AGAIN, WHERE YOU STAND. It was clickable, then a label for a round --
+    // "you do not get Build Roads' stone by clicking Build Roads' stone", because a tithe came
+    // out of a pool and this merely advertised what the tile offered. The rules disagree: a
+    // tithe is declared at a position, so at a tile you may act on, its counter is the third
+    // thing you may choose there beside the two actions.
     //
-    // AND IT IS NOT GREYED, for the reason the controls column already gives about Map and Hire:
-    // a disabled look promises a state the thing can enter later. These never become clickable.
-    // So they are drawn at rest, at the same weight as the duty marks beside them -- one frame,
-    // one reading -- and they do not answer the pointer at all.
+    // THE OLD OBJECTION IS ANSWERED BY WHERE, NOT BY WHETHER. The worry was that a click would
+    // offer something you may have no claim to -- and `takeable` is the claim, taken from the
+    // same standing the mist is drawn from, so a resource on a tile you are not on takes no
+    // cursor and its click is refused out loud.
+    //
+    // AND IT IS STILL NOT GREYED, for the reason the controls column gives about Map and Hire: a
+    // disabled look promises a state the thing can enter later. A resource on a tile you do not
+    // stand on is not waiting to become pressable; it is telling you what that tile carries.
     //
     // `hoverDuty` STAYS, and so does the duty on the dataset, because the box lights the tiles
     // feeding a resource through them. A label that knows which duty it belongs to is how the
@@ -2351,6 +2367,18 @@ function drawGrid(){
       } else tm.classList.add("empty");
       tm.dataset.tithe = tkey;
       tm.dataset.duty = d.slug;
+      // THE SLOT IT ANSWERS FOR, which render() has been looking for since before anything here
+      // could be clicked: its loop lights `#board .seal, #board .tmark` by duty AND slot, and a
+      // tmark carrying no slot could never match. The claim in that comment is true now.
+      tm.dataset.slot = TITHE_SLOT;
+      // AND IT TAKES THE CLICK. Whether this seat MAY is asked in the handler, because that is
+      // a fact about the state and this runs on a slider nudge.
+      tm.addEventListener("click", titheAtTile);
+      // THE CLASS IS SET HERE AS WELL AS IN render(), AND BOTH ARE NEEDED. render() keeps it in
+      // step when the seat or the phase changes; this one is for the rebuild, because drawGrid
+      // is called after render() at boot and on every slider event, and a tmark created without
+      // it would sit there unpressable until something else happened to re-render.
+      if (canTitheAt(d.slug)) tm.classList.add("takeable");
       tm.dataset.hoverDuty = d.slug;
       // AND IT NAMES ITSELF ON HOVER. `hoverDuty` above still lights the face, because the
       // resource is part of this tile; this is what the LINE says, which is the resource rather
@@ -2500,14 +2528,13 @@ function markStanding(){
 
 // AND THE TAKE TITHE BOX IS NOT IN THIS SWEEP, which was tried and taken back out.
 //
-// IT SAYS THE SAME THING IN WORDS, AND IT IS THE ONLY OBJECT HERE THAT CAN. A box with nothing
-// in it draws "no tithe available" across the middle of itself -- see drawTithe -- so a wash
-// behind that sentence would be the board making one statement twice, in two languages, on one
-// object. The rectangles need the light precisely because they have no room for a sentence: a
-// duty tile is figures and icons, and there is nowhere in it to write why it cannot be pressed.
+// IT IS NOT ON THE BOARD MOST OF THE TIME. The box opens for the wildcard and for nothing else
+// -- see drawTithe -- so there is no resting state for a wash to describe. The rectangles need
+// the light precisely because they are always there and are the thing being chosen between.
 //
-// A PRESS ON IT STILL ANSWERS. takeTithe refuses an empty pool out loud rather than silently;
-// what has gone is the resting cue, not the refusal.
+// THE REFUSAL MOVED WITH THE CHOICE. A press on the box used to refuse an empty pool out loud;
+// what refuses now is a resource on a tile you do not stand on, which is where the choosing
+// happens. See titheAtTile.
 
 // THE ACOLYTES ARE THE DUTY WHEEL'S HOODED MARK, piled by seat, and the shape and its numbers
 // are board_v2's own copy of ui/render/population_sets.py -- see action_board/hood.py.
@@ -3227,43 +3254,31 @@ function select(slot){
   sfxWake(); sfx("select"); S.slot = slot; S.tithe = null; render();
 }
 
-// TAKING THE TITHE, which is a different shape from choosing an action and now has its own door.
-//
-// IT REFUSES AN EMPTY POOL rather than selecting nothing. A seat with no figures on any tile that
-// offers a resource -- or figures only on Taxation -- has no tithe to take, and a box that lit up
-// on a press while offering nothing would be the board accepting a move that cannot be made.
-// AND IT SAYS SO NOW, WHICH IT DID NOT. The press was refused in silence with nothing on the
-// board changed, so an empty box and a box that had not understood the click looked the same.
-//
-// "No Tithe to take" WAS HERE ONCE AND WAS REMOVED AS UNREACHABLE, so its return needs saying:
-// that line lived in phaseLine(), keyed on having CHOSEN a tithe with an empty pool, which is a
-// state this board cannot enter. This is a different thing on a different route -- what the
-// board answers when you PRESS a box that has nothing in it -- and it is reachable by definition,
-// because the press is what reaches it.
-function takeTithe(){
-  if (S.editing) return;
-  if (!tithePool(S.seat).length) return explainWhy(GEO.lines.noTithe);
-  sfxWake(); sfx("select");
-  S.slot = TITHE_SLOT;
-  S.tithe = onlyTithe();
-  render();
-}
 
 // WHAT A CHANGE OF SEAT DOES TO A TITHE ALREADY CHOSEN, which is not nothing.
 //
-// The pool belongs to the seat, so changing seat can take the chosen resource away -- and can
-// empty the pool altogether. Left alone, the board sat with the Take Tithe box lit and NOTHING
-// IN IT, offering a confirm for a move the new seat cannot make. So the two halves are
-// reconciled against the new pool: a resource that is no longer in it falls back to whatever the
-// pool answers by itself, and a pool with nothing in it puts the whole choice down.
+// The tile belongs to the seat, so changing seat can take away the tile a tithe was declared on
+// -- every figure on the board moves. Left alone, the board sat with a tithe chosen at a tile
+// the new seat has no claim to, offering a confirm for a move it cannot make. So the choice is
+// reconciled against the new standing: a tile the seat may no longer tithe at puts the whole
+// choice down, and the resource is re-derived from whatever tile survives.
 //
 // ONLY WHERE THE SEAT CHANGES. render() must not do this -- it is called from everywhere and a
 // render that quietly rewrites the state is a render nobody can reason about.
 function reconcileTithe(){
   if (S.slot !== TITHE_SLOT){ S.tithe = null; return; }
-  var pool = tithePool(S.seat);
-  if (!pool.length){ S.slot = null; S.tithe = null; return; }
-  if (pool.indexOf(S.tithe) < 0) S.tithe = onlyTithe();
+  // THE TILE IS WHAT CAN BE TAKEN AWAY. A seat change moves every figure on the board, so the
+  // duty you were tithing at may no longer be one of yours -- and then the whole choice goes,
+  // exactly as an empty pool used to take it.
+  if (!canTitheAt(S.duty)){ S.slot = null; S.tithe = null; return; }
+  // AND THE RESOURCE IS RE-DERIVED RATHER THAN REMEMBERED, which it could not be before. A plain
+  // counter has one answer and this is where it is set, so a tithe carried across a seat change
+  // cannot keep a resource the new tile does not offer. Only the wildcard remembers, and only
+  // while what it remembers is one of the three.
+  var key = titheAt(S.duty);
+  S.tithe = key === TITHE.wild
+    ? (TITHE.order.indexOf(S.tithe) >= 0 ? S.tithe : null)
+    : key;
 }
 
 // AND WHAT THE SAME CHANGE DOES TO A DUTY ACTION ALREADY CHOSEN, which is the same hole one
@@ -3276,7 +3291,7 @@ function reconcileTithe(){
 // belong to it, so clearing it would empty the board's largest two objects to say something
 // about a small one. The action is what you had chosen, and that is what is no longer yours.
 //
-// NOTHING IS CHOSEN IN ITS PLACE. reconcileTithe falls back to onlyTithe() because a pool of one
+// NOTHING IS CHOSEN IN ITS PLACE. reconcileTithe re-derives the resource because a plain counter
 // has a single answer and offering it is not a decision; there is no equivalent here -- picking
 // some other duty's action for you would be the board taking your turn.
 function reconcileDuty(){
@@ -3292,13 +3307,38 @@ function reconcile(){ reconcileTithe(); reconcileDuty(); }
 
 // AND CHOOSING WHICH RESOURCE, from inside the box. One click answers both halves, the way a
 // duty action mark answers both its duty and its slot.
+// TAKING THE TITHE AT A TILE, which is the mirror of pickAction and is written to look like it.
+//
+// ONE GESTURE NAMES BOTH HALVES. The duty and the choice are set together, because they are one
+// decision: this tile, its tithe rather than its action. pickAction does the same thing the
+// other way round and clears S.tithe; this clears nothing else because S.slot carries the
+// exclusion already.
+//
+// THE RESOURCE FOLLOWS THE TILE EXCEPT ON THE WILDCARD. A plain counter is not a choice -- you
+// gain what is sitting there -- so it is set here and the box never opens. The cornucopia leaves
+// it null, which is what makes the box appear and what holds the confirm back until it is
+// answered.
+function titheAtTile(ev){
+  ev.stopPropagation();
+  var duty = ev.currentTarget.dataset.duty;
+  if (S.editing) return;
+  if (!canTitheAt(duty)) return explain(duty, TITHE_SLOT);
+  sfxWake(); sfx("select");
+  S.duty = duty;
+  S.slot = TITHE_SLOT;
+  S.tithe = titheAt(duty) === TITHE.wild ? null : titheAt(duty);
+  render();
+}
+
+// AND THE WILDCARD'S ANSWER, which is the only thing the box is still for. It names a resource
+// and nothing else: the tile was chosen when the cornucopia was clicked.
 function titheClick(ev){
   ev.stopPropagation();
   if (S.editing) return;
   var key = ev.currentTarget.dataset.tithe;
   if (!key) return;
   sfxWake(); sfx("select");
-  S.slot = TITHE_SLOT; S.tithe = key;
+  S.tithe = key;
   render();
 }
 // ONE RENDER, NOT TWO. pickDuty followed by select() would do the same work -- pickDuty sets the
@@ -3334,7 +3374,14 @@ function pickAction(duty, slot){
 // the next render(). Only the sliders call drawGrid() without a render() behind it, so no player
 // ever met it; a tuning session did. The comment right below used to claim two loops WOULD drift
 // the first time one was edited. It was right. There is one rule now, and three askers.
-function dutyChosen(slug){ return slug === S.duty && S.slot !== TITHE_SLOT; }
+// WHICH TILE WEARS THE CHOSEN RIM, and the tithe no longer takes it off.
+//
+// IT DID, AND THE REASON WAS THE POOL. A tithe used to belong to no tile -- it was taken from a
+// box against the resources under every figure you had -- so lighting a duty while one was being
+// taken said the board had chosen something it had not. The tithe is declared ON a tile now, so
+// the tile it is declared on is chosen in exactly the sense this asks about, and the rule is the
+// plain one again.
+function dutyChosen(slug){ return slug === S.duty; }
 
 function render(){
   GEO.duties.forEach(function(d){
@@ -3362,6 +3409,12 @@ function render(){
   Array.prototype.forEach.call(document.querySelectorAll("#board .seal, #board .tmark"),
                                function(s){
     s.classList.toggle("on", s.dataset.duty === S.duty && s.dataset.slot === S.slot);
+  });
+  // AND WHICH RESOURCES MAY BE PRESSED AT ALL, which is a question about the seat and so belongs
+  // here rather than in drawGrid. It is the same standing the mist draws, so the two cues cannot
+  // disagree: a tile with smoke on it has a takeable resource, and one without has not.
+  Array.prototype.forEach.call(document.querySelectorAll("#board .tmark"), function(m){
+    m.classList.toggle("takeable", canTitheAt(m.dataset.duty));
   });
   // THE TITHE BOX, FROM THE SAME STATE THE ACTION CARDS ARE DRAWN FROM. It is reached three ways
   // now -- the box itself, a resource on any of the seven tiles that have one, and nothing else
