@@ -5349,3 +5349,73 @@ def test_the_merchant_stands_on_the_line_the_marks_make(tmpl):
     body = _rule_free(tmpl)
     assert "(P.sz + L.band * iconScale()) / 2" in body, (
         "the merchant no longer takes its ground from where the marks actually reach")
+
+
+def test_every_icon_the_board_ships_is_one_flat_cream(gen):
+    """What gets DRAWN is one colour, asked of the winners rather than of the folders.
+
+    THE BOARD HAS ONE CREAM AND IT IS A CONSTANT. tools/duty_art/knockout_icons.py holds
+    CREAM = (248, 236, 201), averaged over the bright pixels of the original set, and the reason
+    it is a constant rather than a per-file choice is that the spread BETWEEN icons must stay
+    smaller than the spread inside any one of them. One icon a shade off reads as a mistake on
+    the board and as nothing at all in a file listing.
+
+    IT HAS ALREADY HAPPENED ONCE. Of the eighteen icons delivered on 2026-11-28, sixteen were
+    exactly on the cream and two were not: the Cornucopia arrived around (245,228,193) with some
+    1,120 tones in its opaque pixels and a mean ink luminance of 229 against the others' 236.
+    Nothing would have failed; it would simply have been duller than its neighbours for as long
+    as anybody failed to notice. Both were flattened before filing, and this is what makes that
+    permanent rather than a thing that was done once.
+
+    THE WINNERS, NOT THE FOLDERS, and that distinction is the whole design of this guard. The
+    v01 files under tokens/resources/icons/ and controls/icons/ are the DRAWN originals, dark
+    field and all, kept as the sources their cut-outs came from -- seven files that are correctly
+    not cream. Asking the folders would either fail on those or need a skip list that goes stale.
+    So the generator is asked which file actually wins each slot, exactly as it is asked when
+    somebody wants to know which picture a slot is drawing.
+
+    Falsify: file an icon a shade off the cream, or one with tonal variation in its ink.
+    """
+    np = pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+    v1 = gen.v1
+    cream = _cream_constant()
+
+    winners = {}
+    _, seal_by_duty, _ = v1.bundled_seals()
+    for duty, slots in seal_by_duty.items():
+        for slot, info in slots.items():
+            winners["seal:%s:%s" % (duty, slot)] = info[1]
+    found = {}
+    for name in winners.values():
+        hits = sorted(v1.ART_DIR.rglob(name))
+        assert hits, "the generator named %s and it is not in the tree" % name
+        found[name] = hits[0]
+    for key in ("wheat", "stone", "silver", "cornucopia"):
+        picks = sorted(f for f in (v1.BOARD / "tokens" / "resources" / "icons")
+                       .glob("resource_%s_icon_v*" % key)
+                       if f.suffix.lower() in set(v1.image_suffixes()))
+        assert picks, "no %s resource icon at all" % key
+        found[picks[-1].name] = picks[-1]          # the highest version is what bundled_tithe takes
+
+    assert len(found) >= 18, "only %d shipped icons were found to check" % len(found)
+    bad = []
+    for name, f in sorted(found.items()):
+        a = np.array(Image.open(f).convert("RGBA"))
+        ink = a[:, :, :3][a[:, :, 3] > 0]
+        tones = np.unique(ink.reshape(-1, 3), axis=0)
+        if len(tones) != 1 or tuple(int(v) for v in tones[0]) != cream:
+            bad.append("%s: %d tone(s), most common %s"
+                       % (name, len(tones),
+                          tuple(int(v) for v in tones[0]) if len(tones) else None))
+    assert not bad, (
+        "%d shipped icon(s) are not the one cream %s:\n  %s"
+        % (len(bad), cream, "\n  ".join(bad)))
+
+
+def _cream_constant():
+    """CREAM, read out of the cutter rather than typed here, so there is one source for it."""
+    src = (ROOT / "tools" / "duty_art" / "knockout_icons.py").read_text(encoding="utf-8")
+    m = re.search(r"^CREAM\s*=\s*\((\d+),\s*(\d+),\s*(\d+)\)", src, re.M)
+    assert m, "knockout_icons.py no longer declares CREAM, so nothing names the board's one cream"
+    return tuple(int(g) for g in m.groups())
