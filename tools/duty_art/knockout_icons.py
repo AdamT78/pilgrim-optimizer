@@ -277,6 +277,25 @@ def cut_by_version(found: dict, folder: pathlib.Path, name_fmt: str, rel_fmt: st
     this drawing and there is nothing to add, so a second run files nothing. That is the property
     the old rule was reaching for -- it just tested a proxy for it, and the proxy was false
     whenever the constants moved.
+
+    IT ALSO WILL NOT CLIMB OVER ART IT DID NOT MAKE, and that check is newer than the one above
+    because the case did not exist yet. These trees are picked by VERSION, so filing a cut IS the
+    switch -- which is the same thing that makes them unsafe for a drawing that arrives READY TO
+    USE. A flat emblem on transparency has no field, so it is never the source; it is simply the
+    newest file, and it is not the cut of anything, so the byte comparison above does not fire.
+    The next run therefore files a cut of the OLD drawing one version ABOVE it, that version wins,
+    and the board quietly goes back to the art that was replaced. Nothing errors and nothing is
+    reported.
+
+    THAT IS NOT HYPOTHETICAL. The four tithe resources were replaced on 2026-11-28 with drawings
+    that needed no cutting, filed as v04 in this very folder; from that moment a --write would
+    have filed resource_*_icon_v05 from the v01 drawings and reverted all four.
+
+    SO THE RECORD IS ASKED, in the word it already has for this: `archive: "self"` means a file
+    that is its own untouched original -- see generate_icon_sizer.origin_of, where it means the
+    same thing. A tree whose newest version says that is left alone and SAID SO, in the same
+    breath as the line above, because a tree this quietly refuses to touch is one somebody has to
+    be able to see being refused.
     """
     if not found:
         print("  %-34s nothing matched under %s -- no such tree, or the naming has moved"
@@ -300,6 +319,12 @@ def cut_by_version(found: dict, folder: pathlib.Path, name_fmt: str, rel_fmt: st
         if kept > 0.60:
             print("  %-34s keeps %.0f%% -- that is a field, not an emblem, SKIPPED"
                   % (src.name, 100 * kept))
+            continue
+        # ASKED OF THE NEWEST, NOT OF THE SOURCE. The source is a drawing with a field by
+        # definition; what has to be protected is whatever is sitting at the top of the tree.
+        if rec.get(rel_fmt % newest_path.name, {}).get("archive") == "self":
+            print("  %-34s %s is its own original, not a cut -- LEFT ALONE"
+                  % (src.name, newest_path.name))
             continue
         blob = encoded(im)
         if newest_path != src and newest_path.read_bytes() == blob:
