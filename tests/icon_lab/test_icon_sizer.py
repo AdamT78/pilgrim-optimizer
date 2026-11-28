@@ -1180,3 +1180,59 @@ def test_a_cut_on_disk_is_found_whichever_root_it_lives_under(gen, rec):
     assert {"duty_actions", "controls"} <= roots, (
         "the tree no longer has a cut under each root, so this test cannot see a filter that "
         "drops one -- roots found: %s" % sorted(roots))
+
+
+def test_a_mark_that_is_its_own_archive_really_is_one(rec):
+    """`archive: "self"` is the one answer that skips the masters folder, so it is checked.
+
+    WHAT THE FIELD CLAIMS is that the shipped file IS the untouched original -- so there is
+    nothing to keep beside it, and re-framing the mark means going back to the file on the board.
+    That claim is worth exactly as much as the file behind it. A LOSSY file cannot be an archive
+    of anything: re-cutting from one bakes its artefacts into the next cut and then into the one
+    after, which is the whole reason the masters are PNG while the prints are WebP.
+
+    SO THE ENCODING IS READ OFF THE BYTES, not off the extension and not off the prose in
+    `modifications`. A WebP is lossless only when it carries a VP8L chunk; the same name with a
+    VP8 chunk is a lossy file that would pass any check made of strings. This is the one place in
+    the tree where a record excuses a file from having a master, and a field that can be typed is
+    a field that can be typed wrongly.
+
+    Falsified by re-encoding any self-archiving mark as lossy WebP or JPEG and leaving the record
+    saying `self`, or by letting origin_of answer `self` for a file nobody declared.
+    """
+    board = ROOT / "ui" / "board_v2"
+    claims = sorted(p for p, e in rec.items() if e.get("archive") == "self")
+    assert claims, "nothing in the tree is its own archive, so this guard is asserting nothing"
+    bad = []
+    for path in claims:
+        f = board / path
+        if not f.is_file():
+            bad.append("%s: claims to be its own archive and is not on disk" % path)
+            continue
+        head = f.read_bytes()[:64]
+        if head[:8] == b"\x89PNG\r\n\x1a\n":
+            continue                                  # PNG is lossless by construction
+        if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            if b"VP8L" not in head:
+                bad.append("%s: WebP without a VP8L chunk, so it is a LOSSY file calling itself "
+                           "an archive" % path)
+            continue
+        bad.append("%s: not a PNG or a WebP, so nothing here can say whether it is lossless"
+                   % path)
+    assert not bad, "\n".join(bad)
+
+
+def test_an_archive_the_record_does_not_know_stops_the_build(gen):
+    """A mistyped `archive` must refuse, for the reason ground_of refuses a mistyped ground.
+
+    `self` is the only value. Anything else -- `yes`, `own`, `true` -- read through a plain
+    truthiness test would make the mark its own archive just as surely, and a typo would quietly
+    buy a file the exemption it was never granted. Falsified by accepting any value, or by
+    falling through to the masters path instead of refusing.
+    """
+    assert gen.origin_of("x/marks/y_v01.webp", {"archive": "self"}, {}) == "x/marks/y_v01.webp"
+    with pytest.raises(SystemExit) as e:
+        gen.origin_of("x/marks/y_v01.webp", {"archive": "yes"}, {})
+    assert "archive" in str(e.value), str(e.value)
+    # AND AN UNRECORDED MARK IS UNCHANGED: it still goes looking for a master beside it.
+    assert gen.origin_of("x/marks/y_v01.webp", {}, {}) == "x/marks/masters/y_master_v01.png"

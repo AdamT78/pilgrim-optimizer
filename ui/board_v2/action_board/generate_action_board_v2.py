@@ -116,7 +116,7 @@ OUT = HERE / "generated" / "action_board_v2.html"
 # them out. It does NOT resize anything -- `gap` already does that, by eating the room the
 # three columns divide -- which is what makes the two worth having separately.
 GRID_DEFAULTS = {"gap": 120, "disp": 60, "size": 100, "height": 140, "fig": 100,
-                 "cols": -30, "icon": 120, "merch": 110, "bare": True}
+                 "cols": -30, "icon": 105, "merch": 110, "bare": True}
 
 # WHAT AN OPEN DUTY TILE WEARS, AND WHEN EACH ONE STARTS WEARING IT.
 #
@@ -424,6 +424,41 @@ def bundled_cold_art() -> tuple[dict, list]:
             out["cold:%s:%s" % (slug, side_to_slot[side])] = v1._inline(
                 f, (G.ART_W * v1.ART_SCALE, G.ART_H * v1.ART_SCALE))
     return out, notes
+
+
+def widest_note(shapes: dict) -> list:
+    """Say out loud when one drawing is costing every other one height.
+
+    THE LINE SIZES ITS BAND FROM THE WIDEST DRAWING ON THE BOARD, which is right -- the slots are
+    one width at one pitch, and sizing from anything narrower would squash whatever exceeded it.
+    The cost is that it is a MAXIMUM over twenty-one icons, so a single wide outlier pulls all of
+    them down and does it silently: nothing errors, nothing is clipped, every icon is simply
+    smaller than the slider claims and there is no line anywhere saying why.
+
+    THAT IS NOT HYPOTHETICAL. The fourteen marks delivered on 2026-11-28 were square to within
+    2% except Construct Road, which came in at 1.556:1 -- a road receding across its frame rather
+    than a centred emblem. The band fell from a possible 50 to 36.2 and every icon on the board
+    lost 28% of its height, which was noticed by eye after the rebuild rather than read off the
+    build. This note is what that cost.
+
+    IT IS A NOTE AND NOT A FAILURE, because a wide drawing is a legitimate thing to want: the
+    build says what it costs and the project owner decides. The threshold is 1.25 against the
+    median, which is loose enough that a set drawn to one proportion never trips it.
+    """
+    if not shapes:
+        return []
+    marks = {k: v for k, v in shapes.items() if v}
+    if len(marks) < 4:
+        return []
+    vals = sorted(marks.values())
+    mid = vals[len(vals) // 2]
+    key, wide = max(marks.items(), key=lambda kv: kv[1])
+    if mid <= 0 or wide < mid * 1.25:
+        return []
+    return ["%s is %.3f:1 against the set's median %.3f, and the duty line sizes every icon from "
+            "the widest one -- so this single drawing is holding all of them to %.0f%% of the "
+            "height they could have. Narrow it or accept the cost."
+            % (key, wide, mid, 100.0 * mid / wide)]
 
 
 def bundled_merchant() -> tuple[dict, list]:
@@ -739,6 +774,7 @@ def build() -> tuple[str, list]:
     tithe, tshape, inotes2 = fitted_to_ink(tithe, G.MARK * 2)
     shapes = {**sshape, **tshape}
     tnotes += inotes1 + inotes2
+    tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
     cold, kinotes = bundled_cold_art()
     names, nnotes = tithe_names()
