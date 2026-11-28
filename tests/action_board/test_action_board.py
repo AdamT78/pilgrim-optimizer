@@ -1006,9 +1006,16 @@ def test_a_slot_that_has_an_icon_is_drawn_with_the_icon(gen):
     read off the list: where a slot has more than one kind filed, this is the one the board draws.
 
     THE LADDER MOVED ONE RUNG, ON PURPOSE, WHICH IS WHAT THIS TEST IS FOR. It used to end at the
-    icon; it now ends at the cutout -- the same emblem with its painted black field taken off, so
-    it sits on whatever is behind it instead of carrying a square of its own. Fourteen fields were
-    fourteen different shapes, which read as fourteen accidents rather than one set.
+    icon; it then ended at the cutout -- the same emblem with its painted black field taken off,
+    so it sits on whatever is behind it instead of carrying a square of its own. Fourteen fields
+    were fourteen different shapes, which read as fourteen accidents rather than one set.
+
+    IT MOVED AGAIN ON 2026-11-28 AND NOW ENDS AT THE MARK. A cutout is a SCRIPT'S best guess at
+    where a drawing stops: knockout_icons.py ramps a dark field out by luminance, which works and
+    leaves the ink carrying whatever the drawing happened to have at that edge. The marks did not
+    go through it -- they were drawn flat cream on transparency and filed unaltered -- so the
+    emblem is the artist's edge rather than a threshold's. That is a better picture for the same
+    slot, which is the only reason a rung is ever added.
 
     So when the direction changes again, THIS is the line you edit, deliberately, rather than
     finding out on the board that a folder sorted later than you expected.
@@ -1029,7 +1036,8 @@ def test_a_slot_that_has_an_icon_is_drawn_with_the_icon(gen):
 
     # THE LADDER, BEST LAST, AND THE INFIX THE FILENAME CARRIES FOR EACH RUNG. Written here and
     # nowhere else in this test, so changing the direction is one line.
-    LADDER = (("seals", "_seal_"), ("icons", "_icon_"), ("cutouts", "_cutout_"))
+    LADDER = (("seals", "_seal_"), ("icons", "_icon_"), ("cutouts", "_cutout_"),
+              ("marks", "_mark_"))
 
     _images, by_duty, _notes = gen.bundled_seals()
     wrong = []

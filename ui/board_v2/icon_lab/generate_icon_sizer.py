@@ -120,7 +120,24 @@ def origin_of(rel: str, entry: dict, rec: dict) -> str | None:
     None MEANS THE CHAIN IS BROKEN, which is a fault worth naming rather than an answer: a file
     that says it came from something nobody wrote down has no provenance at all, and a cycle is
     the same fault with extra steps.
+
+    A FOURTH KIND ARRIVED AND IT IS ITS OWN ARCHIVE. The eighteen marks delivered on 2026-11-28
+    were drawn ready to use and filed unaltered: full resolution, lossless, every channel the
+    file as supplied. There is no separate original to keep, because keeping one would mean
+    storing the same pixels twice -- so these record `archive: "self"` and this answers with the
+    file itself. The guarantee is unchanged; what changed is where the archive happens to live.
+
+    IT IS RECORDED, NOT INFERRED, for the reason ground_of gives: a rule that decided this by
+    looking at the file would have to call every lossless mark its own master, and a cut that
+    was merely saved losslessly is not an archive of anything. An unrecognised value stops the
+    build rather than falling through to a master path that will never exist.
     """
+    archive = entry.get("archive")
+    if archive is not None:
+        if archive != "self":
+            raise SystemExit("attribution.json gives %s an archive of %r, and the only value is "
+                             "'self' -- a mark that is its own untouched original" % (rel, archive))
+        return rel
     seen = set()
     while entry.get("derivedFrom"):
         if rel in seen:
