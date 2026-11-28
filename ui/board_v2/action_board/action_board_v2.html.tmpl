@@ -443,8 +443,14 @@ body.full{background:#000}
    the three resource slots inside are absolutely positioned against the padding box. Drop
    it and every one of them moves a pixel up and left. Kept at its width, emptied of its
    colour. */
-.panel{border:1px solid transparent;border-radius:5px;background:#0e0d0b;
+.panel{border:1px solid transparent;border-radius:5px;background:var(--plate-ground);
   outline:2px solid var(--edge);outline-offset:-1px;transition:outline-color .18s ease}
+/* ON THE SAME GROUND AS THE DUTY FRAMES, which it was not. This panel carried an opaque
+   #0E0D0B while every frame in the wheel and the control column beside it were on
+   var(--plate-ground) -- the same cold translucent plate at the tile alpha. One panel on a
+   warm opaque black among a boardful of cold translucent ones reads as a different material,
+   and it was the only thing left on the old colour. Taken from the token rather than copied
+   as a literal, so a change to --plate or --tile-alpha moves all three together. */
 /* NO .panel.eligible RULE. The box wore the same wash for a round and it has been taken back
    out: a box with nothing in it already writes "no tithe available" across its own middle, so
    the light was the board saying one thing twice on one object. The rectangles keep it because
@@ -1225,10 +1231,10 @@ function lifted(o){
 // AND THE COMMIT'S SLOT IS KEPT WHILE IT IS EMPTY. `.mark.off` takes the element, so with
 // nothing to confirm the bottom third of the column is bare ground rather than the other two
 // sliding down -- buttons that move when a third appears are buttons you cannot aim at.
-function controlBox(){
+function controlBox(size){
   var t = lifted(GEO.tithe);
   var pad = GEO.marks.pad;
-  var L = titheLayout(TITHE.order.length);
+  var L = titheLayout(TITHE.order.length, size);
   // The panel: one mark wide plus its margin either side, plus its own border at each end.
   var width = L.size + 2 * pad + 2 * PANEL_BORDER;
   var m = GEO.slots.actionA.x;
@@ -1293,7 +1299,7 @@ function drawMarks(){
   // refused to draw would look finished and be empty; a column wearing the wrong emblem is
   // visibly wrong, which is the failure you want.
   var placeholder = IMAGES["seal:allocation:actionA"];
-  var C = controlBox();
+  var C = controlBox(lineMarkHeight());
   var panel = el("div", "cbox", {left: px(C.x), top: px(C.y),
                                  width: px(C.width), height: px(C.height)});
   panel.id = "controls";
@@ -1350,19 +1356,59 @@ function drawMarks(){
 // not a slot standing empty -- there is nothing to say about it -- so two resources are two marks
 // in the middle of the column with the same air between them that three would have.
 //
-// READ OFF GEO.tithe AND GEO.marks.pad, not typed. The box is geometry's and the margin is the
-// one the duty frames and the controls already keep, so a board that retightens takes this with
-// it rather than leaving one panel on the old number.
-function titheLayout(n){
-  var t = GEO.tithe, pad = GEO.marks.pad;
-  var top = t.labelTop + t.labelH + pad;
-  var h = t.height - top - pad, w = t.width - 2 * pad;
+// AND THE SIZE COMES FROM THE DUTY LINE, not from dividing this box by three.
+//
+// A RESOURCE IS ONE OBJECT IN TWO PLACES. The wheat on a tile and the wheat in this box are the
+// same thing said twice -- the tile says what it provides, the box is where you take it -- and
+// they were drawn at 65 and at 51.8 because the two panels worked their sizes out separately.
+// Nobody can compare two pictures of one object at two sizes, and the board has no other pair of
+// elements that disagree like that. So the box asks the line, through the same bandFor() the
+// grid uses, and the icons slider carries both.
+//
+// THE COST IS THE CLICK TARGET, which is worth stating because it is the only thing that gets
+// worse: these answer the pointer and a tile's resource does not, and a third of the area is
+// gone. At board scale that is still a wide target; at a window small enough to matter it is the
+// first thing to check.
+//
+// ONE AIR, USED EVERYWHERE. The gaps between the resources and the margins above the first and
+// below the last are one number, worked out at the FULL set so a short pool does not re-space
+// the column -- the same reason `size` is taken at the full set. The old layout used GEO's own
+// 6px pad between the slots and let the slack collect at the ends, which read as three icons
+// pushed together in a tall box.
+//
+// MEASURED FROM THE LABEL'S BOTTOM TO THE PANEL'S INNER EDGE, not from the panel's padding box.
+// The room above the label is not a margin, it is the label; and the bottom is the border's
+// inside, because the slots are placed against the padding box.
+//
+// READ OFF GEO.tithe, not typed. The box is geometry's, so a board that retightens takes this
+// with it rather than leaving one panel on the old number.
+// THE SIZE IS AN ARGUMENT, NOT SOMETHING THIS DECIDES. It comes from the duty line, and if
+// this went and fetched it the box would drag the whole grid -- plateFor, bandFor, gridCells
+// and a live #board -- into every question anyone asks about the Take Tithe column. Passed in,
+// the box can be driven at any size and the guards can say what the size is for.
+function titheLayout(n, size){
+  var t = GEO.tithe;
+  var top = t.labelTop + t.labelH;
+  var avail = (t.height - 2 * PANEL_BORDER) - top;
+  var w = t.width - 2 * PANEL_BORDER;
   var full = TITHE.order.length;
-  var size = Math.min(h / full - pad, w);
-  var block = n * size + (n - 1) * pad;
-  return {top: top, left: pad, width: w, height: h, panelW: t.width,
-          size: size, pitch: size + pad, block: block,
-          start: top + (h - block) / 2};
+  size = Math.min(size, w);
+  var air = (avail - full * size) / (full + 1);
+  var block = n * size + (n - 1) * air;
+  return {top: top, left: PANEL_BORDER, width: w, height: avail, panelW: t.width,
+          size: size, pitch: size + air, block: block, air: air,
+          start: top + (avail - block) / 2};
+}
+
+// THE HEIGHT A RESOURCE IS DRAWN AT ON A DUTY LINE, asked of the grid's own arithmetic.
+//
+// drawGrid() works this out once per rebuild and keeps it in a local; this is the same two calls
+// in a function, so the Take Tithe box can ask the question before the grid has been drawn --
+// drawMarks() and drawSide() both run first. A copy of the formula here would be the second
+// place the band is decided, and the two would part company the first time either moved.
+function lineMarkHeight(){
+  var P = plateFor(cellRect(gridCells()[0]).width, 0, 1);
+  return bandFor(P).band * iconScale();
 }
 
 // THE BOX REDRAWN FROM THE STATE, like everything else on this board. The pool depends on the
@@ -1384,7 +1430,7 @@ function drawTithe(){
 
   var pool = tithePool(S.seat);
   if (!pool.length){
-    var L0 = titheLayout(0);
+    var L0 = titheLayout(0, lineMarkHeight());
     var none = el("div", "tslot none",
                   {left: px(L0.left), width: px(L0.width),
                    top: px(L0.top + L0.height / 2 - 8)}, box);
@@ -1392,7 +1438,7 @@ function drawTithe(){
     return;
   }
 
-  var L = titheLayout(pool.length);
+  var L = titheLayout(pool.length, lineMarkHeight());
   pool.forEach(function(key, i){
     var slot = el("div", "tslot",
                   {left: px(titheSlotLeft(L)),
