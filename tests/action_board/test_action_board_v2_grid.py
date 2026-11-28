@@ -302,18 +302,20 @@ def sweep(tmpl, geo):
         _function(tmpl, "plateInset"),
         _function(tmpl, "markAt"),
         _function(tmpl, "titheMarkAt"),
-        # THE PICTURE IS STUBBED AND ITS SHAPE IS NOT. Only the aspect reaches the arithmetic,
-        # and it reaches it twice -- the marker is sized to stand a mark TALL, and the height it
-        # ends up with is read back off the same number -- so a stub carries everything the
-        # placement depends on. 1.5 rather than 1 on purpose: an aspect of 1 would make both
-        # "the height follows the drawing" and "a mark tall is this wide" true by accident, and
-        # the guards that ask them would pass against a page that had dropped the term. It is
-        # near the drawing's own 1.4547 so the sweep binds on the same cap the board does, and
-        # deliberately not equal to it, because it is a stub and not a second copy of a measured
+        # THE PICTURE IS STUBBED AND ITS SHAPE IS NOT. The aspect is the only thing about the
+        # drawing that reaches the arithmetic: the wagon is sized to its frame's column and its
+        # HEIGHT follows the file, so a stub carries everything the placement depends on.
+        #
+        # LANDSCAPE NOW, AND STILL NOT 1. It was 1.5 while the merchant was a standing figure in
+        # a slot; it is a wagon in a column and the real drawing is 0.8431 high per wide. 0.75
+        # rather than 1 for the reason 1.5 was: an aspect of 1 makes "the height follows the
+        # drawing" true by accident and a page that had dropped the term would pass. Deliberately
+        # not the drawing's own number, because it is a stub and not a second copy of a measured
         # fact.
-        "var MERCHANT = {h: 1.5, src: \"\"};",
-        "var MERCHANT_FLOOR = %s;" % _decl(tmpl, "MERCHANT_FLOOR"),
-        _function(tmpl, "merchantAt"),
+        "var MERCHANT = {h: 0.75, src: \"\"};",
+        "var FRAME_GAP = %s;" % _decl(tmpl, "FRAME_GAP"),
+        "var WAGON_INSET = %s;" % _decl(tmpl, "WAGON_INSET"),
+        _function(tmpl, "merchantTileBox"),
         _function(tmpl, "placeFor"),
         # Flattened, so the tests below read one dict per rectangle rather than a nest.
         #
@@ -342,6 +344,10 @@ def sweep(tmpl, geo):
         # one that stands between a frame and a resource, and the one Taxation puts on the other
         # side of its frame because it has no resource to stand beside.
         "          merchant: L.merchant, merchantAsTaxation: N.merchant,",
+        # THE TWO FRAMES, so the guards can ask whether the row is still halved and whether the
+        # resource sits in the middle of the second one. frameW is what is DRAWN; rowBox above
+        # is still what the marks NEED, and the refusal is measured against that.
+        "          frameW: L.frameW, titheFrame: L.titheFrame,",
         "          innerW: P.innerW, innerH: P.innerH, hang: plateHang(),",
         "          figLeft: L.figLeft, figRight: L.figRight};",
         "}",
@@ -1528,35 +1534,39 @@ def test_the_frame_is_built_to_the_marks_and_the_resource_is_outside_it(sweep, t
         "spacing and this guard is watching a constant")
 
 
-def test_the_resource_did_not_move_when_the_frame_left_it(sweep, tmpl, geo):
-    """THE FRAME MOVED AWAY FROM THE RESOURCE; THE RESOURCE DID NOT MOVE.
+def test_the_resource_is_level_with_the_marks_and_centred_in_its_own_frame(sweep, tmpl, geo):
+    """THE RESOURCE MOVED, ON PURPOSE, AND ONLY SIDEWAYS.
 
-    It keeps `GEO.marks.pad` from the RECTANGLE's inner right edge -- the margin it kept from the
-    frame's right edge while the frame ended there -- so nothing on the board shifted when the
-    frame shrank and the only visible change is that there is no edge around it. A resource that
-    had also jumped sideways would have made the change look bigger than it is, and made it hard
-    to judge the one thing being judged.
+    This guard held the opposite for a round, and the reason is worth keeping rather than
+    overwriting: when the frame shrank off the resource, the resource stayed where it was -- a
+    pad in from the rectangle's inner right edge -- so that the only visible change was the
+    missing edge and the change could be judged for what it was.
 
-    AND IT IS LEVEL WITH THE MARKS BESIDE IT. `P.ip` does both jobs: the margin from the
-    rectangle's edge, and the inset that centres a 50px mark on a 62px line. The same number,
-    because the line IS the mark plus that margin at each end -- so a resource that drifted
-    vertically would mean the two had come apart.
+    THE MERCHANT LEAVING THE LINE IS WHAT CHANGED IT. Its slot stayed (the third acolyte stands
+    over it) but nothing is drawn there, so the row had a hole between the duty's frame and the
+    resource. What closes the hole is a second frame covering both the vacated slot and the
+    resource -- and a drawing pinned to the far right of a frame two slots wide reads as pushed
+    against the edge. So the drawing is centred in its frame. The SLOT did not move; see
+    test_nothing_on_the_line_moved_when_the_merchant_left_it.
 
-    Falsify: measure from the frame's edge instead of the rectangle's, or centre it on the line
-    with its own arithmetic.
+    AND IT IS STILL LEVEL WITH THE MARKS BESIDE IT, which is the half that did not change.
+    `P.ip` does both jobs: the margin from the rectangle's edge, and the inset that centres a
+    50px mark on a 62px line. A resource that drifted vertically would mean the two had come
+    apart -- and nothing in this change touches the vertical.
+
+    Falsify: pin the resource to either edge of its frame, or move it vertically.
     """
-    pad = geo.as_dict()["marks"]["pad"]
-    border = float(_decl(tmpl, "CELL_BORDER"))
     drew = 0
     for row in sweep:
         if row["centre"] or not row["plate"]["hasTithe"]:
             continue
-        p_, r = row["plate"], row["r"]
+        p_ = row["plate"]
         drew += 1
-        right = p_["titheMark"]["x"] + p_["titheMark"]["w"]
-        assert abs(right - (r["x"] + r["width"] - border - pad)) < 1e-9, (
-            "%s: the resource ends %g from the rectangle's inner right edge, not %g"
-            % (_tag(row), (r["x"] + r["width"] - border) - right, pad))
+        tf = p_["titheFrame"]
+        mid = p_["titheMark"]["x"] + p_["titheMark"]["w"] / 2
+        assert abs(mid - (tf["x"] + tf["w"] / 2)) < 1e-9, (
+            "%s: the resource's middle is %g and its frame's is %g"
+            % (_tag(row), mid, tf["x"] + tf["w"] / 2))
         # AND IT IS THE SAME HEIGHT AS EVERYTHING ELSE ON THE LINE. The drawings are not the
         # same shape, so sizing them by a box makes them look like different sizes: what they
         # share is the band, and the width each one takes follows its own drawing.
@@ -3600,12 +3610,20 @@ def test_the_controls_stand_on_the_duty_frames_ground_in_one_rectangle(tmpl):
     # fires on a stranger is a guard that gets edited under pressure, so it now says what it
     # means: this ground appears once, and nothing else is mixed from --plate.
     body = _code(tmpl)
-    assert body.count(ground) == 1, (
-        "the shared ground is written out %d times instead of read from the token"
-        % body.count(ground))
-    strangers = re.findall(r"color-mix\([^;)]*(?:\([^)]*\))?[^;)]*\)", body.replace(ground, ""))
-    assert not [m for m in strangers if "--plate" in m], (
-        "a second mix of the plate has appeared outside the token: %s" % strangers)
+    # AND THE WARM ONE IS A TOKEN TOO, not a copy of this mix with a colour swapped in. The one
+    # tile the Merchant is standing on wears --plate-trade-ground, which goes through the same
+    # mix at the same alpha with a different base; it is named here so that this check keeps
+    # catching a SECOND COPY of either while letting the pair exist.
+    lit = root.get("--plate-trade-ground")
+    assert lit and "var(--tile-alpha)" in lit, (
+        "the Merchant's warm ground is not mixed through the same alpha: %s" % lit)
+    known = {ground, lit}
+    strangers = re.findall(r"color-mix\([^;)]*(?:\([^)]*\))?[^;)]*\)", body)
+    assert not [m for m in strangers if "--plate" in m and not any(m in k for k in known)], (
+        "a second mix of the plate has appeared outside the tokens: %s" % strangers)
+    for tok in known:
+        assert body.count(tok) == 1, (
+            "%s is written out %d times instead of read from its token" % (tok, body.count(tok)))
 
     assert "var(--plate-edge)" not in column.get("border", ""), (
         "the control column has taken the duty frame's own edge: %s" % column)
@@ -4517,322 +4535,535 @@ def test_the_page_is_handed_every_number_the_figure_needs(tmpl, hood):
 
 
 # =================================================================================================
-# THE MERCHANT, WHICH IS THE THIRD THING ON A LINE BUILT FOR TWO.
+# THE MERCHANT, WHICH IS NO LONGER ON THE LINE AT ALL.
 #
-# EVERYTHING BELOW IS ABOUT ROOM. The frame is built to the marks and the resource is pinned to
-# the rectangle's right edge; the merchant gets what is left between them, and on Taxation -- the
-# one duty that takes no tithe -- it is mirrored to the other side of the frame, where what it has
-# to clear is the neighbouring rectangle rather than anything on its own line. All four ways this
-# goes wrong are invisible on a still board at the opening settings: a marker touching the frame,
-# a marker a different size from the other seven, a marker drawn where no room was checked for it,
-# and a marker that followed the SLIDERS down to a smudge instead of going away.
+# IT WAS THE THIRD THING IN A ROW OF THREE AND IT WAS NONE OF THEM. A duty's line holds two
+# actions you may choose and the resource the tile hands you; the merchant was neither, and the
+# stylesheet said so in those words -- "not a choice, so it takes no pointer, and not this tile's
+# property either". It was drawn on all eight tiles, identically, so it carried no information
+# about any of them, and a player parsed four objects on every tile and discarded one.
+#
+# AND IT SIZED THE OTHERS. Its aspect went into bandFor's maximum alongside the marks and the
+# resources, so the one drawing nobody chooses decided how tall every drawing people do choose
+# was drawn. A wagon tried at 1.186:1 took 4% off every icon on the board.
+#
+# WHAT THE RULES SAY, WHICH THE BOARD HAD NOT CAUGHT UP WITH. pilgrim/rules/merchant.py: the
+# Merchant rides the eight duty tiles, starts on Taxation, advances one tile clockwise at each
+# round end, and what it provides is the TITHE COUNTER on the tile it occupies. One tile, moving.
+# Eight identical copies were a placeholder for a marker that belongs on one.
+#
+# SO IT IS ON THE TILE NOW, in the column of that tile's resource and above it, and the resource's
+# frame is washed warm. The guards below are about three things: that it has really left the line
+# (and cannot size anything), that it is drawn once and in the right column, and that the slot it
+# vacated was closed by a FRAME rather than by moving anything.
 
 
 @needs_node
-def test_the_merchant_clears_what_it_stands_between(sweep):
-    """It touches neither the frame nor the resource, at any setting of any slider.
+def test_the_merchant_is_not_on_the_duty_line_any_more(sweep, tmpl):
+    """THE SLOT STAYS AND THE DRAWING GOES, which is the whole shape of this change.
 
-    THE GAP IT KEEPS IS THE MARKS' OWN. Inside a single line the only thing separating three
-    objects is distance, and the distance that says "these are not one row" is already named:
-    `igap`, the space between a duty's own two marks. Let the merchant come closer than that to
-    either side and the line reads as four icons in a row, which is exactly the misreading the
-    resource was moved out of the frame to avoid.
+    A slot is a position on the line and not a thing that happens to be drawn in it -- the four
+    acolyte columns ARE the four slot middles, so dropping the slot would have moved three of
+    them. lineShapes therefore pushes a square where the merchant's aspect used to go: the line
+    still has four places and nothing on it has moved a pixel.
 
-    Falsify: drop the `2 * P.igap` from the width, or add the clearance to one side only.
+    AND THE MERCHANT'S BOX IS NOT A SLOT. What placeFor returns for it now has a width, a height
+    and a distance off the tile's floor, and no x and no y on the line. A box that still carried
+    a line position would be a merchant halfway out of the row with nothing saying so.
+
+    Falsify: put `1 / MERCHANT.h` back into lineShapes, or give merchantTileBox an x.
     """
-    # ASKED OF THE SLOTS, NOT OF THE DRAWING. The trade slider scales the merchant and the line
-    # re-justifies around it, so the merchant's own box is whatever the person dragging it asked
-    # for -- what has to hold is that its SLOT keeps the line's spacing from the slot on each
-    # side of it, and that the drawing sits in the slot it was given.
-    checked = 0
-    for row in sweep:
-        pl = row.get("plate")
-        if not pl or not pl["hasPlate"] or not pl["hasTithe"] or not pl["merchant"]:
-            continue
-        m = pl["merchant"]
-        frame_end = pl["plateX"] + pl["rowBox"]
-        at, w, k = pl["at"], pl["widths"], pl["most"]
-        assert abs((at[k] - (at[k - 1] + w[k - 1])) - pl["g"]) < 1e-9, (
-            "%s: the merchant's slot starts %.2f after the slot before it, against the %.2f the "
-            "line is spaced by" % (_tag(row), at[k] - (at[k - 1] + w[k - 1]), pl["g"]))
-        assert abs((at[k + 1] - (at[k] + w[k])) - pl["g"]) < 1e-9, (
-            "%s: the resource starts %.2f after the merchant, against %.2f"
-            % (_tag(row), at[k + 1] - (at[k] + w[k]), pl["g"]))
-        # CENTRED IN ITS SLOT, NOT FLUSH WITH IT. The slots are all one width and the drawings
-        # in them are not, so what has to line up is the middles.
-        assert abs((m["x"] + m["w"] / 2) - (pl["plateX"] + at[k] + pl["box"] / 2)) < 1e-9, (
-            "%s: the merchant's middle is at %.2f and its slot's at %.2f"
-            % (_tag(row), m["x"] + m["w"] / 2, pl["plateX"] + at[k] + pl["box"] / 2))
-        assert frame_end <= pl["plateX"] + at[k] + 1e-9, (
-            "%s: the frame's edge has reached into the merchant's slot" % _tag(row))
-        checked += 1
-    assert checked > 500, "only %d arrangements drew a merchant to check" % checked
+    shapes = _code(_function(tmpl, "lineShapes"))
+    assert "MERCHANT" not in shapes, (
+        "the merchant is back in the shapes bandFor takes its maximum over:\n%s" % shapes)
+    band = _code(_function(tmpl, "bandFor"))
+    assert "MERCHANT" not in band, (
+        "the band is being decided by the merchant again:\n%s" % band)
 
-
-@needs_node
-def test_the_merchant_stands_a_mark_tall_on_every_board(sweep):
-    """Height is what the eye compares it by, so height is what its slot is built to.
-
-    IT USED TO BE FITTED INTO WHAT WAS LEFT OVER, capped at a mark and cut down by the gap
-    whenever the gap was tighter than that -- which meant the figure beside a row of 50-pixel
-    emblems was a different size on a board whose rectangles had moved. The line is justified
-    around its slot now: the slot is a mark tall at every setting, and what changes with the
-    sliders is the SPACE between the slots, which is the thing that is supposed to change.
-
-    AND BELOW HALF A MARK THE LINE IS NOT SPACED, IT IS PACKED, so the marker is refused rather
-    than drawn as dirt on every tile.
-    """
-    # THE CAPS ARE ON THE SIZE THE LINE OFFERS, NOT ON THE SIZE THAT IS DRAWN, which is the
-    # whole point of the trade slider sitting outside them: it opens at 90 today and could open
-    # anywhere, and a guard that measured the drawn figure would start failing the day somebody
-    # moved it -- as this one did. So the drawn width is divided back out by the setting the
-    # sweep ran at, and what is asserted is what the arithmetic decided before the slider.
-    scale = _grid_defaults()["merch"] / 100.0
-    sizes, dropped, by_height = set(), 0, 0
-    for row in sweep:
-        pl = row.get("plate")
-        if not pl or not pl["hasPlate"] or not pl["hasTithe"]:
-            continue
-        m = pl["merchant"]
-        if m is None:
-            dropped += 1
-            continue
-        offered_w, offered_h = m["w"] / scale, m["h"] / scale
-        assert offered_h <= pl["sz"] + 1e-9, (
-            "%s: the merchant is offered %.2f of height against a %s mark"
-            % (_tag(row), offered_h, pl["sz"]))
-        assert offered_w <= pl["titheMark"]["x"] - (pl["plateX"] + pl["rowBox"]) + 1e-9, (
-            "%s: the merchant is offered more width than the gap it stands in" % _tag(row))
-        assert offered_w >= pl["sz"] * 0.5 - 1e-9, (
-            "%s: the merchant was offered %.2f of width, under half a mark -- it should have "
-            "been refused" % (_tag(row), offered_w))
-        assert abs(offered_h - pl["sz"]) < 1e-6, (
-            "%s: the merchant is offered %.2f of height against a %s mark -- its slot is a mark "
-            "tall at every setting now, because the line is justified around it rather than it "
-            "being fitted into what the line had left" % (_tag(row), offered_h, pl["sz"]))
-        by_height += 1
-        sizes.add(round(m["w"], 3))
-    # AND THE FLOOR IS NOT REACHED HERE, WHICH IS SAID RATHER THAN HIDDEN. The sweep drives the
-    # line at a mark's band -- that is placeFor's default and what every guard above is written
-    # against -- and the merchant is refused by the BAND falling under half a mark, which only
-    # the page's own board-wide sizing can produce. The trade slider's guard covers the other
-    # half: a size somebody asked for is never a reason to refuse the figure.
-    assert not dropped, (
-        "%d arrangements refused a merchant at a full band, which the floor should not do"
-        % dropped)
-    assert by_height, "no arrangement drew a merchant at all"
-    assert len(sizes) == 1, (
-        "the merchant comes in %d widths; a mark tall is one width on every board, and the only "
-        "thing that may change it is the trade slider" % len(sizes))
-
-
-@needs_node
-def test_the_merchant_stands_on_the_same_line_as_the_duty_s_own_icons(sweep, tmpl):
-    """Its feet and the bottom of the marks are the same line, at every setting and every size.
-
-    THE EYE LINES THINGS UP BY THEIR BOTTOMS, NOT BY THEIR BOXES. The marker is smaller than a
-    mark and a different shape, so centring it in the row -- which is what it did first -- left
-    it floating a few pixels above icons that sit on a line: nothing anybody can name, and
-    everybody sees. Anchoring the bottom also makes the size slider grow it UPWARD, which is the
-    only direction that keeps the line still while the figure changes.
-
-    AND THE HEIGHT COMES FROM THE DRAWING'S OWN SHAPE. The marker is placed by width -- what the
-    gap can spare -- so without the aspect it would be square, which at this aspect is a 7%
-    stretch: a slightly different drawing rather than a visible fault.
-
-    Falsify: centre it in the row, hang it from the top, or drop the aspect from the height.
-    """
-    for row in sweep:
-        pl = row.get("plate")
-        if not pl or not pl["merchant"]:
-            continue
-        m = pl["merchant"]
-        assert abs(m["h"] - m["w"] * 1.5) < 1e-6, (
-            "%s: the merchant is %.2f x %.2f, which is not the shape the drawing was made in"
-            % (_tag(row), m["w"], m["h"]))
-        feet = m["y"] + m["h"]
-        marks = pl["marks"][0]
-        # ONE BORDER, WHICH IS THE WHOLE OF THE DIFFERENCE BETWEEN THESE TWO. A mark is placed
-        # against the frame's PADDING box and the merchant against the board, so comparing the
-        # two without it is off by exactly the size of error this guard exists to catch.
-        pb = float(_decl(tmpl, "PLATE_BORDER"))
-        assert abs(feet - (pl["plateY"] + pb + marks["top"] + marks["h"])) < 1e-6, (
-            "%s: the merchant's feet are at %.2f and the duty's drawings stand on %.2f"
-            % (_tag(row), feet, pl["plateY"] + marks["top"] + marks["h"]))
-
-
-@needs_node
-def test_taxation_s_merchant_stands_where_every_other_duty_s_does(sweep):
-    """The duty that takes no tithe gets the same marker in the same place.
-
-    ITS RECTANGLE IS THE ODD ONE OUT AND ITS LINE IS NOT. Taxation has nothing on its right by
-    design, so a marker placed by what is actually beside it would be sized and set differently
-    from the other seven -- which is what the first version of this did, mirroring it to the
-    left of the frame entirely. The gap it stands in is measured to where a resource WOULD go,
-    and every rectangle has that whether it fills it or not.
-
-    Falsify: measure the gap to the resource rather than to its place, or special-case the duty
-    that has none.
-    """
     seen = 0
     for row in sweep:
         pl = row.get("plate")
         if not pl or not pl["hasPlate"]:
             continue
-        m, t = pl["merchant"], pl["merchantAsTaxation"]
-        assert (m is None) == (t is None), (
-            "%s: one of the two is drawn and the other is not" % _tag(row))
+        seen += 1
+        m = pl["merchant"]
         if m is None:
             continue
-        for k in ("x", "y", "w", "h"):
-            assert abs(m[k] - t[k]) < 1e-9, (
-                "%s: Taxation's merchant differs in %s -- %.3f against %.3f"
-                % (_tag(row), k, t[k], m[k]))
-        seen += 1
-    assert seen > 500, "only %d arrangements compared the two" % seen
+        assert "x" not in m and "y" not in m, (
+            "%s: the merchant still has a place on the line: %s" % (_tag(row), m))
+        assert set(m) == {"w", "h", "bottom"}, (
+            "%s: the merchant's box is %s, which is not a width, a height and a floor"
+            % (_tag(row), sorted(m)))
+    assert seen, "no rectangle in the sweep drew a line at all"
 
 
 @needs_node
-def test_the_board_as_it_opens_draws_a_merchant_on_every_duty(sweep):
-    """Eight markers at the settings the board actually opens at, not merely "when there is room".
+def test_nothing_on_the_line_moved_when_the_merchant_left_it(sweep):
+    """FOUR SLOTS, EVENLY PITCHED, EXACTLY AS BEFORE -- which is what makes this safe.
 
-    EVERY OTHER GUARD HERE IS AN INVARIANT, and an invariant is satisfied by drawing nothing at
-    all. A rule that refused the merchant more often than it had to -- a room measured against
-    cells on rows this one does not share, say -- would break none of them and would show up as
-    markers missing from a board nobody had touched the sliders on. This is the promise the rest
-    of the file cannot make: at the opening settings there are eight.
+    The acolytes stand over the slot middles and the seats are derived from them, so a change
+    that closed the merchant's slot would have re-spaced the four columns above every tile. The
+    frame is drawn OVER the grid instead, and this is the guard that says the grid underneath it
+    is untouched: four slots, one spacing, one box width, all the way across the sweep.
 
-    Falsify: widen anything that decides the room, or lower MERCHANT_FLOOR's effect, and tiles
-    start opening without their marker.
+    Falsify: drop a slot from slotsFor, or lay the frames out with the grid instead of over it.
     """
-    want = _grid_defaults()
-    opening = [r for r in sweep
-               if not r.get("centre")
-               and all(r[k] == want[k] for k in ("gap", "disp", "size", "height", "cols"))]
-    assert opening, "the sweep does not cover the settings the board opens at"
-    for r in opening:
-        pl = r["plate"]
-        assert pl["hasPlate"] and pl["hasTithe"], (
-            "%s: the board does not open with a full line on every duty" % _tag(r))
-        assert pl["merchant"], (
-            "%s: a duty opens without its merchant, though the frame and the resource both fit"
-            % _tag(r))
-        assert pl["merchantAsTaxation"], (
-            "%s: Taxation would open without its merchant, on a line with room for one" % _tag(r))
-
-
-def test_the_merchant_is_drawn_only_where_one_was_placed(tmpl):
-    """drawGrid is the one function these guards cannot call, so its source is asked instead.
-
-    THE ARITHMETIC IS TESTED AND THE DRAWING IS NOT. Everything above runs placeFor in node and
-    never builds a single element, which is what makes this file fast and what leaves exactly one
-    hole: a marker drawn from a placement that came back null would read `.x` off nothing and
-    take the whole board down with it -- no plates, no figures, no tiles -- at whichever slider
-    setting first refuses a merchant. Nothing in a headless arithmetic sweep can see that.
-
-    Falsify: draw the marker on `MERCHANT.src` alone, or hoist it out of the test entirely.
-    """
-    body = _code(_function(tmpl, "drawGrid"))
-    i = body.find('el("div", "mmark"')
-    assert i > 0, "drawGrid no longer draws a merchant at all"
-    assert body.count("if (L.merchant && MERCHANT.src)", 0, i) == 1, (
-        "the merchant is drawn without first asking BOTH questions. placeFor answers null "
-        "whenever the line has no room for one -- and `null.x` is a TypeError that stops "
-        "drawGrid mid-rebuild, taking the plates, the figures and the tiles with it -- while a "
-        "tree with no marker filed leaves MERCHANT.src empty, which would put an <img src=\"\"> "
-        "on all eight duties:\n%s" % body[max(0, i - 300):i + 120])
+    checked = 0
+    for row in sweep:
+        pl = row.get("plate")
+        if not pl or not pl["hasPlate"]:
+            continue
+        checked += 1
+        at, w, g = pl["at"], pl["widths"], pl["g"]
+        assert len(at) == pl["most"] + 2, (
+            "%s: the line has %d slots and the board stands %d acolytes over it"
+            % (_tag(row), len(at), pl["most"] + 2))
+        assert len(set(w)) == 1, "%s: the slots are not one width: %s" % (_tag(row), w)
+        for k in range(1, len(at)):
+            assert abs((at[k] - (at[k - 1] + w[k - 1])) - g) < 1e-9, (
+                "%s: slot %d sits %g past the one before it, against a spacing of %g"
+                % (_tag(row), k + 1, at[k] - (at[k - 1] + w[k - 1]), g))
+        assert len(pl["seats"] or []) == len(at), (
+            "%s: %d seats over %d slots" % (_tag(row), len(pl["seats"] or []), len(at)))
+    assert checked, "no rectangle in the sweep drew a line at all"
 
 
 @needs_node
-def test_the_trade_slider_scales_the_merchant_and_moves_nothing_else(tmpl, geo):
+def test_the_row_is_two_frames_of_one_size(sweep, tmpl):
+    """TWO FRAMES, EQUAL, SPANNING THE TILE, with the air between them the board's own number.
+
+    The duty's frame covers its two action slots; the second covers the slot the merchant left
+    and the resource. Equal is the claim a reader can check at a glance and is therefore the one
+    worth pinning: a row of two different frames reads as a frame and an afterthought.
+
+    AND THE SECOND FRAME IS WHAT CLOSES THE HOLE. Taking the merchant off the line left a slot's
+    worth of nothing between the duty's frame and the resource. Nothing was moved to close it --
+    see the guard above -- so what closes it is a frame drawn across both.
+
+    Falsify: size either frame independently, or let the row stop short of its rectangle.
+    """
+    gap = float(_decl(tmpl, "FRAME_GAP"))
+    checked = 0
+    for row in sweep:
+        pl = row.get("plate")
+        if not pl or not pl["hasPlate"] or not pl["hasTithe"]:
+            continue
+        checked += 1
+        f1, tf = pl["frameW"], pl["titheFrame"]
+        assert tf, "%s: a duty with a resource has no frame for it" % _tag(row)
+        assert abs(tf["w"] - f1) < 1e-9, (
+            "%s: the frames are %g and %g wide" % (_tag(row), f1, tf["w"]))
+        assert abs((tf["x"] - (pl["plateX"] + f1)) - gap) < 1e-9, (
+            "%s: the frames are %g apart" % (_tag(row), tf["x"] - (pl["plateX"] + f1)))
+        span = (tf["x"] + tf["w"]) - pl["plateX"]
+        assert abs(span - pl["innerW"]) < 1e-9, (
+            "%s: the row spans %g of a %g rectangle" % (_tag(row), span, pl["innerW"]))
+    assert checked, "no rectangle in the sweep drew both frames"
+
+
+@needs_node
+def test_the_resource_sits_in_the_middle_of_its_own_frame(sweep):
+    """THE DRAWING MOVES, THE SLOT DOES NOT, and those are different objects.
+
+    The resource used to sit on the last slot at the end of a bare row. Its frame now covers two
+    slots -- its own and the one the merchant left -- and the drawing is centred in that frame
+    rather than left on the slot, which is what makes the vacated half read as part of the
+    resource's frame instead of as a gap in the line.
+
+    THE SLOT STAYS WHERE IT WAS, which is the half that matters: the fourth acolyte stands over
+    it. Centring the drawing and centring the slot are not the same change, and only the first
+    one was asked for.
+
+    Falsify: leave the resource on its slot, or centre the slot with it.
+    """
+    checked = 0
+    for row in sweep:
+        pl = row.get("plate")
+        if not pl or not pl["hasPlate"] or not pl["hasTithe"]:
+            continue
+        checked += 1
+        tf, tm = pl["titheFrame"], pl["titheMark"]
+        mid_frame = tf["x"] + tf["w"] / 2
+        mid_mark = tm["x"] + tm["w"] / 2
+        assert abs(mid_frame - mid_mark) < 1e-9, (
+            "%s: the resource's middle is %g and its frame's is %g"
+            % (_tag(row), mid_mark, mid_frame))
+        assert tm["x"] >= tf["x"] - 1e-9 and tm["x"] + tm["w"] <= tf["x"] + tf["w"] + 1e-9, (
+            "%s: the resource is drawn outside its own frame" % _tag(row))
+        # AND THE SLOT IT CAME OFF IS STILL THERE, with the fourth acolyte over it.
+        last = pl["at"][-1] + pl["box"] / 2 + pl["plateX"]
+        assert abs((pl["seats"][-1]) - last) < 1e-9, (
+            "%s: the last seat is at %g and the last slot's middle at %g"
+            % (_tag(row), pl["seats"][-1], last))
+    assert checked, "no rectangle in the sweep drew a resource in a frame"
+
+
+@needs_node
+def test_the_wagon_is_its_frames_column_less_a_fixed_inset(sweep, tmpl):
+    """ITS WIDTH IS THE FRAME'S, ITS HEIGHT IS THE DRAWING'S, AND THE INSET IS FROZEN.
+
+    The wagon stands in the column of the resource it is providing, inset from that frame's edges
+    by the same margin an icon keeps from a frame's top and bottom at the shipped defaults. That
+    margin was MEASURED once and then written down as a number: derived, it would move the wagon
+    every time the icons slider was touched, which is a drawing being re-placed by a control that
+    has nothing to do with it.
+
+    AND THE HEIGHT COMES FROM THE FILE. bundled_merchant measures the picture it inlines rather
+    than reading a constant, so a redrawn merchant at another aspect is drawn at its own shape.
+    A height worked out from the width by a typed ratio would stretch the next drawing silently.
+
+    Falsify: derive the inset from the icon height again, or fix the height instead of the aspect.
+    """
+    src = _code(_function(tmpl, "merchantTileBox"))
+    assert "MERCHANT.h" in src, (
+        "the wagon's height no longer follows the drawing's own aspect:\n%s" % src)
+    assert "iconScale" not in src and "band" not in src, (
+        "the wagon is being sized from the duty line again:\n%s" % src)
+    inset = float(_decl(tmpl, "WAGON_INSET"))
+
+    checked = 0
+    for row in sweep:
+        pl = row.get("plate")
+        if not pl or not pl["hasPlate"] or pl["merchant"] is None:
+            continue
+        checked += 1
+        m = pl["merchant"]
+        assert abs(m["w"] - (pl["frameW"] - 2 * inset)) < 1e-6, (
+            "%s: the wagon is %g wide in a %g frame with a %g inset"
+            % (_tag(row), m["w"], pl["frameW"], inset))
+        assert abs(m["h"] - m["w"] * 0.75) < 1e-6, (
+            "%s: the wagon is %g x %g, so the aspect is not the drawing's"
+            % (_tag(row), m["w"], m["h"]))
+        assert m["bottom"] == inset, (
+            "%s: the wagon stands %g off the tile's floor, not %g"
+            % (_tag(row), m["bottom"], inset))
+    assert checked, "the wagon was refused on every rectangle in the sweep"
+
+
+@needs_node
+def test_a_wagon_that_will_not_fit_its_tile_is_refused_and_counted(sweep, tmpl):
+    """IT IS INSIDE THE CELL NOW, AND THE CELL IS `overflow:hidden`.
+
+    On the line the merchant ran out of ROOM BESIDE things and was dropped. In the tile it runs
+    out of room INSIDE one: the sliders take a rectangle to 215 x 107, and a wagon taller than
+    its tile is not a small wagon, it is a wagon with its roof cut off -- which looks like a
+    drawing error rather than a board at a setting nobody should use.
+
+    AND THE COUNTER SURVIVED THE MOVE, which is the part that would have rotted quietly.
+    MERCHANTS_DROPPED still exists and still counts, but it counts ONE tile now rather than
+    eight, because only one tile has a merchant to lose.
+
+    Falsify: draw it regardless of the cell, or count a tile the Merchant is not standing on.
+    """
+    inset = float(_decl(tmpl, "WAGON_INSET"))
+    border = int(_decl(tmpl, "CELL_BORDER"))
+    body = _code(tmpl)
+    assert "MERCHANTS_DROPPED++" in body, "nothing counts a merchant that could not be drawn"
+    assert "d.slug === MERCHANT_AT && !L.merchant" in body, (
+        "the dropped count is being taken on tiles the Merchant is not standing on")
+
+    fits = refused = 0
+    for row in sweep:
+        pl = row.get("plate")
+        if not pl or not pl["hasPlate"]:
+            continue
+        room = row["r"]["height"] - 2 * border
+        m = pl["merchant"]
+        if m is None:
+            refused += 1
+            continue
+        fits += 1
+        assert m["h"] + 2 * inset <= room + 1e-9, (
+            "%s: a %g-tall wagon was drawn in %g of room" % (_tag(row), m["h"], room))
+    assert fits, "the wagon was refused everywhere, so the fit test refuses everything"
+    # THE REFUSAL ITSELF IS PROVED BY THE TRADE SLIDER'S GUARD, which drives the wagon past the
+    # top of the tile deliberately. Every rectangle the sweep makes is roomy enough to hold it,
+    # which is worth knowing and is not the same as the branch being untested -- so this says so
+    # rather than asserting a refusal the sweep cannot produce.
+    assert refused == 0, (
+        "%d of the sweep's rectangles are too small for the wagon, which the sweep was not "
+        "expected to reach -- check the fit test rather than deleting this line" % refused)
+
+
+def test_the_wagon_is_drawn_on_one_tile_and_in_the_resources_column(tmpl):
+    """ONE TILE, THE ONE THE MERCHANT IS STANDING ON, AND BEHIND THE ACOLYTES.
+
+    This is the claim the whole change rests on, and it is three separate things that are easy to
+    get individually right and collectively wrong.
+
+    ONE TILE: the draw is gated on `d.slug === MERCHANT_AT`. Drawn on all eight it is decoration
+    again, which is the state it is being moved out of.
+
+    THE RIGHT COLUMN: it is placed from the second frame's own left edge, so it stands over the
+    counter it is providing rather than somewhere on the tile. Hard-coding a left would be right
+    at one rectangle size and wrong at the other 2,999.
+
+    AND THE STACKING ORDER, WHICH IS A PARENT AND NOT A z-index. Appended to the cell, after the
+    smoke videos: above the artwork and the haze because the cell paints those first, below the
+    acolytes because they are later siblings of the cell. Nothing declares a z-index, which is
+    why nothing can be broken by one. It is also NOT part of the smoke -- that is video with a
+    per-tile timing offset and this is still, so baking it in would drag it along behind every
+    future change to the smoke.
+
+    Falsify: drop the MERCHANT_AT test, place the wagon from a constant, or parent it elsewhere.
+    """
+    body = _code(tmpl)
+    i = body.index('el("div", "merchbg"')
+    head = body[max(0, i - 900):i]
+    assert "d.slug === MERCHANT_AT" in head, (
+        "the wagon is drawn without asking which tile the Merchant is on:\n%s" % head[-300:])
+    assert "MERCHANT.src" in head, (
+        "a tree with no marker filed would put an empty background-image on a tile")
+    call = body[i:i + 700]
+    assert "L.frameW + FRAME_GAP + WAGON_INSET" in call, (
+        "the wagon is no longer placed from the resource frame's own edge:\n%s" % call[:300])
+    assert call.count("}, cell)"), "the wagon is not a child of the tile:\n%s" % call[:300]
+    assert "z-index" not in _rule(tmpl, ".merchbg"), (
+        "the wagon is declaring a z-index instead of taking its place from the DOM order")
+
+
+def test_the_board_opens_where_the_rules_start_the_merchant(tmpl):
+    """TAXATION, WHICH IS THE ONE OPENING THAT LOOKS LIKE A BUG AND IS NOT.
+
+    pilgrim/rules/merchant.py starts the Merchant on Taxation. Taxation is also the one duty that
+    carries no tithe counter -- so at the opening there is a wagon on a tile and NOTHING LIT
+    anywhere on the board. A player cannot tell that from "the lighting is broken" or "I have not
+    noticed it yet", and the wagon is the only thing that says which it is. That is the whole
+    argument for drawing the wagon as well as washing the frame, so the opening is the state the
+    page opens in rather than one you have to ask for.
+
+    Falsify: open on a duty that has a counter, or let the generator default to nowhere.
+    """
+    src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    m = re.search(r'^MERCHANT_AT = "([a-z_]+)"', src, re.M)
+    assert m, "the generator no longer names the duty the Merchant opens on"
+    assert m.group(1) == "taxation", (
+        "the board opens with the Merchant on %s; the rules start it on Taxation" % m.group(1))
+    assert '"__MERCHANT_AT__": json.dumps(MERCHANT_AT)' in src, (
+        "the page is not told where the Merchant is")
+    assert '"--merchant"' in src, "there is no way to look at the Merchant on another tile"
+
+    # AND THE PAGE READS IT, rather than carrying a duty of its own.
+    assert re.search(r"^var MERCHANT_AT = __MERCHANT_AT__;$", tmpl, re.M), (
+        "the template does not take the Merchant's tile from the build")
+
+
+def test_the_merchants_tile_is_lit_on_the_resource_and_nowhere_else(tmpl):
+    """THE WASH GOES ON THE COUNTER, BECAUSE THE COUNTER IS WHAT THE MERCHANT PROVIDES.
+
+    "What it provides is the TITHE COUNTER on the tile it currently occupies" -- so the thing to
+    mark is that counter. Marking the wagon instead would ask a player to find a wagon, remember
+    what a wagon means, and then map it onto a resource three tiles away.
+
+    A GROUND AND NOT A RIM, which is a decision about channels rather than taste. --line already
+    means "chosen" and --edge-lit means "under the pointer"; a lit border would be a third thing
+    said in the same channel as those two, on an object that is neither chosen nor hovered. The
+    fill is a channel nothing else on this board uses.
+
+    AND IT IS THE SAME PLATE IN ANOTHER HUE. The lit frame goes through the same color-mix at the
+    same --tile-alpha as every other frame, so it reads as the ordinary frame warmed rather than
+    as a patch pasted over it -- and --tile-alpha still reaches it.
+
+    Falsify: light the border, light the wagon, or write the wash as a flat colour.
+    """
+    root = _rule(tmpl, ":root")
+    lit = root.get("--plate-trade-ground")
+    assert lit, "there is no token for the ground the Merchant's tile wears"
+    assert "var(--tile-alpha)" in lit and "var(--plate-trade)" in lit, (
+        "the lit ground does not go through the numbers somebody would tune: %s" % lit)
+
+    rule = _rule(tmpl, ".iplate.trade")
+    assert rule.get("background") == "var(--plate-trade-ground)", (
+        "the Merchant's tile is not washed from the token: %s" % rule)
+    assert not any(k for k in rule if k != "background"), (
+        "the lit frame changes more than its ground, so it is a second kind of frame: %s" % rule)
+
+    body = _code(tmpl)
+    assert body.count('classList.add("trade")') == 1, (
+        "the lit class is applied in %d places" % body.count('classList.add("trade")'))
+    i = body.index('classList.add("trade")')
+    assert "d.slug === MERCHANT_AT" in body[max(0, i - 200):i], (
+        "a tile is lit without asking whether the Merchant is standing on it")
+    # AND ONLY WHERE THERE IS A COUNTER TO LIGHT, which is what Taxation is for: the frame is
+    # built inside `if (hasPlate && L.titheFrame)`, so a duty with no resource has nothing to wash.
+    assert "if (hasPlate && L.titheFrame)" in body, (
+        "the resource frame is built without asking whether there is a resource")
+
+
+@needs_node
+def test_the_trade_slider_scales_the_wagon_and_moves_nothing_else(tmpl, geo):
     """One rectangle, one setting, the slider swept across its whole range.
 
     KEPT OUT OF THE SWEEP ON PURPOSE and therefore asked here. The five sliders in the sweep all
     move rectangles; this one moves nothing, and running it as a sixth dimension would multiply
-    eighteen thousand arrangements to re-answer a question none of them interact with. What it
-    has to be held to is exactly this: the marker scales with it, in proportion, about the place
-    it stood -- and the frame, the marks and the resource do not budge.
+    eighteen thousand arrangements to re-answer a question none of them interact with.
 
-    AND IT IS ALLOWED PAST THE EDGES. Over 100 the merchant grows into the frame and the
-    resource, which is what the slider is for: the size is being chosen by eye and a marker that
-    refused to be looked at would teach nothing. So this does not assert a clearance -- the
-    guard above holds that at the size the board opens at.
+    IT STILL EXISTS, WHICH WAS A DECISION. The wagon's box is frozen rather than derived, so the
+    slider is the only way left to try it at another size by eye -- and a size chosen by eye is
+    how this one was arrived at in the first place. It opens at 100 now rather than 110, because
+    100 is the size the drawing was placed at.
 
-    Falsify: scale the height and not the width, grow it from its left edge, or let the marker's
-    size leak into the frame or the resource.
+    AND IT MOVES NOTHING ELSE, which is easier to be sure of than it used to be: the wagon is no
+    longer on the line, so there is no row to re-justify around it. The line is checked anyway --
+    the slots, the band and the resource are all read back at every setting -- because "it cannot
+    affect them" is exactly the kind of thing that stops being true.
+
+    THE TOP OF THE RANGE IS REFUSED, AND THAT IS THE RIGHT ANSWER. On the line the slider was
+    allowed past every edge, because growing into the gap was visible and reversible. Inside a
+    tile it is not: `.dcell` is `overflow:hidden`, so a wagon taller than its tile is not a big
+    wagon, it is a wagon with its roof cut off. So the refusal is part of what the slider does
+    now, and this is where it is proved -- the sweep's rectangles are all roomy enough that the
+    fit test is never taken there.
+
+    Falsify: scale the line with it, stop the wagon scaling at all, or let it be cropped.
     """
-    body = _node("\n".join([
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    tmplsrc = tmpl
+    script = "\n".join([
         "var GEO = %s;" % json.dumps(geo.as_dict()),
-        "var CELL_BORDER = %s;" % _decl(tmpl, "CELL_BORDER"),
-        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
-        "var PLATE_BORDER = %s;" % _decl(tmpl, "PLATE_BORDER"),
-        "var MERCHANT = {h: 1.5, src: \"\"};",      # a stub, as in the sweep above
-        "var MERCHANT_FLOOR = %s;" % _decl(tmpl, "MERCHANT_FLOOR"),
-        "var DUTIES = %s;" % json.dumps({"a": {"actions": 1}, "b": {"actions": 2}}),
-        "var GRID = {merch: 100};",
-        _function(tmpl, "mostActions"),
-        _function(tmpl, "plateHeight"),
-        _function(tmpl, "plateFor"),
-        "var LINE_MIN_GAP = %s;" % _decl(tmpl, "LINE_MIN_GAP"),
-        _function(tmpl, "slotsFor"),
-        _function(tmpl, "inkAt"),
-        # markAt and titheMarkAt ask iconScale() for the icon slider, so it travels with
-        # them: a prelude that slices a function without what it calls fails in node with
-        # a ReferenceError and takes the whole fixture -- and 38 tests -- down with it.
-        _function(tmpl, "iconScale"),
-        _function(tmpl, "plateInset"),
-        _function(tmpl, "markAt"),
-        _function(tmpl, "titheMarkAt"),
-        _function(tmpl, "merchantAt"),
-        _function(tmpl, "placeFor"),
-        "var r = {x: 100, y: 200, width: 236, height: 165};",
-        # A BAND THE WHOLE RANGE FITS IN. On the page the band is worked out across the eight
-        # duties AT THE SLIDER'S CURRENT SETTING -- drag the merchant to twice its size and every
-        # drawing on the board comes down to make room -- which is a board-wide pass this test
-        # has no business reproducing. Fixing the band instead isolates what is being asked:
-        # what the slider does to the merchant and to the spaces around it.
-        "var BAND = 30;",
-    ]), "(function(){ var out = []; "
-        "[40, 70, 100, 150, 200].forEach(function(v){ GRID.merch = v; "
-        "  var L = placeFor(r, 2, true, null, BAND); "
-        "  out.push({v: v, m: L.merchant, plateX: L.x, rowBox: L.p.rowBox, "
-        "            at: L.p.line.at, widths: L.p.line.w, g: L.p.line.g, "
-        "            mark: markAt(L.p, 0), tithe: L.titheMark}); }); return out; })()")
-    rows = {row["v"]: row for row in body}
+        "var CELL_BORDER = %s;" % _decl(tmplsrc, "CELL_BORDER"),
+        "var PLATE_BORDER = %s;" % _decl(tmplsrc, "PLATE_BORDER"),
+        "var PLATE_DROP = %s;" % _decl(tmplsrc, "PLATE_DROP"),
+        "var LINE_MIN_GAP = %s;" % _decl(tmplsrc, "LINE_MIN_GAP"),
+        "var LIFT = %d;" % _lift(geo),
+        "var FRAME_GAP = %s;" % _decl(tmplsrc, "FRAME_GAP"),
+        "var WAGON_INSET = %s;" % _decl(tmplsrc, "WAGON_INSET"),
+        "var MERCHANT = {h: 0.75, src: \"\"};",
+        "var SHAPES = {};",
+        "var GRID = {gap: 120, disp: 60, size: 100, height: 140, cols: 0, icon: 100, merch: 100};",
+        "function dutyOf(){ return null; }",
+        "function mostActions(){ return 2; }",
+        _function(tmplsrc, "iconScale"),
+        _function(tmplsrc, "gridArea"),
+        _function(tmplsrc, "gridCells"),
+        _function(tmplsrc, "cellRect"),
+        _function(tmplsrc, "plateFor"),
+        _function(tmplsrc, "plateHeight"),
+        _function(tmplsrc, "plateHang"),
+        _function(tmplsrc, "plateInset"),
+        _function(tmplsrc, "slotsFor"),
+        _function(tmplsrc, "inkAt"),
+        _function(tmplsrc, "markAt"),
+        _function(tmplsrc, "titheMarkAt"),
+        _function(tmplsrc, "merchantTileBox"),
+        _function(tmplsrc, "placeFor"),
+        "var out = [];",
+        "var R = cellRect(gridCells().filter(function(c){ return !c.centre; })[0]);",
+        "[40, 70, 100, 130, 160, 200].forEach(function(v){",
+        "  GRID.merch = v;",
+        "  var L = placeFor(R, 2, true);",
+        "  out.push({v: v, m: L.merchant, frameW: L.frameW, at: L.p.line.at,",
+        "            room: R.height - 2 * CELL_BORDER,",
+        "            widths: L.p.line.w, g: L.p.line.g, band: L.p.line.band,",
+        "            mark: markAt(L.p, 0), tithe: L.titheMark, seats: L.seats}); });",
+        "process.stdout.write(JSON.stringify(out));",
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, (
+        "the template's own merchant arithmetic would not run:\n%s" % done.stderr[-3000:])
+    rows = {row["v"]: row for row in json.loads(done.stdout)}
     base = rows[100]
-    assert base["m"], "the merchant is not drawn at the setting the board opens at"
-    for v, row in rows.items():
+    assert base["m"], "the wagon is not drawn at the setting the board opens at"
+    inset = float(_decl(tmplsrc, "WAGON_INSET"))
+    room = base["room"]
+    refused = [v for v, row in rows.items() if row["m"] is None]
+    assert refused, (
+        "the wagon is drawn at every setting up to 200%, so the fit test is never taken")
+    for v in refused:
+        would = (base["m"]["w"] * v / 100) * 0.75
+        assert would + 2 * inset > room + 1e-9, (
+            "at %d%% a %g-tall wagon was refused in %g of room" % (v, would, room))
+    for v, row in sorted(rows.items()):
         m = row["m"]
-        assert m, "the merchant vanished at %d%% -- the slider is not a reason to refuse it" % v
+        if m is None:
+            continue
+        assert m["h"] + 2 * inset <= room + 1e-9, (
+            "at %d%% a %g-tall wagon was drawn in %g of room" % (v, m["h"], room))
         assert abs(m["w"] - base["m"]["w"] * v / 100) < 1e-6, (
-            "at %d%% the merchant is %.3f wide against %.3f at 100%%"
+            "at %d%% the wagon is %.3f wide against %.3f at 100%%"
             % (v, m["w"], base["m"]["w"]))
-        assert abs(m["h"] - m["w"] * 1.5) < 1e-6, (
-            "at %d%% the merchant is %.3f x %.3f, so the slider is stretching it rather than "
+        assert abs(m["h"] - m["w"] * 0.75) < 1e-6, (
+            "at %d%% the wagon is %.3f x %.3f, so the slider is stretching it rather than "
             "scaling it" % (v, m["w"], m["h"]))
-        assert abs((m["y"] + m["h"]) - (base["m"]["y"] + base["m"]["h"])) < 1e-6, (
-            "at %d%% the merchant's feet have left the line they stand on" % v)
-        # AND THE LINE IS STILL EVENLY SPACED, which is what it means for the slider to belong
-        # to the line rather than to sit on top of it. A smaller merchant in a slot kept at full
-        # width would put more air around it than around anything else -- the unevenness this
-        # whole arrangement was rebuilt to remove -- so the row re-justifies and everything
-        # moves a little. What must not change is that the spaces are all one number.
-        at, w, g = row["at"], row["widths"], row["g"]
-        for k in range(1, len(at)):
-            assert abs((at[k] - (at[k - 1] + w[k - 1])) - g) < 1e-9, (
-                "at %d%% slot %d is %g past the one before it, against a spacing of %g"
-                % (v, k + 1, at[k] - (at[k - 1] + w[k - 1]), g))
-        assert abs(at[0] - base["at"][0]) < 1e-9, "at %d%% the line no longer starts where it did" % v
-        assert abs((at[-1] + w[-1]) - (base["at"][-1] + base["widths"][-1])) < 1e-9, (
-            "at %d%% the line no longer ends where it did" % v)
-        assert row["mark"]["w"] == base["mark"]["w"], (
-            "at %d%% a duty mark changed size when the merchant was scaled" % v)
+        assert m["bottom"] == base["m"]["bottom"], (
+            "at %d%% the wagon has left the floor it stands on" % v)
+        # AND THE LINE IS WHERE IT WAS, every part of it.
+        assert row["at"] == base["at"], "at %d%% the slots have moved" % v
+        assert row["widths"] == base["widths"], "at %d%% the slots have changed width" % v
+        assert row["band"] == base["band"], "at %d%% the drawings have changed height" % v
+        assert row["frameW"] == base["frameW"], "at %d%% the frames have changed width" % v
+        assert row["mark"] == base["mark"], "at %d%% the first mark has moved" % v
+        assert row["tithe"] == base["tithe"], "at %d%% the resource has moved" % v
+        assert row["seats"] == base["seats"], "at %d%% the acolytes have moved" % v
 
 
 @needs_node
+def test_the_icons_slider_does_not_move_the_wagon(tmpl, geo):
+    """THE WAGON IS FROZEN AND THE ICONS SLIDER IS WHAT WOULD HAVE UNFROZEN IT.
+
+    The inset it sits at was measured as the margin an icon keeps inside a frame -- (62 - 51.83)
+    / 2 at the shipped defaults -- and then written down as a number rather than left as that
+    expression. Left derived, dragging the icons slider would re-place a drawing that has nothing
+    to do with the icons, and it would do it silently, because the wagon is behind the acolytes
+    and at a quarter opacity.
+
+    Falsify: write the inset back as an expression in the icon height.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    script = "\n".join([
+        "var GEO = %s;" % json.dumps(geo.as_dict()),
+        "var CELL_BORDER = %s;" % _decl(tmpl, "CELL_BORDER"),
+        "var PLATE_BORDER = %s;" % _decl(tmpl, "PLATE_BORDER"),
+        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+        "var LINE_MIN_GAP = %s;" % _decl(tmpl, "LINE_MIN_GAP"),
+        "var LIFT = %d;" % _lift(geo),
+        "var FRAME_GAP = %s;" % _decl(tmpl, "FRAME_GAP"),
+        "var WAGON_INSET = %s;" % _decl(tmpl, "WAGON_INSET"),
+        "var MERCHANT = {h: 0.75, src: \"\"};",
+        "var SHAPES = {};",
+        "var GRID = {gap: 120, disp: 60, size: 100, height: 140, cols: 0, icon: 100, merch: 100};",
+        "function dutyOf(){ return null; }",
+        "function mostActions(){ return 2; }",
+        _function(tmpl, "iconScale"),
+        _function(tmpl, "gridArea"),
+        _function(tmpl, "gridCells"),
+        _function(tmpl, "cellRect"),
+        _function(tmpl, "plateFor"),
+        _function(tmpl, "plateHeight"),
+        _function(tmpl, "plateHang"),
+        _function(tmpl, "plateInset"),
+        _function(tmpl, "slotsFor"),
+        _function(tmpl, "inkAt"),
+        _function(tmpl, "markAt"),
+        _function(tmpl, "titheMarkAt"),
+        _function(tmpl, "merchantTileBox"),
+        _function(tmpl, "placeFor"),
+        "var out = [];",
+        "var R = cellRect(gridCells().filter(function(c){ return !c.centre; })[0]);",
+        "[40, 100, 105, 160, 200].forEach(function(v){",
+        "  GRID.icon = v;",
+        "  var L = placeFor(R, 2, true);",
+        "  out.push({v: v, m: L.merchant, mark: markAt(L.p, 0)}); });",
+        "process.stdout.write(JSON.stringify(out));",
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
+    rows = json.loads(done.stdout)
+    first = rows[0]["m"]
+    assert first, "the wagon is not drawn at all"
+    heights = {r["v"]: r["mark"]["h"] for r in rows}
+    assert len(set(heights.values())) > 1, (
+        "the icons slider changed nothing, so this proves nothing: %s" % heights)
+    for r in rows:
+        assert r["m"] == first, (
+            "at icons %d%% the wagon is %s against %s at 40%%" % (r["v"], r["m"], first))
+@needs_node
 def test_every_acolyte_has_a_place_on_the_line_below_it(sweep):
-    """Seat one over the first mark, seat two over the second, seat three over the merchant,
-    seat four over the resource -- on every tile, at every setting.
+    """Seat one over the first mark, seat two over the second, seat three over the slot the
+    merchant used to stand in, seat four over the resource's slot -- on every tile, at every
+    setting.
 
     THIS IS WHY THE SLOTS ARE FIXED. A player's figures and the thing those figures can take are
     the same question asked twice, and the answer should be readable by looking straight down
@@ -4867,14 +5098,16 @@ def test_every_acolyte_has_a_place_on_the_line_below_it(sweep):
             assert abs(seats[k] - want) < 1e-9, (
                 "%s: seat %d stands at %g and slot %d is centred at %g"
                 % (_tag(row), k + 1, seats[k], k + 1, want))
-        # AND THE LAST OF THEM IS OVER THE RESOURCE ITSELF, which is the one slot whose drawing
-        # is placed by the board rather than by the line's own arithmetic.
-        assert abs(seats[-1] - (pl["titheMark"]["x"] + pl["titheMark"]["w"] / 2)) < 1e-9, (
-            "%s: the last seat is not over the resource" % _tag(row))
-        if pl["merchant"]:
-            assert abs(seats[pl["most"]]
-                       - (pl["merchant"]["x"] + pl["merchant"]["w"] / 2)) < 1e-9, (
-                "%s: the third seat is not over the merchant" % _tag(row))
+        # AND THE LAST OF THEM IS OVER ITS SLOT, which is no longer the same thing as being
+        # over the resource's DRAWING. The resource is centred in the frame that covers its slot
+        # and the merchant's vacated one, so the drawing sits half a slot to the left of where
+        # it used to; the slot did not move and neither did the acolyte above it. Asking the
+        # drawing instead -- which this did -- would now be asking the wrong object, and the
+        # answer would change the day anything inside that frame was re-centred.
+        last = pl["plateX"] + pl["at"][-1] + pl["box"] / 2
+        assert abs(seats[-1] - last) < 1e-9, (
+            "%s: the last seat stands at %g and its slot is centred at %g"
+            % (_tag(row), seats[-1], last))
         checked += 1
     assert checked > 500, "only %d lines published places to stand" % checked
 
@@ -5013,7 +5246,8 @@ def test_a_drawing_is_one_height_and_centred_in_its_slot(tmpl, geo):
         "var PLATE_BORDER = %s;" % _decl(tmpl, "PLATE_BORDER"),
         "var LINE_MIN_GAP = %s;" % _decl(tmpl, "LINE_MIN_GAP"),
         "var MERCHANT = {h: 1.4547, src: \"\"};",
-        "var MERCHANT_FLOOR = %s;" % _decl(tmpl, "MERCHANT_FLOOR"),
+        "var FRAME_GAP = %s;" % _decl(tmpl, "FRAME_GAP"),
+        "var WAGON_INSET = %s;" % _decl(tmpl, "WAGON_INSET"),
         "var DUTIES = %s;" % json.dumps({"a": {"actions": 1}, "b": {"actions": 2}}),
         "var GRID = {merch: 100};",
         _function(tmpl, "mostActions"),
@@ -5028,7 +5262,7 @@ def test_a_drawing_is_one_height_and_centred_in_its_slot(tmpl, geo):
         _function(tmpl, "plateInset"),
         _function(tmpl, "markAt"),
         _function(tmpl, "titheMarkAt"),
-        _function(tmpl, "merchantAt"),
+        _function(tmpl, "merchantTileBox"),
         _function(tmpl, "placeFor"),
         "var r = {x: 100, y: 200, width: 236, height: 165};",
         "var SHAPES_IN = %s;" % json.dumps(shapes),
@@ -5057,7 +5291,11 @@ def test_a_drawing_is_one_height_and_centred_in_its_slot(tmpl, geo):
             "the mark of aspect %.2f is centred at %g and its slot at %g"
             % (aspect, drawn_mid, slot_mid))
     assert abs(body["tithe"]["h"] - band) < 1e-9, "the resource is not the band's height"
-    assert abs(body["merchant"]["h"] - band) < 1e-9, "the merchant is not the band's height"
+    # THE MERCHANT IS NOT ASKED, BECAUSE IT IS NOT ON THIS LINE. It stood in a slot and was
+    # drawn at the band like everything beside it; it is a wagon inside the tile now, sized to
+    # its frame's column and not to the band at all. Asking it here would be asking the line a
+    # question about something that left it -- see the merchant block above for what it is held
+    # to instead.
     # AND THE SEATS ARE THE SLOT MIDDLES, whatever is drawn in them.
     for k in range(len(body["seats"])):
         assert abs(body["seats"][k] - (body["x"] + body["at"][k] + box / 2)) < 1e-9, (
@@ -5394,69 +5632,6 @@ def test_the_icon_slider_resizes_without_moving_anything(tmpl):
     assert 'id=rIcon' in body and 'id=vIcon' in body, "the slider is not on the page"
 
 
-@needs_node
-def test_the_merchant_stands_on_the_line_the_marks_make(tmpl):
-    """The merchant's feet, the marks' bottom edge and the resource's bottom edge are one line.
-
-    WHAT READS AS "THE LINE" IS THE BOTTOM OF THE DRAWINGS, not the middle of them. The marks and
-    the resource are emblems and are centred in their slots; the merchant is a FIGURE and stands.
-    Those are different rules, and they agree only if the figure is stood on the edge the others
-    actually reach -- which is why this is asked across both sliders rather than at their defaults.
-
-    IT WAS PINNED TO THE WRONG NUMBER AND THE SECOND SLIDER FOUND IT. merchantAt stood the figure
-    on the bottom of the UNSCALED band, which was the marks' bottom edge for exactly as long as
-    the marks were only ever drawn at the band. The icons slider grows them about their middle, so
-    their baseline moved down and the merchant's did not: 4.3 pixels of daylight under its feet at
-    icons 120%, at every setting of its own slider, on all eight tiles.
-
-    THE TWO SLIDERS ASK DIFFERENT QUESTIONS, which is the thing to keep hold of. `trade` decides
-    how TALL the figure is. `icons` decides where the GROUND is. A merchant at 90% against icons
-    at 120% is shorter than its neighbours AND still standing on their line -- that is correct,
-    and a guard that compared middles would call it broken.
-
-    Falsify: stand the merchant on `(P.sz - L.band) / 2 + L.band` again, or centre it like a mark.
-    """
-    prelude = "\n".join([
-        "var GRID = {icon: 100, merch: 100};",
-        "var CELL_BORDER = %s;" % _decl(tmpl, "CELL_BORDER"),
-        "var PLATE_BORDER = %s;" % _decl(tmpl, "PLATE_BORDER"),
-        "var MERCHANT_FLOOR = %s;" % _decl(tmpl, "MERCHANT_FLOOR"),
-        _function(tmpl, "iconScale"),
-        _function(tmpl, "inkAt"),
-        _function(tmpl, "plateInset"),
-        _function(tmpl, "markAt"),
-        _function(tmpl, "titheMarkAt"),
-        _function(tmpl, "merchantAt"),
-        "var P = {ip: 6, sz: 50, most: 2,",
-        "         line: {band: 40, box: 60, at: [0, 70, 140, 210], w: [0,0,0,0]},",
-        "         shapes: [1.2, 0.9, 0.687, 1.1]};",
-        "var R = {x: 100, y: 200, width: 300, height: 150};",
-        "function feet(ic, tr){ GRID.icon = ic; GRID.merch = tr;",
-        "  var y = 400;",
-        "  var m = merchantAt(P, R.x + CELL_BORDER, y);",
-        "  var k = markAt(P, 0), t = titheMarkAt(R, P, y);",
-        "  return {merch: m && (m.y + m.h), mark: y + P.ip - plateInset(P) + k.top + k.h,",
-        "          tithe: t.y + t.h, h: m && m.h}; }",
-    ])
-    pairs = [(100, 100), (120, 120), (120, 90), (140, 80), (60, 200), (200, 40)]
-    got = _node(prelude, "[%s]" % ", ".join("feet(%d, %d)" % p for p in pairs))
-    for (ic, tr), row in zip(pairs, got):
-        assert row["merch"] is not None, "the merchant was refused at icons %d / trade %d" % (ic, tr)
-        assert abs(row["merch"] - row["tithe"]) < 1e-9, (
-            "icons %d%% / trade %d%%: the merchant's feet are at %g and the resource's bottom at "
-            "%g -- %.2f of daylight under a figure that is supposed to be standing on that line"
-            % (ic, tr, row["merch"], row["tithe"], row["merch"] - row["tithe"]))
-        assert abs(row["mark"] - row["tithe"]) < 1e-9, (
-            "icons %d%% / trade %d%%: a mark's bottom is %g and the resource's %g, so the line "
-            "the merchant is stood on is not one line" % (ic, tr, row["mark"], row["tithe"]))
-    # and the figure's HEIGHT still answers to its own slider, or the fix flattened the thing
-    tall = {(ic, tr): row["h"] for (ic, tr), row in zip(pairs, got)}
-    assert tall[(120, 120)] > tall[(120, 90)], (
-        "the trade slider no longer changes how tall the merchant is: %s" % tall)
-
-    body = _rule_free(tmpl)
-    assert "(P.sz + L.band * iconScale()) / 2" in body, (
-        "the merchant no longer takes its ground from where the marks actually reach")
 
 
 def test_every_icon_the_board_ships_is_one_flat_cream(gen):

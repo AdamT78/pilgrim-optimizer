@@ -116,7 +116,15 @@ OUT = HERE / "generated" / "action_board_v2.html"
 # them out. It does NOT resize anything -- `gap` already does that, by eating the room the
 # three columns divide -- which is what makes the two worth having separately.
 GRID_DEFAULTS = {"gap": 120, "disp": 60, "size": 100, "height": 140, "fig": 100,
-                 "cols": -30, "icon": 105, "merch": 110, "bare": True}
+                 "cols": -30, "icon": 105, "merch": 100, "bare": True}
+
+# WHICH DUTY THE MERCHANT STANDS ON WHEN THE PAGE OPENS.
+#
+# The Merchant rides the eight duty tiles, starts on Taxation and advances one clockwise at each
+# round end; see pilgrim/rules/merchant.py. This is a layout page and keeps no turn, so the
+# opening position is the game's own and --merchant moves it for a look. None puts the Merchant
+# nowhere, which no state of the game has -- it is here so the board can be seen without it.
+MERCHANT_AT = "taxation"
 
 # WHAT AN OPEN DUTY TILE WEARS, AND WHEN EACH ONE STARTS WEARING IT.
 #
@@ -826,6 +834,14 @@ def build() -> tuple[str, list]:
         # pointed at eight times, with the aspect measured off that file -- see
         # bundled_merchant() for why the shape is not a constant in the template.
         "__MERCHANT__": json.dumps(merchant),
+        # WHICH DUTY THE MERCHANT IS STANDING ON, as a slug.
+        #
+        # TAXATION IS THE GAME'S OWN OPENING -- pilgrim/rules/merchant.py starts it there and
+        # advances it one tile clockwise at every round end -- and Taxation carries no tithe
+        # counter, so the board opens with a wagon and nothing lit anywhere. That is the state
+        # the rules describe and the one most likely to be got wrong, so it is the one the page
+        # opens in. --merchant puts it on any other duty to look at.
+        "__MERCHANT_AT__": json.dumps(MERCHANT_AT),
         # THE SHAPE OF EVERY DRAWING ON THE DUTY LINE, keyed as the images are. The page sizes
         # each one to one common ink height and spaces them by the widths that come out, so this
         # is the one thing it cannot work out for itself: the pictures arrive as data URIs and
@@ -881,6 +897,7 @@ def build() -> tuple[str, list]:
 
 
 def main() -> None:
+    global MERCHANT_AT
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", action="store_true", help="open the page when it is built")
     ap.add_argument("--serve", nargs="?", type=int, const=8778, default=None, metavar="PORT",
@@ -895,10 +912,22 @@ def main() -> None:
     ap.add_argument("--size", type=int, metavar="PCT",
                     help="the rectangle size the sliders open at, as a percentage of what fits, "
                          "instead of %d" % GRID_DEFAULTS["size"])
+    ap.add_argument("--merchant", metavar="DUTY",
+                    help="which duty the Merchant stands on instead of %s, or `nowhere` to "
+                         "leave it off the board; the game starts it on Taxation, which carries "
+                         "no tithe counter, so the page opens with a wagon and nothing lit"
+                         % MERCHANT_AT)
     a = ap.parse_args()
 
     # SET BEFORE build() READS THEM. These are openings, not geometry: the page can be dragged to
     # any value either way, and nothing downstream is measured against them.
+    if a.merchant is not None:
+        want = None if a.merchant == "nowhere" else a.merchant
+        known = {slug for slug, _, _ in G.DUTIES}
+        if want is not None and want not in known:
+            raise SystemExit("--merchant %s is not a duty; the eight are %s"
+                             % (want, ", ".join(sorted(known))))
+        MERCHANT_AT = want
     if a.gap is not None:
         GRID_DEFAULTS["gap"] = a.gap
     if a.disp is not None:

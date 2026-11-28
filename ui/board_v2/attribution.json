@@ -1868,6 +1868,19 @@
       "reproducibleBy": "python3 tools/duty_art/split_acolyte.py --write, which rebuilds all three from the master. The thresholds that separate the roles are constants at the top of that file; the ratio the board darkens the seat's colour by for the shadow -- SHADE_L 0.422 -- is in ui/board_v2/action_board/friar.py, which is where a redrawn acolyte would need it moved, because nothing downstream re-measures the master.",
       "sha256": "b8be109bb7f1eb13855eccff472c9a2561e64cab3e08ca3e688a358e33e304c3"
     },
+    "tokens/markers/masters/merchant_marker_master_v05.png": {
+
+          "state": "present",
+          "creator": "Generated with ChatGPT (OpenAI)",
+          "licence": "openai-generated",
+          "source": "generated in a ChatGPT session for this project and supplied to the build in chat on 2026-11-28 as ChatGPT_Image_Nov_28_2026_05_18_56_PM.png. 1448 x 1086, RGB with NO alpha channel: the wagon stands on an opaque black field.",
+          "collection": "Pilgrim board_v2 markers",
+          "title": "Merchant wagon, as generated",
+          "slot": "master",
+          "role": "the drawing as it came out of the generator. A covered wagon in side view -- bonnet, plank bed, two spoked wheels, a barrel and a crate -- drawn in pale wood tones with dark outlines and dark fills inside the wheels and under the hood.",
+          "notes": "master, not shipped. The board inlines tokens/markers/merchant_marker_v05.webp, which is this file with the black field taken off and the result trimmed to its own ink. Kept because the cut cannot be undone from the cut: the knockout is a flood fill and the pixels it removed are gone.",
+          "sha256": "19280b36f23d216bc02181097b6efd2b5f451958687d40ad10ac5639052b3e16"
+    },
     "tokens/markers/masters/merchant_marker_master_v01.png": {
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
@@ -1908,6 +1921,21 @@
       "notes": "master, not shipped. The board inlines tokens/markers/merchant_marker_v04.webp, which is this file cropped to its own ink. NOT A PIXEL EDIT OF v02, whatever the two look like side by side: 328,427 pixels differ and the worst channel differs by the full 255, because this is the drawing made again rather than the old file painted over. The ink runs 579 x 843 where v02's ran 576 x 838 -- three wider, five taller, and starting three pixels further left and up -- and the ochre moved from (201,153,80) to (203,157,81), a shade warmer. At the 36 pixels the board draws this figure neither is visible. The body is laid down at alpha 253-254 rather than 255, exactly as v02's was; nothing downstream cares, because every threshold this file meets sits far below that.",
       "reproducibleBy": "not re-runnable: a generator session, not a script in this tree. The file is the artefact.",
       "sha256": "e77b5d6477658ab6548f2bdbf431d22f2f50c34f9719d29ff2c3583807a15c0c"
+    },
+    "tokens/markers/merchant_marker_v05.webp": {
+
+          "state": "present",
+          "creator": "Generated with ChatGPT (OpenAI)",
+          "licence": "openai-generated",
+          "source": "derived from merchant_marker_master_v05.png; see that entry for where the drawing came from",
+          "collection": "Pilgrim board_v2 markers",
+          "title": "Merchant wagon",
+          "derivedFrom": "merchant_marker_master_v05.png",
+          "ground": "board",
+          "role": "the Merchant, drawn on the one duty tile it is standing on and nowhere else. It sits in the column of that tile's tithe resource, above the frame that holds it, at 26% -- low enough that the acolytes stand in front of it, and found by hue rather than by weight, because it is the only warm thing on an otherwise cold board. What the Merchant provides is that tile's counter, so standing the wagon over the counter says the relationship without a legend. NOT ON THE DUTY LINE, which is where its predecessor stood: see merchant_marker_v04.webp.",
+          "modifications": "the opaque black field was removed by a flood fill from the image borders through pixels at or below luminance 70, so the dark INSIDE the drawing -- the outlines, the wheel gaps, the shadow under the hood -- survives and only the background that touches an edge is cleared; then trimmed to the remaining ink, 1448 x 1086 down to 1249 x 1053, and encoded WebP LOSSLESS. Checked after a decode: the alpha channel is bit-identical to the knockout and every pixel with any opacity carries the master's own colour. 155,574 pixels differ in RGB and every one of them is fully transparent, which is the encoder normalising the colour under alpha 0.",
+          "notes": "THE ASPECT TRAVELS WITH THE FILE. bundled_merchant() measures this file rather than reading a constant, and the page works the wagon's height out from it, so a redrawn merchant at another aspect is letterboxed by `background-size:contain` rather than stretched into a shape nobody drew.",
+          "sha256": "ae0a66397e4cd8767881f713b4e7b1e4f9442796f2bb592f09cd854282fce8f0"
     },
     "tokens/markers/merchant_marker_v01.webp": {
       "state": "present",
@@ -1960,7 +1988,7 @@
       "title": "Merchant marker, seamless satchel",
       "derivedFrom": "merchant_marker_master_v03.png",
       "ground": "board",
-      "role": "the merchant the board stands on every duty's icon line, in the slot between the marks and the resource -- Taxation included, which takes no tithe and gets the marker in the same place regardless. ONE PICTURE FOR ALL EIGHT: not tinted, not per seat and not per duty, because it belongs to the board rather than to a player or a tile.",
+      "role": "SUPERSEDED ON 2026-11-28 by merchant_marker_v05.webp, which is a WAGON ON A TILE rather than a FIGURE ON THE LINE -- the change is where the Merchant is drawn, not what it looks like. It stood in the third of four slots on every duty's line, and the other three are two actions you may choose and the resource the tile hands you; this was neither, on all eight tiles, identically. It also sized them: its aspect went into bandFor's maximum, so the one marker nobody chooses decided how tall every mark on the board was drawn. And the rules had moved past it -- pilgrim/rules/merchant.py puts the Merchant on ONE tile and advances it one clockwise at each round end -- so eight copies were a placeholder for a marker that belongs on one. WHAT FOLLOWS DESCRIBES WHAT IT WAS: the merchant the board stands on every duty's icon line, in the slot between the marks and the resource -- Taxation included, which takes no tithe and gets the marker in the same place regardless. ONE PICTURE FOR ALL EIGHT: not tinted, not per seat and not per duty, because it belongs to the board rather than to a player or a tile.",
       "modifications": "cropped to where the drawing actually is and re-encoded; nothing resized, nothing recoloured, every pixel inside the crop the master's own. CROPPED AT ALPHA 8 RATHER THAN AT ANY ALPHA AT ALL, for the reason v01 had to be re-cut: this master carries 6,713 pixels under alpha 8 -- at most 3% opaque, invisible on any ground -- scattered to within a few pixels of the canvas edge, and PIL's getbbox() counts every one of them. Trimmed to that halo the figure would sit in empty canvas and float above the line the duty icons stand on. Cropped to the ink the file is 579 x 843, an aspect of 1.4560 against v03's 1.4549: a tenth of a percent, so nothing else on the line moves to make room for it. 5,040 pixels under alpha 8 survive INSIDE the crop, which is the point rather than a miss -- they are the drawing's own soft edge, and the halo the threshold is there to drop was the one out in the corners. Encoded WebP LOSSLESS, because a flat-coloured drawing with a soft edge is the shape lossy coding handles worst; the decoded file was checked pixel-identical to the crop.",
       "reproducibleBy": "PIL: open the master, take the bounding box of alpha > 8 rather than getbbox(), crop to it, save WEBP lossless with quality=100, method=6, exact=True. The board inlines it at 192 wide and generate_action_board_v2.py's bundled_merchant() measures the aspect off this file rather than carrying a number for it.",
       "sha256": "041be787c5e73ad6df9f16d79ae0823f6cad84f37ef8fb12e98a3f4abf2fd7f0"

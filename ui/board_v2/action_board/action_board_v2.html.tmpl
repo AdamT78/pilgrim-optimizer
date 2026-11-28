@@ -64,6 +64,16 @@
      somebody would reach for to make these more or less present and it has to keep reaching
      both. */
   --plate-ground:color-mix(in srgb, var(--plate) var(--tile-alpha), transparent);
+  /* AND THE SAME PLATE, WARM, FOR THE ONE TILE THE MERCHANT IS STANDING ON. What the Merchant
+     provides is the tithe counter on the tile it occupies, so the thing to mark is the counter
+     -- not a figure somewhere else the player has to find and then map onto a resource.
+     A GROUND AND NOT A RIM. --line already means "chosen" and --edge-lit means "under the
+     pointer"; a lit border would be a third thing said in the same channel as those two, on an
+     object that is neither. The fill is a channel nothing else on this board uses.
+     AT THE SAME ALPHA, through the same mix, so the lit frame is the ordinary frame in another
+     hue rather than a patch pasted over it -- and so --tile-alpha still reaches it. */
+  --plate-trade:#6B5021;
+  --plate-trade-ground:color-mix(in srgb, var(--plate-trade) var(--tile-alpha), transparent);
   /* NO --lift. A hovered tile used to rise 6px and a selected one stayed up, and both are gone:
      the tiles sit still now and say everything they have to say in colour. The variable went
      with the rule, along with the ::after that refilled the strip a rising tile vacated and the
@@ -562,10 +572,28 @@ body.full{background:#000}
    more present the honest fix is a higher alpha HERE, not a second hard-coded slate. */
 .iplate{position:absolute;border:1px solid var(--plate-edge);pointer-events:none;
   background:var(--plate-ground)}
-/* NO .tframe RULE ANY MORE. The resource had a frame of its own beside the duty's for a round
-   and it carried no declaration even then -- same ground, same border, same corner, because two
-   frames that looked different would have said the board has two kinds of frame. There is one
-   frame now and the resource sits at the end of it, so the class has gone with the element. */
+/* THE RESOURCE HAS A FRAME AGAIN, and this is the third thing that has happened to it. It had
+   one; then it was bare ground beside the duty's frame, on the reasoning that an action is
+   CHOSEN and a resource is told to you, so the two should not share a container. That reasoning
+   still holds and the frame does not contradict it: what changed is that the MERCHANT left the
+   line, and the slot it vacated sat between the duty frame and the resource as a hole. A frame
+   covering the vacated slot and the resource closes it without moving anything.
+   AND IT IS AN .iplate, not a lookalike. It carries that class and adds nothing, so it inherits
+   the duty frame's border, radius and ground -- and anything added to that rule later. A frame
+   that imitated the other one is a frame that drifts from it; this one cannot. What it does NOT
+   inherit is choosability: nothing in here takes a pointer. */
+.tframe{pointer-events:none}
+/* THE ONE TILE THE MERCHANT IS STANDING ON wears it in the lit hue. */
+.iplate.trade{background:var(--plate-trade-ground)}
+/* THE MERCHANT ITSELF, WHICH IS NO LONGER ON THE LINE AT ALL.
+   It is one wagon on one tile, not an emblem in a row of emblems -- see merchantTileBox. A child
+   of the cell and placed after the smoke, so it paints above the artwork and the haze and below
+   the acolytes, who are later siblings of the cell. That is the whole stacking order and it
+   needs no z-index.
+   NOT PART OF THE SMOKE. The smoke is video with a per-tile timing offset and this is still; a
+   merchant baked into that asset would be dragged along by every future change to it. */
+.merchbg{position:absolute;pointer-events:none;background-repeat:no-repeat;
+  background-position:bottom center;background-size:contain}
 /* THE MARK IS NOT A .seal, for machinery reasons rather than visual ones -- see drawGrid. It is
    not EDITABLE like one: the art machinery finds every replaceable picture by `#board .seal`, and
    a resource is cut in the icon lab and filed in the tree rather than dropped onto the board.
@@ -719,6 +747,20 @@ var TITHE = __TITHE__;
 // it was never drawn in, silently, on every tile at once. The generator measures the file it
 // inlines and hands the number over with it.
 var MERCHANT = __MERCHANT__;
+
+// WHICH DUTY THE MERCHANT IS STANDING ON, as a slug, or null for nowhere.
+//
+// IT IS ONE TILE AND IT MOVES. pilgrim/rules/merchant.py: the Merchant rides the eight duty
+// tiles, starts on Taxation, advances one tile clockwise at every round end, and never enters
+// the City. What it provides is the TITHE COUNTER on the tile it occupies -- so this is a piece
+// of state, not decoration, and the board drew it on all eight tiles because it was a layout
+// placeholder for a marker that belongs on one.
+//
+// TAXATION IS THE OPENING AND IT SHOWS NOTHING LIT, which is correct rather than unfinished:
+// Taxation carries no counter, so a Merchant standing there provides nothing and there is no
+// frame anywhere to light. The wagon is what says so. Pass --merchant to the generator to look
+// at any other tile.
+var MERCHANT_AT = __MERCHANT_AT__;
 
 // THE SHAPE OF EVERY DRAWING ON A DUTY'S LINE, keyed as IMAGES is. The line is laid out by what
 // is DRAWN rather than by boxes around it -- see bandFor -- and a data URI does not tell the page
@@ -1933,46 +1975,68 @@ function titheMarkAt(r, P, y){
           y: y + P.ip + (P.sz - ink.h) / 2, w: ink.w, h: ink.h};
 }
 
-// HOW SMALL THE MERCHANT MAY GET BEFORE IT IS NOT DRAWN AT ALL, as a share of a duty mark. The
-// sliders take these rectangles down to 215 x 107 and everything on the line shrinks with them;
-// below half a mark the figure is a smudge with a hat, and a smudge on every tile reads as dirt
-// on the board rather than as a thing that is there on purpose.
-var MERCHANT_FLOOR = 0.5;
+// THE AIR BETWEEN THE TWO FRAMES ON A DUTY LINE, in board pixels.
+//
+// The row holds four slots and two frames: the duty's two action slots, then the slot the
+// merchant left and the resource. Each frame is half the row less half of this. It is 4 rather
+// than LINE_MIN_GAP's 10 because the frames are drawn OVER the slot grid rather than laid out
+// with it -- the grid's own gap between slot 1 and slot 2 is 10, and two frames each keeping
+// the plate's 6 of padding inside that would overlap by 2. At 4 the frames keep 3 of padding on
+// their inner edges and the grid's 6 on their outer ones, and nothing on the line moves.
+var FRAME_GAP = 4;
 
-// WHERE THE MERCHANT STANDS: in the slot after the marks, like everything else on this line.
+// HOW FAR THE MERCHANT'S WAGON SITS INSIDE ITS FRAME'S COLUMN, in board pixels.
 //
-// THE SAME HEIGHT AS THE DRAWINGS BESIDE IT, which is what the trade slider scales: it is a
-// standing figure among emblems and the one thing the eye compares them by is how tall they are.
+// IT IS A FROZEN NUMBER AND NOT A FORMULA. It was arrived at as the margin an icon keeps above
+// and below inside a frame -- (62 - 51.83) / 2 at the shipped defaults -- and then fixed there.
+// Derived, it would re-place the wagon at every setting of the icons slider, which is a drawing
+// being moved by a control that has nothing to do with it.
+var WAGON_INSET = 5.09;
+
+// HOW PRESENT THE WAGON IS ON ITS TILE.
 //
-// AND THE SLIDER MOVES NOTHING ELSE, because the slots are fixed. The figure grows and shrinks
-// inside its own box about its own middle; past 100 it grows out of the box on both sides, which
-// is the point -- the size is being chosen by eye, and a marker that refused to be looked at
-// would teach nothing.
+// IT IS BEHIND THE ACOLYTES AND IT MUST STAY BEHIND THEM. The figures are what a player reads
+// on a tile; the wagon says where the Merchant is, which is a thing you look for rather than a
+// thing you read. At 0.16 it is a stain in the haze and you cannot find it; at 0.42 it competes
+// with the hoods. The hue does the finding -- one warm tile among eight -- so the figure only
+// has to be legible, not loud.
+var MERCHANT_HAZE = 0.26;
+
+// WHERE THE MERCHANT STANDS, WHICH IS NOT ON THE LINE.
 //
-// ON THE MARKS' OWN BASELINE. What reads as the line is the bottom edge of the drawings, and a
-// figure is a thing that STANDS; scaled about its middle it would float as the trade slider moved.
+// IT WAS A FOURTH EMBLEM IN A ROW OF THREE. The line holds two actions you may choose and the
+// resource the tile hands you; the merchant is neither, and the stylesheet said so -- "not a
+// choice, so it takes no pointer, and not this tile's property either". A player parsed four
+// things on every tile and discarded one of them, every turn. It also sized them: its aspect
+// went into bandFor's maximum, so the marker nobody chooses decided how big the marks are.
 //
-// AND THE BASELINE IS ASKED FOR RATHER THAN ASSUMED, which is what this got wrong. It used to
-// read `(P.sz - L.band) / 2 + L.band` -- the bottom of the UNSCALED band -- which was the marks'
-// bottom edge for as long as the marks were only ever drawn at the band. The icons slider grows
-// them about their own middle, so their baseline moved down and the merchant's did not: at icons
-// 120 the figure stood 4.3 pixels above the line it is supposed to be standing on, at every
-// setting of its own slider. The marks' bottom is `(P.sz + band * iconScale()) / 2` and that is
-// what is written here now, so the two cannot drift again whatever either slider is doing.
+// SO IT IS ON THE TILE, in the resource's own column and above it. What the Merchant provides
+// is that tile's counter, and standing the wagon over the counter says the relationship
+// without a legend. Low, so the acolytes stand in front of it rather than through it.
 //
-// NOTE THAT IT DEPENDS ON THE ICONS SLIDER AND NOT ON ITS OWN. Its own slider decides how TALL
-// the figure is; the icons slider decides where the GROUND is. Those are different questions and
-// this is the line where they meet.
-function merchantAt(P, frameX, y){
-  var L = P.line;
-  if (L.band < P.sz * MERCHANT_FLOOR) return null;
-  var ink = inkAt(P, P.most, (GRID.merch == null ? 100 : GRID.merch) / 100);
-  var baseline = y + P.ip + (P.sz + L.band * iconScale()) / 2;
-  return {x: frameX + ink.x, w: ink.w, h: ink.h, y: baseline - ink.h};
+// THE BOX IS ITS FRAME'S, LESS A FIXED INSET either side, and its height follows the drawing's
+// own aspect -- which the generator measures off the file it inlines, so a redrawn wagon is not
+// stretched into a shape nobody drew. `background-size:contain` means a changed aspect
+// letterboxes rather than distorts.
+//
+// AND THE TRADE SLIDER STILL MOVES IT, about its own middle, standing on the same floor. It
+// scales nothing else: the wagon is inside the cell and no longer has a slot on the line to
+// grow out of.
+function merchantTileBox(frameW){
+  var w = (frameW - 2 * WAGON_INSET) * ((GRID.merch == null ? 100 : GRID.merch) / 100);
+  return {w: w, h: w * (MERCHANT.h || 1), bottom: WAGON_INSET};
 }
 
-// THE SHAPES ONE DUTY'S LINE HOLDS, in slot order: its marks, the merchant, its resource. A
-// slot with nothing in it is a square, because it is still a place on the line.
+// THE SHAPES ONE DUTY'S LINE HOLDS, in slot order: its marks, the slot the merchant used to
+// stand in, its resource. A slot with nothing in it is a square, because it is still a place on
+// the line -- which is exactly what the third one now is.
+//
+// THE MERCHANT'S SHAPE IS GONE FROM HERE AND THAT IS THE POINT. bandFor takes the MAXIMUM of
+// every shape on every line, so while the wagon was on the line its aspect sized every icon on
+// the board: a drawing nobody chooses deciding how big the drawings people do choose are. It
+// cost 4% the day a wide one was tried. A square goes in its place rather than nothing at all,
+// because the four acolyte columns are the four slot middles and dropping the slot would move
+// three of them.
 function lineShapes(info){
   var out = [], most = mostActions();
   for (var k = 0; k < most; k++){
@@ -1980,7 +2044,7 @@ function lineShapes(info){
     key = key && key.seal;
     out.push((key && SHAPES[key]) || 1);
   }
-  out.push(1 / (MERCHANT.h || 1));
+  out.push(1);
   var tk = info && info.tithe != null ? info.tithe : null;
   out.push((tk != null && SHAPES["tithe:" + tk]) || 1);
   return out;
@@ -1989,9 +2053,10 @@ function lineShapes(info){
 // HOW BIG EVERY DRAWING ON THE BOARD IS, which the WIDEST one on any line decides for all of
 // them: one height, and a box wide enough to hold the broadest drawing at that height.
 //
-// THE MERCHANT IS MEASURED AT ITS OWN SIZE, not at the trade slider's. Sizing the boxes to a
-// dragged merchant would make every icon on the board shrink as it grew, which is the opposite
-// of a slider that moves one thing.
+// THE MERCHANT IS NOT IN THIS AT ALL ANY MORE, and it used to be the widest thing in it. It
+// stood on the line, so its aspect went into the same maximum as the duty marks and the
+// resources: a wagon drawn a little broad took every icon on the board down with it. Off the
+// line, the band is decided only by drawings that mean something.
 function bandFor(P){
   var worst = 1;
   GEO.duties.forEach(function(d){
@@ -2010,22 +2075,39 @@ function placeFor(r, nAct, hasTithe, shapes, line){
   if (!shapes){
     shapes = [];
     for (var k = 0; k < P.most; k++) shapes.push(1);
-    shapes.push(1 / (MERCHANT.h || 1));
+    shapes.push(1);
     shapes.push(1);
   }
   P.shapes = shapes;
   var band = (line && line.band) || P.sz;
   P.line = slotsFor(P, (line && line.box) || band, band);
   P.g = P.line.g;
-  // THE FRAME IS DRAWN ROUND THE ACTION SLOTS, with its own padding at each end. It is the last
-  // thing worked out rather than the first, because it has no say in where anything stands.
+  // TWO FRAMES OF EQUAL SIZE, DRAWN OVER THE SLOT GRID. The row runs the width of the tile and
+  // is halved: the first frame covers the two action slots, the second covers the slot the
+  // merchant left and the resource. They are drawn OVER the grid rather than laid out with it,
+  // which is the whole reason nothing on the line moves -- the slots, the band and therefore
+  // the four acolyte columns are exactly what they were.
+  //
+  // P.rowBox IS STILL THE ACTION FRAME'S NATURAL WIDTH and is still what decides whether the
+  // line fits at all. The frame is drawn narrower than that; a row that cannot hold the natural
+  // width cannot hold the halves either, so the refusal is unchanged.
   P.rowBox = P.most * P.line.box + (P.most - 1) * P.g + 2 * P.ip;
+  P.frameW = (P.innerW - FRAME_GAP) / 2;
   var x = r.x + CELL_BORDER;
   var y = r.y + r.height + PLATE_DROP;
   var tm = titheMarkAt(r, P, y);
   var has = P.g >= P.igap && P.rowBox <= P.innerW && y + P.height <= GEO.canvas.height;
   var hasT = !!hasTithe && has;
-  var mer = has ? merchantAt(P, x, y) : null;
+  // WHERE THE RESOURCE'S OWN FRAME SITS, and the resource is centred in it rather than left on
+  // its slot. The slot stays where it is for the acolyte above it; the drawing moves to the
+  // middle of the frame, which is what closes the hole the merchant left.
+  var tfr = hasT ? {x: x + P.frameW + FRAME_GAP, y: y, w: P.frameW, h: P.height} : null;
+  if (tfr) tm = {x: tfr.x + (P.frameW - tm.w) / 2, y: tm.y, w: tm.w, h: tm.h};
+  // AND THE MERCHANT'S WAGON, WHICH IS INSIDE THE TILE rather than on the line. Refused when
+  // the drawing plus its margins no longer fit the cell: the sliders take a tile to 215 x 107,
+  // and a wagon taller than its tile is cropped by `overflow:hidden` into a smear.
+  var wag = merchantTileBox(P.frameW);
+  var mer = (has && wag.h + 2 * WAGON_INSET <= r.height - 2 * CELL_BORDER) ? wag : null;
   // THE FOUR PLACES AN ACOLYTE STANDS OVER, which is the whole reason the slots are even. Seat
   // one stands over the first mark, seat two over the second, seat three over the merchant and
   // seat four over the resource -- on every tile, including the two that leave a slot empty,
@@ -2036,8 +2118,8 @@ function placeFor(r, nAct, hasTithe, shapes, line){
     for (var j = 0; j < P.line.w.length; j++)
       seats.push(x + P.line.at[j] + P.line.box / 2);
   }
-  return {p: P, x: x, y: y, has: has, titheMark: tm, merchant: mer, seats: seats,
-          width: P.rowBox, hasTithe: hasT,
+  return {p: P, x: x, y: y, has: has, titheMark: tm, titheFrame: tfr, merchant: mer,
+          seats: seats, width: P.rowBox, frameW: P.frameW, hasTithe: hasT,
           // THE ROW THE CITY SPREADS ITS PEOPLE ACROSS -- the eight duties stand them over their
           // slots instead -- and what caps how big a figure may be.
           figLeft: r.x + CELL_BORDER + P.mg,
@@ -2175,7 +2257,7 @@ function drawGrid(){
     // which happens first. One counter for both would report "three without room for icons" on a
     // board whose icons are all drawn.
     if (tkey !== null && !L.hasTithe) TITHES_DROPPED++;
-    if (hasPlate && !L.merchant) MERCHANTS_DROPPED++;
+    if (hasPlate && d.slug === MERCHANT_AT && !L.merchant) MERCHANTS_DROPPED++;
     r.figLeft = L.figLeft;
     r.figRight = L.figRight;
     // AND WHERE THIS DUTY'S PEOPLE STAND, which drawFigures reads back off GRIDPOS. It runs
@@ -2186,9 +2268,19 @@ function drawGrid(){
 
     var plate = hasPlate
       ? el("div", "iplate", {left: px(plateX), top: px(plateY),
-                             width: px(plateW), height: px(plateH),
+                             width: px(L.frameW), height: px(plateH),
                              borderRadius: px(GEO.ribbon.radius)})
       : cell;
+    // THE RESOURCE'S FRAME, WHICH IS THE SAME OBJECT. Same class, nothing added, so it cannot
+    // drift from the one beside it; `trade` is the only thing that ever distinguishes them, and
+    // only on the one tile the Merchant is standing on.
+    if (hasPlate && L.titheFrame){
+      var tf = el("div", "iplate tframe",
+                  {left: px(L.titheFrame.x), top: px(L.titheFrame.y),
+                   width: px(L.titheFrame.w), height: px(L.titheFrame.h),
+                   borderRadius: px(GEO.ribbon.radius)});
+      if (d.slug === MERCHANT_AT) tf.classList.add("trade");
+    }
 
     for (var k = 0; hasPlate && k < nAct; k++){
       var kslot = k === 0 ? "actionA" : "actionB";
@@ -2277,13 +2369,18 @@ function drawGrid(){
     // NO HANDLES AND NO DATASET. The resource carries `hoverDuty` because the Take Tithe box
     // lights the tiles that feed it; nothing points at the merchant, nothing lights it, and a
     // marker that answered the pointer would promise a move that does not exist yet.
-    if (L.merchant && MERCHANT.src){
-      var mm = el("div", "mmark",
-                  {left: px(L.merchant.x), top: px(L.merchant.y),
-                   width: px(L.merchant.w), height: px(L.merchant.h)});
-      var mi = document.createElement("img");
-      mi.src = MERCHANT.src; mi.alt = ""; mi.setAttribute("aria-hidden", "true");
-      mm.appendChild(mi);
+    if (d.slug === MERCHANT_AT && L.merchant && MERCHANT.src){
+      // A CHILD OF THE CELL, APPENDED AFTER THE SMOKE, which is the whole stacking order: above
+      // the artwork and the haze because the cell paints them first, below the acolytes because
+      // they are later siblings of the cell. No z-index anywhere.
+      // IN THE RESOURCE'S COLUMN, cell-relative, so it sits over the counter it is providing.
+      var mm = el("div", "merchbg",
+                  {left: px(L.frameW + FRAME_GAP + WAGON_INSET
+                            + (L.frameW - 2 * WAGON_INSET - L.merchant.w) / 2),
+                   bottom: px(L.merchant.bottom),
+                   width: px(L.merchant.w), height: px(L.merchant.h),
+                   opacity: String(MERCHANT_HAZE),
+                   backgroundImage: "url(" + MERCHANT.src + ")"}, cell);
       mm.dataset.duty = d.slug;
     }
 
