@@ -1785,8 +1785,8 @@ def pool(tmpl, geo):
         _function(tmpl, "standsOn"),
         _function(tmpl, "actionPhase"),
         _function(tmpl, "eligible"),
-        _function(tmpl, "tithePool"),
-        _function(tmpl, "onlyTithe"),
+        _function(tmpl, "titheAt"),
+        _function(tmpl, "canTitheAt"),
         _function(tmpl, "titheLayout"),
         _function(tmpl, "titheSlotLeft"),
         _function(tmpl, "lifted"),
@@ -1797,12 +1797,19 @@ def pool(tmpl, geo):
         # an argument. 51.83 is what the line gives at the shipped defaults, and the layout is
         # driven at two other sizes as well so nothing here can be true only at that one.
         "var MARK_H = %s;" % BOX_MARK_H,
-        "var out = {pools: {}, only: {}, layout: {}, iso: {}, isoOnly: {},",
+        "var out = {tithable: {}, layout: {}, iso: {}, carries: {},",
         "           can: {}, canIso: {}, canIsoOff: {}, canOff: {}};",
         "function _can(){ return GEO.duties.filter(function(d){ return eligible(d.slug); })",
         "                     .map(function(d){ return d.slug; }); }",
+        # WHICH TILES THIS SEAT MAY TITHE AT, which is what replaced the pool. The pool was a set
+        # of RESOURCES across the whole board; this is a set of TILES, because the tithe is
+        # declared on one.
+        "function _tithable(){ return GEO.duties.filter(function(d){ return canTitheAt(d.slug); })",
+        "                          .map(function(d){ return d.slug; }); }",
+        "out.carries = {};",
+        "GEO.duties.forEach(function(d){ out.carries[d.slug] = titheAt(d.slug); });",
         "%s.forEach(function(p){ S.seat = p;" % json.dumps(players),
-        "  out.pools[p] = tithePool(p); out.only[p] = onlyTithe();",
+        "  out.tithable[p] = _tithable();",
         "  out.can[p] = _can();",
         # AND THE SAME SEATS WITH THE PHASE TURNED OFF. The gate is the one part of this rule
         # whose failure LOOKS like success -- every duty open reads as a board with no rule --
@@ -1836,7 +1843,7 @@ def pool(tmpl, geo):
             json.dumps({"taxation": ["z"]}),
             json.dumps({_single_duty(geo, ring): ["z"]})),
         "for (var k in ISO){ S.occupancy = ISO[k]; S.seat = 'z';",
-        "  out.iso[k] = tithePool('z'); out.isoOnly[k] = onlyTithe(); out.canIso[k] = _can();",
+        "  out.iso[k] = _tithable(); out.canIso[k] = _can();",
         # AND THE SAME ONE FIGURE WITH THE PHASE TURNED OFF, which is the only place left where
         # the gate's difference can be SEEN. Every seat in the demo deal now stands on every
         # tile, so "what this seat may act on" and "every duty" are the same list for all four
@@ -1863,125 +1870,153 @@ def _tithe_token() -> dict:
 
 
 @needs_node
-def test_the_pool_is_what_this_seats_figures_are_standing_on(pool, geo):
-    """THE BOX IS NOT A PROPERTY OF THE SELECTED DUTY, which is what it looked like.
+def test_a_seat_may_tithe_exactly_where_it_stands_on_a_counter(pool, geo):
+    """WHICH TILES, NOT WHICH RESOURCES, and that is the whole of what changed here.
 
-    Taking a tithe moves nobody, so it does not matter which duty is selected when you take one.
-    What matters is where your figures already are: the pool is the resources offered by every
-    tile this seat stands on. Checked against the page's REAL demo occupancy and the REAL ring,
-    because half of what is being held is the deal rather than the arithmetic.
+    This guard used to read "the box is not a property of the selected duty" and check a POOL --
+    the set of resources under every figure this seat had. The rules say otherwise:
+    FullTurnAction carries `selected_duty` beside a `resolution` of RESOLVE_DUTY or TITHE,
+    tithe_resources_for_position is keyed by position, and the event text reads "took the tithe
+    at {duty}". A tithe is declared on a tile.
 
-    Falsify: read the selected duty's resource instead, or drop the occupancy test.
+    SO THE ANSWER IS A SET OF TILES: the ones this seat stands on that carry a counter. Taxation
+    carries none and is therefore never tithable however many figures are on it -- which is the
+    same thing the old guard said about the pool, one object over.
+
+    Checked against the page's REAL demo occupancy and the REAL ring, because half of what is
+    being held here is the deal rather than the arithmetic.
+
+    Falsify: offer a tile the seat does not stand on, or a tile with no counter.
     """
-    # WORKED OUT FROM THE DEAL RATHER THAN TYPED. It used to be ["wheat", "stone"], which was
-    # p1's three tiles in the old demo occupancy -- and every seat stands on every duty now, so
-    # a typed answer would be a sentence about a board that no longer exists. What the guard is
-    # for survives: the pool is what THIS seat's figures are standing on, whatever that is.
-    want = []
-    for (slug, _n, _d), key in zip(geo.DUTIES, _v2_tithe()):
-        if key and key != _tithe_token()["wild"] and "p1" in _v2_seats()[slug] and key not in want:
-            want.append(key)
-    assert sorted(pool["pools"]["p1"]) == sorted(want), (
-        "p1 stands on tiles offering %s and got %%s" % want
-        % pool["pools"]["p1"])
-    assert pool["pools"]["p2"] == ["wheat", "stone", "silver"], pool["pools"]["p2"]
+    seats = _v2_seats()
+    ring = dict(zip([s for s, _n, _d in geo.DUTIES], _v2_tithe()))
+    for seat, got in pool["tithable"].items():
+        want = sorted(slug for slug, key in ring.items()
+                      if key is not None and seat in seats.get(slug, []))
+        assert sorted(got) == want, (
+            "%s stands on tiles carrying something at %s and may tithe at %s"
+            % (seat, want, sorted(got)))
+    assert any(pool["tithable"].values()), "no seat may tithe anywhere, so this proves nothing"
+    assert pool["carries"]["taxation"] is None, (
+        "Taxation carries a counter in this deal, so the guard below is not testing anything")
+    for seat, got in pool["tithable"].items():
+        assert "taxation" not in got, "%s is offered a tithe at Taxation" % seat
+
+    # AND THE DEAL CANNOT SHOW THE STANDING RULE, which is why the isolated cases exist. Every
+    # seat in the demo occupancy stands on every duty, so "where I stand" and "every tile with a
+    # counter" are the same list for all four of them -- a page that had dropped the standing
+    # test entirely would agree with every line above. One figure nowhere is the whole case.
+    assert pool["iso"]["nowhere"] == [], (
+        "a seat standing on nothing may still tithe at %s" % pool["iso"]["nowhere"])
+    assert pool["iso"]["oneOnly"] and len(pool["iso"]["oneOnly"]) < len(pool["carries"]), (
+        "a seat standing on one tile may tithe at %s, which is not one tile"
+        % pool["iso"]["oneOnly"])
 
 
 @needs_node
-def test_the_pool_is_a_set_in_the_generators_own_order(pool):
-    """FIGURES ON TWO STONE TILES GIVE YOU STONE, NOT STONE TWICE.
+def test_two_tiles_carrying_the_same_counter_are_two_different_tithes(pool, geo):
+    """THE THING THE POOL COULD NOT SAY, and the reason it had to go.
 
-    You take ONE resource, so a second tile offering the same thing changes nothing you could
-    choose -- and a box listing stone twice would be offering a choice between a thing and
-    itself. p1 stands on two wheat tiles and gets one wheat.
+    A pool is a set of resources, so two tiles both carrying stone collapsed into one entry and
+    the board could not name which stone you had taken. The old guard asserted that collapse as
+    a feature -- "figures on two stone tiles give you stone, not stone twice" -- which is true
+    about the RESOURCE and false about the MOVE: the engine's tithe is declared at a position,
+    so those are two different declarations that happen to gain the same thing.
 
-    AND IN A FIXED ORDER, which is the generator's. Walking the duties and appending as they come
-    would list a pool in whatever order the ring happens to run, so the same two resources would
-    swap places between seats and the box would never settle.
+    THE DEAL HAS A PAIR IN IT, which is what makes this checkable at all rather than a statement
+    about a board that might never occur. If a future ring has no duplicate counter under one
+    seat this fails loudly rather than passing vacuously.
 
-    Falsify: build the pool by appending per duty, or sort it some other way.
+    Falsify: collapse the tithable tiles by their resource again.
     """
-    for seat, got in pool["pools"].items():
-        assert len(got) == len(set(got)), "%s's pool repeats: %s" % (seat, got)
-    order = _tithe_token()["order"]
-    for seat, got in pool["pools"].items():
-        assert got == [k for k in order if k in got], (
-            "%s's pool is %s, which is not %s order" % (seat, got, order))
+    ring = dict(zip([s for s, _n, _d in geo.DUTIES], _v2_tithe()))
+    pairs = {}
+    for seat, got in pool["tithable"].items():
+        by_key = {}
+        for slug in got:
+            by_key.setdefault(ring[slug], []).append(slug)
+        twins = {k: v for k, v in by_key.items() if len(v) > 1}
+        if twins:
+            pairs[seat] = twins
+    assert pairs, (
+        "no seat in this deal stands on two tiles carrying the same counter, so the collapse "
+        "this guard exists to prevent could not be seen: %s" % pool["tithable"])
+    for seat, twins in pairs.items():
+        for key, slugs in twins.items():
+            assert len(set(slugs)) == len(slugs), (
+                "%s is offered %s twice at the same tile" % (seat, key))
 
 
 @needs_node
-def test_the_cornucopia_unions_every_resource_in_and_taxation_adds_none(pool):
-    """THE WILDCARD'S WHOLE RULE IN ONE LINE, and the one duty that offers nothing.
+def test_the_wildcard_is_the_only_counter_that_asks_which_resource(pool, tmpl):
+    """ONE TILE IN FOUR ASKS A QUESTION, AND THE BOX APPEARS FOR EXACTLY THAT ONE.
 
-    A figure on the cornucopia tile lets you take any resource, so rather than appearing in the
-    box as a fourth thing to choose it puts the other three in. p3 stands on Construct and on
-    nothing else that offers silver -- Produce is p2 and p3 both, so take care -- and still has
-    the full three.
+    tithe_resources_for_position returns nothing on Taxation, ONE resource on a plain counter and
+    three on the cornucopia. So the resource is only a decision on the wildcard, and everywhere
+    else it is whatever is sitting on the tile.
 
-    TAXATION ADDS NOTHING, which is the other end of the same test: it is the one duty with no
-    resource, and a pool that counted it would be offering something that does not exist.
+    THE WILDCARD USED TO UNION ITSELF AWAY. Under the pool it never appeared as a thing to
+    choose -- it put the other three in and vanished -- which was the right rendering of a pool
+    and is the wrong one of a tile. It IS a tile, you stand on it, and you may tithe there; what
+    it cannot do is name your resource for you.
 
-    Falsify: let the wildcard into the pool as itself, or give Taxation a resource.
+    Falsify: open the box for a plain counter, or set a resource when the wildcard is taken.
     """
-    order = _tithe_token()["order"]
     wild = _tithe_token()["wild"]
+    order = _tithe_token()["order"]
 
-    # ONE FIGURE ON THE CORNUCOPIA AND NOWHERE ELSE, which is the only way to see the rule at
-    # all. Every seat in the demo state that stands on Construct also stands on a silver tile, so
-    # a pool built WITHOUT the union comes out identical for all of them -- this guard passed on
-    # a page that had dropped the rule entirely until a mutation said so.
-    assert pool["iso"]["wildOnly"] == order, (
-        "a figure on the cornucopia alone should hold every resource, not %s"
-        % pool["iso"]["wildOnly"])
-    for where, got in list(pool["pools"].items()) + list(pool["iso"].items()):
-        assert wild not in got, (
-            "%s's pool offers the wildcard itself, which cannot be taken: %s" % (where, got))
+    # THE PAGE'S OWN RULE FOR WHEN THE BOX IS THERE, read rather than re-derived.
+    draw = _code(_function(tmpl, "drawTithe"))
+    assert "titheAt(S.duty) === TITHE.wild" in draw, (
+        "the box no longer opens for the wildcard alone:\n%s" % draw)
+    assert "TITHE.order" in draw and "tithePool" not in draw, (
+        "the box is not offering every resource there is:\n%s" % draw)
 
-    # AND ONE FIGURE ON TAXATION, for the same reason: both seats standing there already hold
-    # wheat, so giving Taxation a resource changed nothing anybody could measure.
-    assert pool["iso"]["taxOnly"] == [], (
-        "a figure on Taxation alone should hold nothing, not %s" % pool["iso"]["taxOnly"])
+    # AND THE CLICK THAT SETS THE RESOURCE EVERYWHERE ELSE.
+    take = _code(_function(tmpl, "titheAtTile"))
+    assert "=== TITHE.wild ? null :" in take.replace("\n", " "), (
+        "a plain counter no longer names its own resource:\n%s" % take)
 
-    # AND A SEAT STANDING NOWHERE HAS NOTHING. The empty box is the case easiest to forget and
-    # the one that lets a confirm be offered for a move nobody can make.
-    #
-    # DRIVEN BY A SEAT OF THIS FILE'S OWN, NOT BY THE DEAL. It used to be p4, which stood on no
-    # duty in the demo occupancy -- and the demo is a bench: every seat now has a figure on every
-    # tile so the four acolytes can be checked against the four slots they stand over. A deal
-    # arranged for looking at is the wrong place to keep a degenerate case; `nowhere` is a seat
-    # standing on nothing, which is the case itself rather than a board that happens to contain
-    # it.
-    assert pool["iso"]["nowhere"] == [], pool["iso"]["nowhere"]
-    assert all(pool["pools"][p] for p in pool["pools"]), (
-        "a seat in the demo deal holds nothing, so the board opens with a box the bench cannot "
-        "show: %s" % pool["pools"])
+    # A FIGURE ON THE CORNUCOPIA ALONE may tithe, and only there.
+    assert pool["iso"]["wildOnly"], (
+        "a figure on the cornucopia alone may not tithe anywhere")
+    carried = {pool["carries"][s] for s in pool["iso"]["wildOnly"]}
+    assert carried == {wild}, (
+        "a figure on the cornucopia alone may tithe at %s, which carry %s"
+        % (pool["iso"]["wildOnly"], sorted(carried)))
+    assert len(order) == 3, "the wildcard's three answers are no longer three"
 
 
 @needs_node
-def test_one_resource_answers_itself_the_way_a_one_action_duty_does(pool):
-    """WHERE THERE IS NOTHING TO CHOOSE, CHOOSING THE THING CHOOSES IT.
+def test_a_plain_counter_is_not_a_choice_and_the_tile_names_it(pool, tmpl):
+    """WHERE THERE IS NOTHING TO CHOOSE, CHOOSING THE TILE CHOOSES IT.
 
-    `onlySlot` settled this shape for a duty holding one action; a pool holding one resource is
-    the same question. Without it the board sits with the Take Tithe box lit, the confirm
-    withheld, and exactly one place to click to proceed -- a second click with one possible
-    target, which reads as the board not having noticed the first.
+    `onlySlot` settled this shape for a duty holding one action and `onlyTithe` used to settle it
+    for a pool holding one resource. The pool is gone and the shape survives it in a stronger
+    form: on a plain counter there was never a decision to make at all, because the rules give
+    you what is sitting on the tile. So the resource is set by the click that picks the tile, and
+    the confirm is live immediately.
 
-    Falsify: always return null, or return the first of any pool.
+    THE CONFIRM IS THE PROOF. `ready` withholds it while a tithe has no resource, so a plain
+    counter that failed to name itself would leave the board with a tile chosen, a resource lit
+    and no way to proceed -- which is exactly the state the old onlyTithe existed to avoid.
+
+    Falsify: leave S.tithe null for a plain counter, or set one for the wildcard.
     """
-    # NO SEAT IN THE DEMO STATE HAS A POOL OF ONE, so driven against it alone this guard took
-    # the `len == 1` branch exactly never and agreed with a function that returned null always.
-    # `oneOnly` stands one figure on one ordinary duty, which is the whole case.
-    assert len(pool["iso"]["oneOnly"]) == 1, pool["iso"]["oneOnly"]
-    assert pool["isoOnly"]["oneOnly"] == pool["iso"]["oneOnly"][0], (
-        "a pool of one does not answer itself: %r" % pool["isoOnly"]["oneOnly"])
-    assert pool["isoOnly"]["nowhere"] is None, "an empty pool answered with something"
+    take = _code(_function(tmpl, "titheAtTile"))
+    assert "S.tithe = titheAt(duty) === TITHE.wild ? null : titheAt(duty)" in (
+        " ".join(take.split())), (
+        "the tile no longer names its own resource:\n%s" % take)
+    ready = _code(tmpl)
+    assert "S.slot && !(S.slot === TITHE_SLOT && !S.tithe)" in " ".join(ready.split()), (
+        "the confirm no longer waits for a tithe to name a resource")
 
-    for seat, got in pool["pools"].items():
-        want = got[0] if len(got) == 1 else None
-        assert pool["only"][seat] == want, (
-            "%s has a pool of %d (%s) and answers %r" % (seat, len(got), got, pool["only"][seat]))
-    assert any(len(g) > 1 for g in pool["pools"].values()), (
-        "no seat has more than one resource, so the null case is never shown")
+    # AND THE RECONCILE RE-DERIVES IT rather than remembering, which is what makes a tithe
+    # carried across a seat change impossible to leave pointing at the wrong resource.
+    rec = " ".join(_code(_function(tmpl, "reconcileTithe")).split())
+    assert "var key = titheAt(S.duty)" in rec and "TITHE.wild" in rec, (
+        "the reconcile no longer re-derives the resource from the tile:\n%s" % rec)
+    assert pool["iso"]["oneOnly"], "the isolated single-tile case offers no tithe at all"
 
 
 @needs_node
@@ -2137,8 +2172,7 @@ def test_the_box_draws_a_resource_at_the_height_the_duty_line_does(tmpl):
         "the height is no longer measured from a real cell:\n%s" % src)
 
     body = _code(tmpl)
-    for call in ("titheLayout(0, lineMarkHeight())",
-                 "titheLayout(pool.length, lineMarkHeight())",
+    for call in ("titheLayout(pool.length, lineMarkHeight())",
                  "controlBox(lineMarkHeight())"):
         assert call in body, (
             "`%s` is not what the page calls, so the box can be sized from something else" % call)
@@ -2170,26 +2204,30 @@ def test_choosing_an_action_puts_the_resource_down(tmpl):
 
 
 @needs_node
-def test_the_board_never_claims_a_duty_and_a_tithe_at_once(tmpl):
-    """TAKING A TITHE CHOOSES NO DUTY, so no duty may wear the chosen rim while one is taken.
+def test_the_tile_a_tithe_is_declared_on_wears_the_chosen_rim(tmpl):
+    """A TITHE IS A CHOICE AT A TILE, so the tile it is taken at is chosen.
 
-    Nobody moves when you take a tithe, so it does not matter which duty was selected -- and the
-    board sat with the gold rim on whichever tile you were last looking at while the Take Tithe
-    box was also lit, which is two answers to a question that has one. The cards above stay up,
-    because they are what you are BROWSING; the rim is what says CHOSEN.
+    THIS GUARD SAID THE OPPOSITE FOR A ROUND AND THE REASON IS WORTH KEEPING. While a tithe came
+    out of a pool it belonged to no tile -- "nobody moves when you take a tithe, so it does not
+    matter which duty was selected" -- and the board sat with the gold rim on whichever tile you
+    happened to be looking at while the Take Tithe box was lit, which was two answers to a
+    question with one. So dutyChosen grew a `S.slot !== TITHE_SLOT` half.
 
-    THIS GUARD USED TO READ render()'s TEXT AND THAT IS WHY IT MISSED THE SEQUEL. It asked that
-    `var chosen = ...` mentioned the tithe, which was true of render() for as long as render()
-    was the only place the rim was drawn -- and drawGrid()'s post-rebuild sweep was drawing it
-    too, from `d.slug === S.duty` alone. The rule now has one name and this asks what it ANSWERS;
-    test_both_places_that_draw_the_rim_ask_the_one_rule holds that both sites ask it.
+    THE ENGINE SAYS THE TITHE IS AT A TILE. FullTurnAction carries `selected_duty` beside a
+    `resolution` of RESOLVE_DUTY or TITHE, and the event text reads "took the tithe at {duty}".
+    The tile a tithe is declared on is chosen in exactly the sense this asks about, so the half
+    has come back off and the rule is the plain one again.
 
-    THE CASE IN THE MIDDLE IS NOT A MISTAKE. A duty with no action chosen yet still wears the
-    rim -- pickDuty puts the duty down and clears the slot -- so a null slot is chosen and only
-    the tithe is not. A guard that demanded a slot as well would forbid the state the board is in
-    for the whole moment between picking a duty and picking its action.
+    THE CASE IN THE MIDDLE IS STILL NOT A MISTAKE. A duty with no action chosen yet wears the
+    rim -- pickDuty puts the duty down and clears the slot -- so a null slot is chosen. A guard
+    demanding a slot as well would forbid the state the board is in for the whole moment between
+    picking a duty and picking what to do there.
 
-    Falsify: drop the `S.slot !== TITHE_SLOT` half of dutyChosen and the third case lights.
+    AND IT IS STILL ONE RULE IN ONE PLACE: test_both_places_that_draw_the_rim_ask_the_one_rule
+    holds render() and drawGrid()'s sweep to asking dutyChosen rather than either of them
+    spelling the question out again.
+
+    Falsify: put the tithe exclusion back and the tile a tithe is taken at goes dark.
     """
     prelude = "\n".join([
         "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
@@ -2200,7 +2238,7 @@ def test_the_board_never_claims_a_duty_and_a_tithe_at_once(tmpl):
     got = _node(prelude, "[at('clerical', 'actionA'), at('clerical', null),"
                          " at('clerical', TITHE_SLOT), at('produce', 'actionA'),"
                          " at('produce', TITHE_SLOT)]")
-    assert got == [True, True, False, False, False], (
+    assert got == [True, True, True, False, False], (
         "dutyChosen answered %s for: clerical+action, clerical+nothing, clerical+tithe, "
         "another duty+action, another duty+tithe" % got)
 
@@ -2239,9 +2277,19 @@ def test_a_change_of_seat_reconciles_a_tithe_already_chosen(tmpl):
     Falsify: drop the call from the seat handler, or move it inside render.
     """
     body = _code(_function(tmpl, "reconcileTithe"))
-    assert "tithePool(S.seat)" in body, "the reconciliation no longer asks the new seat's pool"
-    assert "S.slot = null" in body, "an empty pool no longer puts the choice down:\n%s" % body
-    assert "onlyTithe()" in body, "a shrunken pool no longer re-answers itself:\n%s" % body
+    assert "canTitheAt(S.duty)" in body, (
+        "the reconciliation no longer asks whether the new seat may tithe at the tile\n"
+        "the choice was declared on")
+    assert "S.slot = null" in body, (
+        "a tithe at a tile this seat has lost no longer puts the choice down:\n%s" % body)
+    # AND THE RESOURCE IS RE-DERIVED, not remembered. A plain counter has one answer and the new
+    # tile is where it comes from, so a tithe carried across a seat change cannot keep pointing
+    # at a resource the tile does not offer. Only the wildcard remembers, and only while what it
+    # remembers is still one of the three.
+    assert "var key = titheAt(S.duty)" in body, (
+        "the resource is no longer taken from the tile on reconcile:\n%s" % body)
+    assert "TITHE.order.indexOf(S.tithe)" in body, (
+        "a wildcard tithe can survive with a resource that is not one of the three:\n%s" % body)
     # THROUGH reconcile(), WHICH IS THE PAIR. The seat picker called reconcileTithe alone while
     # the tithe was the only half there was; the duty half arrived with eligibility and was
     # forgotten at exactly this call site in the first draft. So what is pinned is that the seat
@@ -2282,23 +2330,23 @@ def test_a_seat_may_act_exactly_where_its_figures_stand(pool):
 
 
 @needs_node
-def test_being_able_to_act_is_wider_than_feeding_the_box(pool):
-    """TAXATION IS THE WHOLE OF THIS TEST, and it is why eligibility is not the pool.
+def test_being_able_to_act_is_wider_than_being_able_to_tithe(pool):
+    """TAXATION IS THE WHOLE OF THIS TEST, and it is why the two questions stay separate.
 
-    It is the one duty with no resource, so figures there make its actions available and add
-    nothing to the Take Tithe box. "You may act here" is a SUPERSET of "this feeds the box" -- so
-    a board that built the pool first and reused it as eligibility would have quietly made
-    Taxation unplayable, which is the kind of mistake that reads as a missing feature rather than
-    as a bug.
+    It is the one duty with no counter, so figures there make its ACTIONS available and offer no
+    tithe. "You may act here" is a SUPERSET of "you may tithe here" -- so a board that defined
+    one as the other would have quietly made Taxation unplayable, which reads as a missing
+    feature rather than as a bug.
 
-    Falsify: define eligibility as `tithePool(seat).indexOf(...) >= 0`, or give Taxation a key.
+    Falsify: define eligibility as canTitheAt, or give Taxation a counter.
     """
     assert pool["canIso"]["taxOnly"] == ["taxation"] and pool["iso"]["taxOnly"] == [], (
-        "a figure on Taxation alone: may act on %s, offers %s"
+        "a figure on Taxation alone: may act on %s, may tithe at %s"
         % (pool["canIso"]["taxOnly"], pool["iso"]["taxOnly"]))
     for seat, can in pool["can"].items():
-        got = pool["pools"][seat]
-        assert not got or can, "%s has a pool %s with nowhere to act" % (seat, got)
+        got = pool["tithable"][seat]
+        assert set(got) <= set(can), (
+            "%s may tithe at %s but may only act at %s" % (seat, got, can))
 
 
 @needs_node
@@ -2332,19 +2380,27 @@ def test_nothing_is_refused_outside_action_selection(pool):
         "the gate makes no difference to a seat standing nowhere, so it is not a gate")
 
 
-def test_the_pool_and_the_tiles_ask_one_question(tmpl):
+def test_tithing_and_acting_ask_one_standing_rule(tmpl):
     """ONE WALK OF THE OCCUPANCY, TWO READERS, because the disagreement would be ON SCREEN.
 
-    Written twice, the box could offer a resource from a tile the board had just refused to let
-    you act on. Both go through standsOn, and neither re-implements it.
+    Written twice, the board could offer a tithe at a tile it had just refused to let you act
+    on. Both go through standsOn, and neither re-implements it.
 
-    Falsify: inline `S.occupancy[...].indexOf(seat) >= 0` back into either one.
+    AND canTitheAt GOES THROUGH eligible AS WELL, which is the newer half. A tithe and an action
+    are the two things you may choose at a tile, so anything that takes away the right to act
+    there -- a seat change, a phase that is not Action Selection -- has to take the tithe with
+    it. Asking standsOn alone would have left the tithe live in a phase where nothing is.
+
+    Falsify: inline the occupancy walk into either one, or let canTitheAt skip eligible.
     """
-    for name in ("tithePool", "eligible", "lightTithe"):
+    for name in ("canTitheAt", "eligible"):
         body = _code(_function(tmpl, name))
         assert "standsOn(" in body, "%s no longer asks the standing rule:\n%s" % (name, body)
         assert "indexOf(seat)" not in body and "indexOf(S.seat)" not in body, (
             "%s walks the occupancy itself, so there are two answers again:\n%s" % (name, body))
+    can = _code(_function(tmpl, "canTitheAt"))
+    assert "eligible(slug)" in can, (
+        "a tithe can be taken where an action cannot, so the two have come apart:\n%s" % can)
     rule = _code(_function(tmpl, "standsOn"))
     assert "S.occupancy[slug]" in rule and "indexOf(seat)" in rule, (
         "the standing rule no longer reads the occupancy: %s" % rule)
@@ -2726,20 +2782,32 @@ def test_the_box_says_it_in_words_and_the_tiles_say_it_in_light(tmpl):
         "the box is still given a class nothing draws, which is a write with no reader:\n%s"
         % sweep)
 
+    # AND THERE IS NO EMPTY BOX TO WRITE IN ANY MORE. It used to say "no tithe available" across
+    # its own middle, which was a thing only the box could know, because the pool was a fact
+    # about the whole board. A tile that carries no counter now says so by having no resource on
+    # its line, in the place the choice is made -- so the sentence has nowhere to go and nothing
+    # to say, and the box simply is not there.
     empty = _code(_function(tmpl, "drawTithe"))
-    assert "no tithe available" in empty, (
-        "the empty box no longer writes what is wrong with it:\n%s" % empty[-700:])
+    assert "no tithe available" not in empty, (
+        "the box still writes about an empty pool, and there is no pool:\n%s" % empty[-700:])
+    assert 'classList.toggle("away"' in empty, (
+        "the box no longer takes itself off the board when it has nothing to ask:\n%s" % empty)
 
     assert _rule(tmpl, ".art.sel, .panel.sel").get("outline-color") == "var(--line)", (
         "the chosen box no longer takes the gold from --line. The outline itself is declared on "
         "the base rules now, because the row wears three states rather than one; see "
         "test_the_action_row_wears_the_wheels_three_states.")
 
-    take = _code(_function(tmpl, "takeTithe"))
-    assert "explainWhy(GEO.lines.noTithe)" in take, (
-        "a press on an empty box is silent again:\n%s" % take)
-    assert re.search(r"if \(!tithePool\(S\.seat\)\.length\) return explainWhy", take), (
-        "the box is refused somewhere other than on the pool being empty:\n%s" % take)
+    # THE PANEL IS NOT A BUTTON ANY MORE EITHER. It was pressable, and refused an empty pool out
+    # loud; it holds the wildcard's three resources and nothing else now, so a press on the panel
+    # itself has nothing to mean. What refuses out loud is the resource on a tile you are not
+    # standing on -- see titheAtTile.
+    take = _code(_function(tmpl, "titheAtTile"))
+    assert "explain(duty, TITHE_SLOT)" in take, (
+        "a click on a resource you have no claim to is silent:\n%s" % take)
+    assert re.search(r"if \(!canTitheAt\(duty\)\) return explain", take), (
+        "the refusal is taken on something other than whether this seat may tithe here:\n%s"
+        % take)
 
 
 def test_the_phase_picks_the_film_and_the_occupancy_picks_the_tiles(tmpl):
@@ -3041,52 +3109,49 @@ def _rule_free(text: str) -> str:
     return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
 
 
-def test_a_tiles_resource_is_a_label_and_takes_no_clicks(tmpl):
-    """IT WAS CLICKABLE FOR A ROUND AND THE MECHANIC TOOK THAT BACK.
+def test_a_tiles_resource_is_a_choice_where_you_stand_and_nowhere_else(tmpl):
+    """IT WAS A LABEL FOR A ROUND, AND THE RULES TOOK THAT BACK.
 
-    You do not get Build Roads' stone by clicking Build Roads' stone. You get stone because one
-    of YOUR figures stands on a tile that offers it -- and the tile draws its resource whether
-    you stand there or not, so a click here would offer something you may have no claim to, and
-    would put one decision in two places. The choosing happens in the box, against the pool.
+    The guard this replaces said "you do not get Build Roads' stone by clicking Build Roads'
+    stone", on the reasoning that a tithe came out of a pool and the tile merely advertised what
+    it offered. The engine disagrees: a tithe is declared at a position, so at a tile you may act
+    on, its counter is the third thing you may choose there beside the two actions.
 
-    AND IT IS NOT GREYED, for the reason the controls column already gives about Map and Hire: a
-    disabled look promises a state the thing can enter later, and these never become clickable.
-    They are drawn at the same rest weight as the duty marks beside them.
+    WHERE YOU STAND AND NOWHERE ELSE, which is what answers the original objection. The old
+    worry was that a click would offer something you may have no claim to -- and `takeable` is
+    the claim, drawn from the same standing the mist is drawn from, so a resource on a tile you
+    are not on takes no pointer and no cursor.
 
-    IT DOES ANSWER THE POINTER NOW, AND THAT IS NOT THE SAME AS BEING CHOOSABLE. This guard read
-    `pointer-events: none` for a round, on the reasoning that a thing you cannot choose should
-    not answer the pointer at all -- and that went one step too far. With no pointer events the
-    element receives no mouseover either, so the one question a player has about it, WHICH
-    RESOURCE IS THAT, had nowhere to be answered. Pointing at something to find out what it is
-    is not choosing it, and the line it puts in the status bar is all it gained.
+    IT IS LIT LIKE A MARK, NOT FRAMED LIKE ONE. render()'s loop over `#board .seal, #board
+    .tmark` sets `on` by duty AND slot, so the resource and the action marks are chosen by one
+    rule; the frame around the resource is left alone, because its fill already says where the
+    Merchant is.
 
-    Falsify: wire a click to it, let it brighten on hover, or take the pointer away again and
-    leave it mute.
+    Falsify: wire the click without the standing test, drop `dataset.slot`, or take the hover
+    brightening off a takeable resource.
     """
     block = _tithe_block(tmpl)
-    for bad in ("addEventListener", "dataset.slot", '"seal"', "wireDrop", "pickFile"):
+    assert 'tm.dataset.slot = TITHE_SLOT' in block, (
+        "the resource answers for no slot, so render() can never light it:\n%s" % block)
+    assert 'tm.addEventListener("click", titheAtTile)' in block, (
+        "the resource takes no click:\n%s" % block)
+    assert "canTitheAt(d.slug)" in block, (
+        "the resource is drawn pressable without asking whether this seat may:\n%s" % block)
+    for bad in ('"seal"', "wireDrop", "pickFile"):
         assert bad not in block, (
-            "the tile's resource carries %s, so it is a control again:\n%s" % (bad, block))
-    assert "tm.dataset.duty = d.slug" in block, (
-        "the label no longer knows its duty, so the box cannot light the tiles feeding a resource")
+            "the tile's resource carries %s, so the art machinery will find it:\n%s"
+            % (bad, block))
+
     rule = _rule(tmpl, ".tmark")
     assert rule.get("pointer-events") == "auto", (
-        "the tile's resource takes no pointer events, so it receives no mouseover and cannot "
-        "say what it is: %s" % rule)
-    assert "cursor" not in rule, (
-        "the label sets a cursor, which is how an inert thing starts looking pressable: %s" % rule)
-    # COMMENTS STRIPPED BEFORE THE SQUASH. Written against the raw template this fired on the
-    # stylesheet's own comment explaining that there is no `.tmark.filled:hover` rule -- a guard
-    # failing on the prose that describes the thing it forbids, which is the fourth time this
-    # board has managed that. The squash is what makes it easy: it turns a sentence into
-    # something that contains every selector it mentions.
-    lit = re.sub(r"\s+", "", _code(_rule_free(tmpl)))
-    assert ".tmark.filled:hover" not in lit, (
-        "a label brightens under the pointer, which is a button that does nothing when pressed")
-    assert ".tmark.filled.on" not in lit, "a label can be chosen"
-    # IT STILL LIGHTS WHEN THE BOX POINTS AT IT, which is the job it kept.
-    assert ".tmark.filled.feeds{filter" in lit, (
-        "hovering a resource in the box no longer lights the tiles feeding it")
+        "the tile's resource takes no pointer events, so it cannot answer a click")
+    assert _rule(tmpl, ".tmark.filled.takeable").get("cursor") == "pointer", (
+        "a takeable resource does not say so with the cursor")
+    lit = _rule(tmpl, ".tmark.filled.takeable:hover, .tmark.filled.on")
+    assert lit.get("filter"), "a takeable resource neither brightens under the pointer nor when chosen"
+    body = _code(tmpl)
+    assert ".tmark.filled.feeds" not in body, (
+        "the pool's feeds wash is still here, and there is no pool to make legible")
 
 
 def test_the_seat_is_demo_state_and_says_so(tmpl):
@@ -3109,7 +3174,7 @@ def test_the_seat_is_demo_state_and_says_so(tmpl):
     wire = _code(_function(tmpl, "wireGrid"))
     assert "S.seat = seat.value" in wire, "the picker does not set the seat"
     # AND THE POOL READS IT RATHER THAN A PLAYER INDEX.
-    assert "tithePool(S.seat)" in _code(tmpl), "nothing asks the pool for the chosen seat"
+    assert "canTitheAt(" in _code(tmpl), "nothing asks what the chosen seat may tithe at"
 
 
 def test_the_top_line_answers_for_the_tithe_once_it_is_being_taken(tmpl):
@@ -3275,18 +3340,24 @@ def test_a_resources_name_comes_from_the_tree_and_not_from_a_capital_letter(tmpl
 def test_the_resource_order_and_the_wildcard_come_from_the_generator(tmpl):
     """TWO FACTS ABOUT THE TREE, AND THE TREE IS WHAT THE GENERATOR WALKS.
 
-    The page needs the ORDER to list a pool the same way every time and the WILD one to know what
-    unions the rest in. Written out in the template they would be a second list to keep in step
-    with TITHE_KEYS -- and the failure would be silent: a page whose order had drifted would
-    simply list resources in a different sequence from the one the build reports.
+    The page needs the ORDER to list the wildcard's three answers the same way every time, and
+    the WILD one to know which counter asks a question at all. Written out in the template they
+    would be a second list to keep in step with TITHE_KEYS -- and the failure would be silent: a
+    page whose order had drifted would simply list resources in a different sequence from the
+    one the build reports, and one whose wildcard had drifted would open the box on the wrong
+    tile.
+
+    THE TWO READERS ARE drawTithe AND titheAtTile now, which is where the pool used to be: one
+    decides whether the box opens and fills it, the other decides whether the tile names its own
+    resource. Both read the generator's answer rather than a name typed here.
 
     Falsify: write the three names or the wildcard into the template.
     """
     assert re.search(r"^var TITHE = __TITHE__;$", tmpl, re.M), (
         "the page no longer takes the resources from the generator")
-    body = _code(_function(tmpl, "tithePool"))
+    body = _code(_function(tmpl, "drawTithe")) + _code(_function(tmpl, "titheAtTile"))
     assert "TITHE.order" in body and "TITHE.wild" in body, (
-        "the pool no longer reads the generator's answer:\n%s" % body)
+        "the box and the tile no longer read the generator's answer:\n%s" % body)
     for key in _tithe_keys():
         assert '"%s"' % key not in _code(tmpl), (
             "the template writes the resource name %r out instead of reading TITHE" % key)
@@ -3424,7 +3495,7 @@ def test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state(tmpl):
                      draw), (
         "the chosen resource is not lit from the state:\n%s" % draw)
 
-    for fn in ("titheClick", "takeTithe", "select", "pickAction"):
+    for fn in ("titheClick", "titheAtTile", "select", "pickAction"):
         body = _code(_function(tmpl, fn))
         assert "classList" not in body, (
             "%s sets a cue where the click happens rather than leaving it to the draw:\n%s"
