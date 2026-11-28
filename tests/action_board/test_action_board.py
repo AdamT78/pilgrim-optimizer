@@ -541,6 +541,132 @@ def test_a_cutouts_record_quotes_the_numbers_the_script_actually_uses():
     assert checked, "no cutout records to check"
 
 
+def test_the_cutter_will_not_climb_over_art_it_did_not_make():
+    """THE ONE THING THAT COULD SILENTLY PUT THE OLD ICONS BACK ON THE BOARD.
+
+    Three of this board's trees are picked by VERSION rather than by folder -- the three
+    controls through bundled_controls() and the four tithe resources through bundled_tithe(),
+    both taking the highest vNN. For those, filing a cut IS the switch, which is exactly what
+    makes them unsafe for a drawing that arrives READY TO USE.
+
+    THE FAILURE HAS THREE STEPS AND NONE OF THEM ERRORS. A flat emblem on transparency has no
+    painted field, so cut_by_version never chooses it as the source; it is simply the newest
+    file. It is also not the cut of anything, so the "already this exact cut" comparison does
+    not fire. So the next --write cuts the OLD v01 drawing again and files it one version ABOVE
+    the new art, that version wins, and the board goes back to the picture that was replaced.
+    Nothing is reported, because every rule involved is working as written.
+
+    IT WAS LIVE FOR A FORTNIGHT. The four tithe resources were replaced on 2026-11-28 with
+    drawings that needed no cutting, filed as v04 in the cutter's own folder; from that commit
+    a dry run offered resource_*_icon_v05 for all four, cut from the v01 drawings.
+
+    SO THE RECORD IS ASKED, in the word it already has: `archive: "self"` means a file that is
+    its own untouched original -- the same meaning generate_icon_sizer.origin_of gives it. This
+    drives the real cut_by_version against a tree built here and checks that it leaves it alone,
+    rather than reading the source for the word.
+
+    Falsify: drop the archive test from cut_by_version, or ask it of the source rather than of
+    the newest version.
+    """
+    import importlib.util
+    import numpy as np
+    from PIL import Image
+
+    spec = importlib.util.spec_from_file_location(
+        "_knockout3", ROOT / "tools" / "duty_art" / "knockout_icons.py")
+    knock = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = knock
+    spec.loader.exec_module(knock)
+
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = pathlib.Path(tmp)
+        # v01: a DRAWING -- light emblem on a painted dark field, which is what the cutter cuts.
+        a = np.zeros((64, 64, 4), dtype=np.uint8)
+        a[:, :, :3] = 20
+        a[:, :, 3] = 255
+        a[20:44, 20:44, :3] = 245
+        Image.fromarray(a, "RGBA").save(folder / "control_zz_icon_v01.webp", "WEBP", lossless=True)
+        # v02: the ready-made art -- flat cream on transparency, no field to take off.
+        b = np.zeros((64, 64, 4), dtype=np.uint8)
+        b[18:46, 18:46] = (248, 236, 201, 255)
+        Image.fromarray(b, "RGBA").save(folder / "control_zz_icon_v02.webp", "WEBP", lossless=True)
+
+        found = {"zz": [(1, folder / "control_zz_icon_v01.webp"),
+                        (2, folder / "control_zz_icon_v02.webp")]}
+        rel = "controls/icons/%s"
+        drawn = {rel % "control_zz_icon_v01.webp": {"licence": "x"}}
+
+        # WITHOUT THE WORD, the cutter climbs: v03 is offered over the ready-made v02.
+        knock.cut_by_version(found, folder, "control_%s_icon_v%02d", rel,
+                             dict(drawn), False, np)
+        offered = folder / "control_zz_icon_v03.webp"
+        knock.cut_by_version(found, folder, "control_%s_icon_v%02d", rel,
+                             dict(drawn), True, np)
+        assert offered.is_file(), (
+            "the cutter did not climb over an unmarked ready-made file, so this test is not "
+            "exercising the case it exists for")
+        offered.unlink()
+
+        # WITH IT, the newest version is left alone.
+        guarded = dict(drawn)
+        guarded[rel % "control_zz_icon_v02.webp"] = {"licence": "x", "archive": "self"}
+        knock.cut_by_version(found, folder, "control_%s_icon_v%02d", rel, guarded, True, np)
+        assert not offered.exists(), (
+            "the cutter filed %s over a file recorded as its own original" % offered.name)
+
+
+def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
+    """AND THE WORD IS ACTUALLY ON THE FILES THAT NEED IT, which the guard above cannot say.
+
+    That one proves the cutter obeys `archive: "self"`. This one proves the seven trees the
+    board actually picks by version are wearing it -- the three controls and the four tithe
+    resources -- because a rule nothing invokes protects nothing.
+
+    READ AS "IS THE NEWEST A CUT?", not as a list of names. A tree whose newest version is a
+    knockout output is safe without the word, because the byte comparison catches it; a tree
+    whose newest version has no painted field AND is not that cut is the unsafe shape, and that
+    is what is asked. So a fourth resource or a fourth control inherits the check.
+
+    Falsify: file a flat emblem as the newest version of one of these trees without the word.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_knockout4", ROOT / "tools" / "duty_art" / "knockout_icons.py")
+    knock = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = knock
+    spec.loader.exec_module(knock)
+
+    files = json.loads(
+        (ROOT / "ui" / "board_v2" / "attribution.json").read_text(encoding="utf-8"))["files"]
+    checked = 0
+    for found, rel_fmt in ((knock.all_controls(), "controls/icons/%s"),
+                           (knock.all_resources(), "tokens/resources/icons/%s")):
+        assert found, "a tree the board picks by version has gone missing from the cutter"
+        for key, versions in sorted(found.items()):
+            newest = versions[-1][1]
+            if knock.field_fraction(newest) >= knock.HAS_A_FIELD:
+                continue                       # still a drawing; it is the source, not at risk
+            entry = files.get(rel_fmt % newest.name, {})
+            if entry.get("archive") == "self":
+                checked += 1
+                continue
+            # The remaining safe case: it IS the cut of the drawing below it, byte for byte.
+            drawn = [f for v, f in versions if knock.field_fraction(f) >= knock.HAS_A_FIELD]
+            assert drawn, "%s has no drawn version at all" % key
+            blob = knock.encoded(knock.knockout(drawn[-1], knock.LO, knock.HI))
+            assert newest.read_bytes() == blob, (
+                "%s is the newest of a version-picked tree, has no field to cut, and is not the "
+                "cut of %s -- so the next --write will file a cut of that drawing above it and "
+                "the board will go back to it. It needs `archive: \"self\"`."
+                % (newest.name, drawn[-1].name))
+    assert checked >= 7, (
+        "only %d version-picked trees are recorded as their own originals; the three controls "
+        "and the four resources were expected" % checked)
+
+
 def test_the_record_gates_the_art(gen, tmp_path, monkeypatch):
     """A picture with no attribution entry is left out and NAMED, never guessed into place.
 
