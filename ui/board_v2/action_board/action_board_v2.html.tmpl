@@ -95,6 +95,11 @@ html,body{margin:0;background:#07070a;color:var(--ink);
   text-transform:uppercase;cursor:pointer}
 #bar button:hover{border-color:#6a6050}
 #bar button[aria-pressed="true"]{background:#2e2718;border-color:var(--line);color:#f0e6cd}
+/* NOTHING TO TAKE AWAY LOOKS LIKE NOTHING TO TAKE AWAY. The minus goes dead at zero rather
+   than being hidden: a control that disappears moves the two beside it, and a row of buttons
+   that reflows as you press one is a row you cannot keep the pointer in. */
+#bar button[disabled]{opacity:.38;cursor:default;border-color:#2b2823}
+#bar button[disabled]:hover{border-color:#2b2823}
 #bar .tag{color:#6f6758;font-size:11px;letter-spacing:.06em}
 /* THE CONTROLS LIVE IN THE BAR, WHICH IS OUTSIDE THE BOARD, and that is the whole reason they
    are allowed to exist here at all. The canvas stays 1400 x 1200 with nothing in it that is not
@@ -642,6 +647,16 @@ body.full{background:#000}
 /* NO TITLE RULES. A rectangle carries no name at all now -- not a parchment and not a word -- so
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
+/* AND WHAT STANDS WHERE THE LAST ACOLYTE WOULD HAVE, when a pile is deeper than its rectangle.
+   A chip in the seat's own colour, on the row that figure stood on, saying how many of that
+   player's acolytes are not drawn -- see drawFigures for why it replaces the figure instead of
+   sitting above the pile.
+   THE SEAT'S COLOUR AND THE DRAWING'S INK, which are the two colours a figure is already made
+   of, so the tag reads as part of the pile rather than as an annotation on top of it. The
+   colour is set per element because it is the player's; everything else is here. */
+.ftag{position:absolute;pointer-events:none;display:grid;place-items:center;
+  border:2px solid #3a2a1c;border-radius:4px;color:#3a2a1c;
+  font-family:Georgia,serif;font-weight:700;letter-spacing:.02em}
 .fig svg{width:100%;height:100%;display:block;overflow:visible}
 /* THE DRAWN ACOLYTE, WHICH IS THREE THINGS STACKED IN ONE BOX. The hood above is a single
    <svg> and needs none of this; a drawing cannot be recoloured by setting a fill, so the robe
@@ -706,6 +721,11 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
          title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
   <span class=tag>seat</span>
   <select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select>
+  <span class=tag>stand</span>
+  <select id=rCell title="which rectangle the two buttons beside this put people on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select>
+  <button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button>
+  <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button>
+  <span class=val id=vCell></span>
   <span class=tag id=gridTag
         title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
   <span class=tag>f &nbsp;full screen</span>
@@ -1666,7 +1686,30 @@ function gridCells(){
       // enough to flip `Math.round` the other way. The bottom edge then moved by a pixel when
       // the height slider was dragged -- the one thing it promises not to do. So the exact
       // bottom is worked out BEFORE the extension and travels with the cell.
-      out.push({x: x, y: y - extra, width: rw, height: rh + extra, bottom: y + rh,
+      // AND THE CITY IS TALLER THAN A DUTY TILE, WHICH NO SLIDER DOES. The eight duties hold
+      // what a turn puts on them; the City is where a duty action SENDS them -- the rules
+      // recall every acolyte on a tile to the middle when it is used -- so it is the one
+      // rectangle whose depth is not a function of the others. At the shipped settings a duty
+      // tile holds seven acolytes at full size and this holds ten.
+      //
+      // UPWARD, FROM THE SAME BOTTOM, exactly like the height slider: `bottom` is untouched, so
+      // the line the City's people stand on is still the middle row's line and the wheel's
+      // balance is unmoved.
+      //
+      // AND IT IS A RISE RATHER THAN A HEIGHT. 240 is what this comes to at the opening
+      // settings and 240 typed here would be a number that stops meaning anything the moment
+      // the size or height slider moves -- at the small end it would be a City taller than the
+      // board, at the large end a City shorter than the tiles around it. Fifty more than
+      // whatever a tile is keeps the relationship the drawing is actually about.
+      //
+      // FIFTY IS WHAT THE ROOM ALLOWS, MEASURED. The lowest ink above the middle cell is the
+      // top-middle tile's icon plates, whose bottom edge sits 57 below the City's top at the
+      // opening settings. Fifty leaves seven of daylight. Past that the City would run into
+      // them -- and like the height slider's own overflow that is reported by the readout
+      // rather than prevented, because a rectangle that silently refuses to grow is worse.
+      var rise = (col === 1 && row === 1) ? CITY_RISE : 0;
+      out.push({x: x, y: y - extra - rise, width: rw, height: rh + extra + rise,
+                bottom: y + rh,
                 col: col, row: row, hang: hang, centre: (col === 1 && row === 1)});
     }
   }
@@ -1878,6 +1921,12 @@ function titheMarkAt(r, P, y){
 // with it -- the grid's own gap between slot 1 and slot 2 is 10, and two frames each keeping
 // the plate's 6 of padding inside that would overlap by 2. At 4 the frames keep 3 of padding on
 // their inner edges and the grid's 6 on their outer ones, and nothing on the line moves.
+// HOW MUCH TALLER THE CITY'S RECTANGLE IS THAN A DUTY TILE'S, in board pixels.
+//
+// The City is where every acolyte recalled from a duty tile goes, so it is the one cell whose
+// depth is not a function of what a turn puts on a tile. See gridCells, which spends it.
+var CITY_RISE = 50;
+
 var FRAME_GAP = 4;
 
 // HOW BIG THE WILDCARD'S THREE ARE DRAWN, as a share of the counter they stand in place of.
@@ -2615,14 +2664,44 @@ function friarLayers(seat){
        + '<img class="l over" src="' + HOOD.over + '" alt="" aria-hidden="true">';
 }
 
+// HOW MANY ACOLYTES A RECTANGLE HOLDS AT A GIVEN FIGURE HEIGHT.
+//
+// The pile stands on the inner bottom edge and rises by `step` of a figure each time, so the
+// first one costs its whole height and every one after it costs the step. Measured to the inner
+// TOP edge, because the feet are on the inner bottom one and there is nothing else to subtract.
+//
+// IT IS WHAT THE CELL HOLDS, NOT WHAT IT IS ASKED FOR. Nothing here looks at the occupancy: the
+// answer is a property of the rectangle and the drawing, so the same question can be asked of a
+// cell before anybody has stood in it -- which is what lets a guard drive it, and what lets the
+// City be given its own height and simply hold more.
+//
+// AT LEAST ONE, ALWAYS. A rectangle too short for a single figure is a board the sliders can
+// reach, and the honest drawing of one acolyte there is one acolyte overflowing his box -- not
+// an empty tile, and not a count with nothing to say whose it is.
+function pileFits(r, fh){
+  var inner = r.height - 2 * CELL_BORDER;
+  return Math.max(1, 1 + Math.floor((inner / fh - 1) / HOOD.step + 1e-9));
+}
+
 function drawFigures(){
-  var old = board.querySelectorAll(".fig");
+  // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
+  // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
+  // count of a pile that is no longer there, which is worse than no count at all.
+  var old = board.querySelectorAll(".fig, .ftag");
   for (var i = 0; i < old.length; i++) old[i].remove();
 
   // ONE FIGURE SIZE FOR THE WHOLE BOARD, not one per rectangle. Sizing each cell to its own
   // tallest pile makes a four-acolyte duty draw smaller people than a one-acolyte duty, and the
   // row of piles the eye compares stops being comparable -- which is the one thing this drawing
-  // is for. So the tallest pile anywhere sets the size and every cell uses it.
+  // is for.
+  //
+  // AND IT NO LONGER COMES FROM THE DEEPEST PILE. That was how the one size was arrived at:
+  // find the deepest pile on the board and cap every cell to hold one that deep. Right intent,
+  // and it made every cell pay for the worst one -- ten in the City took every figure on every
+  // duty tile down to 41.75, sizing eight rectangles to hold a pile none of them can have. The
+  // size is the plate's height and the row's width now, both facts about the drawing rather
+  // than about anybody's turn, and a cell that cannot hold its pile counts the rest instead of
+  // shrinking the board. See pileFits.
   // THE SEATS ARE THE BOARD'S PLAYERS, NOT THE HOOD TABLE'S NAMES. S.occupancy holds player ids
   // -- p1..p4 -- while the figure's own table is keyed sage/pewter/plum/bone. Keying the piles by
   // the hood's names found nothing and drew nobody, silently, which is what a board with four
@@ -2634,14 +2713,9 @@ function drawFigures(){
     return GEO.players.map(function(pl){ return by[pl.id] || 0; });
   }
   // ALL NINE RECTANGLES, NOT THE EIGHT DUTIES. The City is the ninth and it is the fullest, so
-  // leaving it out of the sizing pass would size every figure on the board against a shorter
-  // pile than the board actually draws.
+  // a pass that left it out would be describing a board the page does not draw.
   var CELLS = GEO.duties.map(function(d){ return d.slug; });
   if (GRIDPOS.city) CELLS.push("city");
-  var tallest = 1;
-  CELLS.forEach(function(slug){
-    countsFor(slug).forEach(function(n){ tallest = Math.max(tallest, n); });
-  });
 
   // AN ACOLYTE IS AS TALL AS THE PLATE OF ICONS BELOW HIS RECTANGLE, and that is the size the
   // figures are ASKED for rather than the size they are allowed. A figure and an icon plate are
@@ -2652,21 +2726,14 @@ function drawFigures(){
   CELLS.forEach(function(slug){
     var r = GRIDPOS[slug];
     if (!r) return;
-    // AND THE TWO OLD CAPS STAY, as caps. They were what SET the size until the plate started
-    // asking for one, and they are still the two things that make a figure impossible: four of
-    // them have to fit across the row, and the deepest pile has to fit down the rectangle. The
-    // plate's height wins whenever it is the smallest of the three, which at the opening
-    // settings it is -- but a narrow rectangle must still be allowed to shrink its people.
-    // Four figures and three gaps of 0.24 of a figure is 4.72 figure widths, so the span divides
-    // without a remainder.
+    // AND THE ROW'S CAP STAYS. It is what SET the size until the plate started asking for one,
+    // and it is still the thing that can make a figure impossible: four of them have to fit
+    // across the row. The plate's height wins whenever it is the smaller of the two, which at
+    // the opening settings it is -- but a narrow rectangle must still be allowed to shrink its
+    // people. Four figures and three gaps of 0.24 of a figure is 4.72 figure widths, so the
+    // span divides without a remainder.
     var w = (r.figRight - r.figLeft) / (4 + 3 * HOOD.gap);
-    // THE WHOLE INNER HEIGHT, now that the feet are on the line. It used to take a clearance
-    // off each end -- the gap the figures kept at the bottom, and the same again at the top for
-    // symmetry -- and with the bottom gap gone there is nothing to subtract: the pile stands on
-    // the inner bottom edge and has until the inner top edge.
-    var cap = (r.height - 2 * CELL_BORDER)
-              / (HOOD.h * (1 + HOOD.step * (tallest - 1)));
-    fw = Math.min(fw, w, cap);
+    fw = Math.min(fw, w);
     // AND NO CAP FOR THE SLOTS, WHICH IS A CLAIM RATHER THAN AN OMISSION. The people stand over
     // the line's four slots and those are evenly spaced, at a pitch of a slot plus a gap --
     // which is wider than the quarter of the row this cap already allows them. So a figure that
@@ -2708,9 +2775,30 @@ function drawFigures(){
     // bottom edge and the plate keeps its drop. So there is no term here at all -- a zero would
     // be a number somebody could change, and there is nothing to change.
     var foot = r.y + r.height - CELL_BORDER;
+    // WHAT THIS RECTANGLE HOLDS, asked once per cell. The City is taller than the eight duties
+    // and so holds more; everything else about the two is the same.
+    var fits = pileFits(r, fh);
     HOOD.order.forEach(function(seat, j){
       var n = counts[j] || 0;
       if (n <= 0) return;                   // drawn as nothing, and the others do not close up
+      // AND A PILE DEEPER THAN THE RECTANGLE IS COUNTED RATHER THAN DRAWN.
+      //
+      // THE TAG TAKES THE TOP FIGURE'S PLACE; it is not a label above the pile. A full pile
+      // reaches the inner top edge by definition -- that is what "full" means -- so at the
+      // moment the tag is needed there are 12 pixels of room above a duty tile's pile and 7
+      // above the City's, and anything legible in them would be sitting on the hood below.
+      // Standing it where the last figure would have stood costs exactly one figure of room,
+      // which is room that by construction exists, and leaves the column's own silhouette and
+      // its feet where they were.
+      //
+      // SO THE COUNT INCLUDES THE ONE IT REPLACED. Seven fit and you have nine: six are drawn
+      // and the tag says three, because three of yours are not on the board.
+      //
+      // IT WILL ALMOST NEVER BE SEEN, and it is here because "almost" is not a drawing. Across
+      // every state in the scenario corpus the deepest pile anywhere is five, against seven on
+      // a duty tile and ten in the City.
+      var tag = n > fits ? n - fits + 1 : 0;
+      var shown = tag ? fits - 1 : n;
       // CENTRED IN THE RECTANGLE, NOT ANCHORED TO ITS LEFT MARGIN. While the figures were sized
       // BY the row they filled it exactly and there was nothing to centre; sized by the plate
       // instead they come out narrower than the room -- 291 of 380 at the opening settings --
@@ -2745,8 +2833,19 @@ function drawFigures(){
         var slack = (r.figRight - r.figLeft) - (fw * 4 + gap * 3);
         x = r.figLeft + slack / 2 + j * (fw + gap);
       }
-      for (var i = 0; i < n; i++){
-        var up = n - 1 - i;                 // 0 is the one standing on the line
+      if (tag){
+        // ON THE ROW THE REPLACED FIGURE STOOD ON, and nudged with it: a tag that ignored the
+        // lean would break the zigzag at exactly the point the eye is counting.
+        var tside = (shown % 2) ? lean : 0;
+        var tg = el("div", "ftag",
+                    {left: px(x + tside), top: px(foot - fh - shown * step),
+                     width: px(fw), height: px(fh * HOOD.step),
+                     background: HOOD.swatch[seat] || "#8fae6a",
+                     fontSize: px(Math.max(8, fh * HOOD.step * 0.62))});
+        tg.textContent = "+" + tag;
+      }
+      for (var i = 0; i < shown; i++){
+        var up = shown - 1 - i;             // 0 is the one standing on the line
         // EVERY OTHER ONE IS NUDGED, AND THE ONE ON THE LINE IS NOT. The jog exists so a pile
         // reads as several people rather than one smeared silhouette, and it only does that if
         // the steps up the stack are even.
@@ -2863,8 +2962,76 @@ function wireGrid(){
   });
   seat.value = S.seat;
   seat.addEventListener("change", function(){
-    S.seat = seat.value; reconcile(); render();
+    S.seat = seat.value; reconcile(); render(); showStand();
   });
+
+  // PUTTING PEOPLE ON A RECTANGLE BY HAND, which is a demo control and not a rule.
+  //
+  // v2 has no engine behind it and no turn order: the occupancy is dealt once at load and then
+  // sits there. So the only way to look at a deep pile -- or at the tag that stands in for one
+  // past what a rectangle holds -- is to make one, and the only way to look at the City filling
+  // up the way a recall fills it is to put the people there.
+  //
+  // IT WORKS ON THE SEAT THE PICKER NAMES, so the two controls read as one sentence: this seat,
+  // that rectangle, one more. A second player selector here would be the same fact twice, and
+  // the first thing it would do is disagree with the one next to it.
+  //
+  // THE NINE, NOT THE EIGHT. The City is a rectangle people stand in like any other -- it is
+  // where every acolyte recalled from a duty goes -- and it is the one whose depth this control
+  // exists to test, so leaving it out would leave out the case.
+  //
+  // AND THE NAMES ARE GEOMETRY'S. A list typed here would be a second copy of the ring, in a
+  // different order from the one the board walks, the first time a duty was renamed.
+  var cell = document.getElementById("rCell");
+  var vCell = document.getElementById("vCell");
+  var less = document.getElementById("bLess");
+  var more = document.getElementById("bMore");
+  GEO.duties.forEach(function(d){
+    var o = document.createElement("option");
+    o.value = d.slug; o.textContent = d.name || d.slug;
+    cell.appendChild(o);
+  });
+  var oc = document.createElement("option");
+  oc.value = CITY_SLOT; oc.textContent = "City";
+  cell.appendChild(oc);
+
+  function standing(){
+    var here = S.occupancy[cell.value] || [];
+    var n = 0;
+    for (var i = 0; i < here.length; i++) if (here[i] === S.seat) n++;
+    return n;
+  }
+  // WHAT IS THERE AND WHAT MAY BE TAKEN, from the state rather than from a running total. The
+  // seat picker moves this as well as the tile does, so a count kept here would be a third
+  // thing to keep in step with two that already exist.
+  function showStand(){
+    var n = standing();
+    vCell.textContent = n;
+    less.disabled = n === 0;
+  }
+  // NO CEILING ON THE PLUS. Past what the rectangle holds the extra are counted rather than
+  // drawn, and that is exactly the behaviour this button is here to reach -- a control that
+  // refused at seven could not show what happens at eight.
+  function stand(delta){
+    var slug = cell.value;
+    var here = S.occupancy[slug] || (S.occupancy[slug] = []);
+    if (delta > 0) here.push(S.seat);
+    else {
+      var i = here.lastIndexOf(S.seat);
+      if (i < 0) return;
+      here.splice(i, 1);
+    }
+    // THE WHOLE BOARD, NOT JUST THE FIGURES. Standing somewhere is what the mist draws and what
+    // decides whether a counter may be pressed, so a change here reaches render() -- and a
+    // tithe already chosen at a tile this seat has just left has to be put down, which is
+    // reconcile()'s job and the reason it is called before and not after.
+    reconcile(); render(); drawFigures(); showStand();
+  }
+  less.addEventListener("click", function(){ stand(-1); });
+  more.addEventListener("click", function(){ stand(1); });
+  cell.addEventListener("change", showStand);
+  showStand();
+
   cb.addEventListener("change", apply);
   apply();
 }
