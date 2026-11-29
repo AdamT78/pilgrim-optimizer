@@ -59,6 +59,22 @@ HOOD_STROKE = 0.055
 SEAT_SWATCH = {'sage': '#7d9b52', 'pewter': '#4a6b86', 'plum': '#8a5a92', 'bone': '#A8A296'}
 SEAT_ORDER = ('sage', 'pewter', 'plum', 'bone')
 
+# AND THE NEUTRAL ONES' COLOUR, WHICH IS NOT A SEAT'S. When the table is short the rules put two
+# dummy groups on the wheel -- see pilgrim/rules/dummy.py -- and they stand in the acolyte row
+# like anybody else. They are not a player and must not read as one.
+#
+# DARK GREY RATHER THAN THE LIGHT ONE. `bone` is already a light grey and it is player four's;
+# the two never appear together, since dummies exist only at two and three players, so the
+# clash is not literal -- but a neutral piece in a colour the eye has learned to read as a
+# PLAYER is a piece you have to think about. Dark reads as not-yours at a glance, and the
+# figure's own ink outline and face keep it off the board's black.
+#
+# IT IS KEPT OUT OF SEAT_SWATCH AND SEAT_ORDER on purpose. Those two answer "who are the
+# players", and every loop that walks them means exactly that; a fifth entry would quietly make
+# the dummies a fifth seat everywhere the order is iterated.
+DUMMY_KEY = 'dummy'
+DUMMY_SWATCH = '#4a4740'
+
 # The tile block: how a PILE is built. `step` is how far each figure rises above the one under
 # it, `lean` is the sideways jog that makes a pile read as separate people rather than as one
 # smeared silhouette, and `gap` is the clearance between neighbouring seats' piles.
@@ -79,5 +95,7 @@ def as_dict() -> dict:
     """
     return {"kind": "hood",
             "path": HOOD_PATH, "h": HOOD_H, "face": HOOD_FACE, "ink": HOOD_INK,
-            "stroke": HOOD_STROKE, "swatch": SEAT_SWATCH, "order": list(SEAT_ORDER),
+            "stroke": HOOD_STROKE,
+            "swatch": {**SEAT_SWATCH, DUMMY_KEY: DUMMY_SWATCH},
+            "order": list(SEAT_ORDER), "dummy": DUMMY_KEY,
             "step": TILE["step"], "lean": TILE["lean"], "gap": TILE["gap"]}

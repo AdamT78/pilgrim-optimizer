@@ -206,6 +206,18 @@ def gen():
 # ---------------------------------------------------------------- reading the template
 
 
+def _hood_of(gen):
+    """The figure table the page is actually handed, whichever figure is in the build.
+
+    There are two -- the procedural hood and the drawn friar -- and they publish the same shape.
+    The friar needs its overlay to build a dict at all, which only the generator can produce, so
+    this falls back to the hood's: the colour table and the seat order are the hood's in both
+    cases, because friar.py reads them from there rather than keeping a second copy.
+    """
+    import importlib
+    return importlib.import_module("hood").as_dict()
+
+
 def _decl(text: str, name: str) -> str:
     """The right-hand side of a top-level `var NAME = ...;` in the template.
 
@@ -1329,6 +1341,59 @@ def test_the_stand_control_puts_the_chosen_seats_people_on_any_of_the_nine(tmpl)
         "the minus stays live with nobody to take away:\n%s" % body)
     assert "#bar button[disabled]" in tmpl, (
         "a dead button is not drawn as one, so it looks pressable and does nothing")
+
+
+def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
+    """THE ONE CONTROL HERE THAT CHANGES WHO IS ON THE BOARD rather than where anybody is.
+
+    Below four the rules seed two neutral groups and the row grows a dark grey column for them.
+    The seat picker has to come down with it: a list that kept four chairs at a two-player table
+    would offer a board belonging to somebody who is not at it, and standsOn would answer for
+    them -- so the mist and the pressable counters would all be about a player with no figures
+    anywhere.
+
+    AND THE SEAT FOLLOWS IT DOWN. Dropping from four to two with p4 selected leaves S.seat
+    naming a player who has left the table, which is the same failure arriving by the back door.
+
+    THE WHOLE BOARD REDRAWS, for the reason the stand buttons give: who is standing where
+    decides the mist and which counters may be pressed, and a seat that has just left has to put
+    down anything it had chosen -- which is reconcile's job and why it comes first.
+
+    Falsify: fill the seat list once, leave S.seat alone when the table shrinks, or redraw only
+    the figures.
+    """
+    body = _code(_function(tmpl, "wireGrid"))
+
+    for el in ("rCount",):
+        assert 'getElementById("%s")' % el in body, "there is no %s control:\n%s" % (el, body)
+        assert re.search(r"id=%s[\s>]" % el, tmpl), (
+            "%s is reached for in the script and is not in the toolbar" % el)
+    assert re.search(r"^var PLAYER_COUNTS = \[2, 3, 4\];$", tmpl, re.M), (
+        "the counts the control offers are not the three the rules support")
+    assert "PLAYER_COUNTS.forEach" in body, (
+        "the control's options are not read off PLAYER_COUNTS:\n%s" % body)
+
+    fill = body[body.index("function fillSeats("):]
+    fill = fill[:fill.index("\n  }")]
+    # THE TWO LINES WHOLE, NOT THE PHRASE THEY SHARE. `GEO.players.slice(0, S.players)` appears
+    # in both of them, so a membership test passes on either one while the other is gone --
+    # which is how the list went back to four chairs with this guard green.
+    assert "GEO.players.slice(0, S.players).forEach(function(pl){" in fill, (
+        "the seat picker is not narrowed to the players at the table:\n%s" % fill)
+    assert ("if (!GEO.players.slice(0, S.players).some(function(pl){ return pl.id === S.seat; }))"
+            in fill), (
+        "nothing asks whether the chosen seat is still at the table:\n%s" % fill)
+    assert "S.seat = GEO.players[0].id" in fill, (
+        "a seat that has left the table is not put back to a chair that exists:\n%s" % fill)
+
+    change = body[body.index('count.addEventListener("change"'):]
+    change = change[:change.index("\n  });")]
+    assert "S.players = parseInt(count.value, 10);" in change, (
+        "the control does not set the player count:\n%s" % change)
+    assert re.search(r"fillSeats\(\); reconcile\(\); render\(\); drawFigures\(\); showStand\(\);",
+                     change), (
+        "a change of table size does not reach the seats, the mist, the counters and the "
+        "figures:\n%s" % change)
 
 
 def test_the_frame_checkbox_is_wired_to_a_redraw(tmpl):
@@ -4579,30 +4644,151 @@ def test_the_row_is_divided_into_as_many_slots_as_there_are_players(tmpl, geo, h
         "the row has %d slots and the board has %d players" % (slots, len(geo.PLAYERS)))
 
 
-def test_the_piles_are_keyed_by_the_boards_players_and_not_the_hoods_names(tmpl):
+def test_the_piles_are_keyed_by_who_is_in_the_column_and_not_by_a_colour(tmpl):
     """KEYING THEM BY THE HOOD'S NAMES FOUND NOTHING AND DREW NOBODY, which is the bug this is for.
 
     S.occupancy holds player ids -- p1..p4 -- and the figure's own table is keyed
-    sage/pewter/plum/bone. `countsFor` has to go through GEO.players to get from one to the other.
-    When it did not, it returned four zeros for every rectangle and the board drew an empty grid,
-    with no error and nothing in the console: a board with four empty duties is a legal board.
+    sage/pewter/plum/bone. The count has to go through the player id to get from one to the
+    other. When it did not, it returned zeros for every rectangle and the board drew an empty
+    grid, with no error and nothing in the console: a board with four empty duties is a legal
+    board.
 
-    The drawing pass needs a DOM, so what is held here is the mapping itself -- that it still goes
-    through GEO.players, BY INDEX, and that the placement loop still indexes the hood's own order
-    so that the count at j and the colour at j are the same seat.
+    THE COLUMNS ARE NOT THE FOUR SEATS ANY MORE, which is why this goes through columnsNow().
+    At a short table the last column is the dummies', whose count comes from the published seed
+    rather than from the occupancy -- there is no player id to look up, and looking one up would
+    find nothing and draw the neutral column empty, which is the same silent failure one object
+    along.
 
-    Falsify: change `GEO.players.map` in countsFor to `HOOD.order.map`.
+    THE COUNT AT j AND THE COLOUR AT j MUST BE THE SAME COLUMN, which is the other half: the
+    placement loop walks the same list in the same order, so the two cannot drift.
+
+    Falsify: key the counts by HOOD.order, read the dummies out of the occupancy, or walk a
+    different list in the placement loop than in the count.
     """
     body = _function(tmpl, "countsFor")
     assert "S.occupancy" in body, "countsFor no longer reads the board's occupancy"
-    assert "GEO.players.map" in body, (
-        "countsFor no longer walks GEO.players, so the piles are keyed by something that is not a "
-        "player id:\n%s" % body)
-    assert "HOOD." not in body, (
-        "countsFor reads the hood table, which is keyed by colour and not by player:\n%s" % body)
-    assert "HOOD.order.forEach(function(seat, j)" in tmpl, (
-        "the placement loop no longer indexes the hood's own order, so the count at index j and "
-        "the colour at index j may be different seats")
+    assert "columnsNow()" in body, (
+        "countsFor no longer asks who is in each column, so the piles are keyed by something "
+        "that is not a column:\n%s" % body)
+    assert "by[c.who]" in body, (
+        "a player's pile is no longer counted by his own id:\n%s" % body)
+    assert "dummiesAt(slug)" in body, (
+        "the neutral column is counted out of the occupancy, where it is not:\n%s" % body)
+    assert "HOOD.order" not in body, (
+        "countsFor reads the hood's order, which answers who the PLAYERS are:\n%s" % body)
+    assert "columnsNow().forEach(function(col, j)" in tmpl, (
+        "the placement loop no longer walks the same columns as the count, so the count at "
+        "index j and the colour at index j may be different people")
+
+
+@needs_node
+def test_a_short_table_grows_one_neutral_column_and_never_a_fifth(tmpl, gen):
+    """THE DUMMIES ARE ONE COLUMN FOR TWO GROUPS, AND THAT IS WHY THE ROW NEVER NEEDS A FIFTH.
+
+    Below four players the rules put two neutral groups on the duty tiles -- three tiles each at
+    two players, two each at three. Drawn as two columns that would be five at three players,
+    against a row with four places and no room to shrink into. They are one column because they
+    never share a tile: each group is seeded as a contiguous block and moves its rearmost to the
+    first tile free FOR ITSELF, which for a contiguous block is the one after its foremost, so
+    both advance a tile a season and the half-ring between them never closes.
+
+    SO THE COUNTS ARE THREE, FOUR AND FOUR. Two players and a neutral column, three and a
+    neutral column, four and none -- and the four slots the line already has cover all of it.
+
+    THE FIRST N SLOTS, with the neutral column last. Slots one and two are exactly over the two
+    duty marks; slot three is the merchant's and carries no icon, and slot four stopped being
+    over the resource when the resource was centred in its frame. The alignment worth keeping is
+    on the left, so the columns start there and the dummies take the slot furthest from it.
+
+    Falsify: give the two groups a column each, re-centre the row on the count, or put the
+    neutral column anywhere but last.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    players = [p["id"] for p in gen.G.as_dict()["players"]]
+    hood = _hood_of(gen)
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i} for i in players],
+                                      "duties": [{"slug": s} for s, _n, _d in gen.G.DUTIES]}),
+        "var HOOD = %s;" % json.dumps({"order": hood["order"], "dummy": hood["dummy"]}),
+        "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
+        "var S = {players: 4};",
+        _function(tmpl, "columnsNow"),
+        _function(tmpl, "dummiesAt"),
+    ])
+    for count in (2, 3, 4):
+        cols = _node(pre, "(function(){ S.players = %d; return columnsNow(); })()" % count)
+        want = count + (1 if count < 4 else 0)
+        assert len(cols) == want, (
+            "%d players gives %d columns, not %d: %s" % (count, len(cols), want, cols))
+        assert len(cols) <= len(hood["order"]), (
+            "%d players wants %d columns against a line with %d places"
+            % (count, len(cols), len(hood["order"])))
+        # THE PLAYERS FIRST, IN THEIR OWN ORDER, EACH IN HIS OWN SLOT.
+        for i in range(count):
+            assert cols[i]["who"] == players[i], (
+                "%d players: slot %d belongs to %s and not to %s"
+                % (count, i + 1, cols[i]["who"], players[i]))
+            assert cols[i]["swatch"] == hood["order"][i], (
+                "%d players: slot %d is drawn in %s and not in %s"
+                % (count, i + 1, cols[i]["swatch"], hood["order"][i]))
+        # AND THE NEUTRAL ONE LAST, OR NOT AT ALL.
+        if count < 4:
+            assert cols[-1]["who"] == hood["dummy"], (
+                "%d players: the last column is %s, not the dummies'" % (count, cols[-1]["who"]))
+            assert cols[-1]["swatch"] == hood["dummy"], (
+                "%d players: the neutral column is drawn in a player's colour")
+        else:
+            assert all(c["who"] != hood["dummy"] for c in cols), (
+                "a full table has a neutral column, which the rules do not seed")
+
+    # AND NEVER MORE THAN ONE ON A TILE, which is what the single column rests on.
+    for count, v in sorted(gen.dummy_seed().items()):
+        assert max(v, default=0) <= 1, (
+            "the %s-player seed stacks dummies: %s" % (count, v))
+        per = gen.DUMMY_PER_GROUP[int(count)]
+        assert sum(v) == 2 * per, (
+            "the %s-player seed puts %d dummies out, not two groups of %d"
+            % (count, sum(v), per))
+
+    # THE CITY NEVER HAS ONE. A dummy is never recalled anywhere, and the seed is published over
+    # the eight duties, so this falls out rather than being a case -- which is worth asserting,
+    # because "it falls out" is exactly what stops being true when the lookup changes.
+    for count in (2, 3, 4):
+        got = _node(pre, '(function(){ S.players = %d; return dummiesAt("city"); })()' % count)
+        assert got == 0, "%d players puts %d dummies in the City" % (count, got)
+
+
+def test_the_dummies_colour_is_not_a_players(tmpl, gen):
+    """A NEUTRAL PIECE MUST NOT READ AS A PLAYER, which is the whole of the colour decision.
+
+    `bone` is already a light grey and it is player four's. The two never appear together --
+    dummies exist only at two and three players -- so the clash is not literal; but a neutral
+    piece in a colour the eye has learned to read as a PLAYER is a piece you have to think
+    about. Dark grey reads as not-yours at a glance, and the figure's own ink outline and face
+    keep it off the board's black.
+
+    IT IS OUT OF SEAT_SWATCH AND SEAT_ORDER ON PURPOSE. Those two answer "who are the players",
+    and every loop that walks them means exactly that; a fifth entry would quietly make the
+    dummies a fifth seat everywhere the order is iterated.
+
+    AND IT IS SHADED BY THE SAME RULE a seat's colour is, because a neutral acolyte is drawn by
+    exactly the drawing a player's is.
+
+    Falsify: give the dummies a seat's colour, add them to the seat order, or leave them out of
+    the shade table.
+    """
+    hood = _hood_of(gen)
+    key = hood["dummy"]
+    assert key not in hood["order"], (
+        "the dummies are in the seat order, which makes them a fifth player to every loop")
+    assert key in hood["swatch"], "the dummies have no colour to be drawn in"
+    seats = {hood["swatch"][k] for k in hood["order"]}
+    assert hood["swatch"][key] not in seats, (
+        "the dummies are drawn in %s, which is a player's colour" % hood["swatch"][key])
+    if "shadeOf" in hood:
+        assert key in hood["shadeOf"], (
+            "the dummies have no shadow, so the drawing's shaded layer falls back to its robe")
 
 
 def test_no_rectangle_is_sized_by_another_rectangles_pile(tmpl):
