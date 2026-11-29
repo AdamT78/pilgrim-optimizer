@@ -555,7 +555,12 @@ body.full{background:#000}
    open tile's top edge. A child element has neither problem.
    NOTHING IS DIMMED. A shut tile is the board as it has always looked and the whole cue is what
    is ADDED to a marked one; see markStanding for why that direction and not the other. */
-.smoke{position:absolute;left:0;top:0;width:100%;height:100%;
+/* FROM THE TILE'S OWN SHAPE, WHICH IS NOT ALWAYS THE CELL'S. `--rise` is how much of a
+   rectangle is headroom rather than ground -- nought on the eight duties and the City's extra
+   depth on the ninth -- and the mist takes the rest. object-fit:cover crops to the box it is
+   given, so a box of another shape is a different crop of the same clip; see drawGrid. */
+.smoke{position:absolute;left:0;top:var(--rise,0px);width:100%;
+  height:calc(100% - var(--rise,0px));
   object-fit:cover;object-position:bottom;mix-blend-mode:lighten;
   pointer-events:none;display:none}
 .smoke.on{display:block}
@@ -1733,6 +1738,12 @@ function gridCells(){
       var rise = (col === 1 && row === 1) ? CITY_RISE : 0;
       out.push({x: x, y: y - extra - rise, width: rw, height: rh + extra + rise,
                 bottom: y + rh,
+                // AND HOW MUCH OF THAT HEIGHT IS HEADROOM RATHER THAN GROUND. The rise was
+                // given to the City so a deeper pile has somewhere to go; it is not more TILE.
+                // Anything drawn to the cell's own shape -- the mist is the one -- wants the
+                // shape without it, so the number travels with the rectangle rather than being
+                // re-derived from `centre` by whoever needs it.
+                rise: rise,
                 col: col, row: row, hang: hang, centre: (col === 1 && row === 1)});
     }
   }
@@ -2216,6 +2227,14 @@ function drawGrid(){
   gridCells().forEach(function(c){
     var r = cellRect(c);
     var cell = el("div", "dcell", box(r));
+    // THE MIST IS DRAWN TO THE TILE AND NOT TO THE BOX. `.smoke` is object-fit:cover over the
+    // element it fills, so its box's SHAPE decides how much of the clip is cropped -- and the
+    // City's box is 50 taller than a tile's for a reason that has nothing to do with weather.
+    // At 267 x 236 against the clip's 1.5 the cover scaled it up 27% and took 87px off each
+    // side, which put the haze's soft falloff outside the element and left a hard-edged
+    // rectangle of smoke in the middle of the wheel. Insetting by the rise gives the City the
+    // same 267 x 186 every duty tile has, so one clip is cropped one way on all nine.
+    if (c.rise) cell.style.setProperty("--rise", px(c.rise));
     // SET WHERE THE CELL IS MADE, not toggled on a parent afterwards. The sliders rebuild these
     // on every input event anyway, so there is no redraw to save -- and a class on #board would
     // need a second selector for every state the cell already has.

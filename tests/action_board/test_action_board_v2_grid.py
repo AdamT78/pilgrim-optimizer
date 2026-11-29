@@ -4875,6 +4875,52 @@ def test_the_city_is_taller_than_a_duty_tile_by_a_fixed_rise(sweep, tmpl):
 
 
 @needs_node
+def test_the_mist_is_drawn_to_the_tiles_shape_and_not_the_cells(sweep, tmpl):
+    """object-fit:cover CROPS TO THE BOX IT IS GIVEN, so the box's shape IS the drawing.
+
+    The smoke is one 192 x 128 clip filling its cell. A cell of another shape is a different
+    crop of the same film -- and when the City was given 50 of headroom its box went from
+    267 x 186 to 267 x 236, so cover scaled the clip up 27% to reach the height and took 87px
+    off each side. The haze's soft falloff went outside the element and what was left was a
+    hard-edged rectangle of smoke in the middle of the wheel. Reported from a screenshot; it is
+    invisible in any numbers except these.
+
+    THE RISE IS HEADROOM, NOT GROUND. It was given to the City so a deeper pile has somewhere
+    to go, and nothing about the weather changed. So the mist takes the cell less its rise,
+    which on the eight duties is the whole cell and on the City is a tile's own shape -- one
+    clip cropped one way on all nine.
+
+    Falsify: drop the inset from `.smoke`, stop publishing `--rise` on the cell, or give the
+    rise to the mist by making it part of the tile.
+    """
+    rule = _rule(tmpl, ".smoke")
+    assert rule.get("top") == "var(--rise,0px)", (
+        "the mist no longer starts below the cell's headroom: %s" % rule)
+    assert rule.get("height") == "calc(100% - var(--rise,0px))", (
+        "the mist still takes the whole cell, so a cell with headroom crops the clip "
+        "differently from its neighbours: %s" % rule)
+    assert rule.get("object-fit") == "cover", (
+        "the mist is no longer cover-cropped, which is what makes the box's shape matter")
+
+    grid = _code(_function(tmpl, "drawGrid"))
+    assert 'cell.style.setProperty("--rise", px(c.rise))' in grid, (
+        "the cell does not tell the mist how much of it is headroom:\n%s"
+        % "\n".join(ln for ln in grid.split("\n") if "rise" in ln))
+
+    # AND THE SHAPE COMES OUT THE SAME ON ALL NINE, at every setting of the sliders. This is the
+    # claim the two above are the mechanism for, and it is the one that would have caught it.
+    for key, a in _arrangements(sweep).items():
+        tag = "gap %d, edge %d, size %d, height %d, cols %d" % key
+        shapes = {}
+        for c in a["cells"]:
+            mist = round(c["height"] - c.get("rise", 0), 9)
+            shapes.setdefault((round(c["width"], 9), mist), []).append((c["col"], c["row"]))
+        assert len(shapes) == 1, (
+            "%s: the mist is drawn at %d different shapes across the nine rectangles: %s"
+            % (tag, len(shapes), {k: v for k, v in shapes.items()}))
+
+
+@needs_node
 def test_a_rectangle_holds_what_it_holds_and_the_city_holds_more(tmpl, geo):
     """HOW MANY FIT IS A PROPERTY OF THE RECTANGLE, asked without anybody standing in it.
 
