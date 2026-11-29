@@ -217,6 +217,17 @@ def _decl(text: str, name: str) -> str:
     return m.group(1).strip()
 
 
+def _decl_tmpl(name: str) -> str:
+    """The right-hand side of a top-level `var NAME = ...;` in the template, read from disk.
+
+    The `tmpl` fixture holds the same text. This exists for the sweep-driven guards, which take
+    the arrangement rather than the source and would otherwise grow a second parameter apiece
+    just to read one constant -- and a constant typed into this file instead would be the second
+    copy these tests exist to prevent.
+    """
+    return _decl(TMPL.read_text(encoding="utf-8"), name)
+
+
 def _function(text: str, name: str) -> str:
     """One whole `function NAME(...){...}` from the template, by matching its braces."""
     head = "function %s(" % name
@@ -282,6 +293,7 @@ def sweep(tmpl, geo):
         % _grid_defaults()["merch"],
         "var PLATES_DROPPED = 0;",
         "var PLATE_H = 0;",
+        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
         _function(tmpl, "gridArea"),
         _function(tmpl, "gridCells"),
         # The plate block, verbatim, wrapped so it can be called per rectangle.
@@ -532,15 +544,26 @@ def test_the_nine_rectangles_are_always_two_to_one(sweep):
 
     Falsify: change `var rh = rw / 2` to `rw / 2.05`.
     """
+    rise = float(_decl_tmpl("CITY_RISE"))
+    seen_city = 0
     for row in sweep:
         c = row["cell"]
         assert c["width"] > 0 and c["height"] > 0, (
             "%s: the rectangle came out %g x %g" % (_tag(row), c["width"], c["height"]))
         if row["height"] != 100:
             continue                       # the height slider's business; see below
-        assert abs(c["width"] / c["height"] - 2.0) < 1e-9, (
+        # AND THE CITY IS TALLER ON PURPOSE, BY A FIXED AMOUNT. It is the one rectangle that is
+        # not 2:1, because it is the one rectangle whose depth is not a function of what a turn
+        # puts on a tile -- every acolyte recalled from a duty goes there. Subtracting the rise
+        # asks the same question of it as of the other eight: is the SHAPE the fork is about
+        # still being drawn underneath.
+        want = c["height"] - (rise if row["centre"] else 0)
+        if row["centre"]:
+            seen_city += 1
+        assert abs(c["width"] / want - 2.0) < 1e-9, (
             "%s: the rectangle is %g x %g, which is %.4f:1"
-            % (_tag(row), c["width"], c["height"], c["width"] / c["height"]))
+            % (_tag(row), c["width"], want, c["width"] / want))
+    assert seen_city, "the sweep never looked at the middle rectangle"
 
 
 def test_the_sweep_covers_the_sliders_the_page_actually_offers(tmpl):
@@ -850,11 +873,17 @@ def test_the_four_edge_rectangles_move_the_way_the_slider_says(sweep):
             continue                    # nothing to measure, and the test above covers it
         at = {(c["col"], c["row"]): c for c in a["cells"]}
         tag = "gap %d, edge %d, size %d, height %d, cols %d" % key
+        # MEASURED ON THE BOTTOM EDGE VERTICALLY, not the top. Two things now raise a top
+        # without moving a rectangle -- the height slider and the City's own rise -- and both
+        # leave `bottom` exactly where the displacement put it. Reading `y` here made this test
+        # report the City's rise as a displacement of 50.
         moved = {
             "top rectangle rose":
-                at[(1, 1)]["y"] - at[(1, 0)]["y"] - (at[(0, 1)]["y"] - at[(0, 0)]["y"]),
+                at[(1, 1)]["bottom"] - at[(1, 0)]["bottom"]
+                - (at[(0, 1)]["bottom"] - at[(0, 0)]["bottom"]),
             "bottom rectangle fell":
-                at[(1, 2)]["y"] - at[(1, 1)]["y"] - (at[(0, 2)]["y"] - at[(0, 1)]["y"]),
+                at[(1, 2)]["bottom"] - at[(1, 1)]["bottom"]
+                - (at[(0, 2)]["bottom"] - at[(0, 1)]["bottom"]),
             "left rectangle moved":
                 at[(1, 1)]["x"] - at[(0, 1)]["x"] - (at[(1, 0)]["x"] - at[(0, 0)]["x"]),
             "right rectangle moved":
@@ -889,9 +918,16 @@ def test_at_the_sliders_zero_the_rectangles_touch(sweep):
                     % (nxt["x"] - (c["x"] + c["width"]), col, col + 1, row))
             if row < 2:
                 nxt = at[(col, row + 1)]
-                assert abs(nxt["y"] - (c["y"] + c["height"])) < 1e-9, (
+                # THE SEAM IS MEASURED TO THE BOTTOM EDGE AND THE CITY IS ALLOWED TO PASS IT.
+                # Its rise grows upward from a fixed bottom, so at gap 0 the middle rectangle
+                # deliberately overlaps the one above it -- the thing being asserted here is
+                # that one number serves both directions, which `bottom` is what carries.
+                gapv = nxt["bottom"] - nxt["height"] - c["bottom"]
+                if (col, row + 1) == (1, 1):
+                    gapv += float(_decl_tmpl("CITY_RISE"))
+                assert abs(gapv) < 1e-9, (
                     "at gap 0 there is %g between the rectangles in rows %d and %d of column %d"
-                    % (nxt["y"] - (c["y"] + c["height"]), row, row + 1, col))
+                    % (gapv, row, row + 1, col))
 
 
 @needs_node
@@ -1053,10 +1089,15 @@ def test_the_height_slider_grows_the_boxes_upward_from_a_fixed_bottom(sweep):
                 % (tag, base["y"] + base["height"], c["y"] + c["height"]))
             assert abs(c["width"] - base["width"]) < 1e-9, (
                 "%s: the width changed from %g to %g" % (tag, base["width"], c["width"]))
-            want = base["height"] * h / 100.0
+            # THE CITY'S RISE IS NOT SCALED, which is the point of its being a rise. The
+            # slider is a percentage of the SHAPE the fork is about; the City's extra depth is
+            # a fact about where recalled acolytes go, and a slider that scaled it would make
+            # the City hold a different number of people at every setting.
+            rise = float(_decl_tmpl("CITY_RISE")) if key[4:6] == (1, 1) else 0.0
+            want = (base["height"] - rise) * h / 100.0 + rise
             assert abs(c["height"] - want) < 1e-6, (
-                "%s: the box is %g tall where %d%% of %g is %g"
-                % (tag, c["height"], h, base["height"], want))
+                "%s: the box is %g tall where %d%% of %g plus a rise of %g is %g"
+                % (tag, c["height"], h, base["height"] - rise, rise, want))
             if h > 100:
                 assert c["y"] < base["y"] - 1e-9, (
                     "%s: the box got taller without its top rising" % tag)
@@ -1213,6 +1254,81 @@ def test_the_frame_is_not_in_any_of_the_arithmetic(tmpl):
     assert tmpl.count('classList.add("bare")') == 1, (
         "the bare class is added in %d places; one is the cell, and a second would be a state "
         "this file cannot follow" % tmpl.count('classList.add("bare")'))
+
+
+def test_the_stand_control_puts_the_chosen_seats_people_on_any_of_the_nine(tmpl):
+    """A DEMO CONTROL, AND THE ONLY WAY TO SEE A DEEP PILE ON A BOARD WITH NO ENGINE.
+
+    v2 deals an occupancy once at load and then leaves it there: no turn order, nothing recalls
+    anybody to the City, and the deepest pile the deal produces is four. The rules a rectangle
+    is drawn by -- what it holds, and the tag that counts what it cannot -- are reachable only
+    by putting the people there.
+
+    IT WORKS ON THE SEAT THE PICKER NAMES. The two read as one sentence: this seat, that
+    rectangle, one more. A player selector of its own would be the same fact twice, and the
+    first thing it would do is disagree with the one beside it.
+
+    THE NINE, FROM GEOMETRY. The City is a rectangle people stand in like any other and it is
+    the one whose depth this exists to test, so it is in the list; the eight come off GEO.duties
+    rather than a list typed here, which would be the ring in a second order the day a duty was
+    renamed.
+
+    AND NO CEILING ON THE PLUS. Past what a rectangle holds the extra are counted rather than
+    drawn, and that is the behaviour the button is here to reach -- one that refused at seven
+    could not show what happens at eight.
+
+    Falsify: type the nine, give it its own player, stop at what fits, or redraw the figures
+    without re-asking who is standing where.
+    """
+    body = _code(_function(tmpl, "wireGrid"))
+
+    for el in ("rCell", "bLess", "bMore", "vCell"):
+        assert 'getElementById("%s")' % el in body, (
+            "the stand control has no %s:\n%s" % (el, body))
+        assert re.search(r"id=%s[\s>]" % el, tmpl), (
+            "%s is reached for in the script and is not in the toolbar" % el)
+
+    # THE NINE, AND NOT A LIST OF THEM.
+    assert "GEO.duties.forEach" in body.split('getElementById("rCell")')[1], (
+        "the rectangles are not read off geometry:\n%s" % body)
+    assert "CITY_SLOT" in body.split('getElementById("rCell")')[1], (
+        "the City is not one of the rectangles people can be put on")
+    for slug in ("clerical", "taxation", "produce", "build_roads",
+                 "construct", "give_alms", "ordination", "allocation"):
+        assert '"%s"' % slug not in body, (
+            "wireGrid writes the duty %r out instead of reading GEO.duties" % slug)
+
+    # THE SEAT IS THE PICKER'S.
+    stand = body[body.index("function stand("):]
+    stand = stand[:stand.index("\n  }")]
+    assert "S.seat" in stand and "rSeat" not in stand, (
+        "the buttons do not act on the seat the picker names:\n%s" % stand)
+    assert "here.push(S.seat)" in stand, "the plus puts nobody on the rectangle"
+    assert "lastIndexOf(S.seat)" in stand and "splice" in stand, (
+        "the minus does not take one of this seat's own people off:\n%s" % stand)
+    # THE PLUS IS ONE STATEMENT WITH NOTHING IN FRONT OF IT. A ceiling of any kind -- what the
+    # rectangle holds, a round number, a supply -- would put a second early return in here, and
+    # the one that belongs is the minus finding nobody of this seat to take away.
+    assert "if (delta > 0) here.push(S.seat);" in stand, (
+        "the plus is no longer an unconditional add, so the tag cannot be reached:\n%s" % stand)
+    assert stand.count("return;") == 1, (
+        "stand() has %d early returns; the only one that belongs is the minus finding nobody "
+        "to take away:\n%s" % (stand.count("return;"), stand))
+
+    # AND THE WHOLE BOARD FOLLOWS, not only the figures. Standing somewhere is what the mist
+    # draws and what decides whether a counter may be pressed; a tithe chosen at a tile this
+    # seat has just left has to be put down, which is why reconcile comes first.
+    assert re.search(r"reconcile\(\); render\(\); drawFigures\(\); showStand\(\);", stand), (
+        "a change of occupancy does not reach the mist, the counters and the figures:\n%s"
+        % stand)
+
+    # THE MINUS GOES DEAD AT ZERO rather than disappearing: a control that vanishes moves the
+    # two beside it, and a row of buttons that reflows as you press one is one you cannot keep
+    # the pointer in.
+    assert "less.disabled = n === 0;" in body, (
+        "the minus stays live with nobody to take away:\n%s" % body)
+    assert "#bar button[disabled]" in tmpl, (
+        "a dead button is not drawn as one, so it looks pressable and does nothing")
 
 
 def test_the_frame_checkbox_is_wired_to_a_redraw(tmpl):
@@ -4001,16 +4117,23 @@ def test_the_pile_has_the_whole_inner_height_to_grow_into(tmpl):
     """It used to lose a clearance at each end -- the gap under the feet, and the same again at
     the top for symmetry -- and with the bottom gap gone there is nothing left to subtract.
 
-    A cap that still took 12px off would size every figure on the board against a rectangle
-    12px shorter than the one it stands in, which is invisible until you measure it against the
-    plate the figures are supposed to match.
+    A cap that still took 12px off would answer this question against a rectangle 12px shorter
+    than the one the figures stand in, which is invisible until you measure it.
 
-    Falsify: put a clearance back into the cap.
+    AND IT IS A COUNT NOW RATHER THAN A SIZE. The same inner height used to be divided by the
+    deepest pile on the board to work out how much to SHRINK everybody; it is divided by one
+    figure to work out how many FIT. The clearance question is the same either way, which is
+    why this guard outlived the thing it was written about.
+
+    Falsify: put a clearance back into it, or measure to the outer edge.
     """
-    body = _code(_function(tmpl, "drawFigures"))
-    assert re.search(r"var cap = \(r\.height - 2 \* CELL_BORDER\)", body), (
-        "the pile's height cap is no longer the rectangle's whole inner height:\n%s"
-        % "\n".join(ln for ln in body.split("\n") if "cap" in ln))
+    body = _code(_function(tmpl, "pileFits"))
+    assert re.search(r"var inner = r\.height - 2 \* CELL_BORDER;", body), (
+        "the pile no longer has the rectangle's whole inner height:\n%s" % body)
+    assert "HOOD.step" in body and "/ HOOD.step" in body, (
+        "the count is not made of the step the pile actually rises by:\n%s" % body)
+    assert "S.occupancy" not in body and "counts" not in body, (
+        "pileFits looks at who is standing there; it answers for the RECTANGLE:\n%s" % body)
 
 
 @needs_node
@@ -4482,23 +4605,181 @@ def test_the_piles_are_keyed_by_the_boards_players_and_not_the_hoods_names(tmpl)
         "the colour at index j may be different seats")
 
 
-def test_all_nine_rectangles_are_in_the_sizing_pass(tmpl):
-    """THE CITY IS THE FULLEST, AND LEAVING IT OUT WOULD SIZE EVERY FIGURE AGAINST A SHORTER PILE.
+def test_no_rectangle_is_sized_by_another_rectangles_pile(tmpl):
+    """ONE FIGURE SIZE FOR THE BOARD, AND IT IS NOT THE DEEPEST PILE THAT SETS IT.
 
-    One figure size serves the whole board, so that the row of piles the eye compares stays
-    comparable -- that is the entire point of the drawing. The size comes from the tallest pile
-    anywhere, and the City opens with seven of somebody where a duty has at most four. Size the
-    board on the duties alone and the City's pile runs off the top of its rectangle, which
-    overflow:hidden crops into a row of headless people.
+    It was: `tallest` was found across all nine rectangles and every cell was then capped to
+    hold a pile that deep. The intent is right -- one size, so the row of piles the eye compares
+    stays comparable -- and the method made every cell pay for the worst one. Ten in the City
+    took every figure on every duty tile down to 41.75, sizing eight rectangles to hold a pile
+    none of them can have. The City is where this bites, because it is both the deepest cell and
+    the only one with depth of its own.
 
-    Falsify: delete the `if (GRIDPOS.city) CELLS.push("city")` line, or move it below the sizing.
+    SO THE SIZE IS THE PLATE AND THE ROW, both facts about the drawing rather than about
+    anybody's turn, and a cell that cannot hold its pile counts the rest instead of shrinking
+    the board. The City is still in the list -- it is drawn from it -- it simply no longer
+    reaches the other eight.
+
+    Falsify: bring `tallest` back, or drop the City from the list of rectangles.
     """
     body = _function(tmpl, "drawFigures")
     assert 'CELLS.push("city")' in body, (
-        "the City is not in drawFigures' list of rectangles, so it is neither sized nor drawn")
-    assert body.index('CELLS.push("city")') < body.index("tallest = Math.max"), (
-        "the City is added to the list after the sizing pass has already run, so it is drawn at a "
-        "size chosen without it")
+        "the City is not in drawFigures' list of rectangles, so it is not drawn at all")
+    assert "tallest" not in _code(body), (
+        "a pile somewhere on the board is sizing the figures again:\n%s"
+        % "\n".join(ln for ln in _code(body).split("\n") if "tallest" in ln))
+    assert re.search(r"fw = Math\.min\(fw, w\);", _code(body)), (
+        "the figure size is no longer just the plate and the row:\n%s" % _code(body))
+
+
+@needs_node
+def test_the_city_is_taller_than_a_duty_tile_by_a_fixed_rise(sweep, tmpl):
+    """THE ONE RECTANGLE WHOSE DEPTH IS NOT A FUNCTION OF THE OTHERS.
+
+    The eight duties hold what a turn puts on them. The City is where a duty action SENDS them
+    -- the rules recall every acolyte on a tile to the middle when it is used -- so it is the
+    cell that has to be deep, and the only one. At the opening settings a duty tile holds seven
+    acolytes at full size and the City holds ten.
+
+    A RISE AND NOT A HEIGHT. 240 typed in would stop meaning anything the moment the size or
+    height slider moved: at the small end a City taller than the board, at the large end a City
+    shorter than the tiles around it. Fifty more than whatever a tile is keeps the relationship
+    the drawing is about, and it is what the room allows -- the lowest ink above the middle cell
+    is the top-middle tile's icon plates, 57 above the City's top at the opening settings.
+
+    UPWARD, FROM THE SAME BOTTOM, exactly like the height slider: the line the City's people
+    stand on is still the middle row's line.
+
+    Falsify: scale the rise with a slider, give it to another cell, or grow the City downward.
+    """
+    rise = float(_decl_tmpl("CITY_RISE"))
+    assert rise > 0, "the City is no longer given any depth of its own"
+
+    seen = 0
+    for key, a in _arrangements(sweep).items():
+        at = {(c["col"], c["row"]): c for c in a["cells"]}
+        tag = "gap %d, edge %d, size %d, height %d, cols %d" % key
+        city, above, left = at[(1, 1)], at[(1, 0)], at[(0, 1)]
+
+        # TALLER THAN THE CELLS EITHER SIDE OF IT, BY THE RISE AND BY NOTHING ELSE. The left and
+        # right cells share its row, so they share its `extra` and its `rh`; the difference
+        # between them is the whole of what the rise does.
+        assert abs((city["height"] - left["height"]) - rise) < 1e-9, (
+            "%s: the City is %g taller than the cell beside it, not %g"
+            % (tag, city["height"] - left["height"], rise))
+
+        # AND ITS FEET HAVE NOT MOVED. `bottom` is what the plate, the figure line and the
+        # wheel's balance all hang off, and the rise must not reach any of them.
+        assert abs(city["bottom"] - left["bottom"]) < 1e-9, (
+            "%s: the City's bottom edge is at %g against %g for the cell beside it"
+            % (tag, city["bottom"], left["bottom"]))
+        assert abs((city["bottom"] - city["height"]) - (city["y"])) < 1e-9, (
+            "%s: the City's own top and height do not agree with its bottom" % tag)
+
+        # NOBODY ELSE GETS IT. Eight rectangles, one rise.
+        for pos, c in at.items():
+            if pos == (1, 1):
+                continue
+            assert abs(c["height"] - left["height"]) < 1e-9, (
+                "%s: the cell at %s is %g tall against %g for the rest of the ring"
+                % (tag, pos, c["height"], left["height"]))
+        seen += 1
+        _ = above
+    assert seen, "the sweep produced no arrangements to measure"
+
+
+@needs_node
+def test_a_rectangle_holds_what_it_holds_and_the_city_holds_more(tmpl, geo):
+    """HOW MANY FIT IS A PROPERTY OF THE RECTANGLE, asked without anybody standing in it.
+
+    The pile stands on the inner bottom edge and rises by `step` of a figure each time, so the
+    first costs its whole height and every one after it costs the step. Nothing in pileFits
+    looks at the occupancy, which is what lets a guard drive it and what lets the City be given
+    its own height and simply hold more.
+
+    THE NUMBERS AT THE OPENING SETTINGS are seven on a duty tile and ten in the City, and they
+    are asserted as the arithmetic rather than as the pair: a board that reached them by some
+    other route would be two numbers that happen to agree today.
+
+    Falsify: take a clearance off the inner height, count the first figure at the step, or let
+    the City use a duty tile's rectangle.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var CELL_BORDER = %s;" % _decl(tmpl, "CELL_BORDER"),
+        "var HOOD = %s;" % json.dumps({"h": 1.2037, "step": 0.3}),
+        _function(tmpl, "pileFits"),
+    ])
+    fh = 62.0
+
+    def fits(h):
+        return _node(pre, "pileFits({height: %r}, %r)" % (h, fh))
+
+    border = float(_decl(tmpl, "CELL_BORDER"))
+    step = 0.3
+
+    def want(h):
+        return 1 + int(((h - 2 * border) / fh - 1) / step + 1e-9)
+
+    for h in (120.0, 190.0, 240.0, 300.0, 420.0):
+        assert fits(h) == want(h), (
+            "a rectangle %g tall holds %d where the step gives %d" % (h, fits(h), want(h)))
+
+    # THE TWO THE BOARD ACTUALLY DRAWS, at the shipped rectangle and the shipped figure.
+    assert fits(190.0) == 7, "a duty tile no longer holds seven at full size"
+    assert fits(190.0 + float(_decl_tmpl("CITY_RISE"))) == 10, (
+        "the City no longer holds ten at full size")
+
+    # AND ONE, ALWAYS. A rectangle too short for a figure is a board the sliders can reach, and
+    # the honest drawing of one acolyte there is one acolyte overflowing his box -- not an empty
+    # tile, and not a count with nothing to say whose it is.
+    assert fits(10.0) == 1, "a rectangle too short for a figure holds nobody at all"
+
+
+def test_a_pile_deeper_than_its_rectangle_is_counted_rather_than_drawn(tmpl):
+    """THE TAG TAKES THE TOP FIGURE'S PLACE, and it is not a label above the pile.
+
+    A full pile reaches the inner top edge -- that is what full means -- so at the moment a tag
+    is needed there are 12 pixels of room above a duty tile's pile and 7 above the City's, and
+    anything legible in either would be sitting on the hood below. Standing it where the last
+    figure would have stood costs exactly one figure of room, which by construction exists, and
+    leaves the column's silhouette and its feet where they were.
+
+    SO THE COUNT INCLUDES THE ONE IT REPLACED. Seven fit and you have nine: six are drawn and
+    the tag says three, because three of yours are not on the board. A tag reading `n - fits`
+    would say two and be a lie by one every time.
+
+    IT IS THE SEAT'S OWN COLOUR, which is the only thing saying whose pile it belongs to -- and
+    it is nudged with the row it stands on, because a tag that ignored the lean would break the
+    zigzag at exactly the point the eye is counting.
+
+    AND IT IS SWEPT WITH THE FIGURES. The tags are siblings of `.fig` rather than children, so a
+    rebuild that cleared only `.fig` would leave one behind -- and a stale tag is a count of a
+    pile that is no longer there, which is worse than no count at all.
+
+    Falsify: count `n - fits`, drop the lean from the tag, hide it above the pile, or sweep
+    `.fig` alone.
+    """
+    body = _code(_function(tmpl, "drawFigures"))
+    assert "var tag = n > fits ? n - fits + 1 : 0;" in body, (
+        "the overflow count is not the figures that are missing plus the one it replaced:\n%s"
+        % "\n".join(ln for ln in body.split("\n") if "tag" in ln))
+    assert "var shown = tag ? fits - 1 : n;" in body, (
+        "a tagged pile does not give up a figure to stand the tag on:\n%s" % body)
+    assert re.search(r"for \(var i = 0; i < shown; i\+\+\)", body), (
+        "the pile is still drawn to its full count, so the tag and the figures disagree")
+    assert re.search(r'var tside = \(shown % 2\) \? lean : 0;', body), (
+        "the tag does not take the lean of the row it stands on")
+    assert "HOOD.swatch[seat]" in body.split("var tag =")[1], (
+        "the tag is not drawn in the seat's own colour, so it says how many but not whose")
+    assert 'querySelectorAll(".fig, .ftag")' in body, (
+        "the tags are not swept with the figures, so a stale count survives a rebuild")
+
+    # AND THE RULE IS NOT WRITTEN TWICE. `fits` is asked of the rectangle once per cell, not
+    # once per seat -- four seats asking separately is four chances for them to disagree.
+    assert body.count("pileFits(") == 1, (
+        "pileFits is called %d times in drawFigures" % body.count("pileFits("))
 
 
 def test_the_city_keeps_a_figure_row_of_its_own(tmpl):
@@ -4548,9 +4829,9 @@ def test_an_acolyte_is_as_tall_as_the_plate_below_his_rectangle(tmpl):
     figures = _code(_function(tmpl, "drawFigures"))
     assert re.search(r"var fw = PLATE_H / HOOD\.h", figures), (
         "drawFigures no longer asks for the plate's height:\n%s" % figures)
-    assert "fw = Math.min(fw, w, cap)" in figures, (
-        "the plate's height is no longer held against the two caps, so a narrow rectangle can "
-        "no longer shrink its people")
+    assert "fw = Math.min(fw, w);" in figures, (
+        "the plate's height is no longer held against the row, so a narrow rectangle can no "
+        "longer shrink its people")
     grid = _code(_function(tmpl, "drawGrid"))
     assert "PLATE_H = 0" in grid, (
         "drawGrid does not reset PLATE_H, so the tallest plate of any earlier arrangement keeps "
@@ -5138,6 +5419,7 @@ def test_the_trade_slider_scales_the_wagon_and_moves_nothing_else(tmpl, geo):
         "var GRID = {gap: 120, disp: 60, size: 100, height: 140, cols: 0, icon: 100, merch: 100};",
         "function dutyOf(){ return null; }",
         "function mostActions(){ return 2; }",
+        "var CITY_RISE = %s;" % _decl(tmplsrc, "CITY_RISE"),
         _function(tmplsrc, "iconScale"),
         _function(tmplsrc, "gridArea"),
         _function(tmplsrc, "gridCells"),
@@ -5231,6 +5513,7 @@ def test_the_icons_slider_does_not_move_the_wagon(tmpl, geo):
         "function dutyOf(){ return null; }",
         "function mostActions(){ return 2; }",
         _function(tmpl, "iconScale"),
+        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
         _function(tmpl, "gridArea"),
         _function(tmpl, "gridCells"),
         _function(tmpl, "cellRect"),
