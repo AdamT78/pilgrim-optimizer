@@ -257,6 +257,55 @@ TITHE_KEYS = ("wheat", "stone", "silver", TITHE_WILD)
 # same reason: zip() is happy to be handed seven.
 V2_TITHE = ("wheat", None, "silver", "stone", "cornucopia", "wheat", "silver", "stone")
 
+# ---- the dummy acolytes ------------------------------------------------------------------------
+# WHO ELSE IS ON THE WHEEL WHEN THE TABLE IS SHORT, from pilgrim/rules/dummy.py.
+#
+# Two neutral groups, seeded one tile each clockwise from the north and south duties: three per
+# group at two players, two at three, none at four. They never enter the City.
+#
+# RESTATED HERE RATHER THAN IMPORTED, for the reason V2_TITHE is. This page is a drawing lab and
+# does not run the engine -- and the engine is written for 3.12 while this builds under whatever
+# is to hand. The guard beside it holds the two statements together.
+#
+# AND THEY NEVER STACK, which is why ONE column is enough for both groups. Each group is seeded
+# as a contiguous block and moves its rearmost to the first tile free FOR ITSELF, which for a
+# contiguous block is always the one after its foremost -- so a group stays contiguous and
+# advances a tile a season, both advance together, and the half-ring between them never closes.
+# Simulated over forty seasons at both counts: the two never share a tile, and no tile ever
+# holds more than one. dummy_seed() REFUSES to publish a seed that breaks either, and the
+# movement is the engine's.
+DUMMY_ANCHORS = (1, 5)                 # the north and south duty positions, 1-based
+DUMMY_PER_GROUP = {2: 3, 3: 2, 4: 0}
+
+
+def dummy_seed() -> dict:
+    """Which duty tiles carry a dummy, per player count, in the board's own duty order.
+
+    Keyed by the count as a STRING, because this crosses into JSON and a JavaScript object has
+    no integer keys -- a page reading DUMMY[4] against a table written with 4 would find
+    nothing and draw nobody, silently.
+
+    IT REFUSES RATHER THAN RETURNS A BAD SEED, which is the shape _duty_ring() already has one
+    object over. The two things a drawing rests on are that both groups come out and that
+    neither stacks: the whole case for ONE neutral column is that no tile ever carries two, and
+    a seed that broke it would draw a pile of dummies nobody could account for. Checked where
+    the value is made, so there is no second function anybody has to remember to call.
+    """
+    out = {}
+    for count, per in sorted(DUMMY_PER_GROUP.items()):
+        v = [0] * len(G.DUTIES)
+        for anchor in DUMMY_ANCHORS:
+            for k in range(per):
+                v[(anchor - 1 + k) % len(G.DUTIES)] += 1
+        if sum(v) != 2 * per:
+            raise SystemExit("the %d-player seed puts %d dummies on the wheel, not two groups "
+                             "of %d" % (count, sum(v), per))
+        if max(v, default=0) > 1:
+            raise SystemExit("the %d-player seed stacks dummies, which no column can draw: %s"
+                             % (count, v))
+        out[str(count)] = v
+    return out
+
 # TAXATION IS None AND THAT IS NOT "nothing" SPELLED DIFFERENTLY. A duty with no resource gets no
 # FRAME either, which is a different drawing from an empty frame -- an empty frame says "a resource
 # belongs here and is missing", and what is true of Taxation is that none belongs. `None` is the
@@ -842,6 +891,7 @@ def build() -> tuple[str, list]:
         # the rules describe and the one most likely to be got wrong, so it is the one the page
         # opens in. --merchant puts it on any other duty to look at.
         "__MERCHANT_AT__": json.dumps(MERCHANT_AT),
+        "__DUMMY__": json.dumps(dummy_seed()),
         # THE SHAPE OF EVERY DRAWING ON THE DUTY LINE, keyed as the images are. The page sizes
         # each one to one common ink height and spaces them by the widths that come out, so this
         # is the one thing it cannot work out for itself: the pictures arrive as data URIs and
@@ -951,13 +1001,22 @@ def main() -> None:
     # page drew 1174 -- a wrong number in the one place somebody checks instead of measuring.
     # `test_the_build_summary_agrees_with_the_page` now runs both and compares them.
     d = G.as_dict()
-    card, far = d["slots"]["actionA"], d["controls"]
+    card, far = d["slots"]["actionA"], d["tithe"]
     m = card["x"]
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
     top = (card["y"] - lift) + card["height"] + m
     print("  the duty grid is fitted to %d x %d at (%d, %d), margin %d, read at draw time"
           % ((far["x"] + far["width"]) - card["x"], d["canvas"]["height"] - top - m,
              card["x"], top, m))
+    # WHO IS ON THE WHEEL AT EACH TABLE SIZE, read out for the same reason the ring is: eight
+    # neutral placeholders are the kind of thing that goes unlooked-at, and a seed one tile out
+    # is invisible on the page and obvious in a line of names.
+    slugs = [slug for slug, _n, _d in G.DUTIES]
+    for count, v in sorted(dummy_seed().items()):
+        where = [slugs[i] for i, n in enumerate(v) if n]
+        print("  %s players: %d acolyte columns, dummies on %s"
+              % (count, int(count) + (1 if int(count) < 4 else 0),
+                 ", ".join(where) if where else "no tile"))
     print("  sliders open at gap %d, edge %d, size %d%%, height %d%%, folk %d%%, "
           "cols %+d, icons %d%%, trade %d%%, bare %s"
           % (GRID_DEFAULTS["gap"], GRID_DEFAULTS["disp"], GRID_DEFAULTS["size"],

@@ -82,7 +82,11 @@ def as_dict(over: str) -> dict:
     kilobytes forty-two times. Only the overlay is an <img>, and it is one string the markup
     points at.
     """
+    # THE DUMMIES' COLOUR COMES THROUGH THE SAME TWO TABLES as a seat's, and is shaded by the
+    # same rule, because a neutral acolyte is drawn by exactly the drawing a player's is. What
+    # is NOT shared is `order`: that answers "who are the players", and the dummies are not.
+    swatch = {**hood.SEAT_SWATCH, hood.DUMMY_KEY: hood.DUMMY_SWATCH}
     return {"kind": "friar", "h": FRIAR_H, "over": over,
-            "shadeOf": {k: shade_of(v) for k, v in hood.SEAT_SWATCH.items()},
-            "swatch": hood.SEAT_SWATCH, "order": list(hood.SEAT_ORDER),
+            "shadeOf": {k: shade_of(v) for k, v in swatch.items()},
+            "swatch": swatch, "order": list(hood.SEAT_ORDER), "dummy": hood.DUMMY_KEY,
             "step": TILE["step"], "lean": TILE["lean"], "gap": TILE["gap"]}

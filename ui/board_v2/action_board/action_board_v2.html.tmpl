@@ -719,6 +719,8 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
   <span class=val id=vMerch></span>
   <label class=chk><input type=checkbox id=cBare
          title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
+  <span class=tag>players</span>
+  <select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select>
   <span class=tag>seat</span>
   <select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select>
   <span class=tag>stand</span>
@@ -788,6 +790,24 @@ var MERCHANT = __MERCHANT__;
 // at any other tile.
 var MERCHANT_AT = __MERCHANT_AT__;
 
+// WHO ELSE IS ON THE WHEEL WHEN THE TABLE IS SHORT, keyed by the number of players.
+//
+// The rules put two neutral groups on the duty tiles whenever there are fewer than four
+// players -- three tiles each at two players, two each at three -- and they stand in the
+// acolyte row like anybody else. The seed is the generator's, which has it from
+// pilgrim/rules/dummy.py; the page is handed which tiles carry one and draws them.
+//
+// ONE COLUMN FOR BOTH GROUPS, BECAUSE THEY NEVER STACK. Each group is seeded as a contiguous
+// block and advances a tile a season, both at the same rate, so the half-ring between them
+// never closes and no tile ever carries two. That is what makes a single neutral column
+// enough, and it is why the row never needs a fifth: two players is three columns and three
+// players is four, which is what the line already has room for.
+var DUMMY = __DUMMY__;
+
+// AND HOW MANY PLAYERS ARE AT THE TABLE. Demo state, like the seat -- v2 has no game behind it
+// -- and the rules support exactly these three.
+var PLAYER_COUNTS = [2, 3, 4];
+
 // THE SHAPE OF EVERY DRAWING ON A DUTY'S LINE, keyed as IMAGES is. The line is laid out by what
 // is DRAWN rather than by boxes around it -- see bandFor -- and a data URI does not tell the page
 // its own proportions, so the generator measures them off the same crop it ships.
@@ -856,6 +876,9 @@ var S = {
   tithe: null,
   // WHOSE BOARD THIS IS. Demo state -- see V2_SEAT.
   seat: null,
+  // AND HOW MANY ARE PLAYING. The board opens on a full table, which is the arrangement the
+  // other three sliders were judged against; the short tables are what the dummies are for.
+  players: GEO.players.length,
   editing: false,
   // WHO STANDS WHERE. Seeded from geometry so a fresh page opens on the crowded state the lab
   // opens on, which is the one worth looking at -- an empty wheel tells you nothing about
@@ -2707,10 +2730,16 @@ function drawFigures(){
   // the hood's names found nothing and drew nobody, silently, which is what a board with four
   // empty duties looks like. GEO.players is the order; the swatch is taken by INDEX, so seat one
   // is sage whatever the board happens to call its first player.
+  // AND IT IS THE COLUMNS THAT ARE COUNTED, NOT THE FOUR SEATS. At a short table the last
+  // column is the dummies', whose count comes from the seed rather than from the occupancy --
+  // everything downstream of this treats the two the same way, because a neutral acolyte is
+  // drawn by exactly the drawing a player's is.
   function countsFor(slug){
     var seats = S.occupancy[slug] || [], by = {};
     seats.forEach(function(s){ by[s] = (by[s] || 0) + 1; });
-    return GEO.players.map(function(pl){ return by[pl.id] || 0; });
+    return columnsNow().map(function(c){
+      return c.who === HOOD.dummy ? dummiesAt(slug) : (by[c.who] || 0);
+    });
   }
   // ALL NINE RECTANGLES, NOT THE EIGHT DUTIES. The City is the ninth and it is the fullest, so
   // a pass that left it out would be describing a board the page does not draw.
@@ -2778,7 +2807,8 @@ function drawFigures(){
     // WHAT THIS RECTANGLE HOLDS, asked once per cell. The City is taller than the eight duties
     // and so holds more; everything else about the two is the same.
     var fits = pileFits(r, fh);
-    HOOD.order.forEach(function(seat, j){
+    columnsNow().forEach(function(col, j){
+      var seat = col.swatch;
       var n = counts[j] || 0;
       if (n <= 0) return;                   // drawn as nothing, and the others do not close up
       // AND A PILE DEEPER THAN THE RECTANGLE IS COUNTED RATHER THAN DRAWN.
@@ -2955,14 +2985,45 @@ function wireGrid(){
   // arrangement -- no rectangle moves -- so it does not belong in apply(), which rebuilds the
   // nine and re-measures them. It changes WHOSE box is drawn, which is render()'s business.
   var seat = document.getElementById("rSeat");
-  GEO.players.forEach(function(pl){
-    var o = document.createElement("option");
-    o.value = pl.id; o.textContent = pl.name || pl.id;
-    seat.appendChild(o);
-  });
-  seat.value = S.seat;
+  // THE PICKER HOLDS THE PLAYERS THERE ARE, which is why it is rebuilt rather than filled once.
+  // A seat list that kept four entries at a two-player table would offer a board belonging to
+  // somebody who is not at it -- and standsOn would answer for them, so the mist and the
+  // pressable counters would all be about a player with no figures anywhere.
+  function fillSeats(){
+    seat.innerHTML = "";
+    GEO.players.slice(0, S.players).forEach(function(pl){
+      var o = document.createElement("option");
+      o.value = pl.id; o.textContent = pl.name || pl.id;
+      seat.appendChild(o);
+    });
+    // AND THE SEAT FOLLOWS IT DOWN. Dropping from four players to two with p4 selected leaves
+    // S.seat naming somebody who has left the table; the board falls back to the first chair.
+    if (!GEO.players.slice(0, S.players).some(function(pl){ return pl.id === S.seat; }))
+      S.seat = GEO.players[0].id;
+    seat.value = S.seat;
+  }
+  fillSeats();
   seat.addEventListener("change", function(){
     S.seat = seat.value; reconcile(); render(); showStand();
+  });
+
+  // HOW MANY ARE AT THE TABLE, which is the only control here that changes WHO is on the board
+  // rather than where anybody is. Below four the rules put two neutral groups on the duty
+  // tiles; the row grows a dark grey column for them and the seat picker loses the chairs
+  // nobody is in.
+  var count = document.getElementById("rCount");
+  PLAYER_COUNTS.forEach(function(n){
+    var o = document.createElement("option");
+    o.value = String(n); o.textContent = n + " players";
+    count.appendChild(o);
+  });
+  count.value = String(S.players);
+  count.addEventListener("change", function(){
+    S.players = parseInt(count.value, 10);
+    // THE WHOLE BOARD, for the reason the stand buttons give: who is standing where decides
+    // the mist and which counters may be pressed, and a seat that has just left the table has
+    // to put down anything it had chosen.
+    fillSeats(); reconcile(); render(); drawFigures(); showStand();
   });
 
   // PUTTING PEOPLE ON A RECTANGLE BY HAND, which is a demo control and not a rule.
@@ -3600,6 +3661,43 @@ function pickAction(duty, slot){
 // taken said the board had chosen something it had not. The tithe is declared ON a tile now, so
 // the tile it is declared on is chosen in exactly the sense this asks about, and the rule is the
 // plain one again.
+// WHO STANDS IN EACH COLUMN AT THIS PLAYER COUNT.
+//
+// THE COLUMNS ARE THE PLAYERS AND THEN, IF THE TABLE IS SHORT, ONE FOR THE DUMMIES. Two players
+// is three columns, three is four, four is four -- so the row never wants more than the four
+// places the line already has, and nothing resizes when the table does.
+//
+// THE FIRST N SLOTS, NOT A ROW RE-CENTRED ON THE COUNT. Two of the four slots are exactly over
+// something: slot one is mark A's centre and slot two is mark B's, to the pixel. Slot three is
+// the merchant's and carries no icon, and slot four stopped being over the resource when the
+// resource was centred in its own frame. So the alignment worth keeping is all on the left, and
+// re-centring three columns would move both of the aligned ones half a pitch off the icons to
+// buy symmetry over the half of the row that has nothing underneath it.
+//
+// WHICH ALSO MEANS A PLAYER KEEPS HIS COLUMN and the dummies take the last occupied one --
+// furthest from the two duty marks, which suits figures that never take an action.
+function columnsNow(){
+  var out = [], i;
+  for (i = 0; i < S.players; i++)
+    out.push({swatch: HOOD.order[i], who: GEO.players[i].id});
+  if (S.players < GEO.players.length)
+    out.push({swatch: HOOD.dummy, who: HOOD.dummy});
+  return out;
+}
+
+// HOW MANY NEUTRAL ACOLYTES ARE ON A TILE, which is nought or one and never two.
+//
+// THE CITY IS ALWAYS NOUGHT and it is not a special case here: the seed is published over the
+// eight duties and the City is not one of them, so it falls out of the lookup. The rules keep
+// them off it -- a dummy is never recalled anywhere.
+function dummiesAt(slug){
+  var v = DUMMY[String(S.players)];
+  if (!v) return 0;
+  for (var i = 0; i < GEO.duties.length; i++)
+    if (GEO.duties[i].slug === slug) return v[i] || 0;
+  return 0;
+}
+
 function dutyChosen(slug){ return slug === S.duty; }
 
 function render(){
