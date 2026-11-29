@@ -246,14 +246,13 @@ body.full{background:#000}
    saying there are two kinds of choosable mark when there is one. */
 /* THE SAME REST WEIGHT FOR EVERY 50px MARK ON THE BOARD, chosen and unchoosable alike, so one
    frame holding two duty marks and a resource reads as one object. */
-.seal.filled, .tmark.filled, .tslot.filled{filter:brightness(.88);transition:filter .12s ease}
+.seal.filled, .tmark.filled{filter:brightness(.88);transition:filter .12s ease}
 /* BUT ONLY THE CHOOSABLE ONES BRIGHTEN. A tile's resource is a label and never lights under the
    pointer; it has no state to enter, and a label that responds to hover is a button that does
    nothing when pressed. */
-.seal.filled:hover, .seal.filled.on,
-.tslot.filled:hover, .tslot.filled.on{filter:brightness(1.12)}
+.seal.filled:hover, .seal.filled.on{filter:brightness(1.12)}
 @media (prefers-reduced-motion:reduce){
-  .seal.filled, .tmark.filled, .tslot.filled{transition:none}}
+  .seal.filled, .tmark.filled{transition:none}}
 .seal img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 /* TAKEN OUT OF THE GRID, AND THAT IS NOT A STYLE PREFERENCE. A mark is a grid with
    `place-items:center`, and ANY percentage height on a grid item whose row is sized from that
@@ -354,12 +353,10 @@ body.full{background:#000}
    picture turning colour, which is a far louder answer than 4% of light and needs no overlay at
    all. The wash is gone NOW, ahead of the pictures, so the board never carries two hover cues
    that disagree. Until they land, the edge below says hover by itself. */
-/* CHOSEN, AND THE TITHE BOX SAYS IT THE SAME WAY. These are the three things the action row
-   offers -- this duty's first action, its second, and taking the tithe instead -- so one choice
-   among them should look like one kind of answer. The Tithe box said nothing at all until now:
-   it has been clickable since it was drawn and the only sign it had been pressed was the commit
-   mark appearing in the column. A resource that selects it makes that silence much louder, so
-   the box joins the declaration rather than getting an outline of its own that matches.
+/* CHOSEN. These are the two things the action row still offers -- this duty's first action and
+   its second -- and one choice between them should look like one kind of answer. The third
+   thing, taking the tithe instead, was a box in this row for a while and said it the same way;
+   it is said on the tile now, by the counter brightening, which is `.tmark.on` further down.
 
    AND ALL THREE STATES NOW, IN THE WHEEL'S OWN COLOURS. Selection used to be the only thing
    these edges said: a card at rest had no frame at all and hover was carried entirely by the
@@ -387,13 +384,18 @@ body.full{background:#000}
    the edge's: the crossfade is the heavy cue and an edge that finished first would look like it
    had jumped. A card and a rectangle in different parts of the board differing by 60ms is not
    visible, which is the trade; the rectangles have one cue and keep the pace that suits it.
-   AND THE TWO HALVES OF THE ROW AGREE NOW, WHICH THEY DID NOT. The card was moved to .12s when
-   the hover wash came off and the Tithe box beside it was left at .14s -- 20ms apart, on one row,
-   from one edit that changed one of them. Both are set here, in one place, for that reason. */
-.art:hover, .panel:hover{outline-color:var(--edge-lit)}
+   THE .18s IS THE CARD'S ALONE NOW. It was set here with the Tithe box's so the two halves of
+   the row could not drift apart -- they had been 20ms out, from one edit that moved one of
+   them -- and the box has since left the row. The number is unchanged and so is the reason for
+   stating it in one place: the cards are a pair and a pair that disagrees is visible. */
+.art:hover{outline-color:var(--edge-lit)}
 /* AFTER THE HOVER RULE AND AT THE SAME WEIGHT, so a chosen card keeps its gold while the pointer
    is on it. This is the order .dcell already states for .lit and .sel, for the same reason. */
-.art.sel, .panel.sel{outline-color:var(--line)}
+.art.sel{outline-color:var(--line)}
+/* `.panel` IS OFF BOTH OF THESE, AND OFF THE BOARD. The Take Tithe box was the only panel v2
+   drew -- the City's is v1's -- so the class now matches nothing here. The rules are deleted
+   rather than left to style an element that no longer exists, which is how a stylesheet ends up
+   describing a board nobody can see. */
 
 /* ---- buttons and the right-hand column -------------------------------------------------- */
 .btn{display:grid;place-items:center;border-radius:4px;cursor:pointer;
@@ -426,11 +428,22 @@ body.full{background:#000}
    nearly invisible". True when written; v2 draws NO BACKDROP, so the duty frames are themselves
    55% over #board's black and whatever is true of one is true of the other.
 
-   THE OTHER OBJECTION STILL STANDS, which is why only the ground is shared. A duty frame also
+   THE OTHER OBJECTION STILL STANDS, which is why only the ground was shared. A duty frame also
    means "selectable, takes the gold rim when chosen", and Show Map and Hire Building are never
-   chosen. So this keeps its own border and radius and gains no selected state. */
-.cbox{position:absolute;border:1px solid #46413a;border-radius:5px;
-  background:var(--plate-ground)}
+   chosen. So this kept its own border and radius and gained no selected state.
+
+   AND NOW IT HAS NEITHER, BECAUSE THE THING IT WAS MATCHING IS GONE. The ground and the border
+   were this column's answer to standing beside the Take Tithe box: one panel holding three
+   marks, level with one panel holding three resources, two objects of a kind. The box is not
+   drawn any more and the column is the only furniture left in that row -- a lone plate with
+   nothing to pair with reads as a leftover, and three cream marks have all the contrast they
+   need on the board's own black.
+
+   THE RECTANGLE IS STILL THERE AND STILL PLACED. It is what the three rows are positioned in,
+   and controlBox still pays for the border, so taking the paint off moves nothing: a column
+   with no edge still has to know where its edge would be. What it has stopped doing is
+   claiming to be an object. */
+.cbox{position:absolute}
 /* A STAND-IN LOOKS LIKE ONE. A control with no cut filed yet borrows Allocation's mark, and the
    whole reason that is better than drawing nothing is that a wrong emblem is visibly wrong --
    which only holds if it does not look as settled as the two beside it. Half-lit says provisional
@@ -448,35 +461,10 @@ body.full{background:#000}
 .mark.off{display:none}
 .mark img{width:100%;height:100%;object-fit:contain;display:block}
 @media (prefers-reduced-motion:reduce){.mark{transition:none}}
-/* THE BORDER IS TRANSPARENT AND STILL 1px. It drew this box's edge until the three-state
-   outline above took that job; what it still does is HOLD THE SHAPE, because the label and
-   the three resource slots inside are absolutely positioned against the padding box. Drop
-   it and every one of them moves a pixel up and left. Kept at its width, emptied of its
-   colour. */
-.panel{border:1px solid transparent;border-radius:5px;background:var(--plate-ground);
-  outline:2px solid var(--edge);outline-offset:-1px;transition:outline-color .18s ease}
-/* ON THE SAME GROUND AS THE DUTY FRAMES, which it was not. This panel carried an opaque
-   #0E0D0B while every frame in the wheel and the control column beside it were on
-   var(--plate-ground) -- the same cold translucent plate at the tile alpha. One panel on a
-   warm opaque black among a boardful of cold translucent ones reads as a different material,
-   and it was the only thing left on the old colour. Taken from the token rather than copied
-   as a literal, so a change to --plate or --tile-alpha moves all three together. */
-/* NO .panel.eligible RULE, and the reason is simpler than it was. The box wore the same wash as
-   an eligible tile for a round and it was taken back out; it is now only on the board at all
-   when the Merchant's wildcard is being tithed, which is a state you reached by clicking, so
-   there is nothing for a cue to tell you. The rectangles keep the wash because they are the
-   thing you are choosing BETWEEN. */
-.panel .lb{position:absolute;left:0;right:0;text-align:center;font-family:Georgia,serif;font-weight:600;
-  letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
-/* Take Tithe stands in a row with the two action names, so it is tracked like them rather than
-   like the City's label below it. The City keeps the panel tracking above. */
-#tithe .lb{letter-spacing:.11em}
-/* AND THE BOX IS NOT THERE MOST OF THE TIME. It opens for the cornucopia and for nothing else,
-   because that is the only counter that asks a question -- see drawTithe. Its slot in the
-   layout is NOT reclaimed: the control column is positioned from GEO.tithe rather than from
-   this element, so nothing reflows when it goes, and an empty rectangle top right is a cheaper
-   thing to live with than a column that moves under the pointer three turns in four. */
-#tithe.away{display:none}
+/* THE `#tithe` RULES ARE GONE WITH THE BOX. There was a label tracked like the two action
+   names beside it, and an `away` rule that took the whole panel out three turns in four. The
+   wildcard is answered on its own tile now; `.tmark.away` below is what hides a face of a frame,
+   and it is the only thing left that this box taught the stylesheet. */
 /* THE .tok RULES ARE GONE WITH THE THREE RESOURCES. They described a grey disc with a rim, a
    letter fallback inside it, and a `.filled` override that took both off the moment a picture
    landed -- a correction tokens/README.md warns about, because each PNG paints its own rim and a
@@ -626,22 +614,19 @@ body.full{background:#000}
    around it is left alone because its fill already means something else -- the Merchant. */
 .tmark.filled.takeable{cursor:pointer}
 .tmark.filled.takeable:hover, .tmark.filled.on{filter:brightness(1.12)}
-/* FED, which is the box pointing back at the board. Hovering a resource in the Take Tithe box
-   brightens the resource on every tile feeding it -- a cornucopia tile among them, for any
-   resource, which is the wildcard explaining itself. Brightness rather than a border because
-   `bare` is the state the board opens in and there are no borders to light. */
-/* THE `feeds` WASH IS GONE WITH THE POOL. Hovering a resource in the box used to brighten that
-   resource on every tile feeding it, which is what made a union legible -- a cornucopia tile lit
-   for every resource and the wildcard explained itself without a word. The box holds one tile's
-   counter now, so there is nothing to point back at. */
-/* A RESOURCE IN THE TAKE TITHE BOX, which IS a choice and answers like every other one. */
-.tslot{position:absolute;pointer-events:auto;cursor:pointer}
-.tslot img{width:100%;height:100%;object-fit:contain;display:block}
-.tslot.empty{border:1px dashed #46413a;border-radius:3px}
-/* AND THE BOX WITH NOTHING IN IT SAYS SO. A seat with no figures on any tile that offers a
-   resource has no tithe to take, and an empty box is indistinguishable from one still loading. */
-.tslot.none{text-align:center;color:var(--dim);font-size:12px;letter-spacing:.06em;
-  pointer-events:none}
+/* THE `feeds` WASH IS GONE, AND SO IS THE BOX IT POINTED FROM. Hovering a resource in the Take
+   Tithe box used to brighten that resource on every tile feeding it, which is what made a union
+   legible -- a cornucopia tile lit for every resource, and the wildcard explained itself without
+   a word. There is no pool and no box: the wildcard explains itself by showing its three. */
+/* THE `.tslot` RULES ARE GONE WITH THE BOX, all four of them: the slot, its picture, the dashed
+   outline for a resource with no cut, and the line that said a seat had no tithe to take. The
+   three resources are `.tmark`s on a tile now and wear the tile's rules, which is the point of
+   making them tmarks rather than a new kind of object. */
+/* AND ONE FACE OF A FRAME STANDS DOWN WHILE THE OTHER IS SHOWING. The cornucopia and the three
+   resources that replace it are both drawn, in the same pass, over the same frame; this is what
+   says which of them the board is wearing. display, NOT visibility: a hidden face must not be a
+   target the pointer can find, which is the same reason `.mark.off` is written that way. */
+.tmark.away{display:none}
 .tmark img{width:100%;height:100%;object-fit:contain;display:block}
 /* AN EMPTY FRAME SAYS SO. A resource whose cut is not on disk draws the frame with a faint
    outline in it rather than nothing: a frame with a hole in it is visibly unfinished, where a
@@ -720,7 +705,7 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
   <label class=chk><input type=checkbox id=cBare
          title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
   <span class=tag>seat</span>
-  <select id=rSeat title="whose board this is: the Take Tithe box shows the resources THIS seat's figures are standing on. Demo state -- there is no turn order in v2"></select>
+  <select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select>
   <span class=tag id=gridTag
         title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
   <span class=tag>f &nbsp;full screen</span>
@@ -876,13 +861,16 @@ S.slot = onlySlot(S.duty);
 // AND WHOSE TURN IT IS, WHICH THIS BOARD HAS NEVER NEEDED UNTIL NOW.
 //
 // Everything v2 draws is PUBLIC: where every seat stands, what each duty offers, which action is
-// being looked at. The Take Tithe box is the first object here whose content belongs to ONE
-// player -- the resources you may take are the ones your own figures are standing on, and the
-// same board shows a different box to each seat. There is no turn order in v2 and no engine
-// behind it, so the seat is picked in the bar.
+// being looked at. WHICH COUNTERS MAY BE PRESSED is the one thing here that belongs to ONE
+// player -- a tithe may be taken only where your own figures stand, so the same board offers a
+// different set of counters to each seat. There is no turn order in v2 and no engine behind it,
+// so the seat is picked in the bar.
+//
+// IT WAS THE TAKE TITHE BOX THAT FIRST NEEDED THIS, and the box is gone; the fact outlived it
+// unchanged, because the thing that belongs to a seat was never the panel but the standing.
 //
 // DEMO STATE, AND IT GOES THE WAY V2_SEATS GOES. When turn order arrives this is deleted and the
-// seat comes from the game; nothing else in the page reads it except the pool.
+// seat comes from the game; nothing else in the page reads it except canTitheAt.
 var V2_SEAT = "p1";
 
 // WHAT EACH SEAT'S POOL COMES TO UNDER V2_SEATS: all of it. Every seat stands on every duty, so
@@ -978,7 +966,7 @@ function phaseLine(){
   // this file has carried three conditions
   // that could not fail, and each one was trusted for protection it was not giving.
   //
-  // THE CHOSEN LINE NAMES THE RESOURCE, so it and the lit mark in the box agree without the
+  // THE CHOSEN LINE NAMES THE RESOURCE, so it and the lit counter on the tile agree without the
   // player having to look from one to the other.
   if (S.slot === TITHE_SLOT){
     if (!S.tithe) return "Choose a tithe resource";
@@ -1023,9 +1011,11 @@ function controlLine(name){
 function setStatus(){
   var t;
   // A LINE CARRIED RATHER THAN LOOKED UP, which is how an object with no duty behind it says
-  // something. The Take Tithe box is the only one -- it is not a duty and not a control, so
-  // neither of the two routes below can answer for it. Set by a refused press and cleared by the
-  // next crossing, like every other hover state.
+  // something. A refused press is the one thing on this board that has a sentence of its own:
+  // it is not a duty's line and not a control's name, so neither of the two routes below can
+  // answer for it. Set by the refusal and cleared by the next crossing, like every other hover
+  // state. The Take Tithe box used to be the other -- it was an object with no duty to hand to
+  // lineFor -- and it is gone.
   if (hovered && hovered.why) t = hovered.why;
   else if (hovered && hovered.tithe) t = titheLine(hovered.tithe);
   else if (hovered && hovered.mark) t = controlLine(hovered.mark);
@@ -1044,14 +1034,15 @@ function hoverMark(name){
   setStatus();
   lightFace(null);
 }
-// HOVERING A TITHE RESOURCE, wherever it is drawn: the label on a duty tile and the slot in the
-// Take Tithe box both go through here, because they are two pictures of one thing and a player
-// pointing at either is asking the same question.
+// HOVERING A TITHE RESOURCE, wherever it is drawn: a tile's own counter, and any of the three a
+// wildcard tile shows in its place, both go through here. They are pictures of one thing and a
+// player pointing at either is asking the same question.
 //
-// IT STILL LIGHTS THE TILE. A resource on a tile is PART of that tile, so the face it belongs to
-// stays lit under the pointer -- what changes is only what the line SAYS. The box's slots pass no
-// duty and light nothing, which is right: a slot in the box is the wildcard's answer and not a
-// tile -- the tile was chosen when the cornucopia was clicked.
+// IT LIGHTS THE TILE, AND NOW THAT IS TRUE OF ALL FOUR. A resource is PART of the tile it is
+// drawn on, so the face it belongs to stays lit under the pointer and only the LINE changes.
+// The box's slots used to pass no duty and light nothing, which was right while the answer was
+// given in a panel that was not a tile; the answer is given on the tile now, so there is no
+// longer a resource anywhere that belongs to no face.
 function hoverTithe(key, duty){
   hovered = {tithe: key};
   setStatus();
@@ -1255,55 +1246,60 @@ function lifted(o){
   return {x: o.x, y: o.y - LIFT, width: o.width, height: o.height};
 }
 
-// THE THREE CONTROL MARKS, IN A COLUMN LAID OUT AGAINST THE TAKE TITHE BOX.
+// THE THREE CONTROL MARKS, IN A COLUMN RIGHT-ALIGNED TO THE END OF THE ACTION ROW.
 //
 // geometry puts them at x 1270 on three y values of its own -- 265, 333 and 432 -- which left 74
 // of canvas to the right of their ground while the cards keep 28 on the left, and put them on no
-// line anything else uses. They go to the margin the cards use, measured the same way at the
-// other end, and onto the THREE LINES THE TAKE TITHE BOX ALREADY HAS. Two columns, three rows,
-// and a mark in the controls sits level with the resource beside it.
+// line anything else uses. v1 still draws them there and is not having this layout; v2 reads a
+// rect of its own.
 //
-// geometry.py IS NOT TOUCHED, which is why this is arithmetic here rather than three new numbers
-// there. v1 draws the same three marks from the same rects and is not having this layout.
+// THE BOX IS GEO.controls NOW, AND IT USED TO BE GEO.tithe. This column spent a release laid out
+// against the Take Tithe box: its three rows, its margins and the edge it ended on were all the
+// box's, so that the two columns stood level and a mark sat beside the resource it was level
+// with. The box is not drawn any more -- the wildcard is answered on its own tile -- and a
+// column measured from a rect nothing draws is a column measured from nothing. So geometry
+// publishes the rect this stands in, and what is worked out HERE is only what depends on the
+// MARK's size, which tracks the icon slider and is not geometry's to know.
+//
+// IT ENDS WHERE THE BOX ENDED, which is the whole of why nothing else moved. SIDE_X - GAP is the
+// line the action row stops on; the Tithe happened to be the object sitting on it, and the duty
+// grid lines its own right-hand end up with whatever that object is. Handing the line to this
+// column means gridArea() reads the same 1202 it always read.
 //
 // ONE RECTANGLE, NOT THREE. Individual grounds are what these wore and they cannot survive the
-// size: a mark is drawn at the box's own 65 now, and a ground of `pad` either side of it is 77
-// tall against a line pitch of 71 -- three of them would overlap by six. One panel holding three
-// marks is also what the box beside it is, which is the point.
+// size: a mark is drawn at 52 now, and a ground of `pad` either side of it is 64 tall against a
+// line pitch of 69 -- three of them would all but touch.
 //
-// AND IT IS NOT AS TALL AS THE BOX. It was, for one round, because sharing the box's rect made
-// the rows line up without any arithmetic -- but the box is 247 tall because it carries a LABEL,
-// and a column with no label wearing the same height has 31px of nothing at the top holding the
-// place of a word it does not have. So the panel closes up: the air the box leaves BELOW its
-// last resource is the air this leaves above its first and below its last, and the two panels
-// end on the same line instead of starting on it.
+// AND THE RECTANGLE IS NOT DRAWN. `.cbox` has no border and no ground: the marks float on the
+// board. The box is still what they are placed in -- a column with no edge still has to know
+// where its rows are -- it just has nothing left to say for itself.
+//
+// RIGHT-ALIGNED INSIDE IT, NOT FILLING IT. The published box is one ribbon column wide and a
+// mark is about a third of that. What the board lines up on is the right-hand end; a panel
+// stretched to the full width would put its edge in the right place and its ink in the wrong one.
 //
 // AND THE COMMIT'S SLOT IS KEPT WHILE IT IS EMPTY. `.mark.off` takes the element, so with
-// nothing to confirm the bottom third of the column is bare ground rather than the other two
+// nothing to confirm the bottom third of the column is empty air rather than the other two
 // sliding down -- buttons that move when a third appears are buttons you cannot aim at.
 function controlBox(size){
-  var t = lifted(GEO.tithe);
+  var c = lifted(GEO.controls);
   var pad = GEO.marks.pad;
-  var L = titheLayout(TITHE.order.length, size);
+  var n = GEO.marks.order.length;
   // The panel: one mark wide plus its margin either side, plus its own border at each end.
-  var width = L.size + 2 * pad + 2 * PANEL_BORDER;
-  var m = GEO.slots.actionA.x;
-  // THE MARGIN IS THE ONE THE BOX LEAVES BELOW ITS LAST RESOURCE, used at both ends here. The
-  // box's own top margin is not a margin at all -- it is the room its label sits in -- so
-  // borrowing that would reproduce a gap that exists for a reason this column does not have.
-  var below = (t.height - 2 * PANEL_BORDER) - (L.start + L.block);
-  // WHERE THE BOX'S FIRST ROW ACTUALLY IS, in board coordinates: its panel, one border in, then
-  // the offset titheLayout gives the first slot. The column is hung off this rather than off a
-  // shared top edge, which is the price of closing up -- so the guard measures both columns'
-  // rows and compares them rather than trusting that two rects match.
-  var first = t.y + PANEL_BORDER + L.start;
-  return {x: GEO.canvas.width - m - width,
-          y: first - PANEL_BORDER - below,
-          width: width, height: L.block + 2 * below + 2 * PANEL_BORDER,
-          size: L.size, pitch: L.pitch, start: below,
-          // CENTRED BY THE BOX'S OWN EXPRESSION, not by a copy of it that happens to agree. Both
-          // panels pay for their border the same way because there is one place that says how.
-          left: titheSlotLeft({panelW: width, size: L.size})};
+  var width = size + 2 * pad + 2 * PANEL_BORDER;
+  // FOUR EQUAL GAPS, not three marks with whatever is left over collecting at the ends. Above the
+  // first, between each pair, below the last: the column is as even top to bottom as it is from
+  // row to row. The box next door used to hand this down and the arithmetic is unchanged -- it is
+  // simply stated here now, in the one place that lays the column out.
+  var air = ((c.height - 2 * PANEL_BORDER) - n * size) / (n + 1);
+  return {x: c.x + c.width - width, y: c.y,
+          width: width, height: c.height,
+          size: size, pitch: size + air, start: air,
+          // CENTRED IN THE PANEL'S PADDING BOX, which is the panel less its own border at each
+          // end. Centring in the declared width is a pixel out, because `box-sizing:border-box`
+          // draws the border INSIDE it while an absolutely positioned child is placed against the
+          // padding box -- the fault PANEL_BORDER is named for.
+          left: (width - 2 * PANEL_BORDER - size) / 2};
 }
 
 function drawArt(){
@@ -1386,161 +1382,37 @@ function drawMarks(){
   });
 }
 
-// WHERE THE POOL GOES INSIDE THE BOX, and the box is a NARROW PORTRAIT: 154 x 247 with the
-// label across the top, so about 154 x 213 of usable column. Three abreast would be 51px each
-// and unreadable, so they stack.
-//
-// ONE SIZE, WHATEVER THE POOL HOLDS, and the size is the one the FULL SET gets. The column used
-// to be divided by however many resources you had, so a single resource was drawn at the box's
-// full width and three at a third of it -- the same object at two sizes for a reason that has
-// nothing to do with it, namely how many OTHER resources you happen to hold. Switch seat and the
-// wheat changed size while nothing about wheat changed. The duty marks settled this question for
-// the board already: an icon that changes size with the arrangement is one you cannot compare,
-// so the size is fixed and the ROOM is what gives.
-//
-// TAKEN FROM TITHE.order RATHER THAN FROM 3. The box is built for every resource there is, so
-// the day a fourth real one is added every pool rescales together instead of the box quietly
-// meaning something different depending on who is looking at it.
-//
-// AND THE BLOCK IS CENTRED, closing up rather than leaving holes. A resource you do not have is
-// not a slot standing empty -- there is nothing to say about it -- so two resources are two marks
-// in the middle of the column with the same air between them that three would have.
-//
-// AND THE SIZE COMES FROM THE DUTY LINE, not from dividing this box by three.
-//
-// A RESOURCE IS ONE OBJECT IN TWO PLACES. The wheat on a tile and the wheat in this box are the
-// same thing said twice -- the tile says what it provides, the box is where you take it -- and
-// they were drawn at 65 and at 51.8 because the two panels worked their sizes out separately.
-// Nobody can compare two pictures of one object at two sizes, and the board has no other pair of
-// elements that disagree like that. So the box asks the line, through the same bandFor() the
-// grid uses, and the icons slider carries both.
-//
-// THE COST IS THE CLICK TARGET, which is worth stating because it is the only thing that gets
-// worse: these answer the pointer and a tile's resource does not, and a third of the area is
-// gone. At board scale that is still a wide target; at a window small enough to matter it is the
-// first thing to check.
-//
-// ONE AIR, USED EVERYWHERE. The gaps between the resources and the margins above the first and
-// below the last are one number, worked out at the FULL set so a short pool does not re-space
-// the column -- the same reason `size` is taken at the full set. The old layout used GEO's own
-// 6px pad between the slots and let the slack collect at the ends, which read as three icons
-// pushed together in a tall box.
-//
-// MEASURED FROM THE LABEL'S BOTTOM TO THE PANEL'S INNER EDGE, not from the panel's padding box.
-// The room above the label is not a margin, it is the label; and the bottom is the border's
-// inside, because the slots are placed against the padding box.
-//
-// READ OFF GEO.tithe, not typed. The box is geometry's, so a board that retightens takes this
-// with it rather than leaving one panel on the old number.
-// THE SIZE IS AN ARGUMENT, NOT SOMETHING THIS DECIDES. It comes from the duty line, and if
-// this went and fetched it the box would drag the whole grid -- plateFor, bandFor, gridCells
-// and a live #board -- into every question anyone asks about the Take Tithe column. Passed in,
-// the box can be driven at any size and the guards can say what the size is for.
-function titheLayout(n, size){
-  var t = GEO.tithe;
-  var top = t.labelTop + t.labelH;
-  var avail = (t.height - 2 * PANEL_BORDER) - top;
-  var w = t.width - 2 * PANEL_BORDER;
-  var full = TITHE.order.length;
-  size = Math.min(size, w);
-  var air = (avail - full * size) / (full + 1);
-  var block = n * size + (n - 1) * air;
-  return {top: top, left: PANEL_BORDER, width: w, height: avail, panelW: t.width,
-          size: size, pitch: size + air, block: block, air: air,
-          start: top + (avail - block) / 2};
-}
-
 // THE HEIGHT A RESOURCE IS DRAWN AT ON A DUTY LINE, asked of the grid's own arithmetic.
 //
 // drawGrid() works this out once per rebuild and keeps it in a local; this is the same two calls
-// in a function, so the Take Tithe box can ask the question before the grid has been drawn --
-// drawMarks() and drawSide() both run first. A copy of the formula here would be the second
-// place the band is decided, and the two would part company the first time either moved.
+// in a function, so the control column can ask the question before the grid has been drawn --
+// drawMarks() runs first. A copy of the formula here would be the second place the band is
+// decided, and the two would part company the first time either moved.
+//
+// IT IS THE CONTROLS' SIZE AS WELL AS THE RESOURCES', and that is why it outlived the Take Tithe
+// box it was written for. A control and a duty mark are read against each other down the same
+// board, so one slider carries both.
 function lineMarkHeight(){
   var P = plateFor(cellRect(gridCells()[0]).width, 0, 1);
   return bandFor(P).band * iconScale();
 }
 
-// THE BOX REDRAWN FROM THE STATE, like everything else on this board. The pool depends on the
-// seat and on where the figures are, and both can change while the page is open -- so this is
-// called from render() rather than once at build, and it sweeps its own slots first.
-// CENTRED IN THE PANEL'S PADDING BOX, which is the panel less its own border at each end.
-// Centring in `L.width` -- the column inside the margins -- was a pixel out, because the margins
-// are measured from the panel's OUTER edge and the child is placed from its inner one. Shared by
-// the box and the control column, so the two cannot be centred by different arithmetic.
-function titheSlotLeft(L){
-  return (L.panelW - 2 * PANEL_BORDER - L.size) / 2;
-}
-
-function drawTithe(){
-  var box = document.getElementById("tithe");
-  if (!box) return;
-  var old = box.querySelectorAll(".tslot");
-  for (var i = 0; i < old.length; i++) old[i].remove();
-
-  // THE BOX IS THE WILDCARD'S AND NOTHING ELSE'S, which is the whole of what it is for now.
-  //
-  // tithe_resources_for_position returns nothing on Taxation, ONE resource on a plain counter and
-  // three on the cornucopia -- so a panel that appears exactly when that tuple is three long is
-  // the function drawn. Anywhere else it would be a question with one possible answer, and a
-  // panel that is always there and usually rhetorical is one people learn to stop reading.
-  //
-  // THERE IS NO "NO TITHE AVAILABLE" ANY MORE. It said the pool was empty, which was a thing only
-  // the box could know; a tile with no counter now says so by having no resource on its line, in
-  // the place the choice is made.
-  //
-  // ALL THREE, ALWAYS, AND NOT A POOL. The cornucopia is a wildcard and the tithing player picks,
-  // with no affordability filter anywhere -- tithe.py is explicit that a tithe gains rather than
-  // spends, so there is no stock any of the three could be short of.
-  var open = S.slot === TITHE_SLOT && titheAt(S.duty) === TITHE.wild;
-  box.classList.toggle("away", !open);
-  if (!open) return;
-
-  var pool = TITHE.order;
-  var L = titheLayout(pool.length, lineMarkHeight());
-  pool.forEach(function(key, i){
-    var slot = el("div", "tslot",
-                  {left: px(titheSlotLeft(L)),
-                   top: px(L.start + i * L.pitch),
-                   width: px(L.size), height: px(L.size)}, box);
-    slot.dataset.tithe = key;
-    var src = IMAGES["tithe:" + key];
-    if (src){
-      var im = document.createElement("img"); im.src = src;
-      slot.appendChild(im); slot.classList.add("filled");
-    } else slot.classList.add("empty");
-    // SET HERE FROM THE STATE, not in the click handler, for the reason render() already gives:
-    // the resource is reached two ways -- this slot, and a one-resource pool answering itself --
-    // and a class set where it is clicked is right on one of them.
-    slot.classList.toggle("on", S.slot === TITHE_SLOT && S.tithe === key);
-    // THE SAME LINE THE TILE LABELS GIVE, from the same place. The box and the wheel draw the
-    // same four resources and a player pointing at either is asking the same question; two
-    // answers would be the board knowing the name in one place and not the other.
-    slot.dataset.hoverTithe = key;
-    slot.addEventListener("click", titheClick);
-  });
-}
-
-function drawSide(){
-  var t = GEO.tithe;
-  var p = el("div", "panel", box(lifted(t)));
-  p.id = "tithe";
-  // THE THREE RESOURCES ARE GONE AND SO IS THE LOOP THAT DREW THEM. It read wheat, stone and
-  // silver out of GEO.tithe.order and placed each at GEO.tithe.slots[i] -- geometry no longer
-  // publishes either, so this cannot quietly half-work: the page would throw on `t.order` rather
-  // than draw three empty discs. The box is its label, and what goes in it is open.
-  var lb = el("div", "lb", {top: px(t.labelTop), fontSize: px(t.labelSize),
-                            lineHeight: String(t.lh)}, p);
-  lb.textContent = "Take Tithe";
-  drawTithe();
-
-  // THE CITY PANEL IS NOT DRAWN IN v2, AND GEO.city IS LEFT ALONE. geometry.py still publishes
-  // the box, its label and its four figure slots, because v1 draws all of it and the two builds
-  // share one geometry file -- deleting the rect to stop drawing it here would take the panel
-  // out of the board that still wants it. So this is a drawing decision and it is made in the
-  // drawing: the bottom right of the canvas is empty, and that room is what the duty grid is
-  // expected to grow into.
-}
+// THE TAKE TITHE BOX IS GONE, AND SO IS EVERYTHING THAT DREW IT.
+//
+// drawSide(), drawTithe(), titheLayout(), titheSlotLeft() and the `.tslot` rules are all deleted
+// together, because they were one object: a labelled panel that opened for the cornucopia and
+// held three resources in a stack. The wildcard is answered on its own tile now -- the three
+// resources appear IN the frame the cornucopia was sitting in -- so the panel had nothing left
+// to ask and nothing left to say.
+//
+// GEO.tithe IS LEFT IN geometry.py, which is the arrangement GEO.city already lives under: v1
+// draws the box from the same file and deleting the rect to stop drawing it here would take the
+// panel out of the board that still wants it. What changed is that NOTHING IN THIS FILE READS
+// IT any more -- the control column and the duty grid both hung off that rect, and both now read
+// GEO.controls, which is published for them and ends on the same line.
+//
+// THE CITY PANEL IS NOT DRAWN IN v2 EITHER, for the same reason and by the same rule. The bottom
+// right of the canvas is empty, and that room is what the duty grid is expected to grow into.
 
 // THE PROCEDURAL PAWN IS GONE. It was this board's own drawing -- a dome and a body in a flat
 // player colour -- and it has been replaced by the hooded mark the game view draws, which comes
@@ -1628,9 +1500,12 @@ var PLATE_DROP = 6;
 // 1px border INSIDE that, so the emblem sits `pad` from the frame's outer edge. The plate
 // matches it by declaring `pad` either side and placing its marks one border further in, which
 // is where this constant is spent.
-// `.panel`'S OWN BORDER, which the Take Tithe box and the control column beside it both wear.
-// Named for the same reason PLATE_BORDER is: `*{box-sizing:border-box}` draws it INSIDE the
-// declared width and an absolutely positioned child is placed against the PADDING box, so
+// THE CONTROL COLUMN'S OWN BORDER. It belonged to the Take Tithe box's panel class, worn by the
+// box and by the column beside it; the box is gone and `.cbox` no longer PAINTS an edge, but it
+// still pays for one, because the three marks are placed against the padding box and dropping
+// the term would move all three a pixel up and left for no reason anybody could find later.
+// Named for the same reason PLATE_BORDER is: `*{box-sizing:border-box}` draws the border INSIDE
+// the declared width and an absolutely positioned child is placed against the PADDING box, so
 // anything centred without paying for it comes out a pixel off -- which is exactly what the
 // box's resources were doing, 44.5 from one side and 42.5 from the other.
 var PANEL_BORDER = 1;
@@ -1665,13 +1540,19 @@ function gridArea(){
   // card's left edge to the same distance off the right of the canvas -- which lined it up with
   // the board rather than with the things on the board.
   //
-  // THE LEFT END IS THE FIRST CARD'S AND THE RIGHT END IS THE TITHE BOX'S. It was the second
-  // card's right edge for a while, on the argument that the wheel answers to the two pictures
-  // it is a choice between and not to a box that is not a duty. The row above does not read
-  // that way: the Tithe box is part of it, it is the rightmost thing in it, and a wheel ending
-  // short of it looks like a wheel that missed. Nothing here is a margin -- both ends are read
-  // off objects -- so the grid follows them if either ever moves.
-  var a = GEO.slots.actionA, t = GEO.tithe;
+  // THE LEFT END IS THE FIRST CARD'S AND THE RIGHT END IS THE LAST OBJECT IN THE ROW. It was the
+  // second card's right edge for a while, on the argument that the wheel answers to the two
+  // pictures it is a choice between and not to a box that is not a duty. The row above does not
+  // read that way: everything standing in it is part of it, the rightmost thing in it is what it
+  // ends on, and a wheel ending short of that looks like a wheel that missed. Nothing here is a
+  // margin -- both ends are read off objects -- so the grid follows them if either ever moves.
+  //
+  // THAT OBJECT USED TO BE THE TITHE BOX AND IS NOW THE CONTROL COLUMN, which is a change of
+  // reader and not of number: both rects end on SIDE_X - GAP, so the grid is where it was. The
+  // point of reading it off the column rather than leaving `GEO.tithe` here is that the Tithe is
+  // no longer drawn on this board, and a grid lined up with an invisible box is lined up with a
+  // coincidence that the next person to delete the rect would silently break.
+  var a = GEO.slots.actionA, t = GEO.controls;
   // The vertical still uses the card's left margin as its gap above: it is the one spacing this
   // board repeats everywhere, and the row gives no vertical number to read.
   var m = a.x;
@@ -1999,6 +1880,34 @@ function titheMarkAt(r, P, y){
 // their inner edges and the grid's 6 on their outer ones, and nothing on the line moves.
 var FRAME_GAP = 4;
 
+// HOW BIG THE WILDCARD'S THREE ARE DRAWN, as a share of the counter they stand in place of.
+//
+// THE FRAME WILL HOLD THEM AT 86% AND THAT IS NOT THE SIZE TO DRAW THEM AT. 86% is what you get
+// by packing the ink as tightly as the frame allows and spending the frame's own margin at the
+// two ends: the drawings come out 44.4 tall with 4.0 between them and 5.1 outside, so the row
+// reads as three things pushed together inside a box that has room. The air between two
+// drawings is the thing that says they are separate choices, and it was the smallest gap on the
+// line.
+//
+// 78% IS WHERE THE FOUR GAPS COME OUT EQUAL. Draw them a little smaller and what is left over --
+// shared outside, between, between, outside -- is 7.1 at every one of them. Four pixels of
+// height buys nearly double the air, and the size is still well clear of the 37.8 that three
+// EQUAL SLOTS would give, which is the arrangement this one is chosen over.
+//
+// A SHARE OF THE COUNTER AND NOT A SIZE. The counter is the duty line's own band through the
+// icons slider, so this follows every drawing on the board instead of pinning three of them.
+var TRIO_SCALE = 0.78;
+
+// AND HOW CLOSE THEY MAY EVER GET, as a share of a drawing's own height.
+//
+// THIS IS A FLOOR AND NOT THE SPACING. What normally separates them is whatever the frame has
+// left once they are drawn at TRIO_SCALE, which is a sixth of a drawing at the shipped settings
+// and grows as the frame does. This is the point past which the drawings give way instead of
+// the gaps: the sliders can take a frame to 1.64 counters across -- measured, at gap 0, edge 80,
+// size 70%, height 60%, icons 140% -- and three drawings at 78% of a counter do not fit that
+// with any air at all. Without this term they would simply touch, each other and both ends.
+var TRIO_MIN_AIR = 0.1;
+
 // HOW FAR THE MERCHANT'S WAGON SITS INSIDE ITS FRAME'S COLUMN, in board pixels.
 //
 // IT IS A FROZEN NUMBER AND NOT A FORMULA. It was arrived at as the margin an icon keeps above
@@ -2080,6 +1989,71 @@ function bandFor(P){
   var box = (P.span - P.gaps * LINE_MIN_GAP) / (P.most + 2);
   var band = Math.min(P.sz, box / worst);
   return {band: band, box: Math.min(box, band * worst)};
+}
+
+// WHERE THE WILDCARD'S THREE RESOURCES GO INSIDE THE FRAME ONE RESOURCE WAS SITTING IN.
+//
+// THE COUNTER THAT ASKS A QUESTION ANSWERS IT WHERE IT IS ASKED. A plain counter is not a choice
+// -- you gain what is standing there -- so its frame holds one drawing and a click takes it. The
+// cornucopia IS a choice, and it used to be answered in a panel on the other side of the board:
+// you pointed at a tile and the reply appeared 300px away, which is the whole of what was wrong
+// with it. The three stand in the frame the cornucopia stands in, under the pointer that asked.
+//
+// AND THEY ARE SMALLER, WHICH IS THE PRICE AND IT IS PAID ONLY WHILE CHOOSING. At the shipped
+// defaults a plain resource is 51.8 tall and these are 44.4 -- 86% -- because three drawings and
+// their air have to cross a frame built for one. The cornucopia is drawn at the full 51.8 at
+// rest, so the size the board is READ at has not changed; what is smaller is a thing you look at
+// for as long as it takes to decide, with your eye already on it.
+//
+// PACKED BY INK, NOT THREE EQUAL SLOTS. The line's own rule -- equal boxes sized by the widest
+// drawing in the set -- is what slotsFor does, and it is right there, where four acolytes stand
+// over four slots and the columns have to line up. Nothing stands over these. Wheat is 0.55 as
+// wide as it is tall, so equal slots would spend a third of the frame on air beside it and bring
+// all three down to 37.8; packing the ink buys 2.6px of height for every drawing on the tile and,
+// because what is spaced is the INK, it buys an even row as well -- three equal slots put a wide
+// gap beside the narrow drawing and a narrow one beside the others.
+//
+// AND THE SLACK IS SHARED FOUR WAYS, which is the control column's rule one object over. Outside,
+// between, between, outside: the row sits in the frame the way the column sits in its box, and
+// there is no end margin that belongs to the frame rather than to the arrangement.
+//
+// THE SHAPES ARE AN ARGUMENT AND SO IS THE BAND, which is the rule the Take Tithe box's layout
+// stated for itself and is the only part of that object worth keeping. Nothing here fetches
+// SHAPES, TITHE.order or the grid: it is a frame, a list of aspects and a height in, rectangles
+// out -- so a guard can drive it at any shape and any size without standing a board up, and the
+// one caller that knows WHICH resources these are is the one drawing them.
+//
+// AND IT IS NOT CALLED FROM placeFor. The frame is placeFor's and the three inside it are not:
+// only the wildcard's tile draws them, every other tile would compute a layout it throws away,
+// and a pure function of its arguments is worth more to the guards than a seventh key on a
+// return value.
+function titheTrio(fr, shapes, band){
+  if (!fr || !shapes || !shapes.length) return null;
+  var i, n = shapes.length, sum = 0;
+  for (i = 0; i < n; i++) sum += shapes[i];
+  // THE SIZE IS THE SHARE, UNLESS THE FRAME CANNOT HOLD IT AT THAT SIZE WITH ITS AIR. The second
+  // term is the largest drawing that still leaves TRIO_MIN_AIR of its own height at each of the
+  // four gaps, and it binds on the narrow frames the sliders can reach; everywhere else the
+  // share binds and the air is simply larger. Either way nothing is drawn taller than the
+  // counter it replaces, because TRIO_SCALE is below 1 -- which is the one thing this
+  // arrangement must never do, and it holds by arithmetic rather than by a check.
+  var h = Math.min(band * TRIO_SCALE, fr.w / (sum + (n + 1) * TRIO_MIN_AIR));
+  // AND THE AIR IS WHAT IS LEFT, which is the only honest way round: lay the fixed parts out and
+  // let the gaps take the remainder, rather than picking a gap and hoping the drawings fit.
+  var air = (fr.w - h * sum) / (n + 1);
+  // FOUR GAPS AND NOT TWO MARGINS AND TWO GAPS. Starting a margin in from the frame and spacing
+  // the drawings by something else is what the packed arrangement did, and it is why the row
+  // read as three things pushed together in a box with room at the ends.
+  var out = [], x = fr.x + air;
+  for (i = 0; i < n; i++){
+    var w = h * shapes[i];
+    // VERTICALLY CENTRED ON THE FRAME, not hung from the counter's own line. The drawings are
+    // smaller than the counter they replace, so there is more room above and below than one
+    // resource keeps, and all of it belongs at both ends.
+    out.push({x: x, y: fr.y + (fr.h - h) / 2, w: w, h: h});
+    x += w + air;
+  }
+  return out;
 }
 
 function placeFor(r, nAct, hasTithe, shapes, line){
@@ -2355,7 +2329,10 @@ function drawGrid(){
     // two halves of this are connected without either knowing about the other.
     if (L.hasTithe){
       var tat = L.titheMark;
-      var tm = el("div", "tmark",
+      // THE COUNTER ITSELF, AND `wild` IS WHAT MARKS THE ONE THAT CAN STAND DOWN. Every tile with
+      // a counter draws this; on the cornucopia's tile it is the resting face of a frame that has
+      // another one, and drawExpansion() swaps them from the state.
+      var tm = el("div", "tmark" + (tkey === TITHE.wild ? " wild" : ""),
                   {left: px(tat.x), top: px(tat.y),
                    width: px(tat.w), height: px(tat.h)});
       // THE SAME LOOK-UP A SEAL DOES, so a resource with no cut on disk draws an EMPTY slot
@@ -2385,6 +2362,43 @@ function drawGrid(){
       // than the duty's two actions. A label that cannot say what it is a label OF is a picture
       // of a sack of grain and nothing else.
       tm.dataset.hoverTithe = tkey;
+
+      // AND THE WILDCARD'S THREE, DRAWN IN THE SAME PASS AND STANDING DOWN UNTIL THEY ARE ASKED
+      // FOR. They are `.tmark`s and not a new kind of object, which is the point: render()'s two
+      // loops already light a tmark by duty and slot and already ask whether its tile may be
+      // tithed at, so three more of them are carried by rules that were written before they
+      // existed. `pick` is the one thing they add -- it says "I answer for ONE resource", which
+      // is the third part of the lighting test and is the only question a plain counter cannot
+      // be asked.
+      //
+      // THE SAME HANDLER AS THE COUNTER, TOO. titheAtTile reads the resource off the element it
+      // was clicked on, so the cornucopia saying "no resource chosen yet" and a pick saying
+      // "stone" are one function taking the two answers its two elements carry.
+      if (tkey === TITHE.wild && L.titheFrame){
+        // THE THREE ASPECTS, READ WHERE EVERY OTHER ASPECT ON THIS LINE IS READ. lineShapes asks
+        // SHAPES for the drawings a duty puts on its line; these are the drawings the wildcard
+        // puts in its frame, and they come from the same table by the same key.
+        var tshapes = TITHE.order.map(function(k){ return SHAPES["tithe:" + k] || 1; });
+        titheTrio(L.titheFrame, tshapes, tat.h).forEach(function(t, ti){
+          var tkeyi = TITHE.order[ti];
+          var pk = el("div", "tmark pick away",
+                      {left: px(t.x), top: px(t.y), width: px(t.w), height: px(t.h)});
+          var psrc = IMAGES["tithe:" + tkeyi];
+          if (psrc){
+            var pi = document.createElement("img"); pi.src = psrc;
+            pk.appendChild(pi); pk.classList.add("filled");
+          } else pk.classList.add("empty");
+          pk.dataset.tithe = tkeyi;
+          pk.dataset.duty = d.slug;
+          pk.dataset.slot = TITHE_SLOT;
+          pk.addEventListener("click", titheAtTile);
+          // SET AT THE REBUILD AS WELL AS IN render(), for the reason the counter above gives:
+          // drawGrid runs after render() at boot and on every slider event.
+          if (canTitheAt(d.slug)) pk.classList.add("takeable");
+          pk.dataset.hoverDuty = d.slug;
+          pk.dataset.hoverTithe = tkeyi;
+        });
+      }
     }
 
 
@@ -2430,6 +2444,12 @@ function drawGrid(){
     var cell = document.getElementById("dcell-" + d.slug);
     if (cell) cell.classList.toggle("sel", dutyChosen(d.slug));
   });
+  // AND WHICH FACE THE WILDCARD'S FRAME IS WEARING, for exactly the reason the sweep above gives.
+  // The three picks are created standing down; a rebuild during an open choice -- which is every
+  // nudge of a slider while a cornucopia is answered -- would close the expansion under the
+  // pointer and leave it closed until something else happened to re-render. Called rather than
+  // re-stated at the two creation sites, so there is one predicate for it and not three.
+  drawExpansion();
   markStanding();
   drawFigures();
 }
@@ -2526,15 +2546,14 @@ function markStanding(){
   });
 }
 
-// AND THE TAKE TITHE BOX IS NOT IN THIS SWEEP, which was tried and taken back out.
+// AND THERE IS NO TAKE TITHE BOX TO PUT IN THIS SWEEP. It was tried and taken back out while
+// the box still existed, on the grounds that it was not on the board most of the time and so
+// had no resting state for a wash to describe. The rectangles need the light precisely because
+// they are always there and are the thing being chosen between.
 //
-// IT IS NOT ON THE BOARD MOST OF THE TIME. The box opens for the wildcard and for nothing else
-// -- see drawTithe -- so there is no resting state for a wash to describe. The rectangles need
-// the light precisely because they are always there and are the thing being chosen between.
-//
-// THE REFUSAL MOVED WITH THE CHOICE. A press on the box used to refuse an empty pool out loud;
-// what refuses now is a resource on a tile you do not stand on, which is where the choosing
-// happens. See titheAtTile.
+// THE REFUSAL MOVED WITH THE CHOICE, AND SO DID EVERYTHING ELSE. A press on the box used to
+// refuse an empty pool out loud; what refuses now is a counter on a tile you do not stand on,
+// which is where the choosing happens. See titheAtTile.
 
 // THE ACOLYTES ARE THE DUTY WHEEL'S HOODED MARK, piled by seat, and the shape and its numbers
 // are board_v2's own copy of ui/render/population_sets.py -- see action_board/hood.py.
@@ -3179,8 +3198,13 @@ function explain(slug, slot){
   setStatus();
   lightFace(slug);
 }
-// THE SAME REFUSAL FOR AN OBJECT THAT IS NOT A DUTY. The Take Tithe box has no duty to hand to
-// lineFor, so it carries its sentence instead of being described by one; see setStatus.
+// A REFUSAL THAT CARRIES ITS OWN SENTENCE instead of being described by one; see setStatus.
+//
+// NOTHING CALLS IT, AND THAT WAS ALREADY TRUE BEFORE THE BOX LEFT. It was written for the Take
+// Tithe box -- an object with no duty to hand to lineFor -- and its last caller went when the
+// box stopped refusing an empty pool, which happened a release ago. Left in place rather than
+// swept with the box, because deleting it is a separate decision from this change and the
+// `why` branch in setStatus goes with it: both are reported, neither is touched here.
 function explainWhy(why){
   hovered = {why: why};
   setStatus();
@@ -3305,8 +3329,6 @@ function reconcileDuty(){
 // first and the seat picker called it alone.
 function reconcile(){ reconcileTithe(); reconcileDuty(); }
 
-// AND CHOOSING WHICH RESOURCE, from inside the box. One click answers both halves, the way a
-// duty action mark answers both its duty and its slot.
 // TAKING THE TITHE AT A TILE, which is the mirror of pickAction and is written to look like it.
 //
 // ONE GESTURE NAMES BOTH HALVES. The duty and the choice are set together, because they are one
@@ -3314,32 +3336,62 @@ function reconcile(){ reconcileTithe(); reconcileDuty(); }
 // other way round and clears S.tithe; this clears nothing else because S.slot carries the
 // exclusion already.
 //
-// THE RESOURCE FOLLOWS THE TILE EXCEPT ON THE WILDCARD. A plain counter is not a choice -- you
-// gain what is sitting there -- so it is set here and the box never opens. The cornucopia leaves
-// it null, which is what makes the box appear and what holds the confirm back until it is
-// answered.
+// AND ONE HANDLER FOR ALL THREE KINDS OF ELEMENT IT IS ON, because they differ only in the
+// answer they carry. A plain counter carries its resource and sets it: you gain what is standing
+// there, so there is nothing to decide. The cornucopia carries the WILDCARD, which is not a
+// resource -- it leaves the choice null, and null is what opens the three and holds the confirm
+// back until one of them is pressed. A pick carries one of the three and names it.
+//
+// READ OFF THE ELEMENT, NOT OFF THE TILE. This used to ask titheAt(duty), which is the same
+// answer for the first two and has none at all for the third: three elements on one tile all
+// asking the tile would all get the wildcard back and none of them could say which resource had
+// been pressed. The element knows, because drawGrid wrote it on.
+//
+// titheClick() IS GONE WITH THE BOX. It was this function's other half -- the wildcard's answer
+// arriving from a panel that had no tile to name -- and now that the answer is given on the tile
+// there is one gesture and one handler for it.
 function titheAtTile(ev){
   ev.stopPropagation();
-  var duty = ev.currentTarget.dataset.duty;
+  var el = ev.currentTarget;
+  var duty = el.dataset.duty;
   if (S.editing) return;
   if (!canTitheAt(duty)) return explain(duty, TITHE_SLOT);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = TITHE_SLOT;
-  S.tithe = titheAt(duty) === TITHE.wild ? null : titheAt(duty);
+  var key = el.dataset.tithe;
+  S.tithe = key === TITHE.wild ? null : key;
   render();
 }
 
-// AND THE WILDCARD'S ANSWER, which is the only thing the box is still for. It names a resource
-// and nothing else: the tile was chosen when the cornucopia was clicked.
-function titheClick(ev){
-  ev.stopPropagation();
-  if (S.editing) return;
-  var key = ev.currentTarget.dataset.tithe;
-  if (!key) return;
-  sfxWake(); sfx("select");
-  S.tithe = key;
-  render();
+// WHICH FACE THE WILDCARD'S FRAME IS WEARING.
+//
+// BOTH FACES ARE DRAWN AND ONE IS HIDDEN, rather than three elements being built on a click and
+// swept on the next one. drawGrid lays out the cornucopia AND the three that replace it, from
+// the same frame in the same pass; this says which set the board is showing. Three reasons it is
+// done this way: the layout happens once per rebuild instead of once per click, so nothing is
+// ever measured while the frame is mid-redraw; render() stays a function that only sets classes,
+// which is the promise every other cue on this board keeps; and a guard can ask the page for all
+// four rectangles without having to drive it through a click to see three of them.
+//
+// IT IS NOT A MODE, AND THAT IS WHY THERE IS NO WAY OUT OF IT. The expansion is a function of
+// the selection the board already has -- this tile, its tithe slot, nothing chosen or one of the
+// three chosen -- so every way of changing that selection closes it: another tile, another duty,
+// the confirm, a seat change that takes the standing away. A close button would be a second
+// control for a state that has no existence apart from the state beside it.
+//
+// AND THE COUNTER IS HIDDEN RATHER THAN RE-DRAWN AS A FOURTH PICK. The cornucopia is not one of
+// the things you may gain -- tithe.py's wildcard resolves to wheat, stone or silver and never to
+// itself -- so a board that left it standing among the three would be offering a resource that
+// does not exist.
+function drawExpansion(){
+  var open = S.slot === TITHE_SLOT && titheAt(S.duty) === TITHE.wild;
+  Array.prototype.forEach.call(document.querySelectorAll("#board .tmark.wild"), function(m){
+    m.classList.toggle("away", open && m.dataset.duty === S.duty);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#board .tmark.pick"), function(m){
+    m.classList.toggle("away", !(open && m.dataset.duty === S.duty));
+  });
 }
 // ONE RENDER, NOT TWO. pickDuty followed by select() would do the same work -- pickDuty sets the
 // duty and answers the slot for it, then select overwrites that answer -- and draw the whole
@@ -3406,9 +3458,16 @@ function render(){
   // the art machinery must not find it -- but it is chosen the same way and lit by the same
   // rule, and asking the question twice in two loops is how the two answers come apart the first
   // time one of them is edited.
+  //
+  // AND A PICK ANSWERS FOR ONE RESOURCE, NOT FOR THE TILE. The wildcard's three share a duty and
+  // a slot, so the two-part test lights all three of them at once; WHICH one is chosen is the
+  // third part, and it is asked only of the three that have an answer to give. A plain counter
+  // has no third part because there is nothing it could be instead.
   Array.prototype.forEach.call(document.querySelectorAll("#board .seal, #board .tmark"),
                                function(s){
-    s.classList.toggle("on", s.dataset.duty === S.duty && s.dataset.slot === S.slot);
+    var on = s.dataset.duty === S.duty && s.dataset.slot === S.slot;
+    if (s.classList.contains("pick")) on = on && s.dataset.tithe === S.tithe;
+    s.classList.toggle("on", on);
   });
   // AND WHICH RESOURCES MAY BE PRESSED AT ALL, which is a question about the seat and so belongs
   // here rather than in drawGrid. It is the same standing the mist draws, so the two cues cannot
@@ -3416,14 +3475,8 @@ function render(){
   Array.prototype.forEach.call(document.querySelectorAll("#board .tmark"), function(m){
     m.classList.toggle("takeable", canTitheAt(m.dataset.duty));
   });
-  // THE TITHE BOX, FROM THE SAME STATE THE ACTION CARDS ARE DRAWN FROM. It is reached three ways
-  // now -- the box itself, a resource on any of the seven tiles that have one, and nothing else
-  // -- so like every other cue on this board it is set from S.slot here rather than where it was
-  // clicked, and all the routes agree without any of them knowing about the others.
-  var tbox = document.getElementById("tithe");
-  if (tbox) tbox.classList.toggle("sel", S.slot === TITHE_SLOT);
+  drawExpansion();
   markStanding();
-  drawTithe();
   var info = dutyOf(S.duty);
   ["actionA","actionB"].forEach(function(slot){
     var art = document.getElementById("art-" + slot);
@@ -3623,7 +3676,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawSide();
+  drawStatus(); drawArt(); drawMarks();
   drawGrid(); render(); wireGrid();
 }
 

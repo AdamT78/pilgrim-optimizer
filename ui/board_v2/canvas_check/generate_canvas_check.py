@@ -187,11 +187,17 @@ def module_html(m) -> str:
         r = marks[name]
         box(r["x"], r["y"], r["width"], r["height"], "mark %s" % name)
 
-    # THE RIGHT-HAND COLUMN: Tithe beside the art, and the City below. Taken from as_dict() rather
-    # than listed by hand -- the first version of this page WAS a hand-written list and it silently
-    # lost Show Map and Hire Building, which is precisely what a hand-written list of someone
-    # else's objects does. Those two are marks now, drawn just above.
-    for key, label in (("tithe", "tithe"), ("city", "city")):
+    # THE RIGHT-HAND COLUMN: Tithe beside the art, the column the controls stand in, and the City
+    # below. Taken from as_dict() rather than listed by hand -- the first version of this page WAS
+    # a hand-written list and it silently lost Show Map and Hire Building, which is precisely what
+    # a hand-written list of someone else's objects does. Those two are marks now, drawn above.
+    #
+    # `tithe` AND `controls` END ON THE SAME LINE AND ARE TWO BOXES, which is the thing this page
+    # is for. v1 draws the Take Tithe box in that rect; v2 draws nothing there and stands its
+    # three marks at the right-hand end of a shorter box starting below the captions' room. Two
+    # rects that overlap is what the module actually publishes, so two rects is what is shown.
+    for key, label in (("tithe", "tithe (v1)"), ("controls", "controls (v2)"),
+                       ("city", "city")):
         r = rects[key]
         box(r["x"], r["y"], r["width"], r["height"], label)
 

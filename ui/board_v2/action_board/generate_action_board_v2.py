@@ -951,7 +951,7 @@ def main() -> None:
     # page drew 1174 -- a wrong number in the one place somebody checks instead of measuring.
     # `test_the_build_summary_agrees_with_the_page` now runs both and compares them.
     d = G.as_dict()
-    card, far = d["slots"]["actionA"], d["tithe"]
+    card, far = d["slots"]["actionA"], d["controls"]
     m = card["x"]
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
     top = (card["y"] - lift) + card["height"] + m

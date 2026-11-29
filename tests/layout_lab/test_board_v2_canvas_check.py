@@ -91,8 +91,13 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     # All eight tiles, under the names G.DUTIES gives them and in its order.
     for _slug, name, _deg in G.DUTIES:
         assert ">%s<" % name in page, "%s has no tile on the page" % name
+    # BOTH BOXES AT THE END OF THE ACTION ROW, which overlap and are two objects. v1 draws the
+    # Take Tithe box in `tithe`; v2 draws nothing there and stands its three marks at the
+    # right-hand end of `controls`, a shorter box beginning below the captions' room. A page
+    # that showed one of them would be showing a module neither board has.
     for label in ("status", "backdrop", "road", "action art L", "action art R",
-                  "mark map", "mark hire", "mark commit", "tithe", "city"):
+                  "mark map", "mark hire", "mark commit",
+                  "tithe (v1)", "controls (v2)", "city"):
         assert ">%s<" % label in page, "no box labelled %r" % label
 
     # THE RIBBON IS ON ONE PITCH, asserted rather than assumed: eight tiles evenly spaced is the
