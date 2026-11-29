@@ -905,11 +905,16 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     rightmost thing above it, which reads as a wheel that missed rather than as a wheel making a
     point.
 
-    BOTH ENDS ARE OBJECTS: the first card's left edge and the TAKE TITHE box's right edge. A
-    constant that happened to equal today's 1174 would pass any check OF today's numbers, so
+    BOTH ENDS ARE OBJECTS: the first card's left edge and the right-hand end of the CONTROL
+    COLUMN, which is the rightmost thing in the row now that the Take Tithe box is not drawn.
+    The two rects end on the same line, so this is a change of reader rather than of number --
+    and that is exactly why it has to be asserted: a grid lined up with a rect nothing draws is
+    lined up with a coincidence, and the coincidence would survive deleting the rect.
+
+    A constant that happened to equal today's 1174 would pass any check OF today's numbers, so
     this moves the objects and demands the area follow them.
 
-    Falsify: type either end, or read the second card's right edge again.
+    Falsify: type either end, read the second card's right edge again, or go back to GEO.tithe.
     """
     def area(g):
         return _node("\n".join([
@@ -924,9 +929,9 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     assert base["x"] == want["slots"]["actionA"]["x"], (
         "the area starts at %g and the leftmost card at %g"
         % (base["x"], want["slots"]["actionA"]["x"]))
-    far = want["tithe"]
+    far = want["controls"]
     assert base["x"] + base["width"] == far["x"] + far["width"], (
-        "the area ends at %g and the Take Tithe box at %g"
+        "the area ends at %g and the control column at %g"
         % (base["x"] + base["width"], far["x"] + far["width"]))
 
     # move the left end
@@ -946,12 +951,20 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
 
     # and the right end, on its own
     g = geo.as_dict()
-    g["tithe"]["x"] -= 40
+    g["controls"]["x"] -= 40
     shrunk = area(g)
-    assert shrunk["x"] == base["x"], "moving the Tithe box moved the area's LEFT edge"
+    assert shrunk["x"] == base["x"], "moving the control column moved the area's LEFT edge"
     assert shrunk["width"] == base["width"] - 40, (
-        "the Tithe box moved 40 left and the width went from %g to %g"
+        "the control column moved 40 left and the width went from %g to %g"
         % (base["width"], shrunk["width"]))
+
+    # AND THE BOX THE COLUMN REPLACED IS NO LONGER ONE OF ITS ENDS. The two rects agree today,
+    # so nothing above can tell which one is being read; this is what does.
+    g = geo.as_dict()
+    g["tithe"]["x"] -= 40
+    assert area(g)["width"] == base["width"], (
+        "moving the Take Tithe box still moves the grid, so v2 is lined up with a box it does "
+        "not draw")
 
     # and the second card is no longer one of its ends
     g = geo.as_dict()
@@ -1737,14 +1750,34 @@ def _single_duty(geo, ring) -> str:
     raise AssertionError("no duty offers a plain resource")
 
 
-# THE HEIGHT THE DUTY LINE HANDS THE TAKE TITHE BOX, in board pixels at the shipped defaults.
+# THE HEIGHT THE DUTY LINE HANDS THE CONTROL COLUMN AND THE WILDCARD'S THREE, in board pixels at
+# the shipped defaults.
 #
 # The page works it out with lineMarkHeight(), which is bandFor() on the first cell times the
 # icons slider; that needs plateFor, gridCells and a live #board, none of which a question about
-# the Take Tithe column should have to drag in. So the box takes the size as an argument and
-# this drives it -- and the layout is driven at two other heights beside this one, so no rule
-# below can be true only at today's number.
+# the control column should have to drag in. So both take the size as an argument and this drives
+# them -- and each is driven at two other heights beside this one, so no rule below can be true
+# only at today's number.
 BOX_MARK_H = 51.83
+
+# AND THE FRAME ONE RESOURCE SITS IN, at the same defaults: half a duty's row less half the air
+# between the two frames. Driven as a rect rather than measured off placeFor for the reason the
+# height above is driven rather than fetched -- titheTrio is a function of a frame, a list of
+# aspects and a height, and a guard that had to stand a grid up to ask it anything would be
+# asking about the grid.
+FRAME_W, FRAME_H = 131.5, 62.0
+
+# AND THREE ASPECTS TO LAY IN IT, AS A STUB. One narrow drawing and two square ones, which is the
+# shape of today's ring -- wheat is a little over half as wide as it is tall and stone and silver
+# are square. Stubbed rather than read out of the cut images for the reason MERCHANT's aspect is
+# stubbed in the sweep above: the aspect is the only thing about a drawing that reaches this
+# arithmetic, so a made-up one carries everything the layout depends on, and a second copy of a
+# measured number is a second thing to keep in step.
+#
+# NOT THREE EQUAL ONES. Packing the ink and giving three equal slots agree exactly when every
+# drawing is square, so a guard driven only on squares cannot tell the two arrangements apart --
+# which is the one thing these were chosen over.
+TRIO_SHAPES = (0.55, 1.0, 1.0)
 
 @pytest.fixture(scope="module")
 def pool(tmpl, geo):
@@ -1765,8 +1798,9 @@ def pool(tmpl, geo):
     players = [p["id"] for p in geo.as_dict()["players"]]
     script = "\n".join([
         "var GEO = %s;" % json.dumps({
-            "duties": duties, "tithe": geo.as_dict()["tithe"],
-            "marks": {"pad": geo.as_dict()["marks"]["pad"]},
+            "duties": duties, "controls": geo.as_dict()["controls"],
+            "marks": {"pad": geo.as_dict()["marks"]["pad"],
+                      "order": list(geo.as_dict()["marks"]["order"])},
             "canvas": geo.as_dict()["canvas"], "slots": geo.as_dict()["slots"],
             # THE PHASE COMES FROM GEOMETRY HERE TOO, so a guard on the gate cannot pass by
             # agreeing with a string this file typed. eligible() reads S.phase against this.
@@ -1787,17 +1821,19 @@ def pool(tmpl, geo):
         _function(tmpl, "eligible"),
         _function(tmpl, "titheAt"),
         _function(tmpl, "canTitheAt"),
-        _function(tmpl, "titheLayout"),
-        _function(tmpl, "titheSlotLeft"),
         _function(tmpl, "lifted"),
         _function(tmpl, "controlBox"),
+        "var TRIO_SCALE = %s;" % _decl(tmpl, "TRIO_SCALE"),
+        "var TRIO_MIN_AIR = %s;" % _decl(tmpl, "TRIO_MIN_AIR"),
+        _function(tmpl, "titheTrio"),
         # THE SIZE THE DUTY LINE HANDS THE BOX, driven here rather than fetched. The page
         # works it out with lineMarkHeight(), which needs plateFor, bandFor, gridCells and a
         # live #board; the box itself only needs the number, which is the whole reason it is
         # an argument. 51.83 is what the line gives at the shipped defaults, and the layout is
         # driven at two other sizes as well so nothing here can be true only at that one.
         "var MARK_H = %s;" % BOX_MARK_H,
-        "var out = {tithable: {}, layout: {}, iso: {}, carries: {},",
+        "var FR = {x: 0, y: 0, w: %s, h: %s};" % (FRAME_W, FRAME_H),
+        "var out = {tithable: {}, trio: {}, iso: {}, carries: {},",
         "           can: {}, canIso: {}, canIsoOff: {}, canOff: {}};",
         "function _can(){ return GEO.duties.filter(function(d){ return eligible(d.slug); })",
         "                     .map(function(d){ return d.slug; }); }",
@@ -1815,21 +1851,56 @@ def pool(tmpl, geo):
         # whose failure LOOKS like success -- every duty open reads as a board with no rule --
         # so the off state is measured rather than assumed from the on state.
         "  S.phase = 'not-' + GEO.livePhase; out.canOff[p] = _can(); S.phase = GEO.livePhase; });",
-        "[1,2,3].forEach(function(n){ out.layout[n] = titheLayout(n, MARK_H); });",
-        "out.sized = {};",
-        "[30, %s, 66].forEach(function(z){ out.sized[z] = titheLayout(3, z); });" % BOX_MARK_H,
-        # BOTH COLUMNS' ROWS IN BOARD COORDINATES, worked out by the page's own functions. The
-        # column used to share the box's rect, so "same y, same height" was proof enough; it is
-        # hung off the box's first row now, so the rows themselves are what has to be compared.
-        "var _C = controlBox(MARK_H), _L = titheLayout(TITHE.order.length, MARK_H);",
-        "var _bt = lifted(GEO.tithe);",
-        "out.cols = {box: {y: _bt.y, height: _bt.height, rows: []},",
+        # THE WILDCARD'S THREE, DRIVEN AT FIVE ARRANGEMENTS AND NOT ONE. `real` is the shipped
+        # frame, the shipped band and the three resources' own aspects; `square` replaces the
+        # aspects with ones, so a rule that depended on wheat being narrow shows; `tall` gives
+        # the frame height to spare and width to spare, which is the only arrangement where the
+        # band can bind; `small` and `big` are the same question at two other sizes, so nothing
+        # below can be true only at 51.83.
+        "var SH = %s;" % json.dumps(list(TRIO_SHAPES)),
+        "out.shapes = SH;",
+        "out.trio.real   = titheTrio(FR, SH, MARK_H);",
+        # THE SAME THREE IN TWO OTHER ORDERS, so nothing below can be true only while the narrow
+        # drawing is first. A rule that laid the block out from one end and happened to agree
+        # with centring would show here and nowhere else.
+        "out.trio.mid    = titheTrio(FR, [1, %s, 1], MARK_H);" % TRIO_SHAPES[0],
+        "out.trio.last   = titheTrio(FR, [1, 1, %s], MARK_H);" % TRIO_SHAPES[0],
+        # SQUARES, so a rule that depended on one of them being narrow shows as well.
+        "out.trio.square = titheTrio(FR, [1, 1, 1], MARK_H);",
+        # ROOM TO SPARE ACROSS: the share binds and the air is simply larger.
+        "out.trio.wide   = titheTrio({x: 0, y: 0, w: 400, h: %s}, SH, MARK_H);" % FRAME_H,
+        # AND A FRAME TOO NARROW FOR THE SHARE, which is the only arrangement where the second
+        # half of the ceiling does anything. The sliders reach 1.64 counters across; this is
+        # 1.93, inside that, so it is a frame the board can actually produce.
+        "out.trio.narrow = titheTrio({x: 0, y: 0, w: 100, h: %s}, SH, MARK_H);" % FRAME_H,
+        "out.trio.small  = titheTrio(FR, SH, 30);",
+        # 58 AND NOT 66: a band taller than the frame is not an arrangement this board can
+        # reach -- the frame's height IS the plate's and the band is drawn inside it -- and a
+        # guard driven at one would be holding a rule about a negative margin.
+        "out.trio.big    = titheTrio(FR, SH, 58);",
+        "out.trio.two    = titheTrio(FR, [1, 1], MARK_H);",
+        "out.trio.none   = titheTrio(null, SH, MARK_H);",
+        "out.trio.empty  = titheTrio(FR, [], MARK_H);",
+        # AND AT AN OFFSET FRAME, because a layout that forgot to add the frame's own x would be
+        # right at the origin and wrong on seven tiles out of eight.
+        "out.trio.moved  = titheTrio({x: 500, y: 300, w: %s, h: %s}, SH, MARK_H);" % (FRAME_W, FRAME_H),
+        "out.frame = FR;",
+        # THE CONTROL COLUMN'S ROWS IN BOARD COORDINATES, worked out by the page's own function.
+        # It used to be hung off the Take Tithe box's first row, so the two columns' rows were
+        # what had to be compared; there is one column now and what has to be held is its own
+        # evenness and the edge it ends on.
+        "var _C = controlBox(MARK_H), _cb = lifted(GEO.controls);",
+        "out.cols = {box: {y: _cb.y, height: _cb.height, x: _cb.x, width: _cb.width},",
         "            col: {y: _C.y, height: _C.height, width: _C.width, start: _C.start,",
-        "                  size: _C.size, left: _C.left, x: _C.x, rows: []},",
-        "            block: _L.block};",
-        "for (var i = 0; i < TITHE.order.length; i++){",
-        "  out.cols.box.rows.push(_bt.y + PANEL_BORDER + _L.start + i * _L.pitch);",
-        "  out.cols.col.rows.push(_C.y + PANEL_BORDER + _C.start + i * _C.pitch); }",
+        "                  size: _C.size, left: _C.left, x: _C.x, pitch: _C.pitch, rows: []}};",
+        "for (var i = 0; i < GEO.marks.order.length; i++)",
+        "  out.cols.col.rows.push(_C.y + PANEL_BORDER + _C.start + i * _C.pitch);",
+        # AND AT TWO OTHER MARK SIZES, because the column's width and its spacing both follow the
+        # icons slider and a rule stated once at the default is a rule about the default.
+        "out.colSized = {};",
+        "[30, %s, 66].forEach(function(z){ var c = controlBox(z);" % BOX_MARK_H,
+        "  out.colSized[z] = {x: c.x, width: c.width, size: c.size,",
+        "                     pitch: c.pitch, start: c.start, height: c.height}; });",
         # THE DEMO OCCUPANCY PROVES LESS THAN IT LOOKS, which three mutations found at once. Every
         # seat that stands on the cornucopia ALSO stands on a silver tile, so removing the union
         # changes nothing; every seat on Taxation already holds wheat, so counting Taxation
@@ -1949,7 +2020,7 @@ def test_two_tiles_carrying_the_same_counter_are_two_different_tithes(pool, geo)
 
 @needs_node
 def test_the_wildcard_is_the_only_counter_that_asks_which_resource(pool, tmpl):
-    """ONE TILE IN FOUR ASKS A QUESTION, AND THE BOX APPEARS FOR EXACTLY THAT ONE.
+    """ONE TILE IN FOUR ASKS A QUESTION, AND IT IS THE ONLY ONE THAT EXPANDS.
 
     tithe_resources_for_position returns nothing on Taxation, ONE resource on a plain counter and
     three on the cornucopia. So the resource is only a decision on the wildcard, and everywhere
@@ -1960,17 +2031,40 @@ def test_the_wildcard_is_the_only_counter_that_asks_which_resource(pool, tmpl):
     and is the wrong one of a tile. It IS a tile, you stand on it, and you may tithe there; what
     it cannot do is name your resource for you.
 
-    Falsify: open the box for a plain counter, or set a resource when the wildcard is taken.
+    AND THE ANSWER IS GIVEN WHERE THE QUESTION IS ASKED. It used to be given in a panel on the
+    other side of the board; the cornucopia's own frame holds the three now, and only that
+    tile's frame has a second face to show.
+
+    Falsify: expand a plain counter, or set a resource when the wildcard is taken.
     """
     wild = _tithe_token()["wild"]
     order = _tithe_token()["order"]
 
-    # THE PAGE'S OWN RULE FOR WHEN THE BOX IS THERE, read rather than re-derived.
-    draw = _code(_function(tmpl, "drawTithe"))
+    # THE PAGE'S OWN RULE FOR WHEN THE THREE ARE THERE, read rather than re-derived.
+    draw = _code(_function(tmpl, "drawExpansion"))
     assert "titheAt(S.duty) === TITHE.wild" in draw, (
-        "the box no longer opens for the wildcard alone:\n%s" % draw)
-    assert "TITHE.order" in draw and "tithePool" not in draw, (
-        "the box is not offering every resource there is:\n%s" % draw)
+        "the three no longer appear for the wildcard alone:\n%s" % draw)
+    # BOTH SWEEPS, WHICH THE COUNT IS WHAT HOLDS. The function hides the counter and shows the
+    # three, and a membership test passes while either one of them still names the tile -- so
+    # dropping the test from the counter's sweep would leave every wildcard tile on the board
+    # standing its cornucopia down whenever any one of them was chosen. There is one such tile
+    # in today's deal, which is exactly the kind of fact that stops being true in a ring edit.
+    assert draw.count("m.dataset.duty === S.duty") == 2, (
+        "the expansion is not tied to the tile it belongs to on both sweeps:\n%s" % draw)
+    # AND THEY ARE BUILT STANDING DOWN. drawGrid runs after render() at boot and on every slider
+    # event, so a pick created without `away` is on the board for as long as it takes something
+    # else to happen -- which at boot is until the first click.
+    assert '"tmark pick away"' in _tithe_block(tmpl), (
+        "the wildcard's three are drawn showing and hidden afterwards, so they flash on every "
+        "rebuild:\n%s" % _tithe_block(tmpl))
+
+    # AND ONLY THE WILDCARD'S TILE BUILDS THEM, which is the other half: a board that drew three
+    # picks on every tile and hid them would still be one class away from showing them.
+    block = _tithe_block(tmpl)
+    assert "tkey === TITHE.wild" in block, (
+        "every tile builds the three, not just the one that asks:\n%s" % block)
+    assert "TITHE.order" in block and "tithePool" not in block, (
+        "the wildcard is not offering every resource there is:\n%s" % block)
 
     # AND THE CLICK THAT SETS THE RESOURCE EVERYWHERE ELSE.
     take = _code(_function(tmpl, "titheAtTile"))
@@ -2003,9 +2097,11 @@ def test_a_plain_counter_is_not_a_choice_and_the_tile_names_it(pool, tmpl):
 
     Falsify: leave S.tithe null for a plain counter, or set one for the wildcard.
     """
-    take = _code(_function(tmpl, "titheAtTile"))
-    assert "S.tithe = titheAt(duty) === TITHE.wild ? null : titheAt(duty)" in (
-        " ".join(take.split())), (
+    take = " ".join(_code(_function(tmpl, "titheAtTile")).split())
+    assert "var key = el.dataset.tithe;" in take, (
+        "the click no longer reads the resource off the element it landed on, so three picks on "
+        "one tile would all set the same thing:\n%s" % take)
+    assert "S.tithe = key === TITHE.wild ? null : key;" in take, (
         "the tile no longer names its own resource:\n%s" % take)
     ready = _code(tmpl)
     assert "S.slot && !(S.slot === TITHE_SLOT && !S.tithe)" in " ".join(ready.split()), (
@@ -2020,150 +2116,204 @@ def test_a_plain_counter_is_not_a_choice_and_the_tile_names_it(pool, tmpl):
 
 
 @needs_node
-def test_every_resource_in_the_box_is_drawn_the_same_size(pool, geo, tmpl):
-    """THE SAME OBJECT AT TWO SIZES, FOR A REASON THAT HAS NOTHING TO DO WITH IT.
+def test_the_wildcards_three_are_drawn_at_one_height(pool, tmpl):
+    """THREE PICTURES OF THREE THINGS, AT ONE SIZE, so they can be compared at a glance.
 
-    The column used to be divided by however many resources the pool held, so one was drawn at
-    the box's full width and three at a third of it. Switch seat and the wheat changed size while
-    nothing about wheat changed -- the size was carrying how many OTHER resources you happened to
-    hold, which is not a fact about wheat. The duty marks settled this for the board already: an
-    icon that changes size with the arrangement is one you cannot compare, so the size is fixed
-    and the room is what gives.
+    This is the rule the Take Tithe box's column was built on and it has outlived the box. An
+    icon whose size carries something other than what it is a picture of is an icon you cannot
+    read against the one beside it: in the box it was how many OTHER resources you happened to
+    hold, and here it would be its own aspect, with the narrow drawing coming out taller to use
+    up the width it did not need.
 
-    AND THE SIZE IS THE FULL SET'S, taken from TITHE.order rather than from a 3. The box is built
-    for every resource there is, so a fourth would rescale every pool together instead of the box
-    quietly meaning something different depending on who is looking at it.
+    AND SMALLER THAN THE COUNTER THEY REPLACE, BY CONSTRUCTION. TRIO_SCALE is below 1 and the
+    size is the band times it, so "never taller than the cornucopia" is arithmetic rather than a
+    check somebody has to keep. The frame WILL hold them larger -- 86% of a counter, packed as
+    tightly as it allows -- and that size is refused on purpose, because what is left over at it
+    is 4px between the drawings inside a frame whose ends keep 5.1.
 
-    THE SIZE IS NOW GIVEN TO IT, which is the part that changed. The box used to divide its own
-    column by three; it is handed the height the DUTY LINE draws a resource at, because the two
-    are the same object in two places and were being drawn at 65 and at 51.8. The argument is
-    what makes that askable: a box that fetched the number would need plateFor, bandFor,
-    gridCells and a live #board before anyone could ask it anything.
+    THE CEILING HAS TWO HALVES AND BOTH DO WORK. Normally the share binds and the air is whatever
+    the frame has spare; on a frame too narrow to hold three at that share with their air, the
+    DRAWINGS give way rather than the gaps, down to TRIO_MIN_AIR of their own height. Both are
+    exercised below, because a `min` with one reachable term is a term and a comment.
 
-    Falsify: divide the column by the pool again, write the full count as a literal, or go back
-    to deciding the size in here.
+    THE SHAPES AND THE HEIGHT ARE BOTH ARGUMENTS. Nothing in here fetches SHAPES, TITHE.order or
+    the grid, which is what lets this question be asked at eight arrangements without standing a
+    board up -- and is the same reason the box's layout took its size as an argument.
+
+    Falsify: size each drawing by its own aspect, drop either half of the ceiling, or go and
+    fetch the aspects instead of being handed them.
     """
-    # READ, NOT MERELY CORRECT. Typing the right number passes every measurement below -- a
-    # mutation replacing the computed height with the 213 it happens to equal went unnoticed --
-    # so the source is asked whether it is deriving the column or restating it.
-    src = _code(_function(tmpl, "titheLayout"))
-    assert "GEO.tithe" in src, (
-        "the box's layout no longer comes from geometry:\n%s" % src)
-    assert re.search(r"function titheLayout\(n, size\)", src), (
-        "the box decides its own resource size again, so it can drift from the duty line:\n%s"
-        % src)
-    assert "TITHE.order.length" in src, (
-        "the box is no longer built for every resource there is:\n%s" % src)
+    src = _code(_function(tmpl, "titheTrio"))
+    assert re.search(r"function titheTrio\(fr, shapes, band\)", src), (
+        "the trio no longer takes its shapes and its height:\n%s" % src)
+    for fetched in ("SHAPES", "TITHE.", "GEO."):
+        assert fetched not in src, (
+            "the trio reaches for %s instead of being handed it:\n%s" % (fetched, src))
     assert not re.search(r"[^.\w]\d{2,}", src), (
-        "the box's layout has a number typed into it:\n%s" % src)
+        "the trio's layout has a number typed into it:\n%s" % src)
+    # ITS OWN TWO CONSTANTS AND NOT THE FRAMES' GAP. FRAME_GAP answers "how much air between the
+    # duty's frame and the resource's"; moving it to settle that question must not resize every
+    # drawing on every wildcard tile.
+    assert "TRIO_SCALE" in src and "TRIO_MIN_AIR" in src, (
+        "the trio no longer reads its own size and floor:\n%s" % src)
+    assert "FRAME_GAP" not in src and "TRIO_GAP" not in src, (
+        "the trio is spaced by the air between the FRAMES:\n%s" % src)
 
-    t = geo.as_dict()["tithe"]
-    sizes = {n: pool["layout"][str(n)]["size"] for n in (1, 2, 3)}
-    assert len(set(sizes.values())) == 1, (
-        "a resource is drawn at %s depending on how many others there are" % sorted(set(sizes.values())))
+    band = BOX_MARK_H
+    share = float(_decl(tmpl, "TRIO_SCALE"))
+    floor = float(_decl(tmpl, "TRIO_MIN_AIR"))
+    assert 0 < share < 1, (
+        "the three are drawn at %g of a counter, which is not smaller than one" % share)
 
-    L = pool["layout"]["3"]
-    w = t["width"] - 2 * int(_decl(tmpl, "PANEL_BORDER"))
-    assert L["size"] == min(BOX_MARK_H, w), (
-        "the resources are %g where the duty line hands the box %g"
-        % (L["size"], BOX_MARK_H))
-    assert 0 < L["size"] <= w
-    # AND THE COLUMN IS SIZE-GENERAL. The same layout driven at three heights keeps every rule
-    # below, so none of them can be true only at the one number the line happens to give today.
-    for z, L2 in pool["sized"].items():
-        assert L2["size"] == min(float(z), w), (
-            "driven at %s the box draws its resources at %g" % (z, L2["size"]))
+    for name, rects in pool["trio"].items():
+        if rects is None:
+            continue
+        heights = {r["h"] for r in rects}
+        assert len(heights) == 1, (
+            "%s: the three are drawn at %s" % (name, sorted(heights)))
+
+    for name, b in (("real", band), ("mid", band), ("last", band), ("square", band),
+                    ("wide", band), ("narrow", band), ("small", 30), ("big", 58),
+                    ("two", band)):
+        rects = pool["trio"][name]
+        assert rects[0]["h"] <= b * share + 1e-9, (
+            "%s: the three are drawn at %g, past %g of a counter of %g"
+            % (name, rects[0]["h"], share, b))
+
+    # THE SHARE BINDS WHERE THE FRAME HAS THE ROOM.
+    for name in ("real", "wide", "two"):
+        assert abs(pool["trio"][name][0]["h"] - band * share) < 1e-9, (
+            "%s: the three come out at %g rather than at their share of a counter, %g"
+            % (name, pool["trio"][name][0]["h"], band * share))
+
+    # AND THE FRAME BINDS WHERE IT HAS NOT, with the floor left standing underneath. Without this
+    # the second term could be deleted and every measurement above would still pass.
+    fr = pool["frame"]
+    for name, width in (("narrow", 100.0), ("square", fr["w"])):
+        rects = pool["trio"][name]
+        assert rects[0]["h"] < band * share - 1e-9, (
+            "%s: the frame no longer binds, so the floor is never reached" % name)
+        gap = rects[1]["x"] - (rects[0]["x"] + rects[0]["w"])
+        assert abs(gap - floor * rects[0]["h"]) < 1e-9, (
+            "%s: squeezed into its frame the three sit %g apart, not the %g of their own height "
+            "they may never be closer than" % (name, gap, floor * rects[0]["h"]))
+
+    # AND EACH IS ITS OWN WIDTH AT THAT ONE HEIGHT, which is what "one size" has to mean for
+    # drawings that are not all the same shape.
+    for name, shapes in (("real", list(TRIO_SHAPES)),
+                         ("mid", [1, TRIO_SHAPES[0], 1]),
+                         ("last", [1, 1, TRIO_SHAPES[0]]),
+                         ("square", [1, 1, 1])):
+        rects = pool["trio"][name]
+        for r, want in zip(rects, shapes):
+            assert abs(r["w"] - r["h"] * want) < 1e-9, (
+                "%s: a drawing of aspect %g is %g wide at a height of %g"
+                % (name, want, r["w"], r["h"]))
 
 
 @needs_node
-def test_the_block_of_resources_is_centred_with_one_spacing(pool, geo, tmpl):
-    """FEWER RESOURCES CLOSE UP AND SIT IN THE MIDDLE, with the air between them unchanged.
+def test_the_three_are_packed_by_ink_and_spaced_by_four_equal_gaps(pool, tmpl):
+    """OUTSIDE, BETWEEN, BETWEEN, OUTSIDE -- one number, which is the control column's own rule.
 
-    A resource you do not have is not a slot standing empty -- there is nothing to say about it --
-    so two resources are two marks in the middle of the column with the same gap between them
-    that three would have, rather than a short version of a longer list.
+    The arrangement before this one packed the ink as tightly as the frame allowed and spent the
+    frame's OWN vertical margin at the two ends: 4.0 between the drawings against 5.1 outside
+    them. Three things pushed together inside a box with room at the edges, and the gap that
+    says "these are separate choices" was the smallest one on the line. Drawing them a little
+    smaller and sharing what is left four ways fixes both at once.
 
-    AND THE AIR IS ONE NUMBER, USED FOUR TIMES. Between two resources, above the first and below
-    the last are the same gap at the full set. They were not: the gaps were the board's 6px pad
-    and the slack collected at the ends, which read as three icons pushed together in a tall box
-    -- about 29 above, 6 between, 28 below. The air is worked out AT THE FULL SET, like the size,
-    so a short pool closes up without re-spacing the column.
+    AND IT IS STILL PACKED BY INK, WHICH IS A DIFFERENT QUESTION FROM THE SPACING. The line's own
+    rule is equal boxes sized by the widest drawing in the set -- slotsFor -- and it is right
+    there, because four acolytes stand over four slots and the columns have to line up. Nothing
+    stands over these. Wheat is a little over half as wide as it is tall, so equal slots would
+    put a wide gap beside it and a narrow one beside the others: the INK is what is spaced here,
+    which is what makes the four gaps equal and is why the row is even.
 
-    THE CENTRING IS THE CLAIM, and it is checked as equal air at both ends rather than by
-    recomputing the start, because a test that re-derives the position agrees with a mistake in
-    it for the same reason the mistake happened.
+    THE TOTAL INK IS THE TEST OF THAT. Three equal slots would give every drawing the widest
+    one's box, so the row would occupy three heights across; packed, it occupies the sum of the
+    aspects, which for this set is 2.55.
 
-    MEASURED FROM THE LABEL'S BOTTOM TO THE PANEL'S INNER EDGE. The room above the label is not a
-    margin, it is the label; and the bottom is the border's inside, because the slots are placed
-    against the padding box and a column measured to the outer edge is a pixel out at each end.
+    AND THE FRAME'S OWN CORNER IS ADDED. A layout that forgot it would be right on a tile at the
+    origin and wrong on the other seven.
 
-    Falsify: pin the block to the top, let the spacing follow the pool, or put the 6px pad back
-    between the resources.
+    Falsify: keep a margin that belongs to the frame rather than to the arrangement, give each
+    drawing an equal slot, or drop the frame's x and y.
     """
-    t = geo.as_dict()["tithe"]
-    border = int(_decl(tmpl, "PANEL_BORDER"))
-    top = t["labelTop"] + t["labelH"]
-    bottom = t["height"] - 2 * border
+    fr = pool["frame"]
+    frames = {"real": fr, "square": fr, "small": fr, "big": fr, "two": fr,
+              "mid": fr, "last": fr,
+              "wide": {"x": 0, "y": 0, "w": 400, "h": FRAME_H},
+              "narrow": {"x": 0, "y": 0, "w": 100, "h": FRAME_H},
+              "moved": {"x": 500, "y": 300, "w": FRAME_W, "h": FRAME_H}}
 
-    airs, pitches = set(), set()
-    for n in (1, 2, 3):
-        L = pool["layout"][str(n)]
-        airs.add(L["air"])
-        pitches.add(L["pitch"])
-        assert L["pitch"] == L["size"] + L["air"], (
-            "n=%d: the gap between resources is %g, not the column's own air %g"
-            % (n, L["pitch"] - L["size"], L["air"]))
-        assert L["block"] == n * L["size"] + (n - 1) * L["air"], (
-            "n=%d: %d resources and %d gaps do not come to %g" % (n, n, n - 1, L["block"]))
-        above = L["start"] - top
-        below = bottom - (L["start"] + L["block"])
-        assert abs(above - below) < 1e-9, (
-            "n=%d: %g of air above the resources and %g below" % (n, above, below))
-        assert above >= 0, "n=%d: the block starts %g above the column" % (n, -above)
-    assert len(pitches) == 1, (
-        "the spacing changes with the pool: %s" % sorted(pitches))
-    assert len(airs) == 1, (
-        "the air changes with the pool: %s" % sorted(airs))
+    for name, frame in frames.items():
+        rects = pool["trio"][name]
+        gaps = [round(rects[0]["x"] - frame["x"], 9)]
+        for i in range(len(rects) - 1):
+            gaps.append(round(rects[i + 1]["x"] - (rects[i]["x"] + rects[i]["w"]), 9))
+        gaps.append(round((frame["x"] + frame["w"])
+                          - (rects[-1]["x"] + rects[-1]["w"]), 9))
+        assert len(set(gaps)) == 1, (
+            "%s: the row's gaps are %s -- outside, between, outside should be one number"
+            % (name, gaps))
+        assert gaps[0] >= -1e-9, "%s: the row starts %g outside its frame" % (name, -gaps[0])
+        assert len(gaps) == len(rects) + 1, (
+            "%s: %d drawings should make %d gaps, not %d"
+            % (name, len(rects), len(rects) + 1, len(gaps)))
 
-    # AND AT THE FULL SET THE FOUR GAPS ARE ONE GAP. This is the claim the old layout failed:
-    # everything above holds for a column with 6px between the icons and the slack at the ends.
-    full = len(_tithe_token()["order"])
-    LF = pool["layout"][str(full)]
-    assert abs((LF["start"] - top) - LF["air"]) < 1e-9, (
-        "the full set leaves %g above the first resource and %g between them"
-        % (LF["start"] - top, LF["air"]))
-    assert abs((bottom - (LF["start"] + LF["block"])) - LF["air"]) < 1e-9, (
-        "the full set leaves %g below the last resource and %g between them"
-        % (bottom - (LF["start"] + LF["block"]), LF["air"]))
+        # AND CENTRED VERTICALLY ON THE FRAME, which is a second question: the drawings are
+        # shorter than the counter they replace, so there is more room above and below than one
+        # resource keeps and all of it belongs at both ends.
+        top = rects[0]["y"] - frame["y"]
+        bottom = (frame["y"] + frame["h"]) - (rects[0]["y"] + rects[0]["h"])
+        assert abs(top - bottom) < 1e-9, (
+            "%s: %g of air above the row and %g below" % (name, top, bottom))
 
-    # AND IT IS TRUE AT ANY SIZE, not only at the height the line gives today.
-    for z, L2 in pool["sized"].items():
-        assert abs((L2["start"] - top) - L2["air"]) < 1e-9, (
-            "driven at %s the column leaves %g above and %g between"
-            % (z, L2["start"] - top, L2["air"]))
+    # PACKED, NOT SLOTTED. The ink across is the sum of the aspects at one height; three equal
+    # slots would make it three heights, and for a set that is all squares the two are the same
+    # thing -- which is why this is asked of the set that is not.
+    rects = pool["trio"]["real"]
+    h = rects[0]["h"]
+    ink = sum(r["w"] for r in rects)
+    assert abs(ink - h * sum(TRIO_SHAPES)) < 1e-9, (
+        "the row's ink is %g where three drawings of these shapes at %g come to %g"
+        % (ink, h, h * sum(TRIO_SHAPES)))
+    assert ink < h * len(TRIO_SHAPES) * max(TRIO_SHAPES) - 1, (
+        "the row occupies as much as three equal slots would, so nothing is packed")
+
+    # AND THE ORDER OF THE THREE CHANGES NOTHING. A row laid from one end would agree with this
+    # while the narrow drawing was first and part company the moment it moved.
+    sizes = {pool["trio"][k][0]["h"] for k in ("real", "mid", "last")}
+    assert len(sizes) == 1, (
+        "moving the narrow drawing along the row resizes all three: %s" % sorted(sizes))
+
+    # NOTHING TO LAY OUT IS ANSWERED WITH NOTHING, rather than with an empty frame's worth of
+    # rectangles at a height nobody asked for.
+    assert pool["trio"]["none"] is None, "a trio was laid out in a frame that is not there"
+    assert pool["trio"]["empty"] is None, "a trio was laid out for no resources"
 
 
-def test_the_box_draws_a_resource_at_the_height_the_duty_line_does(tmpl):
-    """ONE OBJECT IN TWO PLACES, AT ONE SIZE.
+def test_a_control_is_drawn_at_the_height_the_duty_line_draws_a_resource(tmpl):
+    """ONE SLIDER CARRIES EVERY MARK ON THE BOARD, and the column is told rather than asked.
 
-    The wheat on a tile and the wheat in the Take Tithe box are the same thing said twice: the
-    tile says what it provides, the box is where you take it. They were drawn at 51.8 and at 65,
-    because the tile sized its resource from the duty line's band and the box sized its own by
-    dividing its column by three. Nothing failed; the two were simply never compared, and a
-    player cannot compare them either when they are two sizes.
+    The wheat on a tile and the wheat in the Take Tithe box were the same thing said twice and
+    were drawn at 51.8 and at 65, because the tile sized its resource from the duty line's band
+    and the box divided its own column by three. Nothing failed; the two were simply never
+    compared, and a player cannot compare them either when they are two sizes.
 
-    THE BOX IS TOLD, NOT ASKED, and that is the shape of the fix. titheLayout takes the size as
-    an argument so a question about the column does not drag plateFor, bandFor, gridCells and a
-    live #board in with it -- which is also what lets the guards above drive the layout at three
-    heights. What this asserts is the other half: that the page hands it the DUTY LINE's number
-    and not one of its own.
+    THE BOX IS GONE AND THE RULE OUTLIVED IT, because the control column was laid out on the
+    box's rows and inherited it. Map, Hire and Confirm are read down the same board as the duty
+    marks, so they are drawn at the same height, and the icons slider moves all of them.
 
-    AND THE CONTROL COLUMN COMES ALONG, because controlBox() lays itself out on the box's rows.
-    Map, Hire and Confirm were level with the resources by coincidence -- both columns happened
-    to use a 71px pitch -- and resizing the resources broke it. Taking the size through the same
-    argument is what makes the two columns move together instead of agreeing by luck.
+    TOLD, NOT ASKED. controlBox takes the size as an argument so that a question about the column
+    does not drag plateFor, bandFor, gridCells and a live #board in with it -- which is what lets
+    the guards above drive it at three sizes. What this asserts is the other half: that the page
+    hands it the DUTY LINE's number and not one of its own.
 
-    Falsify: type a size at any call site, or let titheLayout work the height out again.
+    AND THE WILDCARD'S THREE ARE HANDED IT TOO, through the single resource's own drawn height,
+    so a tile that expands cannot put three drawings on the board at a size the slider does not
+    reach.
+
+    Falsify: type a size at either call site, or let controlBox work the height out again.
     """
     src = _code(_function(tmpl, "lineMarkHeight"))
     assert "bandFor(" in src and "iconScale()" in src, (
@@ -2172,14 +2322,14 @@ def test_the_box_draws_a_resource_at_the_height_the_duty_line_does(tmpl):
         "the height is no longer measured from a real cell:\n%s" % src)
 
     body = _code(tmpl)
-    for call in ("titheLayout(pool.length, lineMarkHeight())",
-                 "controlBox(lineMarkHeight())"):
-        assert call in body, (
-            "`%s` is not what the page calls, so the box can be sized from something else" % call)
+    assert "controlBox(lineMarkHeight())" in body, (
+        "the control column is not sized from the duty line, so it can drift from the marks")
+    assert re.search(r"titheTrio\(L\.titheFrame, tshapes, tat\.h\)", body), (
+        "the wildcard's three are not sized from the resource they replace")
 
-    # AND NOBODY HANDS IT A NUMBER. A literal at one call site is the whole failure coming back,
-    # with the box and the line agreeing until either moves.
-    typed = re.findall(r"(?:titheLayout\([^)]*,|controlBox\()\s*[\d.]+\s*[,)]", body)
+    # AND NOBODY HANDS EITHER A NUMBER. A literal at a call site is the whole failure coming
+    # back, with the column and the line agreeing until either moves.
+    typed = re.findall(r"(?:controlBox\(|titheTrio\([^)]*,)\s*[\d.]+\s*[,)]", body)
     assert not typed, "a size is typed into a call instead of coming from the line: %s" % typed
 
 
@@ -2549,10 +2699,11 @@ def test_the_city_is_lit_in_sowing_and_in_no_other_phase(gen, tmpl):
 def test_a_resource_names_itself_wherever_it_is_drawn(tmpl):
     """THE SAME QUESTION IN TWO PLACES GETS THE SAME ANSWER.
 
-    The four resources are drawn twice over -- as a label beside each duty's icons, and as a slot
-    in the Take Tithe box -- and a player pointing at either is asking the same thing. So both
-    carry `hoverTithe` and both reach one line; two routes answering separately is how a board
-    ends up knowing a name in one place and not the other.
+    The four resources are drawn in two kinds of place -- as the counter beside each duty's
+    icons, and as the three a wildcard tile shows in its counter's stead -- and a player
+    pointing at any of them is asking the same thing. So all of them carry `hoverTithe` and all
+    reach one line; two routes answering separately is how a board ends up knowing a name in one
+    place and not the other.
 
     THE LINE IS HALF CHROME AND HALF DATA, deliberately. `titheResource` is the board's own label
     and lives with the phase lines in geometry; the NAME is the icon lab's own, by way of the
@@ -2566,9 +2717,14 @@ def test_a_resource_names_itself_wherever_it_is_drawn(tmpl):
 
     Falsify: type the label into the page, drop either route, or read the duty first.
     """
-    for where, block in (("the tile's label", _tithe_block(tmpl)),
-                         ("the box's slot", _code(_function(tmpl, "drawTithe")))):
-        assert "hoverTithe" in block, "%s does not name itself on hover:\n%s" % (where, block)
+    # BOTH KINDS ARE BUILT IN ONE BLOCK NOW, so the count is what holds the second one: a
+    # single `hoverTithe` in there would pass a membership test while the three picks said
+    # nothing at all under the pointer.
+    block = _tithe_block(tmpl)
+    assert block.count("hoverTithe") >= 2, (
+        "only one kind of resource names itself on hover:\n%s" % block)
+    assert "pk.dataset.hoverTithe = tkeyi;" in block, (
+        "the wildcard's three do not name themselves on hover:\n%s" % block)
 
     line = _code(_function(tmpl, "titheLine"))
     assert "GEO.lines.titheResource" in line, (
@@ -2758,50 +2914,41 @@ def test_the_clip_is_an_element_so_bare_cannot_clear_it(tmpl):
         "the cue is being painted from script, where the stylesheet cannot be read")
 
 
-def test_the_box_says_it_in_words_and_the_tiles_say_it_in_light(tmpl):
+def test_the_tiles_say_it_in_light_and_there_is_no_box_to_say_it_in_words(tmpl):
     """ONE STATEMENT PER OBJECT, IN WHATEVER LANGUAGE THAT OBJECT HAS.
 
-    The Take Tithe box wore the same wash for a round and it was taken back out. A box with
-    nothing in it already writes "no tithe available" across its own middle, so the light was the
-    board saying one thing twice on one object. The rectangles keep it because they have nowhere
-    to write a sentence: a duty tile is figures and icons and no room.
+    The Take Tithe box wore the rectangles' own eligible wash for a round and it was taken back
+    out: a box with nothing in it already wrote "no tithe available" across its own middle, so
+    the light was the board saying one thing twice on one object. The rectangles keep it because
+    they have nowhere to write a sentence -- a duty tile is figures and icons and no room.
 
-    AND THE REFUSAL IS NOT WHAT WENT. A press on an empty box still answers out loud; what was
-    removed is the resting cue, not the reply.
+    AND NOW THERE IS NO BOX AT ALL, which settles the question rather than answering it. Nothing
+    is left in the row that could carry a second statement, and the sentence about an empty pool
+    has nowhere to go and nothing to say: a tile that carries no counter says so by having no
+    resource on its line, in the place the choice is made.
 
-    Falsify: light the box again, leave the empty box with nothing written in it, or make the
-    press silent.
+    THE REFUSAL IS NOT WHAT WENT. A press you have no claim to still answers out loud; what was
+    removed is the resting cue, and then the object.
+
+    Falsify: bring the wash, the panel or the empty-pool sentence back, or make the press silent.
     """
-    body = _rule_free(tmpl)
-    assert ".panel.eligible" not in body, (
-        "the box is lit again, so it says in light what it already says in words")
-    assert "NO .panel.eligible RULE" in tmpl, (
-        "the reason the box is not lit is no longer written down, so it will come back")
+    # A SELECTOR, NOT A MENTION. The word survives in prose about why the border term is still
+    # paid for; what must not come back is a rule that styles the object.
+    assert not re.search(r"^\.panel[.:,{ ]", _code(tmpl), re.M), (
+        "the Take Tithe box's panel is back in the stylesheet, so it can be lit again")
     sweep = _code(_function(tmpl, "markStanding"))
     assert '"tithe"' not in sweep and "tbox" not in sweep, (
         "the box is still given a class nothing draws, which is a write with no reader:\n%s"
         % sweep)
 
-    # AND THERE IS NO EMPTY BOX TO WRITE IN ANY MORE. It used to say "no tithe available" across
-    # its own middle, which was a thing only the box could know, because the pool was a fact
-    # about the whole board. A tile that carries no counter now says so by having no resource on
-    # its line, in the place the choice is made -- so the sentence has nowhere to go and nothing
-    # to say, and the box simply is not there.
-    empty = _code(_function(tmpl, "drawTithe"))
-    assert "no tithe available" not in empty, (
-        "the box still writes about an empty pool, and there is no pool:\n%s" % empty[-700:])
-    assert 'classList.toggle("away"' in empty, (
-        "the box no longer takes itself off the board when it has nothing to ask:\n%s" % empty)
+    code = _code(tmpl)
+    assert "no tithe available" not in code, (
+        "the page still writes about an empty pool, and there is no pool")
+    assert 'id = "tithe"' not in code and 'getElementById("tithe")' not in code, (
+        "something still builds or reaches for the Take Tithe box")
 
-    assert _rule(tmpl, ".art.sel, .panel.sel").get("outline-color") == "var(--line)", (
-        "the chosen box no longer takes the gold from --line. The outline itself is declared on "
-        "the base rules now, because the row wears three states rather than one; see "
-        "test_the_action_row_wears_the_wheels_three_states.")
-
-    # THE PANEL IS NOT A BUTTON ANY MORE EITHER. It was pressable, and refused an empty pool out
-    # loud; it holds the wildcard's three resources and nothing else now, so a press on the panel
-    # itself has nothing to mean. What refuses out loud is the resource on a tile you are not
-    # standing on -- see titheAtTile.
+    # THE REFUSAL OUT LOUD, which is the half that stayed. It was a press on an empty box; it is
+    # a press on a counter at a tile you are not standing on -- see titheAtTile.
     take = _code(_function(tmpl, "titheAtTile"))
     assert "explain(duty, TITHE_SLOT)" in take, (
         "a click on a resource you have no claim to is silent:\n%s" % take)
@@ -3347,15 +3494,17 @@ def test_the_resource_order_and_the_wildcard_come_from_the_generator(tmpl):
     one the build reports, and one whose wildcard had drifted would open the box on the wrong
     tile.
 
-    THE TWO READERS ARE drawTithe AND titheAtTile now, which is where the pool used to be: one
-    decides whether the box opens and fills it, the other decides whether the tile names its own
-    resource. Both read the generator's answer rather than a name typed here.
+    THE THREE READERS ARE drawGrid's tithe block, drawExpansion AND titheAtTile now, which is
+    where the pool used to be: one builds the wildcard's three in the order the generator gives,
+    one decides when they are shown, and the third decides whether the tile names its own
+    resource. All read the generator's answer rather than a name typed here.
 
     Falsify: write the three names or the wildcard into the template.
     """
     assert re.search(r"^var TITHE = __TITHE__;$", tmpl, re.M), (
         "the page no longer takes the resources from the generator")
-    body = _code(_function(tmpl, "drawTithe")) + _code(_function(tmpl, "titheAtTile"))
+    body = (_tithe_block(tmpl) + _code(_function(tmpl, "drawExpansion"))
+            + _code(_function(tmpl, "titheAtTile")))
     assert "TITHE.order" in body and "TITHE.wild" in body, (
         "the box and the tile no longer read the generator's answer:\n%s" % body)
     for key in _tithe_keys():
@@ -3468,223 +3617,228 @@ def _tithe_block(tmpl: str) -> str:
 def test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state(tmpl):
     """EVERY ROUTE TO ONE FACT AGREES BECAUSE NONE OF THEM SETS THE CUE.
 
-    The Take Tithe box is reached two ways -- pressing the box, which answers a pool of one by
-    itself, and clicking a resource inside it -- and the chosen resource has to light the way a
-    chosen action mark does. Both are set from the state, which is render()'s own stated rule for
-    exactly this reason: a class set where it is CLICKED is right on one route and stale on the
-    other.
+    The chosen resource is reached two ways -- a plain counter, which answers for itself, and one
+    of the wildcard's three -- and it has to light the way a chosen action mark does. Both are
+    set from the state in render(), which is that function's own stated rule for exactly this
+    reason: a class set where it is CLICKED is right on one route and stale on the other.
 
-    THE BOX SAID NOTHING AT ALL BEFORE THIS. It had been clickable since it was drawn and the
-    only sign it had been pressed was the commit mark appearing in the column -- survivable while
-    pressing it was the only way in, and much louder now that it is where the choosing happens.
-    So `.panel.sel` joins `.art.sel`'s own declaration rather than getting a matching outline.
+    AND A PICK NEEDS A THIRD PART TO THE TEST. The three share a duty and a slot, so render()'s
+    two-part rule lights all of them at once; which one is chosen is `S.tithe`, and it is asked
+    only of the elements that have an answer to give. A plain counter has no third part because
+    there is nothing it could be instead -- adding one there would be a condition that cannot
+    fail, which this file has carried three of before.
 
-    AND THE RESOURCES IN IT ARE LIT BY THE SEAL'S OWN RULE: same 50px artwork, chosen the same
-    way, so a different fraction of brightness would claim there are two kinds of choosable mark.
-    The tile's copy of the same picture is NOT in that rule, because it is a label.
+    THEY ARE LIT BY THE MARK'S OWN RULE: same artwork at the same size, chosen the same way, so
+    a different fraction of brightness would claim there are two kinds of choosable mark.
 
-    Falsify: light either one in a click handler, give `.panel.sel` its own outline, or put the
-    tile's label back in the brightening rule.
+    Falsify: light any of them in a click handler, drop the resource from the pick's test, or
+    give the picks a brightening rule of their own.
     """
     render = _code(_function(tmpl, "render"))
-    assert re.search(r'tbox\.classList\.toggle\("sel", S\.slot === TITHE_SLOT\)', render), (
-        "the Take Tithe box is not lit from S.slot in render()")
+    assert re.search(r'var on = s\.dataset\.duty === S\.duty && s\.dataset\.slot === S\.slot;',
+                     render), (
+        "the marks are no longer lit from the state by duty and slot:\n%s" % render)
+    assert re.search(r'if \(s\.classList\.contains\("pick"\)\) '
+                     r'on = on && s\.dataset\.tithe === S\.tithe;', render), (
+        "the wildcard's three are not told apart by which resource is chosen, so all three "
+        "light at once:\n%s" % render)
 
-    draw = _code(_function(tmpl, "drawTithe"))
-    assert re.search(r'classList\.toggle\("on",\s*S\.slot === TITHE_SLOT && S\.tithe === key\)',
-                     draw), (
-        "the chosen resource is not lit from the state:\n%s" % draw)
-
-    for fn in ("titheClick", "titheAtTile", "select", "pickAction"):
+    for fn in ("titheAtTile", "select", "pickAction"):
         body = _code(_function(tmpl, fn))
         assert "classList" not in body, (
             "%s sets a cue where the click happens rather than leaving it to the draw:\n%s"
             % (fn, body))
 
-    sel = _rule(tmpl, ".art.sel, .panel.sel")
-    assert sel.get("outline-color") == "var(--line)", (
-        "the Tithe box no longer shares the action cards' own chosen outline: %s. The shared "
-        "declaration moved to the base rules when the row gained three states; what matters "
-        "here is still that ONE rule answers for both." % sel)
-    lit = _rule(tmpl, ".seal.filled, .tmark.filled, .tslot.filled")
+    lit = _rule(tmpl, ".seal.filled, .tmark.filled")
     assert lit.get("filter"), (
         "the board's marks no longer share one rest weight: %s" % lit)
     flat = re.sub(r"\s+", "", tmpl)
-    assert ".tslot.filled.on{filter" in flat or ".tslot.filled.on," in flat, (
+    assert ".tmark.filled.on{filter" in flat or ".tmark.filled.on," in flat, (
         "the chosen resource is not lit by the rule that lights a chosen action mark")
 
 
 @needs_node
-def test_the_controls_sit_on_the_take_tithe_boxs_own_lines(pool, geo, tmpl):
-    """TWO COLUMNS, THREE ROWS, AND A MARK LEVEL WITH THE RESOURCE BESIDE IT.
+def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
+    """THE RIGHT-HAND EDGE IS THE ROW'S, AND THE DUTY GRID READS THE SAME ONE.
 
     geometry puts the three controls on y values of its own -- 265, 333 and 432, unevenly spaced
     because the commit was given extra air -- which belong to no line anything else on this board
-    uses. They are laid out against the Take Tithe box instead: same size as a resource, same
-    three rows.
+    uses, and v1 draws them there. v2 does not. They stood against the Take Tithe box for a
+    release: same size as a resource, same three rows, and the box's own right-hand edge.
 
-    THE SAME TOP AND THE SAME HEIGHT AS THE BOX is what makes that true without restating the
-    box's internals. Both are panels, both place their children against their own padding box,
-    and both lay them out with `titheLayout` -- so identical offsets land on identical rows, and
-    no arithmetic here has to know about the box's label or its border. Any other height would
-    need both restated, which is the drift this file keeps undoing.
+    THE BOX IS GONE AND THE EDGE IS NOT. SIDE_X - GAP is where the action row has always stopped
+    -- PLAY_W is measured to it and the Tithe happened to be the object sitting on it -- so the
+    column takes that line and nothing else in the row moves. The duty grid lines its own
+    right-hand end up with the rightmost object in the row, which is now this column, and the
+    two have to be reading ONE number: a grid lined up with a rect nothing draws is lined up
+    with a coincidence.
 
-    THE FULL SET'S LINES, not the pool's. A pool of two centres its block and stops matching; the
-    controls are always three and always on the three-resource rows, which is the arrangement
-    the alignment was asked for.
+    RIGHT-ALIGNED INSIDE THE PUBLISHED BOX, not filling it. The box is one ribbon column wide and
+    a mark is about a third of that; what the eye lines up on is the end.
 
-    Falsify: give the column its own y, its own height, or its own idea of how big a mark is.
+    Falsify: hang the column off GEO.tithe again, right-align it to the canvas margin, or let
+    gridArea keep its own idea of where the row stops.
     """
     src = _code(_function(tmpl, "controlBox"))
-    assert "lifted(GEO.tithe)" in src, (
-        "the control column no longer takes its position from the Take Tithe box:\n%s" % src)
-    assert "titheLayout(TITHE.order.length, size)" in src, (
-        "the column is not laid out on the full set's lines:\n%s" % src)
-    assert "GEO.marks." not in src.replace("GEO.marks.pad", ""), (
+    assert "lifted(GEO.controls)" in src, (
+        "the control column no longer takes its box from geometry:\n%s" % src)
+    assert "GEO.tithe" not in src, (
+        "the column is laid out against the Take Tithe box again:\n%s" % src)
+    assert "GEO.canvas" not in src, (
+        "the column is measured off the canvas rather than off the row:\n%s" % src)
+    assert "GEO.marks." not in src.replace("GEO.marks.pad", "").replace("GEO.marks.order", ""), (
         "the column is reading geometry's own control rects again:\n%s" % src)
 
-    # THE ROWS THEMSELVES, run rather than argued. This used to assert that the column shared the
-    # box's y and height, which was proof while it did -- a column that closes up does not, so the
-    # proxy had to go and the thing it stood for is measured instead. Both lists come from the
-    # page's own functions in node, so a mistake in either moves what is compared.
-    C = pool["cols"]
-    assert C["box"]["rows"] == C["col"]["rows"], (
-        "the two columns are on different rows: box %s, controls %s"
-        % (C["box"]["rows"], C["col"]["rows"]))
-    assert len(C["col"]["rows"]) == len(_tithe_token()["order"]), (
-        "the column does not have a row for every resource: %s" % C["col"]["rows"])
+    area = _code(_function(tmpl, "gridArea"))
+    assert "GEO.controls" in area and "GEO.tithe" not in area, (
+        "the duty grid does not end on the control column:\n%s" % area)
 
+    g = geo.as_dict()
+    row_end = g["side"]["x"] - g["gap"]
+    c = g["controls"]
+    assert c["x"] + c["width"] == row_end, (
+        "the control column ends at %g where the action row stops at %g"
+        % (c["x"] + c["width"], row_end))
+    assert g["tithe"]["x"] + g["tithe"]["width"] == row_end, (
+        "the Take Tithe box no longer ends on that line, so v1 and v2 have parted company")
+
+    # AND THE DRAWN PANEL ENDS THERE TOO, AT EVERY MARK SIZE. The width follows the icons slider,
+    # so a column anchored by its LEFT edge would keep the published box and still wander.
+    C = pool["cols"]
+    assert abs((C["col"]["x"] + C["col"]["width"]) - (C["box"]["x"] + C["box"]["width"])) < 1e-9, (
+        "the drawn column ends at %g inside a box that ends at %g"
+        % (C["col"]["x"] + C["col"]["width"], C["box"]["x"] + C["box"]["width"]))
+    ends = {round(v["x"] + v["width"], 9) for v in pool["colSized"].values()}
+    assert len(ends) == 1, (
+        "the column's right edge moves with the mark size: %s" % sorted(ends))
 
     draw = _code(_function(tmpl, "drawMarks"))
     assert re.search(r"top:\s*px\(C\.start \+ i \* C\.pitch\)", draw), (
-        "the marks are not placed on the box's rows:\n%s" % draw)
+        "the marks are not placed on the column's own rows:\n%s" % draw)
     assert re.search(r"width:\s*px\(C\.size\)", draw), (
-        "the marks are not drawn at the box's own size:\n%s" % draw)
+        "the marks are not drawn at the line's own size:\n%s" % draw)
     assert "box(marked(" not in draw, "the old geometry-driven placement is still here"
-
-    # AND THE SIZE IS THE RESOURCE'S. Measured off the same layout the box uses.
-    full = len(_tithe_token()["order"])
-    assert pool["layout"][str(full)]["size"] == pool["layout"]["1"]["size"], (
-        "the resources are not one size, so 'the same size as a resource' names nothing")
-
-    # BOTH COLUMNS CENTRE THEIR MARKS IN THEIR OWN PADDING BOX, which is the panel less its own
-    # border at each end. Centring in the margin-to-margin width instead is a pixel out, because
-    # the margins are measured from the panel's OUTER edge and an absolutely positioned child is
-    # placed from its inner one -- the box's resources sat 44.5 from one side and 42.5 from the
-    # other until this was fixed. The same border-box trap took the duty marks once already.
-    left = _code(_function(tmpl, "titheSlotLeft"))
-    assert "PANEL_BORDER" in left, (
-        "the box centres its resources without paying for the panel's border:\n%s" % left)
-    assert "panelW" in left, (
-        "the box centres against the margins rather than the panel:\n%s" % left)
-    # THE SAME EXPRESSION, NOT A MATCHING ONE. Asking whether PANEL_BORDER appears in controlBox
-    # proved nothing: it is in the panel's width too, so a `left` that had dropped it entirely
-    # still passed. The column calls the box's own centring function now, and that is what is
-    # asserted.
-    assert "titheSlotLeft(" in src, (
-        "the control column centres its marks with arithmetic of its own:\n%s" % src)
-    assert re.search(r'^var PANEL_BORDER = \d+;$', tmpl, re.M), (
-        "the panel's own border is not named, so the two columns can pay different amounts")
 
 
 @needs_node
-def test_the_control_column_closes_up_instead_of_matching_the_boxs_height(pool, tmpl):
-    """THE BOX IS 247 TALL BECAUSE IT CARRIES A LABEL, and this column carries none.
+def test_the_control_column_spaces_its_three_marks_evenly_end_to_end(pool, geo, tmpl):
+    """FOUR EQUAL GAPS: above the first mark, between each pair, and below the last.
 
-    Sharing the box's rect made the rows line up with no arithmetic at all, which was worth
-    something -- but it also gave a column with no heading 31px of nothing at the top, holding
-    the place of a word it does not have. So the panel closes up: the air the box leaves BELOW
-    its last resource is the air this leaves above its first AND below its last.
+    The column used to get this for nothing by borrowing the Take Tithe box's rows -- the box
+    worked out one air at the full set and left the same amount at both ends, and this closed up
+    against it. The box is gone and the arrangement is not: it is stated here instead, in the one
+    place that lays the column out, and it is the same arithmetic it always was.
 
-    THE BOX'S TOP MARGIN IS NOT A MARGIN and is deliberately not borrowed. It is the room the
-    label sits in, so copying it would reproduce a gap that exists for a reason this column does
-    not have -- which is the whole of what was wrong with matching the height.
+    THE BOX IT FILLS CARRIES NO LABEL, which is why geometry publishes a rect 22px shorter than
+    the action row rather than the row's own height. A column with no heading wearing the full
+    height holds the place of a word it does not have.
 
-    WHICH MEANS THE TWO PANELS END ON THE SAME LINE rather than starting on it, and that is the
-    visible consequence worth having asserted somewhere.
+    AND THE COMMIT'S SLOT IS HELD WHILE IT IS EMPTY, which is the visible reason the evenness
+    matters: two marks and a gap is what the column looks like most of the time, and the gap has
+    to read as a slot rather than as the bottom of the panel.
 
-    Falsify: match the box's height again, or borrow its top margin for the top.
+    Falsify: collect the slack at the ends, space the marks by a typed number, or let the column
+    take the whole of the action row's height.
     """
     C = pool["cols"]
     border = float(_decl(tmpl, "PANEL_BORDER"))
-    block = C["block"]
-    above = C["col"]["start"]
-    below = (C["col"]["height"] - 2 * border) - (C["col"]["start"] + block)
-    assert above == below, (
-        "the column leaves %g above its marks and %g below" % (above, below))
-    assert C["col"]["height"] == block + 2 * above + 2 * border, (
-        "the column is %g tall for a block of %g with %g of air at each end"
-        % (C["col"]["height"], block, above))
-    assert C["col"]["height"] < C["box"]["height"], (
-        "the column is still as tall as the box (%g), so it is holding room for a label it does "
-        "not have" % C["col"]["height"])
-    # THE BOX'S OWN BOTTOM MARGIN IS THE ONE BORROWED, not an invented number.
-    box_below = (C["box"]["height"] - 2 * border) - (C["box"]["rows"][-1] - C["box"]["y"]
-                                                     - border + 0)
-    assert abs(below - (box_below - C["col"]["size"])) < 1e-9, (
-        "the column's margin is %g where the box leaves %g below its last resource"
-        % (below, box_below - C["col"]["size"]))
-    # AND THE TWO END TOGETHER.
-    assert C["col"]["y"] + C["col"]["height"] == C["box"]["y"] + C["box"]["height"], (
-        "the panels do not end on the same line: column %g, box %g"
-        % (C["col"]["y"] + C["col"]["height"], C["box"]["y"] + C["box"]["height"]))
+    pad = geo.as_dict()["marks"]["pad"]
+    n = len(C["col"]["rows"])
+    assert n == 3, "the column no longer has a row for each control: %s" % C["col"]["rows"]
+
+    air = C["col"]["start"]
+    gaps = [round(C["col"]["rows"][i + 1] - (C["col"]["rows"][i] + C["col"]["size"]), 9)
+            for i in range(n - 1)]
+    assert set(gaps) == {round(air, 9)}, (
+        "the marks are %s apart against %g of air at the top" % (gaps, air))
+    below = (C["col"]["height"] - 2 * border) - (n * C["col"]["size"] + (n - 1) * air + air)
+    assert abs(below - air) < 1e-9, (
+        "the column leaves %g above its marks and %g below" % (air, below))
+
+    # THE BOX IS THE ACTION ROW LESS THE CAPTION'S ROOM, and the column fills it exactly.
+    assert C["col"]["y"] == C["box"]["y"] and C["col"]["height"] == C["box"]["height"], (
+        "the drawn column is not the box geometry published: %s against %s"
+        % (C["col"], C["box"]))
+
+    # AND THE SPACING FOLLOWS THE MARK, at three sizes, so none of this is true only at 51.83.
+    for z, v in pool["colSized"].items():
+        got = (v["height"] - 2 * border - 3 * v["size"]) / 4
+        assert abs(v["start"] - got) < 1e-9, (
+            "at a mark of %s the column leaves %g above where four equal gaps give %g"
+            % (z, v["start"], got))
+        assert abs(v["pitch"] - (v["size"] + got)) < 1e-9, (
+            "at a mark of %s the rows are %g apart, not one mark plus one gap"
+            % (z, v["pitch"]))
+        want = v["size"] + 2 * pad + 2 * border
+        assert abs(v["width"] - want) < 1e-9, (
+            "at a mark of %s the column is %g wide where one mark plus its margins is %g"
+            % (z, v["width"], want))
 
 
-def test_the_controls_stand_on_the_duty_frames_ground_in_one_rectangle(tmpl):
-    """ONE GROUND, ONE TOKEN, AND ONLY THE GROUND.
+def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
+    """THE THREE MARKS FLOAT, because the object they were matching is not on the board.
 
     LOST ONCE ALREADY, which is worth recording here rather than in a commit nobody re-reads.
     This guard was written when each control carried its own ground, and it was deleted by a
     slice-and-replace whose two anchors sat either side of it -- the third time this file has
-    lost a test that way. The count is the only thing that catches it, and printing the count is
-    not the same as comparing it with what you expected.
+    lost a test that way.
 
-    The three controls wore `.panel`'s own #0e0d0b while the duty frames wore 55% of --plate.
-    Both sit on #board's black, so the two were the same darkness in different hues -- rgb(14,
-    13, 11) warm against rgb(12, 16, 20) cool -- which reads as two kinds of object holding the
-    same artwork. They share one ground now, through a `--plate-ground` token that `.iplate` and
-    `.cbox` both read, so `--tile-alpha` still reaches both.
+    The ground and the border were this column's answer to standing beside the Take Tithe box:
+    one panel holding three marks, level with one panel holding three resources, two objects of
+    a kind. They shared `--plate-ground` with the duty frames so the row and the wheel could not
+    drift into two materials. The box is gone and the column is the only furniture left in that
+    row -- a lone plate with nothing to pair with reads as a leftover, and cream marks have all
+    the contrast they need on the board's own black.
 
-    ONE RECTANGLE, NOT THREE, and that is geometry rather than taste: a mark is drawn at the Take
-    Tithe box's own size now, and a ground of `pad` either side of it is taller than the line
-    pitch, so three separate grounds would overlap. One panel holding three marks is also what
-    the box beside it is.
+    THE RECTANGLE IS STILL PLACED AND STILL PAYS FOR ITS BORDER. It is what the three rows are
+    positioned in, and PANEL_BORDER is still in the arithmetic, so taking the paint off moves
+    nothing -- which is the thing to check, because "it is invisible now" is exactly the state in
+    which a layout can quietly go wrong.
 
-    AND THE BOX ITSELF JOINED THEM LAST. `.panel` kept the opaque #0E0D0B after the controls
-    left it, so the Take Tithe box was the one panel on the board in the warm black -- beside a
-    control column and a wheel of frames all on the cool translucent plate. It reads as a
-    different material at a glance and as nothing at all in a stylesheet.
+    AND THE TOKEN IS NOT DELETED WITH IT. `--plate-ground` is the duty frames' own ground and is
+    read by `.iplate`; this column simply stopped being a second reader.
 
-    WHAT IS NOT SHARED IS THE POINT OF THE TOKEN. A duty frame also means "selectable, takes the
-    gold rim when chosen" and the controls are never chosen -- so they take `--plate-ground` and
-    not `.iplate`: same background, their own border, their own radius, no selected state.
-
-    Falsify: write either background out as a literal, give the column the frame's border, or
-    bring back a per-mark ground.
+    Falsify: give the column a background or a border again, or drop PANEL_BORDER from its
+    arithmetic now that no edge is drawn.
     """
     root = _rule(tmpl, ":root")
     ground = root.get("--plate-ground")
-    assert ground, "there is no --plate-ground token for the two to share"
+    assert ground, "there is no --plate-ground token for the duty frames to share"
     assert "var(--tile-alpha)" in ground and "var(--plate)" in ground, (
         "the shared ground no longer goes through the numbers somebody would tune: %s" % ground)
 
     frame = _rule(tmpl, ".iplate")
-    column = _rule(tmpl, ".cbox")
     assert frame.get("background") == "var(--plate-ground)", (
         "the duty frame no longer reads the shared ground: %s" % frame)
-    assert column.get("background") == "var(--plate-ground)", (
-        "the control column no longer stands on the duty frame's ground: %s" % column)
+
+    column = _rule(tmpl, ".cbox")
+    for gone in ("background", "border", "border-radius"):
+        assert gone not in column, (
+            "the control column is drawing a %s again: %s" % (gone, column))
+    assert column.get("position") == "absolute", (
+        "the control column has stopped being a placed rectangle: %s" % column)
+
+    src = _code(_function(tmpl, "controlBox"))
+    assert src.count("PANEL_BORDER") >= 3, (
+        "the column has stopped paying for the border it no longer paints, which moves every "
+        "mark in it:\n%s" % src)
+
+    # NO PER-MARK GROUND SURVIVES ANYWHERE. A mark is drawn at the line's own size now and a
+    # ground of `pad` either side of it is taller than the row pitch, so three of them overlap.
+    assert "::before" not in re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S).split("</style>")[0], (
+        "a control is drawing a ground of its own again, which cannot fit the line pitch")
+
     # THE MIX IS WRITTEN ONCE, WHICH IS NOT THE SAME AS BEING THE ONLY MIX ON THE PAGE. This read
     # "no color-mix survives outside the token", which was true while this was the only thing on
     # the board mixed from anything -- and it failed the moment an UNRELATED mix arrived (the gold
     # wash that lights an open tile) without a copy of this one existing anywhere. A guard that
     # fires on a stranger is a guard that gets edited under pressure, so it now says what it
     # means: this ground appears once, and nothing else is mixed from --plate.
-    body = _code(tmpl)
     # AND THE WARM ONE IS A TOKEN TOO, not a copy of this mix with a colour swapped in. The one
     # tile the Merchant is standing on wears --plate-trade-ground, which goes through the same
     # mix at the same alpha with a different base; it is named here so that this check keeps
     # catching a SECOND COPY of either while letting the pair exist.
+    body = _code(tmpl)
     lit = root.get("--plate-trade-ground")
     assert lit and "var(--tile-alpha)" in lit, (
         "the Merchant's warm ground is not mixed through the same alpha: %s" % lit)
@@ -3696,57 +3850,36 @@ def test_the_controls_stand_on_the_duty_frames_ground_in_one_rectangle(tmpl):
         assert body.count(tok) == 1, (
             "%s is written out %d times instead of read from its token" % (tok, body.count(tok)))
 
-    assert "var(--plate-edge)" not in column.get("border", ""), (
-        "the control column has taken the duty frame's own edge: %s" % column)
-    assert column.get("border") and column.get("border-radius"), (
-        "the control column has lost its own border or radius: %s" % column)
-
-    # ONE RECTANGLE: no per-mark ground survives anywhere.
-    assert "::before" not in re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S).split("</style>")[0], (
-        "a control is drawing a ground of its own again, which cannot fit the line pitch")
-
-    # AND THE TAKE TITHE BOX IS ON IT TOO, which it was not. It carried an opaque #0E0D0B while
-    # every frame in the wheel and the control column beside it were on the translucent plate --
-    # one panel in a different material, and the only thing left on the old colour. Taken from
-    # the token rather than written as the literal it currently equals, so --plate and
-    # --tile-alpha move all three together. The box's EDGE is still its own: a 2px --edge outline
-    # and a 5px radius against the frames' 1px border and 9px, which is a separate question.
-    panel = _rule(tmpl, ".panel")
-    assert panel.get("background") == "var(--plate-ground)", (
-        "the Take Tithe box is not on the duty frames' ground: %s" % panel)
-
 
 def test_the_word_tithe_is_written_once_in_the_selection(tmpl):
-    """FIVE PLACES NEEDED THE SAME STRING AND A MISSPELLING IN ANY ONE IS A SILENT DEAD CLICK.
+    """SEVERAL PLACES NEED THE SAME STRING AND A MISSPELLING IN ANY ONE IS A SILENT DEAD CLICK.
 
     `S.slot` has held `"tithe"` since the box was first wired, as a bare literal. There were two
-    such places and it was survivable. A clickable resource makes five -- the panel's handler, the
-    mark's dataset, the picker, render()'s loop and render()'s box -- and they do not check each
-    other: a typo in one gives a resource that selects nothing while the box still works, or a box
-    that lights for everything except the resource. Nothing throws and nothing fails a build.
+    such places and it was survivable. A clickable counter made five, and the wildcard's three
+    make more -- the counter's dataset, each pick's dataset, the picker, render()'s lighting loop
+    and the expansion -- and none of them check each other: a typo in one gives a resource that
+    selects nothing while everything around it still works. Nothing throws and nothing fails a
+    build.
 
-    Falsify: write `"tithe"` into any of the five.
+    AND THE ELEMENT ID THAT USED TO COLLIDE WITH IT IS GONE. The Take Tithe box was `#tithe`,
+    which is the same word meaning a DOM identifier rather than what `S.slot` holds -- a
+    coincidence this guard had to set aside by name. The box is not drawn, so the word has one
+    meaning in the page again and nothing has to be excused.
+
+    Falsify: write `"tithe"` into any of them, or bring the colliding id back.
     """
     assert re.search(r'^var TITHE_SLOT = "tithe";$', tmpl, re.M), (
         "the template no longer names the tithe slot in one place")
 
-    # THE BOX'S ELEMENT ID IS NOT THE SLOT'S VALUE, and they are the same word, which is exactly
-    # the sort of coincidence a guard like this mistakes for a duplicate. One is a DOM identifier
-    # shared with the `#tithe` CSS rule -- which cannot read a JavaScript variable, so it could
-    # not be folded into the constant even if it meant the same thing -- and the other is what
-    # `S.slot` holds. Renaming either leaves the other correct. So the two id uses are set aside
-    # by name and what is left has to come from the constant.
-    assert re.search(r"#tithe\s", tmpl), "the Take Tithe box's own CSS rule has gone"
-    id_uses = ('p.id = "tithe"', 'getElementById("tithe")')
-    for fn in ("drawSide", "render", "titheClick"):
+    for fn in ("render", "titheAtTile", "drawExpansion", "reconcileTithe"):
         body = _code(_function(tmpl, fn))
-        for use in id_uses:
-            body = body.replace(use, "")
         assert '"tithe"' not in body, (
             "%s writes the slot name out instead of reading TITHE_SLOT:\n%s" % (fn, body))
     block = _tithe_block(tmpl)
-    assert '"tithe"' not in block, (
-        "the resource's dataset writes the slot name out instead of reading TITHE_SLOT:\n%s"
+    assert block.count("TITHE_SLOT") >= 2, (
+        "the counter and the picks do not both read the slot from the constant:\n%s" % block)
+    assert '"tithe"' not in block.replace('"tithe:"', ""), (
+        "a resource's dataset writes the slot name out instead of reading TITHE_SLOT:\n%s"
         % block)
 
 
@@ -5561,9 +5694,12 @@ def test_the_action_row_wears_the_wheels_three_states(tmpl):
     screenshot of either one alone.
 
     OUTLINE ON THE ROW, BORDER ON THE RECTANGLES, AND THAT ASYMMETRY IS LOAD-BEARING. `.art` is
-    overflow:hidden round an image at width:100% and `.panel`'s contents are absolutely positioned
-    against its padding box, so a border on either would move pixels geometry.py owns. The colours
-    are shared; the property carrying them cannot be.
+    overflow:hidden round an image at width:100%, so a border on it would rescale fourteen
+    pictures geometry.py owns the size of. The colours are shared; the property carrying them
+    cannot be.
+
+    `.panel` HAS LEFT THE ROW. The Take Tithe box wore all three of these states and was the
+    second reader of every token below; it is not drawn in v2, so the row is the two cards.
 
     Falsify: type a literal back into any of the six declarations, or give the row a border.
     """
@@ -5574,29 +5710,28 @@ def test_the_action_row_wears_the_wheels_three_states(tmpl):
 
     for name, rule, prop in (
             (".dcell", _rule(tmpl, ".dcell"), "border"),
-            (".art", _rule(tmpl, ".art"), "outline"),
-            (".panel", _rule(tmpl, ".panel"), "outline")):
+            (".art", _rule(tmpl, ".art"), "outline")):
         assert rule.get(prop) == "2px solid var(--edge)", (
             "%s no longer draws its rest edge from --edge: %s" % (name, rule.get(prop)))
 
     assert _rule(tmpl, ".dcell.lit").get("border-color") == "var(--edge-lit)", (
         "the rectangles' hover no longer comes from --edge-lit")
-    assert _rule(tmpl, ".art:hover, .panel:hover").get("outline-color") == "var(--edge-lit)", (
+    assert _rule(tmpl, ".art:hover").get("outline-color") == "var(--edge-lit)", (
         "the row's hover no longer comes from --edge-lit")
 
     assert _rule(tmpl, ".dcell.sel").get("border-color") == "var(--line)", (
         "the rectangles' chosen edge no longer comes from --line")
-    assert _rule(tmpl, ".art.sel, .panel.sel").get("outline-color") == "var(--line)", (
+    assert _rule(tmpl, ".art.sel").get("outline-color") == "var(--line)", (
         "the row's chosen edge no longer comes from --line")
 
-    # AND THE ROW KEEPS ITS LAYOUT OUT OF IT. A border here would rescale fourteen pictures and
-    # walk the Tithe's label and three slots a pixel; the transparent border on .panel is what
-    # holds that box's shape now that its edge is painted rather than laid out.
-    assert "transparent" in _rule(tmpl, ".panel").get("border", ""), (
-        "the Tithe box's border is carrying colour again, so its contents move with it")
-    for name in (".art", ".panel"):
-        assert "px solid var(--edge)" not in _rule(tmpl, name).get("border", ""), (
-            "%s draws its rest edge with a border, which changes the box" % name)
+    # AND THE ROW KEEPS ITS LAYOUT OUT OF IT. A border here would rescale fourteen pictures.
+    assert "px solid var(--edge)" not in _rule(tmpl, ".art").get("border", ""), (
+        ".art draws its rest edge with a border, which changes the box")
+    # AND `.panel` IS GONE RATHER THAN QUIETLY STILL HERE. The rules styled one element, the
+    # Take Tithe box, and a stylesheet that goes on describing an object the page stopped
+    # drawing is how a board ends up with two of it.
+    assert not re.search(r"^\.panel[.:{ ]", _code(tmpl), re.M), (
+        "the Take Tithe box's panel rules are still in the stylesheet")
 
 
 def test_the_card_crossfades_between_its_two_pictures(tmpl):

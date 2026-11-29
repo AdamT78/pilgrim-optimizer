@@ -642,6 +642,34 @@ TITHE_LABEL_SIZE = CAP_SIZE
 TITHE_LABEL_TOP = CAP_PAD_Y - BORDER
 TITHE_LABEL_H = CAP_TEXT_H                               # 17, the caption's own line
 
+# ---- the control column, which is v2's and is NOT the Tithe's ---------------------------------
+# WHERE THE THREE CONTROL MARKS STAND NOW THAT v2 HAS NO TAKE TITHE BOX.
+#
+# v2 chooses the wildcard's resource on the tile that offers it, so the box has nothing left to
+# draw and the column that was laid out against it needs a rect of its own. TITHE above is NOT
+# deleted: v1 draws the box from the same file and is not having this layout -- which is the
+# arrangement CITY already lives under, one object published for the board that still wants it.
+#
+# THE RIGHT EDGE IS THE ROW'S, NOT THE CANVAS'S. SIDE_X - GAP is where the action row has always
+# stopped: it is what PLAY_W is measured to, and it is the edge the Tithe box happened to end on.
+# So the column is not moving to a new place, it is joining the line the row already keeps -- and
+# the duty grid, which lines its own right-hand end up with the rightmost thing in this row, goes
+# on reading one number rather than a second one that agrees today.
+#
+# AND IT BEGINS UNDER THE CAPTIONS. The box was ART_H tall because it carried a LABEL; a column
+# with no label wearing that height holds 22px of nothing where a word is not. So it starts where
+# the captions' own room ends and takes what is left of the row, which is what the column was
+# already doing by closing up against the box's last resource.
+#
+# READ OFF THE CAPTION, NOT OFF THE TITHE'S LABEL. They are the same 22 today because the box's
+# title IS an action caption -- but one of the two is about to stop being drawn here, and a
+# column measured from a label v2 does not print is a column measured from nothing.
+CONTROLS_W = SLICE_W                                     # 154, one column of the ribbon
+CONTROLS_X = SIDE_X - GAP - CONTROLS_W                   # 1048
+CONTROLS_TOP = (CAP_PAD_Y - BORDER) + CAP_TEXT_H         # 22, the caption's room
+CONTROLS = {"x": CONTROLS_X, "y": ART_Y + CONTROLS_TOP,
+            "width": CONTROLS_W, "height": ART_H - CONTROLS_TOP}
+
 # THE THREE RESOURCES ARE OFF THE BOARD, AND SO IS EVERYTHING THAT PLACED THEM. TOKEN,
 # TOKEN_SPREAD, TOKEN_ORDER, token_cap() and token_slots() are all deleted, with their guards.
 # The Tithe is a labelled box now and what goes in it is an open question.
@@ -988,6 +1016,10 @@ def as_dict() -> dict:
         # one line away from drawing them again.
         "tithe": dict(TITHE, labelSize=TITHE_LABEL_SIZE, labelH=TITHE_LABEL_H,
                       labelTop=TITHE_LABEL_TOP, lh=CAP_LH),
+        # AND THE COLUMN THAT STANDS WHERE IT ENDED. A rect and nothing else: the marks' own size
+        # tracks the icon slider, so how wide the column is drawn and how its three rows are
+        # spaced are the page's to work out inside this box. What is published is the box.
+        "controls": dict(CONTROLS),
         "city": dict(CITY, labelSize=CITY_LABEL_SIZE, labelH=CITY_LABEL_H, labelTop=INSET,
                      lh=LABEL_LH, figures=city_figures()),
         "wheel": {"x": WHEEL_X, "y": WHEEL_Y, "width": WHEEL_W, "height": WHEEL_H,
