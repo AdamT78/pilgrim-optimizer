@@ -33,6 +33,14 @@ dev = [
   # fails rather than skips. Declared so the guard actually guards.
   "scipy",
   "pytest>=8.0.0",
+  # THE ENGINE LANE IS CPU-BOUND AND WAS USING ONE CORE OF FOUR. ~2,700 tests, run one
+  # after another, grew past the 20-minute budget the lane was given when the comment in
+  # the workflow still said fourteen -- and a push to main runs that lane whatever the
+  # change touched, so it is every merge that pays, not every pull request.
+  #
+  # IT IS NOT NEEDED TO RUN THE SUITE, only to run it in a sensible time, which is why it
+  # sits in `dev` beside the rest and not in `lint`: a design-only change installs neither.
+  "pytest-xdist>=3.5.0",
   "ruff>=0.5.0",
 ]
 

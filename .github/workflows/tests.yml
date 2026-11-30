@@ -238,7 +238,12 @@ jobs:
   fast:
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # THIRTY WHILE THE NEW ARRANGEMENT PROVES ITSELF, not because the work takes thirty.
+    # The lane is parallel now and should come in well under the old twenty; the extra ten
+    # is so that a suite which turns out to dislike company REPORTS that rather than being
+    # cancelled, because a cancelled job tells you the time and nothing else. Put it back
+    # once a few green runs have said what the real number is.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -277,8 +282,20 @@ jobs:
             exit 1
           fi
           node --version
+      # ONE WORKER PER CORE, AND A FILE STAYS ON ONE WORKER.
+      #
+      # `--dist loadfile` rather than the default: this suite leans on module-scoped
+      # fixtures -- `mod`, `sheet`, `sweep` and the rest build a page or sweep an
+      # arrangement once per file -- and the default scatters a file's tests across
+      # workers, which rebuilds those fixtures in every worker that catches one. That is
+      # slower than serial for the files that cost the most, and it is the arrangement
+      # most likely to expose order dependence that was never there before. Whole files,
+      # whole workers.
+      #
+      # THE SLOW LANE IS LEFT ALONE: 24 tests in a 5-minute budget has nothing to gain and
+      # deep fixtures to lose.
       - if: needs.changes.outputs.engine == 'true'
-        run: pytest -m "not slow" --ignore=tests/test_play_view_clicks.py
+        run: pytest -m "not slow" -n auto --dist loadfile --ignore=tests/test_play_view_clicks.py
 
   slow:
     needs: changes
