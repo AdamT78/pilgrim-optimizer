@@ -881,7 +881,8 @@ def sow_label(rec: dict) -> str:
     NAMED FROM THE RECORDING, NOT THE FILENAME, which is the part of this anybody can change
     without meaning to.
     """
-    named = [rec[key] for key in ("route_building", "start_turn_building") if rec.get(key)]
+    named = [rec[key] for key in
+             ("route_building", "start_turn_building", "end_turn_building") if rec.get(key)]
     return " + ".join(named) if named else "plain"
 
 
@@ -901,7 +902,7 @@ def sow_offers() -> list:
     for path in found:
         d = json.loads(path.read_text(encoding="utf-8"))
         for key in ("positions", "nodes", "root", "acolytes", "seat", "route_building",
-                    "start_turn_building"):
+                    "start_turn_building", "end_turn_building"):
             if key not in d:
                 raise SystemExit(
                     "%s has no %r, so the page could not walk it. Re-record it: an old recording "
@@ -924,6 +925,37 @@ def sow_offers() -> list:
             if "skip" in node and node["skip"] not in d["nodes"]:
                 raise SystemExit("%s lets %r be declined into %r, which it does not contain"
                                  % (path.name, nid, node["skip"]))
+            # AND A LEAF MAY NOW CARRY THE QUESTION THAT FOLLOWS IT. `end_turn` is keyed by the
+            # tile that was chosen and then by what was taken there, because the engine's answer
+            # depends on both: a Duty action sends the acting acolyte home and a Tithe does not,
+            # so one of the two can leave nobody in the City to send out.
+            for duty, kinds in (node.get("end_turn") or {}).items():
+                if node["decision"] != "selected_duty":
+                    raise SystemExit(
+                        "%s hangs an end-of-turn question on %r, which asks %r rather than which "
+                        "duty is resolved" % (path.name, nid, node["decision"]))
+                if int(duty) not in node["lit"]:
+                    raise SystemExit(
+                        "%s asks an end-of-turn question after %s at %r, a tile it never offered"
+                        % (path.name, duty, nid))
+                for kind, to in kinds.items():
+                    if kind not in ("action", "tithe"):
+                        raise SystemExit(
+                            "%s hangs an end-of-turn question on having taken %r at %r, which is "
+                            "neither an action nor a tithe" % (path.name, kind, nid))
+                    if to not in d["nodes"]:
+                        raise SystemExit("%s sends %r after %s/%s to %r, which it does not contain"
+                                         % (path.name, nid, duty, kind, to))
+                    after = d["nodes"][to]
+                    if after["decision"] != "relocation" or after.get("when") != "end_turn":
+                        raise SystemExit(
+                            "%s answers %s/%s at %r with a node asking %r when %r, and only an "
+                            "end-of-turn relocation belongs there"
+                            % (path.name, duty, kind, nid, after["decision"], after.get("when")))
+                    if after.get("took") != kind:
+                        raise SystemExit(
+                            "%s reaches %r by taking %r and that node says %r was taken"
+                            % (path.name, to, kind, after.get("took")))
             if node["decision"] != "relocation":
                 continue
             # A RETURN HAS TO SAY WHAT IT MOVES. The page draws the lift and the landing from
@@ -936,7 +968,36 @@ def sow_offers() -> list:
                     raise SystemExit(
                         "%s offers %r at %s without saying who moves where, so the page could "
                         "not draw it" % (path.name, nid, pos))
-            # AND EVERY ANSWER LEADS TO A SOW. The page leaves Ready/City the moment a return is
+            # AND IT HAS TO SAY WHEN IT IS ASKED, because the two ends of a turn are drawn under
+            # different headings and the page is not allowed to infer which from where the node
+            # sits. One name, checked here, rather than a guess in the page.
+            when = node.get("when")
+            if when not in ("start_turn", "end_turn"):
+                raise SystemExit(
+                    "%s has a relocation at %r asked %r, and a relocation is asked either at the "
+                    "start of a turn or at the end of one" % (path.name, nid, when))
+            if when == "end_turn":
+                # A TARGET THE PAGE IS NOT DRAWING IS DECLARED, NOT MISSING. Library may send
+                # somebody to the Abbey, which is a pool this board does not draw -- so it is in
+                # `moves` and not in `lit`, and `undrawable` is what tells those two apart from a
+                # move the recording simply forgot.
+                named = {str(p) for p in node["lit"]} | set(node.get("undrawable") or ())
+                if set(moves) != named:
+                    raise SystemExit(
+                        "%s moves %s at %r but draws %s and declares %s undrawable, so one of "
+                        "them is unaccounted for"
+                        % (path.name, sorted(moves), nid, sorted(node["lit"]),
+                           sorted(node.get("undrawable") or ())))
+                if node.get("took") not in ("action", "tithe"):
+                    raise SystemExit(
+                        "%s has an end-of-turn relocation at %r that does not say what was taken "
+                        "to reach it" % (path.name, nid))
+                if node.get("next"):
+                    raise SystemExit(
+                        "%s leads on from the end-of-turn relocation at %r, and what follows the "
+                        "end of a turn is the next turn" % (path.name, nid))
+                continue
+            # AND EVERY ANSWER LEADS TO A SOW. The page leaves Beginning of Turn the moment a return is
             # answered or declined, because a return is the question asked before a sow and the
             # branch it leads to IS that sow. A branch that asked something else would be drawn
             # under the wrong heading, and the page says the phase rather than reading it.
@@ -946,7 +1007,7 @@ def sow_offers() -> list:
                 if asks != "origin":
                     raise SystemExit(
                         "%s answers %r by %s into a node asking %r rather than for an origin, "
-                        "so the board would leave Ready/City for something that is not a sow"
+                        "so the board would leave Beginning of Turn for something that is not a sow"
                         % (path.name, nid, answer, asks))
         out.append(d)
     # THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with

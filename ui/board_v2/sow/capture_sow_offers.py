@@ -134,8 +134,8 @@ DECISIONS = ("relocation", "origin", "route", "omit", "selected_duty")
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "view", "FullTurnAction", "RelocationStep",
-                 "legal_actions", "turn_steps", "apply_turn_step")
+    __slots__ = ("load", "view", "FullTurnAction", "RelocationStep", "EndTurnAction",
+                 "legal_actions", "turn_steps", "apply_turn_step", "apply_action")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -148,8 +148,17 @@ def _engine():
     try:
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.io.view import view_payload
-        from pilgrim.model.actions import BuildingRelocationStep, FullTurnAction
-        from pilgrim.rules.transition import apply_turn_step, legal_actions, turn_steps
+        from pilgrim.model.actions import (
+            BuildingRelocationStep,
+            EndTurnAction,
+            FullTurnAction,
+        )
+        from pilgrim.rules.transition import (
+            apply_action,
+            apply_turn_step,
+            legal_actions,
+            turn_steps,
+        )
     except SyntaxError as bad:                       # the engine needs 3.12+; these tools do not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -159,7 +168,8 @@ def _engine():
         ) from bad
     return Engine(load=load_scenario, view=view_payload, FullTurnAction=FullTurnAction,
                   RelocationStep=BuildingRelocationStep, legal_actions=legal_actions,
-                  turn_steps=turn_steps, apply_turn_step=apply_turn_step)
+                  turn_steps=turn_steps, apply_turn_step=apply_turn_step,
+                  apply_action=apply_action, EndTurnAction=EndTurnAction)
 
 
 def _moved(before, after):
@@ -180,7 +190,26 @@ def _moved(before, after):
     return gone[0], came[0]
 
 
-def offers(state, config, eng, seat=None, route_building=None, start_turn_building=None):
+def _moved_out(before, after):
+    """Where the one acolyte came from, when it went somewhere the board's nine do not include.
+
+    THE ABBEY IS NOT A POSITION. Library may send somebody there instead of to a Duty tile, and
+    the mancala vector shows that as one fewer on the board with nobody arriving -- which `_moved`
+    is right to refuse, because "that one, to there" is not what happened. This says the half
+    that IS on the board and leaves the destination to the caller, which checks the pool it
+    landed in. Measured either way; what differs is which two numbers carry the answer.
+    """
+    gone = [i for i, (was, now) in enumerate(zip(before, after)) if now == was - 1]
+    came = [i for i, (was, now) in enumerate(zip(before, after)) if now == was + 1]
+    if len(gone) != 1 or came or sum(after) != sum(before) - 1:
+        raise SystemExit(
+            "a committed step was meant to take one acolyte off the board and instead moved %s "
+            "out and %s in (%s -> %s)" % (gone or "nobody", came or "nobody", before, after))
+    return gone[0]
+
+
+def offers(state, config, eng, seat=None, route_building=None, start_turn_building=None,
+           end_turn_building=None):
     """The offer tree for the active player's turn, as nodes a page can walk.
 
     A node id is the decisions taken to reach it: "" is before anything is chosen, "4" after
@@ -189,6 +218,126 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
     """
     nodes: dict[str, dict] = {}
     kept = left_out = 0
+
+    # ---- THE QUESTION AFTER THE TURN -------------------------------------------------------
+    # LIBRARY IS DORMITORY'S MIRROR, and the engine says so in one line: turn_steps offers a
+    # start-of-turn relocation while `resolution_committed` is false and an end-of-turn one once
+    # it is true. So this question cannot be asked of the opening state at all -- measured on
+    # library_2p, the opening offers NO steps whatever. It is asked of the state a WHOLE TURN
+    # leaves behind, which is the only reason this recorder applies a turn anywhere.
+    #
+    # AND WHAT YOU TOOK DECIDES WHETHER IT IS ASKED AT ALL. Taking a Duty action sends the acting
+    # acolyte home, so the City is never empty afterwards and somebody can always be sent out;
+    # taking the Tithe leaves it standing, so a sow that lifted the City leaves nobody to send
+    # and the engine offers nothing. Measured on library_2p: 6 of 11 leaves disagree between the
+    # two. Collapsing them would either offer a move with nobody to move or hide one the engine
+    # allows, and the board already asks action-or-Tithe, so recording the split asks the player
+    # for nothing new.
+    def took_tithe(action):
+        return str(action.resolution).rsplit(".", 1)[-1] == "TITHE"
+
+    def end_turn_node(st, here, live, duty, kind):
+        """The node for one (tile, what-was-taken) pair, or None when nothing is offered.
+
+        EVERY TURN IN THE PAIR IS ASKED, not the first one. Several turns can share a tile and a
+        kind while differing in ways the page cannot see -- which resource a Taxation took, which
+        acolytes an Allocation moved -- so if they disagreed about the step, what got recorded
+        would depend on enumeration order. A disagreement stops the recorder instead.
+        """
+        matching = [a for a in live
+                    if a.selected_duty == duty and took_tithe(a) == (kind == "tithe")]
+        if not matching:
+            return None
+        answers, witness = set(), None
+        for action in matching:
+            after = eng.apply_action(st, action, config).state
+            mine = tuple(s for s in eng.turn_steps(after, config)
+                         if isinstance(s, eng.RelocationStep)
+                         and s.building_id == end_turn_building
+                         and s.hire_payment is None)
+            answers.add(tuple(sorted(str(s.selected_position) for s in mine)))
+            if mine and witness is None:
+                witness = (after, mine)
+        if len(answers) > 1:
+            raise SystemExit(
+                "after %s on %s, taking a %s, the engine offers %s depending on which turn it "
+                "was -- this recorder says one thing per tile and kind, and cannot say 'it "
+                "depends'"
+                % (here or "nothing", config.board.positions[duty], kind, sorted(answers)))
+        if witness is None:
+            return None
+        after, mine = witness
+        nid = "%s>%d%s" % (here, duty, kind[0])
+        if nid in nodes:
+            return nid
+
+        # WHO MOVES IS READ OFF TWO BOARDS, the same way the start-of-turn step reads it: apply
+        # the step and see what the vectors disagree about. The direction is not written down
+        # here, which is why Dormitory coming home and Library going out need no rule each.
+        seat_now = after.active_player
+        before = after.player_vector(seat_now)
+        before_abbey = after.player_state(seat_now).workforce.abbey
+        lit, moves, undrawn = [], {}, []
+        for step in mine:
+            landed = eng.apply_turn_step(after, config, step)
+            vector = landed.player_vector(seat_now)
+            if isinstance(step.selected_position, int):
+                frm, to = _moved(before, vector)
+                lit.append(step.selected_position)
+                moves[str(step.selected_position)] = {"from": frm, "to": to}
+                continue
+            # A TARGET THAT IS NOT A PLACE ON THIS BOARD. Library may send somebody to the Abbey,
+            # which is a pool on the player board and not one of the nine -- so it is RECORDED,
+            # because what the engine offers is a fact about the engine, and it is not in `lit`,
+            # because `lit` is what a page may light and there is nothing to light. The same
+            # split `selected_duty` has had since the sow page refused to draw it.
+            frm = _moved_out(before, vector)
+            gained = landed.player_state(seat_now).workforce.abbey - before_abbey
+            if gained != 1:
+                raise SystemExit(
+                    "%s to %r took one acolyte off the board and put %d into the abbey, so this "
+                    "recorder cannot say where it went"
+                    % (end_turn_building, step.selected_position, gained))
+            moves[str(step.selected_position)] = {"from": frm, "to": step.selected_position}
+            undrawn.append(str(step.selected_position))
+
+        node = {"decision": "relocation", "building": end_turn_building,
+                "when": "end_turn", "took": kind,
+                # AND THE BOARD THE QUESTION IS ASKED OF, which is NOT the board the page is
+                # showing. This is the whole difference between the two ends of a turn.
+                #
+                # A start-of-turn return is asked before anything has happened, so the page's
+                # position and the engine's are the same position. By the end of a turn the engine
+                # has resolved it -- and resolving sends the acting acolyte home to the City,
+                # which is exactly why Library is worth having and exactly what the page does not
+                # model: it draws the board after the SOW and knows nothing about what taking an
+                # action did. Measured on this scenario, the City is empty after the sow and holds
+                # somebody after the action, so a page asking the question against its own picture
+                # would have found nobody to send out.
+                #
+                # SO THE SEAT'S ROW IS RECORDED AS THE ENGINE LEFT IT, and the page sets its
+                # figures to match before asking -- the same thing startRecordedSow already does
+                # with the opening row, not a new mechanism. No rule about what a resolution does
+                # is written anywhere: this is one measurement of one board.
+                "after": list(before),
+                "lit": sorted(lit), "moves": moves, "next": {}}
+        # AND WHETHER IT MAY BE REFUSED, WHICH IS THE ENGINE'S ANSWER AND NOT AN ASSUMPTION --
+        # the same claim the start-of-turn `skip` makes, read the same way. Measured here:
+        # legal_actions on the resolved state returns exactly one thing, an EndTurnAction, so
+        # ending the turn without moving anybody is a move the engine offers. A step it made
+        # mandatory would arrive with nothing to end the turn and this key would be absent.
+        #
+        # NOT `skip`, WHICH NAMES A NODE. Declining a start-of-turn return leads somewhere -- the
+        # sow of the board you did not change -- and declining this leads nowhere, because the
+        # turn is what ends. One key per shape of answer rather than one key meaning two things.
+        if any(isinstance(a, eng.EndTurnAction) for a in eng.legal_actions(after, config)):
+            node["decline"] = "ends_the_turn"
+        if undrawn:
+            # NAMED, so a page can tell "a target I am choosing not to draw" from "a target that
+            # was never offered". Without this the two are the same absence.
+            node["undrawable"] = sorted(undrawn)
+        nodes[nid] = node
+        return nid
 
     def sow_tree(st, stage):
         """Record the whole sow of one state under `stage`, and say how much of it that was.
@@ -219,10 +368,18 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         # AND NOTHING IS HIRED IN ANY OF IT. The scenarios own their route buildings, so the
         # filter is on what the sow USES. Turns that hire a building mid-turn are excluded as
         # well, for the same reason the building choice is: the page cannot ask.
+        # AND NOT A TURN THAT GIVES THE BUILDING AWAY. give_alms may donate a building as its
+        # resolution, and donating the one this recording is about ends with the player not
+        # holding it -- so the engine offers no step and the question the recording exists to ask
+        # cannot be asked. Excluded and COUNTED, exactly like a hire: both are turns the page has
+        # no way to ask about, and a recording that dropped them in silence would read as the
+        # engine refusing a move it in fact allows.
         actions = [a for a in every
                    if a.sow_route_building_id == route_building
                    and a.sow_route_secondary_building_id is None
-                   and a.hired_building_id is None]
+                   and a.hired_building_id is None
+                   and (end_turn_building is None
+                        or a.donate_building_id != end_turn_building)]
         kept += len(actions)
         left_out += len(every) - len(actions)
         if not actions:
@@ -283,9 +440,22 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
             # THE ROUTE IS DONE, so the question becomes which duty tile is acted on. A node with
             # no `next` is the end of what this recording covers: `resolution` -- duty action or
             # tithe -- is a decision about an already-chosen tile and no page draws it yet.
-            nodes[here] = {"decision": "selected_duty",
-                           "lit": sorted({a.selected_duty for a in live}),
-                           "next": {}}
+            duties = sorted({a.selected_duty for a in live})
+            leaf = {"decision": "selected_duty", "lit": duties, "next": {}}
+            if end_turn_building is not None:
+                asked = {}
+                for duty in duties:
+                    per_duty = {}
+                    for kind in ("action", "tithe"):
+                        nid = end_turn_node(st, here, live, duty, kind)
+                        if nid is not None:
+                            per_duty[kind] = nid
+                    if per_duty:
+                        asked[str(duty)] = per_duty
+                # ABSENT MEANS NOT ASKED, which is a thing the engine says and not a gap. A leaf
+                # with no entry is a turn after which nobody is in the City to send out.
+                leaf["end_turn"] = asked
+            nodes[here] = leaf
 
         walk(None, ())
         return len(actions)
@@ -339,7 +509,12 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         # on the state with nothing committed still offers whole turns, so declining is a
         # branch; a step the engine made mandatory would offer none and there would be no
         # `skip` here for the page to draw.
+        # AND IT SAYS WHEN. Both buildings write a `relocation` node and they are asked at
+        # opposite ends of a turn, so the page cannot tell them apart by the decision name. It
+        # could infer it from where the node sits -- the root, or past a selected_duty -- but a
+        # page that infers the phase it is in is a page that gets it wrong once.
         node = {"decision": "relocation", "building": start_turn_building,
+                "when": "start_turn",
                 "lit": sorted(lit), "moves": moves, "next": nxt}
         if sow_tree(state, "r-:"):
             node["skip"] = "r-:"
@@ -376,6 +551,10 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         # exactly as far as each other, so the reach alone cannot tell them apart and the picker
         # would have shown one of them twice.
         "start_turn_building": start_turn_building,
+        # AND THE ONE ASKED AFTER THE TURN. Two recordings of the same deal and the same reach
+        # differ only by which committed step they cover, so each one is named rather than left
+        # to a filename.
+        "end_turn_building": end_turn_building,
         "turns_recorded": kept,
         "turns_left_out": left_out,
         # COUNTED, NOT DROPPED QUIETLY. Inquisition in a market would offer eight more
@@ -406,6 +585,14 @@ def main():
                     help="also record the start-of-turn relocation this building offers, which "
                          "the scenario must already own (e.g. dormitory); omit to record the "
                          "sow alone")
+    # AND THE DECISION THAT COMES AFTER IT, which is not the same question as the one before.
+    # A start-of-turn step changes which sows are legal, so it is asked first and the sow follows
+    # it; an end-of-turn step is asked of the board a finished turn leaves behind, so it hangs
+    # off the far end of every sow and depends on what was taken there.
+    ap.add_argument("--end-turn-building", default=None,
+                    help="also record the end-of-turn relocation this building offers, which "
+                         "the scenario must already own (e.g. library); omit to record the "
+                         "sow alone")
     ap.add_argument("--out", default=None, help="where to write (default %s)" % OUT.name)
     args = ap.parse_args()
 
@@ -417,7 +604,8 @@ def main():
     loaded = eng.load(str(path))
     rec = offers(loaded.state, loaded.config, eng,
                  route_building=args.route_building,
-                 start_turn_building=args.start_turn_building)
+                 start_turn_building=args.start_turn_building,
+                 end_turn_building=args.end_turn_building)
     rec["scenario"] = args.scenario
 
     out = pathlib.Path(args.out) if args.out else OUT
@@ -437,9 +625,33 @@ def main():
                  ", or decline" if "skip" in root else " (and may not decline)"))
     else:
         print("  origins offered: %s" % [rec["positions"][i] for i in root["lit"]])
-    print("  %s: %d turns recorded, %d left out for sowing with something else"
+    # WHAT 'LEFT OUT' COVERS, said in full, because it is now two things. A turn can be left out
+    # for sowing with a building this recording is not about, for hiring one mid-turn, or -- when
+    # an end-of-turn building is being recorded -- for giving that very building away as alms.
+    print("  %s: %d turns recorded, %d left out (a different reach, a hire%s)"
           % (rec["route_building"] or "plain sow", rec["turns_recorded"],
-             rec["turns_left_out"]))
+             rec["turns_left_out"],
+             ", or donating the %s" % rec["end_turn_building"]
+             if rec["end_turn_building"] else ""))
+    if rec["end_turn_building"]:
+        asked = [(n, v) for n, v in
+                 ((nid, leaf.get("end_turn") or {}) for nid, leaf in rec["nodes"].items()
+                  if leaf["decision"] == "selected_duty")]
+        tiles = sum(len(v) for _n, v in asked)
+        both = sum(1 for _n, v in asked for kinds in v.values() if len(kinds) == 2)
+        only = sum(1 for _n, v in asked for kinds in v.values() if len(kinds) == 1)
+        ends = [n for n in rec["nodes"].values()
+                if n["decision"] == "relocation" and n.get("when") == "end_turn"]
+        undrawn = sorted({u for n in ends for u in n.get("undrawable") or ()})
+        print("  %s asks after %d of %d chosen tiles: %d after either, %d after one only"
+              % (rec["end_turn_building"], tiles,
+                 sum(len(leaf["lit"]) for leaf in rec["nodes"].values()
+                     if leaf["decision"] == "selected_duty"),
+                 both, only))
+        if ends:
+            print("    it may send one to %s%s"
+                  % ([rec["positions"][i] for i in ends[0]["lit"]],
+                     ", and to %s, which is recorded and not drawn" % undrawn if undrawn else ""))
     if rec["steps_left_out"]:
         print("  %d committed step(s) left out: this recording covers %s and nothing else"
               % (rec["steps_left_out"], rec["start_turn_building"] or "no start-of-turn step"))

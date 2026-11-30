@@ -183,7 +183,7 @@ pointer, because the click that would finish the warming is refused.
 
 **All three of a tile's choices ask one rule, and the cards draw it.** `takeable()` is standing
 AND eligibility, and the two actions, the tithe and the charcoal layer all go through it. They did
-not: a tithe asked both halves while an action asked eligibility alone, so in Ready / City a
+not: a tithe asked both halves while an action asked eligibility alone, so in Beginning of Turn a
 charcoal card could be pressed — its frame went gold, the commit mark came up — for a duty with
 none of your Acolytes on it. That is the disagreement
 `test_everything_a_tile_offers_asks_one_rule` exists to prevent, arriving from the side it had not
@@ -193,7 +193,7 @@ a card says were answering a question the third had already refused.
 **The card asks standing rather than eligibility, and the difference is two phases.** `eligible()`
 opens with "outside Action Selection every duty is open", which is right for refusals and for the
 films; asked by the card it made the charcoal layer invisible everywhere but Action Selection —
-the Dormitory recording opens in Ready / City, and there a duty with none of your Acolytes on it
+the Dormitory recording opens in Beginning of Turn, and there a duty with none of your Acolytes on it
 came up Cold Slate and warmed under the pointer. The card agrees with the mist instead, which
 marks standing in every phase from the same walk of the same occupancy. In Action Selection the
 two questions have the same answer, which is why this was invisible until a recording that opens
@@ -230,7 +230,7 @@ The old worry that the two would be indistinguishable does not arise.
 ### And one asked before any of them
 
 Dormitory returns one acolyte from a Duty action to the City **at the start of a turn**, before the
-sow. The board asks it in Ready / City, whose line has read "Pick up Acolytes or Hire Buildings"
+sow. The board asks it in Beginning of Turn, whose line has read "Pick up Acolytes or Hire Buildings"
 since there were phases — so the question arrived with a heading already written for it
 (`test_the_return_is_asked_in_the_phase_it_happens_in`).
 
@@ -239,7 +239,7 @@ since there were phases — so the question arrived with a heading already writt
 | question | which of your people comes back to the City? |
 | which shapes | active seat has ≥1 acolyte on a Duty action |
 | how many | up to 8, plus declining |
-| the board says it with | the pulse, in Ready / City, with no film under it |
+| the board says it with | the pulse, in Beginning of Turn, with no film under it |
 
 **It is one answer drawn as two beats.** The engine applies the step in one commit, so the
 recording has one node for it and no state in between. The page lifts the acolyte into the hand and
@@ -267,6 +267,110 @@ City — so when the hand empties, the sow ends, the phase returns to Action Sel
 ordinary board asks the last question. That equivalence is asserted, not assumed
 (`test_every_path_through_every_recording_empties_the_hand`), and it is what makes the handover
 honest rather than merely convenient.
+
+---
+
+### And one asked after all of them
+
+Library moves one acolyte **out of** the City once the turn is resolved — to a Duty action, or back
+to the Abbey. It is the mirror of the Dormitory question and the engine says so in one line:
+`turn_steps` offers a start-of-turn relocation while `resolution_committed` is false and an
+end-of-turn one once it is true, so the two are the two sides of one flag. The board gained a
+fourth phase, *End of Turn*, for the far side of it, and *Ready / City* became *Beginning of Turn*
+in the same change — the key stayed `ready`, because the page compares against keys in a dozen
+places and only the label is anybody's business.
+
+| | (d) send one out |
+|---|---|
+| question | which Duty action does one of your City acolytes go to? |
+| which shapes | all eight, always — the targets come from the config, not from the board |
+| how many | 8 drawn, plus the Abbey recorded and not drawn, plus declining |
+| the board says it with | the pulse, in End of Turn, with no film under it |
+
+**What you took decides whether it is asked at all.** Taking a Duty action sends the acting acolyte
+home to the City, so there is always somebody to send out again; taking the Tithe leaves them
+standing, so a sow that lifted the City leaves nobody. Measured on `library_2p`: six of its eleven
+chosen tiles disagree between the two. Collapsing them would either offer a move with nobody to
+move or hide one the engine allows, so the recording is keyed by the tile **and** by what was taken
+there — which asks the player for nothing new, because Action Selection already distinguishes them
+(`test_what_follows_a_turn_is_asked_of_the_tile_and_of_what_was_taken`).
+
+**The board has to catch up with the turn before it can ask.** This is the whole difference between
+the two ends. A return is asked before anything has happened, so the page's position and the
+engine's are the same position. By the end of a turn the engine has resolved it — and resolving is
+what puts somebody back in the City. The page draws the board after the *sow* and models nothing
+about resolving it, so asked against its own picture the City was empty and the lift found nobody.
+That is not a bug that was reasoned about; it is what the board did, and the fix is one measurement
+rather than a rule: the node carries the seat's row as the engine left it, and the page sets its
+figures to that before asking — the same thing `startRecordedSow` already does with the opening row
+(`test_the_end_of_turn_move_is_two_beats_that_conserve_everybody`).
+
+**The Abbey is recorded and not drawn.** It is a pool on the player board this board does not have,
+so it is in `moves`, because what the engine offers is a fact about the engine, and out of `lit`,
+because `lit` is what may be lit. `undrawable` names it, which is what tells "a target I am
+choosing not to draw" apart from "a target the recording forgot" — the same split `selected_duty`
+has had since the sow page refused to draw it. It also made the recorder measure a move it could
+not measure before: the acolyte leaves the board's nine without arriving at any of them, so one
+number goes down and no number goes up, and the Abbey's own count is what confirms where they went
+(`test_the_abbey_is_recorded_and_the_board_does_not_draw_it`).
+
+**The chip can reach the phase before the walk can reach the question**, which is the one place
+this is harder to read than a return. A Dormitory question is the recording's root, so it is up
+the moment you load it; a Library question is past a whole sow and a confirmed action. Pressing
+*End of Turn* early used to leave the heading saying one thing and the line underneath still
+quoting the sow — so the status line now answers for the phase the board says it is in, and a
+walk answers only where its own question is asked (`askedIn`). When the question is still ahead
+the line says so rather than describing a move you cannot make
+(`test_the_line_answers_for_the_phase_the_board_says_it_is_in`).
+
+**Pressing the phase shows one of the questions the recording holds.** This is the asymmetry
+that made Library hard to find and it was reported as broken twice before it was believed. A
+Dormitory return is the recording's *first* node, so loading it puts the question straight on the
+board; Library's is the *last* thing in a turn, reachable only by walking a sow, choosing a duty
+and confirming. Pressing a phase is how anybody looks at what that phase does, and for this one
+it found nothing — a blank board under a heading, which cannot be told apart from a broken one.
+It now shows the first leaf in the file that asks after a Duty action, over the row the engine
+measured for that turn, and the line names which turn it is; confirming a turn of your own
+replaces it (`test_pressing_the_end_of_turn_phase_shows_the_question_it_holds`).
+
+**A confirmed turn that asks nothing still says what happened.** Walk from the City, take the
+Tithe on the tile already selected, confirm — and the engine offers no step, because the sow
+emptied the City and a Tithe brings nobody home. The board used to do nothing at all for that:
+no phase change, no tiles, no sentence. Correct and silent cannot be told apart from broken, and
+it was reported as broken. The turn now ends either way; what differs is whether there is a
+question in it, and the line carries the reason — read off the leaf, which knows that this tile
+would have asked after its action (`test_a_confirmed_turn_that_asks_nothing_still_says_what_happened`).
+
+**All eight pulse, and they pulse in turn.** The targets are config-derived, so the answer here is
+always "anywhere" — which is a true thing to see and not noise. But eight is double the widest the
+pulse had ever been (a route lights one or two, at most four), and on one clock the whole wheel
+flashed together. Each tile now lags by where it sits, read off the clock angle it is drawn at, so
+the pulse travels the ring the sow already moves over
+(`test_the_pulse_travels_round_the_wheel_rather_than_flashing_at_once`).
+
+**And a duty action is choosable only in the phase that asks for one.** "Outside Action Selection
+every duty is open" was never a claim about the game — it was the honest state of phases that were
+labels with nothing behind them. One by one they stopped being labels: Beginning of Turn asks a
+Dormitory return, Sowing walks a recorded sow, End of Turn sends somebody out, and none of those
+questions is "which duty do you act on". So the rule collapsed to `actionPhase() && standsOn(...)`.
+In the other three the cards wear their charcoal picture, they do not warm under the pointer,
+neither they nor the Tithe can be chosen, the gold comes off the chosen duty's frames — which
+would otherwise say "chosen" over pictures saying "out of reach" — and the hover clause stops
+saying "no Acolytes present", because there the reason is the phase and not the people. It is one
+line, because `takeable()` is the single predicate all four readers already ask
+(`test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one`). The tiles themselves
+still answer: a return, a sow step and a Library move are different questions on the same tiles.
+
+The phases are not symmetrical in *why* — before Action Selection the choice has not been offered,
+after it the choice has been made — and that is worth remembering even though the answer is now
+the same in both directions.
+
+**Declining is the engine's answer here too.** `legal_actions` on the resolved state returns exactly
+one thing, an `EndTurnAction` — so refusing is a branch and not an escape, and the recording carries
+it as `decline`. It is not spelled `skip`, because the two have different shapes: a skip names the
+node to continue into, and declining the end of a turn names none, since what ends is the turn. The
+gesture is the phase chip after the question, which the page reads off the phase order rather than
+naming — *Sowing* for a return, and, wrapping, *Beginning of Turn* for this one.
 
 ---
 
@@ -353,10 +457,11 @@ nine of `DUTY_NAMES`. Possibly a sandbox config. Unresolved.
 
 ## 7. What exists, and what does not
 
-**Exists.** Every mark in section 3, guarded. Three recordings — the plain sow, Cloisters and
-Dormitory — found by the build rather than listed, named by what they cover, and chosen from a
-picker that loads nothing until the walk button is pressed. The question before the sow, asked in
-Ready / City, answered in two beats or declined with the phase chip. The steps that have one answer taken automatically, one
+**Exists.** Every mark in section 3, guarded. Four recordings — the plain sow, Cloisters,
+Dormitory and Library — found by the build rather than listed, named by what they cover, and chosen
+from a picker that loads nothing until the walk button is pressed. The question before the sow,
+asked in Beginning of Turn, and the one after the turn, asked in End of Turn once the commit is
+pressed — each answered in two beats or declined with the phase chip after it. The steps that have one answer taken automatically, one
 every half second, each with an acolyte landing and a cue. The hand, including its overflow tag, drawn at the
 board's own figure and standing on the City's line. Lifting and putting down, which move people
 between two lists and contain no rule. The recorded walk, with a control that starts and stops it
@@ -366,10 +471,12 @@ recording did not offer.
 **Does not exist.** Any rule behind the Merchant's step: it walks because a button was pressed,
 not because a round ended, and the counter it stands on is not yet the counter you may take. A
 footfall of its own for `place` — it borrows set 1's click, and the build
-says so every time it runs. Any live connection to the engine. An Inquisition or Library recording:
-both are the same `BuildingRelocationStep` the page already walks, Inquisition in the same phase as
-Dormitory and Library at the END of a turn, which is a phase this board does not have. A Kogge
-recording — it needs nothing new from
+says so every time it runs. Any live connection to the engine. The Abbey as a place on this board:
+Library may send somebody there and the recording says so, but there is nowhere to draw them, so
+the target is carried and not offered. Anything a committed turn does beyond moving acolytes — the
+resources, the piety and the score are not modelled, and the commit's cue still stands in for all
+of it. An Inquisition recording: it is the same `BuildingRelocationStep` the page already walks,
+asked in the same phase as Dormitory. A Kogge recording — it needs nothing new from
 the page, since a four-way branch is a wider lit set and Kogge asks for no omission, but it has not
 been recorded. More than one position per reach; each recording carries the deal and the seat it was
 taken against, and pressing *recorded sow* loads them. Any mark for "where the sow is right now",
@@ -397,7 +504,7 @@ decide happens at three. Marking those three when they matter carries more than 
    names them from the recording. Still open is more than one position per reach.
 4. **A return where the choice is wider.** `dormitory_2p` offers two tiles and a refusal, which is
    enough to make the question real. A seat standing on six would say more about whether a pulse on
-   six tiles in Ready / City reads as a choice or as noise — and `movement_2p`, which owns Dormitory
+   six tiles in Beginning of Turn reads as a choice or as noise — and `movement_2p`, which owns Dormitory
    alongside Cloisters and a hireable Inquisition, would say what the phase looks like when more
    than one building is asking at once.
 5. **The end of a turn.** Library relocates after the resolution, which is a phase this board does

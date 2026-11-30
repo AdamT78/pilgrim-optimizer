@@ -1399,6 +1399,7 @@
   },
   "route_building": "cloisters",
   "start_turn_building": null,
+  "end_turn_building": null,
   "turns_recorded": 753,
   "turns_left_out": 117,
   "steps_left_out": 0,
