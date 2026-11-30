@@ -2554,24 +2554,41 @@ def test_the_tile_a_tithe_is_declared_on_wears_the_chosen_rim(tmpl):
     demanding a slot as well would forbid the state the board is in for the whole moment between
     picking a duty and picking what to do there.
 
+    AND NOTHING IS CHOSEN WHILE PEOPLE ARE BEING SOWN, which is the half this rule gained last.
+    "Chosen" answers which duty ACTION you are taking and a sow does not ask that -- and the rim
+    lives on the bottom edge, which is the edge the sow marks use. The duty itself survives: this
+    hides the rim, S.duty is untouched, and reconcile() still decides whether the choice is legal
+    when Action Selection comes back.
+
     AND IT IS STILL ONE RULE IN ONE PLACE: test_both_places_that_draw_the_rim_ask_the_one_rule
     holds render() and drawGrid()'s sweep to asking dutyChosen rather than either of them
-    spelling the question out again.
+    spelling the question out again. That guard is why the phase belongs HERE. Written into
+    drawGrid's sweep instead it changed nothing a player could see, because render() sets the
+    same class and does not call drawGrid -- the rim simply stayed put across a phase change.
 
-    Falsify: put the tithe exclusion back and the tile a tithe is taken at goes dark.
+    Falsify: put the tithe exclusion back and the tile a tithe is taken at goes dark; drop the
+    phase and the chosen rim burns through the sow.
     """
     prelude = "\n".join([
         "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-        "var S = {duty: null, slot: null};",
+        # The phase is part of the rule now, so the stand-in state has to carry one -- and the
+        # name comes from the module rather than from this file, exactly as the page reads it.
+        'var GEO = {sowPhase: "sow"};',
+        'var S = {duty: null, slot: null, phase: "action"};',
         _function(tmpl, "dutyChosen"),
         "function at(duty, slot){ S.duty = duty; S.slot = slot; return dutyChosen('clerical'); }",
+        'function sowing(duty){ S.phase = "sow"; var r = at(duty, "actionA");'
+        ' S.phase = "action"; return r; }',
     ])
     got = _node(prelude, "[at('clerical', 'actionA'), at('clerical', null),"
                          " at('clerical', TITHE_SLOT), at('produce', 'actionA'),"
-                         " at('produce', TITHE_SLOT)]")
-    assert got == [True, True, True, False, False], (
+                         " at('produce', TITHE_SLOT), sowing('clerical'),"
+                         " at('clerical', 'actionA')]")
+    assert got == [True, True, True, False, False, False, True], (
         "dutyChosen answered %s for: clerical+action, clerical+nothing, clerical+tithe, "
-        "another duty+action, another duty+tithe" % got)
+        "another duty+action, another duty+tithe, clerical while sowing, and clerical again "
+        "after the sow -- the last two being that the rim goes out during a sow and the choice "
+        "itself survives it" % got)
 
 
 def test_the_confirm_waits_for_the_resource(tmpl):
@@ -4004,10 +4021,20 @@ def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
         "the column has stopped paying for the border it no longer paints, which moves every "
         "mark in it:\n%s" % src)
 
-    # NO PER-MARK GROUND SURVIVES ANYWHERE. A mark is drawn at the line's own size now and a
-    # ground of `pad` either side of it is taller than the row pitch, so three of them overlap.
-    assert "::before" not in re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S).split("</style>")[0], (
-        "a control is drawing a ground of its own again, which cannot fit the line pitch")
+    # NO PER-MARK GROUND SURVIVES. A mark is drawn at the line's own size now and a ground of
+    # `pad` either side of it is taller than the row pitch, so three of them would overlap.
+    #
+    # ASKED OF THE CONTROLS, NOT OF THE STYLESHEET. This used to ban `::before` anywhere on the
+    # page, which caught the regression it was written for and also everything else: the hand's
+    # pen draws two corner stubs that way and has nothing to do with the control column. A guard
+    # that fails on unrelated work teaches people to loosen it, which is how the real claim gets
+    # lost -- so it now names the things it is actually about.
+    sheet = re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S).split("</style>")[0]
+    control_pseudos = [sel for sel in re.findall(r"([^{}\n]*::(?:before|after)[^{}]*)\{", sheet)
+                       if re.search(r"\.(cbox|seal|tmark|mmark)\b", sel)]
+    assert not control_pseudos, (
+        "a control is drawing a ground of its own again, which cannot fit the line pitch: %s"
+        % control_pseudos)
 
     # THE MIX IS WRITTEN ONCE, WHICH IS NOT THE SAME AS BEING THE ONLY MIX ON THE PAGE. This read
     # "no color-mix survives outside the token", which was true while this was the only thing on
@@ -5005,8 +5032,17 @@ def test_a_pile_deeper_than_its_rectangle_is_counted_rather_than_drawn(tmpl):
         "the tag does not take the lean of the row it stands on")
     assert "HOOD.swatch[seat]" in body.split("var tag =")[1], (
         "the tag is not drawn in the seat's own colour, so it says how many but not whose")
-    assert 'querySelectorAll(".fig, .ftag")' in body, (
-        "the tags are not swept with the figures, so a stale count survives a rebuild")
+    m = re.search(r'querySelectorAll\("([^"]+)"\)', body)
+    swept = [part.strip() for part in (m.group(1) if m else "").split(",")]
+    assert ".fig" in swept and ".ftag" in swept, (
+        "the tags are not swept with the figures, so a stale count survives a rebuild: %s" % swept)
+    # AND THE HAND'S LINE GOES WITH THEM. It is drawn by this pass and taken away by nothing
+    # else, so a sweep that misses it leaves one behind on every redraw -- which is the stale
+    # tag's bug again, in a part of the board where it would read as a shelf with nothing on it.
+    for part in (".hline", ".hcap"):
+        assert part in swept, (
+            "%s is drawn by this pass and taken away by nothing else, so a sweep that misses it "
+            "leaves one behind on every redraw: %s" % (part, swept))
 
     # AND THE RULE IS NOT WRITTEN TWICE. `fits` is asked of the rectangle once per cell, not
     # once per seat -- four seats asking separately is four chances for them to disagree.
@@ -6208,6 +6244,12 @@ def test_the_action_row_wears_the_wheels_three_states(tmpl):
     the row and the wheel to drift a shade apart, which is the failure that cannot be seen in a
     screenshot of either one alone.
 
+    AND THE RECTANGLES REACH --edge THROUGH A SECOND NAME, which is still one token. A cell
+    declares `--rest`, the colour its own edge sits at when nothing is happening, because the
+    offer pulse has to put that edge back where it found it -- and the City does not rest where
+    the other eight do. For a duty tile `--rest` IS `--edge`, which is what this follows; the hop
+    is an indirection and not a second colour.
+
     OUTLINE ON THE ROW, BORDER ON THE RECTANGLES, AND THAT ASYMMETRY IS LOAD-BEARING. `.art` is
     overflow:hidden round an image at width:100%, so a border on it would rescale fourteen
     pictures geometry.py owns the size of. The colours are shared; the property carrying them
@@ -6223,11 +6265,14 @@ def test_the_action_row_wears_the_wheels_three_states(tmpl):
         "the rest and hover edges are no longer names, so nothing holds the row and the wheel "
         "to one pair of colours: %s" % {k: v for k, v in root.items() if "edge" in k})
 
-    for name, rule, prop in (
-            (".dcell", _rule(tmpl, ".dcell"), "border"),
-            (".art", _rule(tmpl, ".art"), "outline")):
-        assert rule.get(prop) == "2px solid var(--edge)", (
-            "%s no longer draws its rest edge from --edge: %s" % (name, rule.get(prop)))
+    cell = _rule(tmpl, ".dcell")
+    assert cell.get("border") == "2px solid var(--rest)", (
+        ".dcell no longer draws its rest edge from the name it rests on: %s" % cell.get("border"))
+    assert cell.get("--rest") == "var(--edge)", (
+        ".dcell's resting edge no longer resolves to --edge, so the row and the wheel can drift "
+        "a shade apart: %s" % cell.get("--rest"))
+    assert _rule(tmpl, ".art").get("outline") == "2px solid var(--edge)", (
+        ".art no longer draws its rest edge from --edge: %s" % _rule(tmpl, ".art").get("outline"))
 
     assert _rule(tmpl, ".dcell.lit").get("border-color") == "var(--edge-lit)", (
         "the rectangles' hover no longer comes from --edge-lit")
@@ -6423,3 +6468,780 @@ def _cream_constant():
     m = re.search(r"^CREAM\s*=\s*\((\d+),\s*(\d+),\s*(\d+)\)", src, re.M)
     assert m, "knockout_icons.py no longer declares CREAM, so nothing names the board's one cream"
     return tuple(int(g) for g in m.groups())
+
+
+# =================================================================================================
+# THE SOW MAY CONTINUE HERE. The board had marks for "your people are here" (both films), "this
+# one is chosen" (gold, and the ground with it) and "you are pointing at this" (the lit edge). It
+# had nothing for the one question sowing actually asks, which is where the next acolyte may go.
+# =================================================================================================
+
+
+def _keyframes(text: str, name: str) -> str:
+    """One @keyframes block, comments stripped, as written.
+
+    Read as text and not through `_rule`, which takes a rule and these are a rule of rules.
+    """
+    body = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    m = re.search(r"@keyframes\s+%s\s*\{(.*?\})\s*\}" % re.escape(name), body, re.S)
+    assert m, "the template declares no @keyframes %s" % name
+    return m.group(1)
+
+
+def test_the_offer_pulse_moves_the_line_and_never_its_width(tmpl):
+    """COLOUR ONLY, BECAUSE BORDER WIDTH IS GEOMETRY ON THIS BOARD.
+
+    Everything inside a cell is placed against the PADDING box, which is why taking the frame
+    off makes three edges transparent rather than removing them -- `border:none` would hand the
+    cell back 4px each way and move the plate, the parchment and the whole figure row. The floor
+    mark this descends from, on the sow page, was "lit AND WIDENED". Only the light can travel
+    here, and a guard is the only thing standing between that sentence and someone widening it.
+
+    AND IT TRAVELS BETWEEN TWO NAMED COLOURS, not between two literals. The far end is the gold
+    that already means chosen, which is the whole idea: a tile on offer is rehearsing the state
+    it would reach if you clicked it. The near end is wherever that cell's edge sits at rest,
+    which is not the same hue on all nine -- see the City.
+
+    Falsify: animate `border-bottom-width`, `height` or `padding`; peak at a hard-coded gold;
+    return to a hard-coded `--edge`.
+    """
+    frames = _keyframes(tmpl, "offer")
+    props = set(re.findall(r"([-a-z]+)\s*:", frames))
+    assert props == {"border-bottom-color"}, (
+        "the pulse moves something other than the colour of the bottom edge, and anything that "
+        "changes a cell's size moves everything inside it: %s" % sorted(props))
+    assert "var(--rest)" in frames, (
+        "the pulse no longer returns the edge to where that cell rests: %s" % frames)
+    assert "var(--line)" in frames, (
+        "the pulse no longer reaches the gold that means chosen, which is the thing that makes "
+        "it legible without being learnt: %s" % frames)
+
+
+def test_a_tile_on_offer_stands_down_while_it_is_pointed_at_or_chosen(tmpl):
+    """A RUNNING ANIMATION OUTRANKS EVERY NORMAL DECLARATION IN THE CASCADE.
+
+    Not a stylistic preference -- it is how the cascade is ordered. An unscoped pulse would beat
+    `.dcell.lit`, so an offered tile under the pointer would never show `--edge-lit` and the
+    board would stop answering "which one am I about to click"; and it would beat `.dcell.sel`,
+    dragging a chosen tile's edge back down off the gold twice a second.
+
+    BOTH EXCLUSIONS, IN BOTH PLACES. The reduced-motion rule re-states the selector, so a pair
+    added to one and not the other leaves half the board behaving differently from the other
+    half for the people least able to see why.
+
+    Falsify: drop either `:not()` from either rule.
+    """
+    live = ".dcell.offer:not(.lit):not(.sel)"
+    assert tmpl.count(live) == 2, (
+        "the pulse is no longer stood down under the pointer and under the selection in both "
+        "the live rule and the reduced-motion one; found %d of `%s`" % (tmpl.count(live), live))
+    rule = _rule(tmpl, live)
+    assert rule.get("animation", "").startswith("offer "), (
+        "the offered tile no longer runs the offer animation: %s" % rule)
+
+
+def test_every_cell_declares_the_edge_the_pulse_returns_it_to(tmpl):
+    """THE CITY RESTS ON A DIFFERENT COLOUR, AND IT IS OFFERED LIKE ANY OTHER STEP.
+
+    Acolytes are sown TO the City and THROUGH it, so as a step on a route it is not special --
+    which is new, because in every other way it is: it takes no pointer and never wears `lit` or
+    `sel`, so the eight things you may pick stay eight. Its edge is the old City panel's #46413a
+    rather than `--edge`.
+
+    SO THE RESTING COLOUR IS A VARIABLE AND NOT A KEYFRAME LITERAL. A hue written into
+    `@keyframes` would be right for eight tiles and wrong for the ninth, and the ninth is the one
+    at the middle of every route. Each cell says where its own edge sits and the animation puts
+    it back there.
+
+    AND THE BORDER READS THAT SAME VARIABLE, so a cell cannot rest on one colour and return to
+    another -- which is what a second copy of #46413a would eventually mean.
+
+    Falsify: hard-code either end of the pulse; set the City's border without setting `--rest`;
+    set `--rest` to something the border does not use.
+    """
+    cell = _rule(tmpl, ".dcell")
+    assert cell.get("--rest") == "var(--edge)", (
+        "a duty tile no longer names the edge it rests on: %s" % cell)
+    assert "var(--rest)" in cell.get("border", ""), (
+        "a duty tile's border no longer draws the colour it says it rests on: %s" % cell)
+
+    centre = _rule(tmpl, ".dcell.centre")
+    assert centre.get("--rest") == "#46413a", (
+        "the City no longer names its own resting edge, so the pulse would return it to a duty "
+        "tile's colour and the middle of the wheel would change hue every cycle: %s" % centre)
+    assert centre.get("border-color") == "var(--rest)", (
+        "the City's border and the colour it rests on are two separate statements again, which "
+        "is one edit away from disagreeing: %s" % centre)
+
+
+def test_the_offer_sweep_covers_the_same_nine_the_mist_does(tmpl):
+    """ONE LIST OF THE NINE, WALKED THE SAME WAY TWICE.
+
+    `markStanding` reaches the City by putting it in the list rather than by a second loop after
+    the eight, and the comment there says why: nothing in it knows the City is special beyond the
+    fact that it is in the list. The offers want exactly that shape, for a different reason --
+    the City is a sow step like any other -- and a sweep that walked only `GEO.duties` would
+    silently never light the middle of the wheel, which is where most routes bend.
+
+    A SWEEP AND NOT A TOGGLE WHERE THE CHANGE HAPPENS. The sliders rebuild these nine elements on
+    every input event, so a class set once when the offer was made is gone the next time anything
+    moves. That is also why `render()` calls it.
+
+    Falsify: drop the City from the list; set the class at the click instead of sweeping; stop
+    calling it from the redraw.
+    """
+    sweep_code = _code(_function(tmpl, "markOffers"))
+    assert "concat([CITY_SLOT])" in sweep_code, (
+        "the offer sweep no longer includes the City, so the one tile every route bends through "
+        "can never be shown as a step: %s" % sweep_code)
+    assert 'classList.toggle("offer"' in sweep_code, (
+        "the sweep no longer sets the class the stylesheet animates: %s" % sweep_code)
+    assert "concat([CITY_SLOT])" in _code(_function(tmpl, "markStanding")), (
+        "the mist has stopped walking the nine this way, so the two sweeps no longer agree "
+        "about what the board's list of places is")
+    assert "markOffers()" in _code(_function(tmpl, "drawGrid")), (
+        "the redraw no longer runs the offer sweep, so a rebuild -- which is every nudge of a "
+        "slider -- would drop the marks until something else happened to set them again. "
+        "Asked of drawGrid and not of the file, because the control calls it too and a "
+        "membership test over the whole template is answered by that second call alone")
+
+
+def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
+    """A LAB NEEDS A WAY BACK MORE THAN IT NEEDS ANOTHER WAY FORWARD.
+
+    This replaced the offer toggle, which was the wrong control twice over: it marked a tile
+    from a picker naming a different tile from the one just clicked, into a set that kept
+    everything ever pressed. The engine's recording says where a sow may go now, which is what
+    that control was standing in for. What was actually missing was the undo.
+
+    TAKEN, NOT DESCRIBED. The opening is seeded in several places -- the demo deal, the slot the
+    first duty resolves to, the seat, the size of the table -- and a reset listing what to put
+    back is a second copy of all of it, correct until somebody adds a fifth thing to the opening
+    and not to the list. So it copies whatever is there once the seeding has run, which means
+    the capture has to happen after the seeding and before anything can be clicked.
+
+    AND THE WALK IS PUT DOWN WITH IT. Where a recording has got to is not part of S -- it is
+    about the recording, not the board -- so a reset that only restored S would hand back an
+    opening board with the engine still mid-sow across it.
+
+    AND THE SLIDERS ARE LEFT ALONE, which is the one deliberate exception: they are the
+    arrangement being tuned, not the state being played with, and throwing away an afternoon of
+    them would make the button a trap rather than an undo.
+
+    Falsify: list the keys to restore; capture before the seeding or after a click is possible;
+    leave SOWAT running; put the sliders in the snapshot.
+    """
+    assert "bOffer" not in tmpl, (
+        "the offer toggle is back: it offered the tile the picker named rather than the one you "
+        "clicked, and never cleared, which is what made the sow unusable by hand")
+
+    remember = _code(_function(tmpl, "rememberOpening"))
+    for key in ("occupancy", "hand", "offers", "duty", "slot", "seat", "players", "phase"):
+        assert key in remember, (
+            "the opening snapshot does not include %r, so a reset would leave it where the last "
+            "experiment put it: %s" % (key, remember))
+    assert "GRID" not in remember, (
+        "the sliders are in the snapshot, so a reset would throw away the arrangement being "
+        "tuned rather than the state being played with: %s" % remember)
+
+    restore = _code(_function(tmpl, "restoreOpening"))
+    assert "for (k in o) S[k] = o[k];" in restore, (
+        "the restore names the keys it puts back rather than putting back what it took, which "
+        "is the copy that goes stale the next time the opening grows: %s" % restore)
+    assert "SOWAT = null" in restore, (
+        "a reset leaves a half-walked recording running over an opening board: %s" % restore)
+
+    boot = _code(tmpl)
+    assert "rememberOpening();\n  drawGrid(); render(); wireGrid();" in boot, (
+        "the opening is not captured between the seeding and the first draw, so it is either "
+        "incomplete or already a state somebody has played with")
+
+
+def test_the_pulse_keeps_its_meaning_when_the_motion_is_turned_off(tmpl):
+    """THE INFORMATION IS IN THE COLOUR, NOT IN THE TRAVEL.
+
+    This board already honours `prefers-reduced-motion` in two places. The easy mistake is to
+    switch the animation off and stop there, which on a mark whose whole existence is an
+    animation would remove the answer to "where may this go" rather than its movement. So the
+    line is held AT the gold instead: still, and still saying the same thing.
+
+    Falsify: drop the media block; set `animation:none` without holding the colour.
+    """
+    body = re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S)
+    m = re.search(
+        r"@media\s*\(prefers-reduced-motion:reduce\)\s*\{\s*"
+        r"\.dcell\.offer:not\(\.lit\):not\(\.sel\)\s*\{([^}]*)\}", body, re.S)
+    assert m, "the offer pulse no longer stands down for a reader who has asked for less motion"
+    decl = m.group(1)
+    assert "animation:none" in decl.replace(" ", ""), (
+        "the motion is not actually turned off: %s" % decl)
+    assert "border-bottom-color:var(--line)" in decl.replace(" ", ""), (
+        "turning the motion off also took away the mark, so a tile on offer now looks exactly "
+        "like a tile that is not: %s" % decl)
+
+
+# =================================================================================================
+# WHAT IS IN HAND. Sowing lifts a seat's acolytes off one tile and puts them down one at a time,
+# so between those two moments the people are nowhere on the board -- and a board that cannot draw
+# them there cannot show the only part of a sow a player has to keep track of.
+# =================================================================================================
+
+
+def test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city(geo, tmpl):
+    """IT IS NOT A PLACE, SO IT IS NOT IN THE WHEEL -- AND ONLY HALF OF IT IS GEOMETRY'S.
+
+    Every rectangle in the wheel is somewhere an acolyte can be sown to and stand. A hand is the
+    one group of people in none of them, so it sits outside the wheel entirely, in the side
+    column -- which was already empty: the City panel stood there while the City was a panel.
+
+    BUT WHERE IT SITS DOWN THE PAGE IS THE CITY'S, NOT THIS MODULE'S. The held figures stand on
+    the same line the City's do, so the two read as one row of people in two states. The first
+    version worked that out here, against the v1 wheel's rect -- and v2's grid is somewhere
+    else, so the hand sat well below the City it was meant to be level with. The cell knows
+    where it ended up after four sliders have moved it; the page asks it.
+
+    AND THE DEPTH COMES FREE WITH THAT. A hand holds what was lifted off one tile, the City
+    holds more than any other rectangle, and being the City's own height means the hand tags its
+    overflow exactly when the City would -- with no second number to drift.
+
+    Falsify: publish a y or a height here; draw the hand anywhere but the City's rows; let the
+    column overlap the wheel.
+    """
+    d = geo.as_dict()
+    hand, side, wheel = d["hand"], d["side"], d["wheel"]
+
+    assert (hand["x"], hand["width"]) == (side["x"], side["width"]), (
+        "the hand has left the column the board reserves for it: %s against %s" % (hand, side))
+    assert hand["x"] >= wheel["x"] + wheel["width"], (
+        "the hand overlaps the wheel, so what you are holding is drawn on top of the places you "
+        "are not holding it in: hand starts %s, wheel ends %s"
+        % (hand["x"], wheel["x"] + wheel["width"]))
+    assert set(hand) == {"x", "width"}, (
+        "geometry is publishing a vertical for the hand again, which is the number that was "
+        "wrong: it belongs to the City's cell and is only known once the sliders have run: %s"
+        % sorted(hand))
+
+    draw = _code(_function(tmpl, "drawHand"))
+    assert "GRIDPOS.city" in draw, (
+        "the hand no longer stands on the City's line, so the held people and the City's people "
+        "are drawn at two different heights: %s" % draw)
+    assert re.search(r"y:\s*city\.y\s*,", draw) and re.search(r"height:\s*city\.height\b", draw), (
+        "the hand's rows are offset from the City's rather than taken from them -- and an offset "
+        "reads as the two being level until somebody moves a slider: %s" % draw)
+
+
+def test_what_is_held_is_drawn_at_the_boards_own_figure(tmpl):
+    """FOUR IN HAND AND FOUR ON A TILE ARE THE SAME FOUR PEOPLE.
+
+    That is the whole reason the hand is drawn as figures rather than as a number, and it holds
+    only while the two are literally the same drawing at the same size with the same stack. The
+    moment the hand sizes its own people it becomes a picture of some other acolytes.
+
+    SO THE SIZE IS PUBLISHED BY THE PASS THAT WORKS IT OUT, and read. drawFigures derives the
+    figure from the plate's height and the row's width against four sliders; a second derivation
+    in the hand is a second thing to keep in step, and it would come apart silently -- both
+    drawings would look fine on their own.
+
+    AND THE HAND IS DRAWN FROM INSIDE THAT PASS, which is the only place the size is known to be
+    current. Called from render() instead it would be one ordering to get right on every future
+    path that redraws people.
+
+    Falsify: compute a width or a height inside drawHand; stop publishing FIGSIZE; call drawHand
+    from somewhere other than the figure pass.
+    """
+    figures = _code(_function(tmpl, "drawFigures"))
+    assert "FIGSIZE = {" in figures, (
+        "the figure pass no longer publishes the size it landed on, so anything else that draws "
+        "a person has to work it out again")
+    assert "drawHand();" in figures, (
+        "the hand is no longer drawn by the pass that sizes the figures, so it can be drawn at a "
+        "size that is one redraw out of date")
+
+    hand = _code(_function(tmpl, "drawHand"))
+    assert "FIGSIZE" in hand, "the hand no longer draws at the board's figure size"
+    for sized in ("PLATE_H", "HOOD.h", "GRID.fig", "figRight"):
+        assert sized not in hand, (
+            "the hand works out its own figure from %s instead of using the board's: a hand and "
+            "a tile would stop drawing the same people" % sized)
+
+
+def test_the_hand_is_not_a_tenth_rectangle(tmpl):
+    """A RECTANGLE ON THIS BOARD MEANS A PLACE, AND THE HAND IS THE ONE THING THAT IS NOT ONE.
+
+    Give it an edge and a ground and it becomes the tenth tile: somewhere to sow to, in a column
+    beside the eight duties and the City. So the held figures stand on a line and nothing is drawn
+    around them -- the line because people standing on nothing read as people falling, and nothing
+    else because anything else would be a claim.
+
+    AND IT IS NOT IN THE MACHINERY EITHER. The nine are walked by name in several places; a hand
+    registered in GRIDPOS or pushed onto the figure pass's CELLS would be swept up by all of them
+    and would start answering questions about standing, tithes and mist.
+
+    Falsify: draw the hand as a `.dcell`; give `.hline` a border; register the hand in GRIDPOS or
+    add it to the pass over the nine.
+    """
+    hand = _code(_function(tmpl, "drawHand"))
+    assert "dcell" not in hand, (
+        "the hand is drawn as one of the board's rectangles, which makes it a tenth place to sow "
+        "to: %s" % hand)
+    # READING one of the nine is how the hand lines up with the City; being REGISTERED as one is
+    # what would make every pass over them walk it too.
+    assert "GRIDPOS.hand" not in tmpl and not re.search(r"GRIDPOS\.\w+\s*=[^=]", hand), (
+        "the hand has been registered among the nine rectangles, and everything that walks them "
+        "will now walk it too: %s" % hand)
+    assert 'CELLS.push("hand")' not in tmpl, (
+        "the hand has been added to the pass over the nine rectangles")
+
+    line = _rule(tmpl, ".hline")
+    assert "border" not in " ".join(line.keys()), (
+        "the line the held figures stand on has grown an edge of its own: %s" % line)
+
+    # AND NOTHING IS DRAWN AROUND THEM AT ALL. A pen was tried -- two sides and a floor, open
+    # at the top -- and taken back out: on a board where every rectangle is a place an acolyte
+    # can be sown to, even three sides of one reads as the beginning of a tenth. The line and
+    # the words are the whole of it.
+    assert ".hbox" not in tmpl, (
+        "the hand has an enclosure again, which is the first half of a rectangle and so the "
+        "first half of a tenth place to sow to")
+    assert "border" not in hand, (
+        "the hand is drawing an edge of some kind around its people: %s" % hand)
+
+
+def test_lifting_and_putting_down_move_people_and_never_make_them(tmpl):
+    """THE TWO HALVES OF A SOW, RUN RATHER THAN READ.
+
+    These are the only two functions in the page that move an acolyte, and between them they must
+    conserve: a lift takes exactly this seat's people off one tile and leaves everybody else's
+    where they stand, and a drop puts exactly one of them down. A sow that quietly created or ate
+    a person would be invisible on the board -- you cannot count what you are not looking at --
+    and would show up a turn later as a pile that is wrong by one.
+
+    AND A DROP FROM AN EMPTY HAND REFUSES rather than putting down an undefined, which is what an
+    extra click at the end of a route is.
+
+    Falsify: lift everyone rather than this seat's; drop without removing from the hand; let an
+    empty hand put something down.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    prelude = "\n".join([
+        'var S = {seat: "p1", hand: [],',
+        '         occupancy: {alpha: ["p1", "p2", "p1", "p1"], beta: ["p3"], gamma: ["p2"]}};',
+        _function(tmpl, "liftFrom"),
+        _function(tmpl, "dropAt"),
+    ])
+    got = _node(prelude, """(function(){
+      var before = S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length;
+      var lifted = liftFrom("alpha");
+      var afterLift = {hand: S.hand.slice(), alpha: S.occupancy.alpha.slice(),
+                       total: S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length};
+      dropAt("beta"); dropAt("beta"); dropAt("beta");
+      return {before: before, lifted: lifted, afterLift: afterLift,
+              hand: S.hand.slice(), beta: S.occupancy.beta.slice(),
+              total: S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length,
+              onceMore: dropAt("beta"), nothingLifted: liftFrom("gamma"),
+              gamma: S.occupancy.gamma.slice()};
+    })()""")
+
+    assert got["lifted"] is True and got["afterLift"]["hand"] == ["p1", "p1", "p1"], (
+        "a lift no longer takes this seat's acolytes into the hand: %s" % got["afterLift"])
+    assert got["afterLift"]["alpha"] == ["p2"], (
+        "a lift took somebody else's people off the tile as well as this seat's: %s"
+        % got["afterLift"]["alpha"])
+    assert got["before"] == got["afterLift"]["total"] == got["total"] == 6, (
+        "people were made or lost between the tile, the hand and the next tile: %s" % got)
+    assert got["hand"] == [] and sorted(got["beta"]) == ["p1", "p1", "p1", "p3"], (
+        "the hand did not empty onto the tile it was put down on: %s" % got)
+    assert got["onceMore"] is False, (
+        "an empty hand still puts something down, so a stray click at the end of a route adds a "
+        "person to the board")
+    assert got["nothingLifted"] is False and got["gamma"] == ["p2"], (
+        "lifting from a tile this seat does not stand on reports that it lifted something, or "
+        "took somebody else's: %s" % got)
+
+
+def test_the_sowing_click_lifts_or_puts_down_and_never_chooses_a_duty(tmpl):
+    """ONE CLICK WITH TWO MEANINGS AND NO THIRD, AND THE PHASE DECIDES WHICH.
+
+    A tile is a duty you may select in the live phase and a step on a route while people are being
+    sown, and the two cannot both have the pointer. So the sowing branch is taken BEFORE anything
+    the selection does -- a click that fell through to pickDuty's body would select an action
+    underneath the sow and leave it chosen when the phase changed back.
+
+    AND THE CITY GETS THE CLICK WITHOUT BECOMING A NINTH CHOICE. It is a sow step like any other,
+    so it must answer a click; it is not a duty, so its handler must never reach pickDuty.
+
+    AND THE OFFERS ARE WHAT A DROP IS ALLOWED BY, which is the board saying the same thing to the
+    player and to itself: the pulse marks where the sow may continue, and that is exactly the set
+    a put-down is permitted on.
+
+    Falsify: take the sowing branch after the selection; route the City through pickDuty; let a
+    drop land on a tile that is not on offer.
+    """
+    pick = _code(_function(tmpl, "pickDuty"))
+    body = pick[pick.index("{") + 1:]
+    first = [ln.strip() for ln in body.splitlines() if ln.strip()][:2]
+    assert any("sowClick" in ln for ln in first), (
+        "the sowing branch is no longer the first thing a click on a tile does, so a sow can "
+        "select a duty action underneath itself: %s" % first)
+    assert "GEO.sowPhase" in pick, (
+        "the click no longer asks the phase by name, so which question a tile answers is decided "
+        "by a string typed in the page")
+
+    grid = _code(_function(tmpl, "drawGrid"))
+    assert "sowClick(CITY_SLOT)" in grid, (
+        "the City no longer answers a click, so the tile every route bends through cannot be "
+        "stepped on")
+    city = grid[grid.index("sowClick(CITY_SLOT)") - 400:grid.index("sowClick(CITY_SLOT)")]
+    assert "pickDuty" not in city, (
+        "the City's click reaches pickDuty, which makes the middle of the wheel a ninth thing "
+        "you can select")
+
+    sow = _code(_function(tmpl, "sowClick"))
+    assert "S.offers[slug]" in sow, (
+        "a put-down is no longer limited to the tiles the board is marking as where the sow may "
+        "continue, so the pulse and the gesture can disagree: %s" % sow)
+
+
+def test_the_hand_is_drawn_only_while_the_phase_is_sowing(tmpl, geo):
+    """IT IS A STATE OF A SOW AND NOT A FEATURE OF THE BOARD.
+
+    Drawn in Action Selection it would be a column of people beside a board whose question is
+    which duty to take -- and worse, it would still be there after the sow it belonged to had
+    finished, because nothing else clears it.
+
+    AND THE PHASE IS NAMED BY geometry, NOT TYPED HERE. The board asks "am I sowing" in three
+    places now; three copies of the string would be two too many, and `livePhase` already set the
+    precedent for the other end of the same question.
+
+    Falsify: drop the phase check; type the phase as a literal; stop publishing it.
+    """
+    hand = _code(_function(tmpl, "drawHand"))
+    assert "S.phase !== GEO.sowPhase" in hand, (
+        "the hand is drawn whatever the board is being asked: %s" % hand)
+    assert geo.as_dict().get("sowPhase") == "sow", (
+        "geometry no longer names the sowing phase, so the page has to type it")
+    assert '"sow"' not in _code(_function(tmpl, "drawHand")) + _code(_function(tmpl, "sowClick")), (
+        "the phase is typed into the page as a literal beside the name geometry publishes")
+
+
+# =================================================================================================
+# WALKING A SOW THE ENGINE ALREADY ANSWERED. The page cannot work out where a sow may go -- it is
+# not allowed to know -- so it reads a recording of one real sow and holds a node id. These hold
+# it to reading rather than deciding, and hold the recording to being walkable.
+# =================================================================================================
+
+
+def test_the_walk_decides_nothing_and_only_looks_things_up(tmpl):
+    """THE PAGE MUST NOT LEARN THE SOWING RULES, and this is the only thing standing in the way.
+
+    Everything about where acolytes may go is the engine's: which tiles can be lifted from, how
+    far a fistful travels, where a route bends, what is left to resolve. The page reads a node's
+    `lit` and follows its `next`. The failure this guards against is not malice, it is
+    convenience -- the moment somebody adds "and if the City is empty, skip it", the board is
+    carrying half a rule that nothing tests and the recording silently stops being the truth.
+
+    Falsify: work a next position out instead of reading `next`; filter `lit` by anything.
+    """
+    step = _code(_function(tmpl, "sowStep"))
+    assert "n.lit.indexOf(pos)" in step, (
+        "the walk no longer refuses what the recording did not offer: %s" % step)
+    assert "n.next[String(pos)]" in step, (
+        "the walk no longer follows the recording to the next decision, so it is working out "
+        "where a sow goes: %s" % step)
+    # Named rather than sniffed for: "ring" alone matches String(), which is how the first
+    # version of this guard failed on code that was doing exactly the right thing.
+    for worked_out in ("% 8", "% 9", ".clock", "RING_ORDER", "RING_FACES"):
+        assert worked_out not in step, (
+            "the walk contains ring arithmetic (%r), which means the page is deciding where a "
+            "sow goes rather than reading it: %s" % (worked_out, step))
+
+    offers = _code(_function(tmpl, "offersFrom"))
+    assert "S.offers = {}" in offers, (
+        "the lit set is added to rather than replaced, so a tile the recording stopped offering "
+        "goes on blinking -- which is how this looked when it was a lab toggle: %s" % offers)
+
+
+def test_the_recording_is_read_by_ring_position_and_not_by_duty(tmpl):
+    """A SOW IS A SHAPE ON THE RING BEFORE IT IS ANYTHING ELSE.
+
+    The recording names positions -- north, south_east, city -- because that is what the rules
+    move along. Which duty sits at each position is this board's own arrangement and differs from
+    the one the recording was taken against. Mapping through duty NAMES would walk the same eight
+    duties in a different order around the wheel: every step would be legal and the route would
+    be a shape no sow has ever made, which is the one thing watching this is for.
+
+    Falsify: match the recording's positions against `slug` instead of `face`.
+    """
+    slug_of = _code(_function(tmpl, "sowSlug"))
+    pos_of = _code(_function(tmpl, "sowPos"))
+    assert "GEO.duties[i].face === name" in slug_of, (
+        "the recording's positions are no longer matched against the ring, so the route is "
+        "drawn through whichever tiles happen to carry those duties: %s" % slug_of)
+    assert "SOW.positions.indexOf(GEO.duties[i].face)" in pos_of, (
+        "a clicked tile is no longer turned back into a ring position: %s" % pos_of)
+
+
+def test_a_running_walk_owns_the_board(tmpl):
+    """TWO THINGS SAYING WHERE THE SOW MAY GO IS WORSE THAN NEITHER.
+
+    While a recording is running the lit set is the engine's, and nothing else may add to it or
+    be left behind by it. This was reported before the recording existed and the toggle was
+    removed: two tiles blinking from two different questions, with no way to clear either.
+
+    Falsify: let a click reach the by-hand path while a walk is running; stop clearing the set
+    when the walk stops.
+    """
+    stop = _code(_function(tmpl, "stopRecordedSow"))
+    assert "SOWAT = null" in stop and "S.offers = {}" in stop, (
+        "stopping a walk leaves its lit tiles behind: %s" % stop)
+    sow_click = _code(_function(tmpl, "sowClick"))
+    assert sow_click.index("SOWAT !== null") < sow_click.index("liftFrom"), (
+        "a click is handled by the by-hand path before the recording gets it, so a running walk "
+        "can be stepped around: %s" % sow_click)
+
+
+def test_the_pulse_only_ever_says_where_an_acolyte_may_be_put_down(tmpl):
+    """A MARK THAT MEANS THREE THINGS IS A MARK YOU HAVE TO WORK OUT.
+
+    The recording lights tiles at all three of its decisions and two of them are already drawn.
+    At `origin` the lit set is where this seat may lift from, which is where its people are
+    standing -- the sow film has marked that since before any of this existed. At
+    `selected_duty` the hand is empty, the sow is over, and the question belongs to Action
+    Selection, whose own film marks it.
+
+    IT WAS REPORTED, NOT REASONED OUT. The first version lit all three, and the first thing
+    asked of it was why the tiles you were standing on were blinking.
+
+    Falsify: light any decision but `route`.
+    """
+    offers = _code(_function(tmpl, "offersFrom"))
+    assert 'node.decision !== "route"' in offers, (
+        "the pulse is drawn for decisions other than putting an acolyte down, so it is saying "
+        "something the mist already says: %s" % offers)
+    assert offers.index('node.decision !== "route"') < offers.index("forEach"), (
+        "the decision is checked after the tiles are lit rather than before: %s" % offers)
+
+
+def test_the_walk_ends_the_moment_the_hand_does(tmpl):
+    """THE SOW IS OVER WHEN THERE IS NOBODY LEFT TO PUT DOWN.
+
+    The recording's last decision is which duty to resolve, and that is Action Selection's whole
+    question -- asked, on every path this recording contains, of exactly the tiles the seat now
+    stands on. The board already draws that with the action film. So the walk hands the board
+    back as it arrives there rather than holding the sowing phase open to collect one more
+    click, which would mean a fourth thing marked during a sow for a question the sow is not
+    asking.
+
+    Falsify: stay in the walk at `selected_duty`; end it without leaving the sowing phase.
+    """
+    step = _code(_function(tmpl, "sowStep"))
+    tail = step[step.index("var to = n.next"):]
+    assert 'sowNode().decision === "selected_duty"' in tail, (
+        "the walk no longer notices that the sow is over: %s" % tail)
+    assert "SOWAT = null" in tail and "S.phase = GEO.livePhase" in tail, (
+        "the walk ends without handing the board back to the phase that asks the last "
+        "question: %s" % tail)
+    assert step.count('"selected_duty"') == 1, (
+        "there is still a branch handling a click at the last decision, which cannot be "
+        "reached now that arriving there ends the walk: %s" % step)
+
+
+def test_every_path_through_the_recording_empties_the_hand(tmpl, gen):
+    """RUN, NOT READ -- AND IT IS THE RECORDING BEING CHECKED AS MUCH AS THE PAGE.
+
+    A sow that ends with somebody still in hand is a turn that cannot be finished, and it would
+    reach the board as a column of figures beside a wheel with nothing lit and no way forward.
+    Neither the page nor the build can tell whether a recording is consistent -- that is the
+    price of the seam being a file -- so this walks every path it contains, through the page's
+    own functions, and checks that each one ends with the hand empty and nobody made or lost.
+
+    THE PAGE'S FUNCTIONS, NOT A MODEL OF THEM. liftFrom, dropAt, sowStep and the position mapping
+    are taken out of the template as written. The only things stubbed are the drawing and the DOM.
+
+    Falsify: record a sow whose route is shorter than the fistful; make lifting take the wrong
+    people; let a step run without a matching placement.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    prelude = "\n".join([
+        "var SOW = %s;" % json.dumps(gen.sow_offers()),
+        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+        "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
+                                      "livePhase": geo["livePhase"], "sowPhase": geo["sowPhase"]}),
+        'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+        ' phase: "action"};',
+        "var SOWAT = null;",
+        # The drawing and the toolbar are not what is being checked, and the DOM is not here.
+        "function sowDraw(){}",
+        "function onlySlot(){ return null; }",
+        "var document = {getElementById: function(){ return null; }};",
+        _function(tmpl, "sowSlug"),
+        _function(tmpl, "sowPos"),
+        _function(tmpl, "sowNode"),
+        _function(tmpl, "offersFrom"),
+        _function(tmpl, "liftFrom"),
+        _function(tmpl, "dropAt"),
+        _function(tmpl, "startRecordedSow"),
+        _function(tmpl, "sowStep"),
+        # Every path from the root, depth first, replaying from the start down each one.
+        """
+        function headcount(){
+          var n = S.hand.length;
+          for (var k in S.occupancy) n += S.occupancy[k].length;
+          return n;
+        }
+        function paths(id, so_far, out){
+          var node = SOW.nodes[id];
+          var keys = Object.keys(node.next || {});
+          if (!keys.length) return out.push({route: so_far, last: id}), out;
+          keys.forEach(function(k){
+            paths(node.next[k], so_far.concat([Number(k)]), out);
+          });
+          return out;
+        }
+        // WHERE THIS SEAT STANDS WHEN THE SOW IS OVER, less the City -- which is what Action
+        // Selection asks about, and what the claim below is that the recording already names.
+        function standing(){
+          var out = [];
+          SOW.positions.forEach(function(name, pos){
+            if (name === CITY_SLOT) return;
+            var slug = sowSlug(pos), here = slug && S.occupancy[slug];
+            if (here && here.indexOf(S.seat) >= 0) out.push(pos);
+          });
+          return out.sort(function(a, b){ return a - b; });
+        }
+        function walk(p){
+          startRecordedSow();
+          var start = headcount(), i, slug;
+          for (i = 0; i < p.route.length; i++){
+            slug = sowSlug(p.route[i]);
+            if (!sowStep(slug)) return {route: p.route, failedAt: i, slug: slug};
+          }
+          var last = SOW.nodes[p.last];
+          return {route: p.route, hand: S.hand.length, start: start, end: headcount(),
+                  running: SOWAT !== null, phase: S.phase, lit: Object.keys(S.offers).length,
+                  lastAsk: last.decision,
+                  offered: (last.lit || []).slice().sort(function(a, b){ return a - b; }),
+                  standing: standing()};
+        }
+        """,
+    ])
+    got = _node(prelude, "paths(SOW.root, [], []).map(walk)")
+
+    assert got, "the recording contains no path at all"
+    for r in got:
+        assert "failedAt" not in r, (
+            "the page could not take step %s of the recorded route %s, at %s"
+            % (r.get("failedAt"), r["route"], r.get("slug")))
+        assert r["hand"] == 0, (
+            "route %s ends with %d still in hand, which is a turn that cannot be finished"
+            % (r["route"], r["hand"]))
+        assert r["start"] == r["end"], (
+            "route %s started with %d acolytes and ended with %d" % (r["route"], r["start"], r["end"]))
+        assert r["lastAsk"] == "selected_duty", (
+            "route %s does not end on a duty to resolve: %s" % (r["route"], r))
+        # AND THE WALK LETS GO. Nothing is left blinking and the board is back in the phase that
+        # asks the last question.
+        assert not r["running"] and r["lit"] == 0 and r["phase"] == "action", (
+            "route %s leaves the walk running, a tile lit, or the board in the sowing phase "
+            "after the hand is empty: %s" % (r["route"], r))
+        # AND THIS IS THE CLAIM THAT LETS IT LET GO. Handing back to Action Selection is only
+        # honest if the duties the engine offers at the end are the ones the action film draws,
+        # which are the tiles this seat stands on, less the City. Asserted over every path the
+        # recording contains rather than asserted once in a comment.
+        assert r["offered"] == r["standing"], (
+            "route %s ends with the engine offering %s but this seat standing on %s, so handing "
+            "the board back to Action Selection would mark the wrong duties"
+            % (r["route"], r["offered"], r["standing"]))
+
+
+def test_the_build_refuses_a_recording_it_cannot_walk(gen, tmp_path):
+    """A NODE ID THAT LEADS NOWHERE STOPS THE SOW MID-ROUTE, HAND FULL, NOTHING LIT.
+
+    Which looks precisely like the page being broken, and is the one failure a reader of this
+    board could not diagnose. The recording is written by a tool in another language against an
+    engine this build may not import, so the build checks the shape it is about to inline rather
+    than trusting it.
+
+    Falsify: inline the file without checking that every `next` lands somewhere.
+    """
+    good = gen.sow_offers()
+    assert good["root"] in good["nodes"]
+
+    bad = json.loads(json.dumps(good))
+    first = sorted(k for k, v in bad["nodes"].items() if v.get("next"))[0]
+    key = sorted(bad["nodes"][first]["next"])[0]
+    bad["nodes"][first]["next"][key] = "nowhere"
+
+    path = tmp_path / "duty_sow_offers.json"
+    path.write_text(json.dumps(bad), encoding="utf-8")
+    where = gen.SOW_OFFERS
+    try:
+        gen.SOW_OFFERS = path
+        with pytest.raises(SystemExit) as raised:
+            gen.sow_offers()
+    finally:
+        gen.SOW_OFFERS = where
+    assert "nowhere" in str(raised.value), (
+        "the build accepted a recording that walks off the end of itself: %s" % raised.value)
+
+
+def test_the_mist_goes_out_while_you_are_holding_people(tmpl):
+    """BOTH FILMS MARK WHERE THIS SEAT STANDS, WHICH DURING A SOW MEANS "LIFT FROM HERE".
+
+    And that question is answered the moment you have lifted. Leaving the haze up for the rest
+    of the sow marks the tile you just emptied, and every tile you are not being asked about,
+    alongside a pulse that is asking about one -- three tiles glowing and two of them about a
+    question that is over. Reported as exactly that.
+
+    SO IT IS THE HAND THAT TURNS IT OFF, not the phase and not the walk. The by-hand path and
+    the recording both put people in the same place, and a rule that knew about only one of them
+    would be right half the time.
+
+    Falsify: light the films while the hand has anybody in it.
+    """
+    mark = _code(_function(tmpl, "markStanding"))
+    assert "!S.hand.length" in mark, (
+        "the films stay lit while acolytes are in hand, so the board goes on saying \"you may "
+        "lift here\" after you have lifted: %s" % mark)
+    # AND BOTH WAYS OF PICKING SOMEBODY UP REDRAW IT. sowDraw is the one redraw that includes
+    # the films; the by-hand path used to call a shorter list of its own.
+    clicks = _code(_function(tmpl, "sowClick"))
+    assert clicks.count("sowDraw();") == 2, (
+        "one of the two ways of picking somebody up redraws a different subset of the board, so "
+        "that one leaves the mist up after a lift. Counted, not looked for: both paths call it, "
+        "so a membership test is answered by whichever one was left alone: %s" % clicks)
+
+
+def test_the_marking_note_names_guards_that_exist():
+    """A DOC THAT NAMES A TEST IS A CLAIM THE READER CAN CHECK -- UNTIL THE TEST IS RENAMED.
+
+    `ui/docs/duty-wheel/sow-marking.md` is the note somebody wiring the engine reads first, and it
+    was rewritten precisely because the version before it had gone quietly wrong: it still
+    described arrows that had been removed, a mark ladder that was superseded, and six open
+    questions of which three were settled. A stale note beside correct code is worse than no note,
+    because it is the thing that gets believed.
+
+    SO IT CITES ITS GUARDS BY NAME RATHER THAN RESTATING WHAT THEY HOLD, and this is what keeps
+    those citations honest. It cannot check that the prose is still true -- nothing can -- but a
+    renamed or deleted guard is the common way a sentence stops being backed by anything, and that
+    is catchable.
+
+    Falsify: rename a guard the note cites and leave the note alone.
+    """
+    note = (ROOT / "ui" / "docs" / "duty-wheel" / "sow-marking.md").read_text(encoding="utf-8")
+    cited = sorted(set(re.findall(r"test_[a-z0-9_]+", note)))
+    assert cited, "the marking note no longer cites a single guard, so none of it is checkable"
+
+    have = set()
+    for path in sorted((ROOT / "tests").rglob("test_*.py")):
+        have |= set(re.findall(r"^def (test_[a-z0-9_]+)", path.read_text(encoding="utf-8"), re.M))
+
+    missing = [name for name in cited if name not in have]
+    assert not missing, (
+        "the marking note cites %s, which no longer exist -- so the note is making claims with "
+        "nothing behind them. Rename them in the note, or say in it what replaced them."
+        % ", ".join(missing))
+
