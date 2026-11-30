@@ -842,7 +842,7 @@ for it -- the gap between neighbouring tiles falls from 32.2 to 18.1, and the ri
 those gaps. **0.86 was tried and rejected**: neighbours close to 3.9 and the arrows are crushed
 between Allocation and Clerical. Treat 0.80 as the ceiling.
 
-The arrows have since been removed (see `docs/duty-wheel/sow-marking.md`), so the gap no longer
+The arrows have since been removed (see `board_v2/docs/sow-marking.md`), so the gap no longer
 has to hold anything. 0.80 stands anyway: the rejection at 0.86 was neighbours closing to 3.9
 units of each other, which is a crowding problem between the tiles themselves.
 

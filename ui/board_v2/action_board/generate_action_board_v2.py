@@ -71,6 +71,14 @@ import hood                                 # noqa: E402  board_v2's own copy of
 import friar                                # noqa: E402  and the drawn alternative to it
 import geometry as G                        # noqa: E402
 
+# THE CUES THIS BOARD ASKS FOR, which is v1's two and one more.
+#
+# `place` is an acolyte landing. v1 has no sow and never plays it, so it is named here
+# rather than in the shared set: a board asks for what it plays, and a clip riding along in
+# a page that never sounds it is weight nobody can account for later. What answers the name
+# is v1's business -- today `select`'s clip, on loan, which the build says out loud.
+CUE_SLOTS = v1.CUE_SLOTS + ("place",)
+
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"
 # NO BANNER CONSTANTS. The nine parchments and the face that lettered them are off this
@@ -810,33 +818,56 @@ def bundled_films() -> tuple[dict, list]:
 #
 # AND IT MUST BE RE-RECORDED WHEN THE ENGINE'S OFFERS CHANGE, because neither this build nor the
 # page can tell that they have. That is the price of the seam being a file instead of an import.
-SOW_OFFERS = HERE.parents[1] / "assets-gothic" / "metadata" / "duty_sow_offers.json"
+# HERE is ui/board_v2/action_board, so its parent is the tree both this and the recorder live
+# in. Counted once, here, rather than spelled out -- the last time a path like this was wrong
+# by one level it resolved to a folder that simply does not exist and said so at build time,
+# which is the good case.
+SOW_DIR = HERE.parent / "sow" / "recordings"
+SOW_GLOB = "duty_sow_offers*.json"
 
 
-def sow_offers() -> dict:
-    """The recorded sow, checked for the shape the page walks."""
-    if not SOW_OFFERS.exists():
+def sow_offers() -> list:
+    """Every recorded sow in the metadata folder, checked for the shape the page walks.
+
+    FOUND RATHER THAN LISTED, so adding a reach is recording a file and nothing else. The name
+    a reader picks from comes out of the recording's own `route_building`, not off the filename,
+    because a filename is the one part of this anybody can change without meaning to.
+    """
+    found = sorted(SOW_DIR.glob(SOW_GLOB))
+    if not found:
         raise SystemExit(
-            "the recorded sow is missing from %s, so the board would offer a walk it cannot "
-            "take. Record one with tools/capture_sow_offers.py." % SOW_OFFERS)
-    d = json.loads(SOW_OFFERS.read_text(encoding="utf-8"))
-    for key in ("positions", "nodes", "root", "acolytes", "seat"):
-        if key not in d:
-            raise SystemExit(
-                "the recorded sow has no %r, so the page could not walk it: %s" % (key, SOW_OFFERS))
-    if d["root"] not in d["nodes"]:
-        raise SystemExit(
-            "the recorded sow's root %r is not one of its nodes, so the walk would start nowhere"
-            % d["root"])
-    # EVERY `next` HAS TO LAND SOMEWHERE. A node id that is not in the file is a walk that stops
-    # mid-sow with the hand full and nothing lit, which looks exactly like the page being broken.
-    for nid, node in d["nodes"].items():
-        for choice, to in (node.get("next") or {}).items():
-            if to not in d["nodes"]:
+            "no recorded sow in %s matching %s, so the board would offer a walk it cannot take. "
+            "Record one with ui/board_v2/sow/capture_sow_offers.py." % (SOW_DIR, SOW_GLOB))
+    out = []
+    for path in found:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        for key in ("positions", "nodes", "root", "acolytes", "seat", "route_building"):
+            if key not in d:
                 raise SystemExit(
-                    "the recorded sow sends %r on %r to %r, which it does not contain"
-                    % (nid, choice, to))
-    return d
+                    "%s has no %r, so the page could not walk it. Re-record it: an old recording "
+                    "predates the reach being named." % (path.name, key))
+        if d["root"] not in d["nodes"]:
+            raise SystemExit(
+                "%s has a root %r that is not one of its nodes, so the walk would start nowhere"
+                % (path.name, d["root"]))
+        # EVERY `next` HAS TO LAND SOMEWHERE. A node id that is not in the file is a walk that
+        # stops mid-sow with the hand full and nothing lit, which looks exactly like the page
+        # being broken.
+        for nid, node in d["nodes"].items():
+            for choice, to in (node.get("next") or {}).items():
+                if to not in d["nodes"]:
+                    raise SystemExit("%s sends %r on %r to %r, which it does not contain"
+                                     % (path.name, nid, choice, to))
+        out.append(d)
+    # THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with
+    # nothing to explain. The rest follow in the order the folder gives them.
+    out.sort(key=lambda d: (d["route_building"] is not None, d["route_building"] or ""))
+    labels = [d["route_building"] or "plain" for d in out]
+    if len(set(labels)) != len(labels):
+        raise SystemExit(
+            "two recordings cover the same reach (%s), so the picker would show one name twice "
+            "and the second would be unreachable" % ", ".join(sorted(labels)))
+    return out
 
 
 def build() -> tuple[str, list]:
@@ -850,7 +881,7 @@ def build() -> tuple[str, list]:
 
     art, by_duty, notes = v1.bundled_art()
     seals, seal_by_duty, snotes = v1.bundled_seals()
-    sfx, xnotes = v1.bundled_sfx()
+    sfx, xnotes = v1.bundled_sfx(CUE_SLOTS)
     beds, dnotes = v1.bundled_beds()
     controls, cnotes = v1.bundled_controls()
     figure, figure_vars = hood.as_dict(), ""

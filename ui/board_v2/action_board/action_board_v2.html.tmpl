@@ -777,6 +777,10 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
   <button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button>
   <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button>
   <span class=val id=vCell></span>
+  <label class=chk><input type=checkbox id=cAuto checked
+         title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
+  <span class=tag>sow</span>
+  <select id=rSow title="which recorded sow the button beside this walks. One recording covers one reach -- the plain sow, or the sow as it stands with a route building the scenario already owns -- because a page cannot ask which building a sow is using, and a union of reaches would light tiles further than the acolytes can actually walk. Choosing here loads nothing; the button does"></select>
   <button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button>
   <button id=bReset title="put the board back exactly as it opened: who stands where, the seat, the size of the table, the phase, and anything left in hand or half-walked. The sliders are left alone -- they are the arrangement you are tuning, not the state you are playing with">reset</button>
   <span class=tag id=gridTag
@@ -903,11 +907,16 @@ var FILMS = __FILMS__;
 // uniform: drawGrid builds an element per phase a place can wear, so the City never carries an
 // Action Selection video that could not be shown, and markStanding walks what was built.
 var CITY_SLOT = "city";
-// THE RECORDED SOW AND WHERE THE WALK HAS GOT TO, which is null whenever one is not
+// THE RECORDED SOWS AND WHERE THE WALK HAS GOT TO, which is null whenever one is not
 // running -- and that null is what tells every other path that the offers belong to the
 // lab toggle rather than to the engine.
-var SOW = __SOW__;
+var SOWS = __SOW__;
+// WHICH ONE THE BUTTON WALKS. One recording covers one reach, because a page cannot ask which
+// building a sow is using and a union of several reaches is a lie about every one of them.
+var SOW = SOWS[0];
 var SOWAT = null;
+// AND WHAT TO CALL IT, out of the recording rather than off a filename.
+function sowLabel(rec){ return rec.route_building || "plain"; }
 function filmPhases(slug){
   var all = Object.keys(FILMS.byPhase || {});
   if (slug !== CITY_SLOT) return all;
@@ -2697,12 +2706,19 @@ function markStanding(){
     filmPhases(slug).forEach(function(phase){
       var sm = document.getElementById("smoke-" + phase + "-" + slug);
       if (!sm) return;
-      // AND NOT WHILE YOU ARE HOLDING PEOPLE. Both films mark where this seat STANDS, which
+      // AND NOT WHILE A SOW IS UNDER WAY. Both films mark where this seat STANDS, which
       // during a sow is the question "where may I lift from" -- and that question is
-      // answered the moment you have lifted. Leaving the haze up through the rest of the sow
-      // marks the tile you just emptied and every tile you are not being asked about, next to
-      // a pulse that is asking about one. Reported as exactly that.
-      var on = here && phase === S.phase && !S.hand.length;
+      // answered the moment you have lifted. Leaving the haze up through the rest of it
+      // marks the tile you just emptied and every tile you are not being asked about, next
+      // to a pulse asking about one. Reported as exactly that.
+      //
+      // WHICH IS NOT THE SAME AS "WHILE YOUR HAND IS FULL", and Cloisters is where the two
+      // come apart: the last thing a Cloisters sow asks is which tile it stepped over, and
+      // the hand is already empty by then. Keyed on the hand alone the films would come back
+      // up underneath that question. A sow is over when the recording stops asking.
+      var sowing = S.hand.length > 0 ||
+                   (SOWAT !== null && sowNode().decision !== "origin");
+      var on = here && phase === S.phase && !sowing;
       sm.classList.toggle("on", on);
       // AND A CLIP IS STOPPED WHEN IT IS NOT BEING LOOKED AT. `display:none` hides a video and
       // does not pause it, so the films of every other phase -- and of every tile this seat is
@@ -3172,7 +3188,7 @@ function sowPos(slug){
 function sowNode(){
   return (SOWAT !== null && SOW.nodes[SOWAT]) || {decision: null, lit: [], next: {}};
 }
-// THE PULSE SAYS ONE THING: WHERE AN ACOLYTE MAY BE PUT DOWN. Nothing else.
+// THE PULSE SAYS WHICH TILES THE SOW IS ASKING ABOUT, and nothing else is ever lit.
 //
 // The recording lights tiles at all three of its decisions, and two of those are already
 // drawn. At `origin` the lit set is the tiles this seat may lift from, which is the tiles its
@@ -3181,15 +3197,20 @@ function sowNode(){
 // hand is empty and the sow is over; see sowStep, which hands the board back rather than
 // leaving a mark up for a question Action Selection asks.
 //
-// SO ONLY `route` LIGHTS, and the mark keeps one meaning. A mark that means three things is
-// a mark you have to work out, and the first thing anyone did with the old one was ask why
-// the tiles they were standing on were blinking.
+// SO `route` AND `omit` LIGHT AND NOTHING ELSE DOES. Those are the two points where the sow
+// puts a question to you about a tile; the other two are already drawn. A mark that means
+// four things is a mark you have to work out, and the first thing anyone did with the
+// version that lit everything was ask why the tiles they were standing on were blinking.
+//
+// THE SKIP IS NOT A PLACEMENT, and the prompt says so rather than the mark trying to. No
+// acolyte lands on the stepped-over tile -- it is the one the route hopped -- so a line
+// about putting somebody down or taking one back would point at the wrong thing.
 //
 // WHOLESALE AND NOT MERGED, for the other half of the same reason: the set is what the engine
 // said at this point, and adding to it leaves tiles blinking from a question already over.
 function offersFrom(node){
   S.offers = {};
-  if (!node || node.decision !== "route") return;
+  if (!node || (node.decision !== "route" && node.decision !== "omit")) return;
   (node.lit || []).forEach(function(pos){
     var slug = sowSlug(pos);
     if (slug) S.offers[slug] = true;
@@ -3203,7 +3224,8 @@ function offersFrom(node){
 // quiet, because a recording that grows one is a thing to find out about.
 var SOW_ASKS = {
   origin: "Pick up your Acolytes \u2014 the mist is where they stand",
-  route: "Put one down where the sow may continue"
+  route: "Put one down where the sow may continue",
+  omit: "Which tile did the sow step over?"
 };
 // AND IT IS SAID ON THE STATUS LINE, which is where this board already answers "what is
 // being asked" -- see phaseLine. The note below the toolbar was the other candidate and is
@@ -3218,6 +3240,8 @@ function sowLine(){
 // one. The sow page next door refuses for the same reason and in the same words: a recorded
 // offer shown over an invented board is a drawing of a sow that was never legal.
 function startRecordedSow(){
+  // NOTHING IN FLIGHT ACROSS A LOAD. The run belongs to the position it was walking.
+  sowStopRun();
   S.occupancy = {};
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
@@ -3241,6 +3265,7 @@ function startRecordedSow(){
   sowDraw();
 }
 function stopRecordedSow(){
+  sowStopRun();
   SOWAT = null;
   S.offers = {};
   sowDraw();
@@ -3263,16 +3288,33 @@ function sowDraw(){
 // does nothing and says nothing.
 function sowStep(slug){
   var pos = sowPos(slug), n = sowNode();
-  if (pos < 0 || n.lit.indexOf(pos) < 0) return false;
+  if (pos < 0 || n.lit.indexOf(pos) < 0) return null;
   if (n.decision === "origin"){
-    if (!liftFrom(slug)) return false;
+    if (!liftFrom(slug)) return null;
   } else if (n.decision === "route"){
-    if (!dropAt(slug)) return false;
+    if (!dropAt(slug)) return null;
+  } else if (n.decision === "omit"){
+    // NOBODY MOVES. The route walked was already the ACTUAL one; the skip is the placement
+    // dropped from a candidate one step longer, so the stepped-over tile never received
+    // anybody and answering this changes nothing on the board. It is asked because the
+    // engine asks it -- it reaches the event log as the tile that was skipped -- and a
+    // page that answered for you would be deciding a rule, even a consequence-free one.
   } else {
-    return false;
+    return null;
   }
   var to = n.next[String(pos)];
   SOWAT = (to === undefined) ? null : to;
+  // A FORCED SKIP IS NOT A DECISION. Mostly the route already settles what was stepped
+  // over -- 34 of the 37 in cloisters_loop_2p -- and a question with one answer is a click
+  // that teaches nothing and a pulse on a tile nobody is choosing between. Taken here, on
+  // the way through, so every path into the walk behaves the same.
+  //
+  // AND ONLY THE SKIP. A forced route step is not taken for you: that is the step where the
+  // hand visibly empties, which is most of what there is to watch.
+  var spin = 0;
+  while (sowNode().decision === "omit" && sowNode().lit.length === 1 && spin++ < 16){
+    SOWAT = sowNode().next[String(sowNode().lit[0])];
+  }
   // AND THE WALK IS OVER THE MOMENT THE HAND IS.
   //
   // The recording's last decision is which duty to resolve. That is Action Selection's whole
@@ -3288,7 +3330,10 @@ function sowStep(slug){
     S.phase = GEO.livePhase;
   }
   offersFrom(sowNode());
-  return true;
+  // WHAT IT DID, NOT JUST THAT IT DID. The caller has to know whether an acolyte landed:
+  // lifting a fistful and naming the tile a route stepped over are choices, and putting
+  // somebody down is the one gesture with a sound of its own.
+  return n.decision;
 }
 
 
@@ -3321,18 +3366,100 @@ function restoreOpening(){
   return true;
 }
 
+// HALF A SECOND BETWEEN ACOLYTES, which is the whole reason the automatic steps are paced
+// rather than resolved at once. Eight placements in one frame is one noise and one redraw; at
+// this they land one at a time, the hand counts down, and the cue has room to be a rhythm.
+var SOW_STEP_MS = 500;
+// AND IT CAN BE TURNED OFF, because watching a sow and tuning a board are different jobs: the
+// second one runs the same route twenty times and wants it over with.
+var SOWAUTO = true;
+// THE RUN IN FLIGHT, AND WHICH RUN A TICK BELONGS TO.
+//
+// THIS IS THE FIRST THING IN THE PAGE THAT CHANGES THE BOARD WITHOUT A CLICK, and that is worth
+// saying plainly because everything else here is written assuming it cannot happen. Reset
+// restores the opening and redraws; the picker swaps the recording; a slider tears down all nine
+// rectangles and builds them again. Each is safe today only because nothing can be half-done
+// when it runs.
+//
+// SO A TICK CARRIES A TOKEN AND CHECKS IT. Every cancel bumps the token, so a tick from a run
+// that has been put down does nothing instead of placing an acolyte onto a board that has moved
+// underneath it -- which is what a missed cancel looks like, and it would look like the board
+// inventing a person.
+var SOWRUN = null;
+var SOWTOKEN = 0;
+function sowStopRun(){
+  if (SOWRUN !== null){ clearTimeout(SOWRUN); SOWRUN = null; }
+  SOWTOKEN++;
+}
+// WHETHER THE NEXT STEP IS A STEP AT ALL, and nothing else: no timer, no drawing, no state. It
+// is the whole of the decision, so a guard can ask it about every node of every recording
+// without a clock anywhere near the test.
+//
+// ROUTE STEPS ONLY. A forced skip is taken inside sowStep, where it belongs -- nobody moves for
+// it, so there is nothing to pace. A single origin is never taken: that click is you starting a
+// sow rather than answering a question.
+function forcedStep(){
+  if (SOWAT === null) return -1;
+  var n = sowNode();
+  if (n.decision !== "route" || n.lit.length !== 1) return -1;
+  return n.lit[0];
+}
+function lessMotion(){
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+// TAKE WHAT IS FORCED, ONE EVERY HALF SECOND, UNTIL SOMETHING IS ACTUALLY ASKED.
+//
+// AND THE FIRST ONE WAITS TOO. Placing it straight away and pausing before the second makes the
+// click you just made and the step the board took for you read as one event; the even beat is
+// what separates "you did that" from "the sow is carrying on".
+function sowRunOn(){
+  sowStopRun();
+  if (!SOWAUTO || forcedStep() < 0) return;
+  // ASKED FOR LESS MOTION, SO THE TRAVEL GOES AND THE RESULT STAYS -- the same bargain the pulse
+  // makes when it holds its colour instead of breathing. One cue, because eight at once is not a
+  // rhythm, it is a noise.
+  if (lessMotion()){
+    var spin = 0, step;
+    while ((step = forcedStep()) >= 0 && spin++ < 64) sowStep(sowSlug(step));
+    sfx("place"); sowDraw();
+    return;
+  }
+  var mine = ++SOWTOKEN;
+  var tick = function(){
+    if (mine !== SOWTOKEN) return;
+    SOWRUN = null;
+    var pos = forcedStep();
+    if (pos < 0) return;
+    if (!sowStep(sowSlug(pos))) return;
+    sfx("place");
+    sowDraw();
+    if (forcedStep() >= 0) SOWRUN = setTimeout(tick, SOW_STEP_MS);
+  };
+  SOWRUN = setTimeout(tick, SOW_STEP_MS);
+}
+
 function sowClick(slug){
   // THE RECORDING DRIVES IF ONE IS RUNNING, and the hand-worked version is what is left
   // when it is not. Two ways to sow is one too many to have live at the same time.
   if (SOWAT !== null){
-    if (!sowStep(slug)) return;
-    sfxWake(); sfx("select");
+    var took = sowStep(slug);
+    if (!took) return;
+    // THE CUE IS THE GESTURE'S, NOT THE CONTROL'S. An acolyte landing is the one thing here
+    // that happens TO the board; lifting a fistful and naming the tile a route stepped over
+    // are both you choosing, and they keep the choosing sound.
+    sfxWake(); sfx(took === "route" ? "place" : "select");
     sowDraw();
+    sowRunOn();
     return;
   }
-  var did = S.hand.length ? (S.offers[slug] ? dropAt(slug) : false) : liftFrom(slug);
+  // ASKED BEFORE THE MOVE, because the move is what changes the answer.
+  var holding = S.hand.length > 0;
+  var did = holding ? (S.offers[slug] ? dropAt(slug) : false) : liftFrom(slug);
   if (!did) return;
-  sfxWake(); sfx("select");
+  // AND THE SAME CUE FOR THE SAME EVENT, however it was reached. A placement that was silent
+  // when you clicked it and audible when the board took it would read as a bug in one of the
+  // two.
+  sfxWake(); sfx(holding ? "place" : "select");
   // THE SAME REDRAW THE WALK USES. Picking somebody up changes the mist now, so the two paths
   // cannot redraw different subsets of the board and stay in step.
   sowDraw();
@@ -3538,6 +3665,30 @@ function wireGrid(){
   // standing in for; what was actually missing was a way back, so that is what is here instead.
   var walk = document.getElementById("bSow");
   var reset = document.getElementById("bReset");
+  // WHICH RECORDING, NAMED BY THE REACH IT COVERS. The list comes from the recordings
+  // themselves rather than being typed here, so adding one is recording a file.
+  var pickSow = document.getElementById("rSow");
+  SOWS.forEach(function(rec, i){
+    var o = document.createElement("option");
+    o.value = String(i); o.textContent = sowLabel(rec);
+    pickSow.appendChild(o);
+  });
+  pickSow.value = String(SOWS.indexOf(SOW));
+  // AND CHOOSING ONE DOES NOT LOAD IT. The button does, and it loads whichever is chosen, so
+  // the picker never moves the board under you. A walk already running is put down rather
+  // than half-swapped onto a position it was never recorded against.
+  var auto = document.getElementById("cAuto");
+  auto.checked = SOWAUTO;
+  auto.addEventListener("change", function(){
+    SOWAUTO = auto.checked;
+    // TURNING IT OFF STOPS WHAT IS RUNNING, rather than letting the current sow finish on a
+    // setting you have just changed your mind about.
+    if (!SOWAUTO) sowStopRun(); else sowRunOn();
+  });
+  pickSow.addEventListener("change", function(){
+    SOW = SOWS[parseInt(pickSow.value, 10)] || SOWS[0];
+    if (SOWAT !== null) stopRecordedSow();
+  });
   function showWalk(){
     walk.setAttribute("aria-pressed", SOWAT !== null ? "true" : "false");
   }
@@ -3556,6 +3707,9 @@ function wireGrid(){
     if (SOWAT === null) startRecordedSow(); else stopRecordedSow();
   });
   reset.addEventListener("click", function(){
+    // THE RUN GOES FIRST. A tick landing after the board has been put back would place an
+    // acolyte onto the opening, which is the one state nobody would think to doubt.
+    sowStopRun();
     restoreOpening();
     // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
     // while you were playing and the list is as long as the table is.
@@ -3621,7 +3775,10 @@ var SFX = __SFX__;
 // which is not something a player did -- the ribbon answers a hover with light already, and a
 // noise on top of it makes a slow sweep across eight duties into a stutter. Selecting and
 // confirming are the two moments that are an act, and those are the two that sound.
-var SFX_GAIN = {select: 0.23, confirm: 0.32};
+// AND `place` IS SELECT'S, because it is select's clip until a footfall is cut for it -- see
+// CUE_BORROWS. A number of its own here would be a second thing to change when the clip is
+// replaced, and the one that would be forgotten.
+var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.23};
 var SFX_ON = true, actx = null, BUF = {};
 
 // THE AMBIENT BEDS. A duty action is a place, and choosing it should put you in that place --

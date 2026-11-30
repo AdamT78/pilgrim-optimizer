@@ -215,8 +215,8 @@
       "next": {}
     }
   },
-  "plain_sow_only": true,
+  "route_building": null,
   "turns_recorded": 55,
-  "turns_left_out_hiring_a_route_building": 989,
+  "turns_left_out": 989,
   "scenario": "kogge_and_cloisters_2p"
 }

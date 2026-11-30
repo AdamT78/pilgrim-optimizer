@@ -2256,7 +2256,7 @@ def test_the_sow_takes_its_layout_from_the_same_deal_as_its_offers(sow, mod, tmp
     """
     board = sow._board_module()
     rec = json.loads(mod.ROOT.joinpath(
-        "ui", "assets-gothic", "metadata", "duty_sow_offers.json").read_text(encoding="utf-8"))
+        "ui", "board_v2", "sow", "recordings", "duty_sow_offers.json").read_text(encoding="utf-8"))
     recorded = {t["position_name"]: t["duty"] for t in rec["duty_tiles"]}
     assert recorded, "the recording carries no layout to pair its offers with"
 
@@ -2297,7 +2297,7 @@ def test_the_recording_is_walkable_and_says_which_decision_each_node_asks(mod):
     since it was taken. So what CAN be checked is checked -- that it is internally whole, and
     that it only ever speaks in the engine's own vocabulary.
     """
-    path = mod.ROOT / "ui" / "assets-gothic" / "metadata" / "duty_sow_offers.json"
+    path = mod.ROOT / "ui" / "board_v2" / "sow" / "recordings" / "duty_sow_offers.json"
     rec = json.loads(path.read_text(encoding="utf-8"))
     assert rec["root"] in rec["nodes"], "the root is not a node"
     assert len(rec["positions"]) == 9, "the board is not nine positions"
@@ -2324,32 +2324,6 @@ def test_the_recording_is_walkable_and_says_which_decision_each_node_asks(mod):
     # AND IT IS ABOUT A REAL POSITION: the lit sets were recorded against this board, so a page
     # drawing them over another one would light tiles for reasons nothing on screen explains.
     assert rec["acolytes"] and any(any(row) for row in rec["acolytes"]), "nobody is on the board"
-
-
-def test_the_recording_is_the_plain_sow_and_says_what_it_left_out(mod):
-    """ONE STEP, NOT EVERY STEP A HIRED BUILDING COULD BUY.
-
-    legal_actions returns whole turns, and a whole turn may hire Kogge or Cloisters, which
-    reach further. Projecting the next position without separating those unioned them: from
-    Construct in kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches
-    `south_west` and kogge+cloisters reaches `city`, and the page lit all three as equally
-    free -- two tiles beyond where the acolytes can actually walk.
-
-    Hiring is a decision about a BUILDING, not a tile, and no page here can ask it. So the
-    recording is the plain sow, and what it leaves out is COUNTED IN THE FILE rather than
-    dropped: an omission nothing states reads, later, as something the engine never offered.
-    """
-    rec = json.loads(mod.ROOT.joinpath(
-        "ui", "assets-gothic", "metadata", "duty_sow_offers.json").read_text(encoding="utf-8"))
-    assert rec.get("plain_sow_only") is True, "the recording no longer says what it is"
-    assert rec.get("turns_recorded", 0) > 0
-    assert "turns_left_out_hiring_a_route_building" in rec, (
-        "the recording does not say how much it left out")
-    # AND THE CAUSE, which is what actually keeps it one step at a time.
-    # OUTSIDE ui_debug: it imports the engine, and the seam test forbids that in there.
-    rec_src = (mod.ROOT / "tools" / "capture_sow_offers.py").read_text(encoding="utf-8")
-    assert "sow_route_building_id is None" in rec_src, (
-        "the recorder no longer filters out the hired routes")
 
 
 def test_the_sow_stops_at_the_end_of_the_sow(sow, mod):
