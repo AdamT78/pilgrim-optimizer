@@ -798,6 +798,47 @@ def bundled_films() -> tuple[dict, list]:
     return out, notes
 
 
+
+# THE ENGINE'S OWN ANSWERS, RECORDED. tools/capture_sow_offers.py walks a real position and
+# writes, for every point in a sow, which board positions are on offer and which decision is
+# being asked, with a node id for where each click leads. Inlined here so the page can walk a
+# sow without importing the engine -- which it must not do, and not only on principle: this
+# generator runs on whatever Python the board is built with, and the engine wants 3.12 or newer.
+#
+# NO RULE ABOUT SOWING IS WRITTEN IN THAT FILE OR IN THE PAGE THAT READS IT. Its own note says
+# so. The page holds a node id and looks things up.
+#
+# AND IT MUST BE RE-RECORDED WHEN THE ENGINE'S OFFERS CHANGE, because neither this build nor the
+# page can tell that they have. That is the price of the seam being a file instead of an import.
+SOW_OFFERS = HERE.parents[1] / "assets-gothic" / "metadata" / "duty_sow_offers.json"
+
+
+def sow_offers() -> dict:
+    """The recorded sow, checked for the shape the page walks."""
+    if not SOW_OFFERS.exists():
+        raise SystemExit(
+            "the recorded sow is missing from %s, so the board would offer a walk it cannot "
+            "take. Record one with tools/capture_sow_offers.py." % SOW_OFFERS)
+    d = json.loads(SOW_OFFERS.read_text(encoding="utf-8"))
+    for key in ("positions", "nodes", "root", "acolytes", "seat"):
+        if key not in d:
+            raise SystemExit(
+                "the recorded sow has no %r, so the page could not walk it: %s" % (key, SOW_OFFERS))
+    if d["root"] not in d["nodes"]:
+        raise SystemExit(
+            "the recorded sow's root %r is not one of its nodes, so the walk would start nowhere"
+            % d["root"])
+    # EVERY `next` HAS TO LAND SOMEWHERE. A node id that is not in the file is a walk that stops
+    # mid-sow with the hand full and nothing lit, which looks exactly like the page being broken.
+    for nid, node in d["nodes"].items():
+        for choice, to in (node.get("next") or {}).items():
+            if to not in d["nodes"]:
+                raise SystemExit(
+                    "the recorded sow sends %r on %r to %r, which it does not contain"
+                    % (nid, choice, to))
+    return d
+
+
 def build() -> tuple[str, list]:
     """v1's build(), with the wheel's drawing swapped for the grid's two numbers.
 
@@ -892,6 +933,8 @@ def build() -> tuple[str, list]:
         # opens in. --merchant puts it on any other duty to look at.
         "__MERCHANT_AT__": json.dumps(MERCHANT_AT),
         "__DUMMY__": json.dumps(dummy_seed()),
+        # THE RECORDED SOW. See sow_offers().
+        "__SOW__": json.dumps(sow_offers()),
         # THE SHAPE OF EVERY DRAWING ON THE DUTY LINE, keyed as the images are. The page sizes
         # each one to one common ink height and spaces them by the widths that come out, so this
         # is the one thing it cannot work out for itself: the pictures arrive as data URIs and

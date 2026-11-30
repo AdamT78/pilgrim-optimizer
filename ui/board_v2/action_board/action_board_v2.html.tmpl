@@ -485,7 +485,8 @@ body.full{background:#000}
    A face was a filled shape and could be brightened; a cell is an OUTLINE, and there is nothing
    inside it to brighten. So hover and selection are carried by the border and the ground
    instead -- the same two states, said in the only language this object has. */
-.dcell{position:absolute;border:2px solid var(--edge);border-radius:3px;background:#14120f;
+.dcell{position:absolute;--rest:var(--edge);border:2px solid var(--rest);
+  border-radius:3px;background:#14120f;
   cursor:pointer;display:grid;place-items:start stretch;overflow:hidden;
   transition:border-color .12s ease,background .12s ease}
 /* THE NAME SITS AT THE TOP, NOT IN THE MIDDLE, and the acolytes are why. They stand along the
@@ -507,8 +508,13 @@ body.full{background:#000}
    STILL NOT A NINTH CHOICE, THOUGH. It takes no pointer, carries no icons and never takes `lit`
    or `sel`, so the eight things you can pick stay eight. What separates it from its neighbours
    is the ground and the missing plate rather than a broken rule. The border colour is the City
-   panel's own #46413a, carried over from the box this replaces. */
-.dcell.centre{cursor:default;border-color:#46413a;background:#100f0d}
+   panel's own #46413a, carried over from the box this replaces -- declared as --rest here
+   because the offer pulse has to know where to put this edge back. */
+.dcell.centre{cursor:default;--rest:#46413a;border-color:var(--rest);background:#100f0d}
+/* EXCEPT WHILE PEOPLE ARE BEING SOWN. The City is not a duty and never will be, but it is a
+   step on a route, and a cell that answers the click while showing an arrow is lying about
+   itself. This is the only state in which the middle of the wheel is pointable. */
+#board.sowing .dcell.centre{cursor:pointer}
 /* THE FRAME OFF, TO SEE WHAT THE BOARD LOOKS LIKE WITHOUT IT. Three edges and the ground go; the
    BOTTOM EDGE STAYS, because the acolytes stand on it -- their feet are 6px above the inner
    bottom edge, so that line is the floor of the drawing and not part of the frame around it.
@@ -521,6 +527,36 @@ body.full{background:#000}
    selection still read, in the only language a bare cell has left. */
 .dcell.bare{background:transparent;border-top-color:transparent;
   border-left-color:transparent;border-right-color:transparent}
+/* THE SOW MAY CONTINUE HERE, SAID ON THE LINE THE ACOLYTES STAND ON.
+   A tile on offer BREATHES TOWARDS BEING CHOSEN: the bottom edge travels from where it rests to
+   the gold this board uses everywhere else for "this one is chosen", and back. There is nothing
+   to learn from it, because the state it is animating towards is the state it would reach if
+   you clicked it.
+   THE BOTTOM EDGE ALONE, for the reason `.bare` gives just above: the acolytes stand on it, so
+   that line is the floor of the drawing rather than part of the frame around it -- and sowing
+   is a question about standing, not about what a duty does. All four edges gold would be `.sel`
+   at the top of every cycle.
+   COLOUR ONLY, NEVER WIDTH. Border width is load-bearing geometry here: everything inside a
+   cell is placed against the PADDING box, so a widened line would move the plate, the parchment
+   and the whole figure row -- which is why `.bare` turns three edges transparent instead of
+   removing them. The floor mark this descends from was "lit and widened"; only the light can
+   travel.
+   AND IT IS THE ONE BAND OF THE CELL THE MIST CANNOT REACH. `.smoke` is absolutely positioned
+   at width:100%, which resolves against the PADDING box, so the film fills the rectangle inside
+   this ring and stops at it. A mark drawn anywhere inside would be competing with the brightest
+   part of a clip whose smoke rises off this very line. This one sits just outside it, and was
+   measured against a misted tile rather than reasoned about.
+   --rest RATHER THAN A HUE IN THE KEYFRAMES, because the City has a different one and pulses
+   too. Every cell declares where its own edge sits when nothing is happening and the animation
+   returns it there, so #46413a is not written down twice.
+   NOT WHILE YOU POINT AT IT, AND NOT ONCE IT IS CHOSEN. A running animation outranks every
+   normal declaration in the cascade, so an unscoped pulse would swallow its own hover and never
+   show --edge-lit, and would drag a chosen tile's bottom edge back down off the gold. */
+.dcell.offer:not(.lit):not(.sel){animation:offer 1.15s ease-in-out infinite}
+@keyframes offer{0%,100%{border-bottom-color:var(--rest)}50%{border-bottom-color:var(--line)}}
+/* The information is in the colour and not in the travel, so it survives the motion being off. */
+@media (prefers-reduced-motion:reduce){
+  .dcell.offer:not(.lit):not(.sel){animation:none;border-bottom-color:var(--line)}}
 /* YOUR ACOLYTES ARE ON THIS TILE, WHICH IS WHAT BOTH FILMS MARK.
    A TWELVE-SECOND FILM OF SMOKE RISING OFF THE LINE THE ACOLYTES STAND ON, which is the reason
    the tile is marked at all -- the light comes off your own people rather than being painted on
@@ -555,7 +591,12 @@ body.full{background:#000}
    open tile's top edge. A child element has neither problem.
    NOTHING IS DIMMED. A shut tile is the board as it has always looked and the whole cue is what
    is ADDED to a marked one; see markStanding for why that direction and not the other. */
-.smoke{position:absolute;left:0;top:0;width:100%;height:100%;
+/* FROM THE TILE'S OWN SHAPE, WHICH IS NOT ALWAYS THE CELL'S. `--rise` is how much of a
+   rectangle is headroom rather than ground -- nought on the eight duties and the City's extra
+   depth on the ninth -- and the mist takes the rest. object-fit:cover crops to the box it is
+   given, so a box of another shape is a different crop of the same clip; see drawGrid. */
+.smoke{position:absolute;left:0;top:var(--rise,0px);width:100%;
+  height:calc(100% - var(--rise,0px));
   object-fit:cover;object-position:bottom;mix-blend-mode:lighten;
   pointer-events:none;display:none}
 .smoke.on{display:block}
@@ -647,6 +688,14 @@ body.full{background:#000}
 /* NO TITLE RULES. A rectangle carries no name at all now -- not a parchment and not a word -- so
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
+/* THE LINE THE HELD FIGURES STAND ON, and the only thing drawn around them. A hand is not
+   a place, so it gets no edge and no ground -- but people standing on nothing read as
+   people falling, and this board's own answer to that everywhere else is a line. */
+.hline{position:absolute;pointer-events:none;background:var(--edge)}
+/* AND THE WORDS GO WHERE A DUTY KEEPS ITS ICONS, below the line. Above it is where a full
+   hand is standing. */
+.hcap{position:absolute;pointer-events:none;color:var(--dim);font-size:11px;
+  letter-spacing:.06em;text-align:center}
 /* AND WHAT STANDS WHERE THE LAST ACOLYTE WOULD HAVE, when a pile is deeper than its rectangle.
    A chip in the seat's own colour, on the row that figure stood on, saying how many of that
    player's acolytes are not drawn -- see drawFigures for why it replaces the figure instead of
@@ -723,11 +772,13 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
   <select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select>
   <span class=tag>seat</span>
   <select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select>
-  <span class=tag>stand</span>
-  <select id=rCell title="which rectangle the two buttons beside this put people on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select>
+  <span class=tag>tile</span>
+  <select id=rCell title="which rectangle the buttons beside this work on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select>
   <button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button>
   <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button>
   <span class=val id=vCell></span>
+  <button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button>
+  <button id=bReset title="put the board back exactly as it opened: who stands where, the seat, the size of the table, the phase, and anything left in hand or half-walked. The sliders are left alone -- they are the arrangement you are tuning, not the state you are playing with">reset</button>
   <span class=tag id=gridTag
         title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
   <span class=tag>f &nbsp;full screen</span>
@@ -852,6 +903,11 @@ var FILMS = __FILMS__;
 // uniform: drawGrid builds an element per phase a place can wear, so the City never carries an
 // Action Selection video that could not be shown, and markStanding walks what was built.
 var CITY_SLOT = "city";
+// THE RECORDED SOW AND WHERE THE WALK HAS GOT TO, which is null whenever one is not
+// running -- and that null is what tells every other path that the offers belong to the
+// lab toggle rather than to the engine.
+var SOW = __SOW__;
+var SOWAT = null;
 function filmPhases(slug){
   var all = Object.keys(FILMS.byPhase || {});
   if (slug !== CITY_SLOT) return all;
@@ -884,6 +940,14 @@ var S = {
   // opens on, which is the one worth looking at -- an empty wheel tells you nothing about
   // whether the acolytes crowd.
   occupancy: {},
+  // AND WHERE THE SOW MAY GO NEXT, which is demo state in v2 exactly as the occupancy above
+  // it is: a slug is in here while its tile is on offer. The engine owns this set the day it
+  // is connected, and until then the control beside the stand buttons fills it by hand.
+  offers: {},
+  // AND WHAT IS IN HAND. A list of seats and not a count, because the drawing asks for a
+  // colour per figure and a count cannot answer that -- and because what the engine will
+  // have to hand over the day it fills this is people rather than a number.
+  hand: [],
   city: Object.assign({}, GEO.start.city)
 };
 // AND THE BOARD OPENS BY THE RULE A CLICK USES, rather than on a typed null that happens to be
@@ -997,6 +1061,9 @@ function titheLine(key){
 }
 
 function phaseLine(){
+  // A WALK ANSWERS FIRST, because while one is running the question is not the phase's
+  // general one -- it is whichever of the sow's three decisions the recording has reached.
+  if (SOWAT !== null) return sowLine();
   // THE TITHE ANSWERS FOR ITSELF, because the phase line is written for the common case and the
   // common case is choosing an action. "Select a Duty Action or take Tithe" is the right line
   // while you are deciding WHICH of those to do; the moment you have decided on the tithe it is
@@ -1484,6 +1551,15 @@ function lineMarkHeight(){
 // Where each duty's rectangle ended up, so the acolytes can be put in it without measuring the
 // DOM. Rebuilt by drawGrid(); read by drawFigures().
 var GRIDPOS = {};
+// AND HOW BIG A PERSON CAME OUT, published by the pass that works it out. The hand draws
+// its people at the board's size because they ARE the board's people; a second derivation
+// of the same three numbers is a second derivation to keep in step. Null until the first
+// pass has run, which is why the hand checks it.
+var FIGSIZE = null;
+// A HANDLE ON THE TOOLBAR'S OWN REFRESH, set when the controls are wired. The walk has
+// to put the two buttons back in step and it runs long before and long after the click
+// handlers that own them; a no-op until then, so load order cannot break it.
+var refreshSowControls = function(){};
 
 // HOW MANY DUTIES WENT WITHOUT THEIR ICONS, and it is counted rather than inferred. A plate that
 // will not fit is not drawn -- which is right, because the alternative is `overflow:hidden`
@@ -1733,6 +1809,12 @@ function gridCells(){
       var rise = (col === 1 && row === 1) ? CITY_RISE : 0;
       out.push({x: x, y: y - extra - rise, width: rw, height: rh + extra + rise,
                 bottom: y + rh,
+                // AND HOW MUCH OF THAT HEIGHT IS HEADROOM RATHER THAN GROUND. The rise was
+                // given to the City so a deeper pile has somewhere to go; it is not more TILE.
+                // Anything drawn to the cell's own shape -- the mist is the one -- wants the
+                // shape without it, so the number travels with the rectangle rather than being
+                // re-derived from `centre` by whoever needs it.
+                rise: rise,
                 col: col, row: row, hang: hang, centre: (col === 1 && row === 1)});
     }
   }
@@ -2216,6 +2298,14 @@ function drawGrid(){
   gridCells().forEach(function(c){
     var r = cellRect(c);
     var cell = el("div", "dcell", box(r));
+    // THE MIST IS DRAWN TO THE TILE AND NOT TO THE BOX. `.smoke` is object-fit:cover over the
+    // element it fills, so its box's SHAPE decides how much of the clip is cropped -- and the
+    // City's box is 50 taller than a tile's for a reason that has nothing to do with weather.
+    // At 267 x 236 against the clip's 1.5 the cover scaled it up 27% and took 87px off each
+    // side, which put the haze's soft falloff outside the element and left a hard-edged
+    // rectangle of smoke in the middle of the wheel. Insetting by the rise gives the City the
+    // same 267 x 186 every duty tile has, so one clip is cropped one way on all nine.
+    if (c.rise) cell.style.setProperty("--rise", px(c.rise));
     // SET WHERE THE CELL IS MADE, not toggled on a parent afterwards. The sliders rebuild these
     // on every input event anyway, so there is no redraw to save -- and a class on #board would
     // need a second selector for every state the cell already has.
@@ -2252,6 +2342,14 @@ function drawGrid(){
       // it was a rectangle with people in it and nothing else; markStanding has to find it.
       cell.id = "dcell-" + CITY_SLOT;
       buildFilms(cell, CITY_SLOT);
+      // AND IT TAKES THE CLICK WHILE PEOPLE ARE BEING SOWN, which is the one thing it now
+      // does that a duty tile does. Still not a ninth choice: this never reaches pickDuty, so
+      // the eight things you may SELECT stay eight. But acolytes are sown to the City and
+      // through it, and a step you cannot click is not a step.
+      cell.addEventListener("click", function(){
+        if (S.editing || S.phase !== GEO.sowPhase) return;
+        sowClick(CITY_SLOT);
+      });
       return;
     }
 
@@ -2523,6 +2621,7 @@ function drawGrid(){
   // re-stated at the two creation sites, so there is one predicate for it and not three.
   drawExpansion();
   markStanding();
+  markOffers();
   drawFigures();
 }
 
@@ -2598,7 +2697,12 @@ function markStanding(){
     filmPhases(slug).forEach(function(phase){
       var sm = document.getElementById("smoke-" + phase + "-" + slug);
       if (!sm) return;
-      var on = here && phase === S.phase;
+      // AND NOT WHILE YOU ARE HOLDING PEOPLE. Both films mark where this seat STANDS, which
+      // during a sow is the question "where may I lift from" -- and that question is
+      // answered the moment you have lifted. Leaving the haze up through the rest of the sow
+      // marks the tile you just emptied and every tile you are not being asked about, next to
+      // a pulse that is asking about one. Reported as exactly that.
+      var on = here && phase === S.phase && !S.hand.length;
       sm.classList.toggle("on", on);
       // AND A CLIP IS STOPPED WHEN IT IS NOT BEING LOOKED AT. `display:none` hides a video and
       // does not pause it, so the films of every other phase -- and of every tile this seat is
@@ -2615,6 +2719,27 @@ function markStanding(){
       var q = sm.play();
       if (q && q.catch) q.catch(function(){});
     });
+  });
+}
+
+// WHICH TILES THE SOW MAY CONTINUE TO, said on the line the acolytes stand on. Setting the class
+// is all this does: the travel and the two colours are the stylesheet's, so there is one
+// description of what an offer looks like and it sits next to the states it must stay apart
+// from.
+//
+// THE SAME NINE AS THE MIST, AND THE CITY FOR A DIFFERENT REASON THIS TIME. markStanding has the
+// City because people stand in it; this has it because acolytes are sown to it and through it,
+// so as a step on a route it is like any other. It is the one thing the City does here that it
+// does nowhere else on this board -- it still takes no pointer and still never wears `lit` or
+// `sel`, so the eight things you may pick stay eight.
+//
+// A SWEEP RATHER THAN A TOGGLE WHERE THE CHANGE HAPPENS, for the reason the `sel` sweep gives:
+// the sliders rebuild these nine elements on every input event, and a class set once when the
+// offer was made would be gone the next time a slider moved.
+function markOffers(){
+  GEO.duties.map(function(d){ return d.slug; }).concat([CITY_SLOT]).forEach(function(slug){
+    var cell = document.getElementById("dcell-" + slug);
+    if (cell) cell.classList.toggle("offer", !!S.offers[slug]);
   });
 }
 
@@ -2710,7 +2835,7 @@ function drawFigures(){
   // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
   // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
   // count of a pile that is no longer there, which is worse than no count at all.
-  var old = board.querySelectorAll(".fig, .ftag");
+  var old = board.querySelectorAll(".fig, .ftag, .hline, .hcap");
   for (var i = 0; i < old.length; i++) old[i].remove();
 
   // ONE FIGURE SIZE FOR THE WHOLE BOARD, not one per rectangle. Sizing each cell to its own
@@ -2795,6 +2920,7 @@ function drawFigures(){
   // them would be a control for breaking the alignment. What is left is the figure's own
   // spacing, which is a fact about the drawing and lives with it.
   var step = fh * HOOD.step, lean = fw * HOOD.lean, gap = fw * HOOD.gap;
+  FIGSIZE = {fw: fw, fh: fh, step: step, lean: lean};
   CELLS.forEach(function(slug){
     var r = GRIDPOS[slug];
     if (!r) return;
@@ -2899,6 +3025,317 @@ function drawFigures(){
       }
     });
   });
+  // AND WHAT IS IN HAND, DRAWN LAST AND FROM HERE RATHER THAN BESIDE HERE. The held figures are
+  // the same drawing at the same size as the ones on the board -- that is the whole point of
+  // them -- so they have to be drawn after the size is known, and the only place that is true
+  // is the end of this function. Calling it from render() instead would be one ordering to get
+  // wrong on every future path that redraws people.
+  drawHand();
+}
+
+// WHICH SWATCH A PLAYER WEARS. The occupancy and the hand hold player ids -- p1..p4 -- and the
+// figure's own table is keyed sage/pewter/plum/bone; columnsNow() is the one place those two are
+// married, including the dummies' grey, so it is asked rather than a second table being kept.
+function swatchFor(who){
+  var cols = columnsNow(), i;
+  for (i = 0; i < cols.length; i++) if (cols[i].who === who) return cols[i].swatch;
+  return null;
+}
+
+// WHAT YOU ARE HOLDING, STANDING IN THE COLUMN BESIDE THE WHEEL.
+//
+// NOT A RECTANGLE, ON PURPOSE. Every rectangle on this board is a PLACE -- somewhere an acolyte
+// can be sown to and stand -- and a hand is the one thing that is not. So the held figures stand
+// on a line and nothing is drawn round them; giving the hand an edge and a ground would make it
+// the tenth tile, which is the single thing this drawing must not say.
+//
+// THE SAME FIGURE AND THE SAME STACK AS A TILE'S, down to the one-sided jog. Four acolytes in
+// hand and four on a tile have to read as the same four people in two different states, and the
+// instant the hand draws them at a size of its own that stops being true.
+//
+// AND THE SAME OVERFLOW RULE, which is why the box is as deep as the City's. See GEO.hand.
+function drawHand(){
+  if (!FIGSIZE || S.phase !== GEO.sowPhase) return;
+  var n = S.hand.length;
+  if (!n) return;
+  // THE CITY'S OWN ROWS, TAKEN AT DRAW TIME. Lining the hand up with the middle of the wheel
+  // was arithmetic in geometry.py against the v1 wheel's rect, and v2's grid is not where that
+  // is -- the held people sat well below the City they were supposed to be level with. The
+  // cell knows where it ended up; ask it.
+  var city = GRIDPOS.city;
+  if (!city) return;
+  var r = {x: GEO.hand.x, y: city.y, width: GEO.hand.width, height: city.height};
+  var f = FIGSIZE;
+  var fits = pileFits(r, f.fh);
+  var tag = n > fits ? n - fits + 1 : 0;
+  var shown = tag ? fits - 1 : n;
+  // FEET FLUSH TO THE INNER BOTTOM EDGE, the rule a rectangle's row keeps -- which is why this
+  // lands on the City's line rather than near it.
+  var foot = r.y + r.height - CELL_BORDER;
+  var x = r.x + (r.width - f.fw) / 2;
+  var seat = swatchFor(S.hand[n - 1]);
+  // NOTHING IS DRAWN AROUND THEM. A pen was tried here -- two sides and a floor, open at the
+  // top -- and taken back out: on a board where every rectangle is a place an acolyte can be
+  // sown to, even three sides of one is the beginning of a tenth. What the hand gets is the
+  // line its people stand on, which is what every other group of figures on this board has,
+  // and the words underneath saying which group it is.
+  el("div", "hline", {left: px(r.x), top: px(foot), width: px(r.width), height: px(CELL_BORDER)});
+  // AND IT SAYS WHAT IT IS, BELOW THE LINE, where a duty tile keeps its plate of icons. The top
+  // is where a pile that deep would be standing.
+  var cap = el("div", "hcap", {left: px(r.x), top: px(foot + CELL_BORDER + PLATE_DROP),
+                               width: px(r.width)});
+  cap.textContent = "in hand";
+  if (tag){
+    var tside = (shown % 2) ? f.lean : 0;
+    var tg = el("div", "ftag htag",
+                {left: px(x + tside), top: px(foot - f.fh - shown * f.step),
+                 width: px(f.fw), height: px(f.fh * HOOD.step),
+                 background: HOOD.swatch[seat] || "#8fae6a",
+                 fontSize: px(Math.max(8, f.fh * HOOD.step * 0.62))});
+    tg.textContent = "+" + tag;
+  }
+  for (var i = 0; i < shown; i++){
+    var up = shown - 1 - i;
+    var side = (up % 2) ? f.lean : 0;
+    var e = el("div", "fig hfig", {left: px(x + side), top: px(foot - f.fh - up * f.step),
+                                   width: px(f.fw), height: px(f.fh)});
+    e.innerHTML = hoodSvg(swatchFor(S.hand[i]) || seat, f.fw);
+  }
+}
+
+// PICKING UP AND PUTTING DOWN, AND NEITHER OF THEM IS A RULE.
+//
+// WHAT THE ENGINE OWNS IS NOT HERE. Which tiles may be lifted from, how far a fistful travels,
+// which routes exist from a tile and the Cloisters case where the route is one longer than the
+// hand -- none of that is in this file and none of it should be. These two move people between
+// a list and a list; everything about whether that was allowed is answered elsewhere, and in v2
+// it is answered by hand through the offer control.
+function liftFrom(slug){
+  var here = S.occupancy[slug] || [], kept = [], took = 0, i;
+  for (i = 0; i < here.length; i++){
+    if (here[i] === S.seat){ S.hand.push(S.seat); took++; }
+    else kept.push(here[i]);
+  }
+  if (!took) return false;
+  S.occupancy[slug] = kept;
+  return true;
+}
+// LAST IN, FIRST OUT, AND IT MATTERS ONLY FOR THE COLOUR. A hand is one seat's today, so the
+// order is invisible -- but popping keeps the figure that leaves the hand the one drawn on top
+// of it, which is the one the eye was looking at.
+function dropAt(slug){
+  if (!S.hand.length) return false;
+  var who = S.hand.pop();
+  (S.occupancy[slug] || (S.occupancy[slug] = [])).push(who);
+  return true;
+}
+
+// THE SOWING GESTURE, WHICH IS ONE CLICK WITH TWO MEANINGS AND NO THIRD.
+//
+// HOLDING NOTHING, A CLICK LIFTS; HOLDING SOMETHING, IT PUTS ONE DOWN. The board already says
+// which tiles each of those applies to and says it in two different languages: the mist is where
+// your people are, so it is where you may lift from, and the pulse is where the sow may continue,
+// so it is where one may go. A click that did anything else would need a third mark nobody asked
+// for.
+//
+// AND IT REFUSES QUIETLY RATHER THAN GUESSING. A click on a tile you are not standing on with an
+// empty hand, or on an unoffered tile with a full one, does nothing -- it is not an error, it is
+// a tile that is not part of this question.
+
+// WALKING A SOW THE ENGINE HAS ALREADY ANSWERED.
+//
+// NO RULE ABOUT SOWING IS WRITTEN HERE, and that is the whole design rather than a boast. The
+// recording says, for every point in one real sow, which positions are lit, which decision is
+// being asked and where a click leads. This holds a node id and looks things up. Which tiles may
+// be lifted from, how far a fistful travels, where a route may bend, and which duties are left
+// to resolve at the end are all answers in that file and none of them are here.
+//
+// BY POSITION AND NOT BY DUTY. The recording names ring positions -- north, south_east, city --
+// and which duty sits at each one is this board's own business. Mapping through duty names
+// instead would walk the same EIGHT DUTIES in a different order around the wheel, and a sow is a
+// shape on the ring before it is anything else: the whole reason to watch one is to see where it
+// goes next.
+function sowSlug(pos){
+  var name = SOW.positions[pos], i;
+  if (name === CITY_SLOT) return CITY_SLOT;
+  for (i = 0; i < GEO.duties.length; i++)
+    if (GEO.duties[i].face === name) return GEO.duties[i].slug;
+  return null;
+}
+function sowPos(slug){
+  var i;
+  if (slug === CITY_SLOT) return SOW.positions.indexOf(CITY_SLOT);
+  for (i = 0; i < GEO.duties.length; i++)
+    if (GEO.duties[i].slug === slug) return SOW.positions.indexOf(GEO.duties[i].face);
+  return -1;
+}
+function sowNode(){
+  return (SOWAT !== null && SOW.nodes[SOWAT]) || {decision: null, lit: [], next: {}};
+}
+// THE PULSE SAYS ONE THING: WHERE AN ACOLYTE MAY BE PUT DOWN. Nothing else.
+//
+// The recording lights tiles at all three of its decisions, and two of those are already
+// drawn. At `origin` the lit set is the tiles this seat may lift from, which is the tiles its
+// people are standing on -- the sow film has marked exactly that since before any of this
+// existed, and pulsing them too is the board saying one thing twice. At `selected_duty` the
+// hand is empty and the sow is over; see sowStep, which hands the board back rather than
+// leaving a mark up for a question Action Selection asks.
+//
+// SO ONLY `route` LIGHTS, and the mark keeps one meaning. A mark that means three things is
+// a mark you have to work out, and the first thing anyone did with the old one was ask why
+// the tiles they were standing on were blinking.
+//
+// WHOLESALE AND NOT MERGED, for the other half of the same reason: the set is what the engine
+// said at this point, and adding to it leaves tiles blinking from a question already over.
+function offersFrom(node){
+  S.offers = {};
+  if (!node || node.decision !== "route") return;
+  (node.lit || []).forEach(function(pos){
+    var slug = sowSlug(pos);
+    if (slug) S.offers[slug] = true;
+  });
+}
+
+// WHAT IS BEING ASKED, IN THE ENGINE'S OWN WORD FOR IT. The decisions are its field names, so a
+// recording that starts asking something new says so here rather than going quiet.
+// Only two of the recording's three decisions are ever a state the board sits in: the third
+// ends the walk as it arrives. A decision this does not name still says so rather than going
+// quiet, because a recording that grows one is a thing to find out about.
+var SOW_ASKS = {
+  origin: "Pick up your Acolytes \u2014 the mist is where they stand",
+  route: "Put one down where the sow may continue"
+};
+// AND IT IS SAID ON THE STATUS LINE, which is where this board already answers "what is
+// being asked" -- see phaseLine. The note below the toolbar was the other candidate and is
+// the wrong one: it carries the build's own warnings about missing sound beds, and writing
+// a sentence into it would quietly throw those away.
+function sowLine(){
+  var d = sowNode().decision;
+  return SOW_ASKS[d] || ("the recording is asking for " + d);
+}
+
+// THE POSITION THE RECORDING WAS MADE AGAINST, because a lit set means nothing over any other
+// one. The sow page next door refuses for the same reason and in the same words: a recorded
+// offer shown over an invented board is a drawing of a sow that was never legal.
+function startRecordedSow(){
+  S.occupancy = {};
+  SOW.acolytes.forEach(function(row, seat){
+    var who = GEO.players[seat] && GEO.players[seat].id;
+    if (!who) return;
+    row.forEach(function(n, pos){
+      var slug = sowSlug(pos), i;
+      if (!slug) return;
+      var here = S.occupancy[slug] || (S.occupancy[slug] = []);
+      for (i = 0; i < n; i++) here.push(who);
+    });
+  });
+  // THE RECORDING IS ONE SEAT'S, so the board becomes that seat -- and the picker is told
+  // rather than the list being rebuilt, because who is at the table has not changed.
+  if (GEO.players[SOW.seat]) S.seat = GEO.players[SOW.seat].id;
+  var pick = document.getElementById("rSeat");
+  if (pick) pick.value = S.seat;
+  S.hand = [];
+  S.phase = GEO.sowPhase;
+  SOWAT = SOW.root;
+  offersFrom(sowNode());
+  sowDraw();
+}
+function stopRecordedSow(){
+  SOWAT = null;
+  S.offers = {};
+  sowDraw();
+}
+// ONE REDRAW FOR ALL OF IT, because a walk moves four things at once -- who stands where, what
+// is in hand, which tiles are lit and which question is being asked -- and four callers each
+// remembering a different subset of that is how half-drawn states happen.
+function sowDraw(){
+  reconcile();
+  drawPhases();
+  render();
+  markStanding();
+  markOffers();
+  drawFigures();
+  refreshSowControls();
+}
+
+// ONE STEP OF THE RECORDING, AND IT REFUSES ANYTHING THE ENGINE DID NOT OFFER. A click on a tile
+// that is not lit is not an error -- it is a tile that is not part of this question -- so it
+// does nothing and says nothing.
+function sowStep(slug){
+  var pos = sowPos(slug), n = sowNode();
+  if (pos < 0 || n.lit.indexOf(pos) < 0) return false;
+  if (n.decision === "origin"){
+    if (!liftFrom(slug)) return false;
+  } else if (n.decision === "route"){
+    if (!dropAt(slug)) return false;
+  } else {
+    return false;
+  }
+  var to = n.next[String(pos)];
+  SOWAT = (to === undefined) ? null : to;
+  // AND THE WALK IS OVER THE MOMENT THE HAND IS.
+  //
+  // The recording's last decision is which duty to resolve. That is Action Selection's whole
+  // question, and it is asked of exactly the tiles this seat now stands on -- the recording's
+  // `selected_duty` set IS the standing set less the City, on every path it contains, which a
+  // guard checks rather than this comment claiming it. The action film already draws that.
+  //
+  // SO THE WALK HANDS THE BOARD BACK INSTEAD OF STAYING UP. Holding the phase open to collect
+  // one more click would mean a fourth thing marked during a sow, for a question the sow is
+  // not asking and the board can already ask properly.
+  if (sowNode().decision === "selected_duty"){
+    SOWAT = null;
+    S.phase = GEO.livePhase;
+  }
+  offersFrom(sowNode());
+  return true;
+}
+
+
+// THE BOARD AS IT WAS WHEN THE PAGE OPENED, kept so there is a way back from any state the lab
+// can get into -- a half-walked sow, a hand full of people, a tile stacked ten deep by the
+// buttons, a seat that was changed three experiments ago.
+//
+// TAKEN, NOT DESCRIBED. The opening is seeded in several places -- the demo deal, the slot the
+// first duty resolves to, the seat and the size of the table -- and a reset that listed what to
+// put back would be a second copy of all of that, right until somebody added a fourth thing to
+// the opening and not to the list. This copies whatever was there once the seeding has finished.
+//
+// WHAT IT DOES NOT TOUCH IS THE SLIDERS. They are the arrangement you are tuning, not the state
+// you are playing with, and a reset that threw away an afternoon of them would be a trap.
+var OPENING = null;
+function rememberOpening(){
+  OPENING = JSON.stringify({
+    occupancy: S.occupancy, hand: S.hand, offers: S.offers, duty: S.duty, slot: S.slot,
+    tithe: S.tithe, seat: S.seat, players: S.players, phase: S.phase, city: S.city
+  });
+}
+// AND THE WALK IS PUT DOWN WITH IT. SOWAT is not part of S -- it is where a recording has got
+// to rather than anything about the board -- but a reset that left one running would hand back
+// an opening board with the engine still mid-sow over the top of it.
+function restoreOpening(){
+  if (OPENING === null) return false;
+  var o = JSON.parse(OPENING), k;
+  for (k in o) S[k] = o[k];
+  SOWAT = null;
+  return true;
+}
+
+function sowClick(slug){
+  // THE RECORDING DRIVES IF ONE IS RUNNING, and the hand-worked version is what is left
+  // when it is not. Two ways to sow is one too many to have live at the same time.
+  if (SOWAT !== null){
+    if (!sowStep(slug)) return;
+    sfxWake(); sfx("select");
+    sowDraw();
+    return;
+  }
+  var did = S.hand.length ? (S.offers[slug] ? dropAt(slug) : false) : liftFrom(slug);
+  if (!did) return;
+  sfxWake(); sfx("select");
+  // THE SAME REDRAW THE WALK USES. Picking somebody up changes the mist now, so the two paths
+  // cannot redraw different subsets of the board and stay in step.
+  sowDraw();
 }
 
 // THE SLIDERS, AND THE ONLY THING ON THIS PAGE THAT MOVES THE BOARD. They rebuild the nine
@@ -3090,8 +3527,44 @@ function wireGrid(){
   }
   less.addEventListener("click", function(){ stand(-1); });
   more.addEventListener("click", function(){ stand(1); });
-  cell.addEventListener("change", showStand);
-  showStand();
+
+  // THE WALK, AND THE WAY BACK FROM ANYTHING IT OR YOU DID.
+  //
+  // THE OFFER TOGGLE IS GONE. It let a tile be marked as somewhere the sow may continue, from a
+  // picker that named a different tile from the one you had just clicked, into a set that kept
+  // everything ever pressed -- so the first use of it offered the tile you had just emptied, and
+  // the second left two tiles blinking from two different questions with no way to clear either.
+  // The engine's own recording says where a sow may go now, which is what the control was
+  // standing in for; what was actually missing was a way back, so that is what is here instead.
+  var walk = document.getElementById("bSow");
+  var reset = document.getElementById("bReset");
+  function showWalk(){
+    walk.setAttribute("aria-pressed", SOWAT !== null ? "true" : "false");
+  }
+  // THE PICKERS FOLLOW THE STATE RATHER THAN SETTING IT. A reset puts back the seat and the
+  // table it opened with, and a toolbar still showing the ones you had chosen would be the
+  // controls disagreeing with the board about what the board is.
+  refreshSowControls = function(){
+    var who = document.getElementById("rSeat");
+    var many = document.getElementById("rCount");
+    if (many) many.value = String(S.players);
+    if (who && who.value !== S.seat) who.value = S.seat;
+    showStand();
+    showWalk();
+  };
+  walk.addEventListener("click", function(){
+    if (SOWAT === null) startRecordedSow(); else stopRecordedSow();
+  });
+  reset.addEventListener("click", function(){
+    restoreOpening();
+    // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
+    // while you were playing and the list is as long as the table is.
+    fillSeats();
+    sowDraw();
+  });
+
+  cell.addEventListener("change", function(){ showStand(); });
+  showStand(); showWalk();
 
   cb.addEventListener("change", apply);
   apply();
@@ -3440,6 +3913,10 @@ function explainWhy(why){
 }
 function pickDuty(slug){
   if (S.editing) return;
+  // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
+  // tile is for in the live phase; while people are being sown the same tile is a step on
+  // a route, and the two cannot both have the pointer.
+  if (S.phase === GEO.sowPhase) return sowClick(slug);
   if (!eligible(slug)) return explain(slug, null);
   sfxWake(); sfx("select");
   S.duty = slug; S.slot = onlySlot(slug);
@@ -3698,7 +4175,25 @@ function dummiesAt(slug){
   return 0;
 }
 
-function dutyChosen(slug){ return slug === S.duty; }
+// AND NOTHING IS CHOSEN WHILE PEOPLE ARE BEING SOWN, which is the third half of this rule.
+// "Chosen" answers "which duty action are you taking", and a sow is not asking it. The duty
+// survives the phase -- this hides the rim, it does not clear S.duty, and reconcile() still
+// owns whether the choice is still legal when Action Selection comes back -- but drawing the
+// gold during a sow puts "this one" on a tile while the sow is asking about a different one,
+// and the two marks share the bottom edge.
+//
+// IT WAS REPORTED AS THE OFFER CONTROL DOING NOTHING. The board opens with a duty chosen and
+// the tile picker naming that same duty, so the very first tile anyone offers is the one whose
+// pulse correctly stands down under `sel` -- the control worked, the state was set, and the
+// board drew nothing. Every reachable path into that was this one rule being half-stated.
+//
+// AND IT GOES HERE, NOT IN A SWEEP. The comment below already paid for this: the rule had two
+// askers, one of them learnt half of it, and the two halves of one answer disagreed on screen
+// until the next render(). It has three askers now and exactly one of them is allowed to know
+// what "chosen" means. Putting the phase in drawGrid's sweep -- which is where this was first
+// written -- reproduced that bug immediately: render() sets the same class and does not call
+// drawGrid, so switching phase left the rim exactly where it was.
+function dutyChosen(slug){ return slug === S.duty && S.phase !== GEO.sowPhase; }
 
 function render(){
   GEO.duties.forEach(function(d){
@@ -3897,6 +4392,9 @@ function note(t){ document.getElementById("note").textContent = t || ""; }
 
 // =================================================================================================
 function drawPhases(){
+  // THE BOARD KNOWS WHICH QUESTION IS BEING ASKED, in one place, set wherever the phase is
+  // drawn -- which is at startup and on every change, so there is no path that misses it.
+  board.classList.toggle("sowing", S.phase === GEO.sowPhase);
   var holder = document.getElementById("phases");
   // REBUILT, NOT ADDED TO. This function is its own click handler, so without this line every
   // click appended a second set of phase buttons and the row grew by three each time. The loop
@@ -3918,9 +4416,18 @@ function drawPhases(){
       // where it is.
       reconcile();
       drawPhases();
+      // AND SOWING IS NO LONGER A LABEL. It has a gesture and a hand behind it now, so the
+      // placeholder note would be the page contradicting itself -- but it is still driven by
+      // hand rather than by the engine, and saying so is the difference between a demo and a
+      // lie.
       note(p.key === GEO.livePhase ? "" :
-           "“" + p.label + "” is a placeholder — nothing is built behind it yet.");
+           p.key === GEO.sowPhase
+             ? "Sowing is driven by hand here — a click lifts, and the offer control says where a step may go."
+             : "“" + p.label + "” is a placeholder — nothing is built behind it yet.");
       render();
+      // THE PEOPLE TOO, because render() does not rebuild the grid and the hand is drawn with
+      // the figures -- the same pairing every other control that moves someone already uses.
+      drawFigures();
     });
     holder.appendChild(b);
   });
@@ -3942,6 +4449,8 @@ function draw(){
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
   drawStatus(); drawArt(); drawMarks();
+  // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
+  rememberOpening();
   drawGrid(); render(); wireGrid();
 }
 

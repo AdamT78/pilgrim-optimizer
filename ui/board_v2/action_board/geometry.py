@@ -807,6 +807,22 @@ WHEEL_H = round(WHEEL_W * WHEEL_RATIO)           # 622
 WHEEL_X = X0 + (PLAY_W - WHEEL_W) // 2           # 28, which is X0 now that it fills the column
 WHEEL_Y = CANVAS_H - GAP - WHEEL_H               # 562
 
+# WHAT YOU ARE HOLDING, IN THE COLUMN v2 LEFT EMPTY. The side column is where the City panel
+# stood while the City was a panel. The City is the middle of the wheel now and nothing has been
+# drawn in that column since, which makes it the right home for a hand: beside the board rather
+# than on it, which is what "in hand" means.
+#
+# A COLUMN AND NOT A RECTANGLE, because only two of its four numbers belong here. How far down
+# the page the hand sits, and how deep it is, are the CITY's -- the held figures stand on the
+# same line the City's do, so the two read as one row of people in two states. The City's box is
+# worked out at draw time against four sliders, so the page takes those two numbers from it and
+# this says only where the column is and how wide.
+#
+# AND THE DEPTH COMES FREE WITH THEM. A hand holds what was lifted off one tile and the City
+# holds more than any other rectangle; being the City's own height means the hand tags its
+# overflow at exactly the moment the City would, with no number written down twice to drift.
+HAND = {"x": SIDE_X, "width": SIDE_W}
+
 # AND THE SLACK FALLS ABOVE IT, between the cards and the wheel. The wheel can no longer absorb
 # every pixel the layout frees, so what it cannot use lands here -- which is the one place on
 # this part of the board where air reads as deliberate rather than as a mistake, since the cards
@@ -877,6 +893,9 @@ PHASES = (
      "Select a Duty Action where your Acolytes stand, or take a Tithe"),
 )
 LIVE_PHASE = "action"          # the other two are placeholders and the page says so
+# AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
+# "am I sowing" in three places now, and three copies of the string "sow" is two too many.
+SOW_PHASE = "sow"
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.
 #
@@ -1020,6 +1039,10 @@ def as_dict() -> dict:
         # tracks the icon slider, so how wide the column is drawn and how its three rows are
         # spaced are the page's to work out inside this box. What is published is the box.
         "controls": dict(CONTROLS),
+        # AND THE COLUMN BESIDE THE WHEEL THAT HOLDS WHAT IS IN HAND. A rect and nothing
+        # else: how many are held and how they stack is the page's, worked out with the
+        # same figure the nine rectangles stand.
+        "hand": dict(HAND),
         "city": dict(CITY, labelSize=CITY_LABEL_SIZE, labelH=CITY_LABEL_H, labelTop=INSET,
                      lh=LABEL_LH, figures=city_figures()),
         "wheel": {"x": WHEEL_X, "y": WHEEL_Y, "width": WHEEL_W, "height": WHEEL_H,
@@ -1033,6 +1056,7 @@ def as_dict() -> dict:
                    for s, n, d in DUTIES],
         "phases": [{"key": k, "label": lbl, "line": line} for k, lbl, line in PHASES],
         "livePhase": LIVE_PHASE,
+        "sowPhase": SOW_PHASE,
         "lines": dict(LINES),
     }
 
