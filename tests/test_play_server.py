@@ -87,6 +87,7 @@ PLAYTEST_KOGGE_AND_CLOISTERS = "kogge_and_cloisters_2p.json"
 PLAYTEST_CONVERSIONS = "conversions_2p.json"
 PLAYTEST_MOVEMENT = "movement_2p.json"
 PLAYTEST_PULPIT = "pulpit_2p.json"
+PLAYTEST_DORMITORY = "dormitory_2p.json"
 PLAYTEST_POSITION_NAMES = (
     PLAYTEST_CLOISTERS,
     PLAYTEST_CLOISTERS_LOOP,
@@ -94,6 +95,7 @@ PLAYTEST_POSITION_NAMES = (
     PLAYTEST_CONVERSIONS,
     PLAYTEST_MOVEMENT,
     PLAYTEST_PULPIT,
+    PLAYTEST_DORMITORY,
 )
 CITY_REVERSAL_ARROWS = frozenset({"city->east", "city->west", "north->city", "south->city"})
 ROUTE_BUILDING_REFUSAL_FIELDS = frozenset(
@@ -818,7 +820,7 @@ def test_every_playtest_scenario_loads_validates_and_can_be_served() -> None:
         seen.add(path.name)
         checked += 1
 
-    assert checked == 6
+    assert checked == len(PLAYTEST_POSITION_NAMES)
     assert seen == set(PLAYTEST_POSITION_NAMES)
 
 
@@ -4328,7 +4330,7 @@ def test_every_playtest_end_window_directly_confirms_its_only_engine_action(tmp_
         finally:
             server.server_close()
 
-    assert len(observed) == len(PLAYTEST_POSITION_NAMES) == 6
+    assert len(observed) == len(PLAYTEST_POSITION_NAMES) == 7
     assert all(enabled == "true" and label == "end_turn" for _, enabled, label in observed), observed
 
     for scenario_path, _, _ in observed:

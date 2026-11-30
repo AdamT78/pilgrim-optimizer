@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 324,
-    "turn_steps": 324
+    "legal_actions": 325,
+    "turn_steps": 325
   },
-  "corpus_scenario_count": 324,
+  "corpus_scenario_count": 325,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -5049,6 +5049,28 @@
         "states_examined": 48880
       },
       "scenario": "scenarios/playtest/conversions_2p.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "dormitory_2p.txt",
+        "turn_steps": "dormitory_2p.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 46,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 2
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 3
+      },
+      "scenario": "scenarios/playtest/dormitory_2p.json"
     },
     {
       "capture_file_groups": {

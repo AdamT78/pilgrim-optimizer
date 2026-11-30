@@ -346,8 +346,8 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     assert moved == EXPECTED_MOVED_ACTION_DELTAS
     # Chapter House adds 78 and the different-resource Bank fixture adds five actions to both
     # representations; neither moves a Kogge+Cloisters delta.
-    assert sum(legacy_counts.values()) == 8387
-    assert sum(current_counts.values()) == 7575
+    assert sum(legacy_counts.values()) == 8433
+    assert sum(current_counts.values()) == 7621
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

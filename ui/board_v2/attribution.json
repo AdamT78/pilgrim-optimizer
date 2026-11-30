@@ -9483,6 +9483,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "24e994e14210722d284a72232f50e5fa3ec98c45e253fbf8627e1789290a367b"
     },
+    "duty_actions/allocation/relocate_acolytes/charcoal/allocation_relocate_acolytes_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from allocation_relocate_acolytes_left_v03.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Allocation, Relocate Acolytes -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "allocation_relocate_acolytes_left_v03.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "ebf8faaeb3b735752d674f3d0e7829c6d2fadd3ba06d4ac9a7025f276af9b5e2"
+    },
     "duty_actions/build_roads/build_road/build_roads_build_road_left_v03.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9508,6 +9522,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "89e74e544bc7c1ebba4e004d209f791f7c499a667566d6f1c299b9209feb0360"
+    },
+    "duty_actions/build_roads/build_road/charcoal/build_roads_build_road_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from build_roads_build_road_left_v03.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Build Roads, Build Road -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "build_roads_build_road_left_v03.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "600627f8f9842d2b35cfb19bc33a1f60e28f06e6d78144a5c5a042f31f5004fd"
     },
     "duty_actions/build_roads/build_shrine/build_roads_build_shrine_right_v02.png": {
       "state": "present",
@@ -9535,6 +9563,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "508bc64e8980ce3301e5ce4c37c7ed252ac09330060287b9f814a9f820ff26a1"
     },
+    "duty_actions/build_roads/build_shrine/charcoal/build_roads_build_shrine_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from build_roads_build_shrine_right_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Build Roads, Build Shrine -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "build_roads_build_shrine_right_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "3a38632c357b27b4381c1da98cb44f6cc061914fbc9d6416d4dfd73336aa42d3"
+    },
     "duty_actions/clerical/gain_coins/clerical_gain_coins_right_v07.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9560,6 +9602,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "5479536879dc2525f67e04b4dcd95b2209601546175d4b48ff535b2bcfd10580"
+    },
+    "duty_actions/clerical/gain_coins/charcoal/clerical_gain_coins_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from clerical_gain_coins_right_v07.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Clerical, Silversmith -- gain coins -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "clerical_gain_coins_right_v07.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "4399d99b1728093d72612c82573544074b74cb856e87959c92705ecd5a52700c"
     },
     "duty_actions/clerical/gain_piety/clerical_gain_piety_left_v05.png": {
       "state": "present",
@@ -9587,6 +9643,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "9e0507b414ec8db29bb9e1f4e2ccf57a47b3f1ac3bfb8cf7e44b90cfaaf719ec"
     },
+    "duty_actions/clerical/gain_piety/charcoal/clerical_gain_piety_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from clerical_gain_piety_left_v05.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Clerical, Devotion -- gain piety -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "clerical_gain_piety_left_v05.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "2202beea69a6bf216ce3a973cd76783a77a43d7283d0c39a45132d7e984aeb7c"
+    },
     "duty_actions/construct/construct_building/construct_construct_building_left_v02.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9612,6 +9682,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "9555b3d439d10b6f42168b9b3bebb47d035cf6c3e049214b0e2b02b2cdc1aa72"
+    },
+    "duty_actions/construct/construct_building/charcoal/construct_construct_building_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from construct_construct_building_left_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Construct, Construct Building -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "construct_construct_building_left_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "3fa456edcf5b953734c020a3a88e6b23e001ba2cec5755158b44fe9e374a0f2f"
     },
     "duty_actions/construct/construct_road/construct_construct_road_right_v02.png": {
       "state": "present",
@@ -9639,6 +9723,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "f56e0cc3d0a51b4e30600ce0a6b105bf8f4135c7773711b810785e65f115b0ca"
     },
+    "duty_actions/construct/construct_road/charcoal/construct_construct_road_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from construct_construct_road_right_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Construct, Construct Road -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "construct_construct_road_right_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "8a842c88203f34f9ba88e1387ba2e6685793a1bdaa4978fab3fc8b2ef0e15d9e"
+    },
     "duty_actions/give_alms/donate_building/give_alms_donate_building_right_v02.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9664,6 +9762,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "a4a7eb073acb60d5955df6dc9657ed79d2649541c2dfc2eeaf932b74eaf2da43"
+    },
+    "duty_actions/give_alms/donate_building/charcoal/give_alms_donate_building_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from give_alms_donate_building_right_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Give Alms, Donate Building -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "give_alms_donate_building_right_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "6b39a0ebade3b5b6d5beebad90c8899d89f8fe3c3773ce0fb6e66a7a33b44929"
     },
     "duty_actions/give_alms/give_alms/give_alms_give_alms_left_v02.png": {
       "state": "present",
@@ -9691,6 +9803,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "7b73f12eea10a5399d0a406dbb18e1d291ea03db41b8a7dd0708f3c68ccef81a"
     },
+    "duty_actions/give_alms/give_alms/charcoal/give_alms_give_alms_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from give_alms_give_alms_left_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Give Alms, Give Alms -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "give_alms_give_alms_left_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "788bfe96ce8c5b9fdd56c2d693143c25ae9cb71299574229a5e2a81d834eecc5"
+    },
     "duty_actions/ordination/ordain/ordination_ordain_left_v04.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9716,6 +9842,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "2ded3c65135eb17f3f7ab41ef1895ebe0461451a4e625abbd1200c9c305859dd"
+    },
+    "duty_actions/ordination/ordain/charcoal/ordination_ordain_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from ordination_ordain_left_v04.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Ordination, Ordain -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "ordination_ordain_left_v04.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "e0b4849aabfff1f476d987986c80a33365ec25b739717af4426606d93629a1ab"
     },
     "duty_actions/ordination/send_on_mission/ordination_send_on_mission_right_v05.png": {
       "state": "present",
@@ -9743,6 +9883,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "f519947c4b7381ba02d2d16556caceefda1c11913a21779d65126590fc25b751"
     },
+    "duty_actions/ordination/send_on_mission/charcoal/ordination_send_on_mission_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from ordination_send_on_mission_right_v05.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Ordination, Send on Mission -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "ordination_send_on_mission_right_v05.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "171e491b621b8290a9f4427fd9a9e94107bbc0dbe2019f3205b69990239b5080"
+    },
     "duty_actions/produce/gain_stone/produce_gain_stone_right_v02.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9768,6 +9922,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "2d1fb7941e7981d513803df33b41e2e81dcfc52773edfbfe28ee633d59104c6b"
+    },
+    "duty_actions/produce/gain_stone/charcoal/produce_gain_stone_right_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from produce_gain_stone_right_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Produce, Gain Stone -- Charcoal, out of reach",
+      "slot": "right",
+      "derivedFrom": "produce_gain_stone_right_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "962abc096826ada4dff628d60efad166008ffff1eceb123978a986cc14b9ced7"
     },
     "duty_actions/produce/gain_wheat/produce_gain_wheat_left_v02.png": {
       "state": "present",
@@ -9795,6 +9963,20 @@
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "882ceb6e44123a88b484a15b0998ee798e86ad4442e32d3c539609a5ee524633"
     },
+    "duty_actions/produce/gain_wheat/charcoal/produce_gain_wheat_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from produce_gain_wheat_left_v02.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Produce, Gain Wheat -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "produce_gain_wheat_left_v02.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "5b39d54d848d9b90cf13574d99755faa584883579491fb9f565eeaeb52043d16"
+    },
     "duty_actions/taxation/action_a/taxation_action_a_left_v03.png": {
       "state": "present",
       "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
@@ -9820,6 +10002,20 @@
       "modifications": "graded to the board's Cold Slate inactive state by tools/duty_art/pilgrim_slate_batch.py at its default gamma of 0.88. NOT A SECOND GENERATION AND NOT A SECOND DRAWING: the script takes each pixel's Rec.709 luminance (0.2126 R + 0.7152 G + 0.0722 B), interpolates that one number through a fixed twelve-stop blue-grey palette running (8,14,19) at black to (199,207,215) at white, ROUNDS THAT RESULT TO 8-BIT, and then applies gamma 0.88. The intermediate rounding is load-bearing and the script says so: fold the gamma into the palette and the output drifts by up to 2 per channel. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched -- which is why these are RGBA where their colour twins are RGB. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so two pixels of different hue but equal luminance come out identical: that is what makes the pair perfectly aligned and the board's crossfade between them exact rather than approximate.",
       "reproducibleBy": "python3 tools/duty_art/pilgrim_slate_batch.py <folder of *_active.png> --gamma 0.88, or call its convert_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen cold files byte for byte, and a guard in tests/action_board/ re-runs it on a pair so this claim cannot quietly become a story.",
       "sha256": "4967785e84274ddd2b1bc70900cb2f966a647304f0934ac8c6df42bafdc227ba"
+    },
+    "duty_actions/taxation/action_a/charcoal/taxation_action_a_left_charcoal_v01.png": {
+      "state": "present",
+      "creator": "Generated locally with Krea 2 Turbo (open weights) in ComfyUI",
+      "licence": "krea-2-community",
+      "source": "derived from taxation_action_a_left_v03.png; see that entry for where the drawing came from",
+      "collection": "Pilgrim board_v2 duty action art",
+      "title": "Taxation -- Charcoal, out of reach",
+      "slot": "left",
+      "derivedFrom": "taxation_action_a_left_v03.png",
+      "role": "the picture the board shows for this action when THIS SEAT MAY NOT TAKE IT -- no Acolytes of yours standing on the duty tile. It is the third of three states in one stack: charcoal when the duty is out of reach, Cold Slate when you may act there and have not chosen, colour when you have. Before this existed a duty tile with none of your people on it could not be selected at all, so its two pictures could not be looked at for the whole turn.",
+      "modifications": "graded to the board's Charcoal out-of-reach state by tools/duty_art/pilgrim_charcoal_batch.py at its default gamma of 0.84. THE SAME CURVE AS THE COLD SLATE TWIN, WITH THE COLOUR TAKEN OUT OF THE CURVE ITSELF: the script collapses the twelve-stop blue-grey palette to one neutral ramp by taking each stop's own Rec.709 luminance, then maps each pixel's luminance through that ramp, ROUNDS THAT RESULT TO 8-BIT, and applies gamma 0.84. The intermediate rounding is load-bearing in both scripts and for the same reason. Nothing is resized, cropped, sharpened, filtered or regenerated, no model is involved, and the alpha channel is copied through untouched. THE OUTPUT DEPENDS ONLY ON LUMINANCE, so this file sits pixel for pixel over its colour original and over the cold twin beside it -- which is what lets the card hold three states in one stack.",
+      "reproducibleBy": "python3 tools/duty_art/pilgrim_charcoal_batch.py <folder of *_active.png> --gamma 0.84, or call its grade_image() on the colour file named in derivedFrom. VERIFIED, NOT ASSERTED: running the vendored script over the fourteen colour files in this tree reproduces all fourteen charcoal files pixel for pixel, and a guard in tests/layout_lab/ re-runs it on every pair so this claim cannot quietly become a story.",
+      "sha256": "3e22f699186f539b066e77a1bb6fd3bfc87ecd389fa00323067ae526af068d3b"
     },
     "duty_actions/allocation/marks/allocation_actionA_left_mark_v01.webp": {
       "state": "present",
@@ -10163,6 +10359,7 @@
   },
   "nonSlotFoldersNote": "Folders under a duty that are NOT one of its actions. Every tool that walks duty_actions/ has to skip them, and until this key existed each one carried its own copy of the word 'masters' -- so when 'seals' appeared, the action board was taught about it and the layout lab was not, and the layout lab quietly drew a 78px wax seal as Clerical's 590x295 action card. One list, read by every walk.  `cutouts` joined this list the moment the folder existed, and NOT when it joins markFolders. The two lists answer different questions: markFolders is where a tile's mark may be drawn from, and this is which folders under a duty are not one of its two actions. A cutout is not an action either way. Leaving it out cost five action cards -- taxation, both Build Roads and both Construct -- which quietly drew a 68px emblem stretched across 590 x 295, because the cards' folders are walked in sorted order and `cutouts` lands after `action_a`, `build_road` and `construct_building` and overwrote them. The five that survived did so only because their folder names sort after the letter c.",
   "nonSlotFolders": [
+    "charcoal",
     "cold",
     "cutouts",
     "marks",

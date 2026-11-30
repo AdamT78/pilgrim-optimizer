@@ -71,9 +71,50 @@
      pointer"; a lit border would be a third thing said in the same channel as those two, on an
      object that is neither. The fill is a channel nothing else on this board uses.
      AT THE SAME ALPHA, through the same mix, so the lit frame is the ordinary frame in another
-     hue rather than a patch pasted over it -- and so --tile-alpha still reaches it. */
-  --plate-trade:#6B5021;
+     hue rather than a patch pasted over it -- and so --tile-alpha still reaches it.
+     AND DARKER THAN IT WAS, WHICH IS THE WHOLE OF WHAT "ANOTHER HUE" MEANS HERE. It was #6B5021,
+     and the frame it produced composited to a fill LIGHTER than --plate-edge: measured at 4x,
+     the edge is rgb(42,39,33) on every frame and the warm fill came out rgb(60,46,21). The edge
+     colour never changed -- the trade rule sets `background` and nothing else -- but its
+     POLARITY did, from a light line drawn round a dark panel to a dark line cut into a light
+     one, and that is what made the Merchant's frame read as a different kind of object rather
+     than as this one warmed. The edge stays where it is for every frame on the board; the fills
+     stay under it. */
+  --plate-trade:#32260F;
   --plate-trade-ground:color-mix(in srgb, var(--plate-trade) var(--tile-alpha), transparent);
+  /* AND THE SAME PLATE AGAIN, FOR THE TILE WHOSE DUTY IS CHOSEN -- BOTH OF ITS FRAMES.
+     WHY THE FRAMES AND NOT THE LINE. The bottom edge carried three meanings: under the pointer,
+     chosen, and on offer. The third is an ANIMATION, and an animation outranks every normal
+     declaration in the cascade -- so the pulse had to be written to stand down under the other
+     two, and a tile that was both chosen and on offer showed no pulse at all. Measured on the
+     board: with a Dormitory return being asked, the engine offered two tiles and the board drew
+     one, because the other was the chosen duty and sat at flat --line, which is the colour the
+     pulse breathes towards. The board was under-reporting the engine in a state anyone could
+     reach, since it opens with a duty chosen.
+     SO THE MANY-AT-ONCE STATE KEEPS THE STRONGEST CHANNEL. Offers arrive several at a time, are
+     transient, and have to be scannable across nine rectangles; the line is also the one thing
+     `bare` keeps. Chosen is one tile and persists, and you already know which one you pressed.
+     BOTH FRAMES, BECAUSE BOTH ICONS ARE LIVE. A chosen duty offers its action AND its tithe, so
+     lighting one frame would state half of it -- and the half it stated would read as "the
+     action is the chosen thing", which is a different claim and a wrong one. */
+  --plate-sel:#3C3719;
+  --plate-sel-ground:color-mix(in srgb, var(--plate-sel) var(--tile-alpha), transparent);
+  /* AND THE FOURTH, WHICH IS A COLOUR AND NOT AN ACCIDENT. A chosen tile may be the one the
+     Merchant is standing on, so the ground has four states and not two-plus-a-collision. Named
+     and tuned rather than left to whichever rule the cascade happens to apply last, which is how
+     a channel ends up with a value nobody chose. */
+  --plate-trade-sel:#403014;
+  --plate-trade-sel-ground:color-mix(in srgb, var(--plate-trade-sel) var(--tile-alpha), transparent);
+  /* THE FOUR, MEASURED OFF THE RENDERED PIXELS AT 4x RATHER THAN READ OFF THE TOKENS -- a frame
+     composites at 55% over the tile's ground and the film black behind it, so the token is not
+     the colour anybody sees. Luminance of the fill, against an edge that is 39.2 on every frame:
+         plain            17.3     edge lighter by 21.9
+         merchant         23.2     edge lighter by 16.0
+         merchant+chosen  28.7     edge lighter by 10.5
+         chosen           31.3     edge lighter by  7.9
+     A LADDER AND A POLARITY, which is what the guard holds: each state is lighter than plain,
+     the overlap sits between the two it is made of, and in every one of them the edge stays
+     lighter than the ground it surrounds. #6B5021 broke the last of those at 47.2. */
   /* NO --lift. A hovered tile used to rise 6px and a selected one stayed up, and both are gone:
      the tiles sit still now and say everything they have to say in colour. The variable went
      with the rule, along with the ::after that refilled the strip a rising tile vacated and the
@@ -324,6 +365,16 @@ body.full{background:#000}
    it was before this existed rather than fading to nothing, because a card that is blank until
    you point at it is indistinguishable from a card that is broken. The build says which ones. */
 .art.nocold img.hot{opacity:1;transition:none}
+/* AND THE THIRD STATE, WHICH IS THE ONE YOU MAY NOT HAVE. The charcoal picture is the bottom of
+   the stack and the Cold Slate one lies over it, so a card is cold wherever it may be taken and
+   charcoal only where it may not -- one class, lifted off the duty rather than off the slot.
+   NOTHING WARMS ON A LOCKED CARD. The hover rule above takes the colour layer most of the way
+   towards chosen, and select() refuses the click that would finish it; left in, the card would
+   make a promise the board does not keep. Both layers above the charcoal are held down rather
+   than removed, so the pictures are all still there the moment the duty becomes yours. */
+.art img.grey{opacity:1}
+.art.locked img.cold{opacity:0}
+.art.locked img.hot,.art.locked:hover img.hot{opacity:0}
 /* THE NAME ONLY, AND NO SCRIM BEHIND IT.
    The effect line used to live along the bottom of the picture and moved into the upper text box,
    which halved the scrim count and handed the bottom of every card back -- the corner the briefs
@@ -397,6 +448,13 @@ body.full{background:#000}
 /* AFTER THE HOVER RULE AND AT THE SAME WEIGHT, so a chosen card keeps its gold while the pointer
    is on it. This is the order .dcell already states for .lit and .sel, for the same reason. */
 .art.sel{outline-color:var(--line)}
+/* AND THE FRAME ROUND IT SAYS NOTHING EITHER. The picture was held at charcoal and the OUTLINE
+   was not: a card you cannot take still lit to --edge-lit under the pointer and, until the press
+   itself was gated, to --line when it was pressed. Two of the three things a card says were
+   answering a question the third had already refused. Last, and both states in one rule, because
+   `.art:hover` and `.art.sel` are each two classes and so is this -- it has to come after them
+   and it has to cover both. The cursor goes with them: a pointer is a promise. */
+.art.locked,.art.locked:hover{outline-color:var(--edge);cursor:default}
 /* `.panel` IS OFF BOTH OF THESE, AND OFF THE BOARD. The Take Tithe box was the only panel v2
    drew -- the City's is v1's -- so the class now matches nothing here. The rules are deleted
    rather than left to style an element that no longer exists, which is how a stylesheet ends up
@@ -481,10 +539,13 @@ body.full{background:#000}
 .pawn .n{position:absolute;font:700 17px/1 Georgia,serif;color:#1b1a16;text-shadow:0 1px 0 #ffffff40}
 
 /* ---- the duty grid ---------------------------------------------------------------------- */
-/* NINE RECTANGLES WHERE THE WHEEL WAS, carrying the wheel's own three states.
-   A face was a filled shape and could be brightened; a cell is an OUTLINE, and there is nothing
-   inside it to brighten. So hover and selection are carried by the border and the ground
-   instead -- the same two states, said in the only language this object has. */
+/* NINE RECTANGLES WHERE THE WHEEL WAS, AND THE LINE SAYS ONE THING NOW.
+   It carried three: under the pointer, chosen, and the sow is asking about this tile. Two of
+   those have left. The pulse stays because it is the one that arrives several at a time, is
+   transient, and has to be read across nine rectangles at a glance -- and because the bottom
+   edge is the only thing `bare` keeps. Chosen moved into the two icon frames, which is where the
+   thing it is about already lives. Hover left the wheel altogether: the status line names what
+   the pointer is on, and the pointer is already pointing at it. */
 .dcell{position:absolute;--rest:var(--edge);border:2px solid var(--rest);
   border-radius:3px;background:#14120f;
   cursor:pointer;display:grid;place-items:start stretch;overflow:hidden;
@@ -494,13 +555,14 @@ body.full{background:#000}
    middle of the word -- ALLOCATION unreadable behind three figures on the first build. The
    wheel never had this problem because its labels were in the drawing and the figures ringed
    the outside of it. A rectangle has an inside, and now two things want to be in it. */
-.dcell.lit{border-color:var(--edge-lit);background:#1b1813}
-/* SELECTION IS A SECOND STATE, NOT THE SAME ONE. The tile has carried `sel` since there was a
-   board, and the wheel's faces were given it for the same reason: without a second state,
-   hovering one duty while another is selected shows two identical highlights and no way to tell
-   which is which. Lit is the hover; selected is lit plus the gold this board uses everywhere
-   else to say "this one is chosen". */
-.dcell.sel{border-color:var(--line);background:#231d12}
+/* NO .dcell.lit. Hover was `--edge-lit` on all four edges and a lifted ground, and on the wheel
+   it is gone: it shared the line with the pulse, which meant pointing at a tile the engine was
+   asking about stopped the tile saying so. The action row below still wears it, where it is the
+   only affordance a card has and where nothing pulses.
+   SELECTION KEEPS THE GROUND AND GIVES UP THE LINE. The warm ground was always half of this
+   state; the gold edge was the other half and is what the pulse needs back. In `bare` the ground
+   goes with everything else, which is why the frames carry this too -- see .iplate.sel. */
+.dcell.sel{background:#231d12}
 /* THE CENTRE IS THE CITY, AND IT IS NOT A DUTY. It stood dashed and nameless while it stood for
    nothing; it is where the City panel went when the bottom right of the board was cleared, so it
    is solid now -- a dashed box under a title that says City would be the drawing contradicting
@@ -522,9 +584,10 @@ body.full{background:#000}
    height, and everything inside is placed against the PADDING box -- so the plate, the parchment
    and the whole figure row would shift two pixels and the one thing this checkbox must not do is
    change the arrangement it was added to look at. Colour is the only thing that moves.
-   AND IT COMES LAST ON PURPOSE. `.lit` and `.sel` set `border-color` as a shorthand, so this
-   rule overriding three of the four leaves the BOTTOM edge carrying the state -- hover and
-   selection still read, in the only language a bare cell has left. */
+   AND IT COMES LAST ON PURPOSE, THOUGH THERE IS LESS LEFT TO COME LAST OF. It used to override
+   the three edges `.lit` and `.sel` set as a shorthand, leaving the BOTTOM edge carrying both.
+   Neither sets a border now; what this rule still does is take the ground away, which is half of
+   what `sel` says -- so a chosen tile in `bare` is its two frames and nothing else. */
 .dcell.bare{background:transparent;border-top-color:transparent;
   border-left-color:transparent;border-right-color:transparent}
 /* THE SOW MAY CONTINUE HERE, SAID ON THE LINE THE ACOLYTES STAND ON.
@@ -549,14 +612,17 @@ body.full{background:#000}
    --rest RATHER THAN A HUE IN THE KEYFRAMES, because the City has a different one and pulses
    too. Every cell declares where its own edge sits when nothing is happening and the animation
    returns it there, so #46413a is not written down twice.
-   NOT WHILE YOU POINT AT IT, AND NOT ONCE IT IS CHOSEN. A running animation outranks every
-   normal declaration in the cascade, so an unscoped pulse would swallow its own hover and never
-   show --edge-lit, and would drag a chosen tile's bottom edge back down off the gold. */
-.dcell.offer:not(.lit):not(.sel){animation:offer 1.15s ease-in-out infinite}
+   AND NOTHING STANDS IT DOWN ANY MORE. It used to be scoped `:not(.lit):not(.sel)`, because a
+   running animation outranks every normal declaration in the cascade and would otherwise have
+   swallowed the hover and dragged a chosen tile's edge off its gold. Both of those states have
+   left this line, so there is nothing left to defer to -- and the deferring was the bug: a tile
+   that was chosen AND on offer showed no pulse at all, so the board drew one offer where the
+   engine had made two. */
+.dcell.offer{animation:offer 1.15s ease-in-out infinite}
 @keyframes offer{0%,100%{border-bottom-color:var(--rest)}50%{border-bottom-color:var(--line)}}
 /* The information is in the colour and not in the travel, so it survives the motion being off. */
 @media (prefers-reduced-motion:reduce){
-  .dcell.offer:not(.lit):not(.sel){animation:none;border-bottom-color:var(--line)}}
+  .dcell.offer{animation:none;border-bottom-color:var(--line)}}
 /* YOUR ACOLYTES ARE ON THIS TILE, WHICH IS WHAT BOTH FILMS MARK.
    A TWELVE-SECOND FILM OF SMOKE RISING OFF THE LINE THE ACOLYTES STAND ON, which is the reason
    the tile is marked at all -- the light comes off your own people rather than being painted on
@@ -626,6 +692,11 @@ body.full{background:#000}
 .tframe{pointer-events:none}
 /* THE ONE TILE THE MERCHANT IS STANDING ON wears it in the lit hue. */
 .iplate.trade{background:var(--plate-trade-ground)}
+/* AND BOTH FRAMES OF THE CHOSEN DUTY, which is where "this one is chosen" is said now. One
+   selector per state and one for the overlap, so a chosen tile that is also the Merchant's gets
+   a ground somebody chose rather than whichever of two rules the cascade reached last. */
+.iplate.sel{background:var(--plate-sel-ground)}
+.iplate.trade.sel{background:var(--plate-trade-sel-ground)}
 /* THE MERCHANT ITSELF, WHICH IS NO LONGER ON THE LINE AT ALL.
    It is one wagon on one tile, not an emblem in a row of emblems -- see merchantTileBox. A child
    of the cell and placed after the smoke, so it paints above the artwork and the haze and below
@@ -782,6 +853,7 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
   <span class=tag>sow</span>
   <select id=rSow title="which recorded sow the button beside this walks. One recording covers one reach -- the plain sow, or the sow as it stands with a route building the scenario already owns -- because a page cannot ask which building a sow is using, and a union of reaches would light tiles further than the acolytes can actually walk. Choosing here loads nothing; the button does"></select>
   <button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button>
+  <button id=bMerch title="move the Merchant one duty tile clockwise, which is what the rules do at the end of a round. pilgrim/rules/merchant.py: it rides the eight duty tiles, starts on Taxation and never enters the City -- so this walks the same ring and wraps round to where it started after eight presses. There are no turns in v2, so the press stands in for the round end; what the Merchant PROVIDES -- the tithe counter on the tile it stands on -- is not wired to anything here yet">merchant &#9656;</button>
   <button id=bReset title="put the board back exactly as it opened: who stands where, the seat, the size of the table, the phase, and anything left in hand or half-walked. The sliders are left alone -- they are the arrangement you are tuning, not the state you are playing with">reset</button>
   <span class=tag id=gridTag
         title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
@@ -843,6 +915,8 @@ var MERCHANT = __MERCHANT__;
 // Taxation carries no counter, so a Merchant standing there provides nothing and there is no
 // frame anywhere to light. The wagon is what says so. Pass --merchant to the generator to look
 // at any other tile.
+// THE OPENING POSITION AND NOTHING MORE, since the control beside reset walks it from here. The
+// board's own copy is S.merchant; this is what it opens on and what the reset puts back.
 var MERCHANT_AT = __MERCHANT_AT__;
 
 // WHO ELSE IS ON THE WHEEL WHEN THE TABLE IS SHORT, keyed by the number of players.
@@ -915,13 +989,74 @@ var SOWS = __SOW__;
 // building a sow is using and a union of several reaches is a lie about every one of them.
 var SOW = SOWS[0];
 var SOWAT = null;
+// AND WHICH TILE A RETURN WAS ANSWERED FROM, WHILE ITS ACOLYTE IS STILL IN THE AIR.
+//
+// A start-of-turn return is ONE step in the engine -- it moves one Acolyte from a Duty action to
+// the City in a single commit -- so the recording has one node for it and no intermediate state
+// at all. The two beats are this page's drawing of that: the lift, then the landing, because a
+// figure crossing the board with nothing in between is the one motion nothing else here does.
+//
+// SO THE ANSWER HAS TO SURVIVE THE LIFT. The walk advances on which tile was chosen, and a hand
+// cannot say where its occupant came from -- it holds people, not places. Null whenever nobody
+// is in the air, which is every state but that one.
+var SOWREL = null;
 // AND WHAT TO CALL IT, out of the recording rather than off a filename.
-function sowLabel(rec){ return rec.route_building || "plain"; }
+// WHAT A RECORDING COVERS, in whichever buildings make it different from the plain sow. THE
+// REACH ALONE STOPPED TELLING THEM APART: a Dormitory recording sows no further than the plain
+// one -- the return happens before the sow and uses no route building at all -- so naming them
+// by reach called two different questions by the same name. The build names them the same way
+// and refuses two that would collide; a guard holds the two spellings together.
+function sowLabel(rec){
+  var named = [];
+  if (rec.route_building) named.push(rec.route_building);
+  if (rec.start_turn_building) named.push(rec.start_turn_building);
+  return named.length ? named.join(" + ") : "plain";
+}
 function filmPhases(slug){
   var all = Object.keys(FILMS.byPhase || {});
   if (slug !== CITY_SLOT) return all;
   var only = FILMS.city || [];
   return all.filter(function(p){ return only.indexOf(p) >= 0; });
+}
+
+// THE NEXT DUTY CLOCKWISE, READ OFF THE ANGLES THE WHEEL IS ALREADY DRAWN AT.
+//
+// NOT A LIST OF COMPASS POINTS. pilgrim/rules/merchant.py derives the same step from the board
+// graph in configs/board.json and says why in as many words: a second ordering is a copy that can
+// disagree with the ring the sow moves over, and the disagreement would be silent. This page has
+// no graph -- it is not allowed one -- but it does have the angle every duty is placed at, which
+// IS that ring, and which the grid is laid out from. So the successor is the duty at the next
+// angle round.
+//
+// AND THE CITY IS NOT IN IT, for free rather than by a rule: GEO.duties is the eight, and the
+// City is a different thing on this board. The Merchant never enters it.
+function nextClockwise(slug){
+  var ring = GEO.duties.slice().sort(function(a, b){ return a.clock - b.clock; }), i;
+  for (i = 0; i < ring.length; i++)
+    if (ring[i].slug === slug) return ring[(i + 1) % ring.length].slug;
+  return null;
+}
+
+// ONE TILE CLOCKWISE, WHICH IS A ROUND END WITH NO ROUND BEHIND IT.
+//
+// pilgrim/rules/merchant.py advances the Merchant at the end of every round for the whole game.
+// v2 has no turns and no rounds -- it has a board and controls that move it -- so this is a press,
+// and the control's own title says that is what it stands in for rather than implying a turn
+// structure that is not here.
+//
+// A FUNCTION RATHER THAN A CLOSURE ON THE BUTTON, so what a press does can be RUN by a guard
+// instead of read off the source: "it moves the state and redraws" is two claims, and a test that
+// matches the text of the second one passes just as well when the call is behind a condition that
+// is never true.
+function moveMerchant(){
+  var to = nextClockwise(S.merchant);
+  if (!to) return false;
+  S.merchant = to;
+  // THE WAGON IS BUILT BY drawGrid AND BY NOTHING ELSE. It is a child of the cell, placed against
+  // that rectangle's own measurements, so moving it is a rebuild of the nine -- the same one
+  // every slider does.
+  drawGrid();
+  return true;
 }
 
 var FILM_T0 = Date.now() / 1000;
@@ -957,6 +1092,10 @@ var S = {
   // colour per figure and a count cannot answer that -- and because what the engine will
   // have to hand over the day it fills this is people rather than a number.
   hand: [],
+  // AND WHERE THE MERCHANT IS STANDING, which stopped being a build-time constant when the
+  // control beside reset was added. It is board state like the occupancy above it: the reset
+  // puts it back, and the three places that draw it ask here rather than asking the build.
+  merchant: MERCHANT_AT,
   city: Object.assign({}, GEO.start.city)
 };
 // AND THE BOARD OPENS BY THE RULE A CLICK USES, rather than on a typed null that happens to be
@@ -1271,17 +1410,43 @@ function titheAt(slug){
 // AND THE MIST HAS BEEN DRAWING THIS ALL ALONG. markStanding() turns a tile's smoke on where
 // standsOn(S.seat, slug), so the set of tiles a seat may tithe at has been on screen since
 // before any of them could be clicked.
-function canTitheAt(slug){
-  return titheAt(slug) !== null && standsOn(S.seat, slug) && eligible(slug);
+// WHETHER THIS SEAT MAY TAKE ANYTHING AT THIS TILE, which is the one question behind all three
+// of a tile's choices: its two actions and its tithe.
+//
+// BOTH HALVES, AND THE TITHE ALREADY ASKED BOTH. A tithe wanted `standsOn` AND `eligible`; an
+// action asked `eligible` alone -- and since eligible() opens with "outside Action Selection
+// every duty is open", that left the board offering an ACTION at a tile where it refused the
+// TITHE. In Ready/City you could press a charcoal card, watch its frame go gold and the commit
+// mark come up, on a duty you have nobody on. Which is the disagreement
+// test_tithing_and_acting_ask_one_standing_rule exists to prevent, arriving from the other side.
+//
+// IT IS standsOn TODAY AND NOT WRITTEN AS standsOn. The phase half is an AND, so while
+// eligible() answers true outside Action Selection the pair reduces to standing -- which is
+// exactly what the cards draw. Keeping eligible() in the chain means that if the phase rule ever
+// tightens, every one of the three choices tightens with it rather than three call sites being
+// remembered.
+function takeable(slug){
+  return standsOn(S.seat, slug) && eligible(slug);
 }
 
+function canTitheAt(slug){
+  return titheAt(slug) !== null && takeable(slug);
+}
+
+// THE CARD, AND NOT THE TILE. Hover used to light both: `--edge-lit` on all four of the cell's
+// edges and a lifted ground, matching the card below it so the pair read as one object.
+//
+// IT SHARED THE LINE WITH THE PULSE, WHICH IS WHY IT HAS GONE. A running animation outranks a
+// normal declaration, so the pulse was scoped to stand down under hover -- and pointing at a tile
+// the engine was asking about stopped it saying so, which is the opposite of what pointing at
+// something should do. The status line already names what the pointer is on, and the pointer is
+// on it, so the wheel says it twice in a channel it cannot spare and once in one it can.
+//
+// THE ACTION ROW KEEPS IT. Down there it is the only affordance a card has, and nothing pulses.
 function lightFace(slug){
   GEO.duties.forEach(function(d){
     var tile = document.getElementById("tile-" + d.slug);
-    var face = document.getElementById("dcell-" + d.slug);
-    var on = (slug === d.slug);
-    if (tile) tile.classList.toggle("lit", on);
-    if (face) face.classList.toggle("lit", on);
+    if (tile) tile.classList.toggle("lit", slug === d.slug);
   });
 }
 
@@ -2355,8 +2520,15 @@ function drawGrid(){
       // does that a duty tile does. Still not a ninth choice: this never reaches pickDuty, so
       // the eight things you may SELECT stay eight. But acolytes are sown to the City and
       // through it, and a step you cannot click is not a step.
+      //
+      // AND WHILE ONE IS COMING HOME TO IT, which is a phase earlier. A return is answered in
+      // Ready/City and the City is where the acolyte lands -- so gating this on the sow phase
+      // left the one lit tile on the board unclickable with somebody in the air, reachable
+      // only by the automatic landing. The same rule the duty tiles use: a running walk owns
+      // the board, whichever phase the board says it is in.
       cell.addEventListener("click", function(){
-        if (S.editing || S.phase !== GEO.sowPhase) return;
+        if (S.editing) return;
+        if (SOWAT === null && S.phase !== GEO.sowPhase) return;
         sowClick(CITY_SLOT);
       });
       return;
@@ -2424,7 +2596,7 @@ function drawGrid(){
     // which happens first. One counter for both would report "three without room for icons" on a
     // board whose icons are all drawn.
     if (tkey !== null && !L.hasTithe) TITHES_DROPPED++;
-    if (hasPlate && d.slug === MERCHANT_AT && !L.merchant) MERCHANTS_DROPPED++;
+    if (hasPlate && d.slug === S.merchant && !L.merchant) MERCHANTS_DROPPED++;
     r.figLeft = L.figLeft;
     r.figRight = L.figRight;
     // AND WHERE THIS DUTY'S PEOPLE STAND, which drawFigures reads back off GRIDPOS. It runs
@@ -2438,6 +2610,11 @@ function drawGrid(){
                              width: px(L.frameW), height: px(plateH),
                              borderRadius: px(GEO.ribbon.radius)})
       : cell;
+    // WHOSE FRAME THIS IS, carried the way the seals and the resource marks already carry it.
+    // The frames are children of #board rather than of the cell -- they are positioned over the
+    // grid, not laid out inside it -- so a descendant selector cannot reach them from the cell's
+    // own `sel`, and markChosen sweeps them by this instead.
+    if (hasPlate) plate.dataset.duty = d.slug;
     // THE RESOURCE'S FRAME, WHICH IS THE SAME OBJECT. Same class, nothing added, so it cannot
     // drift from the one beside it; `trade` is the only thing that ever distinguishes them, and
     // only on the one tile the Merchant is standing on.
@@ -2446,7 +2623,8 @@ function drawGrid(){
                   {left: px(L.titheFrame.x), top: px(L.titheFrame.y),
                    width: px(L.titheFrame.w), height: px(L.titheFrame.h),
                    borderRadius: px(GEO.ribbon.radius)});
-      if (d.slug === MERCHANT_AT) tf.classList.add("trade");
+      tf.dataset.duty = d.slug;
+      if (d.slug === S.merchant) tf.classList.add("trade");
     }
 
     for (var k = 0; hasPlate && k < nAct; k++){
@@ -2590,7 +2768,7 @@ function drawGrid(){
     // NO HANDLES AND NO DATASET. The resource carries `hoverDuty` because the Take Tithe box
     // lights the tiles that feed it; nothing points at the merchant, nothing lights it, and a
     // marker that answered the pointer would promise a move that does not exist yet.
-    if (d.slug === MERCHANT_AT && L.merchant && MERCHANT.src){
+    if (d.slug === S.merchant && L.merchant && MERCHANT.src){
       // A CHILD OF THE CELL, APPENDED AFTER THE SMOKE, which is the whole stacking order: above
       // the artwork and the haze because the cell paints them first, below the acolytes because
       // they are later siblings of the cell. No z-index anywhere.
@@ -2619,10 +2797,7 @@ function drawGrid(){
   // AND THROUGH dutyChosen(), NOT THROUGH A COPY OF IT. The rule has a tithe half; a sweep that
   // asked `d.slug === S.duty` here put the gold back during a tithe and disagreed with the tile
   // beside it. See dutyChosen().
-  GEO.duties.forEach(function(d){
-    var cell = document.getElementById("dcell-" + d.slug);
-    if (cell) cell.classList.toggle("sel", dutyChosen(d.slug));
-  });
+  markChosen();
   // AND WHICH FACE THE WILDCARD'S FRAME IS WEARING, for exactly the reason the sweep above gives.
   // The three picks are created standing down; a rebuild during an open choice -- which is every
   // nudge of a slider while a cornucopia is answered -- would close the expansion under the
@@ -3071,7 +3246,14 @@ function swatchFor(who){
 //
 // AND THE SAME OVERFLOW RULE, which is why the box is as deep as the City's. See GEO.hand.
 function drawHand(){
-  if (!FIGSIZE || S.phase !== GEO.sowPhase) return;
+  // AND WHILE SOMEBODY IS COMING HOME, WHICH IS A PHASE EARLIER. A start-of-turn return lifts
+  // one acolyte in Ready/City and puts them down in the City, and the whole reason it is drawn
+  // as two beats is that the hand is where a figure in transit lives. Gated on the sow phase
+  // alone, that acolyte was drawn NOWHERE between the two clicks: gone from the tile, not yet
+  // in the City, and not in the hand either -- a figure that vanishes and reappears, which is
+  // exactly the motion the two beats exist to avoid.
+  if (!FIGSIZE) return;
+  if (S.phase !== GEO.sowPhase && SOWREL === null) return;
   var n = S.hand.length;
   if (!n) return;
   // THE CITY'S OWN ROWS, TAKEN AT DRAW TIME. Lining the hand up with the middle of the wheel
@@ -3126,10 +3308,14 @@ function drawHand(){
 // hand -- none of that is in this file and none of it should be. These two move people between
 // a list and a list; everything about whether that was allowed is answered elsewhere, and in v2
 // it is answered by hand through the offer control.
-function liftFrom(slug){
+// HOW MANY IS THE CALLER'S BUSINESS AND STILL NOT A RULE. A sow lifts everybody this seat has
+// on the tile it starts from -- that is what a fistful is -- and a start-of-turn return brings
+// ONE person home. Neither of those facts is decided here: this moves people from a list to a
+// list, and whoever calls it knows which question is being answered.
+function liftFrom(slug, justOne){
   var here = S.occupancy[slug] || [], kept = [], took = 0, i;
   for (i = 0; i < here.length; i++){
-    if (here[i] === S.seat){ S.hand.push(S.seat); took++; }
+    if (here[i] === S.seat && !(justOne && took)){ S.hand.push(S.seat); took++; }
     else kept.push(here[i]);
   }
   if (!took) return false;
@@ -3210,8 +3396,20 @@ function sowNode(){
 // said at this point, and adding to it leaves tiles blinking from a question already over.
 function offersFrom(node){
   S.offers = {};
-  if (!node || (node.decision !== "route" && node.decision !== "omit")) return;
-  (node.lit || []).forEach(function(pos){
+  if (!node) return;
+  var lit = null;
+  if (node.decision === "relocation"){
+    // ONE NODE, TWO QUESTIONS, NEVER BOTH AT ONCE. Before the lift: the tiles somebody may
+    // come home from, which is what the engine offered. After it: the one place the step it
+    // offered says they go, which is not a choice between tiles and is lit so the hand has
+    // somewhere to put down.
+    lit = SOWREL === null ? (node.lit || [])
+        : [((node.moves || {})[String(SOWREL)] || {}).to];
+  } else if (node.decision === "route" || node.decision === "omit"){
+    lit = node.lit || [];
+  }
+  if (!lit) return;
+  lit.forEach(function(pos){
     var slug = sowSlug(pos);
     if (slug) S.offers[slug] = true;
   });
@@ -3225,14 +3423,25 @@ function offersFrom(node){
 var SOW_ASKS = {
   origin: "Pick up your Acolytes \u2014 the mist is where they stand",
   route: "Put one down where the sow may continue",
-  omit: "Which tile did the sow step over?"
+  omit: "Which tile did the sow step over?",
+  relocation: "One Acolyte may come home \u2014 or press Sowing to leave them where they are",
+  // NOT A DECISION THE RECORDING HAS, and the only entry here that is not. It is the second
+  // beat of the one above: the answer is taken, the acolyte is in the air, and the line says
+  // where they are going rather than going quiet between the lift and the landing.
+  relocation_landing: "Put them down in the City"
 };
 // AND IT IS SAID ON THE STATUS LINE, which is where this board already answers "what is
 // being asked" -- see phaseLine. The note below the toolbar was the other candidate and is
 // the wrong one: it carries the build's own warnings about missing sound beds, and writing
 // a sentence into it would quietly throw those away.
 function sowLine(){
-  var d = sowNode().decision;
+  var n = sowNode(), d = n.decision;
+  if (d === "relocation" && SOWREL !== null) d = "relocation_landing";
+  // AND IT SAYS WHEN THERE IS NO WAY OUT OF A RETURN. The refusal is the engine's: `skip` is
+  // there because legal_actions still offers whole turns with nothing committed, and a step
+  // the engine made mandatory would arrive without one.
+  if (d === "relocation" && n.skip === undefined)
+    return "One Acolyte must come home \u2014 this one cannot be declined";
   return SOW_ASKS[d] || ("the recording is asking for " + d);
 }
 
@@ -3259,14 +3468,20 @@ function startRecordedSow(){
   var pick = document.getElementById("rSeat");
   if (pick) pick.value = S.seat;
   S.hand = [];
-  S.phase = GEO.sowPhase;
+  SOWREL = null;
   SOWAT = SOW.root;
+  // A RECORDING THAT BEGINS WITH A RETURN BEGINS BEFORE THE SOW. Ready/City is when a Dormitory
+  // brings somebody home -- the phase line has said so since there were phases -- and the phase
+  // is where this board says which question it is asking. Opening in Sowing would put the right
+  // tiles under the wrong heading.
+  S.phase = sowNode().decision === "relocation" ? GEO.readyPhase : GEO.sowPhase;
   offersFrom(sowNode());
   sowDraw();
 }
 function stopRecordedSow(){
   sowStopRun();
   SOWAT = null;
+  SOWREL = null;
   S.offers = {};
   sowDraw();
 }
@@ -3288,6 +3503,10 @@ function sowDraw(){
 // does nothing and says nothing.
 function sowStep(slug){
   var pos = sowPos(slug), n = sowNode();
+  // A RETURN HAS ITS OWN GATE, because its second click lands on a tile this node never lit:
+  // where the acolyte goes belongs to the step the engine offered, not to a choice between
+  // tiles, so the lit set is not what decides whether that click is allowed.
+  if (n.decision === "relocation") return relocStep(pos, slug);
   if (pos < 0 || n.lit.indexOf(pos) < 0) return null;
   if (n.decision === "origin"){
     if (!liftFrom(slug)) return null;
@@ -3352,7 +3571,8 @@ var OPENING = null;
 function rememberOpening(){
   OPENING = JSON.stringify({
     occupancy: S.occupancy, hand: S.hand, offers: S.offers, duty: S.duty, slot: S.slot,
-    tithe: S.tithe, seat: S.seat, players: S.players, phase: S.phase, city: S.city
+    tithe: S.tithe, seat: S.seat, players: S.players, phase: S.phase, city: S.city,
+    merchant: S.merchant
   });
 }
 // AND THE WALK IS PUT DOWN WITH IT. SOWAT is not part of S -- it is where a recording has got
@@ -3363,8 +3583,79 @@ function restoreOpening(){
   var o = JSON.parse(OPENING), k;
   for (k in o) S[k] = o[k];
   SOWAT = null;
+  SOWREL = null;
   return true;
 }
+
+// ONE ANSWER, TWO BEATS, AND NO RULE ABOUT EITHER.
+//
+// The engine offers a start-of-turn return as a committed step and applies it in one go. The
+// recording carries that as ONE node -- which tiles may be answered, and for each of them which
+// acolyte moves where, measured from the engine's own board before and after. So this page is
+// not deciding anything here: it lifts the person the step names from the tile you pointed at,
+// and puts them down where the step says, which for a Dormitory is the City.
+//
+// WHY IT IS NOT ONE CLICK. Everything else that moves a figure on this board moves it through
+// the hand, and "in hand" is drawn. A return that teleported somebody would be the only motion
+// here with no middle, and the middle is the part that reads as a rule being applied to you.
+//
+// WHY THE SECOND BEAT IS STILL A STEP AND NOT AN ANIMATION. With the automatic sow on, the
+// landing is taken on the same clock as a forced route step and makes the same sound. With it
+// off, the City is lit and you put them down yourself -- so there is no setting in which an
+// acolyte is left in the air with nothing to click.
+function relocStep(pos, slug){
+  var n = sowNode(), move, took, to;
+  if (SOWREL === null){
+    if (pos < 0 || n.lit.indexOf(pos) < 0) return null;
+    // ONE ACOLYTE, NOT THE FISTFUL, which is the whole of what the building says.
+    if (!liftFrom(slug, true)) return null;
+    SOWREL = pos;
+    offersFrom(n);
+    return "relocation";
+  }
+  move = (n.moves || {})[String(SOWREL)] || {};
+  if (pos !== move.to) return null;
+  if (!dropAt(slug)) return null;
+  // THE WALK ADVANCES ON THE ANSWER, NOT ON THE LANDING. Where they came down was the step's to
+  // decide; which tile you chose is what the recording branches on, and the two are different
+  // positions on every path -- a Dormitory answers a duty tile and lands in the City.
+  took = SOWREL;
+  SOWREL = null;
+  to = (n.next || {})[String(took)];
+  SOWAT = (to === undefined) ? null : to;
+  // AND THE SOW BEGINS, which is what answering this was for. The board was in Ready/City
+  // because that is when a return happens; every branch of a return leads to a sow, which the
+  // build checks of the recording rather than this line assuming it.
+  S.phase = GEO.sowPhase;
+  offersFrom(sowNode());
+  return "relocated";
+}
+
+// NOBODY COMES HOME, AND THE SOW BEGINS. Pressing Sowing is the gesture, because that is what
+// declining a start-of-turn return means -- you leave your people where they are and set off.
+//
+// IT IS A BRANCH OF THE RECORDING AND NOT AN ESCAPE FROM IT. The engine offers whole turns from
+// the state with nothing committed, which is why `skip` is there at all; a step the engine made
+// mandatory arrives without one and this refuses, leaving the phase chip to do what it always
+// did. So the walk continues into the board where nobody moved rather than being abandoned.
+//
+// NOT WHILE SOMEBODY IS IN THE AIR. Half an answer is not a state the recording has, and the
+// only lit tile then is where they are going.
+function declineReturn(){
+  var n = sowNode();
+  if (SOWAT === null || SOWREL !== null) return false;
+  if (n.decision !== "relocation" || n.skip === undefined) return false;
+  sowStopRun();
+  SOWAT = n.skip;
+  S.phase = GEO.sowPhase;
+  offersFrom(sowNode());
+  return true;
+}
+
+// WHICH GESTURES PUT SOMEBODY DOWN, named once because two places ask. A placement is the one
+// thing on this board that happens TO it, and it has a cue of its own; choosing -- a fistful
+// lifted, an acolyte called home, a stepped-over tile named -- keeps the choosing sound.
+function landed(took){ return took === "route" || took === "relocated"; }
 
 // HALF A SECOND BETWEEN ACOLYTES, which is the whole reason the automatic steps are paced
 // rather than resolved at once. Eight placements in one frame is one noise and one redraw; at
@@ -3401,6 +3692,15 @@ function sowStopRun(){
 function forcedStep(){
   if (SOWAT === null) return -1;
   var n = sowNode();
+  // A LANDING IS NOT A CHOICE EITHER, so it is taken on the same clock as a forced step: the
+  // step the engine offered names where the acolyte goes and there is exactly one such place.
+  // THE LIFT BEFORE IT IS A REAL QUESTION -- which of your people comes home -- and is never
+  // answered for you, for the same reason a lone origin is not: that one is you starting.
+  if (n.decision === "relocation"){
+    if (SOWREL === null) return -1;
+    var where = (n.moves || {})[String(SOWREL)];
+    return where && typeof where.to === "number" ? where.to : -1;
+  }
   if (n.decision !== "route" || n.lit.length !== 1) return -1;
   return n.lit[0];
 }
@@ -3443,19 +3743,22 @@ function sowClick(slug){
   // when it is not. Two ways to sow is one too many to have live at the same time.
   if (SOWAT !== null){
     var took = sowStep(slug);
-    if (!took) return;
+    // AND IT SAYS WHETHER IT TOOK THE CLICK, because something else wants it when this does not.
+    // A walk asks about two or three tiles and the board has nine; the other six were inert
+    // while one was running, which is not "the walk owns the board", it is the board being dead.
+    if (!took) return false;
     // THE CUE IS THE GESTURE'S, NOT THE CONTROL'S. An acolyte landing is the one thing here
-    // that happens TO the board; lifting a fistful and naming the tile a route stepped over
-    // are both you choosing, and they keep the choosing sound.
-    sfxWake(); sfx(took === "route" ? "place" : "select");
+    // that happens TO the board; lifting a fistful, bringing one home and naming the tile a
+    // route stepped over are all you choosing, and they keep the choosing sound.
+    sfxWake(); sfx(landed(took) ? "place" : "select");
     sowDraw();
     sowRunOn();
-    return;
+    return true;
   }
   // ASKED BEFORE THE MOVE, because the move is what changes the answer.
   var holding = S.hand.length > 0;
   var did = holding ? (S.offers[slug] ? dropAt(slug) : false) : liftFrom(slug);
-  if (!did) return;
+  if (!did) return false;
   // AND THE SAME CUE FOR THE SAME EVENT, however it was reached. A placement that was silent
   // when you clicked it and audible when the board took it would read as a bug in one of the
   // two.
@@ -3463,6 +3766,7 @@ function sowClick(slug){
   // THE SAME REDRAW THE WALK USES. Picking somebody up changes the mist now, so the two paths
   // cannot redraw different subsets of the board and stay in step.
   sowDraw();
+  return true;
 }
 
 // THE SLIDERS, AND THE ONLY THING ON THIS PAGE THAT MOVES THE BOARD. They rebuild the nine
@@ -3665,6 +3969,7 @@ function wireGrid(){
   // standing in for; what was actually missing was a way back, so that is what is here instead.
   var walk = document.getElementById("bSow");
   var reset = document.getElementById("bReset");
+  var merch = document.getElementById("bMerch");
   // WHICH RECORDING, NAMED BY THE REACH IT COVERS. The list comes from the recordings
   // themselves rather than being typed here, so adding one is recording a file.
   var pickSow = document.getElementById("rSow");
@@ -3714,8 +4019,25 @@ function wireGrid(){
     // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
     // while you were playing and the list is as long as the table is.
     fillSeats();
+    // AND THE NINE RECTANGLES WITH THEM, because one of the things being put back is now built
+    // INTO a cell rather than drawn over it: the Merchant's wagon is a child of the tile it
+    // stands on, so restoring S.merchant without a rebuild put the state back and left the
+    // wagon where it had walked to.
+    drawGrid();
     sowDraw();
   });
+
+  // THE MERCHANT, ONE TILE CLOCKWISE, WHICH IS A ROUND END WITH NO ROUND BEHIND IT.
+  //
+  // The rules advance it at the end of every round for the whole game. v2 has no turns and no
+  // rounds -- it has a board and controls that move it -- so this is a press, and its title says
+  // that is what it is standing in for rather than implying a turn structure that is not here.
+  //
+  // NOTHING TO MOVE IS NOT THE SAME AS NOWHERE TO MOVE IT. The generator can be told to draw no
+  // Merchant at all, and walking one in from nowhere would be the page inventing a position the
+  // build deliberately left empty.
+  merch.disabled = !S.merchant || !MERCHANT.src;
+  merch.addEventListener("click", moveMerchant);
 
   cell.addEventListener("change", function(){ showStand(); });
   showStand(); showWalk();
@@ -4073,11 +4395,39 @@ function pickDuty(slug){
   // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
   // tile is for in the live phase; while people are being sown the same tile is a step on
   // a route, and the two cannot both have the pointer.
-  if (S.phase === GEO.sowPhase) return sowClick(slug);
-  if (!eligible(slug)) return explain(slug, null);
-  sfxWake(); sfx("select");
-  S.duty = slug; S.slot = onlySlot(slug);
+  //
+  // AND SO DOES A WALK IN ANY PHASE. A recording can begin before the sow -- a return is asked
+  // in Ready/City -- so the phase is no longer the whole of "whose click is this". While one is
+  // running the board is the recording's, which is the same rule stated once more.
+  //
+  // FIRST REFUSAL, NOT THE WHOLE BOARD. A walk asks about two or three tiles; the other six were
+  // dead while one was up -- press them and nothing happened at all, so the Dormitory recording
+  // opened on a charcoal duty and no other duty's pictures could be reached without putting the
+  // walk down. Taking the click only when it is part of the question leaves "the walk owns the
+  // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
+  if ((SOWAT !== null || S.phase === GEO.sowPhase) && sowClick(slug)) return;
+  // LOOKING IS NOT TAKING, AND THE PRESS NOW DOES THE FIRST OF THEM ANYWHERE.
+  //
+  // It used to refuse a duty with none of this seat's Acolytes on it, which also refused the only
+  // way to SEE that duty's two pictures: the cards show S.duty and nothing else moves them. With
+  // a real position on the board a seat stands on two or three tiles, so five or six duties were
+  // unlookable for the whole turn -- and that is most of the board most of the time.
+  //
+  // THE STATE IT MOVES TO ALREADY EXISTED. reconcileDuty has always kept S.duty when something
+  // makes it ineligible and cleared only the slot, because "what you are looking at" and "what
+  // you have chosen" were already two things; a seat change reaches it today. This gives it a
+  // door.
+  //
+  // AND NOTHING ELSE IS LOOSENED. select() and pickAction() still refuse an ineligible duty --
+  // see test_a_refused_press_changes_nothing_and_makes_no_sound -- so the cards can be read and
+  // not taken, which is the whole of the change.
+  S.duty = slug;
+  // ONLY WHERE YOU MAY TAKE IT. A duty with one action chooses it for you, and doing that for a
+  // duty you cannot take would put the commit mark up for a choice the board then refuses -- it
+  // did, in Ready/City, where eligible() alone answers true for every tile on the board.
+  S.slot = takeable(slug) ? onlySlot(slug) : null;
   S.tithe = null;
+  sfxWake(); sfx("select");
   render();
 }
 function slotOrSelect(slot){
@@ -4136,7 +4486,7 @@ function slotClick(ev){
 // pickAction ask about the duty in the press. Missing it would leave the one route to a choice
 // that does not go through a tile able to choose an action the tiles refuse.
 function select(slot){
-  if (!eligible(S.duty)) return explain(S.duty, slot);
+  if (!takeable(S.duty)) return explain(S.duty, slot);
   sfxWake(); sfx("select"); S.slot = slot; S.tithe = null; render();
 }
 
@@ -4260,7 +4610,7 @@ function drawExpansion(){
 // board twice on the way, once on a slot nobody asked for.
 function pickAction(duty, slot){
   if (S.editing) return;
-  if (!eligible(duty)) return explain(duty, slot);
+  if (!takeable(duty)) return explain(duty, slot);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = slot;
@@ -4352,16 +4702,33 @@ function dummiesAt(slug){
 // drawGrid, so switching phase left the rim exactly where it was.
 function dutyChosen(slug){ return slug === S.duty && S.phase !== GEO.sowPhase; }
 
+// WHAT A CHOSEN DUTY WEARS ON THE WHEEL, IN ONE PLACE AND BY ONE RULE.
+//
+// Two things ask: render(), on every change of state, and drawGrid(), which rebuilds all nine
+// and their frames -- a rebuild during an open selection would otherwise drop the mark until
+// something else happened to re-render, which is a tile going cold under the pointer on every
+// nudge of a slider. They used to be two sweeps with the same condition written out twice; the
+// second one gained the frames and the first did not, which is the way that pair comes apart.
+//
+// THE FRAMES AND NOT THE LINE, and both frames rather than one -- see --plate-sel.
+function markChosen(){
+  GEO.duties.forEach(function(d){
+    var cell = document.getElementById("dcell-" + d.slug);
+    if (cell) cell.classList.toggle("sel", dutyChosen(d.slug));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#board .iplate"), function(f){
+    f.classList.toggle("sel", dutyChosen(f.dataset.duty));
+  });
+}
+
 function render(){
   GEO.duties.forEach(function(d){
-    var chosen = dutyChosen(d.slug);
     var tile = document.getElementById("tile-" + d.slug);
-    if (tile) tile.classList.toggle("sel", chosen);
-    // AND THE GRID, FROM THE SAME LINE -- this is the rule lightFace() already states for the
-    // hover pair.
-    var face = document.getElementById("dcell-" + d.slug);
-    if (face) face.classList.toggle("sel", chosen);
+    if (tile) tile.classList.toggle("sel", dutyChosen(d.slug));
   });
+  // AND THE WHEEL, WHICH WEARS IT SOMEWHERE ELSE NOW. The card below keeps the gold edge it has
+  // always had -- nothing pulses down there -- and the tile says the same thing in its frames.
+  markChosen();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
@@ -4404,16 +4771,48 @@ function render(){
     // text, the generator's duty block or this list of slots being taught anything at all.
     var ckey = (a && a.art) ? a.art.replace("art:", "cold:") : null;
     var cold = (ckey && IMAGES[ckey]) ? IMAGES[ckey] : null;
+    // AND THE THIRD, FOUND THE SAME WAY. One key becomes another by its prefix, so an action
+    // that gains a charcoal layer gains it without the duty text, the generator's duty block or
+    // this list of slots being taught anything.
+    var gkey = (a && a.art) ? a.art.replace("art:", "ineligible:") : null;
+    var grey = (gkey && IMAGES[gkey]) ? IMAGES[gkey] : null;
     art.innerHTML = "";
     // SET WHETHER OR NOT THERE IS A PICTURE, because innerHTML clears children and not classes:
     // a card that went from a twinned action to an untwinned one would otherwise keep the old
     // answer and fade up a picture with nothing underneath it.
     art.classList.toggle("nocold", !cold);
+    // WHETHER YOUR PEOPLE ARE THERE, WHICH IS THE QUESTION THE PICTURE IS ABOUT.
+    //
+    // NOT eligible(), WHICH THIS ASKED FIRST AND WHICH IS BLIND IN TWO PHASES OF THREE.
+    // eligible() opens with "outside Action Selection every duty is open", and that is right for
+    // what it is for: refusals and the films, in phases where nobody is choosing an action and
+    // the board should not be refusing anything. But it made the charcoal layer invisible
+    // everywhere except Action Selection -- load the Dormitory recording, which opens in
+    // Ready/City, and a duty with none of your Acolytes on it came up Cold Slate and warmed under
+    // the pointer. Reported from the board.
+    //
+    // THE CARD AGREES WITH THE MIST INSTEAD, which marks standing in every phase and is the same
+    // walk of the same occupancy: standsOn(S.seat, slug). So "charcoal" means the one thing it
+    // looks like it means -- none of your people are there -- and it means it while you sow,
+    // while you are in Ready/City, and while you are choosing an action. In Action Selection the
+    // two questions have the same answer anyway, which is why this changes nothing there.
+    //
+    // AND IT GATES THE HOVER AS WELL AS THE PICTURE. `.art:hover` warms the colour layer part of
+    // the way towards chosen, which on a card select() will refuse is a promise the click does
+    // not keep.
+    art.classList.toggle("locked", !takeable(S.duty) && !!grey);
     art.style.display = (info && info.actions === 1 && slot === "actionB") ? "none" : "";
     if (has){
       // THE COLD ONE FIRST, so the colour one lies over it. Both are decoration -- the card's
       // name is in the caption and the choice is announced by the frame -- so neither is read
       // out, and the cold layer is hidden from the tree outright rather than named twice.
+      // THE CHARCOAL ONE UNDER BOTH, so the stack reads bottom to top in the order the states
+      // run: out of reach, reachable, chosen. It is drawn only when there is one, which is why
+      // `locked` asks for it too -- a card with no charcoal twin stays exactly as it was.
+      if (grey){
+        var gi = document.createElement("img"); gi.className = "grey"; gi.src = grey;
+        gi.alt = ""; gi.setAttribute("aria-hidden", "true"); art.appendChild(gi);
+      }
       if (cold){
         var ci = document.createElement("img"); ci.className = "cold"; ci.src = cold;
         ci.alt = ""; ci.setAttribute("aria-hidden", "true"); art.appendChild(ci);
@@ -4551,7 +4950,10 @@ function note(t){ document.getElementById("note").textContent = t || ""; }
 function drawPhases(){
   // THE BOARD KNOWS WHICH QUESTION IS BEING ASKED, in one place, set wherever the phase is
   // drawn -- which is at startup and on every change, so there is no path that misses it.
-  board.classList.toggle("sowing", S.phase === GEO.sowPhase);
+  // AND A RETURN IS A GESTURE ON THE SAME TILES, asked a phase earlier. This class is what
+  // gives the City a pointer, and during a return the City is where the acolyte is going.
+  board.classList.toggle("sowing", S.phase === GEO.sowPhase ||
+                                   (SOWAT !== null && sowNode().decision === "relocation"));
   var holder = document.getElementById("phases");
   // REBUILT, NOT ADDED TO. This function is its own click handler, so without this line every
   // click appended a second set of phase buttons and the row grew by three each time. The loop
@@ -4564,6 +4966,8 @@ function drawPhases(){
     b.textContent = p.label;
     b.setAttribute("aria-pressed", String(p.key === S.phase));
     b.addEventListener("click", function(){
+      // DECLINING A RETURN IS PRESSING SOWING, because that is what declining means.
+      if (p.key === GEO.sowPhase && declineReturn()){ sowDraw(); return; }
       S.phase = p.key;
       // AND THE PHASE IS NOW PART OF WHAT MAY BE CHOSEN, so changing it reconciles and redraws
       // like changing seat does. It used to set the line and nothing else, which was right while
@@ -4579,7 +4983,7 @@ function drawPhases(){
       // lie.
       note(p.key === GEO.livePhase ? "" :
            p.key === GEO.sowPhase
-             ? "Sowing is driven by hand here — a click lifts, and the offer control says where a step may go."
+             ? "Sowing is driven by hand here — a click lifts and a click puts down. Press “recorded sow” to walk one the engine answered."
              : "“" + p.label + "” is a placeholder — nothing is built behind it yet.");
       render();
       // THE PEOPLE TOO, because render() does not rebuild the grid and the hand is drawn with

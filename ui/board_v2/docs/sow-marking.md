@@ -24,9 +24,11 @@ state in this table and nothing else.
 |---|---|---|---|
 | who stands where, by seat and position | `S.occupancy` | the figures, the piles and their overflow tags, both films, which tithe counters may be pressed | a demo deal baked at build time |
 | who is in hand, and whose they are | `S.hand` | the held figures beside the City, and the films going out | set by lifting; empty at load |
-| where the sow may continue, and which tile it stepped over | `S.offers` | the pulse on the bottom edge | the recorded walk, from the `duty_sow_offers*.json` the picker names |
+| where the sow may continue, which tile it stepped over, and who may come home before it starts | `S.offers` | the pulse on the bottom edge | the recorded walk, from the `duty_sow_offers*.json` the picker names |
+| which acolyte a start-of-turn building moves, and where to | the recording's `moves` | the lift, and the one place the hand may put down | the recorded walk |
 | which decision is being asked | the recording's `decision` | the status line | the recorded walk |
 | which duty and slot are chosen | `S.duty`, `S.slot`, `S.tithe` | the chosen rim, the lit action, the confirm | the page, from clicks |
+| where the Merchant stands | `S.merchant` | the wagon on that tile, and the warm ground under the counter it provides | opens where the rules open it; a control walks it one tile clockwise |
 | how many are at the table | `S.players` | how many columns a tile stands | a control |
 | which phase | `S.phase` | which film, and whether a hand is drawn at all | a control |
 
@@ -37,8 +39,14 @@ that does not exist yet rather than a thing that works:
 - **the dummies** — `dummy_seed()` re-implements `pilgrim/rules/dummy.py` at build time, because
   the generator may not import the engine (see below). Two copies of one rule, deliberately, and
   the generator refuses to build if its own seed stacks them;
-- **the merchant** — `MERCHANT_AT` is the rules' opening tile, baked; it advances one tile per
-  round in `pilgrim/rules/merchant.py` and nothing here advances it;
+- **the merchant** — `MERCHANT_AT` is the rules' opening tile, baked, and the board's own copy
+  walks from there. What is missing is not the step but the ROUND: `pilgrim/rules/merchant.py`
+  advances it at every round end, v2 has no turns, so the control beside reset stands in for the
+  round and says so in its title. The step itself is not invented — the engine derives the next
+  tile from the board graph, and the page derives it from the angles the wheel is drawn at, which
+  is the same ring (`test_the_merchant_walks_the_ring_the_wheel_is_drawn_on`). What the Merchant
+  PROVIDES — the tithe counter on the tile it occupies — still reaches nothing: the counters are
+  baked per tile and the Take Tithe box does not ask where the wagon is;
 - **the tithe ring** — which counter sits on which tile is baked by the generator.
 
 ### Why it is data at runtime and never an import
@@ -55,6 +63,13 @@ point of a sow, which decision is being asked, and where each click leads. The p
 and looks things up.
 
 - The walk contains no rule: `test_the_walk_decides_nothing_and_only_looks_things_up`.
+- A recording covers one reach AND one start-of-turn step, and is named by the pair:
+  `test_the_recordings_are_found_and_named_by_what_they_cover`. The reach alone stopped being
+  enough when Dormitory arrived — a return happens before the sow and uses no route building, so
+  two different questions were both called "plain".
+- Every decision a recording may name is listed in the recorder and nothing else may be written:
+  `test_the_recorder_names_every_decision_it_writes`. That list sat unused for a while, which is
+  how `omit` came to be recorded without ever appearing in a list of what a recording may say.
 - Every path in a recording must leave the hand empty and conserve people, and the duties it
   offers at the end must be where that seat then stands: `test_every_path_through_every_recording_empties_the_hand`.
 - A recording that walks off the end of itself is refused at build time:
@@ -86,29 +101,105 @@ contains no ring arithmetic at all.
 | the film, sow clip | your people are here, so you may lift from here | `markStanding` | `test_the_city_is_lit_in_sowing_and_in_no_other_phase` |
 | the film, action clip | your people are here, so you may activate this duty | `markStanding`, `FILM_STEMS` | same |
 | no film at all | a sow is under way, so that question is answered | `markStanding` | `test_the_films_are_down_for_the_whole_sow_and_not_just_a_full_hand` |
-| the bottom edge breathing to gold | the sow is asking about this tile | `.dcell.offer`, `offersFrom` | `test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else` |
-| the bottom edge steady gold, warmer ground | this duty is chosen | `dutyChosen` | `test_both_places_that_draw_the_rim_ask_the_one_rule` |
-| the edges in `--edge-lit` | the pointer is on this tile | `.dcell.lit`, `lightFace` | `test_the_action_row_wears_the_wheels_three_states` |
+| the bottom edge breathing to gold | the turn is asking about this tile | `.dcell.offer`, `offersFrom` | `test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else`, `test_a_tile_on_offer_pulses_whatever_else_is_true_of_it` |
+| both icon frames washed, warmer ground | this duty is chosen | `dutyChosen`, `markChosen`, `.iplate.sel` | `test_what_a_chosen_duty_wears_is_marked_in_one_place`, `test_both_frames_of_the_chosen_duty_are_lit_and_they_know_whose_they_are` |
+| the resource frame washed warm | the Merchant stands here, and this is the counter it provides | `.iplate.trade` | `test_the_merchants_tile_is_lit_on_the_resource_and_nowhere_else` |
+| *(nothing on the wheel)* | the pointer is on this tile — said by the status line and by the pointer | `lightFace` | `test_hover_left_the_wheel_and_the_card_kept_it` |
 | an icon at brightness 1.12 | this is the action or resource you picked | `render` | `test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state` |
-| figures on a line beside the City, under "in hand" | these are the people you are holding | `drawHand` | `test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city` |
+| the two cards in charcoal | none of your Acolytes stand on this duty, so you are looking at it and cannot take it | `standsOn`, `.art.locked` | `test_a_duty_you_cannot_take_can_still_be_looked_at`, `test_the_card_holds_three_pictures_and_shows_one_of_them` |
+| figures on a line beside the City, under "in hand" | these are the people you are holding | `drawHand` | `test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city`, `test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise` |
 
 Three properties of that set are worth stating because they are easy to break one at a time:
 
-**The pulse means one thing: the sow is asking about this tile.** A recording asks about tiles at
-two of its decisions — where the next acolyte goes, and which tile the route stepped over — and
-the board draws exactly those two. The other two it lights are already drawn: the films say where
-you may lift from, and the end of a sow is Action Selection's question. A mark that means four
-things is a mark you have to work out, and the first thing anyone asked of the version that lit
-everything was why the tiles they were standing on were blinking.
+**The line means one thing: the turn is asking about this tile.** It used to mean three — under
+the pointer, chosen, and on offer — and the third of those is an ANIMATION, which outranks every
+normal declaration in the cascade. So the pulse had to be written to stand down under the other
+two, and the standing down was the bug rather than the fix. Measured on the board: with a Dormitory
+return being asked and the chosen duty among the two tiles the engine offered, the board drew ONE
+pulse, because the other sat at flat `--line` — the colour the pulse breathes towards, so it read
+as a tile frozen at the top of its cycle. Pointing at an offered tile stopped its pulse too. The
+board was under-reporting the engine in a state anybody could reach, since it opens with a duty
+chosen.
 
-**The bottom edge is the state channel.** It is the line the acolytes stand on, which is why the
-bare view keeps it when it drops the other three. Hover, chosen and offered all live there; the
-pulse stands down under the first two, because a running animation outranks every normal
-declaration in the cascade (`test_a_tile_on_offer_stands_down_while_it_is_pointed_at_or_chosen`).
+So the many-at-once state kept the channel. Offers arrive several at a time, are transient, and
+have to be scannable across nine rectangles; the line is also the only thing `bare` keeps. Chosen
+is one tile and persists, and you already know which one you pressed, so it moved into the two icon
+frames — BOTH of them, because a chosen duty offers its action and its tithe, and lighting one
+would state half of it. Hover left the wheel altogether.
+
+**The pulse means one thing: the turn is asking about this tile.** A recording asks about tiles at
+three of its decisions — who may come home before the sow, where the next acolyte goes, and which
+tile the route stepped over — and the board draws exactly those three. The other two it lights are
+already drawn: the films say where you may lift from, and the end of a sow is Action Selection's
+question. A mark that means four things is a mark you have to work out, and the first thing anyone
+asked of the version that lit everything was why the tiles they were standing on were blinking.
+
+The return is the one node that lights two different sets in turn: the tiles somebody may come home
+from, and then — once one is answered and an acolyte is in the air — the single place the engine's
+step says they land. Never both at once; the first set is a question and the second is where the
+hand must put down.
+
+**The bottom edge is the state channel, and it has one tenant.** It is the line the acolytes stand
+on, which is why the bare view keeps it when it drops the other three. Hover, chosen and offered
+all lived there and the pulse stood down under the first two, because a running animation outranks
+every normal declaration in the cascade — so the two quiet states won the line and the loud one
+lost it, which is backwards. Both of them have moved
+(`test_a_tile_on_offer_pulses_whatever_else_is_true_of_it`).
 
 **Colour is spoken for.** Four seats plus the dummies' grey; gold means the game is pointing at
 this tile. A new state should look for a different channel — a different shape, place or motion —
 before it reaches for a hue.
+
+**And a frame's ground has four values, which is not the same thing as a channel meaning four
+things.** Plain, the Merchant's tile, the chosen duty's frames, and the tile that is both: one
+meaning per value, with the combination named and tuned rather than left to whichever rule the
+cascade reached last. What holds them together is a rule about the edge rather than about any of
+the colours. Measured at 4×, every frame's border is `rgb(42,39,33)` and nothing changes it; what
+the Merchant's first wash changed was the POLARITY — its fill came out at luminance 47.2 against
+the edge's 39.2, so a line that is lighter than its panel everywhere else became darker than it
+there, and the frame read as a different kind of object. The fills all sit under their edge now,
+and they make a ladder: plain 17.3, Merchant 23.2, both 28.7, chosen 31.3
+(`test_the_four_frame_grounds_are_a_ladder_and_keep_their_edge`).
+
+**A running walk takes the clicks it asked for and leaves the rest.** It used to take all nine:
+a walk asks about two or three tiles and the other six were inert, so with the Dormitory recording
+up -- which opens on a duty you are not standing on -- no other duty's pictures could be reached
+without putting the walk down. `sowClick` says whether it took the click now, and a tile that is
+not part of the question becomes a look at that duty instead
+(`test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest`). A lit tile is still the walk's
+and cannot be browsed out from under it.
+
+**Looking at a duty and taking it came apart.** Pressing a tile moved both at once, so a duty
+with none of your Acolytes on it refused the press -- and the two cards show `S.duty` and nothing
+else moves them, which meant that duty's pictures could not be seen for the whole turn. With a
+real position on the board that is five or six of the eight. The press now moves what you are
+LOOKING at, which is what `S.duty` has always meant -- `reconcileDuty` keeps it across a change of
+seat and clears only the slot, and says so in as many words -- while `select()` and `pickAction()`
+still refuse to TAKE a duty you are not standing on.
+
+The cards say which it is: a third picture under the other two. Charcoal is out of reach, Cold
+Slate is reachable and unchosen, colour is chosen, and a locked card does not warm under the
+pointer, because the click that would finish the warming is refused.
+
+**All three of a tile's choices ask one rule, and the cards draw it.** `takeable()` is standing
+AND eligibility, and the two actions, the tithe and the charcoal layer all go through it. They did
+not: a tithe asked both halves while an action asked eligibility alone, so in Ready / City a
+charcoal card could be pressed — its frame went gold, the commit mark came up — for a duty with
+none of your Acolytes on it. That is the disagreement
+`test_everything_a_tile_offers_asks_one_rule` exists to prevent, arriving from the side it had not
+been watching. The frame and the cursor go quiet with the picture, because two of the three things
+a card says were answering a question the third had already refused.
+
+**The card asks standing rather than eligibility, and the difference is two phases.** `eligible()`
+opens with "outside Action Selection every duty is open", which is right for refusals and for the
+films; asked by the card it made the charcoal layer invisible everywhere but Action Selection —
+the Dormitory recording opens in Ready / City, and there a duty with none of your Acolytes on it
+came up Cold Slate and warmed under the pointer. The card agrees with the mist instead, which
+marks standing in every phase from the same walk of the same occupancy. In Action Selection the
+two questions have the same answer, which is why this was invisible until a recording that opens
+somewhere else was walked. All three are the same
+drawing graded per-pixel from luminance by a vendored script, so they stack exactly; the
+attribution guards re-run both scripts over every pair rather than taking the claim on trust.
 
 **And one thing is said with a sound rather than a mark.** An acolyte landing plays `place`, the
 same cue whether you clicked it or the board took the step for you — the cue belongs to the event,
@@ -135,6 +226,40 @@ for; a guard holds the two apart.
 "where does this seat stand", seconds apart in one turn, asking opposite questions. The board
 answers it with the phase: two different films, and a status line that always states the question.
 The old worry that the two would be indistinguishable does not arise.
+
+### And one asked before any of them
+
+Dormitory returns one acolyte from a Duty action to the City **at the start of a turn**, before the
+sow. The board asks it in Ready / City, whose line has read "Pick up Acolytes or Hire Buildings"
+since there were phases — so the question arrived with a heading already written for it
+(`test_the_return_is_asked_in_the_phase_it_happens_in`).
+
+| | (0) bring one home |
+|---|---|
+| question | which of your people comes back to the City? |
+| which shapes | active seat has ≥1 acolyte on a Duty action |
+| how many | up to 8, plus declining |
+| the board says it with | the pulse, in Ready / City, with no film under it |
+
+**It is one answer drawn as two beats.** The engine applies the step in one commit, so the
+recording has one node for it and no state in between. The page lifts the acolyte into the hand and
+puts them down where the step says, because every other figure on this board moves through the hand
+and a return that teleported somebody would be the only motion here with no middle. The walk
+advances on the tile you answered, not on where they landed — the landing is the City on every path
+and branches nowhere (`test_a_return_is_one_answer_the_board_draws_as_two_beats`).
+
+**The landing is paced like a forced step, so it is never stranded.** With the automatic sow on it
+is taken half a second later with the placement cue; with it off the City is the one lit tile and
+you put them down yourself. There is no setting in which an acolyte is left in the air with nothing
+to click — which is what the City's own click had to be widened for, reported from the board rather
+than reasoned out (`test_the_city_takes_the_click_that_lands_a_return`).
+
+**Declining is a branch of the recording and not an escape from it.** You may leave your people
+where they are, which is not a rule written in the page: it is that `legal_actions` on the state
+with nothing committed still offers whole turns. That is why the recording carries a `skip`, why a
+step the engine made mandatory would arrive without one, and why pressing *Sowing* walks into the
+board where nobody moved rather than putting the recording down
+(`test_declining_a_return_takes_the_engines_own_branch`).
 
 **The walk hands over between (b) and (c) rather than drawing (c) itself.** On every path the
 recording contains, the duties offered at the end are exactly where the seat then stands, less the
@@ -172,6 +297,21 @@ without asking. And when it is a real choice it **changes nothing on the board**
 is fixed by then, so both answers leave the acolytes in the same places. It reaches
 `sowing_details["skipped"]`, which is event text, and the route validation. The page asks anyway
 rather than answering for you, because a consequence-free guess is still the page deciding a rule.
+
+**Dormitory is a different shape in the engine, and that is the whole of the work it needed.** Kogge
+and Cloisters are FIELDS ON THE SOW — `sow_route_building_id`, `sow_route_omitted_location` — so a
+turn that uses them is still one `FullTurnAction` and `legal_actions` offers it whole. Dormitory is a
+`BuildingRelocationStep`: `turn_steps()` offers it, `apply_turn_step()` hands back a NEW STATE, and
+`legal_actions` on that state offers a DIFFERENT SOW. In `dormitory_2p` the opening offers 46 whole
+turns from three origins; take the return from north_east and it offers 30 from two, because an
+acolyte that was standing on a duty is now in the City. So a recording of one is two stages, and
+each branch is walked from its own state with its own node ids.
+
+What the step MOVED is measured rather than assumed: the seat's acolyte row before and after
+`apply_turn_step` differs by one leaving and one arriving, so `from` and `to` are read off the
+engine's own two boards. Inquisition (City → Duty) and Library (City → Duty or Abbey) are the same
+step type with the same field and move people the other way; recording one needs its name and no
+new projection (`test_what_a_return_moves_is_measured_from_the_engines_two_boards`).
 
 **The reach is per recording, and nothing is hired.** The playtest scenarios OWN their route buildings
 — `sow_route_building_source` reads `own_active` and `hired_building_id` is None on every legal turn
@@ -213,17 +353,23 @@ nine of `DUTY_NAMES`. Possibly a sandbox config. Unresolved.
 
 ## 7. What exists, and what does not
 
-**Exists.** Every mark in section 3, guarded. Two recordings — the plain sow and Cloisters — found
-by the build rather than listed, named by the reach they cover, and chosen from a picker that loads
-nothing until the walk button is pressed. The steps that have one answer taken automatically, one
+**Exists.** Every mark in section 3, guarded. Three recordings — the plain sow, Cloisters and
+Dormitory — found by the build rather than listed, named by what they cover, and chosen from a
+picker that loads nothing until the walk button is pressed. The question before the sow, asked in
+Ready / City, answered in two beats or declined with the phase chip. The steps that have one answer taken automatically, one
 every half second, each with an acolyte landing and a cue. The hand, including its overflow tag, drawn at the
 board's own figure and standing on the City's line. Lifting and putting down, which move people
 between two lists and contain no rule. The recorded walk, with a control that starts and stops it
 and a reset that puts the board back exactly as it opened. The refusal to light anything the
 recording did not offer.
 
-**Does not exist.** A footfall of its own for `place` — it borrows set 1's click, and the build
-says so every time it runs. Any live connection to the engine. A Kogge recording — it needs nothing new from
+**Does not exist.** Any rule behind the Merchant's step: it walks because a button was pressed,
+not because a round ended, and the counter it stands on is not yet the counter you may take. A
+footfall of its own for `place` — it borrows set 1's click, and the build
+says so every time it runs. Any live connection to the engine. An Inquisition or Library recording:
+both are the same `BuildingRelocationStep` the page already walks, Inquisition in the same phase as
+Dormitory and Library at the END of a turn, which is a phase this board does not have. A Kogge
+recording — it needs nothing new from
 the page, since a four-way branch is a wider lit set and Kogge asks for no omission, but it has not
 been recorded. More than one position per reach; each recording carries the deal and the seat it was
 taken against, and pressing *recorded sow* loads them. Any mark for "where the sow is right now",
@@ -247,8 +393,18 @@ decide happens at three. Marking those three when they matter carries more than 
    the pulse, the films or the two edge states.
 3. **Several recordings.** One position proves the seam; a handful would cover the branch shapes,
    Kogge's four-way and an overflowing hand. Where would they live, and how are they chosen?
-4. **The pace.** Half a second between automatic placements is a first guess, held as a constant
+   Partly answered: they live in `ui/board_v2/sow/recordings/`, the build finds them and the picker
+   names them from the recording. Still open is more than one position per reach.
+4. **A return where the choice is wider.** `dormitory_2p` offers two tiles and a refusal, which is
+   enough to make the question real. A seat standing on six would say more about whether a pulse on
+   six tiles in Ready / City reads as a choice or as noise — and `movement_2p`, which owns Dormitory
+   alongside Cloisters and a hireable Inquisition, would say what the phase looks like when more
+   than one building is asking at once.
+5. **The end of a turn.** Library relocates after the resolution, which is a phase this board does
+   not have and the recorder does not reach: `turn_steps` offers it only once `resolution_committed`
+   is set, and a recording stops at `selected_duty`.
+6. **The pace.** Half a second between automatic placements is a first guess, held as a constant
    rather than a slider. A long forced run is several seconds in which the board is busy and you
    are not, which is what the off switch beside it is for.
-5. **Touch.** Hover carries one of the five marks. Nothing here works out what replaces it.
-6. `configs/duties.json`'s eight entries over a different effect vocabulary.
+7. **Touch.** Hover carries one of the five marks. Nothing here works out what replaces it.
+8. `configs/duties.json`'s eight entries over a different effect vocabulary.
