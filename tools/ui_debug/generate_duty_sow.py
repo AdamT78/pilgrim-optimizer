@@ -53,11 +53,15 @@ OUT = HERE / "generated" / "duty_sow.html"
 BOARD_JSON = ROOT / "configs" / "board.json"
 RULES_JS = HERE / "duty_sculpt_rules.js"
 MARK_JS = HERE / "duty_mark_rules.js"
-# What the engine offers during a turn, captured by tools/capture_sow_offers.py -- which
-# lives OUTSIDE ui_debug because it imports the engine and nothing here may. The page draws
-# from this file rather than working out what is legal; the long note at the top of that
-# script says why, and corrects what the first version of this comment claimed.
-OFFERS = ROOT / "ui" / "assets-gothic" / "metadata" / "duty_sow_offers.json"
+# What the engine offers during a turn, captured by ui/board_v2/sow/capture_sow_offers.py --
+# which lives OUTSIDE ui_debug because it imports the engine and nothing here may. The page
+# draws from this file rather than working out what is legal; the long note at the top of
+# that script says why, and corrects what the first version of this comment claimed.
+#
+# IT MOVED UNDER ui/board_v2/ WITH THE RECORDER, which routes both to the lab lane. This
+# page reads the PLAIN recording and no other: the folder holds one per reach now, and the
+# ones with a route building in play light tiles further than a plain sow can walk.
+OFFERS = ROOT / "ui" / "board_v2" / "sow" / "recordings" / "duty_sow_offers.json"
 # The set dropdown, shared with the placement sheet so the two group the sets the same way.
 PICKER_JS = HERE / "duty_set_picker.js"
 TEMPLATE = HERE / "duty_sow.html.tmpl"

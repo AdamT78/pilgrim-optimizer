@@ -7001,26 +7001,97 @@ def test_a_running_walk_owns_the_board(tmpl):
         "can be stepped around: %s" % sow_click)
 
 
-def test_the_pulse_only_ever_says_where_an_acolyte_may_be_put_down(tmpl):
-    """A MARK THAT MEANS THREE THINGS IS A MARK YOU HAVE TO WORK OUT.
+def test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else(tmpl):
+    """A MARK THAT MEANS FOUR THINGS IS A MARK YOU HAVE TO WORK OUT.
 
-    The recording lights tiles at all three of its decisions and two of them are already drawn.
-    At `origin` the lit set is where this seat may lift from, which is where its people are
-    standing -- the sow film has marked that since before any of this existed. At
-    `selected_duty` the hand is empty, the sow is over, and the question belongs to Action
-    Selection, whose own film marks it.
+    A recording asks about tiles at two of its decisions and the board draws exactly those. At
+    `origin` the lit set is where this seat may lift from, which is where its people are
+    standing, and the sow film has marked that since before any of this existed. At
+    `selected_duty` the sow is over and the question belongs to Action Selection, whose own film
+    marks it. So `route` and `omit` light, and those two only.
 
-    IT WAS REPORTED, NOT REASONED OUT. The first version lit all three, and the first thing
-    asked of it was why the tiles you were standing on were blinking.
+    IT WAS REPORTED, NOT REASONED OUT. The first version lit everything the recording lit, and
+    the first thing asked of it was why the tiles you were standing on were blinking.
 
-    Falsify: light any decision but `route`.
+    Falsify: light `origin` or `selected_duty`; stop lighting the skip.
     """
     offers = _code(_function(tmpl, "offersFrom"))
-    assert 'node.decision !== "route"' in offers, (
-        "the pulse is drawn for decisions other than putting an acolyte down, so it is saying "
-        "something the mist already says: %s" % offers)
+    assert 'node.decision !== "route"' in offers and 'node.decision !== "omit"' in offers, (
+        "the pulse no longer lights exactly the two decisions that ask about a tile: %s" % offers)
     assert offers.index('node.decision !== "route"') < offers.index("forEach"), (
         "the decision is checked after the tiles are lit rather than before: %s" % offers)
+    for never in ("origin", "selected_duty"):
+        assert '"%s"' % never not in offers, (
+            "the pulse lights %r, which the films already draw: %s" % (never, offers))
+
+
+def test_answering_the_skip_moves_nobody(tmpl):
+    """THE STEPPED-OVER TILE NEVER RECEIVED ANYBODY.
+
+    Under Cloisters the engine walks a candidate route one longer than the hand and drops one
+    placement; what the page walks is the ACTUAL route, so by the time the skip is asked every
+    acolyte is already standing where it will stand. Checked against the recording of
+    cloisters_loop_2p: across every `omit` node, the tiles on offer and the tiles the route
+    placed on do not overlap once.
+
+    SO ANSWERING IT MUST NOT TOUCH THE BOARD. A branch here that put somebody down, or took one
+    back, would be the page inventing a rule -- and it would be invisible, because the only
+    thing that would disagree is a pile count somebody checks a turn later.
+
+    Falsify: lift or drop on the skip.
+    """
+    step = _code(_function(tmpl, "sowStep"))
+    assert '"omit"' in step, "the walk no longer knows what a skip is: %s" % step
+    branch = step[step.index('n.decision === "omit"'):]
+    branch = branch[:branch.index("} else {")]
+    for moves in ("liftFrom", "dropAt", "S.hand", "S.occupancy"):
+        assert moves not in branch, (
+            "answering the skip %s, which moves people for a question that changes nothing on "
+            "the board: %s" % (moves, branch))
+
+
+def test_a_forced_skip_is_taken_and_a_forced_step_is_not(tmpl):
+    """A QUESTION WITH ONE ANSWER IS A CLICK THAT TEACHES NOTHING.
+
+    Mostly the route already settles what was stepped over -- 34 of the 37 `omit` nodes in
+    cloisters_loop_2p -- and asking anyway would put a pulse on a tile nobody is choosing
+    between. So a lit set of one is taken on the way through.
+
+    AND ONLY THE SKIP. A forced route step is NOT taken for you. Six of the nine shapes have one
+    successor, so auto-advancing those would walk most of a sow by itself -- and those are the
+    steps where the hand visibly empties, which is most of what there is to watch.
+
+    Falsify: take a forced route step automatically; ask a skip that has one answer.
+    """
+    step = _code(_function(tmpl, "sowStep"))
+    assert 'sowNode().decision === "omit" && sowNode().lit.length === 1' in step, (
+        "a skip with one answer is still asked: %s" % step)
+    assert "while" in step and "spin" in step, (
+        "the forced skip is taken once rather than until there is a question: %s" % step)
+    assert 'decision === "route" && sowNode().lit.length === 1' not in step, (
+        "a forced route step is taken for you, so the hand empties without being watched")
+
+
+def test_the_films_are_down_for_the_whole_sow_and_not_just_a_full_hand(tmpl):
+    """CLOISTERS IS WHERE "SOWING" AND "HOLDING SOMEBODY" COME APART.
+
+    The films mark where this seat stands, which during a sow is "where may I lift from" -- a
+    question answered the moment you have lifted. Keyed on the hand alone that worked, until the
+    last thing a Cloisters sow asks turned out to be which tile it stepped over, with the hand
+    already empty. The films would have come back up underneath that question.
+
+    A SOW IS OVER WHEN THE RECORDING STOPS ASKING, which is the rule that covers both, and it
+    needs nothing that knows what an omission is -- a decision this file has never heard of
+    would be handled by it too.
+
+    Falsify: key the films on the hand alone; let them up at any decision but the origin.
+    """
+    mark = _code(_function(tmpl, "markStanding"))
+    assert "S.hand.length > 0" in mark and 'sowNode().decision !== "origin"' in mark, (
+        "the films are no longer down for the whole of a sow, so the skip would be asked "
+        "underneath them: %s" % mark)
+    assert mark.index("var sowing") < mark.index("var on"), (
+        "the films are decided before it is known whether a sow is under way: %s" % mark)
 
 
 def test_the_walk_ends_the_moment_the_hand_does(tmpl):
@@ -7047,178 +7118,244 @@ def test_the_walk_ends_the_moment_the_hand_does(tmpl):
         "reached now that arriving there ends the walk: %s" % step)
 
 
-def test_every_path_through_the_recording_empties_the_hand(tmpl, gen):
-    """RUN, NOT READ -- AND IT IS THE RECORDING BEING CHECKED AS MUCH AS THE PAGE.
+def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
+    """RUN, NOT READ -- AND IT IS THE RECORDINGS BEING CHECKED AS MUCH AS THE PAGE.
 
     A sow that ends with somebody still in hand is a turn that cannot be finished, and it would
     reach the board as a column of figures beside a wheel with nothing lit and no way forward.
     Neither the page nor the build can tell whether a recording is consistent -- that is the
-    price of the seam being a file -- so this walks every path it contains, through the page's
-    own functions, and checks that each one ends with the hand empty and nobody made or lost.
+    price of the seam being a file -- so this walks every path in every recording, through the
+    page's own functions, and checks that each ends with the hand empty and nobody made or lost.
 
-    THE PAGE'S FUNCTIONS, NOT A MODEL OF THEM. liftFrom, dropAt, sowStep and the position mapping
-    are taken out of the template as written. The only things stubbed are the drawing and the DOM.
+    THE PAGE'S FUNCTIONS, NOT A MODEL OF THEM. liftFrom, dropAt, sowStep and the position
+    mapping are taken out of the template as written. Only the drawing and the DOM are stubbed.
+
+    AND IT ALLOWS FOR THE FORCED SKIP BEING TAKEN ON THE WAY THROUGH. The page answers an `omit`
+    with one option itself, so a path that names that answer finds the walk already past it;
+    the driver steps over such a choice rather than failing, which is also a check that the page
+    only ever does this for a skip.
 
     Falsify: record a sow whose route is shorter than the fistful; make lifting take the wrong
-    people; let a step run without a matching placement.
+    people; let a step run without a matching placement; auto-advance something that is not a
+    forced skip.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     geo = _load("geometry").as_dict()
-    prelude = "\n".join([
-        "var SOW = %s;" % json.dumps(gen.sow_offers()),
-        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-        "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
-                                      "livePhase": geo["livePhase"], "sowPhase": geo["sowPhase"]}),
-        'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-        ' phase: "action"};',
-        "var SOWAT = null;",
-        # The drawing and the toolbar are not what is being checked, and the DOM is not here.
-        "function sowDraw(){}",
-        "function onlySlot(){ return null; }",
-        "var document = {getElementById: function(){ return null; }};",
-        _function(tmpl, "sowSlug"),
-        _function(tmpl, "sowPos"),
-        _function(tmpl, "sowNode"),
-        _function(tmpl, "offersFrom"),
-        _function(tmpl, "liftFrom"),
-        _function(tmpl, "dropAt"),
-        _function(tmpl, "startRecordedSow"),
-        _function(tmpl, "sowStep"),
-        # Every path from the root, depth first, replaying from the start down each one.
-        """
-        function headcount(){
-          var n = S.hand.length;
-          for (var k in S.occupancy) n += S.occupancy[k].length;
-          return n;
-        }
-        function paths(id, so_far, out){
-          var node = SOW.nodes[id];
-          var keys = Object.keys(node.next || {});
-          if (!keys.length) return out.push({route: so_far, last: id}), out;
-          keys.forEach(function(k){
-            paths(node.next[k], so_far.concat([Number(k)]), out);
-          });
-          return out;
-        }
-        // WHERE THIS SEAT STANDS WHEN THE SOW IS OVER, less the City -- which is what Action
-        // Selection asks about, and what the claim below is that the recording already names.
-        function standing(){
-          var out = [];
-          SOW.positions.forEach(function(name, pos){
-            if (name === CITY_SLOT) return;
-            var slug = sowSlug(pos), here = slug && S.occupancy[slug];
-            if (here && here.indexOf(S.seat) >= 0) out.push(pos);
-          });
-          return out.sort(function(a, b){ return a - b; });
-        }
-        function walk(p){
-          startRecordedSow();
-          var start = headcount(), i, slug;
-          for (i = 0; i < p.route.length; i++){
-            slug = sowSlug(p.route[i]);
-            if (!sowStep(slug)) return {route: p.route, failedAt: i, slug: slug};
-          }
-          var last = SOW.nodes[p.last];
-          return {route: p.route, hand: S.hand.length, start: start, end: headcount(),
-                  running: SOWAT !== null, phase: S.phase, lit: Object.keys(S.offers).length,
-                  lastAsk: last.decision,
-                  offered: (last.lit || []).slice().sort(function(a, b){ return a - b; }),
-                  standing: standing()};
-        }
-        """,
-    ])
-    got = _node(prelude, "paths(SOW.root, [], []).map(walk)")
+    recordings = gen.sow_offers()
+    assert recordings, "there is nothing recorded to walk"
 
-    assert got, "the recording contains no path at all"
-    for r in got:
-        assert "failedAt" not in r, (
-            "the page could not take step %s of the recorded route %s, at %s"
-            % (r.get("failedAt"), r["route"], r.get("slug")))
-        assert r["hand"] == 0, (
-            "route %s ends with %d still in hand, which is a turn that cannot be finished"
-            % (r["route"], r["hand"]))
-        assert r["start"] == r["end"], (
-            "route %s started with %d acolytes and ended with %d" % (r["route"], r["start"], r["end"]))
-        assert r["lastAsk"] == "selected_duty", (
-            "route %s does not end on a duty to resolve: %s" % (r["route"], r))
-        # AND THE WALK LETS GO. Nothing is left blinking and the board is back in the phase that
-        # asks the last question.
-        assert not r["running"] and r["lit"] == 0 and r["phase"] == "action", (
-            "route %s leaves the walk running, a tile lit, or the board in the sowing phase "
-            "after the hand is empty: %s" % (r["route"], r))
-        # AND THIS IS THE CLAIM THAT LETS IT LET GO. Handing back to Action Selection is only
-        # honest if the duties the engine offers at the end are the ones the action film draws,
-        # which are the tiles this seat stands on, less the City. Asserted over every path the
-        # recording contains rather than asserted once in a comment.
-        assert r["offered"] == r["standing"], (
-            "route %s ends with the engine offering %s but this seat standing on %s, so handing "
-            "the board back to Action Selection would mark the wrong duties"
-            % (r["route"], r["offered"], r["standing"]))
+    for rec in recordings:
+        label = rec["route_building"] or "plain"
+        prelude = "\n".join([
+            "var SOWS = [%s];" % json.dumps(rec),
+            "var SOW = SOWS[0];",
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
+                                          "livePhase": geo["livePhase"],
+                                          "sowPhase": geo["sowPhase"]}),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' phase: "action"};',
+            "var SOWAT = null;",
+            "function sowDraw(){}",
+            "function sowStopRun(){}",
+            "function onlySlot(){ return null; }",
+            "var document = {getElementById: function(){ return null; }};",
+            _function(tmpl, "sowSlug"),
+            _function(tmpl, "sowPos"),
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "offersFrom"),
+            _function(tmpl, "liftFrom"),
+            _function(tmpl, "dropAt"),
+            _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "sowStep"),
+            """
+            function headcount(){
+              var n = S.hand.length;
+              for (var k in S.occupancy) n += S.occupancy[k].length;
+              return n;
+            }
+            function paths(id, so_far, out){
+              var node = SOW.nodes[id];
+              var keys = Object.keys(node.next || {});
+              if (!keys.length) return out.push({steps: so_far, last: id}), out;
+              keys.forEach(function(k){
+                paths(node.next[k], so_far.concat([{d: node.decision, v: Number(k)}]), out);
+              });
+              return out;
+            }
+            function standing(){
+              var out = [];
+              SOW.positions.forEach(function(name, pos){
+                if (name === CITY_SLOT) return;
+                var slug = sowSlug(pos), here = slug && S.occupancy[slug];
+                if (here && here.indexOf(S.seat) >= 0) out.push(pos);
+              });
+              return out.sort(function(a, b){ return a - b; });
+            }
+            function walk(p){
+              startRecordedSow();
+              var start = headcount(), i, step, taken = 0, autoed = 0;
+              for (i = 0; i < p.steps.length; i++){
+                step = p.steps[i];
+                // The page answers a forced skip itself, so a path naming that answer arrives
+                // with the walk already past it -- and when the skip was the last thing left,
+                // with the walk already finished. Asked before anything else, because "the
+                // walk is over" is one of the shapes "already past it" takes.
+                if (sowNode().decision !== step.d){
+                  if (step.d !== "omit") return {steps: p.steps, outOfStepAt: i,
+                                                 expected: step.d, asking: sowNode().decision};
+                  autoed++;
+                  continue;
+                }
+                if (!sowStep(sowSlug(step.v))) return {steps: p.steps, failedAt: i};
+                taken++;
+              }
+              var last = SOW.nodes[p.last];
+              return {steps: p.steps, hand: S.hand.length, start: start, end: headcount(),
+                      running: SOWAT !== null, phase: S.phase, lit: Object.keys(S.offers).length,
+                      lastAsk: last.decision, taken: taken, autoed: autoed,
+                      offered: (last.lit || []).slice().sort(function(a, b){ return a - b; }),
+                      standing: standing()};
+            }
+            """,
+        ])
+        got = _node(prelude, "paths(SOW.root, [], []).map(walk)")
+        assert got, "%s contains no path at all" % label
+
+        for r in got:
+            where = "%s route %s" % (label, [st["v"] for st in r["steps"]])
+            assert "failedAt" not in r, (
+                "the page could not take step %s of %s" % (r.get("failedAt"), where))
+            assert "outOfStepAt" not in r, (
+                "at step %s of %s the recording asks %r and the page is asking %r"
+                % (r.get("outOfStepAt"), where, r.get("expected"), r.get("asking")))
+            assert r["hand"] == 0, (
+                "%s ends with %d still in hand, which is a turn that cannot be finished"
+                % (where, r["hand"]))
+            assert r["start"] == r["end"], (
+                "%s started with %d acolytes and ended with %d" % (where, r["start"], r["end"]))
+            assert r["lastAsk"] == "selected_duty", (
+                "%s does not end on a duty to resolve: %s" % (where, r))
+            assert not r["running"] and r["lit"] == 0 and r["phase"] == "action", (
+                "%s leaves the walk running, a tile lit, or the board in the sowing phase: %s"
+                % (where, r))
+            assert r["offered"] == r["standing"], (
+                "%s ends with the engine offering %s but this seat standing on %s, so handing "
+                "the board back to Action Selection would mark the wrong duties"
+                % (where, r["offered"], r["standing"]))
+
+
+def test_the_recordings_are_found_and_named_by_the_reach_they_cover(gen, tmpl):
+    """ADDING A REACH SHOULD BE RECORDING A FILE AND NOTHING ELSE.
+
+    One recording covers one reach, because a page cannot ask which building a sow is using and
+    a union of several would light tiles further than the acolytes can walk. So there is more
+    than one file, and the build finds them rather than carrying a list that somebody has to
+    remember to add to.
+
+    AND THE NAME COMES OUT OF THE RECORDING. `route_building` is what the picker shows, because
+    a filename is the one part of this anybody can rename without meaning to.
+
+    THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with
+    nothing to explain.
+
+    Falsify: hard-code the list of recordings; label them off their filenames; let two cover the
+    same reach, which would show one name twice and make the second unreachable.
+    """
+    found = gen.sow_offers()
+    assert isinstance(found, list) and len(found) >= 2, (
+        "the build is back to a single recording, so the picker has nothing to pick between")
+    labels = [d["route_building"] or "plain" for d in found]
+    assert labels[0] == "plain", "the plain sow is no longer the one the board opens on: %s" % labels
+    assert len(set(labels)) == len(labels), "two recordings cover the same reach: %s" % labels
+    assert "cloisters" in labels, (
+        "the Cloisters recording is not among them, so the skip can never be reached: %s" % labels)
+
+    page = _code(tmpl)
+    assert "SOWS.forEach" in page and "sowLabel(rec)" in page, (
+        "the picker is not built from the recordings themselves")
+    assert 'return rec.route_building || "plain";' in page, (
+        "the picker names a recording by something other than the reach it covers")
+
+
+def test_choosing_a_recording_does_not_load_it(tmpl):
+    """THE PICKER MUST NOT MOVE THE BOARD UNDER YOU.
+
+    Each recording carries the position it was taken against, so loading one replaces who stands
+    where. Doing that on a change event means glancing at the list costs you the board you were
+    looking at -- and worse, a walk already running would be half-swapped onto a position it was
+    never recorded against, where its lit sets mean nothing.
+
+    Falsify: load on change; leave a running walk alone when the recording changes.
+    """
+    page = _code(tmpl)
+    handler = page[page.index('pickSow.addEventListener("change"'):]
+    handler = handler[:handler.index("});") + 3]
+    assert "startRecordedSow" not in handler, (
+        "choosing a recording loads it, so the board moves when you look at the list: %s"
+        % handler)
+    assert "stopRecordedSow" in handler, (
+        "a running walk survives the recording changing underneath it, and its lit sets no "
+        "longer describe the board: %s" % handler)
 
 
 def test_the_build_refuses_a_recording_it_cannot_walk(gen, tmp_path):
     """A NODE ID THAT LEADS NOWHERE STOPS THE SOW MID-ROUTE, HAND FULL, NOTHING LIT.
 
     Which looks precisely like the page being broken, and is the one failure a reader of this
-    board could not diagnose. The recording is written by a tool in another language against an
-    engine this build may not import, so the build checks the shape it is about to inline rather
-    than trusting it.
+    board could not diagnose. The recordings are written by a tool in another language against
+    an engine this build may not import, so the build checks the shape it is about to inline
+    rather than trusting it -- and it checks every file it found, not the first.
 
-    Falsify: inline the file without checking that every `next` lands somewhere.
+    AND A RECORDING THAT DOES NOT SAY WHICH REACH IT COVERS IS REFUSED TOO, because the picker
+    would have nothing to call it and two unnamed ones would collide silently.
+
+    Falsify: inline the files without checking that every `next` lands somewhere; accept a
+    recording with no `route_building`.
     """
     good = gen.sow_offers()
-    assert good["root"] in good["nodes"]
+    assert good and good[0]["root"] in good[0]["nodes"]
 
-    bad = json.loads(json.dumps(good))
-    first = sorted(k for k, v in bad["nodes"].items() if v.get("next"))[0]
-    key = sorted(bad["nodes"][first]["next"])[0]
-    bad["nodes"][first]["next"][key] = "nowhere"
+    def refuse(files, because):
+        for p in tmp_path.glob("duty_sow_offers*.json"):
+            p.unlink()
+        for name, d in files.items():
+            (tmp_path / name).write_text(json.dumps(d), encoding="utf-8")
+        where = gen.SOW_DIR
+        try:
+            gen.SOW_DIR = tmp_path
+            with pytest.raises(SystemExit) as raised:
+                gen.sow_offers()
+        finally:
+            gen.SOW_DIR = where
+        assert because in str(raised.value), (
+            "the build accepted recordings that %s: %s" % (because, raised.value))
 
-    path = tmp_path / "duty_sow_offers.json"
-    path.write_text(json.dumps(bad), encoding="utf-8")
-    where = gen.SOW_OFFERS
-    try:
-        gen.SOW_OFFERS = path
-        with pytest.raises(SystemExit) as raised:
-            gen.sow_offers()
-    finally:
-        gen.SOW_OFFERS = where
-    assert "nowhere" in str(raised.value), (
-        "the build accepted a recording that walks off the end of itself: %s" % raised.value)
+    def one(mangle):
+        d = json.loads(json.dumps(good[0]))
+        mangle(d)
+        return {"duty_sow_offers.json": d}
 
+    def break_next(d):
+        first = sorted(k for k, v in d["nodes"].items() if v.get("next"))[0]
+        key = sorted(d["nodes"][first]["next"])[0]
+        d["nodes"][first]["next"][key] = "nowhere"
+    refuse(one(break_next), "nowhere")
+    refuse(one(lambda d: d.pop("route_building")), "route_building")
 
-def test_the_mist_goes_out_while_you_are_holding_people(tmpl):
-    """BOTH FILMS MARK WHERE THIS SEAT STANDS, WHICH DURING A SOW MEANS "LIFT FROM HERE".
-
-    And that question is answered the moment you have lifted. Leaving the haze up for the rest
-    of the sow marks the tile you just emptied, and every tile you are not being asked about,
-    alongside a pulse that is asking about one -- three tiles glowing and two of them about a
-    question that is over. Reported as exactly that.
-
-    SO IT IS THE HAND THAT TURNS IT OFF, not the phase and not the walk. The by-hand path and
-    the recording both put people in the same place, and a rule that knew about only one of them
-    would be right half the time.
-
-    Falsify: light the films while the hand has anybody in it.
-    """
-    mark = _code(_function(tmpl, "markStanding"))
-    assert "!S.hand.length" in mark, (
-        "the films stay lit while acolytes are in hand, so the board goes on saying \"you may "
-        "lift here\" after you have lifted: %s" % mark)
-    # AND BOTH WAYS OF PICKING SOMEBODY UP REDRAW IT. sowDraw is the one redraw that includes
-    # the films; the by-hand path used to call a shorter list of its own.
-    clicks = _code(_function(tmpl, "sowClick"))
-    assert clicks.count("sowDraw();") == 2, (
-        "one of the two ways of picking somebody up redraws a different subset of the board, so "
-        "that one leaves the mist up after a lift. Counted, not looked for: both paths call it, "
-        "so a membership test is answered by whichever one was left alone: %s" % clicks)
+    # AND TWO RECORDINGS OF ONE REACH. The picker would show the same name twice and the second
+    # would be unreachable -- a file recorded, committed, and silently never walked.
+    twin = json.loads(json.dumps(good[0]))
+    twin["scenario"] = "somewhere_else"
+    refuse({"duty_sow_offers.json": json.loads(json.dumps(good[0])),
+            "duty_sow_offers_twin.json": twin}, "same reach")
 
 
 def test_the_marking_note_names_guards_that_exist():
     """A DOC THAT NAMES A TEST IS A CLAIM THE READER CAN CHECK -- UNTIL THE TEST IS RENAMED.
 
-    `ui/docs/duty-wheel/sow-marking.md` is the note somebody wiring the engine reads first, and it
+    `ui/board_v2/docs/sow-marking.md` is the note somebody wiring the engine reads first, and it
     was rewritten precisely because the version before it had gone quietly wrong: it still
     described arrows that had been removed, a mark ladder that was superseded, and six open
     questions of which three were settled. A stale note beside correct code is worse than no note,
@@ -7231,7 +7368,7 @@ def test_the_marking_note_names_guards_that_exist():
 
     Falsify: rename a guard the note cites and leave the note alone.
     """
-    note = (ROOT / "ui" / "docs" / "duty-wheel" / "sow-marking.md").read_text(encoding="utf-8")
+    note = (ROOT / "ui" / "board_v2" / "docs" / "sow-marking.md").read_text(encoding="utf-8")
     cited = sorted(set(re.findall(r"test_[a-z0-9_]+", note)))
     assert cited, "the marking note no longer cites a single guard, so none of it is checkable"
 
@@ -7245,3 +7382,242 @@ def test_the_marking_note_names_guards_that_exist():
         "nothing behind them. Rename them in the note, or say in it what replaced them."
         % ", ".join(missing))
 
+# =================================================================================================
+# TAKING THE STEPS THAT HAVE ONE ANSWER. Six of the nine shapes have a single successor, so most
+# of a sow is a sequence with nothing to decide -- the same observation that took the arrows off
+# the wheel. This is the first thing in the page that changes the board without a click.
+# =================================================================================================
+
+
+def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
+    """THE DECISION IS SEPARATE FROM THE TIMER, AND THIS IS WHY.
+
+    A test that waits for a tick and then looks is a test that passes for a year and fails on a
+    loaded machine. So the whole of "is the next step forced, and which is it" lives in one
+    function with no timer, no drawing and no state in it, and that function is asked here about
+    every node of every recording.
+
+    ROUTE STEPS ONLY, which is three claims at once. A forced skip is taken inside sowStep, where
+    nobody moves for it and there is nothing to pace. A single origin is never taken: that click
+    is you starting a sow rather than answering a question. And `selected_duty` is the next
+    phase's business.
+
+    Falsify: auto-advance an origin or a skip; take a step where more than one tile is offered;
+    put a timer or a redraw in the decision.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+
+    src = _code(_function(tmpl, "forcedStep"))
+    for impure in ("setTimeout", "sowDraw", "sowStep", "S.hand", "S.occupancy", "sfx("):
+        assert impure not in src, (
+            "the forced-step decision does %s, so it cannot be asked without the board moving "
+            "or a clock running: %s" % (impure, src))
+
+    for rec in gen.sow_offers():
+        label = rec["route_building"] or "plain"
+        prelude = "\n".join([
+            "var SOW = %s;" % json.dumps(rec),
+            "var SOWAT = null;",
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "forcedStep"),
+            """
+            function answers(){
+              var out = {};
+              Object.keys(SOW.nodes).forEach(function(id){
+                SOWAT = id;
+                var n = SOW.nodes[id];
+                out[id] = {decision: n.decision, lit: n.lit.length, forced: forcedStep()};
+              });
+              SOWAT = null;
+              out.__none = forcedStep();
+              return out;
+            }
+            """,
+        ])
+        got = _node(prelude, "answers()")
+        assert got.pop("__none") == -1, (
+            "%s: something is forced when no walk is running at all" % label)
+        for nid, a in got.items():
+            want = a["lit"] == 1 and a["decision"] == "route"
+            assert (a["forced"] >= 0) == want, (
+                "%s node %r asks %r with %d on offer, and the page %s take it for you"
+                % (label, nid, a["decision"], a["lit"],
+                   "would" if a["forced"] >= 0 else "would not"))
+
+
+def test_the_run_is_put_down_by_everything_that_moves_the_board(tmpl):
+    """A TICK THAT ARRIVES AFTER ITS BOARD HAS GONE IS THE WHOLE RISK HERE.
+
+    Nothing else in this page changes the board without a click, so every control is written
+    assuming nothing can be half-done when it runs: reset restores the opening, the picker swaps
+    the recording, a slider tears down all nine rectangles. A run in flight breaks that, and the
+    failure is not subtle -- it is an acolyte appearing on the board you just reset.
+
+    SO THERE IS ONE CANCEL AND EVERY PATH GOES THROUGH IT, and the tick carries a token besides,
+    so a cancel somebody forgets to add later makes a stale tick inert rather than wrong. Belt
+    and braces on purpose: the belt is a list that can be added to incompletely.
+
+    Falsify: load, stop, reset or turn the run off without cancelling; drop the token check.
+    """
+    page = _code(tmpl)
+    stop = _code(_function(tmpl, "sowStopRun"))
+    assert "clearTimeout" in stop and "SOWTOKEN++" in stop, (
+        "the cancel does not both stop the pending tick and retire the run: %s" % stop)
+
+    for owner in ("startRecordedSow", "stopRecordedSow"):
+        assert "sowStopRun();" in _code(_function(tmpl, owner)), (
+            "%s leaves a run in flight across a change of board" % owner)
+
+    reset = page[page.index('reset.addEventListener("click"'):]
+    reset = reset[:reset.index("});") + 3]
+    assert "sowStopRun();" in reset and reset.index("sowStopRun();") < reset.index("restoreOpening"), (
+        "reset puts the board back before putting the run down, so a tick can land on the "
+        "opening: %s" % reset)
+
+    run = _code(_function(tmpl, "sowRunOn"))
+    assert "mine !== SOWTOKEN" in run, (
+        "a tick does not check it still belongs to the run it was scheduled for: %s" % run)
+    assert run.index("sowStopRun();") < run.index("setTimeout"), (
+        "a second run can be scheduled on top of one already in flight: %s" % run)
+
+
+def test_the_first_automatic_step_waits_like_the_rest(tmpl):
+    """AN EVEN BEAT IS WHAT SEPARATES "YOU DID THAT" FROM "IT IS CARRYING ON".
+
+    Placing the first forced acolyte immediately and pausing before the second makes the click
+    you just made and the step the board took for you read as one event. Every step waits,
+    including the first.
+
+    AND ASKING FOR LESS MOTION TAKES THE TRAVEL, NOT THE RESULT -- the same bargain the pulse
+    makes when it holds its colour instead of breathing. One cue for the run, because eight at
+    once is a noise rather than a rhythm.
+
+    Falsify: step once before scheduling; pace the run for a reader who asked for less motion.
+    """
+    run = _code(_function(tmpl, "sowRunOn"))
+    # EVERYTHING THAT STEPS IS INSIDE THE TICK. Asked by taking the closure out and looking at
+    # what is left, because "does the first step wait" is exactly "is there a step that runs
+    # before the first timeout" -- and the step inside the tick is the one that is supposed to.
+    paced = run[run.index("var mine"):]
+    inside = paced[paced.index("var tick = function(){"):paced.rindex("};") + 2]
+    outside = paced.replace(inside, "")
+    assert "sowStep" not in outside, (
+        "a forced step is taken before the first wait, so it lands on the same beat as your own "
+        "click: %s" % outside)
+    assert outside.count("setTimeout") == 1, (
+        "the paced run does not end by scheduling exactly one tick: %s" % outside)
+
+    assert "lessMotion()" in run, "the run ignores a reader who has asked for less motion: %s" % run
+    quiet = run[run.index("lessMotion()"):run.index("var mine")]
+    assert "while" in quiet and quiet.count('sfx("place")') == 1, (
+        "reduced motion does not resolve the run at once with a single cue: %s" % quiet)
+
+
+def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, gen):
+    """THE CUE BELONGS TO THE EVENT, NOT TO THE CONTROL THAT CAUSED IT.
+
+    A placement that was silent when you clicked it and audible when the board took it for you
+    would read as a bug in one of the two. So both paths play the same cue, and it is a cue of
+    its own: lifting a fistful and naming the tile a route stepped over are you choosing, and
+    they keep the choosing sound.
+
+    AND THE PAGE ASKS FOR IT BY NAME. `place` has no clip yet and borrows `select`'s, which the
+    build says out loud every time it runs; dropping a clip into sfx/general takes the borrow
+    out of service without an edit here. The page never learns which clip answered.
+
+    Falsify: play `select` when an acolyte lands; sound only one of the two paths; let `place`
+    fall out of the cue set, which would make every placement silent.
+    """
+    clicks = _code(_function(tmpl, "sowClick"))
+    assert clicks.count('sfx("place")') == 0, (
+        "the cue is chosen by a branch rather than by what happened: %s" % clicks)
+    assert '"route" ? "place" : "select"' in clicks, (
+        "a step along a route does not sound different from a choice: %s" % clicks)
+    assert 'sfx(holding ? "place" : "select")' in clicks, (
+        "placing by hand does not make the same sound as placing automatically: %s" % clicks)
+    assert "var holding = S.hand.length > 0;" in clicks and \
+        clicks.index("var holding") < clicks.index("dropAt"), (
+        "whether you were holding anybody is read after the move that empties your hand: %s"
+        % clicks)
+
+    # BOTH WAYS THE RUN CAN PLACE SOMEBODY: a tick, and the single resolve for a reader who has
+    # asked for less motion. Counted rather than looked for, because either one alone answers a
+    # membership test and leaves the other silent.
+    assert _code(_function(tmpl, "sowRunOn")).count('sfx("place")') == 2, (
+        "one of the two ways the run places an acolyte does it in silence: %s"
+        % _code(_function(tmpl, "sowRunOn")))
+
+    gen = _load("generate_action_board_v2")
+    assert "place" in gen.CUE_SLOTS, (
+        "this board no longer asks for a placement sound, so every acolyte lands in silence: %s"
+        % (gen.CUE_SLOTS,))
+    v1 = _load("generate_action_board")
+    assert "place" not in v1.CUE_SLOTS, (
+        "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
+    sfx, notes = v1.bundled_sfx(gen.CUE_SLOTS)
+    assert sfx.get("place", "").startswith("data:audio/ogg;base64,"), (
+        "the placement cue is not bundled into the page: %s" % notes)
+    assert any("place" in n and "on loan" in n for n in notes), (
+        "the build no longer says that the placement cue is borrowed, so the loan can quietly "
+        "become permanent: %s" % notes)
+    # AND IT IS NOT THE CLIP THE BOARD ALREADY PRESSES. Borrowing select's would make an
+    # acolyte landing sound exactly like choosing something, which is what a cue of its own
+    # is for -- the reason this is a file from another set rather than a slot in this one.
+    assert sfx["place"] != sfx["select"], (
+        "a placement sounds exactly like a selection, so the cue carries nothing")
+
+    # AND A LOAN THAT CANNOT BE HONOURED STOPS THE BUILD. A borrowed clip that is not there would
+    # leave the cue silent, and a silent cue and a missing one look identical from the page --
+    # every acolyte would land without a sound and nothing would say why.
+    was = v1.CUE_BORROWS
+    try:
+        v1.CUE_BORROWS = {"place": "no_such_clip.ogg"}
+        with pytest.raises(SystemExit) as raised:
+            v1.bundled_sfx(gen.CUE_SLOTS)
+    finally:
+        v1.CUE_BORROWS = was
+    assert "no_such_clip.ogg" in str(raised.value), (
+        "the build accepted a loan it could not honour: %s" % raised.value)
+
+
+def test_the_recording_covers_one_reach_and_says_which():
+    """ONE REACH, NOT EVERY STEP A ROUTE BUILDING COULD BUY.
+
+    legal_actions returns whole turns, and a whole turn may sow with Kogge or Cloisters, which
+    reach further. Projecting the next position without separating those unioned them: from
+    Construct in kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches
+    `south_west` and kogge+cloisters reaches `city`, and the page lit all three as equally
+    free -- two tiles beyond where the acolytes can actually walk.
+
+    AND NOTHING IS HIRED, WHICH THIS TEST SAID FOR A WHILE. The playtest scenarios OWN their
+    route buildings: `sow_route_building_source` reads `own_active` and `hired_building_id` is
+    None on every legal turn of all four. So the filter is on what a sow USES, not on what a
+    turn hires -- the old wording described a cause that was never there, while the behaviour
+    it guarded was right.
+
+    Which building a sow uses is not a question about a tile and no page here can ask it. So one
+    recording covers one reach and SAYS WHICH, and what it leaves out is COUNTED IN THE FILE
+    rather than dropped: an omission nothing states reads, later, as something the engine never
+    offered.
+    """
+    rec = json.loads((ROOT / "ui" / "board_v2" / "sow" / "recordings"
+                  / "duty_sow_offers.json").read_text(encoding="utf-8"))
+    assert "route_building" in rec, "the recording no longer says which reach it covers"
+    assert rec["route_building"] is None, (
+        "the recording at the plain sow's own path covers %r instead" % rec["route_building"])
+    assert rec.get("turns_recorded", 0) > 0
+    assert "turns_left_out" in rec, "the recording does not say how much it left out"
+    # AND THE CAUSE, which is what actually keeps it one reach at a time.
+    # OUTSIDE ui_debug: it imports the engine, and the seam test forbids that in there.
+    # AND THIS GUARD MOVED WITH IT. It lived in the engine lane's suite, which meant a
+    # one-line change to the recorder ran 2,739 engine tests to prove nothing about it --
+    # and, the one time it mattered, a change to the recorder broke this and the lane that
+    # would have said so was not the lane anyone runs by hand.
+    rec_src = (ROOT / "ui" / "board_v2" / "sow"
+           / "capture_sow_offers.py").read_text(encoding="utf-8")
+    assert "a.sow_route_building_id == route_building" in rec_src, (
+        "the recorder no longer records one reach at a time")
+    assert "a.hired_building_id is None" in rec_src, (
+        "the recorder would record a turn that hires something, which is a decision about a "
+        "building and no page here can ask it")

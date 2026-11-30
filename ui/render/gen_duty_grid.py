@@ -173,7 +173,7 @@ DUTY_NAMES = ["Allocation", "Clerical", "Construct", "Build Roads", "The City",
 # the graph saying which shape follows which is `configs/board.json` -- now the only copy, since
 # the ring arrows took their hand-written `RING`/`CITY_ROUTES` out with them. Marking a shape
 # during a sow will need one position->square mapping to get from that graph to these cells;
-# see ui/docs/duty-wheel/sow-marking.md.
+# see ui/board_v2/docs/sow-marking.md.
 DEFAULT_CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8]
 # Which tiles carry two actions, and so have a join and two hover halves. Three duty tiles have
 # a single action (Allocation, Build Roads, Taxation) and the city has none; measuring a join on

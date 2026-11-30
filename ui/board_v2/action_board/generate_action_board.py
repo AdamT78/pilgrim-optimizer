@@ -93,7 +93,31 @@ CUE_SET = "set3"
 # A cue on hover means the ribbon makes a noise while the pointer merely crosses it, and the
 # board already answers a hover with light. Selecting and confirming are the two moments a player
 # does something. The bed prefetch still rides on hover; that is a fetch, not a sound.
+#
+# AND THIS IS v1'S LIST, NOT THE SET'S. A board asks for the cues it plays; v2 asks for one
+# more. bundled_sfx takes the list so that stays true in both directions -- a slot v1 never
+# plays does not ride along in v1's page, and v2 does not have to inline a clip by hand.
 CUE_SLOTS = ("select", "confirm")
+
+# A SLOT MAY BORROW A CLIP WHILE IT WAITS FOR ITS OWN, and the lender is a FILE rather than
+# another slot.
+#
+# `place` -- v2's, for an acolyte landing, which during an automatic sow is once every half
+# second -- wants a footfall. Set 3 has no such clip: it has a tick, a select and a confirm,
+# all cut from one track, and borrowing the select would make a placement sound exactly like
+# pressing something, which is the thing a cue of its own exists to avoid.
+#
+# SO IT BORROWS SET 1'S, which is `sfx/tile.ogg` -- the Kenney click, 70 ms and dry, sitting
+# at the root because set 1 predates the general/ layout. Chosen by ear at the bench and
+# asked for by name: it is a different sound from anything set 3 plays, which is the whole
+# point, and it is a placeholder for a footfall rather than a decision about one.
+#
+# AND IT STOPS BORROWING BY ITSELF. Drop a `<CUE_SET>_place_sfx_vNN.ogg` into sfx/general and
+# cue_file finds it first, the borrow never runs, and nothing here needs editing. The build
+# says which cues are borrowed every time it runs, so a loan cannot quietly become the
+# arrangement. A path that is not there is refused rather than ignored, because a silent
+# cue and a missing one look identical from the page.
+CUE_BORROWS = {"place": "tile.ogg"}
 
 # WHERE A BED'S PLAYBACK ENTERS ITS CLIP. "start" begins every bed at 0; "random" begins each at
 # a random point in its own length.
@@ -572,7 +596,7 @@ def cue_file(slot: str) -> pathlib.Path | None:
     return best[1]
 
 
-def bundled_sfx() -> tuple[dict, list]:
+def bundled_sfx(slots: tuple[str, ...] = CUE_SLOTS) -> tuple[dict, list]:
     """The interface sounds, inlined like everything else the page draws.
 
     THE PAGE IS ONE FILE, and that is the rule a sound has to obey as much as a picture: the
@@ -593,8 +617,17 @@ def bundled_sfx() -> tuple[dict, list]:
     notes: list = []
     if not SFX_DIR.is_dir():
         return out, ["no sfx/ at %s, so the board is silent" % SFX_DIR]
-    for cue in CUE_SLOTS:
+    for cue in slots:
         f = cue_file(cue)
+        if f is None and cue in CUE_BORROWS:
+            lent = SFX_DIR / CUE_BORROWS[cue]
+            if not lent.is_file():
+                raise SystemExit(
+                    "%s is set to borrow %s and there is no such file, so every %s would be "
+                    "silent and nothing would say why" % (cue, lent, cue))
+            f = lent
+            notes.append("%s has no clip in %s, so it is %s on loan until it does"
+                         % (cue, CUE_SET, f.name))
         if f is None:
             notes.append("no %s_%s_sfx_vNN.ogg under sfx/general/, so the %s cue is silent"
                          % (CUE_SET, cue, cue))
