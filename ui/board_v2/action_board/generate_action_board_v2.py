@@ -450,13 +450,24 @@ def bundled_cold_art() -> tuple[dict, list]:
     because a card that silently never goes grey is indistinguishable from a card whose hover is
     broken, and those want different fixes.
     """
+    return _twins("cold", "cold")
+
+
+def _twins(folder_name: str, key_prefix: str) -> tuple[dict, list]:
+    """The newest graded twin under one named folder of every action, keyed for the page.
+
+    ONE WALK FOR BOTH GRADES. The Cold Slate layer and the Charcoal one differ in exactly two
+    strings -- which folder they live in and what the page calls them -- and everything else about
+    finding them is the same walk, the same attribution gate and the same inlining. Written twice
+    it would be two walks to keep in step, and the second one would be the one that fell behind.
+    """
     notes: list = []
     try:
         from PIL import Image  # noqa: F401
     except ImportError:
-        return {}, ["Pillow is not installed, so no Cold Slate layer is built in"]
+        return {}, ["Pillow is not installed, so no %s layer is built in" % folder_name]
     if not v1.ART_DIR.is_dir():
-        return {}, ["no duty_actions/ folder at %s, so no Cold Slate layer" % v1.ART_DIR]
+        return {}, ["no duty_actions/ folder at %s, so no %s layer" % (v1.ART_DIR, folder_name)]
     rec = {}
     if v1.ATTRIB_FILE.is_file():
         rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
@@ -468,7 +479,7 @@ def bundled_cold_art() -> tuple[dict, list]:
         if not duty.is_dir():
             continue
         for action in sorted(p for p in duty.iterdir() if p.is_dir()):
-            folder = action / "cold"
+            folder = action / folder_name
             if not folder.is_dir():
                 continue
             found = sorted(f for f in folder.iterdir()
@@ -486,9 +497,41 @@ def bundled_cold_art() -> tuple[dict, list]:
             if side not in side_to_slot:
                 notes.append("%s: no slot recorded, left out" % rel)
                 continue
-            out["cold:%s:%s" % (slug, side_to_slot[side])] = v1._inline(
+            out["%s:%s:%s" % (key_prefix, slug, side_to_slot[side])] = v1._inline(
                 f, (G.ART_W * v1.ART_SCALE, G.ART_H * v1.ART_SCALE))
     return out, notes
+
+
+def bundled_charcoal_art() -> tuple[dict, list]:
+    """The Charcoal twin of each action picture: what a duty you may not take looks like.
+
+    A THIRD PICTURE, AND THE REASON THERE ARE THREE. The card already held two -- Cold Slate at
+    rest with the colour one crossfading over it -- and both of them describe a duty THIS SEAT MAY
+    ACT ON. A tile with none of your people on it could not be selected at all, so its two
+    pictures could not be looked at for the whole turn; that is what this layer is for. Charcoal
+    is out of reach, Cold Slate is reachable and unchosen, colour is chosen.
+
+    NEUTRAL RATHER THAN BLUE, WHICH IS THE WHOLE OF THE DISTINCTION. The Cold Slate grade runs
+    luminance through a blue-grey palette; the charcoal grade runs it through that same palette
+    collapsed to one neutral ramp -- the stops' own luminance -- at a slightly brighter gamma. So
+    the two are the same curve with the colour taken out, which is what keeps them reading as one
+    family of states rather than two unrelated treatments.
+
+    THEY STACK EXACTLY, for the same reason the other pair does: the grade is per-pixel and
+    depends only on luminance, so nothing is resized, warped or regenerated and every pixel sits
+    over its colour original. tools/duty_art/pilgrim_charcoal_batch.py is the transform and the
+    records under charcoal/ name it; a guard re-runs it on every pair rather than taking it on
+    trust.
+
+    `charcoal/` IS A NON-SLOT FOLDER, listed with `cold/` in attribution.json for the reason that
+    list exists: v1's bundled_art walks a duty deep and takes the LAST file per slot by path, and
+    `.../charcoal/..._charcoal_v01.png` sorts before the colour file rather than after it -- which
+    is luck, not safety, and the next folder named after the letter z would not be so lucky.
+
+    A MISSING TWIN IS A NOTE, NOT A FAILURE. The card falls back to the cold layer, which is the
+    state it had before this existed.
+    """
+    return _twins("charcoal", "ineligible")
 
 
 def widest_note(shapes: dict) -> list:
@@ -826,6 +869,22 @@ SOW_DIR = HERE.parent / "sow" / "recordings"
 SOW_GLOB = "duty_sow_offers*.json"
 
 
+def sow_label(rec: dict) -> str:
+    """What a recording covers, in the buildings that make it different from the plain sow.
+
+    IT WAS THE REACH ALONE AND THAT WAS NO LONGER ENOUGH. A Dormitory recording reaches exactly
+    as far as the plain one -- its sow uses no route building at all -- so naming recordings by
+    reach gave two of them the same name, and the refusal below would have thrown out a perfectly
+    good recording as a duplicate of a different question. What tells them apart is the pair: how
+    far the acolytes walk, and what was asked before they set off.
+
+    NAMED FROM THE RECORDING, NOT THE FILENAME, which is the part of this anybody can change
+    without meaning to.
+    """
+    named = [rec[key] for key in ("route_building", "start_turn_building") if rec.get(key)]
+    return " + ".join(named) if named else "plain"
+
+
 def sow_offers() -> list:
     """Every recorded sow in the metadata folder, checked for the shape the page walks.
 
@@ -841,7 +900,8 @@ def sow_offers() -> list:
     out = []
     for path in found:
         d = json.loads(path.read_text(encoding="utf-8"))
-        for key in ("positions", "nodes", "root", "acolytes", "seat", "route_building"):
+        for key in ("positions", "nodes", "root", "acolytes", "seat", "route_building",
+                    "start_turn_building"):
             if key not in d:
                 raise SystemExit(
                     "%s has no %r, so the page could not walk it. Re-record it: an old recording "
@@ -858,14 +918,44 @@ def sow_offers() -> list:
                 if to not in d["nodes"]:
                     raise SystemExit("%s sends %r on %r to %r, which it does not contain"
                                      % (path.name, nid, choice, to))
+            # AND SO DOES THE REFUSAL. Declining a start-of-turn step is a branch like any
+            # other -- the board you sow across is the one nothing was committed on -- so a
+            # `skip` that leads nowhere is the same broken walk as a `next` that does.
+            if "skip" in node and node["skip"] not in d["nodes"]:
+                raise SystemExit("%s lets %r be declined into %r, which it does not contain"
+                                 % (path.name, nid, node["skip"]))
+            if node["decision"] != "relocation":
+                continue
+            # A RETURN HAS TO SAY WHAT IT MOVES. The page draws the lift and the landing from
+            # `moves`, so an option without one would light a tile and then have nowhere to put
+            # the acolyte it picked up.
+            moves = node.get("moves") or {}
+            for pos in node["lit"]:
+                move = moves.get(str(pos))
+                if not move or "from" not in move or "to" not in move:
+                    raise SystemExit(
+                        "%s offers %r at %s without saying who moves where, so the page could "
+                        "not draw it" % (path.name, nid, pos))
+            # AND EVERY ANSWER LEADS TO A SOW. The page leaves Ready/City the moment a return is
+            # answered or declined, because a return is the question asked before a sow and the
+            # branch it leads to IS that sow. A branch that asked something else would be drawn
+            # under the wrong heading, and the page says the phase rather than reading it.
+            for answer, to in list((node.get("next") or {}).items()) + \
+                    ([("declining", node["skip"])] if "skip" in node else []):
+                asks = d["nodes"][to]["decision"]
+                if asks != "origin":
+                    raise SystemExit(
+                        "%s answers %r by %s into a node asking %r rather than for an origin, "
+                        "so the board would leave Ready/City for something that is not a sow"
+                        % (path.name, nid, answer, asks))
         out.append(d)
     # THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with
     # nothing to explain. The rest follow in the order the folder gives them.
-    out.sort(key=lambda d: (d["route_building"] is not None, d["route_building"] or ""))
-    labels = [d["route_building"] or "plain" for d in out]
+    out.sort(key=lambda d: (sow_label(d) != "plain", sow_label(d)))
+    labels = [sow_label(d) for d in out]
     if len(set(labels)) != len(labels):
         raise SystemExit(
-            "two recordings cover the same reach (%s), so the picker would show one name twice "
+            "two recordings cover the same thing (%s), so the picker would show one name twice "
             "and the second would be unreachable" % ", ".join(sorted(labels)))
     return out
 
@@ -906,6 +996,8 @@ def build() -> tuple[str, list]:
     tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
     cold, kinotes = bundled_cold_art()
+    charcoal, chnotes = bundled_charcoal_art()
+    kinotes += chnotes
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
     notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
@@ -944,7 +1036,7 @@ def build() -> tuple[str, list]:
         "__GEOMETRY__": json.dumps(G.as_dict()),
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(v1.control_text()),
-        "__IMAGES__": json.dumps({**art, **cold, **seals, **controls, **tithe}),
+        "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so

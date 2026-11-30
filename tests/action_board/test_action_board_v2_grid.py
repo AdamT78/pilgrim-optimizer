@@ -1224,23 +1224,26 @@ def test_taking_the_frame_off_changes_colour_and_nothing_else(tmpl):
 def test_the_bare_rule_comes_after_the_states_it_has_to_beat(tmpl):
     """IT WOULD WORK ON SEVEN RECTANGLES AND NOT ON THE OTHER TWO, which is the worst way to fail.
 
-    `.dcell.lit`, `.dcell.sel` and `.dcell.centre` all set `border-color` as a SHORTHAND, so they
-    write all four edges. `.dcell.bare` has the same specificity as each of them -- two classes --
-    so the later rule wins and nothing but source order decides it. Move `bare` above them and the
-    frame comes off every resting rectangle and stays on the hovered one, the selected one and the
-    City: a board that looks like a hover bug rather than a rule in the wrong place.
+    `.dcell.sel` sets the ground and `.dcell.centre` sets both the ground and the border, and
+    `.dcell.bare` takes both away. All three are two classes, so they have the same specificity
+    and nothing but source order decides which wins. Move `bare` above them and the ground stays
+    on the chosen rectangle and the City while it goes from the other seven: a board that looks
+    like a bug rather than a rule in the wrong place.
 
-    Being last is also what makes the bottom edge carry the state: `bare` overrides three of the
-    four edges and leaves `.lit`/`.sel` holding the fourth.
+    `.dcell.lit` IS NOT IN THIS LIST ANY MORE because it no longer exists -- hover has left the
+    wheel. What `bare` leaves behind is the bottom edge, which now carries one state and not
+    three: the offer pulse.
 
-    Falsify: move the `.dcell.bare` rule above `.dcell.lit`.
+    Falsify: move the `.dcell.bare` rule above `.dcell.sel`.
     """
+    assert ".dcell.lit{" not in _rule_free(tmpl), (
+        "hover is back on the rectangles, sharing the line with the pulse")
     where = {}
-    for sel in (".dcell.lit", ".dcell.sel", ".dcell.centre", ".dcell.bare"):
+    for sel in (".dcell.sel", ".dcell.centre", ".dcell.bare"):
         i = tmpl.find(sel + "{")
         assert i > 0, "the template has no `%s{` rule" % sel
         where[sel] = i
-    for sel in (".dcell.lit", ".dcell.sel", ".dcell.centre"):
+    for sel in (".dcell.sel", ".dcell.centre"):
         assert where[".dcell.bare"] > where[sel], (
             "`.dcell.bare` is declared before `%s`, which has the same specificity -- so %s wins "
             "and the frame stays on those cells" % (sel, sel))
@@ -2000,6 +2003,7 @@ def pool(tmpl, geo):
         _function(tmpl, "standsOn"),
         _function(tmpl, "actionPhase"),
         _function(tmpl, "eligible"),
+        _function(tmpl, "takeable"),
         _function(tmpl, "titheAt"),
         _function(tmpl, "canTitheAt"),
         _function(tmpl, "lifted"),
@@ -2728,30 +2732,49 @@ def test_nothing_is_refused_outside_action_selection(pool):
         "the gate makes no difference to a seat standing nowhere, so it is not a gate")
 
 
-def test_tithing_and_acting_ask_one_standing_rule(tmpl):
-    """ONE WALK OF THE OCCUPANCY, TWO READERS, because the disagreement would be ON SCREEN.
+def test_everything_a_tile_offers_asks_one_rule(tmpl):
+    """ONE WALK OF THE OCCUPANCY, FOUR READERS, because a disagreement would be ON SCREEN.
 
-    Written twice, the board could offer a tithe at a tile it had just refused to let you act
-    on. Both go through standsOn, and neither re-implements it.
+    A tile offers three things -- two actions and a tithe -- and the board draws a fourth thing
+    about them, which is whether the cards are charcoal. Written separately they drift, and the
+    drift is visible: the board offered an ACTION at a tile where it refused the TITHE.
 
-    AND canTitheAt GOES THROUGH eligible AS WELL, which is the newer half. A tithe and an action
-    are the two things you may choose at a tile, so anything that takes away the right to act
-    there -- a seat change, a phase that is not Action Selection -- has to take the tithe with
-    it. Asking standsOn alone would have left the tithe live in a phase where nothing is.
+    THAT IS NOT HYPOTHETICAL, IT SHIPPED. A tithe asked `standsOn` AND `eligible`; an action
+    asked `eligible` alone, and eligible() opens with "outside Action Selection every duty is
+    open" -- so in Ready/City a charcoal card could be pressed, its frame went gold and the
+    commit mark came up, for a duty with none of your Acolytes on it. Reported from the board.
 
-    Falsify: inline the occupancy walk into either one, or let canTitheAt skip eligible.
+    SO THERE IS ONE PREDICATE AND EVERYTHING ASKS IT. takeable() is standing AND eligibility;
+    the phase half is an AND, so while eligible() stays open outside Action Selection the pair
+    reduces to standing, which is what the cards draw -- and if the phase rule ever tightens,
+    all four readers tighten together.
+
+    Falsify: inline the occupancy walk anywhere; let one of the three gestures ask eligible()
+    alone again; draw the cards from a different question.
     """
-    for name in ("canTitheAt", "eligible"):
+    rule = _code(_function(tmpl, "takeable"))
+    assert "standsOn(S.seat, slug)" in rule and "eligible(slug)" in rule, (
+        "the one rule no longer asks both halves: %s" % rule)
+    for name in ("takeable", "eligible", "canTitheAt"):
         body = _code(_function(tmpl, name))
-        assert "standsOn(" in body, "%s no longer asks the standing rule:\n%s" % (name, body)
         assert "indexOf(seat)" not in body and "indexOf(S.seat)" not in body, (
             "%s walks the occupancy itself, so there are two answers again:\n%s" % (name, body))
     can = _code(_function(tmpl, "canTitheAt"))
-    assert "eligible(slug)" in can, (
-        "a tithe can be taken where an action cannot, so the two have come apart:\n%s" % can)
-    rule = _code(_function(tmpl, "standsOn"))
-    assert "S.occupancy[slug]" in rule and "indexOf(seat)" in rule, (
-        "the standing rule no longer reads the occupancy: %s" % rule)
+    assert "takeable(slug)" in can, (
+        "a tithe is gated by something other than the one rule:\n%s" % can)
+    for name, asked in (("pickAction", "duty"), ("select", "S.duty")):
+        body = _code(_function(tmpl, name))
+        assert "takeable(%s)" % asked in body, (
+            "%s no longer asks the one rule, so an action can be taken where a tithe cannot:\n%s"
+            % (name, body))
+    assert "takeable(S.duty)" in _code(_function(tmpl, "render")), (
+        "the cards are drawn from a different question than the one that gates the press")
+    assert "takeable(slug) ? onlySlot(slug)" in _code(_function(tmpl, "pickDuty")), (
+        "a duty with one action still chooses it where it cannot be taken, which puts the "
+        "commit mark up for a choice the board refuses")
+    standing = _code(_function(tmpl, "standsOn"))
+    assert "S.occupancy[slug]" in standing and "indexOf(seat)" in standing, (
+        "the standing rule no longer reads the occupancy: %s" % standing)
 
 
 def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
@@ -2762,15 +2785,21 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     would be the worst of both: you learn you cannot do this, and you have to redo the thing you
     could. A refusal that played `select` would sound exactly like being accepted.
 
-    THE CARD ASKS A DIFFERENT QUESTION, and that is deliberate. pickDuty and pickAction ask about
-    the duty in the press; select() has no duty in the press at all, so it asks about S.duty --
-    which a change of SEAT can make ineligible with nothing clicked.
+    THE CARD ASKS A DIFFERENT QUESTION, and that is deliberate. pickAction asks about the duty in
+    the press; select() has no duty in the press at all, so it asks about S.duty -- which a change
+    of SEAT can make ineligible with nothing clicked.
+
+    pickDuty HAS LEFT THIS TRIO, and only it. Pressing a tile moves what you are LOOKING at, which
+    is a thing you may do anywhere; taking one of its actions is what standing gates, and these
+    two still refuse it. The two halves used to be one press, which is why the pictures of a duty
+    you had nobody on could not be seen at all. See
+    test_a_duty_you_cannot_take_can_still_be_looked_at.
 
     Falsify: move any guard below its sfx call, or give select() the others' test.
     """
-    for name, asked in (("pickDuty", "slug"), ("pickAction", "duty"), ("select", "S.duty")):
+    for name, asked in (("pickAction", "duty"), ("select", "S.duty")):
         body = _code(_function(tmpl, name))
-        m = re.search(r"if \(!eligible\((%s)\)\) return explain\(" % re.escape(asked), body)
+        m = re.search(r"if \(!takeable\((%s)\)\) return explain\(" % re.escape(asked), body)
         assert m, "%s does not refuse an ineligible %s:\n%s" % (name, asked, body)
         sound = body.find("sfx(")
         assert sound < 0 or m.start() < sound, (
@@ -2780,6 +2809,180 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     assert "S." not in told.replace("setStatus", ""), (
         "a refusal writes to the state, so it costs you something:\n%s" % told)
     assert "sfx" not in told, "a refusal makes a sound:\n%s" % told
+
+
+def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
+    """RUN, NOT READ: every duty, from every seat, pressed.
+
+    THE PRESS AND THE TAKING WERE ONE THING AND ARE TWO. pickDuty refused a tile with none of this
+    seat's Acolytes on it, and the two cards show S.duty and nothing else moves them -- so the
+    pictures of a duty you were not standing on could not be seen for the whole turn. With a real
+    position on the board that is five or six duties out of eight, which is most of the board most
+    of the time. The board's own opening deal hides it completely: it puts this seat on all eight.
+
+    WHAT IT MUST NOT DO IS LET YOU TAKE ONE. A duty with a single action chooses that action for
+    you -- Taxation and Allocation, today -- and doing that for a duty you cannot act on would put
+    the commit mark up for a choice the board then refuses. So the slot is auto-chosen only where
+    you may act, and this asks that of every duty rather than of the two that have one action now.
+
+    Falsify: refuse the press again; auto-choose the slot regardless; leave the tithe behind.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    g = geo.as_dict()
+    duties = [d["slug"] for d in g["duties"]]
+    seats = [p["id"] for p in g["players"]]
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
+                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"]}),
+        "var DUTIES = %s;" % json.dumps({d: {"actions": 1 if i % 3 == 0 else 2}
+                                         for i, d in enumerate(duties)}),
+        "var SOWAT = null;",
+        'var S = {phase: GEO.livePhase, seat: null, duty: null, slot: null, tithe: "stone",'
+        ' occupancy: {}, editing: false};',
+        "var sounded = 0, explained = 0, drawn = 0;",
+        "function sfxWake(){}",
+        "function sfx(){ sounded++; }",
+        "function render(){ drawn++; }",
+        "function explain(){ explained++; }",
+        "function sowClick(){ throw new Error('a walk took the click'); }",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function standsOn(seat, slug){ return (S.occupancy[slug] || []).indexOf(seat) >= 0; }",
+        _function(tmpl, "actionPhase"),
+        _function(tmpl, "eligible"),
+        _function(tmpl, "takeable"),
+        _function(tmpl, "onlySlot"),
+        _function(tmpl, "pickDuty"),
+        """
+        function every(){
+          var out = [];
+          GEO.duties.forEach(function(d){
+            GEO.players.forEach(function(p){
+              // this seat stands on the FIRST duty only, so every other one is out of reach
+              S.occupancy = {}; S.occupancy[GEO.duties[0].slug] = [p.id];
+              S.seat = p.id; S.duty = null; S.slot = "actionB"; S.tithe = "stone";
+              sounded = 0; explained = 0; drawn = 0;
+              pickDuty(d.slug);
+              out.push({duty: d.slug, seat: p.id, eligible: takeable(d.slug),
+                        actions: DUTIES[d.slug].actions,
+                        looked: S.duty === d.slug, slot: S.slot, tithe: S.tithe,
+                        sounded: sounded, explained: explained, drawn: drawn});
+            });
+          });
+          return out;
+        }
+        """]), "every()")
+
+    assert len(got) == len(duties) * len(seats), "not every duty was pressed from every seat"
+    for r in got:
+        where = "%s from %s" % (r["duty"], r["seat"])
+        assert r["looked"], (
+            "%s: the press did not move what the cards are showing, so its pictures cannot be "
+            "seen at all" % where)
+        assert r["drawn"] == 1 and r["explained"] == 0, (
+            "%s: the press refused instead of looking (%s)" % (where, r))
+        assert r["sounded"] == 1, "%s: a press that changed the board made no sound" % where
+        assert r["tithe"] is None, "%s: the old tithe survived the press" % where
+        want = "actionA" if (r["eligible"] and r["actions"] == 1) else None
+        assert r["slot"] == want, (
+            "%s: a duty with %d action(s) that you may%s act on came out with slot %r, wanted %r "
+            "-- a slot chosen where you may not act puts the commit mark up for a choice the "
+            "board refuses" % (where, r["actions"], "" if r["eligible"] else " not",
+                               r["slot"], want))
+
+
+def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
+    """CHARCOAL, COLD SLATE, COLOUR -- out of reach, reachable, chosen.
+
+    ONE STACK, BOTTOM TO TOP IN THE ORDER THE STATES RUN. The charcoal picture is the floor; the
+    Cold Slate one lies over it and is lifted away where the duty is out of reach; the colour one
+    crossfades over both. All three are the same drawing graded per-pixel from luminance, which is
+    what lets them sit exactly over one another -- see the attribution guards, which re-run both
+    scripts over every pair.
+
+    LOCKED IS A FACT ABOUT THE DUTY, NOT THE SLOT. Both cards of a duty you cannot act on are out
+    of reach together, so the class is lifted off S.duty rather than off the action.
+
+    AND IT IS STANDING, NOT ELIGIBILITY, WHICH IS A DISTINCTION THIS GOT WRONG ONCE.
+    eligible() opens with "outside Action Selection every duty is open", which is right for what
+    it is for -- refusals and the films, in phases where nobody is choosing an action. Asked by
+    the card it made the charcoal layer invisible in two phases of three: the Dormitory recording
+    opens in Ready/City, and there a duty with none of your Acolytes on it came up Cold Slate and
+    warmed under the pointer. The card agrees with the MIST instead, which marks standing in every
+    phase from the same walk of the same occupancy. In Action Selection the two have the same
+    answer, which is why this changed nothing there and why the board had to be looked at in
+    another phase to see it at all.
+
+    AND NOTHING WARMS ON A LOCKED CARD. `.art:hover` takes the colour layer most of the way
+    towards chosen, and select() refuses the click that would finish it: left in, the card would
+    make a promise the board does not keep.
+
+    Falsify: key the lock off the slot or off eligible(); let hover warm a locked card; stack the
+    charcoal above the cold one, which would make every reachable card grey.
+    """
+    body = _code(tmpl)
+    assert 'a.art.replace("art:", "ineligible:")' in body, (
+        "the third picture is not found the way the second one is, by its key's prefix")
+    rend = _code(_function(tmpl, "render"))
+    assert 'classList.toggle("locked", !takeable(S.duty)' in rend, (
+        "the lock is not lifted off the one rule, so the cards can say one thing while the "
+        "press does another: %s" % rend)
+    assert "eligible(" not in rend.split('classList.toggle("locked"')[1][:120], (
+        "the lock is back on eligible() alone, which answers true in every phase but one -- so "
+        "the charcoal layer would be invisible wherever the board is not asking for an action")
+
+    # AND THE REASON, RUN RATHER THAN ASSERTED: the two questions come apart in exactly the
+    # phases where the bug was visible. A guard that only pinned the spelling would pass again
+    # the day somebody "tidied" it back.
+    if shutil.which("node") is not None:
+        g = _load("geometry").as_dict()
+        apart = _node("\n".join([
+            "var GEO = %s;" % json.dumps({"livePhase": g["livePhase"], "sowPhase": g["sowPhase"],
+                                          "readyPhase": g["readyPhase"]}),
+            'var S = {seat: "p1", phase: null, occupancy: {taxation: ["p1"]}};',
+            _function(tmpl, "standsOn"),
+            _function(tmpl, "actionPhase"),
+            _function(tmpl, "eligible"),
+            """
+            function across(){
+              return [GEO.readyPhase, GEO.sowPhase, GEO.livePhase].map(function(ph){
+                S.phase = ph;
+                return {phase: ph, stands: standsOn(S.seat, "clerical"),
+                        eligible: eligible("clerical")};
+              });
+            }
+            """]), "across()")
+        assert [r["stands"] for r in apart] == [False, False, False], (
+            "standing is not the same answer in every phase, so the card would say different "
+            "things about one board: %s" % apart)
+        assert [r["eligible"] for r in apart] == [True, True, False], (
+            "eligible() no longer opens every duty outside Action Selection, so the reason this "
+            "guard exists has changed and its claim should be re-read: %s" % apart)
+    assert "&& !!grey" in rend, (
+        "a card with no charcoal twin is locked anyway, so it would show nothing at all")
+    # THE ORDER IN THE DOM IS THE ORDER IN THE STACK: no z-index anywhere near these.
+    assert body.index('className = "grey"') < body.index('className = "cold"') < \
+        body.index('className = "hot"'), (
+        "the three layers are not appended floor-first, so the wrong one is on top")
+    sheet = _rule_free(tmpl)
+    assert ".art.locked img.cold{opacity:0}" in sheet, (
+        "a locked card still shows its Cold Slate layer, so the charcoal one never appears")
+    assert ".art.locked img.hot,.art.locked:hover img.hot{opacity:0}" in sheet, (
+        "a locked card warms under the pointer, which promises a click select() refuses")
+    # AND THE FRAME ROUND IT SAYS NOTHING EITHER. The picture was held at charcoal and the
+    # OUTLINE was not: a locked card still lit under the pointer, and -- until the press itself
+    # was gated -- went gold when pressed. Both states in one rule because `.art:hover` and
+    # `.art.sel` are two classes each and so is this, so it wins only by coming after them.
+    quiet = ".art.locked,.art.locked:hover{outline-color:var(--edge);cursor:default}"
+    assert quiet in sheet, (
+        "a card you cannot take still answers the pointer with its frame")
+    assert sheet.index(quiet) > sheet.index(".art.sel{") and \
+        sheet.index(quiet) > sheet.index(".art:hover{"), (
+        "the quiet rule is declared before the two it has to beat, which have the same weight")
+
+    # AND THE FALLBACK SURVIVES. A card with no cold twin is still drawn in colour outright.
+    assert ".art.nocold img.hot{opacity:1" in sheet, (
+        "the no-cold-twin fallback has gone, so an ungraded action would fade to nothing")
 
 
 def test_the_refusal_says_what_the_duty_does_as_well_as_why(tmpl):
@@ -4042,15 +4245,18 @@ def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
     # wash that lights an open tile) without a copy of this one existing anywhere. A guard that
     # fires on a stranger is a guard that gets edited under pressure, so it now says what it
     # means: this ground appears once, and nothing else is mixed from --plate.
-    # AND THE WARM ONE IS A TOKEN TOO, not a copy of this mix with a colour swapped in. The one
-    # tile the Merchant is standing on wears --plate-trade-ground, which goes through the same
-    # mix at the same alpha with a different base; it is named here so that this check keeps
-    # catching a SECOND COPY of either while letting the pair exist.
+    # AND THE OTHER THREE ARE TOKENS TOO, not copies of this mix with a colour swapped in. The
+    # frame has four grounds -- plain, the Merchant's tile, the chosen duty's two frames, and the
+    # tile that is both -- and every one of them goes through the same mix at the same alpha with
+    # a different base. They are named here so this check keeps catching a SECOND COPY of any of
+    # them while letting the four exist.
     body = _code(tmpl)
-    lit = root.get("--plate-trade-ground")
-    assert lit and "var(--tile-alpha)" in lit, (
-        "the Merchant's warm ground is not mixed through the same alpha: %s" % lit)
-    known = {ground, lit}
+    known = {ground}
+    for name in ("--plate-trade-ground", "--plate-sel-ground", "--plate-trade-sel-ground"):
+        value = root.get(name)
+        assert value and "var(--tile-alpha)" in value, (
+            "%s is not mixed through the same alpha as the others: %s" % (name, value))
+        known.add(value)
     strangers = re.findall(r"color-mix\([^;)]*(?:\([^)]*\))?[^;)]*\)", body)
     assert not [m for m in strangers if "--plate" in m and not any(m in k for k in known)], (
         "a second mix of the plate has appeared outside the tokens: %s" % strangers)
@@ -5512,7 +5718,7 @@ def test_a_wagon_that_will_not_fit_its_tile_is_refused_and_counted(sweep, tmpl):
     border = int(_decl(tmpl, "CELL_BORDER"))
     body = _code(tmpl)
     assert "MERCHANTS_DROPPED++" in body, "nothing counts a merchant that could not be drawn"
-    assert "d.slug === MERCHANT_AT && !L.merchant" in body, (
+    assert "d.slug === S.merchant && !L.merchant" in body, (
         "the dropped count is being taken on tiles the Merchant is not standing on")
 
     fits = refused = 0
@@ -5544,7 +5750,7 @@ def test_the_wagon_is_drawn_on_one_tile_and_in_the_resources_column(tmpl):
     This is the claim the whole change rests on, and it is three separate things that are easy to
     get individually right and collectively wrong.
 
-    ONE TILE: the draw is gated on `d.slug === MERCHANT_AT`. Drawn on all eight it is decoration
+    ONE TILE: the draw is gated on `d.slug === S.merchant`. Drawn on all eight it is decoration
     again, which is the state it is being moved out of.
 
     THE RIGHT COLUMN: it is placed from the second frame's own left edge, so it stands over the
@@ -5558,12 +5764,12 @@ def test_the_wagon_is_drawn_on_one_tile_and_in_the_resources_column(tmpl):
     per-tile timing offset and this is still, so baking it in would drag it along behind every
     future change to the smoke.
 
-    Falsify: drop the MERCHANT_AT test, place the wagon from a constant, or parent it elsewhere.
+    Falsify: drop the S.merchant test, place the wagon from a constant, or parent it elsewhere.
     """
     body = _code(tmpl)
     i = body.index('el("div", "merchbg"')
     head = body[max(0, i - 900):i]
-    assert "d.slug === MERCHANT_AT" in head, (
+    assert "d.slug === S.merchant" in head, (
         "the wagon is drawn without asking which tile the Merchant is on:\n%s" % head[-300:])
     assert "MERCHANT.src" in head, (
         "a tree with no marker filed would put an empty background-image on a tile")
@@ -5635,12 +5841,156 @@ def test_the_merchants_tile_is_lit_on_the_resource_and_nowhere_else(tmpl):
     assert body.count('classList.add("trade")') == 1, (
         "the lit class is applied in %d places" % body.count('classList.add("trade")'))
     i = body.index('classList.add("trade")')
-    assert "d.slug === MERCHANT_AT" in body[max(0, i - 200):i], (
+    assert "d.slug === S.merchant" in body[max(0, i - 200):i], (
         "a tile is lit without asking whether the Merchant is standing on it")
     # AND ONLY WHERE THERE IS A COUNTER TO LIGHT, which is what Taxation is for: the frame is
     # built inside `if (hasPlate && L.titheFrame)`, so a duty with no resource has nothing to wash.
     assert "if (hasPlate && L.titheFrame)" in body, (
         "the resource frame is built without asking whether there is a resource")
+
+
+# =================================================================================================
+# AND THE MERCHANT WALKS. pilgrim/rules/merchant.py rides it round the eight duty tiles, one step
+# clockwise at every round end, never into the City. v2 has no rounds, so the step is a press --
+# and the ring it steps round is the one the wheel is already drawn on.
+# =================================================================================================
+
+
+def test_the_merchant_walks_the_ring_the_wheel_is_drawn_on(tmpl, geo):
+    """RUN, NOT READ, BECAUSE A RING IS EXACTLY THE KIND OF THING A COPY GETS NEARLY RIGHT.
+
+    The engine derives the same step from the board graph and says why in as many words: a second
+    ordering is a copy that can disagree with the ring the sow moves over, and the disagreement
+    would be silent. This page has no graph -- it is not allowed one -- but it has the angle every
+    duty is placed at, which IS that ring and which the grid is laid out from.
+
+    SO THE SUCCESSOR IS ASKED OF THE PAGE'S OWN FUNCTION, over the real geometry, and what it has
+    to be is a single cycle through all eight. Not "eight distinct answers" -- two three-cycles
+    would pass that -- and not "each is adjacent" either, which is what a reversed ring also is.
+
+    AND THE CITY IS NOT IN IT, for free rather than by a rule: `GEO.duties` is the eight.
+
+    Falsify: write a compass list into the page; sort by something other than the angle; skip a
+    tile; walk it anticlockwise; let the City in.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    src = _code(_function(tmpl, "nextClockwise"))
+    assert "GEO.duties" in src and "clock" in src, (
+        "the ring is not read off the angles the wheel is drawn at: %s" % src)
+    for written_down in ("north", "south", "east", "west"):
+        assert '"%s"' % written_down not in src, (
+            "the ring is written down a second time, as %r: %s" % (written_down, src))
+
+    duties = geo.as_dict()["duties"]
+    walked = _node("\n".join(["var GEO = %s;" % json.dumps({"duties": duties}),
+                              _function(tmpl, "nextClockwise"),
+                              """
+                              function walk(){
+                                var at = GEO.duties[0].slug, out = [at], i;
+                                for (i = 0; i < 12; i++){ at = nextClockwise(at); out.push(at); }
+                                return {walk: out, offBoard: nextClockwise("city"),
+                                        nowhere: nextClockwise(null)};
+                              }
+                              """]), "walk()")
+
+    ring = walked["walk"]
+    assert len(set(ring[:len(duties)])) == len(duties), (
+        "the walk visits %d of the %d duties before coming back, so it is not one ring: %s"
+        % (len(set(ring[:len(duties)])), len(duties), ring))
+    assert ring[len(duties)] == ring[0], (
+        "%d steps do not come home, so the ring is not closed: %s" % (len(duties), ring))
+
+    # AND IT IS THE WHEEL'S OWN ORDER, which is what "clockwise" means on this board: the angle
+    # geometry places each duty at, ascending. Derived here the same way and compared, rather
+    # than a compass list being typed into the test -- which would be the copy this is against.
+    by_angle = [d["slug"] for d in sorted(duties, key=lambda d: d["clock"])]
+    start = by_angle.index(ring[0])
+    assert ring[:len(duties)] == by_angle[start:] + by_angle[:start], (
+        "the Merchant walks %s and the wheel is drawn %s" % (ring[:len(duties)], by_angle))
+
+    assert walked["offBoard"] is None and walked["nowhere"] is None, (
+        "the Merchant can be walked on from the City or from nowhere: %s" % walked)
+
+
+def test_where_the_merchant_stands_is_state_and_the_reset_puts_it_back(tmpl):
+    """IT WAS A CONSTANT, AND A CONSTANT CANNOT BE PUT BACK.
+
+    `MERCHANT_AT` is the build's opening position and is now exactly that: the board's own copy is
+    `S.merchant`, the three places that draw it ask the state, and the reset carries it like every
+    other thing the board can be left in the middle of.
+
+    AND THE RESET REBUILDS THE NINE, which is the part that would have rotted quietly. The wagon
+    is a CHILD of the tile it stands on, not something drawn over the grid -- so restoring the
+    state without a rebuild puts the value back and leaves the wagon where it walked to, and the
+    board would be two things at once with nothing to say which was true.
+
+    Falsify: read MERCHANT_AT in the drawing again; leave the merchant out of the opening; reset
+    without rebuilding the grid; move the merchant without one.
+    """
+    body = _code(tmpl)
+    # ASKED OF THE DRAWING ITSELF rather than counted over the page: the file mentions the name
+    # twice on its own declaration line, and a count would be a number nobody could read.
+    assert "MERCHANT_AT" not in _code(_function(tmpl, "drawGrid")), (
+        "the drawing reads the build's opening position rather than where the Merchant now is, "
+        "so the wagon would stay put while the board says it moved")
+    assert "merchant: MERCHANT_AT" in body, "the board does not open where the build put it"
+
+    opening = _code(_function(tmpl, "rememberOpening"))
+    assert "merchant: S.merchant" in opening, (
+        "where the Merchant stands is not part of the opening, so the reset cannot put it back: "
+        "%s" % opening)
+
+    reset = body[body.index('reset.addEventListener("click"'):]
+    reset = reset[:reset.index("});") + 3]
+    assert "drawGrid();" in reset and reset.index("restoreOpening") < reset.index("drawGrid();"), (
+        "the reset puts the state back without rebuilding the tile the wagon is a child of: %s"
+        % reset)
+
+    # WHAT A PRESS DOES IS RUN, NOT READ. "It moves the state and redraws" is two claims, and a
+    # test that matches the text of the second passes just as well with the call behind a
+    # condition that is never true.
+    if shutil.which("node") is not None:
+        pressed = _node("\n".join([
+            "var GEO = %s;" % json.dumps({"duties": _load("geometry").as_dict()["duties"]}),
+            "var S = {merchant: null};",
+            "var drawn = 0;",
+            "function drawGrid(){ drawn++; }",
+            _function(tmpl, "nextClockwise"),
+            _function(tmpl, "moveMerchant"),
+            """
+            function presses(){
+              var out = {};
+              out.nowhere = {took: moveMerchant(), at: S.merchant, drawn: drawn};
+              S.merchant = GEO.duties[0].slug;
+              drawn = 0;
+              out.once = {took: moveMerchant(), at: S.merchant, drawn: drawn};
+              var seen = [S.merchant], i;
+              for (i = 1; i < GEO.duties.length; i++){ moveMerchant(); seen.push(S.merchant); }
+              out.ring = seen;
+              out.home = S.merchant === GEO.duties[0].slug;
+              out.drawnInAll = drawn;
+              return out;
+            }
+            """]), "presses()")
+        assert pressed["nowhere"] == {"took": False, "at": None, "drawn": 0}, (
+            "a board with no Merchant walks one in from nowhere when the control is pressed: %s"
+            % pressed["nowhere"])
+        assert pressed["once"]["took"] is True and pressed["once"]["drawn"] == 1, (
+            "one press does not move the wagon exactly once: %s" % pressed["once"])
+        assert pressed["once"]["at"] != _load("geometry").as_dict()["duties"][0]["slug"], (
+            "the Merchant did not move: %s" % pressed["once"])
+        assert pressed["home"] and pressed["drawnInAll"] == len(
+            _load("geometry").as_dict()["duties"]), (
+            "a lap of the ring does not come home in one press per tile: %s" % pressed)
+
+    # AND THE CONTROL IS NOT OFFERED WHEN THERE IS NOTHING TO MOVE. The generator can be told to
+    # draw no Merchant at all; a live button there would be the page offering a move the board
+    # has nobody to make.
+    stood = [line for line in body.splitlines() if "merch.disabled" in line]
+    assert len(stood) == 1 and "!S.merchant" in stood[0] and "!MERCHANT.src" in stood[0], (
+        "the control is offered without asking whether there is a Merchant to move: %s" % stood)
+
 
 
 @needs_node
@@ -6201,33 +6551,47 @@ def test_the_city_reads_its_pitch_off_a_line_rather_than_inventing_one(tmpl):
         "the City's four columns are no longer centred on its middle at the line's own pitch")
 
 
-def test_both_places_that_draw_the_rim_ask_the_one_rule(tmpl):
-    """render() and drawGrid()'s post-rebuild sweep go through dutyChosen, not through a copy.
+def test_what_a_chosen_duty_wears_is_marked_in_one_place(tmpl):
+    """TWO SWEEPS WITH THE SAME CONDITION IS HOW THIS PAIR CAME APART ONCE ALREADY.
 
-    THIS IS THE GUARD FOR A DRIFT THAT ALREADY HAPPENED. render() held the rule in full and the
-    sweep held `d.slug === S.duty` alone, so with a tithe taken one slider drag put the gold back
-    on the grid cell while its own tile stayed clear -- the two halves of a single answer visibly
-    disagreeing until the next render(). Only the sliders call drawGrid() without a render()
-    behind it, which is why no player met it and a tuning session did.
+    render() held the rule in full and drawGrid()'s post-rebuild sweep held `d.slug === S.duty`
+    alone, so with a tithe taken one slider drag put the gold back on the grid cell while its own
+    card stayed clear -- the two halves of one answer visibly disagreeing until the next render().
+    Only the sliders call drawGrid() without a render() behind it, which is why no player met it
+    and a tuning session did.
+
+    SO THERE IS ONE SWEEP AND BOTH CALL IT. The mark gained the two icon frames when it left the
+    line, and a second copy would have gained them in one place and not the other -- the same
+    drift again, in a channel where it would look like a tile half-chosen.
+
+    THE CARD BELOW IS NOT IN IT. The action row keeps the gold edge it has always had, because
+    nothing pulses down there; render() sets that and markChosen does not touch it.
 
     THE TAKE TITHE BOX IS LEFT OUT ON PURPOSE. It asks `S.slot === TITHE_SLOT` directly, which is
     not this rule and not a copy of it: it is the other side of the same choice, and the box has
     no duty to be chosen for.
 
-    Falsify: inline the comparison at either site, or let the sweep ask about S.duty alone.
+    Falsify: sweep the cells or the frames anywhere but markChosen; ask about S.duty directly;
+    let either caller stop calling it.
     """
-    rend = _code(_function(tmpl, "render"))
-    grid = _code(_function(tmpl, "drawGrid"))
-    assert re.search(r"var chosen = dutyChosen\(d\.slug\);", rend), (
-        "render() no longer takes the rule from dutyChosen()")
-    assert rend.count('classList.toggle("sel", chosen)') == 2, (
-        "render() lights the tile and its grid cell from one word; it now lights %d that way"
-        % rend.count('classList.toggle("sel", chosen)'))
-    assert 'classList.toggle("sel", dutyChosen(d.slug))' in grid, (
-        "drawGrid()'s post-rebuild sweep no longer asks dutyChosen()")
-    for name, body in (("render", rend), ("drawGrid", grid)):
-        assert not re.search(r'toggle\("sel",[^)]*S\.duty', body), (
-            "%s compares S.duty where it draws the rim instead of asking dutyChosen()" % name)
+    mark = _code(_function(tmpl, "markChosen"))
+    assert mark.count("dutyChosen(") == 2, (
+        "markChosen no longer asks the one rule of both the cell and the frames: %s" % mark)
+    assert '"#board .iplate"' in mark, (
+        "the chosen duty's frames are not swept, so the mark lives on the line again: %s" % mark)
+    # THREE TOGGLES, TWO OF THEM MARKCHOSEN'S. The cell and the frames are the wheel's pair; the
+    # third is the action row's card, which keeps the gold edge it has always had. Counted so a
+    # fourth -- a second sweep of either -- has to be deliberate.
+    body = _code(tmpl)
+    assert body.count('classList.toggle("sel", dutyChosen(') == 3, (
+        "the chosen mark is set in %d places rather than the three"
+        % body.count('classList.toggle("sel", dutyChosen('))
+    for caller in ("render", "drawGrid"):
+        assert "markChosen();" in _code(_function(tmpl, caller)), (
+            "%s does not mark the chosen duty, so a %s without the other leaves it unsaid"
+            % (caller, caller))
+    assert not re.search(r'toggle\("sel",[^)]*S\.duty', body), (
+        "something compares S.duty where it marks the chosen duty instead of asking dutyChosen()")
 
 
 def test_the_action_row_wears_the_wheels_three_states(tmpl):
@@ -6274,15 +6638,29 @@ def test_the_action_row_wears_the_wheels_three_states(tmpl):
     assert _rule(tmpl, ".art").get("outline") == "2px solid var(--edge)", (
         ".art no longer draws its rest edge from --edge: %s" % _rule(tmpl, ".art").get("outline"))
 
-    assert _rule(tmpl, ".dcell.lit").get("border-color") == "var(--edge-lit)", (
-        "the rectangles' hover no longer comes from --edge-lit")
     assert _rule(tmpl, ".art:hover").get("outline-color") == "var(--edge-lit)", (
         "the row's hover no longer comes from --edge-lit")
-
-    assert _rule(tmpl, ".dcell.sel").get("border-color") == "var(--line)", (
-        "the rectangles' chosen edge no longer comes from --line")
     assert _rule(tmpl, ".art.sel").get("outline-color") == "var(--line)", (
         "the row's chosen edge no longer comes from --line")
+
+    # AND THE WHEEL NO LONGER WEARS EITHER OF THOSE ON ITS LINE. Both states shared the bottom
+    # edge with the offer pulse, which is an ANIMATION and outranks them -- so the pulse had to
+    # be scoped to stand down under them, and a tile that was chosen and on offer showed nothing.
+    # Hover left the rectangles; chosen moved into the two icon frames. --edge-lit and --line are
+    # still one pair of names, still read by the row, and --line is still what the pulse breathes
+    # towards, which is what keeps the two halves of the board speaking one language.
+    # ASKED OF THE STYLESHEET WITH ITS PROSE STRIPPED. The comment that retired this rule names
+    # it, as it has to: a guard that reads an explanation as a declaration fails on the writing
+    # up rather than on the code.
+    assert ".dcell.lit" not in _rule_free(tmpl), (
+        "hover is back on the rectangles, in the channel the pulse needs")
+    assert "border-color" not in _rule(tmpl, ".dcell.sel"), (
+        "the chosen rectangle is drawing an edge again, which is the pulse's line: %s"
+        % _rule(tmpl, ".dcell.sel"))
+    assert _rule(tmpl, ".iplate.sel").get("background") == "var(--plate-sel-ground)", (
+        "the chosen duty's frames are not washed, so nothing says which tile is chosen")
+    assert "var(--line)" in _code(tmpl), (
+        "--line has no reader left, so the gold the pulse breathes towards is unnamed")
 
     # AND THE ROW KEEPS ITS LAYOUT OUT OF IT. A border here would rescale fourteen pictures.
     assert "px solid var(--edge)" not in _rule(tmpl, ".art").get("border", ""), (
@@ -6517,24 +6895,31 @@ def test_the_offer_pulse_moves_the_line_and_never_its_width(tmpl):
         "it legible without being learnt: %s" % frames)
 
 
-def test_a_tile_on_offer_stands_down_while_it_is_pointed_at_or_chosen(tmpl):
-    """A RUNNING ANIMATION OUTRANKS EVERY NORMAL DECLARATION IN THE CASCADE.
+def test_a_tile_on_offer_pulses_whatever_else_is_true_of_it(tmpl):
+    """IT USED TO STAND DOWN, AND THE STANDING DOWN WAS THE BUG.
 
-    Not a stylistic preference -- it is how the cascade is ordered. An unscoped pulse would beat
-    `.dcell.lit`, so an offered tile under the pointer would never show `--edge-lit` and the
-    board would stop answering "which one am I about to click"; and it would beat `.dcell.sel`,
-    dragging a chosen tile's edge back down off the gold twice a second.
+    A running animation outranks every normal declaration in the cascade, so while hover and
+    chosen also lived on the bottom edge the pulse had to be scoped `:not(.lit):not(.sel)` or it
+    would have swallowed both. The cost was not stylistic. MEASURED ON THE BOARD: with a Dormitory
+    return being asked, the engine offered two tiles and the board drew one, because the other was
+    the chosen duty and sat at flat --line -- the colour the pulse breathes towards, so it read as
+    a tile frozen at the top of its cycle. Pointing at an offered tile stopped its pulse too.
+    The board was under-reporting the engine in a state anyone could reach, since it opens with a
+    duty chosen and Ready / City keeps it chosen.
 
-    BOTH EXCLUSIONS, IN BOTH PLACES. The reduced-motion rule re-states the selector, so a pair
-    added to one and not the other leaves half the board behaving differently from the other
-    half for the people least able to see why.
+    BOTH OF THOSE STATES HAVE LEFT THE LINE, so there is nothing to defer to and the scoping is
+    gone -- from the live rule and from the reduced-motion one, which re-states the selector.
 
-    Falsify: drop either `:not()` from either rule.
+    Falsify: scope either rule again; let anything else declare a bottom-edge colour on a cell.
     """
-    live = ".dcell.offer:not(.lit):not(.sel)"
-    assert tmpl.count(live) == 2, (
-        "the pulse is no longer stood down under the pointer and under the selection in both "
-        "the live rule and the reduced-motion one; found %d of `%s`" % (tmpl.count(live), live))
+    live = ".dcell.offer"
+    assert tmpl.count(live + "{") == 2, (
+        "the pulse rule and its reduced-motion twin are not both written plainly; found %d of "
+        "`%s{`" % (tmpl.count(live + "{"), live))
+    bare = _rule_free(tmpl)
+    assert ":not(.lit)" not in bare and ":not(.sel)" not in bare, (
+        "the pulse is being stood down again, so a chosen or pointed-at tile on offer would stop "
+        "saying it is on offer")
     rule = _rule(tmpl, live)
     assert rule.get("animation", "").startswith("offer "), (
         "the offered tile no longer runs the offer animation: %s" % rule)
@@ -6657,6 +7042,137 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
         "incomplete or already a state somebody has played with")
 
 
+def _hex(value: str) -> tuple:
+    v = value.strip().lstrip("#")
+    return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _lum(rgb) -> float:
+    """Relative luminance, the ordinary weighting. Used only to compare two colours here."""
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+def _ground(root: dict, token: str) -> tuple:
+    """What `--<token>-ground` actually renders as, composited the way the board composites it.
+
+    A frame's ground is `color-mix(in srgb, <base> <alpha>, transparent)` painted over the film
+    black behind the tiles, so THE TOKEN IS NOT THE COLOUR ANYBODY SEES -- the measured plain
+    frame is rgb(13,18,23) where its base is #151E25. Resolved here rather than asserted on the
+    base, because the base is not what the eye compares.
+    """
+    alpha = float(root["--tile-alpha"].strip().rstrip("%")) / 100.0
+    back = _hex(root["--film-black"])
+    base = _hex(root[token])
+    return tuple(alpha * base[i] + (1 - alpha) * back[i] for i in range(3))
+
+
+def test_the_four_frame_grounds_are_a_ladder_and_keep_their_edge(tmpl):
+    """A FRAME HAS FOUR GROUNDS NOW, AND THEY HAVE TO STAY ONE KIND OF OBJECT.
+
+    Plain, the Merchant's tile, the chosen duty's two frames, and the tile that is both. Four
+    named values in one channel is not the overloading this board worries about -- that is three
+    MEANINGS sharing one value, which is what the bottom edge had. This is one meaning per value,
+    with the combination named rather than left to whichever rule the cascade reached last.
+
+    THE RULE THEY ALL KEEP IS THE EDGE'S. Measured at 4x, every frame's border is rgb(42,39,33)
+    and nothing changes it; what the Merchant's wash changed was the POLARITY -- its fill came out
+    at luminance 47.2 against the edge's 39.2, so a line that is lighter than its panel everywhere
+    else became darker than it there. The colour of the edge never moved. It read as a different
+    kind of object because the relationship did, which is why the fix was the ground and not the
+    border, and why this is a comparison and not a constant.
+
+    AND A LADDER, so the four are told apart by more than hue: every state is lighter than plain,
+    and the overlap sits between the two it is made of.
+
+    Falsify: brighten any ground past its own edge; make the Merchant's and the chosen tile's the
+    same weight; put the overlap outside the pair it combines.
+    """
+    root = _rule(tmpl, ":root")
+    edge = _lum(_hex(root["--plate-edge"]))
+    grounds = {name: _lum(_ground(root, "--plate" + suffix))
+               for name, suffix in (("plain", ""), ("merchant", "-trade"),
+                                    ("chosen", "-sel"), ("both", "-trade-sel"))}
+
+    for name, lit in grounds.items():
+        assert lit < edge, (
+            "the %s frame's ground is lighter than the edge round it (%.1f against %.1f), so its "
+            "border reads as cut into the panel rather than drawn round it" % (name, lit, edge))
+
+    assert grounds["plain"] < grounds["merchant"], (
+        "the Merchant's tile is no lighter than an ordinary one: %s" % grounds)
+    assert grounds["plain"] < grounds["chosen"], (
+        "a chosen tile's frames are no lighter than an ordinary one's: %s" % grounds)
+    assert grounds["merchant"] < grounds["both"] < grounds["chosen"], (
+        "the ground for a chosen tile the Merchant is standing on is not between the two it is "
+        "made of: %s" % grounds)
+    # AND THE FOUR ARE ACTUALLY FOUR. Two tokens that resolve to the same weight would leave the
+    # pair to be told apart by hue alone, at the bottom of the range where hue carries least.
+    weights = sorted(grounds.values())
+    assert all(b - a > 1.5 for a, b in zip(weights, weights[1:])), (
+        "two of the four grounds land on the same weight: %s" % grounds)
+
+
+def test_both_frames_of_the_chosen_duty_are_lit_and_they_know_whose_they_are(tmpl):
+    """BOTH ICONS ARE LIVE ON A CHOSEN TILE, so lighting one frame states half of it.
+
+    A chosen duty offers its action and its tithe. Marking the action frame alone would read as
+    "the action is the chosen thing", which is a different claim and a wrong one -- and on
+    Taxation, which carries no tithe counter and therefore has no resource frame at all, marking
+    the resource frame alone would say nothing whatsoever.
+
+    AND THE FRAMES ARE SWEPT BY NAME, because they are children of #board rather than of the
+    cell: they are positioned over the grid, not laid out inside it, so a descendant selector
+    cannot reach them from the cell's own class. They carry `data-duty` the way the seals and the
+    resource marks already do.
+
+    Falsify: mark one frame; parent the mark to the cell and rely on inheritance; drop the
+    data-duty so the sweep matches nothing.
+    """
+    grid = _code(_function(tmpl, "drawGrid"))
+    # WITH THE CONDITION, NOT JUST THE ASSIGNMENT. "a plate is told whose it is" and "a plate is
+    # told whose it is whenever there is one" are different claims, and only the second is what
+    # the sweep depends on.
+    assert "if (hasPlate) plate.dataset.duty = d.slug;" in grid, (
+        "the action plate does not say whose it is on every tile that has one, so the sweep "
+        "cannot find it")
+    assert "tf.dataset.duty = d.slug;" in grid, (
+        "the resource frame does not say whose it is, so the sweep cannot find it")
+    mark = _code(_function(tmpl, "markChosen"))
+    assert 'querySelectorAll("#board .iplate")' in mark, (
+        "the sweep no longer reaches the frames where they actually live: %s" % mark)
+    assert "f.dataset.duty" in mark, (
+        "the sweep does not ask a frame whose it is: %s" % mark)
+    # AND THE STYLESHEET LIGHTS BOTH, which is the same claim at the other end: `.iplate` is both
+    # the action plate and the resource frame, and only `.trade` has ever told them apart.
+    assert _rule(tmpl, ".iplate.sel").get("background") == "var(--plate-sel-ground)", (
+        "the chosen wash does not reach both frames")
+    assert _rule(tmpl, ".iplate.trade.sel").get("background") == "var(--plate-trade-sel-ground)", (
+        "a chosen tile the Merchant stands on has no ground of its own, so two rules fight over "
+        "its resource frame")
+
+
+def test_hover_left_the_wheel_and_the_card_kept_it(tmpl):
+    """ONE OF THE TWO THINGS THAT LEFT THE LINE, AND THE ONLY ONE THAT LEFT ENTIRELY.
+
+    Hover was `--edge-lit` on all four of a cell's edges and a lifted ground. It shared the bottom
+    edge with the pulse, so the pulse was scoped to stand down under it -- which meant pointing at
+    a tile the engine was asking about stopped the tile saying so. The status line already names
+    what the pointer is on, and the pointer is on it.
+
+    THE ACTION ROW KEEPS IT, where it is the only affordance a card has and where nothing pulses.
+    So lightFace still runs; it just has one reader instead of two.
+
+    Falsify: light the cell again from lightFace; drop the card's hover with it.
+    """
+    light = _code(_function(tmpl, "lightFace"))
+    assert "dcell-" not in light, (
+        "the pointer lights a rectangle again, in the channel the pulse needs: %s" % light)
+    assert 'tile-" + d.slug' in light and '"lit"' in light, (
+        "the action row has lost its hover as well, which was the only edge a card had: %s"
+        % light)
+    assert _rule(tmpl, ".art:hover").get("outline-color") == "var(--edge-lit)", (
+        "the card's hover no longer comes from --edge-lit")
+
 def test_the_pulse_keeps_its_meaning_when_the_motion_is_turned_off(tmpl):
     """THE INFORMATION IS IN THE COLOUR, NOT IN THE TRAVEL.
 
@@ -6670,7 +7186,7 @@ def test_the_pulse_keeps_its_meaning_when_the_motion_is_turned_off(tmpl):
     body = re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S)
     m = re.search(
         r"@media\s*\(prefers-reduced-motion:reduce\)\s*\{\s*"
-        r"\.dcell\.offer:not\(\.lit\):not\(\.sel\)\s*\{([^}]*)\}", body, re.S)
+        r"\.dcell\.offer\s*\{([^}]*)\}", body, re.S)
     assert m, "the offer pulse no longer stands down for a reader who has asked for less motion"
     decl = m.group(1)
     assert "animation:none" in decl.replace(" ", ""), (
@@ -6903,22 +7419,31 @@ def test_the_sowing_click_lifts_or_puts_down_and_never_chooses_a_duty(tmpl):
         "continue, so the pulse and the gesture can disagree: %s" % sow)
 
 
-def test_the_hand_is_drawn_only_while_the_phase_is_sowing(tmpl, geo):
-    """IT IS A STATE OF A SOW AND NOT A FEATURE OF THE BOARD.
+def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo):
+    """IT IS A STATE OF A MOVE AND NOT A FEATURE OF THE BOARD.
 
     Drawn in Action Selection it would be a column of people beside a board whose question is
     which duty to take -- and worse, it would still be there after the sow it belonged to had
     finished, because nothing else clears it.
 
+    AND A RETURN HOLDS SOMEBODY A PHASE EARLIER. Gated on the sow phase alone, the acolyte a
+    Dormitory brings home was drawn NOWHERE between the two clicks: gone from the tile, not yet
+    in the City, not in the hand either. A figure that vanishes and reappears is the one motion
+    this board does not make, and it is the motion the two beats exist to avoid -- so the gate
+    is the hand's own question, not the phase's alone.
+
     AND THE PHASE IS NAMED BY geometry, NOT TYPED HERE. The board asks "am I sowing" in three
     places now; three copies of the string would be two too many, and `livePhase` already set the
     precedent for the other end of the same question.
 
-    Falsify: drop the phase check; type the phase as a literal; stop publishing it.
+    Falsify: drop the phase check; draw the hand in Action Selection; leave the returning acolyte
+    undrawn between the lift and the landing; type the phase as a literal; stop publishing it.
     """
     hand = _code(_function(tmpl, "drawHand"))
     assert "S.phase !== GEO.sowPhase" in hand, (
         "the hand is drawn whatever the board is being asked: %s" % hand)
+    assert "SOWREL === null" in hand, (
+        "an acolyte on their way home is drawn nowhere at all: %s" % hand)
     assert geo.as_dict().get("sowPhase") == "sow", (
         "geometry no longer names the sowing phase, so the page has to type it")
     assert '"sow"' not in _code(_function(tmpl, "drawHand")) + _code(_function(tmpl, "sowClick")), (
@@ -7001,28 +7526,187 @@ def test_a_running_walk_owns_the_board(tmpl):
         "can be stepped around: %s" % sow_click)
 
 
+def test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest(tmpl, gen, geo):
+    """RUN, NOT READ: a real recording, at a real node, clicked on both kinds of tile.
+
+    "A RUNNING WALK OWNS THE BOARD" WAS TOO WIDE BY SIX TILES. A walk asks about two or three of
+    the nine; the rest were inert while one was up -- pressing them did nothing at all. With the
+    Dormitory recording that is most of the board, and since that recording opens on a duty you
+    are not standing on, its charcoal cards were the only cards reachable: no other duty's
+    pictures could be looked at without putting the walk down first.
+
+    SO THE WALK GETS FIRST REFUSAL AND NOT THE WHOLE BOARD. sowClick says whether it took the
+    click; a tile that is part of the question is answered, and a tile that is not becomes a look
+    at that duty. Which leaves the rule exactly as true where it matters -- a lit tile is the
+    walk's and cannot be browsed out from under it.
+
+    Falsify: swallow every click while a walk is running; let a lit tile move the selection, which
+    would answer the recording and change the cards from one press; report "took it" when the walk
+    refused.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    rec = next((r for r in gen.sow_offers() if r.get("start_turn_building")), None)
+    assert rec, "nothing recorded asks a start-of-turn question, so there is no walk to interrupt"
+    g = geo.as_dict()
+
+    got = _node("\n".join([
+        "var SOWS = [%s];" % json.dumps(rec),
+        "var SOW = SOWS[0];",
+        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
+                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"],
+                                      "readyPhase": g["readyPhase"]}),
+        "var DUTIES = %s;" % json.dumps({d["slug"]: {"actions": 2} for d in g["duties"]}),
+        'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+        ' tithe: null, phase: "action", editing: false};',
+        "var SOWAT = null, SOWREL = null, looks = 0, draws = 0;",
+        "function sfxWake(){} function sfx(){}",
+        "function sowDraw(){ draws++; }",
+        "function sowRunOn(){}",
+        "function sowStopRun(){}",
+        "function render(){ looks++; }",
+        "function explain(){}",
+        "function onlySlot(){ return null; }",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "var document = {getElementById: function(){ return null; }};",
+        _function(tmpl, "standsOn"),
+        _function(tmpl, "actionPhase"),
+        _function(tmpl, "eligible"),
+        _function(tmpl, "takeable"),
+        _function(tmpl, "sowSlug"),
+        _function(tmpl, "sowPos"),
+        _function(tmpl, "sowNode"),
+        _function(tmpl, "offersFrom"),
+        _function(tmpl, "liftFrom"),
+        _function(tmpl, "dropAt"),
+        _function(tmpl, "landed"),
+        _function(tmpl, "startRecordedSow"),
+        _function(tmpl, "relocStep"),
+        _function(tmpl, "forcedStep"),
+        _function(tmpl, "sowStep"),
+        _function(tmpl, "sowClick"),
+        _function(tmpl, "pickDuty"),
+        """
+        function headcount(){
+          var n = S.hand.length;
+          for (var k in S.occupancy) n += S.occupancy[k].length;
+          return n;
+        }
+        function press(slug){
+          var was = {duty: S.duty, at: SOWAT, rel: SOWREL, people: headcount(),
+                     hand: S.hand.length, board: JSON.stringify(S.occupancy)};
+          looks = 0;
+          pickDuty(slug);
+          return {tile: slug,
+                  dutyMoved: S.duty !== was.duty, duty: S.duty,
+                  walkMoved: SOWAT !== was.at || SOWREL !== was.rel,
+                  // A LIFT IS NOT A CHANGE IN HEADCOUNT. It moves somebody from a tile into the
+                  // hand, which conserves the total -- so "did the sow take this click" is asked
+                  // of the hand and the tiles, and the total is checked separately for the thing
+                  // it is actually about: nobody made or lost.
+                  handMoved: S.hand.length !== was.hand,
+                  boardMoved: JSON.stringify(S.occupancy) !== was.board,
+                  peopleKept: headcount() === was.people, looked: looks};
+        }
+        function both(){
+          startRecordedSow();
+          var asking = Object.keys(S.offers);
+          var dark = GEO.duties.map(function(d){ return d.slug; })
+                       .filter(function(s){ return asking.indexOf(s) < 0; });
+          S.duty = dark[0];
+          var out = {asking: asking, dark: dark};
+          out.onDark = press(dark[1]);
+          startRecordedSow();
+          S.duty = dark[0];
+          out.onLit = press(asking[0]);
+
+          // AND THE SAME TWO AGAINST THE BY-HAND SOW, which is the other half of sowClick: no
+          // recording, the Sowing phase, a click that lifts if your people are there and means
+          // nothing if they are not.
+          SOWAT = null; SOWREL = null; S.offers = {}; S.hand = [];
+          S.phase = GEO.sowPhase; S.seat = GEO.players[0].id;
+          S.occupancy = {}; S.occupancy[dark[0]] = [S.seat];
+          S.duty = dark[1];
+          out.setup = {seat: S.seat, phase: S.phase, sowPhase: GEO.sowPhase,
+                       standsThere: standsOn(S.seat, dark[0]),
+                       occupancy: JSON.stringify(S.occupancy)};
+          out.byHandWhereIStand = press(dark[0]);
+          S.hand = []; S.occupancy = {}; S.occupancy[dark[0]] = [S.seat];
+          S.duty = dark[1];
+          out.byHandWhereIDoNot = press(dark[2]);
+          return out;
+        }
+        """]), "both()")
+
+    assert len(got["asking"]) >= 1 and len(got["dark"]) >= 2, (
+        "this recording does not have both kinds of tile at its first question: %s" % got)
+
+    dark = got["onDark"]
+    assert dark["dutyMoved"] and dark["duty"] == dark["tile"], (
+        "a tile the walk is not asking about still does nothing, so most of the board is dead "
+        "while a recording is up: %s" % dark)
+    assert not dark["walkMoved"] and not dark["boardMoved"] and not dark["handMoved"], (
+        "looking at another duty moved the walk or the people: %s" % dark)
+    assert dark["peopleKept"], "looking at another duty made or lost somebody: %s" % dark
+    assert dark["looked"] == 1, "the look did not redraw exactly once: %s" % dark
+
+    lit = got["onLit"]
+    assert not lit["dutyMoved"], (
+        "a tile the walk IS asking about moved the selection as well as answering, so one press "
+        "did two things: %s" % lit)
+    assert lit["walkMoved"], (
+        "the walk did not take the click it had asked for: %s" % lit)
+
+    # AND THE BY-HAND SOW ANSWERS THE SAME WAY, because it is the other half of the same
+    # function: a lift is the sow's click and a tile with none of your people on it is not.
+    mine = got["byHandWhereIStand"]
+    assert got["setup"]["standsThere"] and got["setup"]["phase"] == got["setup"]["sowPhase"], (
+        "the by-hand half of this guard did not set up: %s" % got["setup"])
+    assert mine["handMoved"] and mine["boardMoved"] and mine["peopleKept"], (
+        "lifting by hand did not take somebody off the tile and into the hand: %s" % mine)
+    assert not mine["dutyMoved"], (
+        "lifting by hand moved the selection as well, so one press did two things: %s" % mine)
+    theirs = got["byHandWhereIDoNot"]
+    assert theirs["dutyMoved"] and not theirs["handMoved"] and not theirs["boardMoved"], (
+        "a tile the by-hand sow cannot lift from is still dead, so the duties you are not "
+        "standing on cannot be looked at during a sow: %s" % theirs)
+
+
 def test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else(tmpl):
     """A MARK THAT MEANS FOUR THINGS IS A MARK YOU HAVE TO WORK OUT.
 
-    A recording asks about tiles at two of its decisions and the board draws exactly those. At
+    A recording asks about tiles at three of its decisions and the board draws exactly those. At
     `origin` the lit set is where this seat may lift from, which is where its people are
     standing, and the sow film has marked that since before any of this existed. At
     `selected_duty` the sow is over and the question belongs to Action Selection, whose own film
-    marks it. So `route` and `omit` light, and those two only.
+    marks it. So `route`, `omit` and `relocation` light, and those three only.
 
     IT WAS REPORTED, NOT REASONED OUT. The first version lit everything the recording lit, and
     the first thing asked of it was why the tiles you were standing on were blinking.
 
-    Falsify: light `origin` or `selected_duty`; stop lighting the skip.
+    AND A RETURN LIGHTS TWO DIFFERENT SETS FROM ONE NODE, which is the only place on this board
+    where that happens: the tiles somebody may come home from, and then -- once one of them is
+    answered and an acolyte is in the air -- the single place the engine's own step says they
+    land. Never both at once, because the first set is a question and the second is where the
+    hand must put down.
+
+    Falsify: light `origin` or `selected_duty`; stop lighting the skip; keep the duty tiles lit
+    while somebody is in the air; light the whole lit set instead of the one destination.
     """
     offers = _code(_function(tmpl, "offersFrom"))
-    assert 'node.decision !== "route"' in offers and 'node.decision !== "omit"' in offers, (
-        "the pulse no longer lights exactly the two decisions that ask about a tile: %s" % offers)
-    assert offers.index('node.decision !== "route"') < offers.index("forEach"), (
+    for asks in ("route", "omit", "relocation"):
+        assert '"%s"' % asks in offers, (
+            "the pulse no longer lights %r, which is a question about a tile: %s" % (asks, offers))
+    assert offers.index("forEach") > max(offers.index('"%s"' % a)
+                                         for a in ("route", "omit", "relocation")), (
         "the decision is checked after the tiles are lit rather than before: %s" % offers)
     for never in ("origin", "selected_duty"):
         assert '"%s"' % never not in offers, (
             "the pulse lights %r, which the films already draw: %s" % (never, offers))
+    assert "SOWREL === null" in offers and "moves" in offers, (
+        "a return lights the same tiles before and after its lift, so the hand has nowhere "
+        "named to put down: %s" % offers)
 
 
 def test_answering_the_skip_moves_nobody(tmpl):
@@ -7135,9 +7819,15 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
     the driver steps over such a choice rather than failing, which is also a check that the page
     only ever does this for a skip.
 
+    AND IT WALKS A RETURN AS THE TWO BEATS IT IS DRAWN AS. One click lifts, one puts down, and
+    declining is its own branch -- so the paths through a Dormitory recording include the board
+    where nobody moved. A return that lifted without a place to put down would leave the hand
+    full exactly the way a short route does, which is what this has always been looking for.
+
     Falsify: record a sow whose route is shorter than the fistful; make lifting take the wrong
     people; let a step run without a matching placement; auto-advance something that is not a
-    forced skip.
+    forced skip; lift the whole fistful for a return; let declining abandon the walk instead of
+    taking the recorded branch.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -7146,17 +7836,19 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
     assert recordings, "there is nothing recorded to walk"
 
     for rec in recordings:
-        label = rec["route_building"] or "plain"
+        label = gen.sow_label(rec)
         prelude = "\n".join([
             "var SOWS = [%s];" % json.dumps(rec),
             "var SOW = SOWS[0];",
             "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
             "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
                                           "livePhase": geo["livePhase"],
-                                          "sowPhase": geo["sowPhase"]}),
+                                          "sowPhase": geo["sowPhase"],
+                                          "readyPhase": geo["readyPhase"]}),
             'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
             ' phase: "action"};',
             "var SOWAT = null;",
+            "var SOWREL = null;",
             "function sowDraw(){}",
             "function sowStopRun(){}",
             "function onlySlot(){ return null; }",
@@ -7168,6 +7860,9 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
             _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"),
             _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "relocStep"),
+            _function(tmpl, "declineReturn"),
+            _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"),
             """
             function headcount(){
@@ -7182,6 +7877,11 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
               keys.forEach(function(k){
                 paths(node.next[k], so_far.concat([{d: node.decision, v: Number(k)}]), out);
               });
+              // DECLINING IS A BRANCH LIKE ANY OTHER, and the board it leads to is the one
+              // nothing was committed on. Left out, half the paths through a recording that
+              // begins with a return would never be walked at all.
+              if (node.skip !== undefined)
+                paths(node.skip, so_far.concat([{d: node.decision, v: null}]), out);
               return out;
             }
             function standing(){
@@ -7206,6 +7906,21 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
                   if (step.d !== "omit") return {steps: p.steps, outOfStepAt: i,
                                                  expected: step.d, asking: sowNode().decision};
                   autoed++;
+                  continue;
+                }
+                // A RETURN IS TWO CLICKS OR NONE: the tile, then where the step says they go
+                // -- or the phase chip, which is what declining is.
+                if (step.d === "relocation"){
+                  if (step.v === null){
+                    if (!declineReturn()) return {steps: p.steps, failedAt: i, declining: true};
+                    taken++;
+                    continue;
+                  }
+                  if (!sowStep(sowSlug(step.v))) return {steps: p.steps, failedAt: i};
+                  if (S.hand.length !== 1) return {steps: p.steps, failedAt: i, lifted: S.hand.length};
+                  if (!sowStep(sowSlug(forcedStep()))) return {steps: p.steps, failedAt: i,
+                                                               landing: true};
+                  taken++;
                   continue;
                 }
                 if (!sowStep(sowSlug(step.v))) return {steps: p.steps, failedAt: i};
@@ -7235,6 +7950,11 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
                 % (where, r["hand"]))
             assert r["start"] == r["end"], (
                 "%s started with %d acolytes and ended with %d" % (where, r["start"], r["end"]))
+            assert "lifted" not in r, (
+                "%s lifts %s for a return, which brings one acolyte home and not a fistful"
+                % (where, r.get("lifted")))
+            assert "landing" not in r and "declining" not in r, (
+                "%s could not finish a return: %s" % (where, r))
             assert r["lastAsk"] == "selected_duty", (
                 "%s does not end on a duty to resolve: %s" % (where, r))
             assert not r["running"] and r["lit"] == 0 and r["phase"] == "action", (
@@ -7246,37 +7966,55 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
                 % (where, r["offered"], r["standing"]))
 
 
-def test_the_recordings_are_found_and_named_by_the_reach_they_cover(gen, tmpl):
-    """ADDING A REACH SHOULD BE RECORDING A FILE AND NOTHING ELSE.
+def test_the_recordings_are_found_and_named_by_what_they_cover(gen, tmpl):
+    """ADDING ONE SHOULD BE RECORDING A FILE AND NOTHING ELSE.
 
     One recording covers one reach, because a page cannot ask which building a sow is using and
     a union of several would light tiles further than the acolytes can walk. So there is more
     than one file, and the build finds them rather than carrying a list that somebody has to
     remember to add to.
 
-    AND THE NAME COMES OUT OF THE RECORDING. `route_building` is what the picker shows, because
-    a filename is the one part of this anybody can rename without meaning to.
+    AND THE NAME COMES OUT OF THE RECORDING, because a filename is the one part of this anybody
+    can rename without meaning to.
+
+    THE REACH ALONE STOPPED BEING THE NAME. A Dormitory recording sows no further than the plain
+    one -- the return happens before the sow and uses no route building at all -- so naming by
+    reach called two different questions "plain" and the duplicate refusal below would have
+    thrown out a perfectly good recording. What tells them apart is the pair: how far the
+    acolytes walk, and what was asked before they set off.
 
     THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with
     nothing to explain.
 
-    Falsify: hard-code the list of recordings; label them off their filenames; let two cover the
-    same reach, which would show one name twice and make the second unreachable.
+    Falsify: hard-code the list of recordings; label them off their filenames; name them by the
+    reach alone again; let the page and the build spell a name differently, which would make the
+    picker's labels disagree with the ones the build checked for collisions.
     """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
     found = gen.sow_offers()
-    assert isinstance(found, list) and len(found) >= 2, (
-        "the build is back to a single recording, so the picker has nothing to pick between")
-    labels = [d["route_building"] or "plain" for d in found]
+    assert isinstance(found, list) and len(found) >= 3, (
+        "the build is back to fewer recordings than there are questions to ask")
+    labels = [gen.sow_label(d) for d in found]
     assert labels[0] == "plain", "the plain sow is no longer the one the board opens on: %s" % labels
-    assert len(set(labels)) == len(labels), "two recordings cover the same reach: %s" % labels
-    assert "cloisters" in labels, (
-        "the Cloisters recording is not among them, so the skip can never be reached: %s" % labels)
+    assert len(set(labels)) == len(labels), "two recordings cover the same thing: %s" % labels
+    for want in ("cloisters", "dormitory"):
+        assert want in labels, (
+            "the %s recording is not among them, so that question can never be reached: %s"
+            % (want, labels))
 
     page = _code(tmpl)
     assert "SOWS.forEach" in page and "sowLabel(rec)" in page, (
         "the picker is not built from the recordings themselves")
-    assert 'return rec.route_building || "plain";' in page, (
-        "the picker names a recording by something other than the reach it covers")
+    # THE PAGE AND THE BUILD HAVE TO AGREE, and they are written in different languages, so the
+    # page's own function is run over the real recordings rather than its text being matched.
+    # The build refuses two recordings whose labels collide; if the page spelled them another
+    # way the picker could still show one name twice.
+    spelled = _node("\n".join(["var SOWS = %s;" % json.dumps(found),
+                               _function(tmpl, "sowLabel")]),
+                    "SOWS.map(sowLabel)")
+    assert spelled == labels, (
+        "the picker spells the recordings %s and the build checked %s" % (spelled, labels))
 
 
 def test_choosing_a_recording_does_not_load_it(tmpl):
@@ -7308,11 +8046,18 @@ def test_the_build_refuses_a_recording_it_cannot_walk(gen, tmp_path):
     an engine this build may not import, so the build checks the shape it is about to inline
     rather than trusting it -- and it checks every file it found, not the first.
 
-    AND A RECORDING THAT DOES NOT SAY WHICH REACH IT COVERS IS REFUSED TOO, because the picker
-    would have nothing to call it and two unnamed ones would collide silently.
+    AND A RECORDING THAT DOES NOT SAY WHAT IT COVERS IS REFUSED TOO, because the picker would
+    have nothing to call it and two unnamed ones would collide silently.
+
+    A RETURN BRINGS THREE MORE WAYS TO BE UNWALKABLE, and they fail in the same silent manner:
+    a refusal that leads nowhere, an offer that does not say who moves where -- the page would
+    light a tile, lift somebody and have no named place to put them -- and a branch that asks
+    for something other than an origin, which would leave the board in Sowing for a question
+    that is not a sow.
 
     Falsify: inline the files without checking that every `next` lands somewhere; accept a
-    recording with no `route_building`.
+    recording with no `route_building`, a `skip` into nothing, an option with no `moves`, or a
+    return answered into something that is not a sow.
     """
     good = gen.sow_offers()
     assert good and good[0]["root"] in good[0]["nodes"]
@@ -7343,13 +8088,41 @@ def test_the_build_refuses_a_recording_it_cannot_walk(gen, tmp_path):
         d["nodes"][first]["next"][key] = "nowhere"
     refuse(one(break_next), "nowhere")
     refuse(one(lambda d: d.pop("route_building")), "route_building")
+    refuse(one(lambda d: d.pop("start_turn_building")), "start_turn_building")
+
+    # AND THE THREE A RETURN ADDS, mangled on the recording that has one rather than on a
+    # hand-written node, so these are checking the build against a real shape.
+    returns = [r for r in good if r.get("start_turn_building")]
+    assert returns, "no recording asks a start-of-turn question, so these refusals are untested"
+
+    def one_return(mangle):
+        d = json.loads(json.dumps(returns[0]))
+        mangle(d)
+        return {"duty_sow_offers_return.json": d}
+
+    def root_of(d):
+        return d["nodes"][d["root"]]
+
+    def break_skip(d):
+        root_of(d)["skip"] = "nowhere"
+
+    def drop_moves(d):
+        root_of(d)["moves"].pop(str(root_of(d)["lit"][0]))
+
+    def answer_into_something_else(d):
+        into = root_of(d)["next"][str(root_of(d)["lit"][0])]
+        d["nodes"][into]["decision"] = "selected_duty"
+
+    refuse(one_return(break_skip), "declined")
+    refuse(one_return(drop_moves), "who moves where")
+    refuse(one_return(answer_into_something_else), "not a sow")
 
     # AND TWO RECORDINGS OF ONE REACH. The picker would show the same name twice and the second
     # would be unreachable -- a file recorded, committed, and silently never walked.
     twin = json.loads(json.dumps(good[0]))
     twin["scenario"] = "somewhere_else"
     refuse({"duty_sow_offers.json": json.loads(json.dumps(good[0])),
-            "duty_sow_offers_twin.json": twin}, "same reach")
+            "duty_sow_offers_twin.json": twin}, "same thing")
 
 
 def test_the_marking_note_names_guards_that_exist():
@@ -7397,13 +8170,16 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
     function with no timer, no drawing and no state in it, and that function is asked here about
     every node of every recording.
 
-    ROUTE STEPS ONLY, which is three claims at once. A forced skip is taken inside sowStep, where
-    nobody moves for it and there is nothing to pace. A single origin is never taken: that click
-    is you starting a sow rather than answering a question. And `selected_duty` is the next
-    phase's business.
+    ROUTE STEPS AND LANDINGS, which is four claims at once. A forced skip is taken inside
+    sowStep, where nobody moves for it and there is nothing to pace. A single origin is never
+    taken: that click is you starting a sow rather than answering a question. `selected_duty` is
+    the next phase's business. And a return is both at once -- the lift is a real question and
+    is never answered for you, while the landing after it has exactly one place to go, because
+    the engine's own step says where, so it is paced like any other placement.
 
-    Falsify: auto-advance an origin or a skip; take a step where more than one tile is offered;
-    put a timer or a redraw in the decision.
+    Falsify: auto-advance an origin, a skip or the lift of a return; leave a landing unforced,
+    which would strand an acolyte in the air with the automatic sow on; take a step where more
+    than one tile is offered; put a timer or a redraw in the decision.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -7419,6 +8195,7 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
         prelude = "\n".join([
             "var SOW = %s;" % json.dumps(rec),
             "var SOWAT = null;",
+            "var SOWREL = null;",
             _function(tmpl, "sowNode"),
             _function(tmpl, "forcedStep"),
             """
@@ -7428,6 +8205,17 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
                 SOWAT = id;
                 var n = SOW.nodes[id];
                 out[id] = {decision: n.decision, lit: n.lit.length, forced: forcedStep()};
+                // AND A RETURN IS ASKED TWICE, because one node holds both of its beats: with
+                // nobody in the air it is your question, and with somebody in it the landing
+                // is the engine's.
+                if (n.decision === "relocation"){
+                  out[id].inAir = n.lit.map(function(pos){
+                    SOWREL = pos;
+                    var was = forcedStep();
+                    SOWREL = null;
+                    return {answered: pos, forced: was, to: n.moves[String(pos)].to};
+                  });
+                }
               });
               SOWAT = null;
               out.__none = forcedStep();
@@ -7444,6 +8232,11 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
                 "%s node %r asks %r with %d on offer, and the page %s take it for you"
                 % (label, nid, a["decision"], a["lit"],
                    "would" if a["forced"] >= 0 else "would not"))
+            for air in a.get("inAir", []):
+                assert air["forced"] == air["to"], (
+                    "%s node %r answered at %s leaves the landing at %s unforced (%s), so with "
+                    "the automatic sow on the acolyte would stay in the air"
+                    % (label, nid, air["answered"], air["to"], air["forced"]))
 
 
 def test_the_run_is_put_down_by_everything_that_moves_the_board(tmpl):
@@ -7532,8 +8325,17 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
     clicks = _code(_function(tmpl, "sowClick"))
     assert clicks.count('sfx("place")') == 0, (
         "the cue is chosen by a branch rather than by what happened: %s" % clicks)
-    assert '"route" ? "place" : "select"' in clicks, (
-        "a step along a route does not sound different from a choice: %s" % clicks)
+    assert 'sfx(landed(took) ? "place" : "select")' in clicks, (
+        "a step that puts somebody down does not sound different from a choice: %s" % clicks)
+    # AND WHICH GESTURES THOSE ARE IS ASKED OF THE PAGE'S OWN FUNCTION. A return has two beats
+    # and only the second one lands; reading the list off the source would pass just as well
+    # with the two the wrong way round.
+    if shutil.which("node") is not None:
+        sounds = _node(_function(tmpl, "landed"),
+                       '["origin", "route", "omit", "relocation", "relocated"].map(landed)')
+        assert sounds == [False, True, False, False, True], (
+            "the gestures that put an acolyte down are not the ones that sound like it: %s"
+            % sounds)
     assert 'sfx(holding ? "place" : "select")' in clicks, (
         "placing by hand does not make the same sound as placing automatically: %s" % clicks)
     assert "var holding = S.hand.length > 0;" in clicks and \
@@ -7621,3 +8423,409 @@ def test_the_recording_covers_one_reach_and_says_which():
     assert "a.hired_building_id is None" in rec_src, (
         "the recorder would record a turn that hires something, which is a decision about a "
         "building and no page here can ask it")
+
+
+def _slug_for(rec, pos, geo):
+    """The board's own name for a recorded position, the way the page maps it: BY RING POSITION.
+
+    The recording names faces -- north_east and the rest -- and the board's duties are laid out
+    by their own clock angle, so the duty standing on a face here need not be the duty the
+    scenario put there. That is the mapping the page uses and the one a guard has to use too.
+    """
+    name = rec["positions"][pos]
+    if name == "city":
+        return "city"
+    for duty in geo.as_dict()["duties"]:
+        if duty["face"] == name:
+            return duty["slug"]
+    raise AssertionError("no tile on this board stands on %r" % name)
+
+
+# =================================================================================================
+# THE QUESTION BEFORE THE SOW. Dormitory returns one Acolyte from a Duty action to the City at the
+# start of a turn, which the engine offers as a COMMITTED STEP rather than as a field on the sow:
+# turn_steps() offers it, apply_turn_step() hands back a different board, and the sow that follows
+# is that board's. So a recording of one is two stages, and the board asks the first in Ready/City.
+# =================================================================================================
+
+
+def test_a_return_is_one_answer_the_board_draws_as_two_beats(tmpl, gen, geo):
+    """RUN, NOT READ. The lift, the landing, and what each of them is allowed to be.
+
+    ONE ANSWER, because that is what the engine has: a committed step that moves one acolyte in
+    a single commit, recorded as ONE node. The page draws it as two beats -- lift, then put down
+    -- because every other figure on this board moves through the hand, and a return that
+    teleported somebody would be the only motion here with no middle.
+
+    SO THE WALK ADVANCES ON THE ANSWER AND NOT ON THE LANDING. Which tile you chose is what the
+    recording branches on; where they came down was the step's to decide, and the two are
+    different positions on every path a Dormitory has.
+
+    Falsify: advance the walk on the lift, which would light a sow's origins with somebody still
+    in hand; advance on the landing's position, which is the City on every path and branches
+    nowhere; lift the fistful; let a click anywhere but the named destination put them down.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    returns = [r for r in gen.sow_offers() if r.get("start_turn_building")]
+    assert returns, "nothing recorded asks a start-of-turn question, so this guard holds nothing"
+
+    for rec in returns:
+        prelude = "\n".join([
+            "var SOWS = [%s];" % json.dumps(rec),
+            "var SOW = SOWS[0];",
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var GEO = %s;" % json.dumps({"duties": geo.as_dict()["duties"],
+                                          "players": geo.as_dict()["players"],
+                                          "livePhase": geo.as_dict()["livePhase"],
+                                          "sowPhase": geo.as_dict()["sowPhase"],
+                                          "readyPhase": geo.as_dict()["readyPhase"]}),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' phase: "action"};',
+            "var SOWAT = null;",
+            "var SOWREL = null;",
+            "function sowDraw(){}",
+            "function sowStopRun(){}",
+            "var document = {getElementById: function(){ return null; }};",
+            _function(tmpl, "sowSlug"),
+            _function(tmpl, "sowPos"),
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "offersFrom"),
+            _function(tmpl, "liftFrom"),
+            _function(tmpl, "dropAt"),
+            _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "relocStep"),
+            _function(tmpl, "forcedStep"),
+            _function(tmpl, "sowStep"),
+            """
+            function headcount(){
+              var n = S.hand.length;
+              for (var k in S.occupancy) n += S.occupancy[k].length;
+              return n;
+            }
+            function at(slug){ return (S.occupancy[slug] || []).length; }
+            function answerEach(){
+              var root = SOW.nodes[SOW.root];
+              return root.lit.map(function(pos){
+                startRecordedSow();
+                var move = root.moves[String(pos)], from = sowSlug(move.from),
+                    to = sowSlug(move.to);
+                // A SECOND OF THIS SEAT'S PEOPLE ON THE TILE, WHICH THE RECORDING NEED NOT
+                // HAVE. Every tile dormitory_2p may answer holds exactly one acolyte, so
+                // lifting the fistful and lifting one are the same gesture there -- a page
+                // that took everybody would pass this against that recording and empty a tile
+                // the engine moved one person off. Put somebody beside them and the two
+                // gestures come apart.
+                (S.occupancy[from] || (S.occupancy[from] = [])).push(S.seat);
+                var start = headcount(), stood = at(from);
+                var lift = sowStep(sowSlug(pos));
+                var afterLift = {took: lift, hand: S.hand.length, at: SOWAT,
+                                 lit: Object.keys(S.offers), left: at(from),
+                                 phase: S.phase, count: headcount()};
+                // A CLICK ANYWHERE ELSE WHILE THEY ARE IN THE AIR MUST DO NOTHING.
+                var elsewhere = SOW.positions
+                      .map(function(_, i){ return i; })
+                      .filter(function(i){ return i !== move.to && sowSlug(i); })[0];
+                var stray = sowStep(sowSlug(elsewhere));
+                var land = sowStep(to);
+                return {answered: pos, from: move.from, to: move.to, stood: stood,
+                        start: start, afterLift: afterLift, stray: stray, took: land,
+                        hand: S.hand.length, at: SOWAT, rel: SOWREL, phase: S.phase,
+                        arrived: at(to), count: headcount(),
+                        want: root.next[String(pos)],
+                        asks: SOWAT === null ? null : SOW.nodes[SOWAT].decision};
+              });
+            }
+            """,
+        ])
+        got = _node(prelude, "answerEach()")
+        assert got, "the recording offers no return to answer"
+        for r in got:
+            where = "%s answered at %s" % (gen.sow_label(rec), r["answered"])
+            lift = r["afterLift"]
+            assert lift["took"] == "relocation", (
+                "%s: the lift reports %r rather than the question it answered" % (where, lift["took"]))
+            assert lift["hand"] == 1, (
+                "%s lifts %d acolytes, and a return brings one home" % (where, lift["hand"]))
+            assert lift["left"] == r["stood"] - 1, (
+                "%s takes the wrong number off the tile: %d standing, %d left"
+                % (where, r["stood"], lift["left"]))
+            assert lift["at"] == rec["root"], (
+                "%s advances the walk on the lift, so a sow's origins are lit with somebody "
+                "still in hand: %r" % (where, lift["at"]))
+            assert lift["lit"] == [_slug_for(rec, r["to"], geo)], (
+                "%s lights %s while somebody is in the air rather than the one place the step "
+                "names" % (where, lift["lit"]))
+            assert lift["phase"] == geo.as_dict()["readyPhase"], (
+                "%s leaves Ready/City before the acolyte has landed: %r" % (where, lift["phase"]))
+            assert r["stray"] is None, (
+                "%s lets a click somewhere other than the destination put them down" % where)
+            assert r["took"] == "relocated", (
+                "%s: the landing reports %r, so it would not sound like a placement"
+                % (where, r["took"]))
+            assert r["hand"] == 0 and r["rel"] is None, (
+                "%s ends with %d in hand and %r still in the air" % (where, r["hand"], r["rel"]))
+            assert r["count"] == r["start"], (
+                "%s started with %d acolytes and ended with %d" % (where, r["start"], r["count"]))
+            assert r["at"] == r["want"], (
+                "%s walks to %r rather than to the branch the recording names for it (%r)"
+                % (where, r["at"], r["want"]))
+            assert r["asks"] == "origin", (
+                "%s lands in a node asking %r rather than at the start of a sow"
+                % (where, r["asks"]))
+            assert r["phase"] == geo.as_dict()["sowPhase"], (
+                "%s does not hand the board on to Sowing: %r" % (where, r["phase"]))
+
+
+def test_the_return_is_asked_in_the_phase_it_happens_in(tmpl, gen, geo):
+    """READY/CITY IS WHEN IT HAPPENS, AND THE BOARD ALREADY HAD A WORD FOR THAT.
+
+    The phase line has read "Pick up Acolytes or Hire Buildings" since there were phases; a
+    building that returns an Acolyte at the START of a turn is the first thing the board can do
+    in it. Opening the walk in Sowing would put the right tiles under the wrong heading -- and
+    the heading is how this board says which question is being asked.
+
+    AND ONLY WHEN THE RECORDING ASKS ONE. A plain sow still opens in Sowing, which is the state
+    every other guard here was written against.
+
+    AND THE PHASE IS NAMED BY geometry, like the other two.
+
+    Falsify: open every walk in Ready/City; open a return's in Sowing; type "ready" into the page.
+    """
+    start = _code(_function(tmpl, "startRecordedSow"))
+    assert "GEO.readyPhase" in start and "GEO.sowPhase" in start, (
+        "the walk opens in one phase whatever it is about to ask: %s" % start)
+    assert '"relocation"' in start, (
+        "the phase the walk opens in is not decided by what the recording asks first: %s" % start)
+    assert geo.as_dict().get("readyPhase") == "ready", (
+        "geometry no longer names the phase before the sow, so the page has to type it")
+    assert '"ready"' not in _code(tmpl), (
+        "the phase before the sow is typed into the page as a literal beside the name geometry "
+        "publishes")
+    # AND IT IS A PHASE THE BOARD HAS, which is what makes the chip pressable and the line
+    # already written. A key nothing else knows would open the walk into a blank heading.
+    assert geo.as_dict()["readyPhase"] in [ph["key"] for ph in geo.as_dict()["phases"]], (
+        "the walk opens in a phase this board does not have")
+
+    # AND WHICH RECORDINGS ASK IT IS THE RECORDING'S OWN BUSINESS.
+    for rec in gen.sow_offers():
+        asks = rec["nodes"][rec["root"]]["decision"]
+        assert (asks == "relocation") == bool(rec.get("start_turn_building")), (
+            "%s says it covers %r and opens by asking %r"
+            % (gen.sow_label(rec), rec.get("start_turn_building"), asks))
+
+
+def test_declining_a_return_takes_the_engines_own_branch(tmpl, gen):
+    """DECLINING IS NOT ABANDONING, AND THE DIFFERENCE IS THE WHOLE POINT.
+
+    You may leave your people where they are and sow as though you had no Dormitory -- which is
+    not a rule written in the page: it is that legal_actions on the state with NOTHING committed
+    still offers whole turns. That is why the recording carries a `skip`, and why a step the
+    engine made mandatory would arrive without one and this would refuse.
+
+    SO THE WALK CONTINUES INTO THE BOARD WHERE NOBODY MOVED, rather than the recording being put
+    down and the page falling back to the by-hand sow -- which would look identical for one click
+    and then light tiles nothing recorded.
+
+    AND NOT WITH SOMEBODY IN THE AIR. Half an answer is not a state the recording has.
+
+    Falsify: decline into null; decline from a node that is not a return, or one with no skip;
+    decline mid-flight; let the chip reach the walk by another path.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    decline = _code(_function(tmpl, "declineReturn"))
+    assert "SOWREL !== null" in decline, "a return can be declined mid-flight: %s" % decline
+    assert "n.skip === undefined" in decline, (
+        "a recording with no refusal can still be declined, so the walk would leave its own "
+        "branches: %s" % decline)
+    assert "sowStopRun()" in decline, "declining leaves a run in flight: %s" % decline
+
+    # AND THE CHIP IS THE ONLY WAY IN. The phase row is where declining lives, because pressing
+    # Sowing IS declining; a second caller would be a second way to answer one question.
+    page = _code(tmpl)
+    assert page.count("declineReturn()") == 2, (
+        "declining is reachable from somewhere other than the phase it moves to: %s"
+        % page.count("declineReturn()"))
+    assert "p.key === GEO.sowPhase && declineReturn()" in page, (
+        "the phase chip is not what declines a return")
+
+    returns = [r for r in gen.sow_offers() if r.get("start_turn_building")]
+    assert returns, "nothing recorded asks a start-of-turn question"
+    for rec in returns:
+        root = rec["nodes"][rec["root"]]
+        assert "skip" in root, (
+            "%s records a return nobody may decline, which the engine does not offer here"
+            % gen.sow_label(rec))
+        got = _node("\n".join([
+            "var SOW = %s;" % json.dumps(rec),
+            "var GEO = {sowPhase: \"sow\"};",
+            "var S = {phase: \"ready\", offers: {}};",
+            "var SOWAT = SOW.root;",
+            "var SOWREL = null;",
+            "function sowStopRun(){}",
+            "function sowSlug(){ return null; }",
+            _function(tmpl, "offersFrom"),
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "declineReturn"),
+            """
+            function tries(){
+              var out = {};
+              out.inAir = (SOWREL = SOW.nodes[SOW.root].lit[0], declineReturn());
+              SOWREL = null;
+              out.taken = declineReturn();
+              out.landedOn = SOWAT;
+              out.asks = SOW.nodes[SOWAT].decision;
+              out.again = declineReturn();
+              SOWAT = null;
+              out.notRunning = declineReturn();
+              return out;
+            }
+            """]), "tries()")
+        where = gen.sow_label(rec)
+        assert got["inAir"] is False, "%s declines with somebody in the air" % where
+        assert got["taken"] is True, "%s cannot be declined at all" % where
+        assert got["landedOn"] == root["skip"], (
+            "%s declines into %r rather than the branch it recorded (%r)"
+            % (where, got["landedOn"], root["skip"]))
+        assert got["asks"] == "origin", (
+            "%s declines into a node asking %r rather than into a sow" % (where, got["asks"]))
+        assert got["again"] is False and got["notRunning"] is False, (
+            "%s can be declined twice, or with no walk running" % where)
+
+
+def test_a_return_brings_one_home_and_a_sow_lifts_the_fistful(tmpl):
+    """TWO QUESTIONS ANSWERED BY ONE FUNCTION, AND NEITHER OF THEM IS A RULE IT KNOWS.
+
+    A sow lifts everybody this seat has on the tile it starts from -- that is what a fistful is
+    -- and a return brings ONE person home. Both are the caller's business: liftFrom moves people
+    from a list to a list, and which question is being answered was decided before it was called.
+
+    Falsify: lift one for a sow, which would break every route in every recording; lift the
+    fistful for a return, which would empty a tile the engine moved one acolyte off.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    got = _node("\n".join([
+        'var S = {seat: "me", hand: [], occupancy: {}};',
+        _function(tmpl, "liftFrom"),
+        """
+        function both(){
+          var out = {};
+          S.occupancy = {tile: ["me", "them", "me", "me"]};
+          S.hand = [];
+          out.fistful = {took: liftFrom("tile"), hand: S.hand.length,
+                         left: S.occupancy.tile.slice()};
+          S.occupancy = {tile: ["me", "them", "me", "me"]};
+          S.hand = [];
+          out.one = {took: liftFrom("tile", true), hand: S.hand.length,
+                     left: S.occupancy.tile.slice()};
+          S.occupancy = {tile: ["them"]};
+          S.hand = [];
+          out.nobodyOfMine = liftFrom("tile", true);
+          return out;
+        }
+        """]), "both()")
+    assert got["fistful"]["hand"] == 3 and got["fistful"]["left"] == ["them"], (
+        "a sow no longer lifts the whole fistful: %s" % got["fistful"])
+    assert got["one"]["hand"] == 1, (
+        "a return lifts %d acolytes rather than one: %s" % (got["one"]["hand"], got["one"]))
+    assert got["one"]["left"].count("me") == 2 and "them" in got["one"]["left"], (
+        "a return takes the wrong people off the tile: %s" % got["one"])
+    assert got["nobodyOfMine"] is False, (
+        "a return reports success from a tile this seat is not standing on")
+
+
+def test_the_city_takes_the_click_that_lands_a_return(tmpl):
+    """THE ONE LIT TILE ON THE BOARD HAS TO BE PRESSABLE.
+
+    The City's click was gated on the sowing phase, which was right while the only thing it did
+    was take a step on a route. A return is answered a phase earlier and lands in the City -- so
+    with the automatic sow turned off, the acolyte was in the air, the City was pulsing, and
+    clicking it did nothing. Reported from the board, not reasoned out.
+
+    THE SAME RULE THE DUTY TILES USE: a running walk owns the board, whichever phase the board
+    says it is in.
+
+    Falsify: gate either the City or the duty tiles on the phase alone again.
+    """
+    page = _code(tmpl)
+    city = page[page.index('cell.id = "dcell-" + CITY_SLOT;'):]
+    city = city[:city.index("sowClick(CITY_SLOT);")]
+    assert "SOWAT === null && S.phase !== GEO.sowPhase" in city, (
+        "the City takes the click on the phase alone, so a return cannot be landed by hand: %s"
+        % city)
+    duty = _code(_function(tmpl, "pickDuty"))
+    assert "SOWAT !== null || S.phase === GEO.sowPhase" in duty, (
+        "a duty tile takes the click on the phase alone, so a return cannot be answered: %s"
+        % duty)
+
+
+def test_what_a_return_moves_is_measured_from_the_engines_two_boards(gen):
+    """NOT A RULE ABOUT THE BUILDING, WHICH IS WHAT MAKES THE NEXT ONE FREE.
+
+    Dormitory brings somebody home from a duty; Inquisition sends somebody out to one; Library
+    sends them out or to the Abbey. The recorder reads which way the acolyte went off the seat's
+    own row before and after apply_turn_step -- one leaving, one arriving -- so recording the
+    next relocation building needs its name and no new projection.
+
+    AND THE PAGE DRAWS WHAT THAT SAID. `from` is where the lift comes from and `to` is where the
+    hand puts down; neither is worked out from the tile you clicked.
+
+    Falsify: let the recorder assume a return goes to the City; record a move with no `from`;
+    let a step that moved two acolytes through unmeasured.
+    """
+    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
+    assert "def _moved(" in src, "the recorder no longer measures what a step moved"
+    measured = src[src.index("def _moved("):]
+    measured = measured[:measured.index("\ndef ")]
+    assert "now == was - 1" in measured and "now == was + 1" in measured, (
+        "the move is not read off the two boards: %s" % measured)
+    assert "sum(before) != sum(after)" in measured, (
+        "a step that made or lost an acolyte would be recorded as a move: %s" % measured)
+    assert "city" not in measured.lower(), (
+        "the recorder knows where a return goes, which is the building's rule and not its own: "
+        "%s" % measured)
+
+    for rec in gen.sow_offers():
+        root = rec["nodes"][rec["root"]]
+        if root["decision"] != "relocation":
+            continue
+        seat = rec["acolytes"][rec["seat"]]
+        for pos in root["lit"]:
+            move = root["moves"][str(pos)]
+            assert move["from"] != move["to"], (
+                "%s records a return that moves somebody nowhere" % gen.sow_label(rec))
+            assert seat[move["from"]] > 0, (
+                "%s lifts from %s, where this seat has nobody standing on the board the "
+                "recording was taken against" % (gen.sow_label(rec), move["from"]))
+
+
+def test_the_recorder_names_every_decision_it_writes(gen):
+    """A RECORDING MAY NOT SAY SOMETHING NOTHING HAS A NAME FOR.
+
+    The recorder's vocabulary is its own and not the engine's field list: `omit` is
+    `sow_route_omitted_location` and `relocation` is a step's `selected_position`, neither of
+    which is spelled that way anywhere in the engine. That list sat here unused for a while,
+    which is how `omit` came to be written into recordings without ever appearing in a list of
+    what a recording may say.
+
+    Falsify: write a decision that is not in the list; drop the check; let a recording carry a
+    decision the page has no branch for.
+    """
+    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
+    found = re.search(r"^DECISIONS = \(([^)]*)\)", src, re.M)
+    assert found, "the recorder no longer names the decisions it may write"
+    named = set(re.findall(r'"([a-z_]+)"', found.group(1)))
+    assert "set(DECISIONS)" in src, (
+        "the list is declared and never used, which is how the last one went stale")
+
+    said = {n["decision"] for rec in gen.sow_offers() for n in rec["nodes"].values()}
+    assert said <= named, (
+        "the recordings say %s, which the recorder does not name" % sorted(said - named))
+    # AND THE PAGE HAS A BRANCH FOR EACH, which is the other end of the same claim: a decision
+    # nobody draws is a walk that stops at a node with nothing lit.
+    drawn = {"origin", "route", "omit", "selected_duty", "relocation"}
+    assert said <= drawn, (
+        "the recordings ask %s, which the page has no branch for" % sorted(said - drawn))
+

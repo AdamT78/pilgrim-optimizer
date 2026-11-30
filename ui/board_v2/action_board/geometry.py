@@ -896,6 +896,12 @@ LIVE_PHASE = "action"          # the other two are placeholders and the page say
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
 # "am I sowing" in three places now, and three copies of the string "sow" is two too many.
 SOW_PHASE = "sow"
+# AND THE ONE BEFORE IT, WHICH STOPPED BEING A LABEL. Its line has always said what happens
+# there -- "Pick up Acolytes or Hire Buildings" -- and a building that returns an Acolyte from a
+# Duty action to the City at the START of a turn is the first thing the board can really do in
+# it. Named for the same reason as the other two: the page now asks "is this the phase before
+# the sow" in more than one place.
+READY_PHASE = "ready"
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.
 #
@@ -1057,6 +1063,7 @@ def as_dict() -> dict:
         "phases": [{"key": k, "label": lbl, "line": line} for k, lbl, line in PHASES],
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
+        "readyPhase": READY_PHASE,
         "lines": dict(LINES),
     }
 

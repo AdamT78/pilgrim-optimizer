@@ -431,48 +431,73 @@ def test_a_rewritten_cutout_states_the_ramp_it_was_actually_cut_at(record):
 
 
 SLATE_SCRIPT = ROOT / "tools" / "duty_art" / "pilgrim_slate_batch.py"
+CHARCOAL_SCRIPT = ROOT / "tools" / "duty_art" / "pilgrim_charcoal_batch.py"
+
+# THE TWO GRADES, AND WHAT IS TRUE OF EACH. A card holds three pictures now: the colour one, the
+# Cold Slate twin it rests at, and the Charcoal twin it wears where this seat may not act. Both
+# twins are the same kind of thing -- one script, one source picture, one gamma, nothing resized
+# -- so they are walked and checked by one pair of functions rather than by two copies that would
+# drift the first time either was edited.
+GRADES = (
+    ("cold", SLATE_SCRIPT, "pilgrim_slate_batch.py", "0.88"),
+    ("charcoal", CHARCOAL_SCRIPT, "pilgrim_charcoal_batch.py", "0.84"),
+)
 
 
-def _cold_pairs():
-    """Every Cold Slate file under duty_actions/, with the colour file it claims to come from."""
+def _graded_pairs(folder):
+    """Every graded file under one folder name, with the colour file it claims to come from."""
     out = []
-    for cold in sorted((TREE / "duty_actions").rglob("cold/*.png")):
-        action = cold.parent.parent
-        stem = cold.name.split("_cold_v")[0]
+    for graded in sorted((TREE / "duty_actions").rglob("%s/*.png" % folder)):
+        action = graded.parent.parent
+        stem = graded.name.split("_%s_v" % folder)[0]
         colour = sorted(action.glob(stem + "_v*.png"))
         if colour:
-            out.append((colour[-1], cold))
+            out.append((colour[-1], graded))
     return out
 
 
-def test_every_action_picture_has_a_cold_twin(record):
-    """A card with no cold layer is a card whose hover says nothing, and it fails quietly.
+def test_every_action_picture_has_both_of_its_twins(record):
+    """A card with a layer missing fails QUIETLY, which is the only reason this is counted.
 
-    The board draws such a card in full colour at every state -- which is right, because a card
-    that went blank until you pointed at it would be indistinguishable from a broken one -- and
-    that correctness is exactly what makes the omission invisible. So it is counted here.
+    The board falls back rather than breaking -- a card with no cold twin is drawn in full colour
+    at every state, and one with no charcoal twin behaves as it did before that layer existed --
+    because a card that went blank until you pointed at it would be indistinguishable from a
+    broken one. That correctness is exactly what makes an omission invisible.
 
-    Falsify: delete a cold/ folder, or add a fifteenth action picture without grading it.
+    AND THE FOLDERS TO SKIP COME FROM THE RECORD, which is the point of nonSlotFolders and was
+    the thing this test was quietly not doing: it carried its own copy of the list -- masters,
+    seals, icons, cutouts -- so the day a fourth kind of folder appeared under an action, all
+    fourteen of its files were read as colour action pictures that had lost their twins. That is
+    precisely what happened when charcoal/ arrived, and the note on nonSlotFolders describes the
+    same failure happening two tools ago.
+
+    Falsify: delete either folder, add a fifteenth action picture without grading it, or hard-code
+    the skip list again.
     """
+    skip = set(record["nonSlotFolders"])
+    assert {"cold", "charcoal"} <= skip, (
+        "the graded folders are not listed as non-slot folders, so every walk of this tree will "
+        "read them as action pictures: %s" % sorted(skip))
     colour = [k for k in record["files"]
-              if k.startswith("duty_actions/") and "/cold/" not in k
+              if k.startswith("duty_actions/")
               and k.endswith(".png") and record["files"][k].get("slot") in ("left", "right")
               and record["files"][k]["state"] == "present"
-              and not any(part in k.split("/") for part in ("masters", "seals", "icons", "cutouts"))]
+              and not (set(k.split("/")) & skip)]
     assert colour, "no action pictures on record at all"
     missing = []
     for k in colour:
         action = (TREE / k).parent
         stem = (TREE / k).name.rsplit("_v", 1)[0]
-        if not sorted((action / "cold").glob(stem + "_cold_v*.png")):
-            missing.append(k)
+        for folder, _script, _name, _gamma in GRADES:
+            if not sorted((action / folder).glob("%s_%s_v*.png" % (stem, folder))):
+                missing.append("%s has no %s twin" % (k, folder))
     assert not missing, (
-        "%d action picture(s) have no Cold Slate twin, so their cards never go grey: %s"
+        "%d action picture(s) are missing a graded layer, so their cards silently fall back: %s"
         % (len(missing), ", ".join(missing)))
 
 
-def test_a_cold_twin_is_what_its_record_says_the_script_made(record):
-    """The provenance claim under cold/, RUN rather than read.
+def test_a_graded_twin_is_what_its_record_says_the_script_made(record):
+    """The provenance claim under cold/ and charcoal/, RUN rather than read.
 
     EVERY ONE OF THESE RECORDS SAYS THE SAME THING: that the file is
     tools/duty_art/pilgrim_slate_batch.py applied to the colour picture named in `derivedFrom`,
@@ -485,44 +510,70 @@ def test_a_cold_twin_is_what_its_record_says_the_script_made(record):
     another size, graded at another gamma -- would still look like a picture and would ghost
     under the fade, which is the kind of wrong nobody reports precisely.
 
+    AND THE CHARCOAL LAYER IS HELD TO THE SAME THING, at its own gamma and through its own
+    script. The three pictures stack in one card and the fades between them only read as one
+    drawing changing state because all three are the same drawing pixel for pixel.
+
     Falsify: regrade one file at --gamma 0.9, or re-save it through any editor.
     """
     pytest.importorskip("numpy")
     Image = pytest.importorskip("PIL.Image", reason="Pillow is needed to read the pictures")
-    assert SLATE_SCRIPT.is_file(), (
-        "the grading script is not at %s, so nothing in cold/ can be reproduced and every "
-        "record under it is an unverifiable claim" % SLATE_SCRIPT.relative_to(ROOT))
     import importlib.util
-    spec = importlib.util.spec_from_file_location("pilgrim_slate_batch", SLATE_SCRIPT)
-    slate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(slate)
 
-    pairs = _cold_pairs()
-    assert pairs, "no cold/ files to check"
-    bad = []
-    for colour, cold in pairs:
-        with Image.open(colour) as src:
-            made = slate.convert_image(src)          # the script's own default gamma, 0.88
-        with Image.open(cold) as have:
-            if made.tobytes() != have.convert("RGBA").tobytes():
-                bad.append(cold.relative_to(TREE).as_posix())
-    assert not bad, (
-        "%d of %d cold file(s) are NOT what pilgrim_slate_batch.py makes from their colour twin, "
-        "so their records describe a transform that did not produce them: %s"
-        % (len(bad), len(pairs), ", ".join(bad)))
+    for folder, script, name, _gamma in GRADES:
+        assert script.is_file(), (
+            "the grading script is not at %s, so nothing in %s/ can be reproduced and every "
+            "record under it is an unverifiable claim" % (script.relative_to(ROOT), folder))
+        spec = importlib.util.spec_from_file_location(name[:-3], script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        # EACH SCRIPT'S OWN ENTRY POINT AND ITS OWN DEFAULT GAMMA. They are separate files with
+        # separate names on purpose: the gamma is the one setting that changes the output, and a
+        # shared signature would invite one call site to pass the other's.
+        grade = getattr(module, "convert_image", None) or module.grade_image
+
+        pairs = _graded_pairs(folder)
+        assert pairs, "no %s/ files to check" % folder
+        bad = []
+        for colour, graded in pairs:
+            with Image.open(colour) as src:
+                made = grade(src)
+            with Image.open(graded) as have:
+                if made.tobytes() != have.convert("RGBA").tobytes():
+                    bad.append(graded.relative_to(TREE).as_posix())
+        assert not bad, (
+            "%d of %d %s file(s) are NOT what %s makes from their colour twin, so their records "
+            "describe a transform that did not produce them: %s"
+            % (len(bad), len(pairs), folder, name, ", ".join(bad)))
 
 
-def test_a_cold_record_names_the_script_that_made_it(record):
+def test_a_graded_record_names_the_script_that_made_it(record):
     """The bytes are checked above; this holds that the record points at the thing that was run.
 
     A file that reproduces and a record that does not say how are two different kinds of right.
     The check above would go on passing if every `reproducibleBy` were deleted tomorrow.
+
+    AND IT HOLDS EACH GRADE TO ITS OWN SCRIPT AND GAMMA, because the two are nearly the same
+    transform: a charcoal record naming the slate script at 0.88 would describe something that
+    does exist and did not make this file, which is a worse kind of wrong than a blank.
     """
+    seen = {folder: 0 for folder, _s, _n, _g in GRADES}
     for name, entry in record["files"].items():
-        if "/cold/" not in name:
-            continue
-        assert entry.get("derivedFrom"), "%s does not say which picture it was graded from" % name
-        assert "pilgrim_slate_batch.py" in (entry.get("reproducibleBy") or ""), (
-            "%s does not name the script that makes it" % name)
-        assert "0.88" in (entry.get("modifications") or "") + (entry.get("reproducibleBy") or ""), (
-            "%s does not state the gamma, which is the one setting that changes the output" % name)
+        for folder, _script, script_name, gamma in GRADES:
+            if "/%s/" % folder not in name:
+                continue
+            seen[folder] += 1
+            assert entry.get("derivedFrom"), (
+                "%s does not say which picture it was graded from" % name)
+            assert script_name in (entry.get("reproducibleBy") or ""), (
+                "%s does not name the script that makes it" % name)
+            said = (entry.get("modifications") or "") + (entry.get("reproducibleBy") or "")
+            assert gamma in said, (
+                "%s does not state its gamma, which is the one setting that changes the output"
+                % name)
+            other = [g for f, _s, _n, g in GRADES if f != folder]
+            assert not [g for g in other if g in said], (
+                "%s states the other grade's gamma, so its record describes a transform that "
+                "did not make it" % name)
+    for folder, count in seen.items():
+        assert count, "no %s/ records at all, so this guard checked nothing" % folder

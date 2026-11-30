@@ -53,6 +53,36 @@ the route walked, WHICH TILE WAS STEPPED OVER. The engine carries that on the ac
 `sow_route_omitted_location`, so it is projected exactly as the other three are and no rule
 about skipping is written here either.
 
+AND A DECISION THAT IS NOT PART OF THE SOW AT ALL.
+
+    python3 ui/board_v2/sow/capture_sow_offers.py --scenario dormitory_2p \
+        --start-turn-building dormitory \
+        --out ui/board_v2/sow/recordings/duty_sow_offers_dormitory.json
+
+Dormitory returns one acolyte from a Duty action to the City at the START of a turn, before any
+of this. IT IS A DIFFERENT SHAPE IN THE ENGINE and that is the whole of the work here. Kogge and
+Cloisters are FIELDS ON THE SOW -- `sow_route_building_id`, `sow_route_omitted_location` -- so a
+turn that uses them is still one FullTurnAction and `legal_actions` offers it whole. Dormitory is
+a `BuildingRelocationStep`: `turn_steps()` offers it, `apply_turn_step()` returns a NEW STATE, and
+`legal_actions` on that state offers a DIFFERENT SOW. In dormitory_2p the opening offers 46 whole
+turns from three origins; take the return from north_east and it offers 30 from two, because an
+acolyte that was standing on a duty is now in the City.
+
+So this recording is two stages: WHICH ACOLYTE COMES HOME, and then the whole sow tree of
+whichever board that left. Each branch is walked from its own state and its node ids carry the
+answer that produced it, because two branches have the same positions in them and a shared id
+would merge two different boards into one walk.
+
+THE REFUSAL IS THE ENGINE'S TOO, AND IS NOT ASSUMED. You may decline and sow as though you had no
+Dormitory at all -- which is not a rule written here either: it is that `legal_actions` on the
+state with NOTHING committed still offers whole turns. A mandatory step would offer none, and then
+there would be no `skip` on the node and the page would have nothing to draw for it. What the step
+DID is measured the same way: the seat's acolyte row before and after `apply_turn_step` differs by
+one leaving and one arriving, so `from` and `to` are read off the engine's own two boards rather
+than from anything here knowing which way a Dormitory moves people. Inquisition and Library are
+the same step type with the same field and move people the other way; recording one needs no new
+projection, only its name.
+
 WHAT IS NOT RECORDED. Where the sculpts stand as you move them. The engine has no state for
 "halfway through sowing" -- it applies a whole turn -- so there is nothing to record and the
 page animates that itself from the choices you made. The split is deliberate and is the line
@@ -92,10 +122,24 @@ ROOT = HERE.parents[2]
 OUT = HERE / "recordings" / "duty_sow_offers.json"
 SCENARIOS = ROOT / "scenarios" / "playtest"
 
-# The engine's own order of decision. Named here because the projection walks them in it, and
-# because a field added to the engine should make this file stop rather than quietly record a
-# turn with a decision missing from it.
-DECIDED = ("origin", "route", "selected_duty")
+# EVERY DECISION A RECORDING MAY NAME, in the order a turn asks them. It is the recorder's own
+# vocabulary and not the engine's field list -- `omit` is `sow_route_omitted_location` and
+# `relocation` is a step's `selected_position`, neither of which is spelled that way anywhere in
+# the engine. It used to be three names sitting here unused, which is how `omit` came to be
+# written into recordings without ever appearing in a list of what a recording may say. Now
+# nothing is written that is not in it.
+DECISIONS = ("relocation", "origin", "route", "omit", "selected_duty")
+
+
+class Engine:
+    """The handful of engine names this recorder uses, so one import feeds every call."""
+
+    __slots__ = ("load", "view", "FullTurnAction", "RelocationStep",
+                 "legal_actions", "turn_steps", "apply_turn_step")
+
+    def __init__(self, **named):
+        for key, value in named.items():
+            setattr(self, key, value)
 
 
 def _engine():
@@ -104,8 +148,8 @@ def _engine():
     try:
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.io.view import view_payload
-        from pilgrim.model.actions import FullTurnAction
-        from pilgrim.rules.transition import legal_actions
+        from pilgrim.model.actions import BuildingRelocationStep, FullTurnAction
+        from pilgrim.rules.transition import apply_turn_step, legal_actions, turn_steps
     except SyntaxError as bad:                       # the engine needs 3.12+; these tools do not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -113,112 +157,200 @@ def _engine():
             "script run when the offers change rather than part of the page build: %s"
             % (sys.version_info[0], sys.version_info[1], bad)
         ) from bad
-    return load_scenario, view_payload, FullTurnAction, legal_actions
+    return Engine(load=load_scenario, view=view_payload, FullTurnAction=FullTurnAction,
+                  RelocationStep=BuildingRelocationStep, legal_actions=legal_actions,
+                  turn_steps=turn_steps, apply_turn_step=apply_turn_step)
 
 
-def offers(state, config, load, view, FullTurnAction, legal_actions, seat=None,
-           route_building=None):
+def _moved(before, after):
+    """The one acolyte a committed step moved, as the two boards disagree about it.
+
+    NOT A RULE ABOUT THE BUILDING. Dormitory brings somebody home from a duty and Inquisition
+    sends somebody out to one; this reads which way it went off the engine's own vectors, so the
+    next relocation building needs a name here and nothing else. A step that moved more than one
+    acolyte, or none, is not something this recorder knows how to say, so it stops.
+    """
+    gone = [i for i, (was, now) in enumerate(zip(before, after)) if now == was - 1]
+    came = [i for i, (was, now) in enumerate(zip(before, after)) if now == was + 1]
+    if len(gone) != 1 or len(came) != 1 or sum(before) != sum(after):
+        raise SystemExit(
+            "a committed step moved %s and %s rather than one acolyte from one place to another "
+            "(%s -> %s); this recorder can only say 'that one, to there'"
+            % (gone or "nobody", came or "nobody", before, after))
+    return gone[0], came[0]
+
+
+def offers(state, config, eng, seat=None, route_building=None, start_turn_building=None):
     """The offer tree for the active player's turn, as nodes a page can walk.
 
     A node id is the decisions taken to reach it: "" is before anything is chosen, "4" after
     picking up at position 4, "4/5" after the first acolyte lands on 5. The page holds an id and
     nothing else; it never works out what is legal, it reads `lit`.
     """
-    every = [a for a in legal_actions(state, config) if isinstance(a, FullTurnAction)]
-    if not every:
-        raise SystemExit("this scenario offers no whole turns -- nothing to record")
-
-    # ONE REACH AT A TIME, which is what `route_building` picks.
-    #
-    # legal_actions returns WHOLE TURNS, and a whole turn may sow with Kogge or Cloisters, which
-    # extend how far the acolytes travel. Projecting the next position without separating those
-    # unions three different offers into one lit set: from Construct in kogge_and_cloisters_2p
-    # the plain sow reaches `south`, cloisters also reaches `south_west`, and kogge+cloisters
-    # reaches `city` -- and the page lit all three as though they were equally free, two tiles
-    # further than the acolytes can actually walk.
-    #
-    # WHICH BUILDING A SOW USES IS NOT A QUESTION ABOUT A TILE, and the page has no way to ask
-    # it. So one recording covers one reach and says which; how many turns that leaves out is
-    # counted and written down rather than quietly dropped, or in a year the file reads as
-    # though the engine only ever offered one step.
-    #
-    # AND NOTHING IS HIRED IN ANY OF IT. The scenarios own their route buildings, so the filter
-    # is on what the sow USES. Turns that hire a building mid-turn are excluded as well, for
-    # the same reason the building choice is: the page cannot ask.
-    actions = [a for a in every
-               if a.sow_route_building_id == route_building
-               and a.sow_route_secondary_building_id is None
-               and a.hired_building_id is None]
-    if not actions:
-        raise SystemExit(
-            "no legal turn here sows with %s and hires nothing -- the scenario has to own the "
-            "building already, because this page cannot ask which one to use"
-            % (route_building or "no route building"))
-    others = len(every) - len(actions)
-
     nodes: dict[str, dict] = {}
+    kept = left_out = 0
 
-    # AN OMISSION IS PART OF THE ID, AFTER A BAR. A node is the decisions taken to reach it, and
-    # under Cloisters one of those is which tile was stepped over -- which is not a step along
-    # the route and must not read as one.
-    def node_id(origin, prefix, omitted=None):
-        if origin is None:
-            return ""
-        base = "/".join(str(v) for v in (origin,) + prefix)
-        return base if omitted is None else "%s|%d" % (base, omitted)
+    def sow_tree(st, stage):
+        """Record the whole sow of one state under `stage`, and say how much of it that was.
 
-    def walk(origin, prefix, omitted=None):
-        here = node_id(origin, prefix, omitted)
-        if here in nodes:
-            return
-        if origin is None:
-            # NOTHING DECIDED. The tiles on offer are the distinct origins -- which happens to
-            # be every tile the player has an acolyte on, but that is the engine's conclusion
-            # and not a rule written here.
-            lit = sorted({a.origin for a in actions})
-            nodes[here] = {"decision": "origin", "lit": lit,
-                           "next": {str(v): node_id(v, ()) for v in lit}}
-            for v in lit:
-                walk(v, ())
-            return
-        live = [a for a in actions
-                if a.origin == origin and a.route[: len(prefix)] == prefix
-                and (omitted is None or a.sow_route_omitted_location == omitted)]
-        ahead = sorted({a.route[len(prefix)] for a in live if len(a.route) > len(prefix)})
-        if ahead:
-            nodes[here] = {"decision": "route", "lit": ahead,
-                           "next": {str(v): node_id(origin, prefix + (v,), omitted)
-                                    for v in ahead}}
-            for v in ahead:
-                walk(origin, prefix + (v,), omitted)
-            return
-        # THE ROUTE IS WALKED AND THE SKIP IS STILL UNSAID. Under Cloisters the engine carries
-        # the stepped-over tile on the action, so the distinct values the matching turns name
-        # ARE the offer -- the same projection as the other three, and no rule about skipping.
+        `stage` is what has already been answered before the sow begins -- nothing, or which
+        acolyte came home -- and it is carried in every node id below it. WITHOUT IT the two
+        branches of a Dormitory recording would write the same ids over each other: "0/3" means
+        "lifted in the City, first one lands on east" on both boards, and they are different
+        boards. The page never parses it; it holds the id the node gave it.
+        """
+        nonlocal kept, left_out
+        every = [a for a in eng.legal_actions(st, config) if isinstance(a, eng.FullTurnAction)]
+
+        # ONE REACH AT A TIME, which is what `route_building` picks.
         #
-        # IT IS NEVER A TILE THAT RECEIVED ANYBODY. The route here is the ACTUAL one; the skip
-        # is the placement that was dropped from a candidate one step longer. Mostly it is
-        # forced by the route already walked -- 34 of 37 in cloisters_loop_2p -- and a page can
-        # take a lit set of one without asking.
-        if omitted is None:
-            omits = sorted({a.sow_route_omitted_location for a in live
-                            if a.sow_route_omitted_location is not None})
-            if omits:
-                nodes[here] = {"decision": "omit", "lit": omits,
-                               "next": {str(v): node_id(origin, prefix, v) for v in omits}}
-                for v in omits:
-                    walk(origin, prefix, v)
+        # legal_actions returns WHOLE TURNS, and a whole turn may sow with Kogge or Cloisters,
+        # which extend how far the acolytes travel. Projecting the next position without
+        # separating those unions three different offers into one lit set: from Construct in
+        # kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches
+        # `south_west`, and kogge+cloisters reaches `city` -- and the page lit all three as
+        # though they were equally free, two tiles further than the acolytes can actually walk.
+        #
+        # WHICH BUILDING A SOW USES IS NOT A QUESTION ABOUT A TILE, and the page has no way to
+        # ask it. So one recording covers one reach and says which; how many turns that leaves
+        # out is counted and written down rather than quietly dropped, or in a year the file
+        # reads as though the engine only ever offered one step.
+        #
+        # AND NOTHING IS HIRED IN ANY OF IT. The scenarios own their route buildings, so the
+        # filter is on what the sow USES. Turns that hire a building mid-turn are excluded as
+        # well, for the same reason the building choice is: the page cannot ask.
+        actions = [a for a in every
+                   if a.sow_route_building_id == route_building
+                   and a.sow_route_secondary_building_id is None
+                   and a.hired_building_id is None]
+        kept += len(actions)
+        left_out += len(every) - len(actions)
+        if not actions:
+            return 0
+
+        # AN OMISSION IS PART OF THE ID, AFTER A BAR. A node is the decisions taken to reach it,
+        # and under Cloisters one of those is which tile was stepped over -- which is not a step
+        # along the route and must not read as one.
+        def node_id(origin, prefix, omitted=None):
+            if origin is None:
+                return stage
+            base = stage + "/".join(str(v) for v in (origin,) + prefix)
+            return base if omitted is None else "%s|%d" % (base, omitted)
+
+        def walk(origin, prefix, omitted=None):
+            here = node_id(origin, prefix, omitted)
+            if here in nodes:
                 return
-        # THE ROUTE IS DONE, so the question becomes which duty tile is acted on. A node with no
-        # `next` is the end of what this recording covers: `resolution` -- duty action or tithe
-        # -- is a decision about an already-chosen tile and no page draws it yet.
-        nodes[here] = {"decision": "selected_duty",
-                       "lit": sorted({a.selected_duty for a in live}),
-                       "next": {}}
+            if origin is None:
+                # NOTHING DECIDED. The tiles on offer are the distinct origins -- which happens
+                # to be every tile the player has an acolyte on, but that is the engine's
+                # conclusion and not a rule written here.
+                lit = sorted({a.origin for a in actions})
+                nodes[here] = {"decision": "origin", "lit": lit,
+                               "next": {str(v): node_id(v, ()) for v in lit}}
+                for v in lit:
+                    walk(v, ())
+                return
+            live = [a for a in actions
+                    if a.origin == origin and a.route[: len(prefix)] == prefix
+                    and (omitted is None or a.sow_route_omitted_location == omitted)]
+            ahead = sorted({a.route[len(prefix)] for a in live if len(a.route) > len(prefix)})
+            if ahead:
+                nodes[here] = {"decision": "route", "lit": ahead,
+                               "next": {str(v): node_id(origin, prefix + (v,), omitted)
+                                        for v in ahead}}
+                for v in ahead:
+                    walk(origin, prefix + (v,), omitted)
+                return
+            # THE ROUTE IS WALKED AND THE SKIP IS STILL UNSAID. Under Cloisters the engine
+            # carries the stepped-over tile on the action, so the distinct values the matching
+            # turns name ARE the offer -- the same projection as the other three, and no rule
+            # about skipping.
+            #
+            # IT IS NEVER A TILE THAT RECEIVED ANYBODY. The route here is the ACTUAL one; the
+            # skip is the placement that was dropped from a candidate one step longer. Mostly it
+            # is forced by the route already walked -- 34 of 37 in cloisters_loop_2p -- and a
+            # page can take a lit set of one without asking.
+            if omitted is None:
+                omits = sorted({a.sow_route_omitted_location for a in live
+                                if a.sow_route_omitted_location is not None})
+                if omits:
+                    nodes[here] = {"decision": "omit", "lit": omits,
+                                   "next": {str(v): node_id(origin, prefix, v) for v in omits}}
+                    for v in omits:
+                        walk(origin, prefix, v)
+                    return
+            # THE ROUTE IS DONE, so the question becomes which duty tile is acted on. A node with
+            # no `next` is the end of what this recording covers: `resolution` -- duty action or
+            # tithe -- is a decision about an already-chosen tile and no page draws it yet.
+            nodes[here] = {"decision": "selected_duty",
+                           "lit": sorted({a.selected_duty for a in live}),
+                           "next": {}}
 
-    walk(None, ())
+        walk(None, ())
+        return len(actions)
 
-    payload = view(state, config)
+    # WHICH ACOLYTE COMES HOME, ASKED BEFORE THE SOW AND ANSWERED BY A COMMITTED STEP.
+    #
+    # The stage prefix is the answer: "" when there was no question, "r2:" when the acolyte on
+    # position 2 came home, "r-:" when the offer was declined. The page holds whichever id the
+    # node handed it and never reads the prefix; it is here so two boards cannot share a node.
+    if start_turn_building is None:
+        if not sow_tree(state, ""):
+            raise SystemExit(
+                "no legal turn here sows with %s and hires nothing -- the scenario has to own "
+                "the building already, because this page cannot ask which one to use"
+                % (route_building or "no route building"))
+        steps_left_out = len(eng.turn_steps(state, config))
+    else:
+        every_step = eng.turn_steps(state, config)
+        # OWN AND UNPAID, for the same reason the sow's route building must be owned: a hire is
+        # a question about a price and the page has nowhere to ask it.
+        mine = [s for s in every_step
+                if isinstance(s, eng.RelocationStep)
+                and s.building_id == start_turn_building
+                and s.hire_payment is None]
+        if not mine:
+            raise SystemExit(
+                "no committed step here relocates with %s for free -- the scenario has to own "
+                "the building already, and somebody has to be standing somewhere it can move "
+                "them from. The steps on offer are: %s"
+                % (start_turn_building,
+                   ", ".join(sorted(s.building_id for s in every_step)) or "none"))
+        steps_left_out = len(every_step) - len(mine)
+
+        before = state.player_vector(state.active_player)
+        lit, moves, nxt = [], {}, {}
+        for step in mine:
+            after = eng.apply_turn_step(state, config, step)
+            frm, to = _moved(before, after.player_vector(state.active_player))
+            stage = "r%d:" % step.selected_position
+            if not sow_tree(after, stage):
+                raise SystemExit(
+                    "taking %s at %d leaves no legal turn that sows with %s, so the page would "
+                    "light a tile that leads nowhere"
+                    % (start_turn_building, step.selected_position,
+                       route_building or "no route building"))
+            lit.append(step.selected_position)
+            moves[str(step.selected_position)] = {"from": frm, "to": to}
+            nxt[str(step.selected_position)] = stage
+
+        # AND THE REFUSAL, WHICH IS THE ENGINE'S ANSWER AND NOT AN ASSUMPTION. `legal_actions`
+        # on the state with nothing committed still offers whole turns, so declining is a
+        # branch; a step the engine made mandatory would offer none and there would be no
+        # `skip` here for the page to draw.
+        node = {"decision": "relocation", "building": start_turn_building,
+                "lit": sorted(lit), "moves": moves, "next": nxt}
+        if sow_tree(state, "r-:"):
+            node["skip"] = "r-:"
+        nodes[""] = node
+
+    stray = sorted({n["decision"] for n in nodes.values()} - set(DECISIONS))
+    if stray:
+        raise SystemExit("this recording says %s, which is not a decision this recorder names: %s"
+                         % (", ".join(stray), ", ".join(DECISIONS)))
+
+    payload = eng.view(state, config)
     return {
         "note": "Captured from the engine by ui/board_v2/sow/capture_sow_offers.py. Every `lit` "
                 "list is a projection of legal_actions given the decisions in the node's id -- "
@@ -239,8 +371,17 @@ def offers(state, config, load, view, FullTurnAction, legal_actions, seat=None,
         # page labels the recording with it, so the name a reader picks from comes from the
         # recording rather than from a filename somebody can rename.
         "route_building": route_building,
-        "turns_recorded": len(actions),
-        "turns_left_out": others,
+        # AND WHICH START-OF-TURN STEP IT COVERS, which is the other half of what makes two
+        # recordings different. A plain sow and a plain sow with Dormitory in front of it reach
+        # exactly as far as each other, so the reach alone cannot tell them apart and the picker
+        # would have shown one of them twice.
+        "start_turn_building": start_turn_building,
+        "turns_recorded": kept,
+        "turns_left_out": left_out,
+        # COUNTED, NOT DROPPED QUIETLY. Inquisition in a market would offer eight more
+        # start-of-turn relocations; a recording that covered none of them while saying nothing
+        # would read as the engine offering one.
+        "steps_left_out": steps_left_out,
     }
 
 
@@ -258,17 +399,25 @@ def main():
     ap.add_argument("--route-building", default=None,
                     help="record the sow as it stands using this route building, which the "
                          "scenario must already own (e.g. cloisters); omit for the plain sow")
+    # AND THE DECISION THAT COMES BEFORE THE SOW. A relocation building is committed as a step
+    # rather than carried on the sow, so this is not another reach: it is a question asked first,
+    # whose answer is a different board to sow across.
+    ap.add_argument("--start-turn-building", default=None,
+                    help="also record the start-of-turn relocation this building offers, which "
+                         "the scenario must already own (e.g. dormitory); omit to record the "
+                         "sow alone")
     ap.add_argument("--out", default=None, help="where to write (default %s)" % OUT.name)
     args = ap.parse_args()
 
-    load, view, FullTurnAction, legal_actions = _engine()
+    eng = _engine()
     path = SCENARIOS / ("%s.json" % args.scenario)
     if not path.is_file():
         raise SystemExit("%s is not a scenario -- have %s"
                          % (path, ", ".join(sorted(p.stem for p in SCENARIOS.glob("*.json")))))
-    loaded = load(str(path))
-    rec = offers(loaded.state, loaded.config, load, view, FullTurnAction, legal_actions,
-                 route_building=args.route_building)
+    loaded = eng.load(str(path))
+    rec = offers(loaded.state, loaded.config, eng,
+                 route_building=args.route_building,
+                 start_turn_building=args.start_turn_building)
     rec["scenario"] = args.scenario
 
     out = pathlib.Path(args.out) if args.out else OUT
@@ -277,15 +426,23 @@ def main():
     by = {}
     for n in rec["nodes"].values():
         by[n["decision"]] = by.get(n["decision"], 0) + 1
+    root = rec["nodes"][rec["root"]]
     print("recorded %s -> %s" % (args.scenario, out))
     print("  seat %d  ·  %d nodes  ·  %s"
           % (rec["seat"], len(rec["nodes"]),
              ", ".join("%d asking %s" % (v, k) for k, v in sorted(by.items()))))
-    print("  origins offered: %s"
-          % [rec["positions"][i] for i in rec["nodes"][rec["root"]]["lit"]])
+    if root["decision"] == "relocation":
+        print("  %s may bring one home from: %s%s"
+              % (root["building"], [rec["positions"][i] for i in root["lit"]],
+                 ", or decline" if "skip" in root else " (and may not decline)"))
+    else:
+        print("  origins offered: %s" % [rec["positions"][i] for i in root["lit"]])
     print("  %s: %d turns recorded, %d left out for sowing with something else"
           % (rec["route_building"] or "plain sow", rec["turns_recorded"],
              rec["turns_left_out"]))
+    if rec["steps_left_out"]:
+        print("  %d committed step(s) left out: this recording covers %s and nothing else"
+              % (rec["steps_left_out"], rec["start_turn_building"] or "no start-of-turn step"))
 
 
 if __name__ == "__main__":
