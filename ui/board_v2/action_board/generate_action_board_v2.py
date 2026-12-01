@@ -611,6 +611,149 @@ def bundled_merchant() -> tuple[dict, list]:
              "src": assets._inline(f, (MERCHANT_PX, round(MERCHANT_PX * aspect)), "PNG")}, notes)
 
 
+# WHERE THE TWO WHEELS SIT IN THE TRIMMED MARKER'S OWN PIXELS, and the radius they turn on.
+#
+# IT IS A CONSTANT BESIDE A DRAWING, WHICH IS TWO PLACES FOR ONE FACT -- so this build does not
+# trust it. bundled_merchant_layers() composes the shipped layers at these numbers and compares
+# what comes out to the shipped marker. A redrawn wagon whose wheels moved therefore cannot
+# quietly draw its axles somewhere the drawing does not have axles: it misses the comparison and
+# the build says so. The alternative was finding the wheels in the picture at build time, which
+# is a correlation search that answers confidently on a drawing with no wheels in it at all.
+MERCHANT_PIVOTS = {"rear": (283, 811), "front": (776, 811), "radius": 201}
+
+# HOW FAR THE RE-COMPOSED LAYERS MAY SIT FROM THE MARKER, per channel.
+#
+# NOT ZERO, AND NOT A SHRUG, AND THE GAP IT SITS IN WAS MEASURED RATHER THAN GUESSED. The layers
+# and the marker came out of two passes of one renderer and differ by rounding: as filed, the
+# worst channel over the visible image is 4. Every way of getting the wheels wrong that was tried
+# -- moving them one, two or three pixels right, one pixel down, or drawing them two pixels wider
+# -- lands at the full 255, because a spoke that has moved at all is amber where the marker is
+# transparent. So anything from 4 to 254 separates the two cases exactly as well, and 16 is taken
+# for the headroom: a re-encode that shifts rounding by a level or two must not turn the wagon off.
+MERCHANT_COMPOSE_TOL = 16
+
+
+def newest_recorded(prefix: str) -> tuple:
+    """The highest-numbered marker file with that prefix that attribution.json knows about.
+
+    THE FILE AND THE RECORD ARE ONE GATE AND NOT TWO. Every picture on this board is found by
+    walking the tree and then refused unless it is filed, and a layer is no different: a drawing
+    that arrived without provenance is a drawing nobody can say the licence of, and it is better
+    to draw no wagon than to ship one of those.
+    """
+    import json as _json
+    if not MERCHANT_DIR.is_dir():
+        return None, "no tokens/markers/ at %s" % MERCHANT_DIR
+    rec = {}
+    if assets.ATTRIB_FILE.is_file():
+        rec = _json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = assets.image_suffixes()
+    found = sorted(f for f in MERCHANT_DIR.glob(prefix + "_v*")
+                   if f.is_file() and f.suffix.lower() in want)
+    if not found:
+        return None, "no %s under %s" % (prefix, MERCHANT_DIR)
+    f = found[-1]
+    rel = "tokens/markers/%s" % f.name
+    if rel not in rec:
+        return None, "%s: no attribution entry" % rel
+    return f, None
+
+
+def bundled_merchant_layers() -> tuple[dict, list]:
+    """The moving wagon -- its bed, one wheel, and where the wheels go -- or nothing at all.
+
+    A WAGON THAT MOVES CANNOT BE ONE DRAWING. At rest the Merchant is a single picture and this
+    board has drawn it that way since it left the line. Leaving a tile, two things happen at
+    once that one picture cannot do: the wheels turn, and the bed leans back on its axles under
+    the pull while those wheels stay flat on the ground. Both need the bed and the wheels to be
+    separate drawings that the page can move against each other.
+
+    ONE WHEEL, DRAWN TWICE. The two the drawing was split into were byte-identical, so the tree
+    keeps one. It is trimmed to its own disc, which is what lets the page rotate it: a disc
+    centred in its file turns about its axle wherever it is put, and a disc with a margin down
+    one side turns about a point that is not its axle.
+
+    EVERYTHING IS A FRACTION OF THE MARKER'S BOX. The page already knows how wide it is drawing
+    the Merchant -- merchantTileBox works it out from the frame and the trade slider -- and
+    nothing here may assume a size it has not been told. So the geometry leaves as proportions
+    and the page multiplies by whatever box it ends up with, which is also what makes the trade
+    slider move the wheels with the wagon instead of off it.
+
+    NO LAYERS IS NOT AN ERROR, exactly as no merchant is not one. The board draws the resting
+    marker and says in the notes that nothing will move; a departure with no drawings to do it
+    with is a move that happens instantly, which is where this board was last week.
+    """
+    notes: list = []
+    try:
+        from PIL import Image
+    except ImportError:
+        return {}, ["Pillow is not installed, so the merchant cannot move"]
+    marker, why0 = newest_recorded("merchant_marker")
+    body, why1 = newest_recorded("merchant_wagon_body")
+    wheel, why2 = newest_recorded("merchant_wagon_wheel")
+    for why in (why0, why1, why2):
+        if why:
+            return {}, ["%s, so the merchant moves without turning a wheel" % why]
+
+    with Image.open(marker) as im:
+        mw, mh = im.size
+        mk = im.convert("RGBA")
+    with Image.open(body) as im:
+        bw, bh = im.size
+        bd = im.convert("RGBA")
+    with Image.open(wheel) as im:
+        ww, wh = im.size
+        wl = im.convert("RGBA")
+
+    r = MERCHANT_PIVOTS["radius"]
+    if ww != wh or ww != 2 * r:
+        return {}, ["%s is %d x %d and the pivots call it %d across, so the wheel would turn "
+                    "about a point that is not its axle; no moving wagon is drawn"
+                    % (wheel.name, ww, wh, 2 * r)]
+
+    # THE PIVOTS, CHECKED AGAINST THE DRAWING THEY DESCRIBE. See MERCHANT_PIVOTS.
+    comp = Image.new("RGBA", (mw, mh), (0, 0, 0, 0))
+    for key in ("rear", "front"):
+        cx, cy = MERCHANT_PIVOTS[key]
+        comp.alpha_composite(wl, (cx - r, cy - r))
+    comp.alpha_composite(bd)
+    from PIL import ImageChops
+    # COMPARED WHERE IT CAN BE SEEN, AND NOT CHANNEL BY CHANNEL OVER THE WHOLE CANVAS. These
+    # files are encoded with exact=True, so the colour UNDER a transparent pixel is the master's
+    # own and survives the round trip -- while a canvas made here has black under its transparent
+    # pixels. A raw four-channel difference is therefore 255 everywhere the wagon ISN'T, which
+    # says nothing at all about whether the wheels are where the pivots claim. So both are laid
+    # over one opaque ground and compared there, and their alpha channels are compared on their
+    # own: the first catches a wheel in the wrong place, the second catches a matte that changed
+    # without changing a colour.
+    ground = Image.new("RGBA", (mw, mh), (128, 128, 128, 255))
+    seen = ImageChops.difference(Image.alpha_composite(ground, comp),
+                                 Image.alpha_composite(ground, mk))
+    worst = max([b.getextrema()[1] for b in seen.split()[:3]]
+                + [ImageChops.difference(comp.getchannel("A"),
+                                         mk.getchannel("A")).getextrema()[1]])
+    if worst > MERCHANT_COMPOSE_TOL:
+        return {}, ["%s and %s composed at MERCHANT_PIVOTS miss %s by %d levels, over a "
+                    "tolerance of %d -- the layers and the marker are not the same drawing any "
+                    "more, so no moving wagon is drawn"
+                    % (body.name, wheel.name, marker.name, worst, MERCHANT_COMPOSE_TOL)]
+    notes.append("merchant layers: %s + %s compose to %s within %d of %d levels"
+                 % (body.name, wheel.name, marker.name, worst, MERCHANT_COMPOSE_TOL))
+
+    side = round(MERCHANT_PX * 2 * r / mw)
+    return ({"body": assets._inline(body, (MERCHANT_PX, round(MERCHANT_PX * bh / bw)), "PNG"),
+             "wheel": assets._inline(wheel, (side, side), "PNG"),
+             # the bed is flush with the marker's own left and top and exactly its width
+             "bodyH": round(bh / mh, 6),
+             "wheelW": round(2 * r / mw, 6), "wheelH": round(2 * r / mh, 6),
+             "rearL": round((MERCHANT_PIVOTS["rear"][0] - r) / mw, 6),
+             "frontL": round((MERCHANT_PIVOTS["front"][0] - r) / mw, 6),
+             "wheelT": round((MERCHANT_PIVOTS["rear"][1] - r) / mh, 6),
+             # and the radius, as a fraction of the box, because the page turns the wheels by
+             # the distance travelled divided by it and must not be told that number twice
+             "radius": round(r / mw, 6)}, notes)
+
+
 # HOW MUCH OF A SLOT A TRIMMED ICON FILLS, and it is 1 rather than a margin of taste. The slot
 # already carries `GEO.marks.pad` of ground on every side -- that is what the frame's padding is
 # -- so an icon that stopped short of its own box would be keeping two margins, one of them
@@ -1080,6 +1223,8 @@ def build() -> tuple[str, list]:
     tnotes += inotes1 + inotes2 + inotes3
     tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
+    mlayers, mlnotes = bundled_merchant_layers()
+    mnotes += mlnotes
     cold, kinotes = bundled_cold_art()
     charcoal, chnotes = bundled_charcoal_art()
     kinotes += chnotes
@@ -1132,6 +1277,11 @@ def build() -> tuple[str, list]:
         # pointed at eight times, with the aspect measured off that file -- see
         # bundled_merchant() for why the shape is not a constant in the template.
         "__MERCHANT__": json.dumps(merchant),
+        # AND THE SAME WAGON TAKEN APART, for the half second it is moving. See
+        # bundled_merchant_layers(): the bed and one wheel, with every measurement a fraction of
+        # whatever box the page ends up drawing the Merchant in. Empty when the layers are not
+        # there, which the page reads as "move him instantly".
+        "__MERCHANT_LAYERS__": json.dumps(mlayers),
         # WHICH DUTY THE MERCHANT IS STANDING ON, as a slug.
         #
         # TAXATION IS THE GAME'S OWN OPENING -- pilgrim/rules/merchant.py starts it there and

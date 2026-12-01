@@ -10820,3 +10820,268 @@ def test_the_recorder_names_every_decision_it_writes(gen):
     assert said <= drawn, (
         "the recordings ask %s, which the page has no branch for" % sorted(said - drawn))
 
+# ---------------------------------------------------------------------------------------------
+# THE MERCHANT LEAVING, WHICH IS THE ONE THING ON THIS BOARD THAT TAKES TIME.
+
+
+def _wagon_prelude(tmpl) -> str:
+    """The departure's arithmetic, and nothing that needs a page."""
+    return "\n".join([
+        "var MERCHANT_STEPS = %s;" % _decl(tmpl, "MERCHANT_STEPS"),
+        "var MERCHANT_LEAN_DEG = %s;" % _decl(tmpl, "MERCHANT_LEAN_DEG"),
+        _function(tmpl, "wagonBump"),
+        _function(tmpl, "wagonAccel"),
+        _function(tmpl, "wagonProfile"),
+        # the speed the page never stores, derived here from the distance it does
+        "function speeds(P){ var v = [], i; for (i = 1; i < P.d.length; i++)"
+        " v.push(P.d[i] - P.d[i - 1]); return v; }",
+    ])
+
+
+def test_the_departure_covers_exactly_the_road_it_is_given(tmpl):
+    """The last step lands ON the travel, not near it.
+
+    THE WAGON HAS TO BE GONE, and how far gone is not a matter of taste: departMerchant measures
+    the distance to the edge the Merchant is leaving by and hands it to the profile. A curve that
+    integrated to "about" that distance would leave a sliver of wagon on the tile on some
+    arrangements and not on others, which is the sort of thing that is only ever noticed on a
+    board nobody is testing.
+    """
+    out = _node(_wagon_prelude(tmpl),
+                "[40, 106.2, 215.67, 1000].map(function(T){"
+                " var P = wagonProfile(T); return [T, P.d[P.d.length - 1]]; })")
+    for asked, got in out:
+        assert abs(got - asked) < 1e-9, "asked for %r of road and the profile covered %r" % (asked, got)
+
+
+def test_the_team_takes_the_strain_before_the_wagon_takes_the_road(tmpl):
+    """It rocks BACK before it goes forward, and only at the very start.
+
+    THAT IS THE TRACES COMING TAUT. A loaded wagon does not leave from rest smoothly and it does
+    not leave instantly either; the horses lean into the collar and the wagon settles back a
+    fraction before anything moves forward. It is under a pixel on a shipped board and it is the
+    difference between a wagon and a box on ice.
+    """
+    P = _node(_wagon_prelude(tmpl), "(function(){ var P = wagonProfile(200);"
+                                    " return {d: P.d, n: P.d.length}; })()")
+    d = P["d"]
+    low = min(range(len(d)), key=lambda i: d[i])
+    assert d[low] < 0, "the wagon never settles back: its least distance is %r" % d[low]
+    assert low < len(d) * 0.1, ("it settles back %d%% of the way through the departure, which is "
+                                "a stumble and not the traces tightening" % (100 * low / len(d)))
+
+
+def test_the_load_very_nearly_stalls_once_it_has_broken_away(tmpl):
+    """The speed goes DOWN again after the first surge, and then recovers.
+
+    THIS IS THE BEAT THAT CARRIES THE WEIGHT. Without it the curve is an ease-in, and an ease-in
+    reads as a thing being slid rather than a thing being pulled. The guard is deliberately about
+    the SPEED rather than about the shape of the acceleration that produced it: what a player sees
+    is the wagon hesitating, and any curve that delivers that hesitation passes.
+    """
+    v = _node(_wagon_prelude(tmpl), "speeds(wagonProfile(200))")
+    top = max(v)
+    # HOW DEEP THE DIP IS, not merely that there is one. The speed climbs overall, so the stall
+    # is a dip in a rising line: asking only whether some step is smaller than the one before it
+    # is answered by floating point, and was -- a first version of this guard passed happily with
+    # the stall taken out of the curve, on steps that differed in their last bits. As shipped the
+    # speed falls to 0.80 of what it had reached; with the stall removed the deepest it falls to
+    # is 1.00. 0.95 sits in that gap with room on both sides.
+    rolling = [i for i in range(1, len(v)) if v[i - 1] > 0.2 * top]
+    assert rolling, "the wagon never gets up to a fifth of its own top speed"
+    depth, i0 = min((min(v[i:]) / v[i - 1], i) for i in rolling)
+    assert depth <= 0.95, ("once rolling, the speed never falls below %.2f of what it had "
+                           "reached, so there is no stall in this curve" % depth)
+    assert i0 < len(v) * 0.5, ("it does not slow until %d%% of the way out, which is a wagon "
+                               "arriving rather than one struggling to start" % (100 * i0 / len(v)))
+    assert max(v[i0:]) > v[i0 - 1], (
+        "it stalls and never recovers, which is a wagon stopping rather than a wagon starting")
+
+
+def test_the_bed_leans_by_how_hard_it_is_pulled_and_not_by_how_fast_it_is_going(tmpl):
+    """The deepest lean comes while the wagon is still barely moving.
+
+    IT IS THE WHOLE DIFFERENCE BETWEEN WEIGHT AND SPEED. A bed tipped by VELOCITY leans furthest
+    at the end, when the wagon is flat out -- which is what a wagon coasting looks like, not what
+    a wagon being started looks like. Tipped by ACCELERATION it leans furthest at the moment the
+    load breaks away and comes back up as the pull evens out. So: at the deepest lean the wagon
+    must still be slow.
+    """
+    out = _node(_wagon_prelude(tmpl),
+                "(function(){ var P = wagonProfile(200), v = speeds(P), i, hard = 0, soft = 0;"
+                " for (i = 0; i < P.a.length; i++){ if (P.a[i] > P.a[hard]) hard = i;"
+                " if (P.a[i] < P.a[soft]) soft = i; }"
+                " return {hard: hard, soft: soft, vAtHard: v[Math.min(hard, v.length - 1)],"
+                " vMax: Math.max.apply(null, v), n: P.a.length}; })()")
+    assert out["vAtHard"] < 0.25 * out["vMax"], (
+        "at its hardest pull the wagon is already at %.0f%% of its top speed, so the lean is "
+        "following the speed" % (100 * out["vAtHard"] / out["vMax"]))
+    assert out["soft"] > out["hard"], (
+        "the bed never comes back the other way after the break-away, so the stall is not drawn")
+
+
+def test_the_wheels_turn_by_the_distance_travelled_and_by_nothing_else(tmpl):
+    """The one expression that sets the wheels is distance over radius, run rather than read.
+
+    A WHEEL THAT KNOWS THE TIME CAN SLIP. The departure's duration, its easing and its frame rate
+    are all free to change -- and the moment the wheel angle is computed from any of them instead
+    of from how far the wagon has actually come, the wheels turn at a rate that has nothing to do
+    with the ground and the whole thing reads as a sticker sliding across a tile. So this takes
+    the template's own line, evaluates it against distances and radii it has never seen, and
+    requires the one answer that cannot slip.
+    """
+    body = _function(tmpl, "departMerchant")
+    m = re.search(r"var deg = (.*?);", body)
+    assert m, "departMerchant no longer has a `var deg = ...` to check"
+    got = _node("function deg(P, i, radius){ return %s; }" % m.group(1),
+                "[[10, 4], [106.2, 15.97], [1000, 31.5], [0, 8]].map(function(c){"
+                " return deg({d: [c[0]]}, 0, c[1]); })")
+    want = [d / r * 180 / math.pi for d, r in ((10, 4), (106.2, 15.97), (1000, 31.5), (0, 8))]
+    for a, b in zip(got, want):
+        assert abs(a - b) < 1e-9, "the wheels turn by %r where the distance says %r" % (a, b)
+
+
+def test_the_merchant_always_leaves_to_the_right(tmpl):
+    """One departure, not eight: no heading, no mirror, and always enough road to be gone.
+
+    HE IS ONE RECURRING CHARACTER DOING ONE RECURRING THING. An earlier version read the step
+    round the ring and sent him the way it pointed, mirroring the drawing for the leftward half.
+    It was defensible and it was wrong to watch -- the same event looked different depending on
+    which tile he happened to be standing on. So there is no direction in here at all, and this
+    guard is as much about the absence as about the distance: a heading that creeps back in is a
+    heading nobody asked for.
+    """
+    assert "function merchantHeading" not in tmpl, (
+        "the departure has grown a heading again, so he no longer always leaves the same way")
+    body = _code(_function(tmpl, "departMerchant"))
+    assert "scaleX" not in body, "the wagon is mirrored again, so he drives off to the left"
+    m = re.search(r"var travel = (.*?);", body)
+    assert m, "departMerchant no longer has a `var travel = ...` to check"
+    # FAR ENOUGH ON EVERY ARRANGEMENT THE SLIDERS REACH, not just on the shipped one: his LEFT
+    # edge has to pass the tile's right edge, or a sliver of wagon is left standing on the tile.
+    cases = [(215.67, 113.47, 96.54), (160.0, 20.0, 60.0), (300.0, 250.0, 48.0),
+             (120.0, 0.0, 119.0)]
+    got = _node("function travelFor(cell, L){ return %s; }" % m.group(1),
+                "%s.map(function(c){ return travelFor({getBoundingClientRect: function(){"
+                " return {width: c[0]}; }}, {left: c[1], w: c[2]}); })"
+                % json.dumps([list(c) for c in cases]))
+    for (cellw, left, _w), travel in zip(cases, got):
+        assert travel >= cellw - left, (
+            "on a %r tile with the wagon at %r he travels %r, which leaves him on the tile"
+            % (cellw, left, travel))
+
+
+def test_a_rebuild_moves_the_films_rather_than_making_them_again(tmpl):
+    """buildFilms hands back the elements it already made, so a rebuild decodes nothing.
+
+    SEVENTEEN UNDECODED VIDEOS AT ONCE IS A BLINK, and drawGrid rebuilds the nine on every slider
+    event, every seat change and every move of the Merchant. A freshly made video carrying a
+    95 KB data URI starts at readyState 0 and takes a few hundred milliseconds to reach 4 --
+    measured on the board as 4, then 0 straight after a bare drawGrid(), then 4 again about
+    400 ms later -- and for that moment every marked tile has a video with nothing to paint.
+    Re-parenting what already exists costs nothing and decodes nothing.
+
+    RUN AGAINST A STUB RATHER THAN READ. What matters is the IDENTITY of the elements across two
+    builds, which no amount of reading the source establishes: the second call must hand back the
+    very same objects, and must not have made any more.
+    """
+    prelude = "\n".join([
+        "var made = 0;",
+        "function el(tag, cls, css, parent){ made++;"
+        " var e = {tag: tag, className: cls, dataset: {}, style: {}, kids: [],"
+        " setAttribute: function(){}, appendChild: function(k){ this.kids.push(k); }};"
+        " parent.appendChild(e); return e; }",
+        "var FILMS = {byPhase: {action: 'data:a', sow: 'data:b'}};",
+        "function filmPhases(slug){ return slug === 'city' ? ['sow'] : ['action', 'sow']; }",
+        _function(tmpl, "buildFilms"),
+        "var FILM_ELS = {};",
+        "function cell(){ return {kids: [], appendChild: function(k){ this.kids.push(k); }}; }",
+    ])
+    out = _node(prelude,
+                "(function(){ var a = cell(), b = cell();"
+                " buildFilms(a, 'north'); var first = made;"
+                " buildFilms(b, 'north'); "
+                " return {first: first, total: made, moved: a.kids.length === b.kids.length"
+                " && a.kids.every(function(e, i){ return e === b.kids[i]; }),"
+                " ids: a.kids.map(function(e){ return e.id; })}; })()")
+    assert out["first"] == 2, "the first build made %r films for a duty, not two" % out["first"]
+    assert out["total"] == out["first"], (
+        "a second build made %d more films instead of moving the ones that exist"
+        % (out["total"] - out["first"]))
+    assert out["moved"], "the second build did not put the same elements in the new cell"
+    assert out["ids"] == ["smoke-action-north", "smoke-sow-north"], (
+        "the films are no longer keyed by the id they already carry: %r" % out["ids"])
+
+
+def test_a_press_still_ends_in_the_one_function_that_moves_the_merchant(tmpl):
+    """The button runs the departure, and every way out of the departure is a move.
+
+    THE STATE STILL CHANGES IN ONE PLACE. moveMerchant has always been where the Merchant moves
+    and every guard about moving him is written against it; the departure runs IN FRONT of that
+    rather than instead of it. The danger of an animation is that it becomes a second place where
+    the state is set -- so this requires that the press reaches departMerchant, and that
+    departMerchant's only way of finishing is to call the old function.
+    """
+    code = _code(tmpl)
+    assert 'merch.addEventListener("click", departMerchant)' in code, (
+        "the merchant button no longer runs the departure")
+    body = _code(_function(tmpl, "departMerchant"))
+    assert body.count("moveMerchant()") == 2, (
+        "departMerchant reaches moveMerchant %d times; it should be exactly two -- the early "
+        "return when there is nothing to animate, and the end of the run"
+        % body.count("moveMerchant()"))
+    assert "S.merchant =" not in body, "the departure sets the state itself instead of moving him"
+
+
+def test_the_merchant_can_be_taken_apart_and_put_back_together(gen):
+    """The shipped layers, composed at the shipped pivots, ARE the shipped marker.
+
+    A CONSTANT BESIDE A DRAWING IS TWO PLACES FOR ONE FACT. MERCHANT_PIVOTS says where the axles
+    are and the drawing is where they actually are, and nothing stops those two drifting apart
+    except this. The build already refuses to animate a wagon that does not compose -- it sends
+    empty layers and a note -- so what this guard is really for is noticing that it HAS refused,
+    which on a board is otherwise indistinguishable from a wagon that simply never moves.
+    """
+    layers, notes = gen.bundled_merchant_layers()
+    assert layers, ("the merchant's layers were refused, so the wagon will not move: %s"
+                    % "; ".join(notes))
+    for key in ("body", "wheel", "bodyH", "wheelW", "wheelH", "rearL", "frontL", "wheelT",
+                "radius"):
+        assert key in layers, "the layers reach the page without %s" % key
+    assert layers["body"].startswith("data:image/png;base64,")
+    assert layers["wheel"].startswith("data:image/png;base64,")
+    # every measurement is a FRACTION of the box, so none of them may be a pixel count
+    for key in ("bodyH", "wheelW", "wheelH", "rearL", "frontL", "wheelT", "radius"):
+        assert 0 < layers[key] <= 1, "%s is %r, which is not a fraction of anything" % (
+            key, layers[key])
+    # the two wheels sit apart, and neither hangs off the drawing
+    assert layers["frontL"] > layers["rearL"], "the front wheel is not in front of the rear one"
+    assert layers["frontL"] + layers["wheelW"] <= 1.0, "the front wheel hangs off the marker"
+
+
+def test_a_wheel_that_is_not_its_own_disc_is_refused(gen, tmp_path, monkeypatch):
+    """A wheel whose file is wider than the pivots say turns about a point that is not its axle.
+
+    THE TRIM IS LOAD-BEARING. The board rotates the wheel about the CENTRE OF ITS BOX, which is
+    its axle only while the file is the disc and nothing else. A wheel re-exported with a margin
+    down one side still looks like a wheel, still composes close enough to pass by eye, and
+    wobbles. So the build measures it against the radius it was given and refuses the pair
+    rather than shipping a wobble.
+    """
+    from PIL import Image
+    fake = tmp_path / "markers"
+    (fake / "masters").mkdir(parents=True)
+    src = gen.MERCHANT_DIR
+    import shutil
+    for f in src.glob("merchant_*_v*"):
+        if f.is_file():
+            shutil.copyfile(f, fake / f.name)
+    wheel = sorted(fake.glob("merchant_wagon_wheel_v*"))[-1]
+    with Image.open(wheel) as im:
+        wide = Image.new("RGBA", (im.width + 6, im.height), (0, 0, 0, 0))
+        wide.alpha_composite(im.convert("RGBA"), (6, 0))
+    wide.save(wheel, "WEBP", lossless=True, quality=100, method=6, exact=True)
+    monkeypatch.setattr(gen, "MERCHANT_DIR", fake)
+    layers, notes = gen.bundled_merchant_layers()
+    assert not layers, "a wheel 6 pixels wider than its own disc was accepted"
+    assert any("axle" in n for n in notes), "the refusal does not say why: %r" % notes
