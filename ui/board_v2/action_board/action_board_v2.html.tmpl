@@ -721,6 +721,23 @@ body.full{background:#000}
    merchant baked into that asset would be dragged along by every future change to it. */
 .merchbg{position:absolute;pointer-events:none;background-repeat:no-repeat;
   background-position:bottom center;background-size:contain}
+/* THE SAME WAGON TAKEN APART, FOR THE TWO SECONDS IT IS LEAVING.
+   IT STANDS EXACTLY WHERE THE STILL ONE STOOD. The box is not worked out again here: the
+   departing wagon is built from the resting one's own left, bottom, width and height, read back
+   off the element drawGrid placed. Two pieces of arithmetic for one position is how a wagon
+   comes to jump a pixel at the moment it starts moving, which is the one moment anybody is
+   looking at it.
+   NO CLIP OF ITS OWN, AND THAT IS THE POINT. The cell is already `overflow:hidden` -- it has to
+   be, or a wagon taller than its tile smears over the board -- so the wagon goes out of view at
+   the tile's own edge, which is the line the acolytes stand on and the line the smoke stands on.
+   A second clip here would be a second answer to a question the cell has already answered.
+   A STACKING CONTEXT, UNAVOIDABLY, AND ONLY HERE. `transform` makes one wherever it lands, so
+   this element stacks its own three children -- which is all it contains. The CELL is untouched
+   and stays the non-stacking context the smoke and the acolytes depend on. */
+.merchrun{position:absolute;pointer-events:none}
+.merchrun .mbed,.merchrun .mwh{position:absolute;background-repeat:no-repeat;
+  background-size:100% 100%}
+.merchrun .mbed{left:0;top:0;width:100%}
 /* THE MARK IS NOT A .seal, for machinery reasons rather than visual ones -- see drawGrid. It is
    not EDITABLE like one: the art machinery finds every replaceable picture by `#board .seal`, and
    a resource is cut in the icon lab and filed in the tree rather than dropped onto the board.
@@ -933,6 +950,50 @@ var MERCHANT = __MERCHANT__;
 // THE OPENING POSITION AND NOTHING MORE, since the control beside reset walks it from here. The
 // board's own copy is S.merchant; this is what it opens on and what the reset puts back.
 var MERCHANT_AT = __MERCHANT_AT__;
+
+// THE SAME WAGON WITH ITS WHEELS OFF, AND WHERE THE WHEELS GO.
+//
+// A WAGON THAT MOVES CANNOT BE ONE DRAWING. At rest the Merchant is a single picture and this
+// board has drawn it that way since it left the icon line. Leaving a tile, two things happen
+// that one picture cannot do at once: the wheels turn, and the bed leans back on its axles
+// under the pull while those wheels stay flat on the ground.
+//
+// EVERY MEASUREMENT IS A FRACTION OF THE BOX, not a pixel. The page already decides how wide it
+// draws the Merchant -- merchantTileBox works that out from the frame and the trade slider --
+// so the layers arrive as proportions and are multiplied by whatever box they land in. That is
+// also what keeps the trade slider moving the wheels WITH the wagon rather than off it.
+//
+// EMPTY IS A STATE AND NOT A FAULT. No layers, or a set that no longer composes to the marker,
+// and bundled_merchant_layers() sends {} with a note. The press then moves the Merchant the way
+// it did before any of this: at once, with no wagon driving anywhere.
+var MERCHANT_LAYERS = __MERCHANT_LAYERS__;
+
+// HOW LONG THE MERCHANT TAKES TO LEAVE, in milliseconds.
+//
+// IT IS THE ONLY THING ON THIS BOARD THAT TAKES TIME, and that is deliberate rather than
+// decorative. Every other control here answers in the same frame it was pressed, because every
+// other control shows you a state you asked for. This one is the board doing something on its
+// own -- the round ended and the Merchant moved on -- and a state change nobody chose is worth
+// a moment of being watched.
+var MERCHANT_LEAVE_MS = 2000;
+
+// HOW FAR THE BED LEANS BACK at the hardest the team pulls, in degrees.
+//
+// SMALL, BECAUSE IT IS NOT A CARTOON. The whole wagon is about 50 pixels tall on a shipped
+// board; at 2.2 degrees the draw-pole lifts by about a pixel and the rear drops by about one,
+// which is enough to read as weight and not enough to read as a wheelie. It leans about the
+// point MIDWAY BETWEEN THE AXLES rather than about either one, so neither end swings twice as
+// far as the other, and the wheels do not lean with it -- they are its siblings, not its
+// children, which is the one thing the split drawing buys that nothing else could.
+var MERCHANT_LEAN_DEG = 2.2;
+
+// HOW MANY STEPS THE DEPARTURE IS INTEGRATED IN.
+//
+// The profile is an acceleration that gets integrated twice, once into speed and once into
+// distance, and this is how finely. 500 over two seconds is a step every four milliseconds --
+// finer than any frame the page will draw -- so the table is sampled rather than interpolated
+// and the same press always travels exactly the same way.
+var MERCHANT_STEPS = 500;
 
 // WHO ELSE IS ON THE WHEEL WHEN THE TABLE IS SHORT, keyed by the number of players.
 //
@@ -1152,6 +1213,135 @@ function moveMerchant(){
   // that rectangle's own measurements, so moving it is a rebuild of the nine -- the same one
   // every slider does.
   drawGrid();
+  return true;
+}
+
+// THE SHAPE OF ONE PULL, as an acceleration in arbitrary units.
+//
+// IT IS AN ACCELERATION AND NOT AN EASING, which is the whole reason the wheels can be trusted.
+// A tween over distance can be made to look like anything; what it cannot do is tell the wheels
+// how far they have come, so a drawn wheel over a tweened body either slips or has to be hand
+// matched to it frame by frame. Here the page integrates this curve into distance ONCE and then
+// turns the wheels by that distance over their own radius, so no speed, no duration and no
+// change to the shape below can ever make a wheel slide.
+//
+// FOUR BEATS, AND THEY ARE A LOADED WAGON RATHER THAN A CHOICE OF CURVE. The traces tighten and
+// it rocks back a fraction; the load breaks away; it very nearly stalls again as the near wheel
+// climbs out of its own rut; and then the team finds its stride and it rolls. Take the middle
+// two out and what is left is a box sliding on ice, which is what the first version of this was.
+function wagonBump(t, c, w){
+  var x = (t - c) / w;
+  return Math.abs(x) > 1 ? 0 : Math.cos(x * Math.PI / 2);
+}
+function wagonAccel(t){
+  return -2.2 * wagonBump(t, 0.035, 0.045)   // the traces come taut and it settles back
+       + 13.0 * wagonBump(t, 0.135, 0.085)   // the load breaks away
+       -  3.4 * wagonBump(t, 0.255, 0.070)   // and all but stalls again
+       +  7.0 * Math.max(0, (t - 0.26) / 0.74) * (1.25 - 0.5 * t);   // then it rolls
+}
+
+// THAT SHAPE, INTEGRATED, AND SCALED TO THE ROAD IT HAS TO COVER.
+//
+// THE SCALING IS WHY THE SHAPE CARRIES NO UNITS. A wagon on a wide tile has further to go than
+// one on a narrow tile and takes the same two seconds over it, so the curve is integrated once
+// and then multiplied by whatever makes the last step land exactly on `travel`. The lurch stays
+// the same fraction of the journey either way, which is what makes it read as the same wagon.
+function wagonProfile(travel){
+  var a = [], v = [], d = [], i, dt = 1 / MERCHANT_STEPS, vv = 0, dd = 0, k, amax = 0;
+  for (i = 0; i <= MERCHANT_STEPS; i++) a.push(wagonAccel(i * dt));
+  for (i = 0; i <= MERCHANT_STEPS; i++){ v.push(vv); d.push(dd); vv += a[i] * dt; dd += vv * dt; }
+  k = travel / d[MERCHANT_STEPS];
+  for (i = 0; i <= MERCHANT_STEPS; i++){
+    d[i] *= k; a[i] *= k;
+    if (Math.abs(a[i]) > amax) amax = Math.abs(a[i]);
+  }
+  return {d: d, a: a, amax: amax};
+}
+
+// IS THE MERCHANT MID-JOURNEY. One press at a time; see departMerchant.
+var MERCHANT_RUN = false;
+
+// THE MERCHANT LEAVING A TILE, AND THEN HAVING LEFT IT.
+//
+// THE MOVE STILL HAPPENS IN moveMerchant AND NOWHERE ELSE. This runs in front of it and then
+// calls it: the state changes once, at the end, in the one function that has always changed it,
+// so every guard written against that function still describes what a press does. What is new
+// is only that the press now takes two seconds to reach it.
+//
+// IT IS BUILT FROM THE RESTING WAGON'S OWN BOX. drawGrid has already placed a wagon on this
+// tile; this reads that element's left, bottom, width and height back off it and stands in
+// exactly that rectangle, then removes it. Working the box out a second time from merchantTileBox
+// would be two calculations for one position, and they agree right up until one of them changes.
+//
+// HE ALWAYS LEAVES TO THE RIGHT, whichever tile he is on and wherever the next one is.
+//
+// AND THAT IS A CHOICE AGAINST THE OBVIOUS ONE. He rides a ring, so four of the eight steps are
+// sideways and four are straight up or down; an earlier version read the step and sent him the
+// way it pointed, mirroring the drawing for the leftward half. It was defensible and it was
+// wrong to watch: the Merchant is one recurring character doing one recurring thing, and having
+// him face a different way depending on which tile he happens to be standing on made eight
+// departures out of what should read as the same departure every time. Leaving is leaving.
+//
+// THE CELL DOES THE CLIPPING. See the .merchrun rules: the tile is already overflow:hidden, so
+// he goes out of view at its edge -- the line the acolytes stand on -- without this knowing
+// anything about where that edge is.
+//
+// A REBUILD DURING THE DRIVE ABANDONS IT, AND DOES NOT FINISH THE MOVE. Every slider event calls
+// drawGrid, which sweeps the cells and takes this element with them. The run notices it has been
+// orphaned, stops, and leaves the state alone -- so a drag during those two seconds means the
+// press did nothing and can be made again. The alternative is completing a move whose animation
+// nobody saw, which after a RESET would walk the Merchant off the position the reset just put
+// him on.
+function departMerchant(){
+  var to = nextClockwise(S.merchant), from = S.merchant;
+  if (!to) return false;
+  var cell = document.getElementById("dcell-" + from);
+  var rest = cell ? cell.querySelector(".merchbg") : null;
+  var M = MERCHANT_LAYERS;
+  // NOTHING TO TAKE APART IS NOT A FAILURE. No layers in the build, no wagon on the tile
+  // because the tile was too short for one, or a press while he is already moving: the
+  // Merchant moves the way he did before any of this existed.
+  if (MERCHANT_RUN || !rest || !M || !M.body || !M.wheel) return moveMerchant();
+
+  var L = {left: parseFloat(rest.style.left), bottom: parseFloat(rest.style.bottom),
+           w: parseFloat(rest.style.width), h: parseFloat(rest.style.height)};
+  // FAR ENOUGH TO BE GONE, measured to the edge rather than set to a round number.
+  var travel = cell.getBoundingClientRect().width - L.left + 4;
+
+  var run = el("div", "merchrun", {left: px(L.left), bottom: px(L.bottom),
+                                   width: px(L.w), height: px(L.h),
+                                   opacity: String(MERCHANT_HAZE)}, cell);
+  var bed = el("div", "mbed",
+               {height: px(L.h * M.bodyH),
+                backgroundImage: "url(" + M.body + ")",
+                // THE POINT BETWEEN THE AXLES, in the BED's own coordinates -- which is why the
+                // second number is over 100%: the axles are below the bottom of the bed.
+                transformOrigin: (100 * ((M.rearL + M.frontL) / 2 + M.wheelW / 2)) + "% "
+                                 + (100 * (M.wheelT + M.wheelH / 2) / M.bodyH) + "%"}, run);
+  var whs = [M.rearL, M.frontL].map(function(lf){
+    return el("div", "mwh", {left: px(L.w * lf), top: px(L.h * M.wheelT),
+                             width: px(L.w * M.wheelW), height: px(L.h * M.wheelH),
+                             backgroundImage: "url(" + M.wheel + ")"}, run);
+  });
+  rest.remove();
+
+  var P = wagonProfile(travel), radius = L.w * M.radius, t0 = null;
+  MERCHANT_RUN = true;
+  function step(now){
+    if (!run.isConnected){ MERCHANT_RUN = false; return; }
+    if (t0 === null) t0 = now;
+    var t = Math.min(1, (now - t0) / MERCHANT_LEAVE_MS);
+    var i = Math.round(t * MERCHANT_STEPS);
+    run.style.transform = "translateX(" + P.d[i] + "px)";
+    var deg = P.d[i] / radius * 180 / Math.PI;
+    for (var j = 0; j < whs.length; j++) whs[j].style.transform = "rotate(" + deg + "deg)";
+    bed.style.transform = "rotate(" + (-MERCHANT_LEAN_DEG * P.a[i] / P.amax) + "deg)";
+    if (t < 1){ requestAnimationFrame(step); return; }
+    MERCHANT_RUN = false;
+    run.remove();
+    moveMerchant();
+  }
+  requestAnimationFrame(step);
   return true;
 }
 
@@ -3379,8 +3569,29 @@ function drawGrid(){
 // without a gesture is permitted for a muted video, and some browsers read the ATTRIBUTE when
 // they decide that, not the property -- set only as a property, the play() in markStanding is
 // refused on a page nobody has clicked yet, which is every page on first paint.
+// THE FILMS THEMSELVES, HELD ACROSS EVERY REBUILD OF THE NINE.
+//
+// A REBUILT VIDEO IS AN UNDECODED VIDEO, AND SEVENTEEN OF THEM AT ONCE IS A BLINK. drawGrid
+// sweeps the cells and builds them again -- every slider event, every seat change, every move of
+// the Merchant -- and until this registry existed that swept the films away with them and made
+// new elements. A new element carrying a 95 KB data URI starts at readyState 0 and takes a few
+// hundred milliseconds to reach 4, so for those few hundred milliseconds every marked tile on
+// the board had a video with nothing to paint. Measured: 4 before a bare drawGrid(), 0 straight
+// after it, 4 again about 400 ms later, on all seventeen together.
+//
+// THE SAME ELEMENTS, MOVED. A video removed from the document keeps its decoded state as long as
+// something still holds it -- checked, not assumed: detached and re-appended, readyState never
+// leaves 4 and currentTime does not move. So the rebuild re-parents what it already has. It does
+// come back PAUSED, which is markStanding's job to notice and is exactly the case its own note
+// describes: "the next render tries again because a paused video is what brings us back here".
+//
+// KEYED BY THE ID THE ELEMENT ALREADY HAD, so the registry is not a second naming scheme.
+var FILM_ELS = {};
+
 function buildFilms(cell, slug){
   filmPhases(slug).forEach(function(phase){
+    var had = FILM_ELS["smoke-" + phase + "-" + slug];
+    if (had){ cell.appendChild(had); return; }
     var sm = el("video", "smoke", null, cell);
     sm.id = "smoke-" + phase + "-" + slug;
     sm.dataset.phase = phase;
@@ -3389,6 +3600,7 @@ function buildFilms(cell, slug){
     sm.setAttribute("muted", ""); sm.setAttribute("playsinline", "");
     sm.setAttribute("aria-hidden", "true");
     sm.preload = "auto";
+    FILM_ELS[sm.id] = sm;
   });
 }
 
@@ -4768,7 +4980,7 @@ function wireGrid(){
   // Merchant at all, and walking one in from nowhere would be the page inventing a position the
   // build deliberately left empty.
   merch.disabled = !S.merchant || !MERCHANT.src;
-  merch.addEventListener("click", moveMerchant);
+  merch.addEventListener("click", departMerchant);
 
   cell.addEventListener("change", function(){ showStand(); });
   showStand(); showWalk();
