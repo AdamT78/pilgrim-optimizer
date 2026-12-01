@@ -4,13 +4,11 @@ Show Map, Hire Building, Start again and the commit: the column of marks at the 
 the action row. One folder, shaped exactly like a duty's `icons/` — the cut beside its `masters/`
 original.
 
-**Four on v2 and three on v1**, which is the one place the two boards differ about this column.
-`geometry.py` owns both lists: `MARKS_ORDER` is v1's three and `COLUMN_ORDER` is that with the
-restart inserted before the commit. v1 stacks its marks from the titles' line with the commit
-pinned at the row's foot and has 229px between them against the 248 four boxes need, so a fourth
-there would overlap; v2 divides the row's own height into as many gaps as it has marks plus one
-and took the fourth without being told anything. One bundler serves both, so a cut on disk is
-never left undrawn by the board that has room for it.
+**Four of them, in `geometry.py`'s `MARKS_ORDER`**, which is the order they are drawn in. There
+were two lists here for a release -- the older board could not fit a fourth mark, so it kept three
+while this one took the restart -- and that board has been deleted, which is what let the two
+collapse back into one. Geometry owns the names and the margin round a mark; where they sit is the
+page's, worked out from the action row's own height and the drawings the column holds.
 
 **v2 spaces the column by what is drawn, not by the boxes.** Each cut is trimmed to its ink at
 build time and the page is given its aspect, so a mark's box IS its drawing and the gaps between

@@ -44,7 +44,6 @@ one this page spends most of its life in, so it is the state it is designed for.
 """
 from __future__ import annotations
 
-import argparse
 import base64
 import io
 import json
@@ -60,8 +59,6 @@ import geometry as G                                                    # noqa: 
 HERE = pathlib.Path(__file__).resolve().parent
 BOARD = HERE.parent
 ROOT = BOARD.parents[1]
-TMPL = HERE / "action_board.html.tmpl"
-OUT = HERE / "generated" / "action_board.html"
 TEXT_FILE = BOARD / "duty_text.json"
 ATTRIB_FILE = BOARD / "attribution.json"
 ART_DIR = BOARD / "duty_actions"
@@ -239,34 +236,6 @@ WHEEL_PALETTE = {
 }
 
 
-def recolour(text: str, palette: dict | None = None) -> str:
-    """Swap the drawing's parchment for the board's slate, and refuse to do it quietly.
-
-    EVERY ENTRY MUST MATCH SOMETHING. A palette that silently stopped applying would leave a
-    cream wheel on a black field with no error anywhere, which is the failure this exists to
-    prevent -- so the substitutions are counted.
-    """
-    palette = WHEEL_PALETTE if palette is None else palette
-    for old, new in palette.items():
-        text, n = re.compile(re.escape(old), re.IGNORECASE).subn(new, text)
-        if not n:
-            raise SystemExit("the wheel asset has no %s in it, so this palette no longer "
-                             "describes the drawing it is colouring" % old)
-    return text
-
-
-def wheel_svg() -> str:
-    """The asset, stripped of its XML declaration and recoloured, ready to inline.
-
-    The declaration has to go: left in the middle of a page it is not an error, it is a
-    processing instruction the browser ignores, and the wheel would still draw -- so nothing
-    would ever tell you it was there.
-    """
-    if not G.WHEEL_ASSET.is_file():
-        raise SystemExit("the wheel drawing is not at %s, and this page is a board without it"
-                         % G.WHEEL_ASSET)
-    raw = G.WHEEL_ASSET.read_text(encoding="utf-8")
-    return recolour(re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", raw).strip())
 
 
 def duty_text() -> dict:
@@ -538,11 +507,11 @@ def bundled_controls() -> tuple[dict, list]:
     if ATTRIB_FILE.is_file():
         rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
     want = image_suffixes()
-    # EVERY MARK EITHER COLUMN DRAWS, which is v2's -- it holds v1's and one more. Bundling by
-    # v1's list left the fourth cut on disk and the v2 column drawing Allocation's mark over it,
-    # and a picture that exists and is not used is the harder of the two faults to see. v1 draws
-    # MARKS_ORDER and simply does not ask for the extra one.
-    for key in G.COLUMN_ORDER:
+    # EVERY MARK THE COLUMN DRAWS. There were two lists while there were two boards, and
+    # bundling by the shorter one left the fourth cut on disk with the column drawing
+    # Allocation's mark over it -- a picture that exists and is not used being the harder of the
+    # two faults to see.
+    for key in G.MARKS_ORDER:
         found = sorted(f for f in CONTROL_DIR.glob("control_%s_icon_v*" % key)
                        if f.is_file() and f.suffix.lower() in want)
         if not found:
@@ -556,31 +525,6 @@ def bundled_controls() -> tuple[dict, list]:
         out["control:%s" % key] = _inline(f, (G.MARK * 2, G.MARK * 2), "PNG")
     return out, notes
 
-
-def bundled_backdrop() -> tuple[str, list]:
-    """The valley the ribbon stands in front of.
-
-    NEWEST VERSION WINS, by the same rule the marks follow: the file is `ribbon_backdrop_vNN.jpg`
-    and the highest NN is the one drawn, so replacing the picture is adding a file rather than
-    overwriting one and losing what was there.
-
-    DRAWN AT THE RECT, NOT AT ITS OWN SIZE. geometry publishes a box 1344 x 242 and the picture is
-    stretched to exactly that -- `100% 100%` rather than `cover` -- because the crop was anchored
-    so its painted ground falls where the road strip falls. `cover` would preserve the aspect and
-    slide that alignment off by however much the two ratios disagree, which is the one thing about
-    this picture that has to stay true.
-    """
-    notes: list = []
-    if not BACKDROP_DIR.is_dir():
-        return "", ["no backdrop/ at %s, so the ribbon keeps its flat plate" % BACKDROP_DIR]
-    found = sorted(BACKDROP_DIR.glob("ribbon_backdrop_v*"))
-    found = [f for f in found if f.suffix.lower() in image_suffixes()]
-    if not found:
-        return "", ["backdrop/ holds no ribbon_backdrop_v* in a format this tree reads"]
-    f = found[-1]
-    kind = "jpeg" if f.suffix.lower() in (".jpg", ".jpeg") else f.suffix.lower().lstrip(".")
-    uri = ("data:image/%s;base64," % kind) + base64.b64encode(f.read_bytes()).decode("ascii")
-    return uri, notes
 
 
 def cue_file(slot: str) -> pathlib.Path | None:
@@ -764,66 +708,6 @@ def bundled_beds() -> tuple[dict, list]:
         notes.append("no bed folder for %s, so those actions are silent" % ", ".join(sorted(silent)))
     return out, notes
 
-
-def build() -> tuple[str, list]:
-    if not TMPL.is_file():
-        raise SystemExit("the template is not at %s" % TMPL)
-    art, by_duty, notes = bundled_art()
-    seals, seal_by_duty, snotes = bundled_seals()
-    sfx, xnotes = bundled_sfx()
-    beds, dnotes = bundled_beds()
-    backdrop, bnotes = bundled_backdrop()
-    controls, cnotes = bundled_controls()
-    notes += snotes + xnotes + dnotes + bnotes + cnotes
-
-    text = duty_text()
-    duties = {}
-    for slug, name, deg in G.DUTIES:
-        said = text[slug]
-        entry = {"name": name, "clock": deg,
-                 "actions": 1 if said.get("actionB") is None else 2}
-        for slot in G.ACTIONS:
-            s = said.get(slot) or {"name": None, "shortLabel": ""}
-            a = by_duty.get(slug, {}).get(slot)
-            w = seal_by_duty.get(slug, {}).get(slot)
-            entry[slot] = {"name": s["name"], "shortLabel": s["shortLabel"],
-                           # byStrength is carried through untouched. The board prints the
-                           # stored line; the numbers are the game's business, not this page's.
-                           "byStrength": s.get("byStrength"),
-                           "art": a[0] if a else None, "artFile": a[1] if a else None,
-                           # ONE WORD, CARRIED WHOLE from attribution.json through to the
-                           # page: `own` or `board`. It was a boolean for an afternoon and the
-                           # page read it off the wrong shape -- `info[slot][2]` on a dict that
-                           # has names, not positions -- so the ground was never drawn and
-                           # nothing said so. A named field cannot be read off by accident.
-                           "seal": w[0] if w else None, "sealFile": w[1] if w else None,
-                           "sealGround": w[2] if w else None}
-        duties[slug] = entry
-
-    page = TMPL.read_text(encoding="utf-8")
-    fill = {
-        "__GEOMETRY__": json.dumps(G.as_dict()),
-        "__DUTIES__": json.dumps(duties),
-        "__CONTROLS__": json.dumps(control_text()),
-        "__IMAGES__": json.dumps({**art, **seals, **controls}),
-        "__SFX__": json.dumps(sfx),
-        "__BEDS__": json.dumps(beds),
-        "__BACKDROP__": json.dumps(backdrop),
-        "__WHEEL_SVG__": json.dumps(wheel_svg()),
-        "__SAVEKEYS__": json.dumps(SAVE_KEYS),
-        "__BUILD__": json.dumps({"version": BUILD_VERSION, "notes": notes}),
-    }
-    for token, value in fill.items():
-        page = page.replace(token, value)
-
-    # A TOKEN LEFT IN THE PAGE IS A HOLE NOBODY WOULD SEE. The browser would render
-    # `__IMAGES__` as text in a script and the page would simply not work, with no error
-    # anywhere pointing at the build. So the build is what fails.
-    left = sorted(set(re.findall(r"__[A-Z_]+__", page)))
-    if left:
-        raise SystemExit("the template still has %s in it, so the build is incomplete"
-                         % ", ".join(left))
-    return page, notes
 
 
 def served_sfx(request_path: str) -> pathlib.Path | None:
@@ -1133,51 +1017,39 @@ def record(dest: pathlib.Path, img: dict) -> None:
     }
     ATTRIB_FILE.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
+# =================================================================================================
+# THE WHEEL, WHICH OUTLIVED THE PAGE IT WAS DRAWN FOR.
+#
+# This came back the moment v1's board was deleted: `generate_canvas_check.py` draws the real duty
+# wheel by calling wheel_svg() on this module, so it is shared and not v1's. Kept here rather than
+# moved into the canvas check, because the vendored SVG and its tinting are board assets like the
+# icons and the beds, and this file is where the board's assets are read.
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--open", action="store_true", help="open the page when it is built")
-    ap.add_argument("--serve", nargs="?", type=int, const=8777, default=None, metavar="PORT",
-                    help="serve the page on localhost so its save button can write into the "
-                         "repository (default port %(const)s); without this the button can only "
-                         "download")
-    ap.add_argument("--icons", type=int, metavar="PX",
-                    help="draw the tile marks at this size instead of geometry.py's %d, for "
-                         "trying one without editing the file. The Tithe's three move with them, "
-                         "because a seal and a coin are one size. The ribbon does NOT grow to "
-                         "fit: too large and the build is refused" % G.SEAL)
-    a = ap.parse_args()
+def wheel_svg() -> str:
+    """The asset, stripped of its XML declaration and recoloured, ready to inline.
 
-    # SET BEFORE ANYTHING READS THE NUMBERS, and checked immediately after. build() looks geometry
-    # up as it goes, so this only has to happen first; check() is run here rather than on every
-    # build because the default is already asserted sound by tests/action_board, and this flag is
-    # the only way the board's numbers can arrive wrong.
-    if a.icons is not None:
-        G.configure(seal=a.icons)
-        bad = G.check()
-        if bad:
-            raise SystemExit("--icons %d does not fit:\n  %s\n\n"
-                             "The ribbon's height is what buys room for the marks and the wheel is "
-                             "what pays for it, so the fix is not a bigger number here -- price the "
-                             "ribbon in ui/board_v2/icon_lab/generate_tile_column.py first."
-                             % (a.icons, "\n  ".join(bad)))
-        print("  marks at %d px instead of the usual, in tiles of %d x %d"
-              % (G.SEAL, G.TILE_W, G.TILE_H))
-
-    page, notes = build()
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(page, encoding="utf-8")
-    print("  wrote %s  (%d KB)" % (OUT, len(page.encode("utf-8")) // 1024))
-    for n in notes:
-        print("  note: %s" % n)
-    if a.serve is not None:
-        serve(OUT, a.serve, a.open)
-    else:
-        print("  NOT SERVED -- the save button can only download. Add --serve to write "
-              "into the repository.")
-        if a.open:
-            webbrowser.open(OUT.as_uri())
+    The declaration has to go: left in the middle of a page it is not an error, it is a
+    processing instruction the browser ignores, and the wheel would still draw -- so nothing
+    would ever tell you it was there.
+    """
+    if not G.WHEEL_ASSET.is_file():
+        raise SystemExit("the wheel drawing is not at %s, and this page is a board without it"
+                         % G.WHEEL_ASSET)
+    raw = G.WHEEL_ASSET.read_text(encoding="utf-8")
+    return recolour(re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", raw).strip())
 
 
-if __name__ == "__main__":
-    main()
+def recolour(text: str, palette: dict | None = None) -> str:
+    """Swap the drawing's parchment for the board's slate, and refuse to do it quietly.
+
+    EVERY ENTRY MUST MATCH SOMETHING. A palette that silently stopped applying would leave a
+    cream wheel on a black field with no error anywhere, which is the failure this exists to
+    prevent -- so the substitutions are counted.
+    """
+    palette = WHEEL_PALETTE if palette is None else palette
+    for old, new in palette.items():
+        text, n = re.compile(re.escape(old), re.IGNORECASE).subn(new, text)
+        if not n:
+            raise SystemExit("the wheel asset has no %s in it, so this palette no longer "
+                             "describes the drawing it is colouring" % old)
+    return text

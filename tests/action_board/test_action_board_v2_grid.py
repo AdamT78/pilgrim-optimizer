@@ -2001,8 +2001,7 @@ def pool(tmpl, geo):
             "duties": duties, "controls": geo.as_dict()["controls"],
             "art": geo.as_dict()["art"],
             "marks": {"pad": geo.as_dict()["marks"]["pad"],
-                      "order": list(geo.as_dict()["marks"]["order"]),
-                      "column": list(geo.as_dict()["marks"]["column"])},
+                      "order": list(geo.as_dict()["marks"]["order"])},
             "canvas": geo.as_dict()["canvas"], "slots": geo.as_dict()["slots"],
             # THE PHASE COMES FROM GEOMETRY HERE TOO, so a guard on the gate cannot pass by
             # agreeing with a string this file typed. eligible() reads S.phase against this.
@@ -2115,7 +2114,7 @@ def pool(tmpl, geo):
         # below the panel's top edge. This harness used to add one here and the guard above used
         # to take one off again, which is how the two agreed with each other and not with the
         # board.
-        "GEO.marks.column.forEach(function(name){",
+        "GEO.marks.order.forEach(function(name){",
         "  var r = _C.rects[name];",
         "  out.cols.col.rects.push({name: name, top: _C.y + r.top,",
         "                           left: r.left, width: r.width, height: r.height}); });",
@@ -2124,7 +2123,7 @@ def pool(tmpl, geo):
         "out.colSized = {};",
         "[30, %s, 66].forEach(function(z){ var c = controlBox(z);" % BOX_MARK_H,
         "  out.colSized[z] = {x: c.x, width: c.width, size: c.size, air: c.air,",
-        "                     height: c.height, drawn: GEO.marks.column.map(function(n){",
+        "                     height: c.height, drawn: GEO.marks.order.map(function(n){",
         "                       return c.rects[n].height; })}; });",
         # THE DEMO OCCUPANCY PROVES LESS THAN IT LOOKS, which three mutations found at once. Every
         # seat that stands on the cornucopia ALSO stands on a silver tile, so removing the union
@@ -4178,7 +4177,7 @@ def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
     # anything goes. The per-mark rects beside them are v1's placement, worked out from the
     # titles' line and the row's foot, and reading one here would put a v2 mark on a v1 line.
     bare = src.replace("GEO.marks.pad", "").replace("GEO.marks.order", "")
-    bare = bare.replace("GEO.marks.column", "")
+    bare = bare.replace("GEO.marks.order", "")
     assert "GEO.marks." not in bare, (
         "the column is reading geometry's own control rects again:\n%s" % src)
 
@@ -4241,7 +4240,7 @@ def test_the_control_column_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
     C = pool["cols"]["col"]
     border = float(_decl(tmpl, "PANEL_BORDER"))
     pad = geo.as_dict()["marks"]["pad"]
-    order = list(geo.as_dict()["marks"]["column"])
+    order = list(geo.as_dict()["marks"]["order"])
     rects = C["rects"]
     n = len(rects)
     assert n == len(order) == 4 and [r["name"] for r in rects] == order, (
@@ -4339,7 +4338,7 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
-    order = list(geo.as_dict()["marks"]["column"])
+    order = list(geo.as_dict()["marks"]["order"])
     missing = order[-2]                       # the restart, which is the newest cut filed
     size = 50.0
     # A PLACEHOLDER THAT IS NOT SQUARE AND NOT THE MARK'S OWN SHAPE, so a slot measured from
@@ -4352,7 +4351,7 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({
             "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
-            "marks": {"pad": geo.as_dict()["marks"]["pad"], "column": order}}),
+            "marks": {"pad": geo.as_dict()["marks"]["pad"], "order": order}}),
         "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
         "var LIFT = %d;" % _lift(geo),
         "var SHAPES = %s;" % json.dumps(shapes),
@@ -4393,12 +4392,12 @@ def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
     this way; bundle by v1's three names so the fourth mark arrives with no cut and no shape.
     """
     controls, cnotes = gen.v1.bundled_controls()
-    missing = [n for n in geo.COLUMN_ORDER if "control:%s" % n not in controls]
+    missing = [n for n in geo.MARKS_ORDER if "control:%s" % n not in controls]
     assert not missing, (
         "the build bundles no cut for %s, so the column would draw the placeholder there: %s"
         % (", ".join(missing), cnotes))
     _inked, shapes, _notes = gen.fitted_to_ink(controls, geo.MARK * 2)
-    for name in geo.COLUMN_ORDER:
+    for name in geo.MARKS_ORDER:
         key = "control:%s" % name
         assert key in shapes and shapes[key] > 0, (
             "%s reaches the page with no measured shape, so the column would space it as a "
@@ -4406,7 +4405,7 @@ def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
     # AND THEY ARE NOT ALL SQUARE, which is the reason this rule exists at all. If they ever are,
     # the column is even either way and the guard above is the only thing holding the shape of
     # the arrangement.
-    got = {n: shapes["control:%s" % n] for n in geo.COLUMN_ORDER}
+    got = {n: shapes["control:%s" % n] for n in geo.MARKS_ORDER}
     assert any(abs(v - 1) > 0.005 for v in got.values()), (
         "every control is square to within half a percent, so spacing by ink and spacing by box "
         "agree: %s" % got)
@@ -5012,7 +5011,10 @@ def test_a_duty_plate_keeps_the_same_margin_as_a_control_mark(sweep, tmpl, geo):
     g = geo.as_dict()
     pad = g["marks"]["pad"]
     seal = g["ribbon"]["seal"]
-    box = g["marks"][g["marks"]["order"][0]]["box"]
+    # AGAINST THE CONSTANT, NOT A PUBLISHED RECT. This read a mark's own box out of the payload
+    # until geometry stopped placing the column -- the page divides the row itself now -- so the
+    # sanity check is the box geometry still defines rather than one it used to hand out.
+    box = {"height": geo.CONTROL_BOX}
     assert box["height"] == seal + 2 * pad, (
         "a control's own published box is %g tall round a %g emblem with %g of margin, so this "
         "test's idea of 'the same' is wrong before it starts"
@@ -9497,6 +9499,50 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             "%s still says the sow is asking something here after its walk is over" % where)
 
 
+def test_the_caption_takes_all_four_of_its_measurements_from_geo(tmpl):
+    """PORTED FROM THE BOARD THAT IS BEING DELETED, because the claim was never v1's.
+
+    The caption over an action card is drawn from four numbers -- its size, its line height and
+    its padding on each axis -- and all four are geometry's, because the row's height is computed
+    from them. `capLh` is the one with history: it was exported and never applied, so the caption
+    took the body's 1.4 while CAP_H had been worked out from a line height the page did not use,
+    and the Take Tithe line beside it sat half a pixel out. Both boards drew the caption the same
+    way and only v1's copy was guarded; this is that guard, pointed at the board that remains.
+
+    Falsify: type any of the four into the page, or drop capLh again and let the body decide it.
+    """
+    body = _code(tmpl)
+    for key in ("GEO.art.capSize", "GEO.art.capLh", "GEO.art.capPadY", "GEO.art.capPadX"):
+        assert key in body, "the action caption no longer takes %s from GEO" % key
+
+
+def test_hovering_a_duty_makes_no_sound_and_warms_the_beds_on_the_change(tmpl):
+    """ALSO PORTED, and it is two rules that come apart in opposite directions.
+
+    NO CUE ON A HOVER. `mouseover` bubbles, so it fires again every time the pointer crosses from
+    a tile to the mark inside it -- the same duty twice. A cue fired here rattles while you sit
+    still over one tile, and the hover cue has no gain of its own to make it quiet.
+
+    AND THE BEDS ARE WARMED, ONCE. An action with eleven beds is nearly 3 MB and takes a moment to
+    decode; asked for on the click, the fade starts into silence. Asked for on every crossing, a
+    slow sweep re-requests the same buffers over and over. So the prefetch is guarded by the duty
+    actually changing, and the guard has to be read BEFORE the new duty is recorded -- afterwards
+    there is nothing left to compare against.
+
+    Falsify: play a cue on hover; prefetch unguarded; record the duty before reading what it was.
+    """
+    body = _code(_function(tmpl, "hover"))
+    assert "sfx(" not in body, "hovering a duty plays a cue again: %s" % body
+    assert "bedPrefetch(" in body, (
+        "hovering no longer warms the beds, so a switch fades in late: %s" % body)
+    assert "duty !== was" in body, (
+        "the prefetch is not guarded by the duty changing, so crossing one tile re-asks for the "
+        "same buffers: %s" % body)
+    assert body.index("was = ") < body.index("duty !== was"), (
+        "what the pointer was over is recorded before it is read, so the comparison is against "
+        "the duty it just moved to: %s" % body)
+
+
 def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
     """THE CONFIRM COMES AND GOES; THIS ONE DOES NOT.
 
@@ -9518,11 +9564,11 @@ def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
     assert _decl(tmpl, "RESTART") == '"%s"' % geo.REDO_MARK, (
         "the page names the restart %s where geometry calls it %r"
         % (_decl(tmpl, "RESTART"), geo.REDO_MARK))
-    assert geo.REDO_MARK in geo.COLUMN_ORDER, (
-        "the restart is not in the column geometry publishes: %s" % (geo.COLUMN_ORDER,))
-    assert geo.COLUMN_ORDER[-1] != geo.REDO_MARK and geo.COLUMN_ORDER[-2] == geo.REDO_MARK, (
+    assert geo.REDO_MARK in geo.MARKS_ORDER, (
+        "the restart is not in the column geometry publishes: %s" % (geo.MARKS_ORDER,))
+    assert geo.MARKS_ORDER[-1] != geo.REDO_MARK and geo.MARKS_ORDER[-2] == geo.REDO_MARK, (
         "the restart is not directly above the mark that ends the turn: %s"
-        % (geo.COLUMN_ORDER,))
+        % (geo.MARKS_ORDER,))
 
     draw = _code(_function(tmpl, "drawMarks"))
     assert "name === RESTART" in draw and "restartPhase()" in draw, (
