@@ -886,9 +886,15 @@ def face_of(clock: int) -> str:
 # WHEN rather than naming a place that is only one of the things you do there -- and the key
 # stayed `ready`, because renaming it would touch every comparison and the constant below to buy
 # a word nobody sees.
+# AND WHAT CONFIRMING DOES IN EACH, which is the fourth thing a phase has to say now that a
+# turn is walked rather than drifted through. A phase is a heading, a line saying what is being
+# asked, and -- since the board stopped moving on by itself -- a sentence for the press that
+# leaves it. Three tables for one idea is how two of them end up disagreeing, so they are one.
 PHASES = (
-    ("ready",  "Beginning of Turn", "Pick up Acolytes or Hire Buildings"),
-    ("sow",    "Sowing",            "Choose the next Duty"),
+    ("ready",  "Beginning of Turn", "Pick up Acolytes or Hire Buildings",
+     "Confirm \u2014 begin the Sowing"),
+    ("sow",    "Sowing",            "Choose the next Duty",
+     "Confirm \u2014 the sow is done"),
     # AND IT NAMES THE CONDITION, because the condition is the whole of this phase. Both moves
     # available here need an Acolyte standing on a duty tile: the actions you may take are the
     # ones your own figures are on, and the Tithe is drawn from the same tiles. The line used to
@@ -896,7 +902,8 @@ PHASES = (
     # what makes a duty choosable -- so a player looking at seven tiles they cannot press had
     # nothing at the top of the board telling them why.
     ("action", "Action Selection",
-     "Select a Duty Action where your Acolytes stand, or take a Tithe"),
+     "Select a Duty Action where your Acolytes stand, or take a Tithe",
+     "Confirm \u2014 take this and end the turn"),
     # AND THE OTHER END OF THE TURN, which the board had no name for until a building wanted it.
     # Library moves one Acolyte out of the City once the turn is resolved, and the engine agrees
     # that is where it belongs: turn_steps offers a start-of-turn relocation while
@@ -907,7 +914,8 @@ PHASES = (
     # the Abbey is a pool on the player board that this board does not draw -- so the move is
     # recorded, not offered, and the line says what you can actually do here rather than
     # promising a target with nowhere to land.
-    ("endturn", "End of Turn",      "Send an Acolyte from the City to a Duty action"),
+    ("endturn", "End of Turn",      "Send an Acolyte from the City to a Duty action",
+     "Confirm \u2014 end the turn"),
 )
 LIVE_PHASE = "action"          # the other three are placeholders and the page says so
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
@@ -973,6 +981,11 @@ LINES = {
     # Rather than explain that, the board shows one of the questions the recording holds and
     # says which turn it belongs to.
     "endTurnShown": "shown for",
+    # AND WHEN A RECORDED SOW HAS RUN OUT. The phase's own line asks you to choose the next duty,
+    # which is the right thing to say while there is one to choose and a stale instruction once
+    # the hand is empty and the walk has ended. Said instead of the phase line rather than
+    # appended to it, because the two would contradict each other.
+    "sowFinished": "The sow is done \u2014 confirm to choose an action",
 }
 
 
@@ -1107,7 +1120,8 @@ def as_dict() -> dict:
                   "city": dict(START_CITY_COUNTS)},
         "duties": [{"slug": s, "name": n, "clock": d, "face": face_of(d)}
                    for s, n, d in DUTIES],
-        "phases": [{"key": k, "label": lbl, "line": line} for k, lbl, line in PHASES],
+        "phases": [{"key": k, "label": lbl, "line": line, "confirm": done}
+                   for k, lbl, line, done in PHASES],
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
         "readyPhase": READY_PHASE,
