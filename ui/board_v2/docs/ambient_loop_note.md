@@ -233,7 +233,7 @@ was to sound at the start of a scene became the two least likely to sound at all
 looped them on top of that, shutting Mission's door again every 36 seconds.
 
 *The board was built from this section and took the advice without its condition, which is the
-section's fault as much as the board's.* `generate_action_board.py` carries `BED_START`, which
+section's fault as much as the board's.* `board_assets.py` carries `BED_START`, which
 is `"start"` today and `"random"` when the anti-repetition budget is wanted back; either way a
 non-looping bed enters at 0, enforced at the source rather than left to the setting, because
 whether a clip can bear a random entry is a property of the clip. **The cost of `"start"` is

@@ -170,7 +170,7 @@ def container_samples(path):
     refuse, arriving through the back door. It reported +6.17 dBTP where the phase-locked sum
     is -6.02. Every multi-bed action was overstated, allocation_actionA by 13.01 dB.
 
-    THE READ IS THE SAME ONE generate_action_board.ogg_seconds AND generate_sound_bench.ogg_facts
+    THE READ IS THE SAME ONE board_assets.ogg_seconds AND generate_sound_bench.ogg_facts
     ALREADY MAKE, and this is the third copy. It is here rather than imported because this is the
     module the other measuring tools import, not the other way round; the duplication is noted
     so that whoever consolidates them can find all three. Returns None for a non-Ogg file or a

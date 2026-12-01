@@ -1,7 +1,8 @@
 # The board's controls
 
-Show Map, Hire Building, Start again and the commit: the column of marks at the right-hand end of
-the action row. One folder, shaped exactly like a duty's `icons/` — the cut beside its `masters/`
+Show Map, Hire Building, Start again (`redo_phase`) and the commit: the column of marks at the
+right-hand end of the action row. The restart is keyed by what it restarts, because a mark that
+starts the whole turn again is a different control and the two would otherwise both be `redo`. One folder, shaped exactly like a duty's `icons/` — the cut beside its `masters/`
 original.
 
 **Four of them, in `geometry.py`'s `MARKS_ORDER`**, which is the order they are drawn in. There
@@ -15,7 +16,7 @@ build time and the page is given its aspect, so a mark's box IS its drawing and 
 boxes are the gaps you see. One consequence for anyone filing a new control: the air you leave
 round the glyph in the cut is discarded, so framing a mark with more margin will not make it
 smaller on the board. Size is settled by `OPTICAL` in `generate_action_board_v2.py`, which is a
-per-drawing judgement and currently holds exactly one entry — the restart, at 0.88, because a
+per-drawing judgement and currently holds exactly one entry — `redo_phase`, at 0.88, because a
 closed ring that fills its box reads larger than the open drawings beside it.
 
 ```

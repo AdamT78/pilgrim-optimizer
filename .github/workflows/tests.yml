@@ -206,7 +206,7 @@ jobs:
       # THAT IS NO LONGER WHY IT IS HERE -- the script and its guard were removed once nothing on
       # the board was cut from a master. Both of its remaining users were already here and still
       # are: tools/duty_art/file_seals.py, which scales every wax seal to the discs' 0.906, and
-      # tests/action_board/test_action_board.py, which finds a mark's alpha bounding box. Both
+      # tests/action_board/test_board_assets.py, which finds a mark's alpha bounding box. Both
       # import it at module level, so without numpy this lane does not skip a guard -- it fails
       # collection and takes a whole directory with it, which is how the pillow omission above
       # announced itself too.

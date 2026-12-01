@@ -15,7 +15,7 @@ RIBBON_H -- and the mark's size.
 
 THE SIZE IS A LEVER BECAUSE THE BOARD NOW TAKES ONE. It used to be fixed here on the argument that
 SEAL had been decided, which was true while the only way to draw a different size was to edit
-geometry.py. `generate_action_board.py --icons N` made it a real choice, so the number needs a
+geometry.py. `board_assets.py --icons N` made it a real choice, so the number needs a
 place to be chosen, and this is the page that can show you it against the tile it has to fit.
 Nothing here writes it down: the readout names geometry.py's SEAL beside the slider's whenever the
 two differ, and what you decide goes to --icons or into geometry.py by hand.

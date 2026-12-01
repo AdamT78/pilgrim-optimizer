@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <title>Pilgrim · action board v2 · duty grid</title>
 <!--
-  THE BOARD AT ITS FINISHED SIZE. Everything is positioned from GEO, which generate_action_board.py
+  THE BOARD AT ITS FINISHED SIZE. Everything is positioned from GEO, which board_assets.py
   fills in from geometry.py. There is not a number in this file that decides anything: if a value
   is not in GEO it cannot be used here, which is what stops the geometry being written twice.
 
@@ -1844,8 +1844,10 @@ function drawArt(){
 var COMMIT = "commit";
 // AND WHICH ONE BEGINS THE PHASE AGAIN, named here for exactly the reason the commit is: two
 // rules turn on it -- the press it answers and the cue it plays -- and geometry.py's
-// MARKS_ORDER owns the name, with a guard holding this to it.
-var RESTART = "redo";
+// MARKS_ORDER owns the name, with a guard holding this to it. THE PHASE, SAID IN THE NAME:
+// a mark that restarts the whole turn would be another control, and the two cannot both be
+// "the restart".
+var REDO_PHASE = "redo_phase";
 
 function drawMarks(){
   var M = GEO.marks;
@@ -1908,7 +1910,7 @@ function drawMarks(){
     // place -- and none of them is the sound of putting a board back. select is the press of a
     // control that is not the confirm, which is what this is; a restart of its own is a cue to
     // record rather than a line to write here.
-    if (name === RESTART) e.addEventListener("click", function(){
+    if (name === REDO_PHASE) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
       restartPhase();
     });
@@ -4835,7 +4837,7 @@ var SFX_ON = true, actx = null, BUF = {};
 // THE AMBIENT BEDS. A duty action is a place, and choosing it should put you in that place --
 // which is a different kind of sound from a cue and is built differently all the way down.
 //
-// THEY ARE FETCHED, NOT CARRIED. generate_action_board.py's bundled_beds() explains the size
+// THEY ARE FETCHED, NOT CARRIED. board_assets.py's bundled_beds() explains the size
 // arithmetic; what matters here is the consequence: a page opened from disk has its cues and no
 // beds, and bedNote() says so in the note line rather than leaving the quarry mysteriously quiet.
 var BEDS = __BEDS__;
