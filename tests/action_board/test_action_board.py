@@ -629,7 +629,17 @@ def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
     whose newest version has no painted field AND is not that cut is the unsafe shape, and that
     is what is asked. So a fourth resource or a fourth control inherits the check.
 
-    Falsify: file a flat emblem as the newest version of one of these trees without the word.
+    AND A THIRD SAFE SHAPE, which the first icon kept as a master rather than drawn into the tree
+    brought with it: a cut whose original lives in masters/, outside the versions. The danger
+    being guarded is `--write` filing a cut of a drawing ABOVE the newest and the board going
+    back to it, and that needs a drawing IN the tree to cut from. A tree holding no drawn version
+    at all has nothing for it to file -- but only if the cut really is of a kept master, so the
+    record has to name one and the named file has to be there. Without that pair this branch
+    would be "trust any flat emblem", which is the hole the whole guard exists to close.
+
+    Falsify: file a flat emblem as the newest version of one of these trees with neither the word
+    nor a master; name a master that is not on disk; drop the no-drawn-version condition so a
+    tree WITH a drawing to be re-cut from slips through on a master record.
     """
     import importlib.util
 
@@ -653,9 +663,20 @@ def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
             if entry.get("archive") == "self":
                 checked += 1
                 continue
-            # The remaining safe case: it IS the cut of the drawing below it, byte for byte.
             drawn = [f for v, f in versions if knock.field_fraction(f) >= knock.HAS_A_FIELD]
-            assert drawn, "%s has no drawn version at all" % key
+            # NOTHING IN THE TREE TO RE-CUT FROM, and a master outside it that this is the cut
+            # of. Both halves are load-bearing: no drawn version means --write has nothing to
+            # file above this, and the master record is what makes "this is a cut, not a stray
+            # flat emblem" a checkable claim rather than an assumption.
+            kept = entry.get("master")
+            if not drawn and kept and (newest.parent / "masters" / kept).is_file():
+                checked += 1
+                continue
+            # The remaining safe case: it IS the cut of the drawing below it, byte for byte.
+            assert drawn, (
+                "%s has no drawn version at all, and its newest is neither recorded "
+                "`archive: \"self\"` nor a cut of a master kept in masters/ -- so nothing says "
+                "where it came from" % key)
             blob = knock.encoded(knock.knockout(drawn[-1], knock.LO, knock.HI))
             assert newest.read_bytes() == blob, (
                 "%s is the newest of a version-picked tree, has no field to cut, and is not the "
@@ -663,8 +684,8 @@ def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
                 "the board will go back to it. It needs `archive: \"self\"`."
                 % (newest.name, drawn[-1].name))
     assert checked >= 7, (
-        "only %d version-picked trees are recorded as their own originals; the three controls "
-        "and the four resources were expected" % checked)
+        "only %d version-picked trees are recorded as their own originals or as the cut of a "
+        "kept master; the three controls and the four resources were expected" % checked)
 
 
 def test_the_record_gates_the_art(gen, tmp_path, monkeypatch):
@@ -3853,12 +3874,16 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
 
     # AND THE GENERATOR ACTUALLY BUNDLES THEM. The template could ask for a key nothing supplies
     # and the board would quietly draw three placeholders -- which is what it did before this.
+    # EVERY MARK EITHER COLUMN DRAWS, which is COLUMN_ORDER: this board's three and the fourth
+    # that only v2 has room for. One bundler serves both, because a cut on disk that nothing
+    # bundles is the harder fault to see -- the column draws a placeholder over it and looks
+    # finished.
     images, notes = gen.bundled_controls()
-    for name in geo.MARKS_ORDER:
+    for name in geo.COLUMN_ORDER:
         assert "control:%s" % name in images, (
             "the generator bundles no art for the %s mark: %s" % (name, notes))
         assert images["control:%s" % name].startswith("data:image/png;base64,"), name
-    assert len(set(images.values())) == len(geo.MARKS_ORDER), (
+    assert len(set(images.values())) == len(images), (
         "two controls are bundled with the same bytes, so one of them is the other's picture")
 
     # A STAND-IN IS MARKED AND LOOKS LIKE ONE.

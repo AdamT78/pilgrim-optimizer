@@ -617,6 +617,22 @@ def bundled_merchant() -> tuple[dict, list]:
 # invisible and unnameable.
 INK_FILL = 1.0
 
+# AND ONE MARK THAT HAD TO BE TOLD TO BE SMALLER, which is a judgement and is written down as one.
+#
+# Every control is fitted to the same square and the restart still read as the largest thing in
+# the column: it is a closed ring that fills its box in every direction, where the map, the hire
+# and the confirm are open drawings whose edges reach the box at a few points and leave air
+# everywhere else. Same box, same measured fit, visibly bigger object. Ink coverage says the same
+# thing from the other side -- the restart inks 39.7% of its box against the confirm's 23.2% --
+# but coverage alone is not the rule either, because the map inks 40.4% and looks right.
+#
+# 0.88 BY EYE, AGAINST THE COLUMN RATHER THAN ALONE. The four marks were rendered together at the
+# size the board draws them, at 1.00, 0.92, 0.88 and 0.82; at 0.88 the restart's ring and the
+# confirm's ring below it read as the same circle. It is a per-drawing optical correction, so it
+# belongs to the drawing rather than to the layout, and it is the only one -- a second entry here
+# should make somebody ask whether the column's size is wrong instead.
+OPTICAL = {"control:redo": 0.88}
+
 
 def fitted_to_ink(images: dict, box: int) -> tuple[dict, dict, list]:
     """The same pictures, cropped to what is drawn in them and fitted to a square box.
@@ -1048,12 +1064,20 @@ def build() -> tuple[str, list]:
 
     tithe, tnotes = bundled_tithe()
     # THE DUTY LINE'S OWN ICONS, TRIMMED TO WHAT IS DRAWN IN THEM. The marks and the resource
-    # share a line and are read against each other, so they are framed by one rule; the controls
-    # in the column are not on that line and keep their own canvas.
+    # share a line and are read against each other, so they are framed by one rule.
     seals, sshape, inotes1 = fitted_to_ink(seals, G.MARK * 2)
     tithe, tshape, inotes2 = fitted_to_ink(tithe, G.MARK * 2)
-    shapes = {**sshape, **tshape}
-    tnotes += inotes1 + inotes2
+    # AND THE COLUMN'S MARKS BY THE SAME RULE, which they used to be exempt from. The note here
+    # read "the controls in the column are not on that line and keep their own canvas", and that
+    # was true while the column was three identical boxes evenly spaced: what the eye reads then
+    # is the boxes. Spacing the column by what is DRAWN in each mark makes the canvas matter --
+    # the map's drawing is 94% of its square's height and the confirm's is 99%, so a column even
+    # by box is a column whose top gap is 3 pixels wider than its bottom one. Trimmed here, the
+    # box and the ink are the same rectangle and `shapes` carries each one's aspect for the page
+    # to lay out from.
+    controls, cshape, inotes3 = fitted_to_ink(controls, G.MARK * 2)
+    shapes = {**sshape, **tshape, **cshape}
+    tnotes += inotes1 + inotes2 + inotes3
     tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
     cold, kinotes = bundled_cold_art()
@@ -1124,6 +1148,7 @@ def build() -> tuple[str, list]:
         # is the one thing it cannot work out for itself: the pictures arrive as data URIs and
         # their proportions are not knowable until they are decoded.
         "__SHAPES__": json.dumps(shapes),
+        "__OPTICAL__": json.dumps(OPTICAL),
         # WHICH RESOURCES THERE ARE AND WHICH IS WILD. The page lists a player's pool in this
         # ORDER so the box reads the same way every time, and unions the whole order in when a
         # figure stands on the wild one. Both are facts about the tree, which is what this tool

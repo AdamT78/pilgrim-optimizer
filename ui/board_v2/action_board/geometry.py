@@ -536,6 +536,21 @@ def tile_x(i: int) -> int:
 # from 159, since the Tithe is what the row has left after the cards and this. Both are real and
 # neither is hidden: the strip has no owner until something lands in it.
 MARKS_ORDER = ("map", "hire", "commit")
+# AND A FOURTH, WHICH ONLY THE V2 COLUMN HAS ROOM FOR.
+#
+# Start again restarts the phase you are in, and it belongs beside the confirm because the two are
+# one gesture's opposites: that one says this part is done, this one says do it again. ABOVE the
+# confirm, so the confirm keeps the foot of the column it has always had and the mark that ends a
+# turn is still the last thing in it.
+#
+# WHY IT IS NOT IN MARKS_ORDER. The two boards lay this column out differently. v1 stacks from the
+# titles' line with the commit pinned at the row's foot, and the span between them is 229 against
+# the 248 that four boxes need -- a fourth name there overlaps the commit by 31, at any air, so
+# the rule cannot hold it. v2 divides its own panel into as many gaps as it has marks plus one and
+# takes a fourth without being told anything. So the column differs between the boards, and this
+# is the line that says so rather than a second list that drifts.
+REDO_MARK = "redo"
+COLUMN_ORDER = MARKS_ORDER[:-1] + (REDO_MARK,) + MARKS_ORDER[-1:]
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.
@@ -891,7 +906,13 @@ def face_of(clock: int) -> str:
 # asked, and -- since the board stopped moving on by itself -- a sentence for the press that
 # leaves it. Three tables for one idea is how two of them end up disagreeing, so they are one.
 PHASES = (
-    ("ready",  "Beginning of Turn", "Pick up Acolytes or Hire Buildings",
+    # AND THIS ONE SAYS WHAT THE PHASE IS FOR RATHER THAN WHAT THE NEXT ONE IS. It read "Pick up
+    # Acolytes or Hire Buildings" from before there were four phases, when the beginning of a turn
+    # and the sow were one place and picking people up was the thing you did there. Picking them
+    # up is Sowing's now, and this phase is where a building is taken into service or used --
+    # Dormitory bringing one home is the only use the board can draw yet, and the line has to be
+    # true of the phase for the scenarios that offer nothing here as well.
+    ("ready",  "Beginning of Turn", "Hire and/or use Buildings",
      "Confirm \u2014 begin the Sowing"),
     ("sow",    "Sowing",            "Choose the next Duty",
      "Confirm \u2014 the sow is done"),
@@ -921,10 +942,9 @@ LIVE_PHASE = "action"          # the other three are placeholders and the page s
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
 # "am I sowing" in three places now, and three copies of the string "sow" is two too many.
 SOW_PHASE = "sow"
-# AND THE ONE BEFORE IT, WHICH STOPPED BEING A LABEL. Its line has always said what happens
-# there -- "Pick up Acolytes or Hire Buildings" -- and a building that returns an Acolyte from a
-# Duty action to the City at the START of a turn is the first thing the board can really do in
-# it. Named for the same reason as the other two: the page now asks "is this the phase before
+# AND THE ONE BEFORE IT, WHICH STOPPED BEING A LABEL. Its line says what happens there -- "Hire
+# and/or use Buildings" -- and a building that returns an Acolyte from a Duty action to the City
+# at the START of a turn is the first thing the board can really do in it. Named for the same reason as the other two: the page now asks "is this the phase before
 # the sow" in more than one place.
 READY_PHASE = "ready"
 # AND THE ONE AFTER THE ACTION, named for exactly the reason the other two are: the page asks "is
@@ -1094,7 +1114,8 @@ def as_dict() -> dict:
         # second statement of the same number waiting to disagree with it. That is the fault this
         # tree already has an open note about elsewhere (`--frame`, set by the icon picker and read
         # by no rule), and it is cheaper to not start a second one.
-        "marks": dict(mark_slots(), order=list(MARKS_ORDER), pad=CONTROL_PAD),
+        "marks": dict(mark_slots(), order=list(MARKS_ORDER),
+                      column=list(COLUMN_ORDER), pad=CONTROL_PAD),
         "side": {"x": SIDE_X, "width": SIDE_W},
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page

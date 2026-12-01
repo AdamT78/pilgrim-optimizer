@@ -1,7 +1,24 @@
-# The board's three controls
+# The board's controls
 
-Show Map, Hire Building and the commit: the column of marks at the right-hand end of the action
-row. One folder, shaped exactly like a duty's `icons/` — the cut beside its `masters/` original.
+Show Map, Hire Building, Start again and the commit: the column of marks at the right-hand end of
+the action row. One folder, shaped exactly like a duty's `icons/` — the cut beside its `masters/`
+original.
+
+**Four on v2 and three on v1**, which is the one place the two boards differ about this column.
+`geometry.py` owns both lists: `MARKS_ORDER` is v1's three and `COLUMN_ORDER` is that with the
+restart inserted before the commit. v1 stacks its marks from the titles' line with the commit
+pinned at the row's foot and has 229px between them against the 248 four boxes need, so a fourth
+there would overlap; v2 divides the row's own height into as many gaps as it has marks plus one
+and took the fourth without being told anything. One bundler serves both, so a cut on disk is
+never left undrawn by the board that has room for it.
+
+**v2 spaces the column by what is drawn, not by the boxes.** Each cut is trimmed to its ink at
+build time and the page is given its aspect, so a mark's box IS its drawing and the gaps between
+boxes are the gaps you see. One consequence for anyone filing a new control: the air you leave
+round the glyph in the cut is discarded, so framing a mark with more margin will not make it
+smaller on the board. Size is settled by `OPTICAL` in `generate_action_board_v2.py`, which is a
+per-drawing judgement and currently holds exactly one entry — the restart, at 0.88, because a
+closed ring that fills its box reads larger than the open drawings beside it.
 
 ```
 controls/icons/control_map_icon_v02.webp        the cut the board draws, field knocked out

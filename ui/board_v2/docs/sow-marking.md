@@ -230,9 +230,12 @@ The old worry that the two would be indistinguishable does not arise.
 ### And one asked before any of them
 
 Dormitory returns one acolyte from a Duty action to the City **at the start of a turn**, before the
-sow. The board asks it in Beginning of Turn, whose line has read "Pick up Acolytes or Hire Buildings"
-since there were phases — so the question arrived with a heading already written for it
-(`test_every_recording_opens_at_the_beginning_of_a_turn`).
+sow. The board asks it in Beginning of Turn, whose line reads "Hire and/or use Buildings" — so the
+question arrived with a heading already written for it
+(`test_every_recording_opens_at_the_beginning_of_a_turn`). That line used to read "Pick up Acolytes
+or Hire Buildings", which was written when the beginning of a turn and the sow were one place:
+picking people up belongs to Sowing now, and a scenario with no start-of-turn offer was being told
+to do the next phase's job.
 
 | | (0) bring one home |
 |---|---|
@@ -415,6 +418,25 @@ the engine still mid-sow across it. Reset is one moment that wants that copy and
 phase is another (`test_a_turn_is_one_thing_a_copy_can_be_taken_of`,
 `test_the_board_can_always_be_put_back_the_way_it_opened`, which sends a key the page's source
 never names through the round trip).
+
+**And the restart is what the boundary was for.** A phase nobody enters on purpose is a phase
+nobody can be offered a second attempt at; now that each one is entered by a press, each one can be
+begun again. The restart mark sits directly above the confirm — the two are one gesture's opposites,
+and the confirm keeps the foot of the column because it is the mark that ends a turn — and it puts
+the board back to the state the phase opened in: the sow unwalked, the action unchosen, the
+building's offer untaken. It restarts the phase and goes no further: the turn before it is not
+undone, and pressing it does not also advance.
+
+What it restores is `snapTurn`, the copy the reset already uses, taken at a different moment. The
+copy is armed in `sowDraw` rather than by each transition remembering to take one — every
+transition ends in a redraw because nothing appears otherwise, so a new way into a phase cannot
+forget it, which is the mistake this file has made twice before. It is cleared outright where the
+board is *replaced* rather than moved on: loading a recording and pressing reset both land at the
+beginning of a turn, frequently the phase already on screen, so the phase alone cannot notice them
+(`test_the_restart_puts_the_phase_back_where_it_opened`, which loads one recording over another to
+check exactly that, and drives all four phases of every recording). The mark is never hidden, unlike
+the confirm: restarting a phase nobody has touched costs nothing, and a control that came and went
+would be a second thing to read in a column whose job is to be read at a glance.
 
 **Declining is this press too.** Press it at the beginning having used the return and the walk is
 already down its branch; press it having taken nothing and it takes the branch the recording kept
