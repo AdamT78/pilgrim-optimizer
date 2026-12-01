@@ -20,7 +20,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOL = ROOT / "ui" / "board_v2" / "action_board"
-TMPL = TOOL / "action_board.html.tmpl"
+TMPL = TOOL / "action_board_v2.html.tmpl"
 TEXT = ROOT / "ui" / "board_v2" / "duty_text.json"
 
 
@@ -333,16 +333,21 @@ def test_a_replaced_picture_never_overwrites_the_one_it_replaces(gen, tmp_path):
 # =================================================================================================
 # THE BUILD
 
-def test_the_build_refuses_a_template_with_a_hole_left_in_it(gen, monkeypatch, tmp_path):
+def test_the_build_refuses_a_template_with_a_hole_left_in_it(monkeypatch, tmp_path):
     """A token left in the page is not an error the browser reports -- it renders `__IMAGES__`
     as text inside a script and the page simply does not work, with nothing pointing at the
-    build. So the build is what fails. Falsified by removing the check."""
+    build. So the build is what fails. Falsified by removing the check.
+
+    ASKED OF THE BUILD THAT STILL MAKES A PAGE. Both builds carried this check and only the
+    older one was guarded; that one has gone with its board, and the check it was holding is
+    the same line in the build that remains."""
+    board = _load("generate_action_board_v2")
     broken = tmp_path / "t.tmpl"
     broken.write_text(TMPL.read_text(encoding="utf-8") + "\n<!-- __NOT_FILLED__ -->\n",
                       encoding="utf-8")
-    monkeypatch.setattr(gen, "TMPL", broken)
+    monkeypatch.setattr(board, "TMPL", broken)
     with pytest.raises(SystemExit) as e:
-        gen.build()
+        board.build()
     assert "__NOT_FILLED__" in str(e.value)
 
 
@@ -719,29 +724,6 @@ def test_the_record_gates_the_art(gen, tmp_path, monkeypatch):
 # and departures, because the same hole exists in every other nesting -- a caption inside a card,
 # anything ever put inside a tile. mouseover bubbles and fires on every crossing, so the state is
 # recomputed from where the pointer is.
-
-def test_hover_is_delegated_rather_than_a_pair_on_every_element():
-    """Falsified by adding a mouseenter listener back: that is the shape the bug had."""
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"(?m)^\s*//.*$", "", page)       # the notes above quite properly name the events
-    assert 'addEventListener("mouseenter"' not in code, (
-        "a mouseenter listener is back, and hover state is a history again")
-    assert 'board.addEventListener("mouseover"' in code, (
-        "the one delegated hover listener is gone")
-
-
-def test_everything_hoverable_says_so_in_markup_rather_than_in_a_list():
-    """The delegated listener finds the nearest ancestor carrying data-hover-duty or
-    data-hover-slot. A list of selectors kept beside it would be a second place to update the
-    first time something new became hoverable. Falsified by adding a hoverable element that
-    carries neither attribute -- it simply would not light, silently."""
-    page = TMPL.read_text(encoding="utf-8")
-    for owner in ("tile.dataset.hoverDuty", "seal.dataset.hoverDuty",
-                  "art.dataset.hoverSlot", '"data-hover-duty"'):
-        assert owner in page, "%s no longer opts in to hover" % owner
-    assert "querySelectorAll" not in page.split("function hoverDataOf")[1].split("}")[0], (
-        "the hover lookup has grown a selector list")
-
 
 def test_no_duty_calls_both_of_its_actions_the_same_thing(gen):
     """Two actions with one name is a hole, not a style, and it cost real time.
@@ -1203,25 +1185,6 @@ def test_a_slot_that_has_an_icon_is_drawn_with_the_icon(gen):
     assert not wrong, "\n".join(wrong)
 
 
-def test_the_board_gives_a_plate_the_ground_it_does_not_carry(gen):
-    """A cut-out has no ground of its own, so the page has to supply one.
-
-    Falsified by dropping the class, or by dropping the field the generator sends with each
-    seal. Both leave an emblem floating on the tile's black with nothing behind it.
-
-    THE NAME IS CHECKED, NOT JUST THE SHAPE. The first version of this read the ground off a
-    three-element list as `info[slot][2]`, and the page's duty entries are objects with names --
-    so it was reading `undefined`, the class never went on, the test passed, and the board drew
-    the emblems on black. A field asked for by name either exists or does not.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    built = gen.build()[0]
-    assert '"sealGround"' in built, "the built page carries no ground for any seal"
-    assert ".seal.plate{" in page, "there is no ground rule for a cut-out seal"
-    assert 'seal.classList.add("plate")' in page, "nothing ever applies it"
-    assert 'sealGround === "board"' in page, "the page is not reading the recorded ground"
-
-
 def test_a_ground_the_record_does_not_know_stops_the_build(gen):
     """A mistyped ground is the one failure that would not announce itself.
 
@@ -1271,195 +1234,6 @@ def test_a_seal_is_never_mistaken_for_the_card_art(gen, tmp_path, monkeypatch):
     assert by_duty == {}, "a seal was built in as card art"
     _si, seal_by_duty, _sn = gen.bundled_seals()
     assert seal_by_duty["clerical"]["actionA"][0] == "seal:clerical:actionA"
-
-
-def test_a_container_stops_drawing_once_a_picture_lands_in_it():
-    """The wax seals have a scalloped rim; a circular background behind one shows through it.
-
-    The Tithe tokens had exactly this and it showed as a double rim. The class is `filled` and
-    NOT `art`, because `.art` is the big card's own rule -- a token marked `.art` was picking up
-    `background:#000` and only looked right by specificity. Falsified by reusing `art`.
-
-    ONE CONTAINER LEFT WHERE THERE WERE TWO. `.tok` was the Tithe's three resources and it is
-    gone with them; the fault is not, because the duty marks are still pictures in containers
-    that would draw behind them. What this test loses is a second witness to the same rule, so
-    the remaining one carries it -- and `.tok` is named in the sweep below, so the rule cannot
-    come back half-applied under its old name.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    assert ".seal.filled{" in css, (
-        ".seal.filled is gone, so that container draws behind its own artwork")
-    assert ".tok" not in css, (
-        "the Tithe's token container is back in the stylesheet with nothing drawing it")
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-    assert 'classList.add("art")' not in code, (
-        "a small container is marked `art` again, which is the big card's class")
-
-
-def test_the_tile_prints_no_name_and_takes_its_corner_from_geometry():
-    """What the tile became when the duty names came off it, asserted at both ends.
-
-    THE NAME WAS A LINE OF TYPE ACROSS THE TOP and geometry measured the marks from where it
-    ended. It is off the board. A page that printed it again would not fail anything else here --
-    the marks are placed from seal_slots() and would simply be drawn over the top of it -- so
-    this is the only thing standing between "removed" and "removed until somebody puts it back".
-
-    AND IT IS NOT GONE WITHOUT TRACE. Eight unlabelled boxes are unreadable until the landscape
-    behind them carries the identification, so the name is the tile's title: invisible, costs
-    nothing, and answers the question by pointing.
-
-    THE CORNER IS GEOMETRY'S, which is the same argument the frame lost and won. The old tile wore
-    a flat 4px and the stylesheet could own that, because 4 at 154 wide and 4 at 74 wide are both
-    "slightly softened". This corner is 0.12 OF THE BOX, so a number typed into the CSS is the
-    box's shape stated twice and stops following the box the moment the box moves.
-
-    Falsified by printing the name, by dropping the title, or by typing a radius into the page.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    code = re.sub(r"<!--.*?-->", " ", code, flags=re.S)
-    code = re.sub(r"(?m)^\s*//.*$", " ", code)
-    body = code.split("function drawTiles()")[1].split("\nfunction ")[0]
-
-    # NOTHING IN THE TILE IS GIVEN TEXT AT ALL. The first version of this read assignments of the
-    # form `name.textContent = ...`, which a mutation walked straight through by writing
-    # `el("div", "nm", tile).textContent = d.name` -- the character before `.textContent` is a
-    # bracket, not a word character, and the pattern wanted a name there. The claim does not need
-    # to know what is being assigned to: the tile draws pictures, so any text in it is the thing
-    # that was removed coming back.
-    assert "textContent" not in body, (
-        "the tile writes text into itself again: %s"
-        % re.findall(r".{0,60}textContent.{0,40}", body))
-    # AND THE NAME IS USED ONCE, FOR THE TITLE AND NOTHING ELSE.
-    rest = body.replace("tile.title = d.name;", " ")
-    assert "d.name" not in rest, (
-        "the duty's name is read somewhere other than the title: %s"
-        % re.findall(r".{0,60}d\.name.{0,30}", rest))
-    # THE TILE'S OWN .nm RULE, NOT EVERY .nm ON THE PAGE. The action CARD still prints its
-    # action's name across the top and `.art .nm` is that rule -- banning the class outright
-    # would be banning the card's caption, which is a different thing that did not change.
-    assert not re.search(r"\.tile\s+\.nm\b", code), (
-        "the duty name's own rule is back in the stylesheet, so something is meant to print it")
-    assert re.search(r"tile\.title\s*=\s*d\.name", body), (
-        "the tile no longer carries the duty's name at all, so eight boxes say nothing")
-
-    # AND THE CORNER COMES FROM GEOMETRY, read off the assignment so a literal cannot hide in it.
-    corner = re.search(r"tile\.style\.borderRadius\s*=\s*([^;]+);", body)
-    assert corner, "nothing sets the tile's corner, so it falls back to the stylesheet's"
-    assert "GEO.ribbon.radius" in corner.group(1), (
-        "the tile's corner is typed into the page: %s" % corner.group(1).strip())
-    # AND THE STYLESHEET DOES NOT STATE ONE FOR IT EITHER, or the two disagree the first time
-    # either moves and whichever wins is an accident of specificity.
-    assert not re.search(r"\.tile\{[^}]*border-radius", code), (
-        "the .tile rule carries a radius of its own beside the one geometry sets")
-
-
-def test_a_mark_on_a_tile_has_no_edge_and_is_lit_like_a_control(gen):
-    """The dashed edge is gone, and what replaced it has to be the controls' rule, not a new one.
-
-    The edge did two jobs: it drew the SLOT a mark sits in, and it carried both states -- dashed
-    at rest, solid under the pointer and when chosen. With cut-outs on a tile that is glass over a
-    landscape there is no slot to draw, so the edge went; and that left the states with nothing to
-    say them.
-
-    BRIGHTNESS, AND THE SAME NUMBERS THE CONTROLS USE. The three marks in the controls column
-    already answer the pointer this way. A second way of saying "this one" would be two
-    vocabularies for one idea on a board where a tile mark and a control are now the same size and
-    the same artwork.
-
-    Falsified by giving the marks an edge again, or by lighting them to a different amount than
-    the column does.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-
-    def decls(sel):
-        return decls_for(page, sel)
-
-    rest = decls(".seal.filled")
-    assert re.search(r"border:\s*0", rest), "a tile mark has an edge again: %s" % rest.strip()
-
-    def lit(sel):
-        d = decls(sel)
-        f = re.search(r"brightness\(([\d.]+)\)", d)
-        assert f, "%s does not light anything: %s" % (sel, d.strip())
-        return float(f.group(1))
-
-    # THE SAME AMOUNT IN BOTH PLACES, read off both rather than written here.
-    assert lit(".seal.filled") == lit(".mark"), "a mark rests at a different level to a control"
-    assert lit(".seal.filled:hover, .seal.filled.on") == lit(".mark:hover"), (
-        "a mark lights to a different level than a control does")
-    assert lit(".seal.filled:hover, .seal.filled.on") > lit(".seal.filled"), (
-        "lighting a mark does not make it brighter")
-
-
-def test_the_backdrop_is_stretched_to_its_rect_and_the_strip_stops_covering_it(geo):
-    """A picture behind two things that cover it, which is a shape nothing else here has.
-
-    STRETCHED, NOT COVERED. The crop was anchored so its painted ground falls exactly where the
-    road strip falls -- 83.6% against 83.5%, which is 0.3 px at this size. `cover` preserves the
-    picture's aspect and slides that alignment off by however much 5.554:1 and the file's own
-    ratio disagree, and it would do it silently, because a backdrop that is merely in the wrong
-    place still looks like a backdrop.
-
-    AND THE STRIP HAS TO STOP PAINTING ITSELF. #road filled with --plate, which is the exact band
-    of the picture the road is painted on -- so the one part of the valley that must show was the
-    one part covered up. It keeps its rect; it gives up its fill.
-
-    Falsified by `cover`/`contain`, by giving the strip a background again, or by drawing
-    anything into the board before the backdrop, which paints over it.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-
-    bd = re.search(r"#backdrop\{([^}]*)\}", css)
-    assert bd, "the backdrop has no rule, so the picture has no size to be drawn at"
-    assert "100% 100%" in bd.group(1), (
-        "the backdrop is not stretched to its rect: %s" % bd.group(1).strip())
-    for wrong in ("cover", "contain"):
-        assert wrong not in bd.group(1), (
-            "the backdrop uses `%s`, which keeps the picture's own aspect and slides its painted "
-            "road off the strip" % wrong)
-
-    road = re.search(r"#road\{([^}]*)\}", css)
-    assert road, "#road is gone"
-    assert "transparent" in road.group(1) or "background" not in road.group(1), (
-        "the road strip paints over the part of the picture the road is painted on: %s"
-        % road.group(1).strip())
-
-    # DRAWN FIRST, NOT MERELY BEFORE THE TILES, and the difference cost a caption. These are
-    # `#board > *` with no z-index, so append order IS stack order -- and this read "before
-    # drawTiles()", which drawStatus() satisfied by sitting in front of the backdrop. That was
-    # invisible while the picture started at the top of the TILES and the status line sat at y 10
-    # in black air above it. The picture now reaches y 0, the two overlap, and the backdrop
-    # painted straight over the line: a caption that was simply not there, with nothing in the
-    # console to say so. Everything on this board stands in front of the valley, so the claim is
-    # that the valley goes in first.
-    draw = code.split("function draw(")[1].split("\n}")[0]
-    calls = re.findall(r"\b(draw[A-Z]\w*)\(\)", draw)
-    assert calls, "draw() draws nothing"
-    assert calls[0] == "drawBackdrop", (
-        "the valley is not the first thing drawn, so whatever precedes it is painted over: %s"
-        % calls)
-
-    # AND GEOMETRY OWNS WHERE IT GOES. The rect runs from the top of the canvas to the foot of
-    # the strip, and it has to reach both: short at the top and the status line is back on black,
-    # short at the foot and there is a seam under the road.
-    assert geo.BACKDROP["y"] == 0, (
-        "the backdrop starts at %d, so there is black above it again" % geo.BACKDROP["y"])
-    assert geo.BACKDROP["y"] <= geo.STATUS["y"], "the status line is above the picture"
-    assert geo.BACKDROP["y"] + geo.BACKDROP["height"] == geo.ROAD["y"] + geo.ROAD["height"], (
-        "the backdrop does not reach the foot of the road strip")
-
-    # AND THE PICTURE IS SQUARE WHERE IT MEETS THE CANVAS'S EDGE. A radius on the top corners
-    # cuts two notches of black into the one place the rect was extended to reach.
-    radius = re.search(r"border-radius:\s*([^;}]+)", bd.group(1))
-    assert radius, "the backdrop has no corner rule, so it takes whatever it inherits"
-    tops = radius.group(1).split()[:2] if len(radius.group(1).split()) == 4 else None
-    assert tops == ["0", "0"], (
-        "the backdrop rounds the corners it shares with the canvas's top edge: %s"
-        % radius.group(1).strip())
 
 
 def test_a_tile_that_drifts_off_the_status_line_is_refused(monkeypatch):
@@ -1516,153 +1290,6 @@ def test_a_backdrop_that_does_not_reach_both_its_ends_is_refused(monkeypatch):
     bad = g.check()
     assert any("the ribbon it stands behind" in line for line in bad), (
         "the picture stops short of the ribbon's foot and check() did not say so: %s" % bad)
-
-
-def test_the_status_line_reads_against_the_sky_it_is_actually_printed_on(gen):
-    """The one line of type on this board that does not sit on the board's own ground.
-
-    THE PICTURE REACHES THE TOP OF THE CANVAS, so these words are on painted SKY -- the lightest
-    surface anywhere here. Everything else is cream on dark and needs no thought; this needed a
-    colour change, and the colour that is right depends entirely on a file in another folder.
-
-    SO THE TWO ARE MEASURED AGAINST EACH OTHER rather than both being asserted against a number
-    typed here. The type's colour is read out of the stylesheet and the sky out of the shipped
-    backdrop, at the rows the status box actually covers. Pin either one alone and a replacement
-    picture with a night sky passes while the board goes unreadable -- which is exactly the kind
-    of change that arrives as "a new backdrop" and touches no code at all.
-
-    AND NO PLATE. A dark box behind the words would be the black strip across the top of the
-    picture that extending the picture removed, put back in the one place it was removed from.
-    Falsified by giving #status a ground, or by letting the pair fall under 4.5:1.
-    """
-    from PIL import Image
-    import numpy as np
-
-    page = TMPL.read_text(encoding="utf-8")
-    rule = decls_for(page, "#status")
-    for forbidden in ("background", "border", "backdrop-filter", "outline"):
-        assert forbidden not in rule, (
-            "the status line has a %s, which is the black strip the picture was extended to "
-            "remove: %s" % (forbidden, rule.strip()))
-
-    m = re.search(r"color:\s*#([0-9a-fA-F]{3,6})\b", rule)
-    assert m, "the status line states no colour of its own: %s" % rule.strip()
-    h = m.group(1)
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    ink = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-    # THE SHIPPED PICTURE, BY THE GENERATOR'S OWN RULE. Reading the newest file any other way
-    # would be a second answer to "which backdrop does the board draw".
-    found = sorted(f for f in gen.BACKDROP_DIR.glob("ribbon_backdrop_v*")
-                   if f.suffix.lower() in gen.image_suffixes())
-    assert found, "there is no backdrop to read, so this is testing nothing"
-    im = Image.open(found[-1]).convert("RGB")
-
-    geo = _load("geometry")
-    bd, st = geo.BACKDROP, geo.STATUS
-    assert bd["y"] <= st["y"], "the status line is above the picture, so there is nothing to read"
-    # THE ROWS THE BOX ACTUALLY COVERS, mapped through the stretch the page applies. The picture
-    # is drawn at the rect with background-size:100% 100%, so a board row is a file row scaled.
-    top = round((st["y"] - bd["y"]) / bd["height"] * im.height)
-    bot = round((st["y"] + st["height"] - bd["y"]) / bd["height"] * im.height)
-    band = np.asarray(im).astype(float)[top:bot]
-    assert band.size, "the status band maps to no rows of the picture"
-
-    def rel(c):
-        def f(u):
-            u = u / 255.0
-            return u / 12.92 if u <= 0.03928 else ((u + 0.055) / 1.055) ** 2.4
-        r, g, b = (f(x) for x in c)
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-    # THE WORST ROW, NOT THE AVERAGE. A mean is comfortable about a line that is readable at one
-    # end and not the other, which is how a gradient behind type gets through a guard.
-    #
-    # AND THAT STRICTNESS IS INSURANCE RATHER THAN A MEASURED NEED, which is worth saying because
-    # a mutation run says so: flipping this to take the BEST row instead changes no result. The
-    # sky behind these words is flat to within a tenth of a point -- 6.57 at its darkest against
-    # 6.69 at its lightest -- so on THIS picture the two readings are the same answer. It is kept
-    # because the next picture is the whole reason this test reads a file at all, and a sky with
-    # a gradient in it is the ordinary case, not the strange one.
-    worst = None
-    for row in band:
-        a, b = rel(ink), rel(row.mean(axis=0))
-        hi, lo = max(a, b), min(a, b)
-        c = (hi + 0.05) / (lo + 0.05)
-        if worst is None or c < worst:
-            worst = c
-    assert worst >= 4.5, (
-        "the status line reads at %.2f:1 against the sky it is printed on, and ordinary text "
-        "wants 4.5" % worst)
-
-
-def test_a_selected_tile_catches_light_and_its_marks_bring_no_ground_of_their_own():
-    """Two rules that are only correct together, which is why they are asserted together.
-
-    THE SELECTED TILE IS A GRADIENT, not a block of --plate-lit. That much is taste. What is not
-    taste is what it does to the marks: a mark with the `plate` class paints itself a ground so a
-    cut-out has something to sit on, and a ground is invisible exactly when it is the same colour
-    as what it sits on. Against a gradient there is no one colour to be. --plate-lit would match
-    at a single height of the tile and draw a lighter rectangle at every other, on all fourteen
-    marks at once -- which is the visible-square fault that naming the plate was meant to end.
-
-    So the ground has to be nothing, and it can only be nothing while the tile behind it is
-    painting the light. Put the flat colour back on the tile and `transparent` is still right;
-    put a colour back on the ground while the tile is a gradient and fourteen squares return.
-    The guard therefore reads both and fails if the ground paints any colour at all.
-
-    AND THE SAME NOW GOES FOR THE SEVEN THAT ARE NOT SELECTED, which is new and is the second
-    half of this test. The unselected ground matched its flat tile exactly; the tile is glass
-    over the backdrop now, so there is no single colour to match there either. A mark brings no
-    ground anywhere on the board -- affordable because the mark is a cutout, the emblem on
-    transparency, which never needed a field of its own.
-
-    Falsified by giving either ground a colour or a variable, or by flattening the tile back to
-    one colour without saying so here.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-
-    # THE SELECTOR CARRIES HOVER TOO NOW, so this reads every rule that names .tile.sel rather
-    # than matching one exact list. Pinning the list here would make the guard fail the next
-    # time a state joins or leaves the plate, which is a question about the plate's OWNERSHIP
-    # and belongs in the test below, not in a test about what the plate paints.
-    plate = "".join(b for s, b in re.findall(r"([^{}]+)\{([^}]*)\}", css)
-                    if ".tile.sel" in s and "background" in b)
-    assert plate, ".tile.sel paints no ground at all"
-    assert "gradient" in plate, (
-        "the selected tile is filled with a flat colour again: %s" % plate.strip())
-    for want in ("var(--plate-lit)", "var(--plate)"):
-        assert want in plate, (
-            "the gradient does not read %s, so the picker's palette no longer reaches the "
-            "selected tile" % want)
-
-    ground = re.search(r"\.tile\.sel\s+\.seal\.plate\{([^}]*)\}", css)
-    assert ground, "the selected tile's mark ground has no rule, so it keeps the unselected one"
-    body = ground.group(1)
-    assert "transparent" in body or "none" in body, (
-        "the mark ground paints something on a selected tile: %s" % body.strip())
-    for forbidden in ("#", "var(", "rgb"):
-        assert forbidden not in body, (
-            "the mark ground carries a colour (%s) on a gradient tile, so every mark draws a "
-            "rectangle where that colour stops matching: %s" % (forbidden, body.strip()))
-
-    # AND THE UNSELECTED GROUND IS NOW NOTHING TOO, which is where this reasoning ended up. It
-    # used to be var(--plate), matching the flat tile exactly -- invisible because it agreed with
-    # what it sat on. Then the tile became glass over the backdrop, so there was no longer one
-    # colour for it to agree with on ANY tile, selected or not, and the ground had the same
-    # nothing-to-match problem everywhere. What made that affordable is the mark itself: a cutout
-    # is the emblem on transparency and needs no field behind it.
-    plain = re.search(r"\n\.seal\.plate\{([^}]*)\}", css)
-    assert plain, "an unselected mark's ground has no rule at all"
-    body = plain.group(1)
-    assert "transparent" in body or "none" in body, (
-        "an unselected mark's ground paints something: %s" % body.strip())
-    for forbidden in ("#", "var(", "rgb"):
-        assert forbidden not in body, (
-            "an unselected mark's ground carries a colour (%s) over a tile that is glass, so it "
-            "will show as a square on all seven: %s" % (forbidden, body.strip()))
 
 
 def test_the_status_type_fits_its_box_and_moves_nothing_when_it_grows(monkeypatch):
@@ -1780,241 +1407,6 @@ def test_the_status_line_has_one_owner_for_its_size_and_one_for_its_weight():
         "removed")
 
 
-def test_the_controls_are_two_groups_and_a_column_that_forgets_it_is_refused(monkeypatch):
-    """Show Map and Hire Building stand; the commit arrives. Spacing has to say so.
-
-    THE THREE USED TO BE ONE EVEN STACK at the foot of the row, and the cost was invisible
-    because nothing rendered wrong: the commit appearing simply extended a list upward, so the
-    one mark on this board whose APPEARANCE is the message read as a third sibling of two marks
-    that are always there. The pair moved to the titles' line and the commit stayed at the foot,
-    and the space between them is what makes the arrival news.
-
-    EVERY ONE OF check()'s FOUR COMPLAINTS HERE IS UNREACHABLE THROUGH THE MODULE'S OWN NUMBERS,
-    which is the shape this tree keeps meeting: mark_slots() derives the pair's top FROM
-    CAP_TEXT_FOOT and the commit's foot FROM the row, so check() is comparing each against the
-    expression that produced it and can only ever agree. Moving CAP_TEXT_FOOT does not help --
-    both sides move together. So the derivation itself is replaced, which is exactly what a
-    later edit to mark_slots() would do.
-
-    Falsified by stacking the three evenly again, by hanging the pair off the top of the row
-    rather than off the lettering, by letting the commit drift up with the pair, or by closing
-    the space between the two groups.
-    """
-    g = _load("geometry")
-    assert g.check() == [], "the default board is not sound, so this test proves nothing"
-    # THE FAKE SLOTS CARRY A BOX, because the real ones do and check() reads it. Built from the
-    # same y so a replacement column is internally consistent and the guards under test are the
-    # ones that fire, rather than a KeyError standing in for a complaint.
-    def slot(y):
-        return {"x": g.MARKS_X, "y": y + g.CONTROL_PAD, "width": g.MARK, "height": g.MARK,
-                "box": {"x": g.MARKS_X - g.CONTROL_PAD, "y": y,
-                        "width": g.CONTROL_BOX, "height": g.CONTROL_BOX}}
-
-    # ONE EVEN STACK AT THE FOOT, which is precisely what this layout replaced.
-    pitch = g.CONTROL_BOX + g.MARK_AIR
-    foot = g.ART_Y + g.ART_H - g.CONTROL_BOX
-    monkeypatch.setattr(g, "mark_slots", lambda: {
-        n: slot(foot - (2 - i) * pitch) for i, n in enumerate(g.MARKS_ORDER)})
-    bad = g.check()
-    assert any("the titles' feet" in line for line in bad), (
-        "the three are stacked evenly again and check() did not say so: %s" % bad)
-    assert any("reading as a third item" in line for line in bad), (
-        "the commit is back in the pair's list and check() did not say so: %s" % bad)
-    monkeypatch.undo()
-
-    # THE PAIR HUNG OFF THE TOP OF THE ROW INSTEAD OF OFF THE LETTERING. This is the near miss:
-    # six pixels out, nothing overlaps, and the only thing wrong is that the marks no longer
-    # line up with the three titles they sit beside.
-    g = _load("geometry")
-    monkeypatch.setattr(g, "mark_slots", lambda: {
-        "map": slot(g.ART_Y), "hire": slot(g.ART_Y + pitch), "commit": slot(foot)})
-    bad = g.check()
-    assert any("the titles' feet" in line for line in bad), (
-        "the pair hangs off the top of the row and check() did not say so: %s" % bad)
-    monkeypatch.undo()
-
-    # THE COMMIT CARRIED UP WITH THE PAIR, leaving the foot of the row empty.
-    g = _load("geometry")
-    top = g.CAP_TEXT_FOOT - g.MARK_AIR
-    monkeypatch.setattr(g, "mark_slots", lambda: {
-        n: slot(top + i * pitch) for i, n in enumerate(g.MARKS_ORDER)})
-    bad = g.check()
-    assert any("the action row ends at" in line for line in bad), (
-        "the commit left the foot of the row and check() did not say so: %s" % bad)
-    monkeypatch.undo()
-
-    # AND THE PAIR BROKEN APART, so "the standing controls" stops being one object.
-    g = _load("geometry")
-    monkeypatch.setattr(g, "mark_slots", lambda: {
-        "map": slot(g.CAP_TEXT_FOOT - g.MARK_AIR),
-        "hire": slot(g.CAP_TEXT_FOOT - g.MARK_AIR + pitch + 20),
-        "commit": slot(foot)})
-    bad = g.check()
-    assert any("two standing control boxes are" in line for line in bad), (
-        "the pair has come apart and check() did not say so: %s" % bad)
-
-
-def test_the_titles_line_is_one_fact_and_the_marks_read_it(monkeypatch):
-    """CAP_TEXT_FOOT exists so the caption and the controls cannot disagree about one line.
-
-    THE ALTERNATIVE WAS THE CONTROLS RE-DERIVING IT -- ART_Y + BORDER + CAP_PAD_Y + CAP_TEXT_H,
-    typed a second time in mark_slots(). Both copies would be correct on the day and the board
-    would look right; the fault arrives later, when somebody changes the caption's size or its
-    padding and only one of the two copies follows.
-
-    THE BAND IS NOT THE LINE, which is the other thing worth pinning. CAP_H includes the padding
-    UNDER the lettering, so a column aligned to the band sits 5px low against titles that look
-    aligned to nothing in particular.
-
-    AND IT IS THE BOX THAT LINES UP, NOT THE MARK. Each control stands in a .panel now, and the
-    box is the edge the eye follows -- a mark aligned to the titles inside a box that was not
-    would read as neither aligned nor deliberate. The mark sits CONTROL_PAD further down.
-    """
-    g = _load("geometry")
-    assert g.CAP_TEXT_FOOT == g.ART_Y + g.BORDER + g.CAP_PAD_Y + g.CAP_TEXT_H
-    assert g.CAP_TEXT_FOOT < g.ART_Y + g.CAP_H, (
-        "the titles' feet are at or below the caption band's foot, so one of the two is not "
-        "what it claims to be")
-    assert g.mark_slots()[g.MARKS_ORDER[0]]["box"]["y"] == g.CAP_TEXT_FOOT - g.MARK_AIR
-
-    # THE CAPTION GROWS AND THE MARKS FOLLOW. Nothing in the module reaches CAP_TEXT_FOOT except
-    # the Tithe's label height and this column, so a size change that moved one and not the
-    # other is the whole fault being guarded.
-    g = _load("geometry")
-    monkeypatch.setattr(g, "CAP_TEXT_FOOT", g.CAP_TEXT_FOOT + 11)
-    assert g.mark_slots()[g.MARKS_ORDER[0]]["box"]["y"] == g.CAP_TEXT_FOOT - g.MARK_AIR, (
-        "the standing controls did not follow the titles' line, so the two have separate "
-        "answers to where that line is")
-
-
-def test_hover_and_selection_differ_by_the_rim_alone():
-    """Two lit states, one plate between them, and exactly one thing telling them apart.
-
-    HOVER USED TO BE THE LIFT AND NOTHING ELSE, which measured one grey level on the rendered
-    tile -- 59 against an untouched 60 -- so a still frame answered the pointer with nothing.
-    Hover took the selected tile's plate. That cost the board its answer to "which one is in
-    play", which for a while was given by elimination: at most two tiles are lit, the one under
-    the pointer is the hovered one. True, and useless in a screenshot, where there is no
-    pointer. So selection took a gold rim and got the answer back.
-
-    WHICH LEAVES A SHAPE THAT IS EASY TO ERODE IN EITHER DIRECTION. Give hover anything of its
-    own -- a warmer border, a glow, a shade more opacity -- and the board has three appearances
-    and names for two. Let the plate be written twice and the same thing happens one edit later.
-    The rule being guarded is: ONE plate, shared; ONE extra declaration, on selection only.
-
-    AND THE RIM'S COLOUR IS ASSERTED, WHICH AN EARLIER VERSION OF THIS TEST REFUSED TO DO. The
-    refusal sounded principled -- which gold is taste, it was picked by rendering five against
-    real tiles, and a threshold here would be a second opinion. It was wrong, and the thing it
-    let through is in the history: the tile took a literal #9d7d35 while the selected wheel
-    face, the selected action card, the pressed toolbar button and .btn.primary all said
-    var(--line). Two golds 16.8 dE apart, both meaning "chosen", neither owning the word.
-
-    SO THE QUESTION THIS GUARDS IS NOT WHICH GOLD, IT IS WHETHER THE BOARD HAS ONE. The tile's
-    rim and the wheel face's stroke are read out of the page and required to be the same token,
-    so changing the colour stays a one-line edit to --line and changing it in one place only
-    does not. Retuning the shade is still free; splitting the vocabulary is not.
-
-    Falsified by giving .tile.lit a look of its own, by splitting the shared plate into two
-    rules, by dropping selection's rim so the two states collapse together again, or by letting
-    the tile and the wheel disagree about what gold means.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-
-    rules = [(s.strip(), b) for s, b in re.findall(r"([^{}]+)\{([^}]*)\}", css)]
-    paints = ("background", "border", "box-shadow", "filter", "opacity")
-
-    # NOT ::after, WHICH IS THE VACATED STRIP AND NOT A LOOK. Requiring the selector to end at
-    # the class matches it out; without that the hit-testing patch reads as a second plate.
-    def looks(cls):
-        return [(s, b) for s, b in rules
-                if re.search(re.escape(cls) + r"\s*(,|$)", s) and any(p in b for p in paints)]
-
-    lit, sel = looks(".tile.lit"), looks(".tile.sel")
-    # THE BODY COMES FROM THIS LIST, NOT FROM A LOOKUP BY SELECTOR. `.tile.lit, .tile.sel` is
-    # written twice -- once for the plate and once for the lift -- so a dict keyed on the
-    # selector keeps whichever came last and this read the transform instead of the gradient.
-    shared = [(s, b) for s, b in lit if ".tile.sel" in s]
-    assert len(shared) == 1, (
-        "the lit plate is not one rule shared by both states (%s), so hover and selection can "
-        "drift into a third appearance the board has no name for" % [s for s, _ in lit])
-    assert "gradient" in shared[0][1], (
-        "the shared rule is not the plate, so hover may be carrying something else entirely")
-    shared = [s for s, _ in shared]
-
-    # HOVER OWNS NOTHING. Every rule that paints it must be the shared one.
-    assert [s for s, _ in lit] == shared, (
-        "hover has a look of its own as well as the shared plate (%s), which is the third "
-        "appearance this guard exists to prevent" % [s for s, _ in lit if s not in shared])
-
-    # SELECTION OWNS EXACTLY ONE THING, AND IT IS THE RIM.
-    own = [(s, b) for s, b in sel if s not in shared]
-    assert len(own) == 1, (
-        "selection is distinguished by %d rules, not by the single rim: %s"
-        % (len(own), [s for s, _ in own]))
-    body = own[0][1]
-    decls = {d.split(":")[0].strip(): d.split(":", 1)[1].strip()
-             for d in body.split(";") if ":" in d}
-    assert set(decls) == {"border-color"}, (
-        "selection's own rule sets %s; the rim is meant to be the whole of it, and anything "
-        "else here is a second signal saying the same thing" % sorted(decls))
-
-    # ONE GOLD ACROSS THE BOARD. Read from the wheel rather than typed here: a literal in this
-    # file would be a third place the colour is written down, which is the fault being guarded.
-    face = [b for s, b in rules if "#wheel" in s and ".sel" in s]
-    assert face, "the selected wheel face has no rule, so there is nothing to agree with"
-    gold = re.search(r"stroke:\s*([^;]+)", face[0])
-    assert gold, "the selected wheel face no longer draws a stroke"
-    assert decls["border-color"] == gold.group(1).strip(), (
-        "the selected tile's rim is %s but the selected wheel face's is %s -- two colours for "
-        "one meaning, which is how the board ends up with no word for 'chosen'"
-        % (decls["border-color"], gold.group(1).strip()))
-
-
-def test_the_pointer_lights_a_mark_and_moves_nothing_else(gen):
-    """Whatever says "this one", it must not shift the drawing by a pixel.
-
-    This was about the dashed edge closing up: same colour, same width, same box, so the mark
-    firmed up without moving. The edge has gone and brightness took over, and the requirement
-    survives the change unaltered -- these sit at geometry's own rect, and anything that touched
-    the box would move the artwork inside it.
-
-    Falsified by scaling, insetting or re-bordering a mark on hover.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    m = re.search(r"\.seal\.filled:hover, \.seal\.filled\.on\{([^}]*)\}", css)
-    assert m, "the hover and chosen states have no rule"
-    body = m.group(1)
-    assert "brightness(" in body, "the pointer does not light the mark: %s" % body.strip()
-    for moves in ("width", "height", "transform", "padding", "margin", "inset", "border-width"):
-        assert moves not in body, (
-            "hovering a mark changes %s, so the drawing inside it moves: %s" % (moves, body.strip()))
-
-
-def test_the_tile_colour_is_one_of_the_icon_labs_plates_taken_whole():
-    """The lab is where a plate is chosen; this is where the choice is written down.
-
-    THE PAIR IS THE POINT. The board lifts the SELECTED tile to --plate-lit, and the lab's picker
-    used to set --plate and --frame and leave the lit alone -- so carrying a plate across by hand
-    gave seven tiles in the new colour and one still in the old. Nothing in either page would have
-    said so: the lab reads no --plate-lit, and the board reads no palette.
-
-    Falsified by typing a plate the lab does not offer, or by moving one of the two and not the
-    other -- which is the failure this is actually for.
-    """
-    board = TMPL.read_text(encoding="utf-8")
-    lab = (ROOT / "ui" / "board_v2" / "icon_lab" / "tile_column.html.tmpl").read_text("utf-8")
-    palette = json.loads(re.search(r"var PALETTE = (\[.*?\]);", lab, re.S).group(1))
-    assert palette, "the icon lab offers no plates"
-    plate = re.search(r"--plate:(#[0-9A-Fa-f]{6})", board).group(1).upper()
-    lit = re.search(r"--plate-lit:(#[0-9A-Fa-f]{6})", board).group(1).upper()
-    pairs = {(p["plate"].upper(), p["lit"].upper()): p["name"] for p in palette}
-    assert (plate, lit) in pairs, (
-        "the board draws plate %s with lit %s, which is not one of the lab's: %s"
-        % (plate, lit, sorted((p["plate"], p["lit"], p["name"]) for p in palette)))
-
-
 def test_every_cue_the_page_plays_has_a_sound_and_a_level():
     """A cue with no gain is silent; a cue with no file is silent. Both read as a broken board.
 
@@ -2046,16 +1438,27 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
         assert 0 < float(g) <= 1, "%s plays at %s, which is not a level" % (c, g)
 
     # THE CLIP BEHIND EACH CUE HAS TO EXIST, and the generator is asked rather than imitated.
+    # THE SLOTS ARE THE BOARD'S, AND THIS BOARD HAS THREE. The cue list belongs to whichever
+    # build ships the page: v1 named two and v2 adds `place`, the sound of an acolyte landing.
+    # Read from the build that makes the page this guard just read, which is the only pairing
+    # that means anything now there is one board.
     gen = _load("generate_action_board")
-    assert set(gains) == set(gen.CUE_SLOTS), (
-        "the page prices %s and the generator bundles %s, so one of them is silent or unpriced"
-        % (sorted(gains), sorted(gen.CUE_SLOTS)))
-    bundled, _notes = gen.bundled_sfx()
-    for slot in gen.CUE_SLOTS:
+    board = _load("generate_action_board_v2")
+    assert set(gains) == set(board.CUE_SLOTS), (
+        "the page prices %s and the build bundles %s, so one of them is silent or unpriced"
+        % (sorted(gains), sorted(board.CUE_SLOTS)))
+    bundled, _notes = gen.bundled_sfx(board.CUE_SLOTS)
+    for slot in board.CUE_SLOTS:
         f = gen.cue_file(slot)
+        # OR A CLIP ON LOAN, WHICH IS A STATE THE BUILD ALREADY NAMES. `place` has no take in
+        # set3 yet and plays another cue's file until it does; the build says so out loud in its
+        # notes. What must never happen is a cue that resolves to nothing, which is the line
+        # below: silence with no clip and no loan behind it.
+        if f is None and slot in gen.CUE_BORROWS:
+            f = gen.SFX_DIR / gen.CUE_BORROWS[slot]
         assert f is not None and f.is_file(), (
-            "the board plays %s from set %r and there is no %s_%s_sfx_vNN.ogg under sfx/general/"
-            % (slot, gen.CUE_SET, gen.CUE_SET, slot))
+            "the board plays %s from set %r and there is no %s_%s_sfx_vNN.ogg under sfx/general/ "
+            "and no loan recorded for it" % (slot, gen.CUE_SET, gen.CUE_SET, slot))
         assert bundled.get(slot, "").startswith("data:audio/ogg;base64,"), (
             "%s resolves to %s and the page did not get it" % (slot, f.name))
 
@@ -2065,39 +1468,6 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
                          (TOOL / "generate_action_board.py").read_text(encoding="utf-8")), (
         "a cue filename with a version in it is written into the generator, which freezes that "
         "slot at whatever take existed the day it was typed")
-
-
-def test_hovering_a_duty_makes_no_sound_and_fetches_on_the_change_only():
-    """mouseover bubbles, so the pointer "arrives" many times over one tile.
-
-    THIS TEST GUARDED A CUE THAT IS GONE. Hovering played `tile.ogg` at 0.12 -- the select clip
-    at a fifth of its gain -- and the rule it needed was that the cue fire on the duty under the
-    pointer CHANGING, because mouseover fires again every time the pointer moves between a tile
-    and the mark inside it, and a ribbon of eight turned a slow sweep into a stutter. The cue was
-    dropped on 2026-10-18: the ribbon answers a hover with light, and a hover is not something a
-    player did.
-
-    THE RULE OUTLIVED THE CUE, which is why this is rewritten rather than deleted. The bed
-    prefetch now rides on the same event and wants the same guard for a worse reason: unguarded,
-    crossing one tile re-asks for eleven buffers, repeatedly. Falsified by playing anything on
-    hover again, or by prefetching unconditionally.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-    body = code.split("function hover(")[1].split("\nfunction ")[0]
-    assert "sfx(" not in body, (
-        "hovering plays a sound again; the ribbon answers a hover with light: %s"
-        % [ln.strip() for ln in body.split("\n") if "sfx(" in ln])
-    assert 'sfx("hover")' not in code, "something still asks for a hover cue, which has no gain"
-
-    assert "bedPrefetch(" in body, "hovering no longer warms the beds, so a switch fades in late"
-    line = [ln for ln in body.split("\n") if "bedPrefetch(" in ln]
-    guard = [ln for ln in body.split("\n") if "duty !== was" in ln or "duty != was" in ln]
-    assert guard, "the prefetch is not guarded by the duty changing, so crossing one tile re-asks"
-    assert body.index("was = ") < body.index("bedPrefetch("), (
-        "the previous duty is not captured before `hovered` is overwritten, so the comparison is "
-        "a value against itself and never fires")
-    assert line, "bedPrefetch is named in a comment and never called"
 
 
 def test_a_sound_in_the_tree_says_where_it_came_from():
@@ -3003,221 +2373,6 @@ def test_every_sound_carries_a_measured_playback_trim():
         % (len(drifted), "\n  ".join(drifted)))
 
 
-def test_the_ribbon_holds_still_and_a_tile_that_moves_is_refused():
-    """The tiles do not move. Not on hover, not on selection, not at all.
-
-    THEY USED TO. A hovered tile rose 6px, a selected tile stayed up at the same height, and the
-    reasoning was sound: movement is the loudest signal there is and the only one that cannot be
-    mistaken for a state, since a state does not rise. It was removed anyway -- the eight tiles
-    now hold a fixed line and colour does the whole job.
-
-    SO THIS TEST IS THE OLD ONE TURNED OVER. It used to assert the lift existed, was a transform
-    rather than a height, rode on `.lit` so the wheel raised a tile for free, and gave back the
-    strip it vacated. Every one of those clauses is now a thing that must NOT be there, and the
-    cheapest way for the lift to come back is for someone to reach for the obvious property --
-    `top`, `margin-top`, `translateY` -- without knowing it was ever deliberate.
-
-    THE THREE PIECES OF MACHINERY GO TOO, and they are checked because a half-removal is worse
-    than either state. `--lift` was the distance; `.tile.lit::after` refilled the strip so a
-    pointer on the tile's bottom edge did not set off an un-hover / drop / re-hover shudder; the
-    reduced-motion rule turned the transition off for readers who asked for less movement. Left
-    behind, the ::after is an invisible 6px band hanging under every lit tile, still catching
-    hit-tests for a tile that no longer moves.
-
-    WHAT IS KEPT IS THE CROSS-HIGHLIGHT. `.lit` still exists and still carries the plate, and
-    lightFace() still sets it from either end, so hovering a wheel face still lights its tile.
-    Removing the movement was not removing the link.
-
-    Falsified by giving a tile a transform or any offsetting property in any state, by leaving
-    --lift or the vacated-strip ::after behind, or by moving `lit` onto the tile's own :hover and
-    cutting the wheel out of it.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-
-    assert "--lift" not in css, (
-        "--lift is back, so something is measuring a distance a tile is meant to travel")
-
-    # THE PROPERTY, NOT THE WORD. `transition:transform` would be the lift's timing rather than a
-    # lift, and an earlier version of this guard counted it and named the wrong fault. Both are
-    # gone now and both would be wrong to have, but the message should still be the true one.
-    for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
-        if ".tile" not in sel:
-            continue
-        for prop in ("transform", "margin-top", "margin-bottom", "translate"):
-            assert not re.search(r"(^|[;\s])%s\s*:" % prop, body), (
-                "`%s` on `%s` moves a tile, and the ribbon is meant to hold still: %s"
-                % (prop, sel.strip(), body.strip()))
-
-    assert "::after" not in css.split(".tile.lit")[-1][:200], (
-        "the vacated-strip ::after is still under a lit tile -- an invisible band catching "
-        "hit-tests for a movement that no longer happens")
-
-    # AND THE CROSS-HIGHLIGHT SURVIVES THE REMOVAL, which is the part most at risk: `.lit` now
-    # does one job instead of two, and a reader tidying up could reasonably conclude it does
-    # none. It carries the plate, and the wheel is half of where it comes from.
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-    assert ".tile:hover" not in css, (
-        "hover is on the tile's own :hover, so hovering a wheel face no longer lights it")
-    face = code.split("function lightFace(")[1].split("\nfunction ")[0]
-    assert 'classList.toggle("lit"' in face and "tile" in face, (
-        "lightFace() no longer sets `lit` on the tile, so the cross-highlight has lost the half "
-        "of its wiring that comes from the wheel")
-
-
-def test_clicking_a_mark_selects_the_action_it_stands_for():
-    """A mark IS its action -- on the duty already selected, which is the part this learned.
-
-    THE BUG THIS IS POINTED AT: the mark's handler called pickDuty, which sets the duty and
-    CLEARS the slot. So the one thing on the tile that names a single action could not select it,
-    and the only way in was the card below -- while the mark lit up under the pointer the whole
-    time, which is what made it read as broken rather than as unclickable.
-
-    THIS TEST THEN HELD THE OVERCORRECTION IN PLACE. It asserted pickDuty was absent from the
-    handler ENTIRELY, which made the fix above permanent and unqualified -- and the two marks are
-    52% of a two-action tile, so choosing a duty by clicking its tile usually chose an action too,
-    high or low depending on where the pointer landed. An assertion that a function must never
-    call another is stronger than the rule it was written for; what the rule needed was an ORDER.
-    The companion test holds that order; this one holds what it was always for, which is that the
-    mark can still reach its action.
-
-    A STATIC CHECK, AND IT SAYS SO. The lab lane installs no browser; the behaviour itself was
-    verified by driving the built page -- five heights on a two-action tile, all landing on the
-    duty with no action, and the second click on each mark taking its action.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-    seal = code.split("function slotClick(")[1].split("\nfunction ")[0]
-    assert "pickAction(" in seal, (
-        "the mark's handler does not go through pickAction, so it cannot name an action")
-    assert not re.search(r"^\s*pickDuty\(", seal, re.M), (
-        "the mark's handler calls pickDuty unconditionally again, which sets the duty and clears "
-        "the slot, so a mark cannot choose its action even on the duty you are standing on")
-    # AND THE CHOSEN MARK HOLDS ITS SOLID EDGE, by the hover's own rule rather than a second one.
-    css = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    assert re.search(r"\.seal\.filled:hover\s*,\s*\.seal\.filled\.on\s*\{"
-                     r"|\.seal\.filled\.on\s*,\s*\.seal\.filled:hover\s*\{", css), (
-        "the chosen mark and the hovered one do not draw their edge from the same rule, so the "
-        "two can come to disagree about what a solid edge means")
-    # SET FROM THE STATE, NOT WHERE IT IS CLICKED. S.slot is reached three ways -- the mark, the
-    # card below it, and picking a duty, which clears it or, for a one-action duty, chooses that
-    # action -- and a class set in the click handler is right on one of them. render() answers all
-    # three.
-    rend = code.split("function render(")[1].split("\nfunction ")[0]
-    assert 'classList.toggle("on"' in rend, (
-        "the chosen mark's class is not set in render(), so it will be wrong whenever the slot "
-        "changes by any route but clicking the mark -- the card below is one")
-    assert "pickAction" not in rend, "render() should not be picking anything"
-    on = re.search(r'classList\.toggle\("on",([^;]*)\)', rend).group(1)
-    assert "S.duty" in on and "S.slot" in on, (
-        "the chosen mark is matched on %s -- on the slot alone the same-named mark lights up in "
-        "every duty's tile at once" % on.strip())
-
-    body = code.split("function pickAction(")[1].split("\nfunction ")[0]
-    assert "S.duty" in body and "S.slot" in body, (
-        "pickAction sets only one of the two, so a mark selects a duty or an action but not both")
-    # ONE RENDER, NOT TWO. pickDuty followed by select() would have done this as well, by setting
-    # the slot, clearing it and setting it again -- drawing the board twice on the way.
-    assert body.count("render()") == 1, (
-        "pickAction draws the board %d times for one click" % body.count("render()"))
-
-
-def test_a_click_chooses_and_a_duty_with_one_action_chooses_itself():
-    """Two rules that only make sense together, so they are asserted together.
-
-    A CLICK DOES NOT UN-CHOOSE. Both routes into the slot used to toggle, so pressing the same
-    mark or the same card twice put the action back down. That was invisible while nothing marked
-    the choice, and became a misfire the moment the chosen mark started holding a solid edge.
-    Both are asserted, because one that toggles beside one that does not is the same click
-    behaving two ways depending on where it landed.
-
-    AND A DUTY WITH ONE ACTION HAS NOTHING TO ASK. Taxation and Allocation have one each, so
-    picking the duty picks it; otherwise the board sits on a tile whose single action is unchosen,
-    with an empty confirm row beside a dashed mark.
-
-    ASKED OF THE DATA, NOT OF A LIST OF NAMES. A duty gaining or losing a second action must not
-    need an edit here -- `actions` is duty_text.json's to say.
-
-    Falsified by putting either toggle back, by typing the two duties' names, or by seeding the
-    opening slot to a literal null that happens to be right today.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-
-    sel = code.split("function select(")[1].split("\n")[0]
-    assert "null" not in sel, "select() still puts the action back down: %s" % sel.strip()
-    act = code.split("function pickAction(")[1].split("\nfunction ")[0]
-    assert "null" not in act, "pickAction() still toggles: %s" % " ".join(act.split())
-
-    only = code.split("function onlySlot(")[1].split("\nfunction ")[0]
-    assert "actions === 1" in only or "actions == 1" in only, (
-        "onlySlot() does not ask how many actions the duty has: %s" % " ".join(only.split()))
-    for named in ("taxation", "allocation"):
-        assert named not in only.lower(), (
-            "onlySlot() names %s instead of counting its actions, so a duty that gains a second "
-            "one will keep choosing its first" % named)
-
-    duty = code.split("function pickDuty(")[1].split("\nfunction ")[0]
-    assert "onlySlot(" in duty, (
-        "picking a duty does not ask onlySlot(), so a one-action duty opens unchosen")
-    assert "S.slot = null" not in duty, "picking a duty still clears the slot unconditionally"
-
-    # AND THE BOARD OPENS BY THE SAME RULE, rather than on a null that is right only while the
-    # first duty on the ribbon happens to have two actions.
-    #
-    # MATCHED ON ITS ARGUMENT, not just on the call. `S.slot = onlySlot(` also describes the line
-    # inside pickDuty(), so the looser pattern passed with the opening line deleted -- it was
-    # reading the rule from the wrong place and reporting it as the right one.
-    assert re.search(r"S\.slot\s*=\s*onlySlot\(\s*S\.duty\s*\)", code), (
-        "the opening slot is not set by onlySlot(S.duty), so the board can open on a one-action "
-        "duty with its action unchosen")
-
-
-def test_the_road_is_drawn_and_nothing_below_it_moved(geo):
-    """The strip is empty on purpose, which is exactly why it needs a guard.
-
-    Nothing is drawn in it yet, so there is no artwork whose absence would be noticed and no
-    layout that would visibly break if it quietly stopped being reserved.
-
-    IT IS NO LONGER A ROW OF ITS OWN, AND THE TEST'S NAME IS NOW HALF WRONG. The strip used to
-    sit BETWEEN the ribbon and the cards with a gap either side, holding open the room a shorter
-    ribbon had freed so that nothing below it rode up. It is inside the band now -- the part of
-    the valley below the tiles, which is the ground the Merchant actually walks on -- and
-    everything below it moved up by the whole row it used to occupy. That was the point of the
-    change, so "nothing below it moved" is the one thing this can no longer claim.
-
-    WHAT SURVIVES IS WHAT IT WAS ALWAYS REALLY FOR: that the strip exists, spans what the eight
-    tiles span, is thick enough to read as a road rather than a rule, and lies where the picture
-    has painted ground for it -- between the tiles' foot and the picture's own foot.
-
-    Falsified by deleting the strip, by flattening it, or by putting it outside the picture.
-    """
-    assert geo.ROAD["height"] >= geo.GAP, (
-        "the road is %d tall, which is thinner than the gaps on this board -- it would read "
-        "as a rule rather than as a strip the Merchant travels along" % geo.ROAD["height"])
-    assert geo.ROAD["y"] == geo.TILE_Y + geo.TILE_H, (
-        "the road does not start at the tiles' foot")
-    assert geo.ROAD["y"] + geo.ROAD["height"] == geo.RIBBON_Y + geo.RIBBON_H, (
-        "the road does not reach the foot of the band")
-    # AND IT IS INSIDE THE PICTURE, which is what lets it stop being a row. A strip below the
-    # backdrop would be a band of black with a Merchant walking along it.
-    bd = geo.BACKDROP
-    assert bd["y"] <= geo.ROAD["y"] and \
-        geo.ROAD["y"] + geo.ROAD["height"] <= bd["y"] + bd["height"], (
-        "the road runs outside the picture, so the Merchant has no painted ground")
-    assert geo.ART_Y == bd["y"] + bd["height"] + geo.GAP, (
-        "the cards are not one gap under the picture")
-    # FULL WIDTH, because the Merchant rides the eight duty tiles and the strip is the road it
-    # travels along -- so it spans what they span rather than what the card row does.
-    assert geo.ROAD["x"] == geo.X0 and geo.ROAD["width"] == geo.WORK_W, (
-        "the road does not span the working width the eight tiles stand on")
-    page = TMPL.read_text(encoding="utf-8")
-    assert "#road{" in page, "the road has no rule, so the strip renders as nothing"
-    code = re.sub(r"(?m)^\s*//.*$", "", page)
-    assert re.search(r"\bdrawRoad\(\)", code.split("function draw()")[1].split("\n}")[0]), (
-        "draw() does not draw the road")
-
-
 def test_a_label_sits_the_same_distance_from_the_top_of_whatever_box_it_is_in(geo):
     """The duty's name in its tile and the action's name on its card are the same kind of thing.
 
@@ -3325,41 +2480,6 @@ def test_the_tithe_is_one_duty_column_wide_and_holds_only_its_label(geo):
         % (geo.TITHE_LABEL_TOP + geo.TITHE_LABEL_H, geo.TITHE_INNER_H))
 
 
-def test_the_tithe_column_states_no_numbers_of_its_own(gen):
-    """The seals went 64 -> 78 and the column had a 21 and a 14 typed into the template.
-
-    Nothing in it would have moved, and the label would have been pushed at with no complaint
-    from anywhere. Falsified by writing an offset back into the template.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    # THE TITHE PART OF drawSide, not all of it. The same function goes on to draw the City, whose
-    # pawn grid still has four figures typed into it -- a real instance of this fault and a
-    # separate piece of work. Widening this test to cover it would be reporting that fault as a
-    # regression in the Tithe column, which it is not.
-    # THE SPLIT ENDS AT THE CITY, which is where the Tithe's own drawing ends now that the
-    # confirm that used to follow it has gone. The marker moved; the boundary did not.
-    body = page.split("var t = GEO.tithe;")[1].split("var c = GEO.city;")[0]
-    body = re.sub(r"(?m)^\s*//.*$", " ", body)
-    # t.slots AND t.order WENT WITH THE THREE RESOURCES, and they were the two this test was
-    # really about: where each disc sat was handed over placed, as the duty tile's marks are, so
-    # the page read positions rather than recomputing a layout from a start and a repeat. There
-    # is nothing to place now, so what is asserted is the absence -- a page that still named
-    # t.slots would be one holding positions for things geometry does not publish.
-    for key in ("t.labelTop", "t.labelSize"):
-        assert key in body, "the Tithe column no longer takes %s from GEO" % key
-    for gone in ("t.tokenY", "t.tokenGap", "t.tokenX", "t.slots", "t.order", "t.token"):
-        assert gone not in body, (
-            "%s is back in the template, so the page is laying the Tithe out itself again" % gone)
-    # WHICH EDGE IT IS BOUND TO, not merely that the number is read. `bottom: px(t.labelTop)` takes
-    # the value from GEO, reads correctly, passes the line above, and hangs Take Tithe back at the
-    # foot of its column -- off the row it is supposed to be standing in.
-    assert "top: px(t.labelTop)" in body, (
-        "Take Tithe is no longer hung from the top of its box, so it has left the caption row")
-    assert "bottom:" not in body, "the Tithe column is measuring from the bottom again"
-    stray = [n for n in re.findall(r"(?<![\w.#-])(\d{2,4})(?![\w.%])", body)]
-    assert not stray, "the Tithe column has %s typed into it" % ", ".join(stray)
-
-
 def test_a_bordered_box_measures_its_children_inside_its_border(geo):
     """THE FAULT THAT KEPT COMING BACK, and the only test here that would have caught it.
 
@@ -3437,101 +2557,6 @@ def test_take_tithe_sits_on_the_action_captions_line(geo):
     # panel, below the fold, and it kept the 12 the Tithe gave up.
     assert geo.CITY_LABEL_SIZE == 12
     assert d["city"]["labelTop"] == geo.INSET
-
-
-def test_full_screen_can_always_be_left_again(gen):
-    """F takes the chrome off and asks for the display. Those are two different things.
-
-    The fault worth guarding is a page that cannot be got back. Esc leaves full screen WITHOUT
-    passing through the key handler, so if the chrome were restored by the keystroke alone the
-    board would come back with no toolbar, no save button and no way to reach either. The class is
-    therefore driven by fullscreenchange as well.
-
-    And requestFullscreen can be refused -- a file:// page, a policy, a window that is already
-    somebody else's full screen -- so the refusal is swallowed and the chrome stays off, because a
-    board filling the window is still what was asked for. A page that threw there would leave F
-    doing nothing at all.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    assert 'e.key === "f"' in page, "nothing on the board listens for F"
-    assert "body.full #bar" in page, "full screen does not take the toolbar away"
-    assert "fullscreenchange" in page, (
-        "the chrome is restored by the keystroke alone, so Esc would strand the page without a "
-        "toolbar")
-    assert "webkitfullscreenchange" in page and "webkitRequestFullscreen" in page, (
-        "only the unprefixed API is used, and this is read in Safari")
-    # The refusal must be swallowed rather than thrown.
-    assert "p.catch" in page, "a refused full-screen request would leave F doing nothing"
-    # Not while somebody is typing.
-    body = page.split('document.addEventListener("keydown"')[1].split("});")[0]
-    assert "isContentEditable" in body and "INPUT" in body, (
-        "F is swallowed from text fields, so typing an f would blank the board")
-
-
-def test_the_board_is_scaled_to_the_window_on_both_axes(gen):
-    """The board is 1400 x 1200 and a laptop window is wide and short.
-
-    fit() measured the width alone, so on any screen that could take 1400 across but not 1200 down
-    -- which is most of them -- the scale came back 1 and the bottom of the board was off the
-    screen, the wheel cut in half with nothing to say so. Falsified by dropping the height from the
-    minimum, which is the state this was found in.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = page.split("function fit(){")[1].split("\n}")[0]
-    # THE SCALE EXPRESSION, not the function. GEO.canvas.height appears again two lines further
-    # down, where the scaled height is written back to the box -- so looking anywhere in fit() for
-    # the word passes happily while the height has been dropped from the minimum, which is the
-    # exact fault. Asked of the one line that decides the scale instead.
-    scale = [l for l in body.splitlines() if "Math.min" in l]
-    assert len(scale) == 1, "fit() has %d candidate scale lines" % len(scale)
-    assert "GEO.canvas.width" in scale[0] and "GEO.canvas.height" in scale[0], (
-        "the scale is not taken from both axes, so the board can run off the bottom of the "
-        "window: %s" % scale[0].strip())
-    assert "innerHeight" in body, "fit() does not look at how tall the window is"
-    # The chrome above the stage is read off the page; a typed allowance goes stale the first time
-    # the note bar appears or the toolbar wraps to two rows.
-    assert "offsetHeight" in body, "fit() is guessing the height of the chrome above the board"
-    stray = [n for n in re.findall(r"(?<![\w.#-])(\d{2,4})(?![\w.%])", body)]
-    assert not stray, "fit() has %s typed into it" % ", ".join(stray)
-
-
-def test_the_caption_is_made_readable_on_the_letters_and_not_over_the_picture(gen):
-    """The scrim is gone and must not come back by the front door or the side one.
-
-    A gradient across the top of the card bought the caption its contrast by darkening a strip of
-    fourteen pictures, in the corner the briefs reserve for quiet dark ground -- paying for one
-    word with the top of every image. The halo pays for it on the glyphs instead. Falsified by
-    restoring the gradient, or by dropping the shadow and leaving the ink bare.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    block = page.split(".art .nm{")[1].split("}")[0]
-    assert "text-shadow" in block, "the action caption has no halo and sits bare on the picture"
-    assert "background" not in block, (
-        "the action caption has a background again -- the scrim was removed on purpose")
-
-
-def test_the_caption_takes_all_four_of_its_measurements_from_geo(gen):
-    """The row holds in geometry.py and can still break in the page.
-
-    capLh was exported for a long time and never applied, so the caption silently took the body's
-    1.4 while CAP_H was computed from 1.2. That cost nothing while the caption stood alone. It
-    costs the row the moment Take Tithe shares its line, because the Tithe label IS given its line
-    height and the caption would not be -- two line heights, one row, visibly out. Falsified by
-    dropping any of the four, which is exactly how the first one went missing.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = page.split('nm.className = "nm"')[1].split("art.appendChild(nm)")[0]
-    for key in ("GEO.art.capSize", "GEO.art.capLh", "GEO.art.capPadY", "GEO.art.capPadX"):
-        assert key in body, "the action caption no longer takes %s from GEO" % key
-
-
-def test_the_city_states_no_numbers_of_its_own(gen):
-    """The last place in the template that still carried geometry. Falsified by typing one back."""
-    page = TMPL.read_text(encoding="utf-8")
-    body = page.split("var c = GEO.city;")[1].split("\n}")[0]
-    body = re.sub(r"(?m)^\s*//.*$", " ", body)
-    stray = re.findall(r"(?<![\w.#-])(\d{2,4})(?![\w.%])", body)
-    assert not stray, "the City has %s typed into it" % ", ".join(stray)
 
 
 def test_the_folders_a_walk_must_skip_have_one_owner(gen):
@@ -3643,200 +2668,6 @@ def test_a_single_mark_stands_on_the_same_line_as_everyone_elses_first(geo):
         "a single mark sits at x=%d and a first-of-two at x=%d" % (one["x"], first_of_two["x"]))
 
 
-def test_the_tile_is_the_plate_seen_through_glass_and_the_mark_adds_nothing_behind_itself(gen):
-    """Falsified by painting a ground behind a mark again, or by making the tile opaque.
-
-    THE NAME OF THIS TEST HAS CHANGED TWICE AND BOTH TIMES FOR THE SAME REASON: the claim kept
-    outliving its own wording. It was "the same purple" when the plate was purple; then "the same
-    plate the marks are grounded on" when the plate went slate and a mark still had a ground. A
-    mark has no ground now, so being grounded on the same thing is not a claim any more.
-
-    WHAT SURVIVES IS ONE FACT ABOUT THE TILE. It is --plate at --tile-alpha: the plate's colour,
-    seen through glass, with the backdrop behind it. That is what makes a ground behind a mark
-    wrong rather than merely unnecessary -- there is no single colour for one to match, at any
-    height of any tile, so it would draw a square wherever it stopped agreeing.
-
-    AND THE MARK ADDS NOTHING. A cutout is the emblem on transparency; it needs no field, and the
-    board gives it none. Both grounds, selected and not, are asserted in
-    test_a_selected_tile_catches_light_and_its_marks_bring_no_ground_of_their_own; what is
-    asserted here is only that the RULES exist to say so, so that neither tile can silently fall
-    back to the other's.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    assert "--plate:" in page, "the plate's colour is no longer named on :root"
-    import re as _re
-    tile = _re.search(r"^\.tile\{([^}]*)\}", page, _re.M | _re.S)
-    assert tile, "the tile has no rule of its own"
-    assert "var(--plate)" in tile.group(1), (
-        "the duty tile is not drawn from the plate: %s" % " ".join(tile.group(1).split()))
-    assert "--tile-alpha" in tile.group(1), (
-        "the tile is opaque again, so the backdrop behind it cannot be seen at all: %s"
-        % " ".join(tile.group(1).split()))
-    assert _re.search(r"\n\.seal\.plate\{", page), "the mark's ground has no rule of its own"
-    assert ".tile.sel .seal.plate{" in page, (
-        "the selected tile's ground has no rule of its own, so it keeps the unselected one and "
-        "the square comes back the moment the tile stops being that colour")
-
-
-def test_a_duty_can_be_picked_from_the_wheel_as_well_as_the_ribbon(gen):
-    """Falsified by wiring the face to anything but pickDuty, or by leaving it unclickable.
-
-    A duty tile and a wheel face are two handles on ONE duty. The tile could already be clicked
-    and the face could not -- it carried a hover highlight and `cursor: default`, which is a thing
-    that lights up under the pointer and then refuses to be pressed. Both go through pickDuty, so
-    the selection, the action cards and the wheel all follow from one piece of state rather than
-    from whichever handle was used.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    assert "#wheel path[data-face]{cursor:pointer" in page, (
-        "the wheel's faces are not offered as clickable")
-    wheel = page.split("function drawWheel()")[1].split("function drawFigures()")[0]
-    assert "pickDuty(slug)" in wheel, (
-        "a wheel face does not go through pickDuty, so the two handles can disagree")
-
-
-def test_picking_a_duty_lights_it_on_the_wheel_and_in_the_ribbon(gen):
-    """Falsified by painting the tile's selection and not the wheel's, which is where it started.
-
-    `sel` on the tile has existed since there was a board; the face had no selected state at all,
-    so picking a duty lit the ribbon and left the wheel saying nothing. Both are now set from the
-    SAME loop -- two loops would be two answers the first time one of them was edited, which is
-    the rule lightFace() already states for the hover pair.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    assert '#wheel path[data-face].sel{' in page, "the wheel face has no selected state"
-    # SELECTION AND HOVER HAVE TO BE TELLABLE APART. Both light the face; while you hover one face
-    # with another selected, identical highlights would leave the board showing two and saying
-    # which is which nowhere.
-    sel = page.split('#wheel path[data-face].sel{')[1].split('}')[0]
-    assert "stroke:" in sel, (
-        "a selected face is only brightened, so it is the same picture as a hovered one")
-    # ONE LOOP, BOTH PAINTED.
-    i = page.index('tile.classList.toggle("sel", d.slug === S.duty)')
-    nearby = page[i:i + 600]
-    assert 'face.classList.toggle("sel", d.slug === S.duty)' in nearby, (
-        "the wheel's selection is not painted beside the tile's, so they can drift apart")
-
-
-def test_the_controls_are_one_column_of_marks_and_the_old_buttons_are_gone(geo, gen):
-    """Five objects became one, and the half-done version of that change still renders.
-
-    WHAT THIS REPLACES. There were three Confirm buttons -- one under each action card, one under
-    the Tithe, only ever one of them visible -- and two standing buttons, Show Map and Hire
-    Building, in the side column. They are now three marks in a column at the working edge. The
-    confirm row's 64px went to the road, which is why nothing below the ribbon moved.
-
-    THE FAILURE IT CATCHES IS A HALF-DONE REMOVAL. A template still reading GEO.confirm against a
-    geometry that no longer publishes it throws inside a draw function, and the board comes up
-    with everything before the throw drawn and everything after it missing -- a page that looks
-    like a layout bug rather than an error. So both sides are asserted: geometry publishes the
-    column and not the old objects, and the template draws from the column and names none of them.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"/\*.*?\*/", " ", page, flags=re.S)
-    code = re.sub(r"<!--.*?-->", " ", code, flags=re.S)
-    code = re.sub(r"(?m)^\s*//.*$", " ", code)
-
-    # GEOMETRY'S SIDE. The column is published whole -- its slots, its order and its size -- so
-    # the page has nothing left to work out.
-    marks = geo.as_dict()["marks"]
-    assert list(marks["order"]) == list(geo.MARKS_ORDER), "the column's order is not geometry's"
-    # A CONTROL IS A TILE'S MARK, FULL STOP. This used to be SEAL - 2*SEAL_BORDER: a mark on a
-    # tile wore a frame and was border-box, so it showed that much artwork, and a control with no
-    # frame had to be that size to come out the same. Neither wears a frame now, so the correction
-    # has nothing left to correct and the two are one number -- which is the better state, since a
-    # subtraction that evaluates to the thing it is subtracted from is a trap waiting for whoever
-    # next changes one side of it.
-    # READ OFF THE RECTS, because the rects are the only place the size is published. It was also
-    # published as a bare `size` beside them for a while and read by nobody -- one number stated
-    # twice, which is how two numbers start.
-    for name in marks["order"]:
-        assert marks[name]["width"] == marks[name]["height"] == geo.MARK, (
-            "%s is not a MARK-sized square" % name)
-        assert marks[name]["width"] == geo.SEAL, (
-            "a control is %d and a tile's mark is %d" % (marks[name]["width"], geo.SEAL))
-    assert "size" not in marks, (
-        "the column's size is published beside the rects as well as in them, so the two can drift")
-    # AND IT STANDS ON ALLOCATION'S, to the pixel. This is the claim the section is built on: the
-    # column is the eighth tile's artwork carried down, not merely near it or centred under it.
-    # ASKED OF tile_x(), which is two steps from the pitch now: the column, then the tile centred
-    # in it, then the mark centred in the tile. Adding BORDER to the pitch directly -- which is
-    # what this did -- lands 40 to the left of the mark and calls a correct board broken.
-    art_x = geo.tile_x(geo.TILES - 1) + geo.BORDER + geo.seal_slots(1)[0]["x"]
-    for name in marks["order"]:
-        assert marks[name]["x"] == art_x, (
-            "%s is at %d and Allocation's artwork at %d" % (name, marks[name]["x"], art_x))
-    # THE AIR BETWEEN THEM IS THE AIR A TILE KEEPS BETWEEN PICTURES, and that is now the same 6
-    # the boxes are apart. It was SEAL_INSET plus the two frames the pair spent -- 10 of clear
-    # space between two framed pictures where the boxes were 6 apart -- and matching the 6 back
-    # then matched the arithmetic and not the eye, which the column did at first. With no frames
-    # the clear space and the box gap are the same number again.
-    # AND IT IS MEASURED BETWEEN THE BOXES, which is the change. It used to be between the marks,
-    # because a mark was all there was; each one now stands in a .panel of its own, so the gap
-    # the eye sees is box to box and the marks sit a pad further apart than they look. Measured
-    # on the marks this reads 18 and means nothing.
-    #
-    # AND ONLY WITHIN THE STANDING PAIR. The commit is deliberately far below -- check() holds
-    # that distance to GAP_WIDE, and it is what makes its arrival read as news -- so a loop over
-    # all three would be asserting the two-group layout away.
-    boxes = [marks[n]["box"] for n in marks["order"]]
-    for a, b in zip(boxes[:-2], boxes[1:-1]):
-        air = b["y"] - (a["y"] + a["height"])
-        assert air == geo.SEAL_INSET, (
-            "two standing control boxes are %d apart and a tile keeps %d of clear air"
-            % (air, geo.SEAL_INSET))
-    # AND THE OLD OBJECTS ARE NOT STILL THERE UNUSED. A rect left in as_dict() with nothing
-    # drawing it is the state this page spent a version in before anyone noticed.
-    published = geo.as_dict()
-    for gone in ("confirm", "showMap", "hire", "standing"):
-        assert gone not in published, (
-            "geometry still publishes %r, so something can still be drawing it" % gone)
-    for gone in ("CONFIRM_Y", "CONFIRM_H", "STANDING_H", "HIRE_Y", "MAP_Y", "confirm_for"):
-        assert not hasattr(geo, gone), "geometry still carries %s" % gone
-
-    # THE TEMPLATE'S SIDE. Drawn from the published slots, by the published order.
-    body = code.split("function drawMarks()")[1].split("\nfunction ")[0]
-    assert "M.order.forEach" in body, (
-        "the column is not drawn by geometry's own order, so a fourth mark would need an edit here")
-    assert "box(at)" in body, "a mark is not placed at the rect geometry gives it"
-    # NOT REBUILT HERE. The stack is one multiplication, which is exactly the kind of arithmetic
-    # that gets retyped into a drawing and then disagrees with the module that owns it.
-    for sign in ("GEO.marks.size", "SEAL", "+ i *", "* (", "inset"):
-        assert sign not in body.replace("M.order", ""), (
-            "drawMarks() is working the column out rather than reading it: %r" % sign)
-
-    # ONLY THE COMMIT SPEAKS. A board where all three marks make the confirm sound teaches that
-    # the sound means "pressed" rather than "committed", which is the one thing it is for.
-    assert body.count('sfx("confirm")') == 1, (
-        "%d marks play the confirm cue" % body.count('sfx("confirm")'))
-    assert "name === COMMIT" in body, "the cue is not bound to the commit mark in particular"
-
-    # THERE IS NO FRAME, AND THE WAY THAT IS HELD HAS TURNED OVER. The frame used to be geometry's
-    # number -- SEAL_BORDER set a border in the stylesheet and a WIDTH in the column -- so this
-    # asserted that the rule read var(--seal-border) rather than a typed 2px, because two owners
-    # of one fact meant the border could move while the column went on being sized off the old
-    # value: a page that renders perfectly with the control no longer equal to the artwork.
-    #
-    # NOW THE FACT IS THAT THERE IS NO NUMBER AT ALL, so what has to be asserted is the absence,
-    # at both ends: the stylesheet must not grow a border back, and geometry must not go on
-    # publishing one for it to grow back FROM. A leftover sealBorder in the ribbon dict is the
-    # half-done state this whole test exists to catch.
-    rule = decls_for(page, ".seal.filled")
-    assert re.search(r"border:\s*0", rule), "the mark's frame is back: %r" % rule
-    assert not re.search(r"border(-\w+)?:\s*[1-9]", rule), (
-        "the mark has been given a border width again: %r" % rule)
-    assert "--seal-border" not in code, (
-        "the page still carries --seal-border, so a frame can come back in one line")
-    assert "sealBorder" not in json.dumps(geo.as_dict()), (
-        "geometry still publishes sealBorder, which is a frame width for a mark that has no frame")
-
-    # AND NOTHING IN THE PAGE STILL REACHES FOR WHAT GEOMETRY DROPPED.
-    for gone in ("GEO.confirm", "GEO.showMap", "GEO.hire", "GEO.standing", "fitConfirm",
-                 "btn standing", "confirm-tithe"):
-        assert gone not in code, (
-            "the page still uses %r, which geometry no longer publishes" % gone)
-
-
 def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
     """Three emblems that were one borrowed emblem, and a fallback that has to stay honest.
 
@@ -3874,12 +2705,10 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
 
     # AND THE GENERATOR ACTUALLY BUNDLES THEM. The template could ask for a key nothing supplies
     # and the board would quietly draw three placeholders -- which is what it did before this.
-    # EVERY MARK EITHER COLUMN DRAWS, which is COLUMN_ORDER: this board's three and the fourth
-    # that only v2 has room for. One bundler serves both, because a cut on disk that nothing
-    # bundles is the harder fault to see -- the column draws a placeholder over it and looks
-    # finished.
+    # EVERY MARK THE COLUMN DRAWS. A cut on disk that nothing bundles is the harder fault to
+    # see: the column draws a placeholder over it and looks finished.
     images, notes = gen.bundled_controls()
-    for name in geo.COLUMN_ORDER:
+    for name in geo.MARKS_ORDER:
         assert "control:%s" % name in images, (
             "the generator bundles no art for the %s mark: %s" % (name, notes))
         assert images["control:%s" % name].startswith("data:image/png;base64,"), name
@@ -3896,12 +2725,16 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
     # THE WORDING IS duty_text.json'S. A `labels` object typed into the page is the fault that
     # file exists to end, and the icon lab reads the same three strings for its card titles.
     assert "CONTROLS[name]" in body, "the controls' names are not read from the shared wording"
+    # ASKED OF THE CODE AND NOT OF THE PROSE. The names must not be typed into the DRAWING; the
+    # comments around it discuss "Confirm" by name constantly, and a substring search over the
+    # whole file cannot tell an explanation from an instruction.
+    drawn = re.sub(r"(?m)^\s*//.*$", "", re.sub(r"/\*.*?\*/", "", page, flags=re.S))
     for typed in ('"Show Map"', '"Hire a building"', '"Confirm"'):
-        assert typed not in page, (
+        assert typed not in drawn, (
             "%s is typed into the template again, so it can differ from duty_text.json" % typed)
     said = gen.control_text()
     assert [said[k]["name"] for k in geo.MARKS_ORDER] == [
-        "Show Map", "Hire a building", "Confirm"]
+        "Show Map", "Hire a building", "Start again", "Confirm"]
 
 
 def test_an_unrecorded_control_is_left_out_and_named(gen, tmp_path, monkeypatch):
@@ -3947,174 +2780,6 @@ def test_a_control_without_wording_stops_the_build(gen, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         gen.control_text()
     assert "commit" in str(e.value), "the refusal should name the mark that has no wording"
-
-
-def test_a_blended_overlay_is_isolated_to_what_it_is_blending_with(gen):
-    """A mix-blend-mode element blends with its nearest STACKING CONTEXT, not with its parent.
-
-    WHAT WENT WRONG. Each action card carries a `lift` overlay at mix-blend-mode:screen, to raise
-    the flames in that card's own picture. `.art` is position:absolute with z-index:auto, which
-    does NOT open a stacking context -- so the overlay was blending against everything painted
-    beneath it across the whole board: the backdrop valley, the road, the ribbon. The effect was
-    reaching outside the card it belongs to, and nothing looked obviously wrong, because screening
-    a 4%-opacity warm wash over a dark backdrop looks much like screening it over a dark picture.
-
-    WHAT MADE IT VISIBLE was the flicker. A blending group spans its whole stacking context and has
-    to be rasterised together, so anything that changes compositing elsewhere on the board -- a
-    tile taking its hover transform, a control animating its filter -- invalidates it. Both cards
-    flashed while it was rebuilt: a black rectangle on each side of the action row, on every hover.
-
-    THE GUARD IS GENERAL, not a note about this one overlay. Any rule that blends has to have its
-    container isolated, and the container is the selector it hangs off. A second blended overlay
-    added later gets the same check without anybody remembering this.
-
-    Falsified by dropping `isolation:isolate` from .art, which is the whole fix and reads like a
-    tidy-up.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    css = page.split("<style>")[1].split("</style>")[0]
-    css = re.sub(r"/\*.*?\*/", " ", css, flags=re.S)
-
-    blended = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)
-               if "mix-blend-mode" in m.group(2)]
-    assert blended, "nothing blends any more -- has the lift overlay gone?"
-    for sel in blended:
-        parts = sel.split()
-        assert len(parts) > 1, (
-            "%r blends and is not inside anything, so it blends with the whole page" % sel)
-        holder = parts[0]
-        rules = [m.group(2) for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)
-                 if m.group(1).strip() == holder]
-        assert rules, "%r blends inside %s and there is no rule for %s" % (sel, holder, holder)
-        body = " ".join(rules)
-        assert "isolation:isolate" in body.replace(" ", ""), (
-            "%s blends, and %s does not isolate -- so it blends with everything painted under "
-            "the board rather than with its own card" % (sel, holder))
-
-
-def test_the_commit_appears_only_when_there_is_something_to_commit(geo, gen):
-    """It is the confirm button, so it keeps the confirm button's one behaviour.
-
-    The three it replaced were drawn `display:none` until their own slot was chosen -- one under
-    each card, one under the Tithe. Collapsing them into a single mark at the end of the row made
-    it easy to lose that: a mark that is always there reads as a button that is always pressable,
-    on a board whose whole grammar is choose-then-confirm, and it would offer to commit nothing.
-
-    Map and Hire are NOT gated: they are standing offers, available whatever is chosen.
-
-    Falsified by drawing all three unconditionally, which is how the column was first built, or by
-    gating on the wrong thing -- the duty rather than the slot -- which looks right on a one-action
-    duty and is wrong on the other six.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    code = re.sub(r"(?m)^\s*//.*$", " ", re.sub(r"/\*.*?\*/", " ", page, flags=re.S))
-
-    # THE NAME IS NOT TYPED TWICE. Two rules turn on which mark commits -- its cue and whether it
-    # shows -- and the second arrived much later, which is when a second copy gets written.
-    m = re.search(r'var COMMIT = "([a-z]+)"', code)
-    assert m, "the commit mark is not named once"
-    assert m.group(1) in geo.MARKS_ORDER, (
-        "the template commits %r and geometry's marks are %s" % (m.group(1), geo.MARKS_ORDER))
-    assert code.count('"commit"') == 1, (
-        "the commit's name is written into the page more than once, so the two can disagree")
-
-    # GATED ON THE SLOT, in render(), where everything else that follows the selection is set.
-    body = code.split("function render()")[1].split("\nfunction ")[0]
-    g = re.search(r'getElementById\("mark-" \+ COMMIT\)\.classList\.toggle\("off", ([^)]+)\)',
-                  body)
-    assert g, "render() does not show or hide the commit mark"
-    assert g.group(1).strip() == "!S.slot", (
-        "the commit is gated on %r rather than on whether a slot is chosen" % g.group(1).strip())
-    assert ".mark.off{display:none}" in page.replace(" ", ""), (
-        "the off class has no rule, so the commit is always on show")
-    # AND NOTHING GATES THE OTHER TWO.
-    for other in [n for n in geo.MARKS_ORDER if n != m.group(1)]:
-        assert ('"mark-%s"' % other) not in body, (
-            "render() touches the %s mark, which is a standing offer and should always show"
-            % other)
-
-
-def test_a_control_is_a_button_and_a_tile_mark_is_a_choice(gen):
-    """The two look alike and must not read alike.
-
-    A mark on a duty tile wears a dashed border that firms up when you hover or choose it: the
-    border is the SLOT, and the thing inside it is an action you select. The three controls are
-    the same artwork at the same size with no border at all, because they are pressed rather than
-    chosen. Give them the tile's edge and the board grows three more selectable-looking squares
-    in a grammar that is entirely select-then-confirm.
-
-    Falsified by drawing a control with class `seal filled`, which is the obvious way to get the
-    sizing for free and the exact mistake that would cost the distinction.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = page.split("function drawMarks()")[1].split("\nfunction ")[0]
-    assert '"mark"' in body, "a control is not drawn as a mark"
-    # THE CLASS, NOT THE WORD. The placeholder is borrowed from a duty tile and its key is
-    # "seal:allocation:actionA", so a bare substring test here fails on the thing it is meant to
-    # allow. What must not appear is `seal` as a CLASS -- which is "seal" or "seal filled", never
-    # followed by a colon.
-    assert not re.search(r'"seal(?!:)', body), (
-        "a control is drawn with the duty tile's seal class, so it wears the slot's dashed edge "
-        "and reads as something you select")
-    rule = page.split(".mark{")[1].split("}")[0]
-    assert "border" not in rule, "the controls column has a frame, which is not what was asked for"
-    # AND THE HOVER MOVES NOTHING. Same box, same place: these sit at geometry's rect and are
-    # border-box, so an edge appearing under the pointer would shift the artwork inside it.
-    hov = page.split(".mark:hover{")[1].split("}")[0]
-    for moves in ("border", "width", "height", "transform", "padding", "margin"):
-        assert moves not in hov, (
-            "hovering a control changes %s, so the drawing inside it moves" % moves)
-
-
-def test_the_phase_row_is_rebuilt_rather_than_added_to():
-    """drawPhases() is its own click handler, so it must clear before it appends.
-
-    WHAT HAPPENED WITHOUT THIS. Every click on Beginning of Turn, Sowing or Action Selection appended
-    a second set of three buttons, so the row grew by three each time. The real damage was
-    quieter: a loop at the end of the function walked holder.children -- six, then nine -- against
-    GEO.phases[i], which is three, threw on the undefined, and took note() and setStatus() down
-    with it. The phase line and the placeholder note therefore stopped updating the moment the
-    first duplicate appeared, which is the kind of thing that reads as "the phases do nothing"
-    rather than as an error.
-
-    A STATIC CHECK, AND IT SAYS SO. The lab lane installs no browser, so this reads the template
-    rather than clicking the button; the behaviour itself was verified by driving the built page.
-    Falsified by deleting the clear, or by putting the second aria-pressed pass back.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = page.split("function drawPhases()")[1].split("\nfunction ")[0]
-    code = re.sub(r"(?m)^\s*//.*$", "", body)
-
-    assert re.search(r'holder\.(textContent\s*=\s*""|innerHTML\s*=\s*""|replaceChildren\(\))', code), (
-        "drawPhases() appends into #phases without emptying it first, so every click adds "
-        "another set of phase buttons")
-    assert code.index("holder.appendChild") > code.index("holder."), (
-        "the clear has to come before the appends")
-    assert "GEO.phases[i]" not in code, (
-        "the second aria-pressed pass is back: it indexes GEO.phases by a holder.children index, "
-        "which throws as soon as the two lengths disagree")
-    assert code.count('setAttribute("aria-pressed"') == 1, (
-        "aria-pressed is set in more than one place, so the two can disagree")
-
-
-# =================================================================================================
-# THE ONE NUMBER THAT CAN BE SET AT LAUNCH
-#
-# geometry.configure() exists so a mark size can be tried without editing geometry.py and
-# remembering to put it back. These load their own copy of the module, because configure()
-# reassigns module globals and the `geo` fixture is module-scoped -- a test that configured the
-# shared one would quietly change the board every test after it measures.
-
-# test_the_tithe_tokens_move_with_the_tile_marks IS GONE WITH THE THREE RESOURCES. It held one
-# lever to two sizes: a flag that resized the eight tiles' marks and left the Tithe's discs where
-# they were reads as a layout fault rather than as a setting, so configure() had to move TOKEN
-# with SEAL, and above the box's cap the lever had to stop at the box rather than run past it.
-#
-# THE CLAIM IT MADE HAS NOT GONE, ONLY ITS SECOND SUBJECT. "One lever moves everything on the
-# mark's chain" is now test_setting_the_mark_size_moves_everything_derived_from_it_and_nothing_
-# else, which derives that chain from the source instead of listing it -- so the tile, which took
-# the discs' place as the thing that must move with the mark, is covered without anybody
-# remembering to add it.
 
 
 def test_a_mark_too_big_for_the_tile_is_refused_rather_than_drawn():
@@ -4642,29 +3307,6 @@ def test_the_server_refuses_a_path_that_leaves_the_sfx_folder():
         assert gen.served_sfx(bad) is None, "%s was served" % bad
 
 
-def test_the_crossfade_length_is_written_once():
-    """Two copies of 1.5 disagree the first time one is changed.
-
-    Falsified by naming the number again anywhere else in the template.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = re.sub(r"/\*.*?\*/", "", re.sub(r"^\s*//.*$", "", page, flags=re.M), flags=re.S)
-
-    # THE TEST IS ABOUT THE NUMBER, NOT THE NAME. Counting assignments to BED_FADE_S missed a
-    # second `var BED_FADE_ALT = 1.5` entirely -- the mutation survived, which is the only reason
-    # this is written the way it is. What can diverge is the literal.
-    lines = body.splitlines()
-    at = [i + 1 for i, ln in enumerate(lines) if re.search(r"(?<![\w.])1\.5(?![\w.])", ln)]
-    assert len(at) == 1, "1.5 appears on lines %s; the fade length lives in one place" % at
-    assert re.match(r"\s*var BED_FADE_S = 1\.5;\s*$", lines[at[0] - 1]), (
-        "the only 1.5 in the page is not BED_FADE_S's: %r" % lines[at[0] - 1])
-
-    assert len(re.findall(r"BED_FADE_S\s*=", body)) == 1, "BED_FADE_S is assigned more than once"
-    stray = re.findall(r"setValueCurveAtTime\([^,]+,[^,]+,\s*([^)]+)\)", body)
-    assert stray and all("BED_FADE_S" in s for s in stray), (
-        "a fade is scheduled with a length that is not BED_FADE_S: %s" % stray)
-
-
 def test_every_bed_carries_the_true_length_its_loop_needs():
     """A loop pinned to the decoder's duration wraps through Vorbis padding every time.
 
@@ -4759,51 +3401,6 @@ def test_a_last_page_that_ends_no_packet_is_refused_rather_than_read_as_huge(tmp
     src = (TOOL / "generate_action_board.py").read_text(encoding="utf-8")
     assert "could not read a length out of" in src, (
         "a bed with an unreadable length is bundled with no note saying its loop is unpinned")
-
-
-def test_the_page_loops_on_that_length_and_not_on_the_buffer():
-    """Carrying the true length and then not using it is the same bug with extra steps.
-
-    Falsified by dropping loopEnd, or by setting it from the AudioBuffer.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    body = re.sub(r"/\*.*?\*/", "", re.sub(r"^\s*//.*$", "", page, flags=re.M), flags=re.S)
-    assert re.search(r"\.loopStart\s*=\s*0\b", body), "loopStart is never pinned to 0"
-    m = re.search(r"\.loopEnd\s*=\s*([^;]+);", body)
-    assert m, "loopEnd is never set, so every loop wraps through the decoder's padding"
-    assert "seconds" in m.group(1), (
-        "loopEnd is set from %r rather than from the length read off the file" % m.group(1).strip())
-
-
-def test_a_mark_on_an_unselected_duty_chooses_the_duty_and_no_action():
-    """Choosing a duty must not choose an action for you, whatever part of the tile you hit.
-
-    THE MARKS ARE MOST OF THE TILE: 39x39 each inside 57x101, two of them on a duty with two
-    actions, stacked top and bottom and covering 52% of it. While the mark called pickAction
-    unconditionally, aiming at a tile and landing on an action was the usual case rather than the
-    odd one, and WHICH action depended on whether you had clicked high or low. The guard is on the
-    order of the two branches, because the bug is not that pickAction is reachable -- it has to be,
-    on the duty already selected -- but that it was reachable FIRST.
-
-    Falsified by deleting the pickDuty branch, by flipping `!==` to `===`, or by putting the
-    pickAction call ahead of it.
-    """
-    page = TMPL.read_text(encoding="utf-8")
-    m = re.search(r"function slotClick\(ev\)\{(.*?)\n\}", page, re.S)
-    assert m, "slotClick is not where this test expects it"
-    body = re.sub(r"^\s*//.*$", "", m.group(1), flags=re.M)
-
-    guard = re.search(r"if\s*\(\s*d\.duty\s*(!==|===|!=|==)\s*S\.duty\s*\)\s*return\s+pickDuty\(", body)
-    assert guard, "slotClick has no branch sending a mark on another duty to pickDuty"
-    assert guard.group(1) == "!==", (
-        "the branch tests d.duty %s S.duty, which sends the mark of the duty you are ALREADY on "
-        "to pickDuty and clears the action it was meant to choose" % guard.group(1))
-
-    act = body.find("pickAction(")
-    assert act >= 0, "slotClick never reaches pickAction, so a mark cannot choose its action"
-    assert guard.start() < act, (
-        "pickAction is reached before the duty is compared, so a mark still chooses an action on "
-        "a duty that was not selected")
 
 
 def test_the_bench_takes_the_in_use_set_from_the_board_rather_than_its_own_copy():

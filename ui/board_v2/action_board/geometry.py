@@ -535,22 +535,20 @@ def tile_x(i: int) -> int:
 # WHAT IT COSTS: 43px at the right of the action row with nothing in it, and the Tithe down to 120
 # from 159, since the Tithe is what the row has left after the cards and this. Both are real and
 # neither is hidden: the strip has no owner until something lands in it.
-MARKS_ORDER = ("map", "hire", "commit")
-# AND A FOURTH, WHICH ONLY THE V2 COLUMN HAS ROOM FOR.
-#
-# Start again restarts the phase you are in, and it belongs beside the confirm because the two are
-# one gesture's opposites: that one says this part is done, this one says do it again. ABOVE the
-# confirm, so the confirm keeps the foot of the column it has always had and the mark that ends a
-# turn is still the last thing in it.
-#
-# WHY IT IS NOT IN MARKS_ORDER. The two boards lay this column out differently. v1 stacks from the
-# titles' line with the commit pinned at the row's foot, and the span between them is 229 against
-# the 248 that four boxes need -- a fourth name there overlaps the commit by 31, at any air, so
-# the rule cannot hold it. v2 divides its own panel into as many gaps as it has marks plus one and
-# takes a fourth without being told anything. So the column differs between the boards, and this
-# is the line that says so rather than a second list that drifts.
+# WHICH MARK BEGINS THE PHASE AGAIN, named because two rules turn on it: the press it answers
+# and the cue it plays.
 REDO_MARK = "redo"
-COLUMN_ORDER = MARKS_ORDER[:-1] + (REDO_MARK,) + MARKS_ORDER[-1:]
+# AND THE COLUMN, IN THE ORDER IT IS DRAWN.
+#
+# THERE WERE TWO OF THESE FOR AS LONG AS THERE WERE TWO BOARDS. v1 stacked its marks from the
+# titles' line with the commit pinned at the row's foot -- 229px of span against the 248 four
+# boxes need -- so it could not hold the restart, and this file carried its three alongside v2's
+# four. Every change to the column then had to answer "which list?", which is a question about a
+# page that no longer exists. One board, one list.
+#
+# THE RESTART SITS ABOVE THE COMMIT, which keeps the foot of the column because it is the mark
+# that ends a turn.
+MARKS_ORDER = ("map", "hire", REDO_MARK, "commit")
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.
@@ -1020,52 +1018,6 @@ def tiles() -> dict:
             for i, (slug, _n, _d) in enumerate(DUTIES)}
 
 
-def mark_slots() -> dict:
-    """The controls, which are TWO groups in one column and used to be one stack of three.
-
-    THEY ARE NOT THREE OF A KIND, and spacing them as though they were said they are. Show Map and
-    Hire Building are always on the board; the commit appears only once an action has been chosen.
-    Evenly stacked, the commit arriving read as a third item joining a list -- the eye had no
-    reason to treat the new thing as different from the two that had been there all along. The
-    whole value of that mark is that its appearance is news.
-
-    SO THE STANDING PAIR GOES TO THE TOP OF THE ROW AND THE COMMIT STAYS AT THE FOOT, and the
-    space between them is what makes the arrival legible. It is not a gap in the board's sense --
-    see check(), which holds it to GAP_WIDE or more and reports it, the same treatment the
-    Tithe-to-controls strip gets.
-
-    THE PAIR LINES UP ON THE TITLES, not on the top of the row. CAP_TEXT_FOOT is where "Construct
-    Building", "Construct Road" and "Take Tithe" stop, and the pair hangs one MARK_AIR above it,
-    so the column's own internal air is also the air between the titles' line and the first mark.
-    That is the only number in this function that is a choice, and it is the column's own.
-
-    THE BOX IS WHAT IS PLACED NOW, AND THE MARK SITS IN IT. Every y here is a box top; the mark
-    is CONTROL_PAD inside. That is the change the ground brought with it -- a box round a mark
-    where it stood would have overlapped its neighbour, since two pads is 12 and the column's
-    air is 6 -- and it is also the more honest statement of what the column is.
-
-    WHICH MOVED TWO MARKS AND NOT THE THIRD. The commit's box foot is the row's foot, so its
-    mark lands at exactly the 432 it already had; the two standing marks come down by the pad.
-    """
-    standing = MARKS_ORDER[:-1]
-    pitch = CONTROL_BOX + MARK_AIR
-    # THE FIRST BOX ON THE TITLES' LINE, which is what CAP_TEXT_FOOT is named for. It is the BOX
-    # that lines up with the lettering now rather than the mark, because the box is the object
-    # the eye sees -- a mark aligned inside a box that is not would look like neither.
-    top = CAP_TEXT_FOOT - MARK_AIR
-    boxes = {name: top + i * pitch for i, name in enumerate(standing)}
-    # AND THE LAST BOX'S FOOT IS THE ROW'S FOOT, which is a sharper rule than the mark's old one
-    # and a visible alignment rather than an arithmetic one: the commit's lower edge now lands on
-    # the same line as the bottom of both action cards and the Tithe panel. The old rule held the
-    # MARK a MARK_AIR above that line, which was the tile's habit borrowed into a row that has no
-    # tiles in it.
-    boxes[MARKS_ORDER[-1]] = ART_Y + ART_H - CONTROL_BOX
-    return {name: {"x": MARKS_X, "y": boxes[name] + CONTROL_PAD,
-                   "width": MARK, "height": MARK,
-                   "box": {"x": MARKS_X - CONTROL_PAD, "y": boxes[name],
-                           "width": CONTROL_BOX, "height": CONTROL_BOX}}
-            for name in MARKS_ORDER}
-
 
 def art_slots() -> dict:
     """The two picture boxes. The confirm under each is derived, not stored -- one less thing
@@ -1114,8 +1066,10 @@ def as_dict() -> dict:
         # second statement of the same number waiting to disagree with it. That is the fault this
         # tree already has an open note about elsewhere (`--frame`, set by the icon picker and read
         # by no rule), and it is cheaper to not start a second one.
-        "marks": dict(mark_slots(), order=list(MARKS_ORDER),
-                      column=list(COLUMN_ORDER), pad=CONTROL_PAD),
+        # THE NAMES AND THE PAD, AND NO RECTS. The per-mark boxes published here were v1's
+        # placement; v2 works its own out from the row and the drawings it holds, and a
+        # rect nobody reads is a number that goes quietly wrong.
+        "marks": {"order": list(MARKS_ORDER), "pad": CONTROL_PAD},
         "side": {"x": SIDE_X, "width": SIDE_W},
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page
@@ -1340,56 +1294,14 @@ def check() -> list:
     if len(DUTIES) != TILES:
         bad.append("the ribbon is built for %d tiles and there are %d duties"
                    % (TILES, len(DUTIES)))
-    m = mark_slots()
-    first, last = m[MARKS_ORDER[0]], m[MARKS_ORDER[-1]]
-    if first["box"]["y"] < ART_Y or last["box"]["y"] + CONTROL_BOX > ART_Y + ART_H:
-        bad.append("the controls column spans %d..%d and the action row is %d..%d"
-                   % (first["box"]["y"], last["box"]["y"] + CONTROL_BOX, ART_Y, ART_Y + ART_H))
-    # THE STANDING PAIR HANGS OFF THE TITLES' LINE. This is the whole reason CAP_TEXT_FOOT has a
-    # name, and the fault it guards against is the quiet one: both numbers are plausible on their
-    # own, so a caption that changed size would slide the lettering out from under the marks with
-    # nothing rendering wrong.
-    if first["box"]["y"] != CAP_TEXT_FOOT - MARK_AIR:
-        bad.append("the standing controls' first box starts at %d and the titles' feet less the "
-                   "column's own air is %d" % (first["box"]["y"], CAP_TEXT_FOOT - MARK_AIR))
-    # AND THE MARK IS CENTRED IN ITS BOX. Derived, so check() can only agree -- which is the
-    # point: the complaint exists for the edit that types a y over the derivation.
-    for n, slot in m.items():
-        b = slot["box"]
-        if (slot["x"] - b["x"], slot["y"] - b["y"]) != (CONTROL_PAD, CONTROL_PAD):
-            bad.append("the %s mark sits %d,%d inside its box and the pad is %d"
-                       % (n, slot["x"] - b["x"], slot["y"] - b["y"], CONTROL_PAD))
-        if (b["width"], b["height"]) != (CONTROL_BOX, CONTROL_BOX):
-            bad.append("the %s box is %d x %d and a control box is %d square"
-                       % (n, b["width"], b["height"], CONTROL_BOX))
-    # AND THE PAIR IS EVENLY SPACED AND UNBROKEN, so "the standing controls" stays one object as
-    # more of them arrive. Written as a loop rather than as hire-minus-map, which would stop
-    # checking anything the moment a third standing control was added.
-    standing = [m[n] for n in MARKS_ORDER[:-1]]
-    for a, b in zip(standing, standing[1:]):
-        apart_ = b["box"]["y"] - (a["box"]["y"] + CONTROL_BOX)
-        if apart_ != MARK_AIR:
-            bad.append("two standing control boxes are %d apart and the column's air is %d"
-                       % (apart_, MARK_AIR))
-    # THE COMMIT IS STILL AT THE FOOT, unmoved by any of this. It is the one mark a reader may
-    # already have a position for, and the pair going up was explicitly not a reason to move it.
-    if last["box"]["y"] + CONTROL_BOX != ART_Y + ART_H:
-        bad.append("the commit's box ends at %d and the action row ends at %d"
-                   % (last["box"]["y"] + CONTROL_BOX, ART_Y + ART_H))
-    # THE SPACE BETWEEN THE TWO GROUPS IS DECLARED, NOT DISCOVERED -- the same shape of exception
-    # as the Tithe-to-controls strip and the cards-to-wheel slack, and held the same way. It is
-    # what makes the commit's arrival read as news rather than as a third item joining a list, so
-    # what would break it is the space closing up, not its exact size. A floor, not a number: the
-    # gap IS the remainder of the row, so writing today's 67 here would be a guard restating its
-    # own arithmetic.
-    apart = last["box"]["y"] - (standing[-1]["box"]["y"] + CONTROL_BOX)
-    if apart < GAP_WIDE:
-        bad.append("the commit sits %d under the standing controls, which is less than the %d "
-                   "that keeps it from reading as a third item in their list" % (apart, GAP_WIDE))
-    # AND IT STANDS ON ALLOCATION'S MARK, which is the claim the whole section is built on and the
-    # one a later edit is most likely to break while everything still renders. Asked of the tile
-    # here, exactly as MARKS_X asks it, so the two cannot drift: if this ever fails, the column has
-    # stopped being the eighth tile's artwork carried down and is merely near it.
+    # NO RULE HERE ABOUT WHERE THE MARKS SIT, because this file no longer places them.
+    #
+    # It used to: a standing stack hung from the titles' line, the commit pinned at the row's
+    # foot, and a declared gap between the two so the commit's arrival read as news. Those were
+    # v1's column, checked here because v1 drew what this file published. v2 divides the row's
+    # own height between however many marks it holds and places them itself -- see controlBox in
+    # the template, and the guards that photograph the result -- so rules here would be about a
+    # rect nothing draws, which is the fault this section exists to catch rather than commit.
     art_x = tile_x(TILES - 1) + BORDER + seal_slots(1)[0]["x"]
     if MARKS_X != art_x or MARKS_W != SEAL:
         bad.append("the controls column is %d..%d and Allocation's mark is %d..%d"

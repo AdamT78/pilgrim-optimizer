@@ -175,17 +175,14 @@ def module_html(m) -> str:
         r = G.art_slots()[key]
         box(r["x"], r["y"], r["width"], r["height"], label)
 
-    # THE CONTROLS COLUMN, at the end of the same row. Three marks where there used to be a confirm
-    # row under the cards and two standing buttons in the side column -- so this page now shows one
-    # object where it showed five, which is the point of the change and the thing it has to show.
+    # THE CONTROLS COLUMN IS ONE OBJECT HERE, and that is the change rather than an omission.
     #
-    # DRAWN AT mark_slots() AND NOT AT A STACK REBUILT HERE, for the same reason the two art boxes
-    # are: the arithmetic is one line and that is exactly what makes retyping it tempting and
-    # invisible when it rots. MARKS_ORDER gives the order, so a fourth mark appears here by itself.
-    marks = rects["marks"]
-    for name in marks["order"]:
-        r = marks[name]
-        box(r["x"], r["y"], r["width"], r["height"], "mark %s" % name)
+    # It used to be drawn mark by mark at geometry's own rects, which was right while geometry
+    # placed them: v1 stacked the marks from the titles' line and this page showed that stack.
+    # The board that remains divides the row between however many marks it holds and places them
+    # in the page, from the drawings themselves -- so there are no per-mark rects to draw, and
+    # inventing some here would be this page asserting a layout nobody uses. The column's own
+    # rect is below, with the Tithe and the City.
 
     # THE RIGHT-HAND COLUMN: Tithe beside the art, the column the controls stand in, and the City
     # below. Taken from as_dict() rather than listed by hand -- the first version of this page WAS

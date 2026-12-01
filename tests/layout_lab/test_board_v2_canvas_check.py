@@ -91,12 +91,14 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     # All eight tiles, under the names G.DUTIES gives them and in its order.
     for _slug, name, _deg in G.DUTIES:
         assert ">%s<" % name in page, "%s has no tile on the page" % name
-    # BOTH BOXES AT THE END OF THE ACTION ROW, which overlap and are two objects. v1 draws the
-    # Take Tithe box in `tithe`; v2 draws nothing there and stands its three marks at the
-    # right-hand end of `controls`, a shorter box beginning below the captions' room. A page
-    # that showed one of them would be showing a module neither board has.
+    # BOTH BOXES AT THE END OF THE ACTION ROW, which overlap and are two objects. `tithe` is the
+    # rect the Take Tithe box stood in and nothing draws now; the column stands at the right-hand
+    # end of `controls`, a shorter box beginning below the captions' room. A page that showed one
+    # of them would be showing a module the board does not have.
+    #
+    # AND NO "mark x" BOXES. The column's four marks were listed here while geometry placed them;
+    # it does not, so there is nothing to label and the column itself is the object.
     for label in ("status", "backdrop", "road", "action art L", "action art R",
-                  "mark map", "mark hire", "mark commit",
                   "tithe (v1)", "controls (v2)", "city"):
         assert ">%s<" % label in page, "no box labelled %r" % label
 
@@ -118,25 +120,17 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
                 % (r["x"], r["y"], r["width"], r["height"])) in page, (
             "%s is not drawn where art_slots() puts it" % key)
 
-    # THE CONTROLS COLUMN, AT mark_slots()' OWN RECTS. This is where the confirm row used to be
-    # asserted, and the history is worth keeping: the page drew one confirm bar from X0 across
-    # PLAY_W -- a width nothing on the board occupied, running past the Tithe and stopping short
-    # of the side column. It was invisible while the row began at the margin and obvious the
-    # moment it did not, which is the worst way for a layout page to be wrong: right by
-    # coincidence, then quietly not. The same fault is available here, because the column is a
-    # stack and a stack is one line of arithmetic to retype.
+    # AND NO PER-MARK RECTS, which is a claim about geometry rather than about this page.
+    #
+    # This is where the column's four boxes used to be asserted, drawn at mark_slots(). That
+    # function placed v1's column and went when v1 did: the board that remains divides the row
+    # itself, from the drawings it holds, so geometry publishes the column's rect and the order
+    # of the names in it and nothing else. A page that still drew four boxes would be drawing a
+    # layout nobody uses -- so what is held here is that the marks are NOT rects any more.
     marks = G.as_dict()["marks"]
-    for name in marks["order"]:
-        r = marks[name]
-        assert ('style="left:%dpx;top:%dpx;width:%dpx;height:%dpx"'
-                % (r["x"], r["y"], r["width"], r["height"])) in page, (
-            "the %s mark is not drawn at the rect geometry gives it" % name)
-    # AND THE FIVE OBJECTS IT REPLACED ARE NOT STILL ON THE PAGE BESIDE IT. A measuring instrument
-    # that goes on reserving room for a confirm row the board no longer has reports a board that
-    # does not exist -- which is precisely the question this page is here to answer.
-    for gone in ("confirm L", "confirm R", "confirm tithe", "show map", "hire building"):
-        assert ">%s<" % gone not in page, (
-            "the page still draws %r, which the board no longer has" % gone)
+    assert set(marks) == {"order", "pad"}, (
+        "geometry publishes per-mark rects again: %s" % sorted(marks))
+    assert marks["order"], "the column has no order to draw in"
 
     # The one real drawing, at geometry's own rect.
     assert "<svg" in page, "the wheel SVG is not inlined"

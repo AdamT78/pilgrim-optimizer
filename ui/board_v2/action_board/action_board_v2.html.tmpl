@@ -1771,7 +1771,7 @@ function controlBox(size){
   // here: the row ends where it ends and the duty grid lines up on the same number.
   var c = lifted(GEO.controls), row = lifted(GEO.art);
   var pad = GEO.marks.pad;
-  var order = GEO.marks.column;
+  var order = GEO.marks.order;
   var n = order.length;
   // The panel: one mark wide plus its margin either side, plus its own border at each end.
   var width = size + 2 * pad + 2 * PANEL_BORDER;
@@ -1844,7 +1844,7 @@ function drawArt(){
 var COMMIT = "commit";
 // AND WHICH ONE BEGINS THE PHASE AGAIN, named here for exactly the reason the commit is: two
 // rules turn on it -- the press it answers and the cue it plays -- and geometry.py's
-// COLUMN_ORDER owns the name, with a guard holding this to it.
+// MARKS_ORDER owns the name, with a guard holding this to it.
 var RESTART = "redo";
 
 function drawMarks(){
@@ -1861,7 +1861,7 @@ function drawMarks(){
   var panel = el("div", "cbox", {left: px(C.x), top: px(C.y),
                                  width: px(C.width), height: px(C.height)});
   panel.id = "controls";
-  M.column.forEach(function(name, i){
+  M.order.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
     var src = IMAGES["control:" + name] || placeholder;
