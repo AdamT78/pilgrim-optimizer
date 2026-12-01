@@ -35,6 +35,7 @@ Each test names the failure it exists to catch and how to falsify it.
 import base64
 import hashlib
 import importlib.util
+import functools
 import json
 import math
 import pathlib
@@ -218,6 +219,24 @@ def _hood_of(gen):
     return importlib.import_module("hood").as_dict()
 
 
+# READ ONCE PER QUESTION, NOT ONCE PER ASKING.
+#
+# These four pull a declaration, a function, the comment-free code or a CSS rule out of the
+# template. They are pure: the same text and the same name always give the same answer, and they
+# change nothing. Guards call them in loops -- once per sweep row, once per recording, and the
+# recording-driven ones rebuild a prelude of twenty or thirty functions every time round -- so
+# this file was running 28,000 regular expressions over 300 KB of template per run and spending
+# 16 of its 28 seconds doing it.
+#
+# KEYED ON THE TEXT, NOT ON A PATH, which is what makes the cache safe here: the mutation harness
+# rewrites the template between runs and a rewritten template is a different string, so it gets a
+# fresh parse rather than the last run's answer. Python hashes a string once and keeps it, so the
+# lookup after the first call costs nothing.
+#
+# AND _rule RETURNS A COPY, because it answers with a dict: handing the same one to two callers
+# would let either edit what the other sees. The other three answer with strings, which cannot be
+# edited in place.
+@functools.lru_cache(maxsize=None)
 def _decl(text: str, name: str) -> str:
     """The right-hand side of a top-level `var NAME = ...;` in the template.
 
@@ -240,6 +259,7 @@ def _decl_tmpl(name: str) -> str:
     return _decl(TMPL.read_text(encoding="utf-8"), name)
 
 
+@functools.lru_cache(maxsize=None)
 def _function(text: str, name: str) -> str:
     """One whole `function NAME(...){...}` from the template, by matching its braces."""
     head = "function %s(" % name
@@ -258,6 +278,7 @@ def _function(text: str, name: str) -> str:
     return text[i:j + 1]
 
 
+@functools.lru_cache(maxsize=None)
 def _code(text: str) -> str:
     """The same JavaScript with its whole-line `//` comments dropped.
 
@@ -1168,7 +1189,8 @@ def test_the_city_is_always_drawn(tmpl):
 # ---------------------------------------------------------------- taking the frame off
 
 
-def _rule(text: str, selector: str) -> dict:
+@functools.lru_cache(maxsize=None)
+def _rule_cached(text: str, selector: str) -> dict:
     """One CSS rule's declarations, as {property: value}.
 
     Comments are stripped first, because the prose around these rules names properties and
@@ -1192,6 +1214,33 @@ def _rule(text: str, selector: str) -> dict:
             k, v = d.split(":", 1)
             out[k.strip()] = v.strip()
     return out
+
+
+def _rule(text: str, selector: str) -> dict:
+    """The cached answer, copied, so a caller editing it cannot change what the next one reads."""
+    return dict(_rule_cached(text, selector))
+
+
+def test_a_rule_read_twice_is_not_the_same_dictionary(tmpl):
+    """THE ONE HAZARD THE CACHE BROUGHT WITH IT, held here rather than hoped about.
+
+    These helpers are read once per question now instead of once per asking, which took sixteen
+    seconds of regular expressions out of this file. Three of them answer with strings, which a
+    caller cannot change. `_rule` answers with a dict: hand the SAME dict to two guards and the
+    first one to edit it -- popping a key to test a refusal, say, which this file does -- decides
+    what the second one reads, in a file whose order nobody chose. So the cached answer is copied
+    on the way out.
+
+    Falsify: return the cached dict itself.
+    """
+    first = _rule(tmpl, ":root")
+    assert first, "the root rule is empty, so this guard proves nothing"
+    key = sorted(first)[0]
+    first[key] = "edited by a guard that came first"
+    again = _rule(tmpl, ":root")
+    assert again[key] != "edited by a guard that came first", (
+        "a rule read twice is the same dictionary, so one guard editing it changes what every "
+        "later guard reads")
 
 
 def test_taking_the_frame_off_changes_colour_and_nothing_else(tmpl):
