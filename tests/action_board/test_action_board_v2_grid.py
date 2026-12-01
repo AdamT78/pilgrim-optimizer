@@ -1963,6 +1963,22 @@ FRAME_W, FRAME_H = 131.5, 62.0
 # which is the one thing these were chosen over.
 TRIO_SHAPES = (0.55, 1.0, 1.0)
 
+# AND FOUR FOR THE CONTROL COLUMN, stubbed for the same reason and chosen the same way. One
+# drawing wider than its square, one square, one taller than wide and one a hair under square:
+# NOT four equal ones, because spacing the boxes and spacing the ink give the same answer when
+# every drawing is square, which is the one arrangement that cannot tell the two rules apart.
+# The real aspects are measured at build time and
+# test_every_mark_in_the_column_is_measured_before_it_is_spaced holds the build to handing the
+# page one for each mark; what reaches this arithmetic is only the number.
+COLUMN_SHAPES = {"control:map": 1.25, "control:hire": 1.0, "control:redo": 0.8,
+                 "control:commit": 0.99, "seal:allocation:actionA": 1.1}
+
+# AND ONE MARK TOLD TO SIT SMALLER IN ITS SLOT, which the build decides and the page applies. The
+# value is this file's own, not the build's: what reaches the arithmetic is a number, and a copy
+# of the real one would be a second thing to keep in step. 0.8 rather than something near 1 so a
+# layout that dropped it fails loudly here.
+COLUMN_OPTICAL = {"control:redo": 0.8}
+
 @pytest.fixture(scope="module")
 def pool(tmpl, geo):
     """Every seat's tithe pool, worked out by the template's own functions in node.
@@ -1983,13 +1999,26 @@ def pool(tmpl, geo):
     script = "\n".join([
         "var GEO = %s;" % json.dumps({
             "duties": duties, "controls": geo.as_dict()["controls"],
+            "art": geo.as_dict()["art"],
             "marks": {"pad": geo.as_dict()["marks"]["pad"],
-                      "order": list(geo.as_dict()["marks"]["order"])},
+                      "order": list(geo.as_dict()["marks"]["order"]),
+                      "column": list(geo.as_dict()["marks"]["column"])},
             "canvas": geo.as_dict()["canvas"], "slots": geo.as_dict()["slots"],
             # THE PHASE COMES FROM GEOMETRY HERE TOO, so a guard on the gate cannot pass by
             # agreeing with a string this file typed. eligible() reads S.phase against this.
             "livePhase": geo.LIVE_PHASE}),
         "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
+        # THE SHAPES THE COLUMN IS SPACED BY, and they are not all 1 on purpose: a square mark
+        # cannot tell a rule that divides the ink from one that divides the boxes. These are the
+        # real cuts' aspects, rounded as the build rounds them -- a wide drawing (the map), two
+        # near-square ones and one taller than wide -- so every branch of inkHeight is taken.
+        "var SHAPES = %s;" % json.dumps(COLUMN_SHAPES),
+        # THE CORRECTION THE BUILD APPLIES, driven as a real one: a column where every mark is
+        # told 1 cannot tell a layout that applies this from one that ignores it.
+        "var OPTICAL = %s;" % json.dumps(COLUMN_OPTICAL),
+        # AND A CUT FOR EACH OF THEM, so inkHeight reads the mark's own shape rather than the
+        # placeholder's. The fallback is exercised by its own guard below.
+        "var IMAGES = %s;" % json.dumps({k: "data:," for k in COLUMN_SHAPES}),
         "var LIFT = %d;" % _lift(geo),
         "var DUTIES = %s;" % json.dumps(dmap),
         "var TITHE = %s;" % json.dumps(_tithe_token()),
@@ -2007,7 +2036,7 @@ def pool(tmpl, geo):
         _function(tmpl, "titheAt"),
         _function(tmpl, "canTitheAt"),
         _function(tmpl, "lifted"),
-        _function(tmpl, "controlBox"),
+        _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
         "var TRIO_SCALE = %s;" % _decl(tmpl, "TRIO_SCALE"),
         "var TRIO_MIN_AIR = %s;" % _decl(tmpl, "TRIO_MIN_AIR"),
         _function(tmpl, "titheTrio"),
@@ -2076,16 +2105,27 @@ def pool(tmpl, geo):
         # evenness and the edge it ends on.
         "var _C = controlBox(MARK_H), _cb = lifted(GEO.controls);",
         "out.cols = {box: {y: _cb.y, height: _cb.height, x: _cb.x, width: _cb.width},",
-        "            col: {y: _C.y, height: _C.height, width: _C.width, start: _C.start,",
-        "                  size: _C.size, left: _C.left, x: _C.x, pitch: _C.pitch, rows: []}};",
-        "for (var i = 0; i < GEO.marks.order.length; i++)",
-        "  out.cols.col.rows.push(_C.y + PANEL_BORDER + _C.start + i * _C.pitch);",
+        "            col: {y: _C.y, height: _C.height, width: _C.width, air: _C.air,",
+        "                  size: _C.size, x: _C.x, rects: []}};",
+        # EVERY MARK'S DRAWN RECTANGLE IN BOARD COORDINATES. The box a mark is given IS the
+        # drawing it holds now, so these are the inks and there is no second set of numbers.
+        # AGAINST THE PANEL'S OWN TOP, with no border added. `.cbox` paints none -- its rule is
+        # `position:absolute` and nothing else -- so a child is placed against the box itself,
+        # and the browser agrees: photographed, the first mark sits exactly the column's air
+        # below the panel's top edge. This harness used to add one here and the guard above used
+        # to take one off again, which is how the two agreed with each other and not with the
+        # board.
+        "GEO.marks.column.forEach(function(name){",
+        "  var r = _C.rects[name];",
+        "  out.cols.col.rects.push({name: name, top: _C.y + r.top,",
+        "                           left: r.left, width: r.width, height: r.height}); });",
         # AND AT TWO OTHER MARK SIZES, because the column's width and its spacing both follow the
         # icons slider and a rule stated once at the default is a rule about the default.
         "out.colSized = {};",
         "[30, %s, 66].forEach(function(z){ var c = controlBox(z);" % BOX_MARK_H,
-        "  out.colSized[z] = {x: c.x, width: c.width, size: c.size,",
-        "                     pitch: c.pitch, start: c.start, height: c.height}; });",
+        "  out.colSized[z] = {x: c.x, width: c.width, size: c.size, air: c.air,",
+        "                     height: c.height, drawn: GEO.marks.column.map(function(n){",
+        "                       return c.rects[n].height; })}; });",
         # THE DEMO OCCUPANCY PROVES LESS THAN IT LOOKS, which three mutations found at once. Every
         # seat that stands on the cornucopia ALSO stands on a silver tile, so removing the union
         # changes nothing; every seat on Taxation already holds wheat, so counting Taxation
@@ -4133,7 +4173,13 @@ def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
         "the column is laid out against the Take Tithe box again:\n%s" % src)
     assert "GEO.canvas" not in src, (
         "the column is measured off the canvas rather than off the row:\n%s" % src)
-    assert "GEO.marks." not in src.replace("GEO.marks.pad", "").replace("GEO.marks.order", ""), (
+    # THE NAMES AND THE PAD, AND NOTHING WITH A y IN IT. `pad` is a margin and `column` is the
+    # list of marks in the order they are drawn -- geometry owns both, and neither says where
+    # anything goes. The per-mark rects beside them are v1's placement, worked out from the
+    # titles' line and the row's foot, and reading one here would put a v2 mark on a v1 line.
+    bare = src.replace("GEO.marks.pad", "").replace("GEO.marks.order", "")
+    bare = bare.replace("GEO.marks.column", "")
+    assert "GEO.marks." not in bare, (
         "the column is reading geometry's own control rects again:\n%s" % src)
 
     area = _code(_function(tmpl, "gridArea"))
@@ -4160,70 +4206,214 @@ def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
         "the column's right edge moves with the mark size: %s" % sorted(ends))
 
     draw = _code(_function(tmpl, "drawMarks"))
-    assert re.search(r"top:\s*px\(C\.start \+ i \* C\.pitch\)", draw), (
-        "the marks are not placed on the column's own rows:\n%s" % draw)
-    assert re.search(r"width:\s*px\(C\.size\)", draw), (
-        "the marks are not drawn at the line's own size:\n%s" % draw)
+    assert re.search(r"top:\s*px\(R\.top\)", draw) and "C.rects[name]" in draw, (
+        "the marks are not placed on the rows the column worked out for them -- which are per "
+        "mark now, because each one's box is placed under its own drawing:\n%s" % draw)
+    assert re.search(r"width:\s*px\(R\.width\)", draw), (
+        "the marks are not drawn at the rectangle the column measured for them:\n%s" % draw)
     assert "box(marked(" not in draw, "the old geometry-driven placement is still here"
 
 
 @needs_node
-def test_the_control_column_spaces_its_three_marks_evenly_end_to_end(pool, geo, tmpl):
-    """FOUR EQUAL GAPS: above the first mark, between each pair, and below the last.
+def test_the_control_column_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
+    """AS MANY EQUAL GAPS AS THERE ARE MARKS PLUS ONE -- AND THE GAPS ARE BETWEEN THE DRAWINGS.
 
-    The column used to get this for nothing by borrowing the Take Tithe box's rows -- the box
-    worked out one air at the full set and left the same amount at both ends, and this closed up
-    against it. The box is gone and the arrangement is not: it is stated here instead, in the one
-    place that lays the column out, and it is the same arithmetic it always was.
+    The column used to get its evenness for nothing by borrowing the Take Tithe box's rows, and
+    then stated the same arithmetic itself when that box went. Both versions divided the BOXES,
+    which is the right answer only while every drawing fills its own square. They do not: a
+    control is fitted into a square by its longer side, so a wide drawing stops short of the
+    height and `object-fit` centres it there. Even boxes then read as uneven air -- the map's
+    drawing covers 94% of its square's height against the confirm's 99%, so the top of the
+    column was three pixels looser than the foot and nothing in the arrangement said why.
 
-    THE BOX IT FILLS CARRIES NO LABEL, which is why geometry publishes a rect 22px shorter than
-    the action row rather than the row's own height. A column with no heading wearing the full
-    height holds the place of a word it does not have.
+    SO THE INK IS WHAT IS DIVIDED, and the box is placed under it: the drawing sits centred in
+    its box, so a box whose ink is shorter hangs half the difference above the line that ink has
+    to start on. What this guard measures is the ink line, not the box top.
 
-    AND THE COMMIT'S SLOT IS HELD WHILE IT IS EMPTY, which is the visible reason the evenness
-    matters: two marks and a gap is what the column looks like most of the time, and the gap has
-    to read as a slot rather than as the bottom of the panel.
+    AND FOUR MARKS, NOT THREE. Start again sits above the confirm. The confirm keeps the foot of
+    the column because it is the mark that ends a turn, and the restart is the thing you reach
+    for instead of it.
 
-    Falsify: collect the slack at the ends, space the marks by a typed number, or let the column
-    take the whole of the action row's height.
+    Falsify: divide the boxes rather than the ink; collect the slack at the ends; space by a
+    typed number; place the box where the ink goes and let the drawing sit low in it; let the
+    column take the whole of the action row's height.
     """
-    C = pool["cols"]
+    C = pool["cols"]["col"]
     border = float(_decl(tmpl, "PANEL_BORDER"))
     pad = geo.as_dict()["marks"]["pad"]
-    n = len(C["col"]["rows"])
-    assert n == 3, "the column no longer has a row for each control: %s" % C["col"]["rows"]
+    order = list(geo.as_dict()["marks"]["column"])
+    rects = C["rects"]
+    n = len(rects)
+    assert n == len(order) == 4 and [r["name"] for r in rects] == order, (
+        "the column no longer holds one rectangle per mark of %s: %s" % (order, rects))
 
-    air = C["col"]["start"]
-    gaps = [round(C["col"]["rows"][i + 1] - (C["col"]["rows"][i] + C["col"]["size"]), 9)
+    # THE GAPS BETWEEN THE DRAWINGS, which is what the eye measures -- and the box a mark is
+    # given IS its drawing, so these are the same numbers read once.
+    air = C["air"]
+    gaps = [round(rects[i + 1]["top"] - (rects[i]["top"] + rects[i]["height"]), 9)
             for i in range(n - 1)]
     assert set(gaps) == {round(air, 9)}, (
-        "the marks are %s apart against %g of air at the top" % (gaps, air))
-    below = (C["col"]["height"] - 2 * border) - (n * C["col"]["size"] + (n - 1) * air + air)
-    assert abs(below - air) < 1e-9, (
-        "the column leaves %g above its marks and %g below" % (air, below))
+        "the drawings are %s apart against %g of air above the first" % (gaps, air))
+    # AND THE TWO ENDS ARE MEASURED AGAINST THE PANEL ITSELF, not against the panel less a
+    # border it does not paint. Measuring the ends the way the arithmetic computed them is how a
+    # two-pixel-deeper foot survived every version of this guard: the formula agreed with itself
+    # and the board did not. The photograph of the rendered column is what caught it.
+    top = rects[0]["top"] - C["y"]
+    below = (C["y"] + C["height"]) - (rects[-1]["top"] + rects[-1]["height"])
+    assert abs(top - air) < 1e-9 and abs(below - air) < 1e-9, (
+        "the column leaves %g above its drawings and %g below, against %g between them"
+        % (top, below, air))
 
-    # THE BOX IS THE ACTION ROW LESS THE CAPTION'S ROOM, and the column fills it exactly.
-    assert C["col"]["y"] == C["box"]["y"] and C["col"]["height"] == C["box"]["height"], (
-        "the drawn column is not the box geometry published: %s against %s"
-        % (C["col"], C["box"]))
+    # AND A MARK IS ITS DRAWING'S SHAPE, not a square with the drawing adrift in it. `.mark` is a
+    # grid that centres its item, so a drawing taller than its box sizes the row instead and
+    # overflows into the mark below -- which is what a square box did to the hire mark.
+    for r in rects:
+        shape = COLUMN_SHAPES["control:" + r["name"]]
+        # AND THE SLOT A MARK IS TOLD TO SIT SMALLER IN IS SMALLER BY THAT MUCH, which is the
+        # only number in this column that is a judgement; see OPTICAL in the generator.
+        fit = C["size"] * COLUMN_OPTICAL.get("control:" + r["name"], 1)
+        want = ({"width": fit, "height": fit / shape} if shape >= 1
+                else {"width": fit * shape, "height": fit})
+        assert abs(r["width"] - want["width"]) < 1e-9 and (
+            abs(r["height"] - want["height"]) < 1e-9), (
+            "%s is drawn %g x %g where its ink at this size is %g x %g"
+            % (r["name"], r["width"], r["height"], want["width"], want["height"]))
+        assert max(r["width"], r["height"]) <= C["size"] + 1e-9, (
+            "%s is drawn bigger than the column's own size: %s against %g"
+            % (r["name"], r, C["size"]))
+        if COLUMN_OPTICAL.get("control:" + r["name"]):
+            assert max(r["width"], r["height"]) < C["size"] - 1e-9, (
+                "%s is told to sit smaller in its slot and fills it anyway: %s against %g"
+                % (r["name"], r, C["size"]))
+        # CENTRED ACROSS THE COLUMN, which only matters once they are different widths.
+        want_left = (C["width"] - 2 * border - r["width"]) / 2
+        assert abs(r["left"] - want_left) < 1e-9, (
+            "%s sits %g from the column's edge where centring it puts it at %g"
+            % (r["name"], r["left"], want_left))
+
+    # AND THEY ARE NOT ALL THE SAME SHAPE IN HERE, so none of the above is a rule about four
+    # squares that happens to hold: with four squares, spacing the boxes and spacing the ink are
+    # the same arrangement and this guard could not tell them apart.
+    assert len({round(r["height"], 6) for r in rects}) > 1, (
+        "every mark in this harness is the same height: %s" % rects)
+
+    # AND IT STANDS ON THE ACTION ROW'S OWN LINES, top and bottom.
+    #
+    # It used to fill the rect geometry publishes for it, which is the row less 22 of room for a
+    # heading this column does not have. That put the air above the first mark against a line
+    # nothing draws, while the air below the last stopped short of the line every other object in
+    # the row ends on -- so the two margins the eye actually compares, against the card beside
+    # it, were different by 22. Dividing the row's own height makes them the same and gives the
+    # 22 back as air between the marks.
+    art = geo.as_dict()["art"]
+    row = {"y": art["y"] - _lift(geo), "height": art["height"]}
+    assert C["y"] == row["y"] and C["height"] == row["height"], (
+        "the column is not standing on the action row's lines: %s against %s" % (C, row))
 
     # AND THE SPACING FOLLOWS THE MARK, at three sizes, so none of this is true only at 51.83.
     for z, v in pool["colSized"].items():
-        got = (v["height"] - 2 * border - 3 * v["size"]) / 4
-        assert abs(v["start"] - got) < 1e-9, (
-            "at a mark of %s the column leaves %g above where four equal gaps give %g"
-            % (z, v["start"], got))
-        assert abs(v["pitch"] - (v["size"] + got)) < 1e-9, (
-            "at a mark of %s the rows are %g apart, not one mark plus one gap"
-            % (z, v["pitch"]))
+        got = (v["height"] - sum(v["drawn"])) / (n + 1)
+        assert abs(v["air"] - got) < 1e-9, (
+            "at a mark of %s the column leaves %g between drawings where %d equal gaps give %g"
+            % (z, v["air"], n + 1, got))
         want = v["size"] + 2 * pad + 2 * border
         assert abs(v["width"] - want) < 1e-9, (
             "at a mark of %s the column is %g wide where one mark plus its margins is %g"
             % (z, v["width"], want))
 
 
+def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
+    """THE PLACEHOLDER HAS A SHAPE TOO, AND THE COLUMN IS SPACED BY SHAPES.
+
+    A control with no cut filed draws Allocation's seal -- deliberately, because an empty column
+    looks finished and a borrowed emblem looks wrong. That was free while every mark was a square
+    box: whatever it drew, the slot was the same. Spacing by ink makes the slot the drawing's own
+    rectangle, so a mark measured as a square while it borrows a seal that is not square gets a
+    slot of the wrong height, and every mark below it moves.
+
+    SO THE MEASUREMENT FOLLOWS THE SAME FALLBACK THE DRAWING DOES, out of the same table. Not a
+    square, and not Allocation's shape pretending to be the mark's own either -- the slot is the
+    shape of what is actually in it.
+
+    Falsify: measure by the mark's own key regardless of whether a cut exists; fall back to 1.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    order = list(geo.as_dict()["marks"]["column"])
+    missing = order[-2]                       # the restart, which is the newest cut filed
+    size = 50.0
+    # A PLACEHOLDER THAT IS NOT SQUARE AND NOT THE MARK'S OWN SHAPE, so a slot measured from
+    # either of the two wrong tables is a different height from one measured right.
+    # WIDER THAN TALL, so the slot it needs is SHORTER than a square and the difference shows in
+    # the heights. A placeholder taller than wide fills the height whatever the rule, which is
+    # the one shape that cannot tell a right answer from a lazy one.
+    shapes = dict(COLUMN_SHAPES, **{"seal:allocation:actionA": 1.6})
+    images = {"control:%s" % n: "data:," for n in order if n != missing}
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({
+            "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
+            "marks": {"pad": geo.as_dict()["marks"]["pad"], "column": order}}),
+        "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
+        "var LIFT = %d;" % _lift(geo),
+        "var SHAPES = %s;" % json.dumps(shapes),
+        "var OPTICAL = {};" ,
+        "var IMAGES = %s;" % json.dumps(images),
+        _function(tmpl, "lifted"), _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
+        "function readOut(){ var c = controlBox(%g); return {rects: c.rects, air: c.air}; }"
+        % size]), "readOut()")
+
+    r = got["rects"][missing]
+    want = size / shapes["seal:allocation:actionA"]
+    assert abs(r["height"] - want) < 1e-9 and abs(r["width"] - size) < 1e-9, (
+        "the borrowed mark is spaced %g x %g where the drawing it actually shows is %g x %g"
+        % (r["width"], r["height"], size, want))
+    assert abs(r["height"] - size) > 1e-9, (
+        "the borrowed mark is spaced as a square, so the slot is the wrong height and every "
+        "mark under it moves")
+    assert abs(r["height"] - size / shapes["control:%s" % missing]) > 1e-9, (
+        "the borrowed mark is spaced by the shape of the cut it does NOT have")
+    # AND THE COLUMN IS STILL EVEN WITH ONE BORROWED MARK IN IT.
+    tops = [got["rects"][n] for n in order]
+    gaps = [round(tops[i + 1]["top"] - (tops[i]["top"] + tops[i]["height"]), 9)
+            for i in range(len(order) - 1)]
+    assert set(gaps) == {round(got["air"], 9)}, (
+        "with one mark borrowing a drawing the column is %s apart against %g of air"
+        % (gaps, got["air"]))
+
+
+def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
+    """THE ARITHMETIC ABOVE IS DRIVEN ON STUB ASPECTS, AND THIS IS WHAT TIES IT TO THE BUILD.
+
+    A column spaced by ink needs a shape for every mark in it. A missing one falls back to 1 --
+    "this drawing is square" -- which is a quiet wrong answer rather than a loud one: the column
+    still draws, evenly, in the wrong places. So the build has to hand the page a measured shape
+    for each mark, and the marks it measures have to be the ones the column holds.
+
+    Falsify: leave the controls out of the ink pass, as they were before the column was spaced
+    this way; bundle by v1's three names so the fourth mark arrives with no cut and no shape.
+    """
+    controls, cnotes = gen.v1.bundled_controls()
+    missing = [n for n in geo.COLUMN_ORDER if "control:%s" % n not in controls]
+    assert not missing, (
+        "the build bundles no cut for %s, so the column would draw the placeholder there: %s"
+        % (", ".join(missing), cnotes))
+    _inked, shapes, _notes = gen.fitted_to_ink(controls, geo.MARK * 2)
+    for name in geo.COLUMN_ORDER:
+        key = "control:%s" % name
+        assert key in shapes and shapes[key] > 0, (
+            "%s reaches the page with no measured shape, so the column would space it as a "
+            "square: %s" % (name, sorted(shapes))) 
+    # AND THEY ARE NOT ALL SQUARE, which is the reason this rule exists at all. If they ever are,
+    # the column is even either way and the guard above is the only thing holding the shape of
+    # the arrangement.
+    got = {n: shapes["control:%s" % n] for n in geo.COLUMN_ORDER}
+    assert any(abs(v - 1) > 0.005 for v in got.values()), (
+        "every control is square to within half a percent, so spacing by ink and spacing by box "
+        "agree: %s" % got)
+
+
 def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
-    """THE THREE MARKS FLOAT, because the object they were matching is not on the board.
+    """THE MARKS FLOAT, because the object they were matching is not on the board.
 
     LOST ONCE ALREADY, which is worth recording here rather than in a commit nobody re-reads.
     This guard was written when each control carried its own ground, and it was deleted by a
@@ -4265,10 +4455,22 @@ def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
     assert column.get("position") == "absolute", (
         "the control column has stopped being a placed rectangle: %s" % column)
 
+    # IT PAYS FOR THE BORDER ACROSS AND NOT DOWN, which is not an inconsistency but the
+    # difference between a term that moves everything by the same pixel and one that did not.
+    # The width still carries it twice -- the panel's width and the centring inside it -- where
+    # it shifts every mark alike and nothing can be read off it. The HEIGHT carried it too, and
+    # there it came off the interior before the gaps were divided, so the two unspent pixels
+    # collected under the last mark and the column's foot was deeper than its own spacing. A
+    # photograph of the rendered column is what told the two apart; the arithmetic could not,
+    # because the guard subtracted the same phantom the layout had added.
     src = _code(_function(tmpl, "controlBox"))
-    assert src.count("PANEL_BORDER") >= 3, (
-        "the column has stopped paying for the border it no longer paints, which moves every "
-        "mark in it:\n%s" % src)
+    assert src.count("PANEL_BORDER") >= 2, (
+        "the column has stopped paying for the border across, which moves every mark in "
+        "it:\n%s" % src)
+    air = src[src.index("var air ="):src.index(";", src.index("var air ="))]
+    assert "PANEL_BORDER" not in air, (
+        "the column is dividing a height it does not have again: the panel paints no edge, so "
+        "the pixels taken off here are never inset and collect under the last mark -- %s" % air)
 
     # NO PER-MARK GROUND SURVIVES. A mark is drawn at the line's own size now and a ground of
     # `pad` either side of it is taller than the row pitch, so three of them would overlap.
@@ -9293,6 +9495,220 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             "be finished and Reset is the only way out" % where)
         assert got["asks"] is False, (
             "%s still says the sow is asking something here after its walk is over" % where)
+
+
+def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
+    """THE CONFIRM COMES AND GOES; THIS ONE DOES NOT.
+
+    The commit is drawn `display:none` until there is something to commit, because a mark that is
+    always there reads as a button that is always pressable and it would offer to commit nothing.
+    The restart is the opposite case and keeps the opposite rule: restarting a phase nobody has
+    touched costs nothing, changes nothing, and asking a player to work out whether this one is
+    available today would be a second thing to read in a column whose whole job is to be read at
+    a glance. It also means the confirm appearing moves nothing -- the marks are placed
+    absolutely and the restart's rectangle is already there.
+
+    AND THE NAME IS GEOMETRY'S, like the commit's: two rules turn on it here -- the press it
+    answers and the cue it plays -- and a string typed twice is a mark that silently stops
+    working the day the column is renamed.
+
+    Falsify: gate the restart on anything; name it in the page; wire the press to something other
+    than the phase's own copy.
+    """
+    assert _decl(tmpl, "RESTART") == '"%s"' % geo.REDO_MARK, (
+        "the page names the restart %s where geometry calls it %r"
+        % (_decl(tmpl, "RESTART"), geo.REDO_MARK))
+    assert geo.REDO_MARK in geo.COLUMN_ORDER, (
+        "the restart is not in the column geometry publishes: %s" % (geo.COLUMN_ORDER,))
+    assert geo.COLUMN_ORDER[-1] != geo.REDO_MARK and geo.COLUMN_ORDER[-2] == geo.REDO_MARK, (
+        "the restart is not directly above the mark that ends the turn: %s"
+        % (geo.COLUMN_ORDER,))
+
+    draw = _code(_function(tmpl, "drawMarks"))
+    assert "name === RESTART" in draw and "restartPhase()" in draw, (
+        "the restart mark is not wired to the phase's own copy:\n%s" % draw)
+
+    # AND NOTHING HIDES IT. The commit is the one mark with a rule about being drawn at all, and
+    # the page says so in one place -- the line that toggles `off` by name.
+    page = _code(tmpl)
+    for line in page.splitlines():
+        if '"off"' in line:
+            assert "COMMIT" in line and "RESTART" not in line, (
+                "a mark other than the confirm is being hidden, so the column's contents move "
+                "about: %s" % line.strip())
+
+
+def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
+    """A PHASE YOU LEAVE ON PURPOSE IS A PHASE YOU CAN BEGIN AGAIN, and this is the again.
+
+    The confirm made every boundary a press; this is what that bought. The restart puts the board
+    back to the state the phase opened in -- the sow unwalked, the action unchosen, the
+    building's offer untaken -- and goes no further than that: it restarts the phase, it does not
+    undo the turn. What it restores is the same copy the reset uses, taken at a different moment,
+    which is why a turn had to become one thing a copy could be taken of first.
+
+    DRIVEN IN ALL FOUR PHASES OF EVERY RECORDING, and each one is MADE to differ before it is put
+    back: a guard that restored a board nobody had changed would pass against a restart that did
+    nothing at all. The phase is checked afterwards too -- putting the board back must not also
+    move it, which is the one way this could quietly become a second confirm.
+
+    Falsify: restore the opening instead of the phase; take the copy before the transition rather
+    than after it; let the restored board carry the phase the copy was taken in but not its walk;
+    make the restart advance, or refuse after it has been pressed once.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    order = [geo["readyPhase"], geo["sowPhase"], geo["livePhase"], geo["endTurnPhase"]]
+
+    recs = list(gen.sow_offers())
+    assert len(recs) > 1, "there is only one recording, so loading one over another is untestable"
+    for i, rec in enumerate(recs):
+        where = gen.sow_label(rec)
+        # AND THE NEXT RECORDING ALONG, for the one case a phase cannot notice by itself: two
+        # recordings both load into the beginning of a turn, so the phase does not change and
+        # only the board does. Reloading the SAME one proves nothing -- the stale copy and the
+        # fresh board are identical bytes, which is how this guard first passed against a page
+        # that kept the old copy.
+        other = recs[(i + 1) % len(recs)]
+        got = _node("\n".join([
+            "var SOWS = [%s, %s];" % (json.dumps(rec), json.dumps(other)),
+            "var SOW = SOWS[0];",
+            "var GEO = %s;" % json.dumps(geo),
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+            "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' tithe: null, phase: "action", editing: false};',
+            "var WALK = {at: null, rel: null, leaf: null, shown: null, why: \"\"};",
+            "function sfxWake(){} function sfx(){} function render(){}",
+            "function sowStopRun(){} function sowRunOn(){}",
+            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
+            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
+            "function onlySlot(){ return null; }",
+            "var document = {getElementById: function(){ return null; }};",
+            # THE REAL sowDraw IS THE PAGE'S AND IS STUBBED HERE -- but it is where the copy is
+            # armed, so the stub has to arm it too or this guard would be driving a board that
+            # never notices a phase beginning. That the page's own sowDraw does this first is
+            # held by its own assertion below.
+            "function sowDraw(){ armPhase(); }",
+            _function(tmpl, "setWalk"), _function(tmpl, "snapTurn"),
+            _function(tmpl, "restoreTurn"), _function(tmpl, "armPhase"),
+            _function(tmpl, "restartPhase"),
+            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+            _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
+            _function(tmpl, "refusable"), _function(tmpl, "phaseAfter"),
+            _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+            _function(tmpl, "landed"), _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "relocStep"), _function(tmpl, "forcedStep"),
+            _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
+            _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
+            _function(tmpl, "committable"), _function(tmpl, "sowDone"),
+            _function(tmpl, "confirmable"), _function(tmpl, "endTurnAsk"),
+            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
+            _function(tmpl, "anEndTurnQuestion"), _function(tmpl, "showEndTurn"),
+            _function(tmpl, "commitTurn"), _function(tmpl, "beginSowing"),
+            _function(tmpl, "endTurn"), _function(tmpl, "advancePhase"),
+            "var PHASE_OPENED = null;",
+            """
+            function board(){ return JSON.stringify([S, WALK]); }
+            // SOMETHING THIS PHASE CAN ACTUALLY DO, so the board differs before it is put back.
+            function stirIt(){
+              if (S.phase === GEO.livePhase){ S.duty = GEO.duties[0].slug; S.slot = "actionA";
+                                              return true; }
+              if (sowAsksHere()){
+                var n = sowNode(), first = sowSlug(n.lit[0]);
+                if (first && sowClick(first)) return true;
+              }
+              // AN END-OF-TURN QUESTION IS SHOWN BEFORE IT CAN BE ANSWERED, which is the board's
+              // own path into that phase: the chip shows one when the turn asked nothing.
+              if (S.phase === GEO.endTurnPhase && showEndTurn()) return true;
+              return false;
+            }
+            // AND WHAT IT TAKES TO LEAVE, which is not the same as doing something in it: the
+            // confirm waits for the sow to be out and the hand empty, and for an action to be
+            // chosen. Walked AFTER the restart has been checked, from the state the restart put
+            // back, so each phase is left from its own opening rather than from a half-step.
+            function finishIt(){
+              var spin = 0;
+              while (S.phase === GEO.sowPhase && sowAsksHere() && spin++ < 40){
+                var n = sowNode();
+                if (n.decision === "relocation") break;
+                sowStep(sowSlug(n.lit[0]));
+              }
+              if (S.phase === GEO.livePhase){
+                S.duty = sowSlug(SOW.nodes[WALK.leaf] ? SOW.nodes[WALK.leaf].lit[0] : 1);
+                S.slot = "actionA";
+              }
+            }
+            function everyPhase(){
+              startRecordedSow();
+              var out = [];
+              for (var i = 0; i < 4; i++){
+                var opened = board(), at = S.phase;
+                var stirred = stirIt();
+                var moved = board() !== opened;
+                var back = restartPhase();
+                out.push({phase: at, stirred: stirred, moved: moved, back: back,
+                          restored: board() === opened, stillHere: S.phase === at,
+                          // AND AGAIN, because a copy spent once is a restart that works only
+                          // the first time -- which is exactly how somebody would write it.
+                          twice: (stirIt(), restartPhase(), board() === opened)});
+                finishIt();
+                advancePhase();
+              }
+              return out;
+            }
+            // AND A SECOND RECORDING OVER THE TOP OF THE FIRST, which is the one case the phase
+            // cannot notice by itself: both land at the beginning of a turn.
+            function loadedOver(){
+              SOW = SOWS[0];
+              startRecordedSow();                  // the beginning of a turn, on one board
+              var first = board();
+              SOW = SOWS[1];
+              startRecordedSow();                  // and another, in the SAME phase
+              var opened = board();
+              stirIt();
+              restartPhase();
+              return {differ: first !== opened, phase: S.phase,
+                      restored: board() === opened};
+            }
+            """]), "[everyPhase(), loadedOver()]")
+
+        rows, over = got
+        assert [r["phase"] for r in rows] == order, (
+            "%s does not pass through the four phases: %s" % (where, [r["phase"] for r in rows]))
+        for r in rows:
+            if not r["moved"]:
+                assert not r["stirred"], (
+                    "%s in %s reports it did something and the board is unchanged"
+                    % (where, r["phase"]))
+                continue                      # nothing this phase offers; the restart is a no-op
+            assert r["back"] is True, (
+                "%s refuses the restart in %s, where something had been done" % (where, r["phase"]))
+            assert r["restored"] is True, (
+                "%s does not come back to where %s opened" % (where, r["phase"]))
+            assert r["stillHere"] is True, (
+                "%s left %s when it was put back, so the restart is a second confirm"
+                % (where, r["phase"]))
+            assert r["twice"] is True, (
+                "%s can be restarted once and not twice in %s" % (where, r["phase"]))
+        assert any(r["moved"] for r in rows), (
+            "%s offers nothing in any of its four phases, so this guard proved nothing" % where)
+        assert over["differ"] is True, (
+            "%s and the recording after it load the same board, so loading one over the other "
+            "could not show a stale copy" % where)
+        assert over["restored"] is True and over["phase"] == order[0], (
+            "%s was loaded over and the restart put the previous recording's board back: %s"
+            % (where, over))
+
+    # AND THE PAGE'S OWN REDRAW IS WHERE THE COPY IS ARMED, which the harness above stands in for.
+    draw = _code(_function(tmpl, "sowDraw"))
+    first = [l.strip() for l in draw[draw.index("{") + 1:].splitlines() if l.strip()][0]
+    assert first.startswith("armPhase()"), (
+        "the board's one redraw no longer arms the phase first, so a phase begun by a path that "
+        "does not call armPhase itself would be restartable to somewhere it never was:\n%s"
+        % draw)
 
 
 def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):

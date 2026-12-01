@@ -538,7 +538,11 @@ def bundled_controls() -> tuple[dict, list]:
     if ATTRIB_FILE.is_file():
         rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
     want = image_suffixes()
-    for key in G.MARKS_ORDER:
+    # EVERY MARK EITHER COLUMN DRAWS, which is v2's -- it holds v1's and one more. Bundling by
+    # v1's list left the fourth cut on disk and the v2 column drawing Allocation's mark over it,
+    # and a picture that exists and is not used is the harder of the two faults to see. v1 draws
+    # MARKS_ORDER and simply does not ask for the extra one.
+    for key in G.COLUMN_ORDER:
         found = sorted(f for f in CONTROL_DIR.glob("control_%s_icon_v*" % key)
                        if f.is_file() and f.suffix.lower() in want)
         if not found:

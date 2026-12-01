@@ -18,6 +18,10 @@
     "commit": {
       "name": "Confirm",
       "shortLabel": "Commit the chosen action"
+    },
+    "redo": {
+      "name": "Start again",
+      "shortLabel": "Begin this phase from the start"
     }
   },
   "duties": {

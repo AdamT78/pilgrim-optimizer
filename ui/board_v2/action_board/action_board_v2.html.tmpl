@@ -956,6 +956,9 @@ var PLAYER_COUNTS = [2, 3, 4];
 // is DRAWN rather than by boxes around it -- see bandFor -- and a data URI does not tell the page
 // its own proportions, so the generator measures them off the same crop it ships.
 var SHAPES = __SHAPES__;
+// AND THE ONE DRAWING THAT IS TOLD TO SIT SMALLER IN ITS SLOT. See OPTICAL in the generator for
+// why there is a number here at all; the page applies it and does not decide it.
+var OPTICAL = __OPTICAL__;
 
 // WHAT A MARKED TILE WEARS IN EACH PHASE, AND WHEN EACH TILE STARTS WEARING IT.
 //
@@ -1720,25 +1723,91 @@ function lifted(o){
 // AND THE COMMIT'S SLOT IS KEPT WHILE IT IS EMPTY. `.mark.off` takes the element, so with
 // nothing to confirm the bottom third of the column is empty air rather than the other two
 // sliding down -- buttons that move when a third appears are buttons you cannot aim at.
+// WHAT A MARK ACTUALLY DRAWS DOWN THE COLUMN, which is not the height of the box it is drawn in.
+//
+// Every control is fitted into a square and most of them are not square: the build trims each one
+// to its ink and hands the page the aspect it came out at, so a wide drawing fills the width of
+// its box and stops short of the height. `object-fit: contain` then centres it, which is correct
+// and is exactly why the column cannot be spaced by its boxes -- the air between two drawings is
+// the air between their boxes plus whatever each of them left over.
+//
+// AND THE PLACEHOLDER IS MEASURED TOO, by the same rule and from the same table. A mark with no
+// cut filed draws Allocation's seal, which has its own shape; spacing that slot as though it held
+// a square would move every mark under it.
+// AND THE BOX IS THE DRAWING'S OWN SHAPE, which is the other half of spacing by ink.
+//
+// A SQUARE BOX ROUND A DRAWING THAT IS NOT SQUARE DOES NOT WORK HERE, and not only because the
+// air then belongs to the box. `.mark` is a grid with `place-items:center`, so a drawing taller
+// than it is wide sizes the row to ITS height and `height:100%` resolves against that row -- the
+// hire mark came out 67 tall in a 51 box and its ink ran into the mark below it, which is how
+// this was found. Photographed, not reasoned about: two of the four inks arrived as one band.
+//
+// SO EACH MARK IS THE RECTANGLE ITS DRAWING FILLS, fitted to the column's size by the longer
+// side. The box and the ink are then the same thing, the gaps between the boxes ARE the gaps
+// between the drawings, and `object-fit` has nothing left to letterbox. It is what the Take
+// Tithe line already does with its three resources, for the same reason.
+function inkRect(name, size){
+  var key = IMAGES["control:" + name] ? "control:" + name : "seal:allocation:actionA";
+  var shape = SHAPES[key] || 1;                       // the ink's width over its height
+  // AND A DRAWING MAY BE TOLD TO SIT SMALLER THAN ITS SLOT, which is the one thing here that is
+  // a judgement rather than a measurement -- see OPTICAL. It scales the rectangle, so the column
+  // goes on spacing the drawings by what they actually cover.
+  var fit = size * (OPTICAL[key] || 1);
+  return shape >= 1 ? {width: fit, height: fit / shape}
+                    : {width: fit * shape, height: fit};
+}
+
 function controlBox(size){
-  var c = lifted(GEO.controls);
+  // THE COLUMN STANDS ON THE ACTION ROW'S OWN LINES, top and bottom.
+  //
+  // geometry publishes a rect 22 shorter than the row -- room for a heading this column does not
+  // have -- and the marks were spaced inside that, so the air above the first mark was measured
+  // from a line nothing draws while the air below the last fell short of the one everything else
+  // in the row ends on. What the eye lines these up against is the card beside them: its top edge
+  // and its bottom edge. Dividing the row's own height puts the same margin at both, and hands
+  // the column back the 22 as air between its marks.
+  //
+  // THE RIGHT-HAND EDGE IS STILL GEOMETRY'S, which is the one thing GEO.controls is still for
+  // here: the row ends where it ends and the duty grid lines up on the same number.
+  var c = lifted(GEO.controls), row = lifted(GEO.art);
   var pad = GEO.marks.pad;
-  var n = GEO.marks.order.length;
+  var order = GEO.marks.column;
+  var n = order.length;
   // The panel: one mark wide plus its margin either side, plus its own border at each end.
   var width = size + 2 * pad + 2 * PANEL_BORDER;
-  // FOUR EQUAL GAPS, not three marks with whatever is left over collecting at the ends. Above the
-  // first, between each pair, below the last: the column is as even top to bottom as it is from
-  // row to row. The box next door used to hand this down and the arithmetic is unchanged -- it is
-  // simply stated here now, in the one place that lays the column out.
-  var air = ((c.height - 2 * PANEL_BORDER) - n * size) / (n + 1);
-  return {x: c.x + c.width - width, y: c.y,
-          width: width, height: c.height,
-          size: size, pitch: size + air, start: air,
-          // CENTRED IN THE PANEL'S PADDING BOX, which is the panel less its own border at each
-          // end. Centring in the declared width is a pixel out, because `box-sizing:border-box`
-          // draws the border INSIDE it while an absolutely positioned child is placed against the
-          // padding box -- the fault PANEL_BORDER is named for.
-          left: (width - 2 * PANEL_BORDER - size) / 2};
+  // AS MANY EQUAL GAPS AS THERE ARE MARKS PLUS ONE, not a stack with whatever is left over
+  // collecting at the ends. Above the first, between each pair, below the last: the column is as
+  // even top to bottom as it is from row to row.
+  //
+  // AND THE GAPS ARE BETWEEN THE DRAWINGS, NOT BETWEEN THE BOXES. Measured by box, this column's
+  // top gap came out wider than its bottom one by the difference between the map's drawing and
+  // the confirm's -- the two are 94% and 99% of their squares -- and nothing in the arrangement
+  // said why. What the eye measures is ink to ink, so that is what is divided.
+  var inks = order.map(function(name){ return inkRect(name, size); });
+  var drawn = inks.reduce(function(a, r){ return a + r.height; }, 0);
+  // DIVIDED OVER THE WHOLE HEIGHT, because this panel paints no edge to be inset from.
+  //
+  // It still PAYS for a border across -- see PANEL_BORDER and the width above, where the marks
+  // really are placed against a padding box -- and this line used to pay for one down as well.
+  // Nothing is drawn top or bottom, so those two pixels were not an inset: they came off the
+  // interior, every gap got a fifth of what was left, and the two that were never spent
+  // collected under the last mark. The column has had a foot two pixels deeper than its own
+  // spacing since the Take Tithe box handed the arithmetic down. Found by photographing it.
+  var air = (row.height - drawn) / (n + 1);
+  // EACH MARK AT ITS OWN RECTANGLE, stacked with that air between them. Every one is CENTRED IN
+  // THE PANEL'S PADDING BOX -- the panel less its own border at each end. Centring in the
+  // declared width is a pixel out, because `box-sizing:border-box` draws the border INSIDE it
+  // while an absolutely positioned child is placed against the padding box, which is the fault
+  // PANEL_BORDER is named for.
+  var rects = {}, y = air;
+  order.forEach(function(name, i){
+    rects[name] = {left: (width - 2 * PANEL_BORDER - inks[i].width) / 2, top: y,
+                   width: inks[i].width, height: inks[i].height};
+    y += inks[i].height + air;
+  });
+  return {x: c.x + c.width - width, y: row.y,
+          width: width, height: row.height,
+          size: size, air: air, rects: rects};
 }
 
 function drawArt(){
@@ -1754,7 +1823,7 @@ function drawArt(){
 }
 
 // =================================================================================================
-// THE CONTROLS COLUMN, which replaces three confirm buttons and two standing ones with three marks.
+// THE CONTROLS COLUMN, which replaces three confirm buttons and two standing ones with four marks.
 //
 // WHY ONE COLUMN AND NOT A BUTTON UNDER EACH CARD. The three confirms said the same word and did
 // the same thing, and there was only ever one of them on screen -- the row under the cards was 64px
@@ -1773,6 +1842,10 @@ function drawArt(){
 // this to it, so a rename fails the build rather than quietly leaving a mark that makes the
 // confirm sound and never appears.
 var COMMIT = "commit";
+// AND WHICH ONE BEGINS THE PHASE AGAIN, named here for exactly the reason the commit is: two
+// rules turn on it -- the press it answers and the cue it plays -- and geometry.py's
+// COLUMN_ORDER owns the name, with a guard holding this to it.
+var RESTART = "redo";
 
 function drawMarks(){
   var M = GEO.marks;
@@ -1788,14 +1861,15 @@ function drawMarks(){
   var panel = el("div", "cbox", {left: px(C.x), top: px(C.y),
                                  width: px(C.width), height: px(C.height)});
   panel.id = "controls";
-  M.order.forEach(function(name, i){
+  M.column.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
     var src = IMAGES["control:" + name] || placeholder;
     // ORDER IS GEOMETRY'S, POSITION IS THE BOX'S. M.order says which mark is first; which LINE
     // that is comes from the Take Tithe box, so the two columns stay level.
-    var e = el("div", "mark", {left: px(C.left), top: px(C.start + i * C.pitch),
-                               width: px(C.size), height: px(C.size)}, panel);
+    var R = C.rects[name];
+    var e = el("div", "mark", {left: px(R.left), top: px(R.top),
+                               width: px(R.width), height: px(R.height)}, panel);
     e.id = "mark-" + name;
     e.dataset.kind = "mark"; e.dataset.mark = name;
     e.title = said.shortLabel ? label + " \u2014 " + said.shortLabel : label;
@@ -1824,6 +1898,19 @@ function drawMarks(){
     if (name === COMMIT) e.addEventListener("click", function(){
       sfxWake(); sfx("confirm");
       advancePhase();
+    });
+    // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
+    // has not been done in the phase: a control that came and went would be a second thing to
+    // read in a column whose whole job is to be read at a glance, and restarting a phase nobody
+    // has touched costs nothing and changes nothing.
+    //
+    // THE CHOOSING CUE, STANDING IN. There are three sounds on this board -- select, confirm and
+    // place -- and none of them is the sound of putting a board back. select is the press of a
+    // control that is not the confirm, which is what this is; a restart of its own is a cue to
+    // record rather than a line to write here.
+    if (name === RESTART) e.addEventListener("click", function(){
+      sfxWake(); sfx("select");
+      restartPhase();
     });
   });
 }
@@ -3922,7 +4009,12 @@ function startRecordedSow(){
   // NOTHING IN FLIGHT ACROSS A LOAD. The run belongs to the position it was walking, and so does
   // the leaf it ended at -- a question about the last recording's last turn has no business
   // being asked over this one's board. The walk is set whole below, which is what puts them down.
+  //
+  // AND THE PHASE'S OWN COPY GOES WITH THEM. A recording loads into the beginning of a turn,
+  // which is usually the phase already on screen, so the copy would otherwise survive as the
+  // last turn's -- and the restart would put THAT board back over this recording.
   sowStopRun();
+  PHASE_OPENED = null;
   S.occupancy = {};
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
@@ -3972,6 +4064,9 @@ function stopRecordedSow(){
 // is in hand, which tiles are lit and which question is being asked -- and four callers each
 // remembering a different subset of that is how half-drawn states happen.
 function sowDraw(){
+  // THE COPY FIRST, BEFORE ANYTHING IS DRAWN FROM IT. This is where a phase notices it has
+  // started; see armPhase for why it lives here and not in the four transitions.
+  armPhase();
   reconcile();
   drawPhases();
   render();
@@ -4087,6 +4182,41 @@ function restoreTurn(snap){
 var OPENING = null;
 function rememberOpening(){ OPENING = snapTurn(); }
 function restoreOpening(){ return restoreTurn(OPENING); }
+
+// AND WHERE THIS PHASE BEGAN, SO IT CAN BE BEGUN AGAIN.
+//
+// The restart mark puts the board back to the state the phase opened in: the sow unwalked, the
+// action unchosen, the building's offer untaken. It is the reset's own copy -- snapTurn -- taken
+// at a different moment, which is the whole reason a turn had to become one thing a copy could
+// be taken of. A phase you can leave on purpose and a phase you can begin again are the same
+// design: both need a boundary that somebody crossed.
+//
+// TAKEN WHEN THE BOARD FIRST DRAWS IN A PHASE, rather than by each transition remembering to
+// take one. There are four ways into a phase today and there will be more, and a list of callers
+// is the shape of mistake this file has already made twice -- a redraw carrying a subset of the
+// draws, a reset carrying a subset of the walk. Every transition ends in sowDraw, because
+// nothing appears otherwise, so the copy is armed there and a new way into a phase cannot forget
+// it.
+//
+// AND CLEARED WHERE THE BOARD IS REPLACED RATHER THAN MOVED ON. Loading a recording and pressing
+// reset both land at the beginning of a turn, which is frequently the phase already on screen,
+// so the phase alone cannot notice them. Null means there is no copy, and the next draw takes
+// one of whatever the board has become.
+var PHASE_OPENED = null;
+function armPhase(){
+  if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase)
+    PHASE_OPENED = {phase: S.phase, at: snapTurn()};
+}
+// AND THE PRESS THAT SPENDS IT. The run is stopped first, for the reason the reset stops it: a
+// tick landing after the board has been put back would walk an acolyte across the state it was
+// put back to, which is the one state nobody would think to doubt.
+function restartPhase(){
+  if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase) return false;
+  sowStopRun();
+  if (!restoreTurn(PHASE_OPENED.at)) return false;
+  sowDraw();
+  return true;
+}
 
 // ONE ANSWER, TWO BEATS, AND NO RULE ABOUT EITHER.
 //
@@ -4612,6 +4742,9 @@ function wireGrid(){
     // acolyte onto the opening, which is the one state nobody would think to doubt.
     sowStopRun();
     restoreOpening();
+    // AND THE PHASE'S COPY, for the reason loading a recording drops it: the opening is usually
+    // the same phase that was on screen, so nothing else would notice the board had changed.
+    PHASE_OPENED = null;
     // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
     // while you were playing and the list is as long as the table is.
     fillSeats();

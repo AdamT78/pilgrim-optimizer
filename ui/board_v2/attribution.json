@@ -2837,6 +2837,19 @@
       "reproducibleBy": "not recorded. The duty icons came from duty_art_lab/prompts/icons/01-icons-from-seal-motifs.md with the action's own wax seal attached; these three have no seal to be a redrawing of, and the prompt that made them was not kept. If they are ever regenerated the brief should be written down first.",
       "sha256": "1b671fcad7abd6cf95c90b22db0fe60435df3afc614b4a16840ba1a8e7d64a83"
     },
+    "controls/icons/masters/control_redo_icon_master_v01.png": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in a ChatGPT session for this project and supplied to the build in chat on 2026-12-01, 1254 x 1254 on transparency; no upstream URL and no seed. Which prompt produced it is reproducibleBy's to say, not this field's.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 control icons",
+      "title": "Start again, control icon, as generated",
+      "slot": "master",
+      "role": "the drawing as it came out of the generator, 1254 square on transparency. The Start again mark: an anticlockwise arrow closing a ring, for beginning the current phase from the start. duty_text.json's `controls` block owns the wording. NOT IN geometry.py's MARKS_ORDER YET, on purpose: the column should not grow a fourth mark before there is something for it to do.",
+      "notes": "master, not shipped. Supplied in chat and copied in unchanged -- same machine, staged through the device bridge, so the sha256 was verified on both sides rather than assumed. IT CAME DOWN WITH NO PAINTED FIELD, unlike the three v01 controls: they carried 51-61% near-opaque dark for tools/duty_art/knockout_icons.py to strip and this carries 0%, so that script has nothing to do here and would skip it. What it did carry was a halo -- 886,530 pixels at an alpha between 1 and 69, 56% of the canvas, with coloured speckle down at alpha 1-14 -- which put the visible bounding box at the whole square and is what the cut drops.",
+      "reproducibleBy": "not recorded. Generated in a ChatGPT session and supplied on 2026-12-01; the brief has not been written down. The other three control masters have the same gap -- see the open item in controls/README.md. Paste the prompt in here before regenerating it.",
+      "sha256": "4db53b4e2479cb011f982e03e6e370d7628324989625eca3d3f3cfa64fca531f"
+    },
     "controls/icons/control_map_icon_v04.webp": {
 
       "state": "present",
@@ -2916,6 +2929,25 @@
       "modifications": "flattened to the board's one cream and the invisible fringe cleared. The ink arrived carrying 1168 distinct tones among its near-opaque pixels, every one of them off #F8ECC9 by a near-uniform warm shift -- most commonly (249, 230, 189) against the cream's (248, 236, 201) -- which is a shade duller than the fourteen duty marks and the four resources it sits beside. Every pixel with any opacity was set to the cream and the ALPHA CHANNEL WAS NOT TOUCHED, which is what makes this safe: the shading that reads in this drawing is carried by alpha, not by colour, so flattening moves the drawn result by a mean of 1.4 levels out of 255 and leaves the drawing intact. 197476 pixels at an alpha between 1 and 8 were also set to alpha 0. Re-encoded WebP LOSSLESS; checked after a decode that the alpha channel is bit-identical to the flattened image.",
       "notes": "NOT CUT FROM A DRAWN ICON, which is why it records `archive: \"self\"`. The three v01 controls were drawn light on a painted black field and v02 and v03 are what tools/duty_art/knockout_icons.py made of them by ramping that field out by luminance; this arrived flat on transparency and never met that script. THE FIELD MATTERS TO MORE THAN PROVENANCE HERE: a control is chosen by VERSION rather than by folder, so without that word the cutter would file a cut of the v01 drawing one version above this and the board would go back to it. See cut_by_version.",
       "sha256": "feedbb43cca7918e0f00b254a747228fe43394d5fda6cf2f2a2dc00a7d08e448"
+    },
+    "controls/icons/control_redo_icon_v01.webp": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "cut from control_redo_icon_master_v01.png, which is the untouched download; see that entry for where the drawing came from",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 control icons",
+      "title": "Start again, control icon",
+      "slot": "control",
+      "master": "control_redo_icon_master_v01.png",
+      "crop": {
+        "x": 60,
+        "y": 69,
+        "w": 1114
+      },
+      "role": "the Start again mark: an anticlockwise arrow closing a ring, drawn at the same size the Take Tithe box draws a resource. duty_text.json's `controls` block owns the wording. Nothing draws it yet -- the key is not in geometry.py's MARKS_ORDER -- so this is filed and waiting rather than shipped.",
+      "modifications": "the halo dropped, the ink flattened to the board's one cream, and the result cropped square out of the master. 886,530 pixels at an alpha between 1 and 69 were set to alpha 0: that is 56% of the canvas, a halo this drawing came down with, and it put the visible bounding box at the full square so nothing could be centred or cropped from it predictably. Only 491 of those pixels were above a quarter opacity, so what came off is the haze and not the drawing's own edge -- the antialiased band is 0.6% of the square afterwards against the 0.5% and 0.7% the two cuts beside it carry. Every pixel with any opacity left was then set to rgb(248, 236, 201) and THE ALPHA CHANNEL WAS NOT TOUCHED, which is the same recipe control_commit_icon_v04.webp records and is safe for the same reason: the ink arrived as 776 distinct near-opaque tones around (243, 226, 192), a warm shift off the cream its neighbours wear, and the shading that reads here is carried by alpha rather than by colour. Cropped to the square (60, 69) 1114 wide -- the glyph's own alpha bounding box, 1070 x 1114, squared and kept inside the canvas -- whole source pixels, no resampling, no ground. Re-encoded WebP LOSSLESS rather than at quality 90: the other master-derived cuts here are q90, and this one is flat cream over alpha where lossless costs 50 KB against their 45-50 and gives back a file that decodes bit-identical to the flattened image, colour and alpha both, which was checked rather than assumed.",
+      "notes": "CUT OUTSIDE THE PAGE, which controls/README.md allows and is how the three before it were made; the framing is the icon lab's either way, and this crop is the master's own alpha bounding box squared rather than a judgement about how much air the mark wants. Re-frame it in the lab and file a v02 if it reads tight. A control is picked by HIGHEST VERSION -- bundled_controls() takes the highest vNN -- so filing a cut IS the switch for a key the column draws; this key is not in MARKS_ORDER yet, so nothing changes on the board until it is.",
+      "sha256": "617f34c115fc8d87a5dd31bb0b771a75e2c02aaf2cce4960d0bc39f370f7aaa5"
     },
     "controls/icons/control_commit_icon_v01.webp": {
       "state": "present",
