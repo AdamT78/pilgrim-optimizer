@@ -4044,7 +4044,7 @@ def test_a_control_is_a_button_and_a_tile_mark_is_a_choice(gen):
 def test_the_phase_row_is_rebuilt_rather_than_added_to():
     """drawPhases() is its own click handler, so it must clear before it appends.
 
-    WHAT HAPPENED WITHOUT THIS. Every click on Ready / City, Sowing or Action Selection appended
+    WHAT HAPPENED WITHOUT THIS. Every click on Beginning of Turn, Sowing or Action Selection appended
     a second set of three buttons, so the row grew by three each time. The real damage was
     quieter: a loop at the end of the function walked holder.children -- six, then nine -- against
     GEO.phases[i], which is three, threw on the undefined, and took note() and setStatus() down

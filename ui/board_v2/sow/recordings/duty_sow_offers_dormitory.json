@@ -384,6 +384,7 @@
     "": {
       "decision": "relocation",
       "building": "dormitory",
+      "when": "start_turn",
       "lit": [
         2,
         4
@@ -407,6 +408,7 @@
   },
   "route_building": null,
   "start_turn_building": "dormitory",
+  "end_turn_building": null,
   "turns_recorded": 118,
   "turns_left_out": 0,
   "steps_left_out": 0,

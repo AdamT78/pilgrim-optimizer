@@ -41,8 +41,8 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
     }
 
     assert actual == {
-        "corpus_scenario_count": 325,
-        "capture_scenario_counts": {"legal_actions": 318, "turn_steps": 325},
+        "corpus_scenario_count": 326,
+        "capture_scenario_counts": {"legal_actions": 318, "turn_steps": 326},
         "buildings": {
             "bank": {
                 "standalone_step_scenarios": 1,

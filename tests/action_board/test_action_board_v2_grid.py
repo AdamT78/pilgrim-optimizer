@@ -2577,8 +2577,9 @@ def test_the_tile_a_tithe_is_declared_on_wears_the_chosen_rim(tmpl):
         "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
         # The phase is part of the rule now, so the stand-in state has to carry one -- and the
         # name comes from the module rather than from this file, exactly as the page reads it.
-        'var GEO = {sowPhase: "sow"};',
+        'var GEO = {sowPhase: "sow", livePhase: "action"};',
         'var S = {duty: null, slot: null, phase: "action"};',
+        _function(tmpl, "actionPhase"),
         _function(tmpl, "dutyChosen"),
         "function at(duty, slot){ S.duty = duty; S.slot = slot; return dutyChosen('clerical'); }",
         'function sowing(duty){ S.phase = "sow"; var r = at(duty, "actionA");'
@@ -2603,16 +2604,25 @@ def test_the_confirm_waits_for_the_resource(tmpl):
     a choice you have not made. A pool of one answers itself, so this is never in the way of the
     common case.
 
-    Falsify: gate the confirm on S.slot alone again.
+    AND IT IS ONE RULE WITH TWO READERS NOW. The condition was a local in render() while the
+    only thing that cared was whether the mark was drawn. Pressing the mark does something, so
+    "is it offered" and "what does pressing it do" have to be the same question -- a second copy
+    is how a mark that is hidden ends up still acting, or a mark that is shown ends up inert.
+
+    Falsify: gate the confirm on S.slot alone again; let render draw the mark from its own copy
+    of the condition; let the press skip it.
     """
-    body = _code(_function(tmpl, "render"))
-    m = re.search(r"var ready = (.*?);", body)
-    assert m, "render no longer works out whether there is something to commit:\n%s" % body[-900:]
-    cond = m.group(1)
+    cond = _code(_function(tmpl, "committable"))
     assert "S.slot" in cond and "S.tithe" in cond and "TITHE_SLOT" in cond, (
         "the confirm no longer waits for a resource when a tithe is being taken: %s" % cond)
-    assert re.search(r'toggle\("off", !ready\)', body), (
-        "the confirm is not drawn from that answer")
+    body = _code(_function(tmpl, "render"))
+    assert re.search(r'toggle\("off", !committable\(\)\)', body), (
+        "the confirm is not drawn from that answer:\n%s" % body[-900:])
+    assert "var ready" not in body, (
+        "render works the condition out a second time instead of asking committable()")
+    asks = _code(_function(tmpl, "endTurnAsk"))
+    assert "committable()" in asks, (
+        "pressing the confirm does not ask whether there was anything to confirm: %s" % asks)
 
 
 def test_a_change_of_seat_reconciles_a_tithe_already_chosen(tmpl):
@@ -2702,34 +2712,42 @@ def test_being_able_to_act_is_wider_than_being_able_to_tithe(pool):
 
 
 @needs_node
-def test_nothing_is_refused_outside_action_selection(pool):
-    """ELIGIBILITY BELONGS TO ONE PHASE, and the other two are labels with nothing behind them.
+def test_everything_is_refused_outside_action_selection(pool):
+    """ELIGIBILITY BELONGS TO ONE PHASE, AND THE OTHER THREE NOW SAY SO.
 
-    In Sowing these same tiles mean "where may I walk", which is a different question with a
-    different answer -- marking them by where you ALREADY stand would answer the wrong one. So
-    outside Action Selection every duty is open, which is the board's behaviour up to now.
+    This guard used to assert the opposite, and the comment it carried said why: the other
+    phases were labels with nothing behind them, so refusing there would have been the board
+    answering a question it had not put. They all have questions now -- a Dormitory return, a
+    recorded sow, a Library move -- and none of those questions is "which duty do you act on".
+    An action is choosable in the phase that asks for one, and nowhere else.
 
-    AND THE OFF STATE IS MEASURED. A broken gate -- everything open, always -- looks exactly like
-    a board that has no rule, so reading only the on state would agree with it.
+    AND THE ON STATE IS MEASURED, which is the half this guard has always been for. It used to
+    measure the off state because a gate stuck open looks like a board with no rule; now the
+    risk runs the other way -- a gate stuck shut would produce the refusals below and nothing
+    else -- so what has to be shown is that Action Selection still opens exactly where this seat
+    stands.
 
-    Falsify: drop the phase test from eligible(), or compare against a typed "action".
+    Falsify: open the duties again outside Action Selection; close them inside it; compare
+    against a typed "action".
     """
     want = sorted(d for d in _v2_seats())
+    # THE GATE IS SHUT EVERYWHERE ELSE.
     for seat, got in pool["canOff"].items():
+        assert got == [], (
+            "outside Action Selection %s may still act on %s" % (seat, sorted(got)))
+    # AND OPEN WHERE IT SHOULD BE, which is what tells a working gate from one stuck shut. The
+    # demo deal stands every seat on every tile, so the whole ring is the right answer here.
+    for seat, got in pool["can"].items():
         assert sorted(got) == want, (
-            "outside Action Selection %s is refused %s"
-            % (seat, sorted(set(want) - set(got))))
-    # AND THE DIFFERENCE IS SHOWN WITH ONE FIGURE, because the demo deal can no longer show it:
-    # every seat stands on every tile now, so "what this seat may act on" is the whole ring
-    # whether the phase is live or not, and a gate that had stopped working would produce
-    # exactly that. A seat standing on Taxation alone may act on Taxation while the phase is
-    # live and on everything outside it -- which only the gate can account for.
+            "in Action Selection %s is refused %s" % (seat, sorted(set(want) - set(got))))
+    # AND ONE FIGURE SHOWS BOTH HALVES AT ONCE: a seat standing on Taxation alone may act on
+    # Taxation while the phase is live, and on nothing at all outside it.
     assert pool["canIso"]["taxOnly"] == ["taxation"], pool["canIso"]["taxOnly"]
-    assert sorted(pool["canIsoOff"]["taxOnly"]) == want, (
-        "outside Action Selection a seat standing on one tile is refused %s"
-        % sorted(set(want) - set(pool["canIsoOff"]["taxOnly"])))
-    assert not pool["canIso"]["nowhere"] and sorted(pool["canIsoOff"]["nowhere"]) == want, (
-        "the gate makes no difference to a seat standing nowhere, so it is not a gate")
+    assert pool["canIsoOff"]["taxOnly"] == [], (
+        "outside Action Selection a seat standing on one tile may still act on %s"
+        % pool["canIsoOff"]["taxOnly"])
+    assert not pool["canIso"]["nowhere"] and not pool["canIsoOff"]["nowhere"], (
+        "a seat standing nowhere may act somewhere")
 
 
 def test_everything_a_tile_offers_asks_one_rule(tmpl):
@@ -2741,7 +2759,7 @@ def test_everything_a_tile_offers_asks_one_rule(tmpl):
 
     THAT IS NOT HYPOTHETICAL, IT SHIPPED. A tithe asked `standsOn` AND `eligible`; an action
     asked `eligible` alone, and eligible() opens with "outside Action Selection every duty is
-    open" -- so in Ready/City a charcoal card could be pressed, its frame went gold and the
+    open" -- so in Beginning of Turn a charcoal card could be pressed, its frame went gold and the
     commit mark came up, for a duty with none of your Acolytes on it. Reported from the board.
 
     SO THERE IS ONE PREDICATE AND EVERYTHING ASKS IT. takeable() is standing AND eligibility;
@@ -2907,7 +2925,7 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
     eligible() opens with "outside Action Selection every duty is open", which is right for what
     it is for -- refusals and the films, in phases where nobody is choosing an action. Asked by
     the card it made the charcoal layer invisible in two phases of three: the Dormitory recording
-    opens in Ready/City, and there a duty with none of your Acolytes on it came up Cold Slate and
+    opens in Beginning of Turn, and there a duty with none of your Acolytes on it came up Cold Slate and
     warmed under the pointer. The card agrees with the MIST instead, which marks standing in every
     phase from the same walk of the same occupancy. In Action Selection the two have the same
     answer, which is why this changed nothing there and why the board had to be looked at in
@@ -2955,9 +2973,14 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
         assert [r["stands"] for r in apart] == [False, False, False], (
             "standing is not the same answer in every phase, so the card would say different "
             "things about one board: %s" % apart)
-        assert [r["eligible"] for r in apart] == [True, True, False], (
-            "eligible() no longer opens every duty outside Action Selection, so the reason this "
-            "guard exists has changed and its claim should be re-read: %s" % apart)
+        # THE CLAIM HAS BEEN RE-READ, and the tripwire did its job: it fired the day
+        # eligible() stopped opening every duty outside Action Selection. The card's lock asks
+        # takeable(), which is standing AND eligibility -- and both halves now say no outside
+        # Action Selection, where they used to disagree. So the charcoal layer shows in every
+        # phase but the one that asks for an action, which is what this guard is about: three
+        # pictures, one showing, and never a card promising a press that would be refused.
+        assert [r["eligible"] for r in apart] == [False, False, False], (
+            "eligible() opens a duty this seat is not standing on, in some phase: %s" % apart)
     assert "&& !!grey" in rend, (
         "a card with no charcoal twin is locked anyway, so it would show nothing at all")
     # THE ORDER IN THE DOM IS THE ORDER IN THE STACK: no z-index anywhere near these.
@@ -3171,8 +3194,17 @@ def test_a_chosen_action_does_not_survive_losing_the_right_to_it(tmpl):
         "a tithe is reconciled as though it were an action: %s" % body)
 
     phases = _code(_function(tmpl, "drawPhases"))
-    assert "reconcile()" in phases, "a change of phase does not reconcile:\n%s" % phases
-    assert "render()" in phases, "a change of phase does not redraw, so the cue is stale"
+    # THROUGH sowDraw, WHICH IS WHAT A CHANGE OF PHASE REDRAWS WITH. It used to call reconcile()
+    # itself, among three other pieces; that subset was how an end-of-turn question came to be
+    # lit in state and undrawn on screen, so the phase row now redraws the way the walk does.
+    # Reconciling still happens -- it is the first thing sowDraw does -- so this follows the call
+    # rather than pinning the spelling it used to have.
+    assert "sowDraw()" in phases, "a change of phase does not redraw the board:\n%s" % phases
+    assert "reconcile()" in _code(_function(tmpl, "sowDraw")), (
+        "sowDraw no longer reconciles, so changing phase leaves a choice the new phase refuses")
+    # ALSO THROUGH sowDraw, for the same reason the reconcile above goes through it.
+    assert "render()" in _code(_function(tmpl, "sowDraw")), (
+        "sowDraw no longer renders, so a change of phase leaves the cue stale")
 
 
 def test_the_open_tile_is_lit_and_nothing_is_dimmed(tmpl):
@@ -6905,7 +6937,7 @@ def test_a_tile_on_offer_pulses_whatever_else_is_true_of_it(tmpl):
     the chosen duty and sat at flat --line -- the colour the pulse breathes towards, so it read as
     a tile frozen at the top of its cycle. Pointing at an offered tile stopped its pulse too.
     The board was under-reporting the engine in a state anyone could reach, since it opens with a
-    duty chosen and Ready / City keeps it chosen.
+    duty chosen and Beginning of Turn keeps it chosen.
 
     BOTH OF THOSE STATES HAVE LEFT THE LINE, so there is nothing to defer to and the scoping is
     gone -- from the live rule and from the reduced-motion one, which re-states the selector.
@@ -7841,14 +7873,21 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
             "var SOWS = [%s];" % json.dumps(rec),
             "var SOW = SOWS[0];",
             "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            # THE PHASE TABLE AND BOTH ITS ENDS, because declining now reads the chip that
+            # does it off the order geometry.py owns rather than naming a phase.
             "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
                                           "livePhase": geo["livePhase"],
                                           "sowPhase": geo["sowPhase"],
-                                          "readyPhase": geo["readyPhase"]}),
+                                          "readyPhase": geo["readyPhase"],
+                                          "endTurnPhase": geo["endTurnPhase"],
+                                          "phases": geo["phases"]}),
             'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
             ' phase: "action"};',
             "var SOWAT = null;",
             "var SOWREL = null;",
+            # AND WHERE THE WALK ENDED, which sowStep records on its way out. Undeclared it would
+            # become an implicit global and the harness would stop resembling the page.
+            "var SOWLEAF = null;",
             "function sowDraw(){}",
             "function sowStopRun(){}",
             "function onlySlot(){ return null; }",
@@ -7861,6 +7900,9 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
             _function(tmpl, "dropAt"),
             _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"),
+            _function(tmpl, "refusable"),
+            _function(tmpl, "phaseAfter"),
+            _function(tmpl, "askedIn"),
             _function(tmpl, "declineReturn"),
             _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"),
@@ -7966,6 +8008,870 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
                 % (where, r["offered"], r["standing"]))
 
 
+def test_the_board_names_both_ends_of_a_turn(tmpl):
+    """FOUR PHASES, AND THE TWO OUTER ONES SAY WHEN RATHER THAN WHERE.
+
+    "Ready / City" named a place that is only one of the things you do there, and the board had
+    no name at all for the other end of a turn until a building wanted it. Library moves one
+    Acolyte out of the City once the turn is resolved, and the engine agrees that is where it
+    belongs: turn_steps offers a start-of-turn relocation while `resolution_committed` is false
+    and an end-of-turn one once it is true, so the two phases are the two sides of one flag.
+
+    THE KEY IS NOT THE LABEL. The page compares S.phase against the keys in a dozen places and
+    the recordings never mention them, so `ready` stayed `ready` while its label changed.
+
+    Falsify: drop the fourth phase; rename a label back; publish the phase table without the
+    constant the page compares against; type "endturn" into the page instead of reading it.
+    """
+    geo = _load("geometry")
+    labels = [lbl for _k, lbl, _line in geo.PHASES]
+    assert labels == ["Beginning of Turn", "Sowing", "Action Selection", "End of Turn"], (
+        "the board no longer names the four phases it has: %s" % labels)
+    assert geo.END_TURN_PHASE == "endturn" and geo.READY_PHASE == "ready", (
+        "the phase keys moved, and the page compares against them")
+    payload = geo.as_dict()
+    for key in ("readyPhase", "sowPhase", "livePhase", "endTurnPhase"):
+        assert key in payload, "the page is not told which phase %r is" % key
+    assert [p["key"] for p in payload["phases"]] == [k for k, _l, _n in geo.PHASES], (
+        "the phase row and the constants disagree about the order")
+    # AND THE PAGE READS IT RATHER THAN SPELLING IT. A typed "endturn" is a typo nothing catches.
+    page = _code(tmpl)
+    assert "GEO.endTurnPhase" in page, "the page does not read the end-of-turn phase it was given"
+    assert '"endturn"' not in page and "'endturn'" not in page, (
+        "the page types the end-of-turn phase instead of reading it")
+
+
+def test_a_phase_is_only_called_a_placeholder_when_nothing_asks_there(tmpl, gen):
+    """IT WAS CALLING ITSELF EMPTY WITH A QUESTION ON SCREEN.
+
+    The note under the bar said anything but Sowing and Action Selection was "a placeholder --
+    nothing is built behind it yet". That was already wrong before Library arrived: load the
+    Dormitory recording and Beginning of Turn has a real question in it. The honest answer is not
+    a list of phases but a question about the recording in hand, which is also why it changes
+    when you pick another from the dropdown.
+
+    Falsify: go back to naming the two live phases; answer from the phase alone; let a recording
+    with no building claim a question.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    page = _code(tmpl)
+    assert "phaseAsks(p.key)" in page, (
+        "the note still decides what is a placeholder without asking the recording")
+    for rec in gen.sow_offers():
+        got = _node("\n".join([
+            "var SOW = %s;" % json.dumps(rec),
+            "var GEO = %s;" % json.dumps(geo),
+            _function(tmpl, "phaseAsks"),
+            "var out = {};",
+            "GEO.phases.forEach(function(p){ out[p.key] = phaseAsks(p.key); });"]), "out")
+        label = gen.sow_label(rec)
+        assert got[geo["sowPhase"]] and got[geo["livePhase"]], (
+            "%s calls the sow or the action phase empty" % label)
+        assert got[geo["readyPhase"]] is bool(rec.get("start_turn_building")), (
+            "%s answers %r for the beginning of a turn and it %s a start-of-turn building"
+            % (label, got[geo["readyPhase"]],
+               "has" if rec.get("start_turn_building") else "has no"))
+        assert got[geo["endTurnPhase"]] is bool(rec.get("end_turn_building")), (
+            "%s answers %r for the end of a turn and it %s an end-of-turn building"
+            % (label, got[geo["endTurnPhase"]],
+               "has" if rec.get("end_turn_building") else "has no"))
+
+
+def test_what_follows_a_turn_is_asked_of_the_tile_and_of_what_was_taken(gen):
+    """THE ENGINE'S ANSWER DEPENDS ON BOTH, SO THE RECORDING IS KEYED BY BOTH.
+
+    Taking a Duty action sends the acting acolyte home to the City, so there is always somebody
+    to send out again; taking the Tithe leaves it standing, so a sow that lifted the City leaves
+    nobody. Measured when library_2p was recorded: six of its eleven chosen tiles disagree
+    between the two, which is why collapsing them would either offer a move with nobody to move
+    or hide one the engine allows.
+
+    AND BOTH KINDS REALLY OCCUR, because a recording that only ever had one would let a page
+    that ignored the distinction pass this.
+
+    Falsify: key the question on the tile alone; record only one kind; let a leaf ask about a
+    tile it never offered; point a kind at the other kind's node.
+    """
+    asked = [r for r in gen.sow_offers() if r.get("end_turn_building")]
+    assert asked, "nothing recorded asks a question after the turn"
+    for rec in asked:
+        where = gen.sow_label(rec)
+        kinds, split = set(), 0
+        for nid, leaf in rec["nodes"].items():
+            if leaf["decision"] != "selected_duty":
+                assert "end_turn" not in leaf, (
+                    "%s hangs an end-of-turn question on %r, which asks %r"
+                    % (where, nid, leaf["decision"]))
+                continue
+            for duty, per_kind in (leaf.get("end_turn") or {}).items():
+                assert int(duty) in leaf["lit"], (
+                    "%s asks after %s at %r, a tile it never offered" % (where, duty, nid))
+                kinds |= set(per_kind)
+                if len(per_kind) == 1:
+                    split += 1
+                for kind, to in per_kind.items():
+                    node = rec["nodes"][to]
+                    assert node.get("when") == "end_turn" and node.get("took") == kind, (
+                        "%s reaches %r by taking %r and it says %r was taken when %r"
+                        % (where, to, kind, node.get("took"), node.get("when")))
+        assert kinds == {"action", "tithe"}, (
+            "%s records %s, so one side of the distinction is never exercised" % (where, sorted(kinds)))
+        assert split, (
+            "%s offers the move after every tile and kind alike, so nothing in it would notice a "
+            "page that stopped asking what was taken" % where)
+
+
+def test_the_abbey_is_recorded_and_the_board_does_not_draw_it(gen):
+    """WHAT THE ENGINE OFFERS AND WHAT A PAGE SHOWS ARE DIFFERENT QUESTIONS.
+
+    Library may send somebody to the Abbey, which is a pool on the player board this board does
+    not draw -- so it is in `moves`, because that is a fact about the engine, and out of `lit`,
+    because `lit` is what may be lit and there is nothing to light. `undrawable` is what tells
+    that apart from a target the recording simply forgot, which is the same split `selected_duty`
+    has had since the sow page refused to draw it.
+
+    AND IT IS NOT A PLACE ON THE BOARD, which is why it is recorded as a name rather than an
+    index: the acolyte leaves the nine positions without arriving at any of them.
+
+    Falsify: drop the abbey from the recording; light it; leave it out of `undrawable` so the two
+    lists stop accounting for each other.
+    """
+    wheel = _load("geometry").as_dict()["duties"]
+    for rec in gen.sow_offers():
+        if not rec.get("end_turn_building"):
+            continue
+        where = gen.sow_label(rec)
+        ends = [n for n in rec["nodes"].values() if n.get("when") == "end_turn"]
+        assert ends, "%s names an end-of-turn building and records no question" % where
+        for node in ends:
+            undrawn = node.get("undrawable") or []
+            assert "abbey" in undrawn, (
+                "%s no longer records the Abbey, so the recording understates the engine" % where)
+            assert set(node["moves"]) == {str(p) for p in node["lit"]} | set(undrawn), (
+                "%s moves %s, draws %s and declares %s undrawable, so one is unaccounted for"
+                % (where, sorted(node["moves"]), sorted(node["lit"]), sorted(undrawn)))
+            for name in undrawn:
+                assert not name.isdigit(), (
+                    "%s declares position %s undrawable, and every position can be drawn" % (where, name))
+            # AND IT OFFERS THE WHOLE WHEEL, which is what the engine said: the targets come
+            # from config.duty_positions() and not from where anybody is standing.
+            assert len(node["lit"]) == len(wheel), (
+                "%s offers %d tiles to send somebody to and the wheel has %d"
+                % (where, len(node["lit"]), len(wheel)))
+
+
+def test_the_end_of_turn_move_is_two_beats_that_conserve_everybody(tmpl, gen):
+    """RUN, NOT READ -- every end-of-turn question in every recording, through the page itself.
+
+    THE BOARD HAS TO CATCH UP WITH THE TURN BEFORE IT CAN ASK. The page draws the position after
+    the SOW and models nothing about resolving it, but resolving sends the acting acolyte home to
+    the City -- which is the whole reason Library is worth having. Asked against the page's own
+    picture the City was empty and the lift found nobody, which is exactly what the board did
+    before the node's `after` row was applied. So this checks there is somebody to send BEFORE it
+    checks that sending them works.
+
+    TWO BEATS, LIKE A RETURN, AND THE SAME ARITHMETIC. One click chooses the tile and lifts
+    somebody out of the City; one puts them down there. Nobody is made or lost in between, and
+    the hand is empty at the end -- a hand left full is a turn that cannot be finished.
+
+    AND REFUSING IS THE OTHER ANSWER. legal_actions on the resolved state offers exactly one
+    thing, an EndTurnAction, so declining is the engine's own branch and not an escape from the
+    recording. It moves nobody and leaves the board at the beginning of the next turn.
+
+    Falsify: ask the question without applying the row the engine measured; lift from the tile
+    under the pointer instead of from where the step says; lift the fistful; let the landing go
+    anywhere; let declining move somebody or leave the walk running; leave the board in the
+    phase it was in.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    asked = [r for r in gen.sow_offers() if r.get("end_turn_building")]
+    assert asked, "nothing recorded asks a question after the turn"
+
+    # AND THE WHOLE BOARD IS REDRAWN, not a subset of it that happens to look right.
+    #
+    # THIS GUARD USED TO NAME THE PIECES and that is exactly how the bug got in. The commit
+    # called render, drawPhases and drawFigures -- three of sowDraw's six -- and the three it
+    # named were the three the guard asked for, so the guard agreed with the mistake. What was
+    # missing was markOffers(), so the eight tiles the engine had offered sat in S.offers with
+    # not one of them drawn: no `offer` class on the board and no pulse running. The state was
+    # right and the screen was blank, which no assertion about S.offers can tell you.
+    #
+    # sowDraw EXISTS FOR THIS AND SAYS SO: "a walk moves four things at once and four callers
+    # each remembering a different subset of that is how half-drawn states happen." So the
+    # question asked here is whether the commit redraws the way the walk redraws, by name.
+    commit = _code(_function(tmpl, "commitTurn"))
+    assert "sowDraw()" in commit, (
+        "the commit does not redraw the way the walk does, so some part of the board is left "
+        "saying the old thing: %s" % commit)
+    # AND IT REDRAWS NO OTHER WAY. Presence alone stopped being enough once the commit had two
+    # exits, each with its own sowDraw: dropping one of them left the other behind and a
+    # presence check saw nothing wrong. What makes this safe is that NONE of sowDraw's parts may
+    # be called here directly -- a subset is exactly the shape of the bug.
+    for piece in ("markOffers()", "markStanding()", "refreshSowControls()",
+                  "render()", "drawPhases()", "drawFigures()", "reconcile()"):
+        assert piece not in commit, (
+            "the commit hand-rolls %s instead of calling sowDraw, which is the subset problem "
+            "sowDraw was written to end: %s" % (piece, commit))
+    # BOTH EXITS THAT CHANGE THE BOARD REDRAW IT. The third exit -- nothing to do at all --
+    # deliberately does not, because it changed nothing.
+    assert commit.count("sowDraw()") == 2, (
+        "the commit has %d redraws and it has two ways of ending a turn: one that asks a "
+        "question and one that explains why there is none" % commit.count("sowDraw()"))
+
+    driver = """
+    function headcount(){
+      var n = S.hand.length, k;
+      for (k in S.occupancy) n += S.occupancy[k].length;
+      return n;
+    }
+    function mine(slug){
+      var who = GEO.players[SOW.seat].id;
+      return (S.occupancy[slug] || []).filter(function(x){ return x === who; }).length;
+    }
+    // THE ANSWERS THAT REACH ONE LEAF, found by walking the recording rather than by taking the
+    // node id apart. An id is the decisions taken to get there and this could parse it, but then
+    // the harness would carry its own copy of how ids are built and could agree with a page that
+    // had stopped building them that way.
+    function pathTo(want){
+      var found = null;
+      (function go(id, so_far){
+        if (found) return;
+        if (id === want) { found = so_far; return; }
+        var node = SOW.nodes[id], k;
+        for (k in (node.next || {})) go(node.next[k], so_far.concat([Number(k)]));
+        if (node.skip !== undefined) go(node.skip, so_far);
+      })(SOW.root, []);
+      return found;
+    }
+    function arrive(leafId, duty, kind){
+      // THE SOW IS WALKED, NOT SKIPPED. Jumping to the leaf would leave the board in its opening
+      // position, where the City is full -- and then nothing here could tell whether the page
+      // catches up with the turn before asking, which is the one thing this most needs to prove.
+      startRecordedSow();
+      var steps = pathTo(leafId), i;
+      if (steps === null) return "no path to " + leafId;
+      for (i = 0; i < steps.length && SOWAT !== null; i++) sowStep(sowSlug(steps[i]));
+      if (SOWLEAF !== leafId) return "walked to " + SOWLEAF + " and wanted " + leafId;
+      S.duty = sowSlug(duty);
+      S.slot = kind === "tithe" ? TITHE_SLOT : "actionA";
+      S.tithe = kind === "tithe" ? "wheat" : null;
+      return commitTurn();
+    }
+    function everyEndOfTurn(){
+      var out = [];
+      Object.keys(SOW.nodes).forEach(function(leafId){
+        var leaf = SOW.nodes[leafId];
+        if (leaf.decision !== "selected_duty") return;
+        Object.keys(leaf.end_turn || {}).forEach(function(duty){
+          Object.keys(leaf.end_turn[duty]).forEach(function(kind){
+            var r = {leaf: leafId, duty: Number(duty), kind: kind,
+                     wanted: leaf.end_turn[duty][kind]};
+            r.asked = arrive(leafId, Number(duty), kind);
+            r.at = SOWAT;
+            r.row = (sowNode() || {}).after;
+            r.phase = S.phase;
+            if (SOWAT === null){ out.push(r); return; }
+            var node = sowNode(), target = node.lit[0], slug = sowSlug(target);
+            r.target = target;
+            r.inCity = mine(CITY_SLOT);
+            r.lit = Object.keys(S.offers).length;
+            r.offered = node.lit.length;
+            r.before = headcount();
+            r.targetBefore = mine(slug);
+            r.firstBeat = sowStep(slug);
+            r.hand = S.hand.length;
+            r.cityAfterLift = mine(CITY_SLOT);
+            r.litAfterLift = Object.keys(S.offers).length;
+            r.secondBeat = sowStep(slug);
+            r.handEnd = S.hand.length;
+            r.targetAfter = mine(slug);
+            r.after = headcount();
+            r.running = SOWAT !== null;
+            r.endPhase = S.phase;
+            // and the other answer, from a fresh arrival
+            arrive(leafId, Number(duty), kind);
+            var was = JSON.stringify(S.occupancy);
+            r.wrongChip = declineReturn(GEO.livePhase);
+            r.refused = declineReturn(phaseAfter(askedIn(sowNode())));
+            r.kept = JSON.stringify(S.occupancy) === was;
+            r.refusedPhase = S.phase;
+            r.refusedRunning = SOWAT !== null;
+            out.push(r);
+          });
+        });
+      });
+      return out;
+    }
+    """
+
+    for rec in asked:
+        where = gen.sow_label(rec)
+        prelude = "\n".join([
+            "var SOWS = [%s];" % json.dumps(rec),
+            "var SOW = SOWS[0];",
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+            "var GEO = %s;" % json.dumps(geo),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' tithe: null, phase: "action"};',
+            "var SOWAT = null;",
+            "var SOWREL = null;",
+            "var SOWLEAF = null;",
+            "function sowDraw(){}",
+            "function sowStopRun(){}",
+            "function render(){}",
+            "function drawFigures(){}",
+            "function drawPhases(){}",
+            "function onlySlot(){ return null; }",
+            "var document = {getElementById: function(){ return null; }};",
+            _function(tmpl, "sowSlug"),
+            _function(tmpl, "sowPos"),
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "offersFrom"),
+            _function(tmpl, "liftFrom"),
+            _function(tmpl, "dropAt"),
+            _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "relocStep"),
+            _function(tmpl, "refusable"),
+            _function(tmpl, "phaseAfter"),
+            _function(tmpl, "askedIn"),
+            _function(tmpl, "declineReturn"),
+            _function(tmpl, "forcedStep"),
+            _function(tmpl, "sowStep"),
+            _function(tmpl, "seatRowTo"),
+            _function(tmpl, "committable"),
+            _function(tmpl, "endTurnAsk"),
+            _function(tmpl, "commitTurn"),
+            driver,
+        ])
+        got = _node(prelude, "everyEndOfTurn()")
+        assert got, "%s records no end-of-turn question to walk" % where
+
+        for r in got:
+            at = "%s after %s on %s" % (where, r["kind"], r["leaf"])
+            assert r["asked"] is True, (
+                "%s: the commit did not ask it (%r)" % (at, r["asked"]))
+            assert r["at"] == r["wanted"], (
+                "%s: committing went to %r and the leaf names %r" % (at, r["at"], r["wanted"]))
+            assert r["phase"] == geo["endTurnPhase"], (
+                "%s: the question is asked under %r" % (at, r["phase"]))
+            assert r["inCity"] >= 1, (
+                "%s: the question is asked with nobody in the City, so the board never caught up "
+                "with the turn" % at)
+            assert r["lit"] == r["offered"], (
+                "%s: %d tiles lit for %d offered" % (at, r["lit"], r["offered"]))
+            assert r["firstBeat"] == "relocation", (
+                "%s: the first click did not take (%r)" % (at, r["firstBeat"]))
+            assert r["hand"] == 1, (
+                "%s: the lift put %d in hand, and this moves one Acolyte" % (at, r["hand"]))
+            assert r["cityAfterLift"] == r["inCity"] - 1, (
+                "%s: the City went from %d to %d, so the lift came from somewhere else"
+                % (at, r["inCity"], r["cityAfterLift"]))
+            assert r["litAfterLift"] == 1, (
+                "%s: %d tiles lit with somebody in the air, and there is one place to put them"
+                % (at, r["litAfterLift"]))
+            assert r["secondBeat"] == "relocated", (
+                "%s: the landing did not take (%r)" % (at, r["secondBeat"]))
+            assert r["handEnd"] == 0, "%s: the hand is still full" % at
+            assert r["targetAfter"] == r["targetBefore"] + 1, (
+                "%s: the tile went from %d to %d" % (at, r["targetBefore"], r["targetAfter"]))
+            assert r["after"] == r["before"], (
+                "%s: started with %d and ended with %d" % (at, r["before"], r["after"]))
+            assert r["running"] is False, "%s: the walk is still running afterwards" % at
+            assert r["endPhase"] == geo["endTurnPhase"], (
+                "%s: the board left the end of the turn on its own" % at)
+            assert r["wrongChip"] is False, (
+                "%s: any phase chip refuses it, not the one after the question" % at)
+            assert r["refused"] is True, "%s: it cannot be refused at all" % at
+            assert r["kept"] is True, "%s: refusing moved somebody" % at
+            assert r["refusedRunning"] is False, "%s: refusing left the walk running" % at
+            assert r["refusedPhase"] == geo["readyPhase"], (
+                "%s: refusing left the board at %r rather than the beginning of the next turn"
+                % (at, r["refusedPhase"]))
+
+
+def test_the_pulse_travels_round_the_wheel_rather_than_flashing_at_once(tmpl):
+    """EIGHT TILES ON ONE CLOCK IS A STROBE, AND EIGHT IS NEW.
+
+    The pulse had never lit more than four. Measured over every committed recording: a route
+    lights one or two and at most four, an omission one, a start-of-turn return two. The
+    end-of-turn question lights all EIGHT and always will -- the engine's targets are
+    `config.duty_positions()` and do not depend on where anybody stands -- so for the first time
+    the whole wheel breathes at once, and in unison that reads as the board flashing rather than
+    as a set of choices.
+
+    SO IT LAGS BY WHERE THE TILE SITS, which is the idea the smoke film already uses: eight
+    tiles, eight places in one loop. The fraction comes off the clock angle the duty is drawn
+    at -- the same number the Merchant's ring is derived from -- so there is no second ordering
+    here that could disagree with the ring the sow moves over.
+
+    ONE DURATION, NAMED ONCE. The delay is a fraction of the beat, so a second literal is how a
+    wave ends up not closing: the tiles would drift apart instead of travelling.
+
+    AND THE DELAY IS NEGATIVE, so the tiles are already mid-breath when the question arrives
+    rather than lighting up one after another the first time round.
+
+    Falsify: put the duration back as a literal in either place; drop the per-tile fraction;
+    set it from something other than where the tile is; make the delay positive.
+    """
+    page = _code(tmpl)
+    assert "--offer-beat" in page, "the pulse's duration is no longer named, so the delay cannot be a fraction of it"
+    assert "animation:offer var(--offer-beat)" in page, (
+        "the pulse no longer takes its duration from the token the delay is computed from")
+    assert "animation-delay:calc(-1 * var(--offer-turn, 0) * var(--offer-beat))" in page, (
+        "the pulse no longer lags by where the tile sits, so eight lit tiles flash together")
+    assert "offer 1.15s" not in page, (
+        "the duration is written out a second time, and the two will part company")
+
+    # AND THE FRACTION IS WHERE THE TILE IS, not a counter or an index into a list.
+    assert 'setProperty("--offer-turn"' in page, "no tile is told where it sits round the wheel"
+    assert re.search(r'setProperty\("--offer-turn",[^;]*d\.clock[^;]*360', page), (
+        "the lag is no longer read off the duty's own clock angle: %s"
+        % page[page.index('setProperty("--offer-turn"'):][:160])
+
+    # EIGHT PLACES, EIGHT LAGS. If two duties shared an angle they would breathe together, and
+    # the wave would have a seam in it.
+    duties = _load("geometry").as_dict()["duties"]
+    turns = {d["clock"] % 360 for d in duties}
+    assert len(turns) == len(duties) == 8, (
+        "%d duties share %d places round the wheel, so the pulse would pair them up"
+        % (len(duties), len(turns)))
+
+
+def test_the_line_answers_for_the_phase_the_board_says_it_is_in(tmpl, gen):
+    """THE HEADING AND THE LINE UNDER IT HAVE TO BE TALKING ABOUT THE SAME THING.
+
+    The status line let a running walk answer whenever there was one, which was right while every
+    question a recording had was asked in the phase the walk put the board in. The chips broke
+    that: they move the board to any phase, and the end of a turn is the first phase whose
+    question a chip cannot reach -- it is asked of the board a confirmed turn leaves behind. So
+    loading a Library recording and pressing End of Turn gave a heading saying "End of Turn", no
+    tile lit, and a line underneath still reading "Pick up your Acolytes". Three things, two
+    stories.
+
+    A WALK ANSWERS FOR ITS OWN PHASE AND NOT FOR ANY OTHER. Which phase that is comes from the
+    node -- a relocation says when it is asked, and the sow's three decisions are the sow -- so
+    there is one rule rather than a list of cases.
+
+    AND THE END OF A TURN SAYS WHEN ITS QUESTION IS STILL AHEAD, because "nothing lit" and
+    "nothing to do here" look identical otherwise.
+
+    Falsify: let the walk answer in every phase again; answer from the phase alone and lose the
+    walk's question where it belongs; drop the clause; show the clause once the question has been
+    answered.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    keys = [p["key"] for p in geo["phases"]]
+    lines = {p["key"]: p["line"] for p in geo["phases"]}
+
+    for rec in gen.sow_offers():
+        where = gen.sow_label(rec)
+        got = _node("\n".join([
+            "var SOW = %s;" % json.dumps(rec),
+            "var GEO = %s;" % json.dumps(geo),
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+            'var S = {phase: "sow", slot: null, tithe: null, duty: null, offers: {}};',
+            "var SOWAT = SOW.root;",
+            "var SOWREL = null;",
+            "var SOWLEAF = null;",
+            "var SOWSHOWN = null;",
+            'var SOWWHY = "";',
+            "function titheName(k){ return k; }",
+            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+            _function(tmpl, "sowSlug"),
+            _function(tmpl, "sowPos"),
+            _function(tmpl, "sowNode"),
+            _function(tmpl, "placeName"),
+            _function(tmpl, "refusable"),
+            _function(tmpl, "askedIn"),
+            _function(tmpl, "committable"),
+            _function(tmpl, "endTurnAsk"),
+            _function(tmpl, "endTurnWhyNot"),
+            _function(tmpl, "phaseAsks"),
+            _function(tmpl, "sowLine"),
+            _function(tmpl, "phaseLine"),
+            """
+            function everyPhase(){
+              var out = {};
+              %s.forEach(function(key){
+                S.phase = key;
+                out[key] = {line: phaseLine(), mine: askedIn(sowNode()) === key,
+                            walk: sowLine()};
+              });
+              return out;
+            }
+            """ % json.dumps(keys)]), "everyPhase()")
+
+        for key, r in got.items():
+            at = "%s in %s" % (where, key)
+            if r["mine"]:
+                assert r["line"] == r["walk"], (
+                    "%s: the walk is asking here and the line says %r instead of %r"
+                    % (at, r["line"], r["walk"]))
+                continue
+            assert r["line"].startswith(lines[key]), (
+                "%s: the walk is not asking here and the line says %r rather than this phase's "
+                "own %r" % (at, r["line"], lines[key]))
+            assert r["walk"] not in r["line"], (
+                "%s: the line still carries the walk's question, %r" % (at, r["walk"]))
+            if key != geo["endTurnPhase"]:
+                continue
+            clause = geo["lines"]["endTurnNotYet"]
+            if rec.get("end_turn_building"):
+                assert clause in r["line"], (
+                    "%s: a question is asked here and the line does not say it is still ahead: %r"
+                    % (at, r["line"]))
+            else:
+                assert clause not in r["line"], (
+                    "%s: nothing is asked here and the line promises one: %r" % (at, r["line"]))
+
+
+def test_a_confirmed_turn_that_asks_nothing_still_says_what_happened(tmpl, gen):
+    """CORRECT AND SILENT CANNOT BE TOLD APART FROM BROKEN, AND IT WAS REPORTED AS BROKEN.
+
+    Confirming a turn the engine offers no step after used to do nothing at all: no phase change,
+    no tiles, no sentence. The commonest way in is the one that looks most like a bug -- walk
+    from the City, take the Tithe on the tile that is already selected, confirm. The sow emptied
+    the City and a Tithe brings nobody home, so there is nobody to send out; the board said so by
+    saying nothing.
+
+    THE TURN NOW ENDS EITHER WAY. What differs is whether there is a question in it, and the line
+    carries the reason. The reason is read off the leaf and not worked out: a tile that asks
+    after its action and not after its Tithe names exactly the rule Library turns on.
+
+    WHAT THIS DOES NOT CHECK is whether a tile can be tithed at all -- that is `canTitheAt`'s
+    business and it is held elsewhere. This drives the decision the board makes once the state
+    exists, which is where the silence was.
+
+    Falsify: go back to doing nothing; move the phase and say nothing; give the same reason for
+    both cases; let the clause survive once a question is being asked.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    kept, nobody = geo["lines"]["endTurnTitheKept"], geo["lines"]["endTurnNobody"]
+    assert kept != nobody, "the two reasons read the same, so neither tells you which it was"
+
+    for rec in gen.sow_offers():
+        if not rec.get("end_turn_building"):
+            continue
+        where = gen.sow_label(rec)
+        got = _node("\n".join([
+            "var SOWS = [%s];" % json.dumps(rec),
+            "var SOW = SOWS[0];",
+            "var GEO = %s;" % json.dumps(geo),
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' tithe: null, phase: "action"};',
+            "var SOWAT = null;", "var SOWREL = null;", "var SOWLEAF = null;",
+            "var SOWSHOWN = null;", 'var SOWWHY = "";',
+            "function sowStopRun(){} function sowDraw(){} function render(){}",
+            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
+            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
+            "function onlySlot(){ return null; } function titheName(k){ return k; }",
+            "var document = {getElementById: function(){ return null; }};",
+            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+            _function(tmpl, "placeName"), _function(tmpl, "refusable"),
+            _function(tmpl, "askedIn"), _function(tmpl, "offersFrom"),
+            _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+            _function(tmpl, "startRecordedSow"), _function(tmpl, "seatRowTo"),
+            _function(tmpl, "committable"), _function(tmpl, "endTurnAsk"),
+            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
+            _function(tmpl, "commitTurn"), _function(tmpl, "sowLine"),
+            _function(tmpl, "phaseLine"),
+            """
+            function tryIt(leafId, duty, kind){
+              startRecordedSow();
+              SOWLEAF = leafId;
+              S.phase = GEO.livePhase;
+              S.duty = sowSlug(duty);
+              S.slot = kind === "tithe" ? TITHE_SLOT : "actionA";
+              S.tithe = kind === "tithe" ? "wheat" : null;
+              var asked = commitTurn();
+              return {asked: asked, phase: S.phase, at: SOWAT, stored: SOWWHY,
+                      lit: Object.keys(S.offers).length, line: phaseLine(),
+                      why: endTurnWhyNot()};
+            }
+            function everyQuietOne(){
+              var out = [];
+              Object.keys(SOW.nodes).forEach(function(id){
+                var leaf = SOW.nodes[id];
+                if (leaf.decision !== "selected_duty" || !leaf.end_turn) return;
+                leaf.lit.forEach(function(duty){
+                  var kinds = leaf.end_turn[String(duty)] || {};
+                  ["action", "tithe"].forEach(function(kind){
+                    if (kinds[kind]) return;
+                    var r = tryIt(id, duty, kind);
+                    r.leaf = id; r.duty = duty; r.kind = kind;
+                    r.otherKind = !!kinds[kind === "tithe" ? "action" : "tithe"];
+                    out.push(r);
+                  });
+                });
+              });
+              return out;
+            }
+            """]), "everyQuietOne()")
+        assert got, "%s has no turn the engine declines to ask after" % where
+
+        for r in got:
+            at = "%s after %s on %s/%s" % (where, r["kind"], r["leaf"], r["duty"])
+            assert r["asked"] is False, "%s: it claims to have asked something" % at
+            assert r["phase"] == geo["endTurnPhase"], (
+                "%s: the turn was confirmed and the board stayed in %r" % (at, r["phase"]))
+            assert r["at"] is None and r["lit"] == 0, (
+                "%s: nothing is offered and the board lit %d tiles" % (at, r["lit"]))
+            want = kept if (r["kind"] == "tithe" and r["otherKind"]) else nobody
+            assert r["why"] == want, (
+                "%s: the reason given is %r and it should be %r" % (at, r["why"], want))
+            # AND IT IS KEPT, not recomputed. Entering End of Turn refuses the choice the reason
+            # was read from -- the action phase has passed -- so a line that worked it out again
+            # would find nothing to read and say the question was still ahead.
+            assert r["stored"] == want, (
+                "%s: the reason was not kept at the commit (%r)" % (at, r["stored"]))
+            assert want in r["line"], (
+                "%s: the line does not carry the reason: %r" % (at, r["line"]))
+            assert geo["lines"]["endTurnNotYet"] not in r["line"], (
+                "%s: the line says the question is still ahead when the turn is over" % at)
+
+    # AND THE LINE READS THE KEPT ONE. This harness stubs reconcile(), so working the reason out
+    # again would still answer here -- on the real page it would not, because entering End of
+    # Turn refuses the choice it is read from and the sentence would come back empty. A driven
+    # check cannot show that without rebuilding half the board, so the source is pinned instead.
+    line_fn = _code(_function(tmpl, "phaseLine"))
+    assert "SOWWHY" in line_fn, "the line no longer reads the reason that was kept"
+    assert "endTurnWhyNot()" not in line_fn, (
+        "the line works the reason out again, and by then the choice it reads has been refused")
+
+
+def test_pressing_the_end_of_turn_phase_shows_the_question_it_holds(tmpl, gen):
+    """PRESSING A PHASE IS HOW ANYBODY LOOKS AT WHAT THAT PHASE DOES.
+
+    It worked for every phase until this one. A Dormitory return is the recording's FIRST node,
+    so loading it puts the question straight on the board; Library's is the LAST thing in a turn,
+    reachable only by walking a sow, choosing a duty and confirming. So pressing End of Turn
+    found nothing and left a blank board under a heading -- which is indistinguishable from a
+    broken one, and was reported as broken twice before it was believed.
+
+    IT INVENTS NOTHING. The node is the engine's, the tiles are the engine's, and the position it
+    is asked of is the row the engine measured for that turn. The only thing that is not the
+    player's is the CHOICE of turn, so the line names it and confirming a turn of your own
+    replaces it.
+
+    AND THE CHOICE IS STABLE: the first leaf in the file that asks after a Duty action. First so
+    it does not wander between builds; an action because an action always leaves somebody in the
+    City to send, while a Tithe only sometimes does.
+
+    Falsify: stop showing it; show it over the board as it was, so the City is empty and the lift
+    finds nobody; pick a different turn each build; let the line claim the player chose it; leave
+    it marked as shown after it has been answered.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+
+    page = _code(tmpl)
+    assert "if (p.key === GEO.endTurnPhase) showEndTurn();" in page, (
+        "pressing the phase no longer shows the question it holds")
+    chips = _code(_function(tmpl, "drawPhases"))
+    assert "sowDraw()" in chips, (
+        "the phase row redraws its own way, so a question it puts up may not be drawn: %s"
+        % chips[-500:])
+    for piece in ("markOffers()", "markStanding()", "render()", "drawFigures()"):
+        assert piece not in chips, (
+            "the phase row hand-rolls %s instead of sowDraw -- the subset that left the "
+            "end-of-turn tiles lit in state and undrawn on screen" % piece)
+
+    for rec in gen.sow_offers():
+        if not rec.get("end_turn_building"):
+            continue
+        where = gen.sow_label(rec)
+        got = _node("\n".join([
+            "var SOWS = [%s];" % json.dumps(rec),
+            "var SOW = SOWS[0];",
+            "var GEO = %s;" % json.dumps(geo),
+            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
+            ' tithe: null, phase: "sow"};',
+            "var SOWAT = null;", "var SOWREL = null;", "var SOWLEAF = null;",
+            "var SOWSHOWN = null;",
+            "function sowStopRun(){} function sowDraw(){} function render(){}",
+            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
+            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
+            "function onlySlot(){ return null; } function titheName(k){ return k; }",
+            "var document = {getElementById: function(){ return null; }};",
+            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+            _function(tmpl, "placeName"), _function(tmpl, "refusable"),
+            _function(tmpl, "askedIn"), _function(tmpl, "offersFrom"),
+            _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+            _function(tmpl, "startRecordedSow"), _function(tmpl, "seatRowTo"),
+            _function(tmpl, "committable"), _function(tmpl, "endTurnAsk"),
+            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
+            _function(tmpl, "anEndTurnQuestion"), _function(tmpl, "showEndTurn"),
+            _function(tmpl, "relocStep"), _function(tmpl, "forcedStep"),
+            _function(tmpl, "sowStep"), _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
+            """
+            function mine(slug){
+              var who = GEO.players[SOW.seat].id;
+              return (S.occupancy[slug] || []).filter(function(x){ return x === who; }).length;
+            }
+            function press(){
+              startRecordedSow();
+              S.phase = GEO.endTurnPhase;
+              var shown = showEndTurn();
+              var out = {shown: shown, at: SOWAT, city: mine(CITY_SLOT),
+                         lit: Object.keys(S.offers).length, line: phaseLine(),
+                         pick: SOWSHOWN && SOWSHOWN.duty, kind: SOWSHOWN && SOWSHOWN.kind};
+              // THE WHOLE ROW, because "somebody is in the City" is true of the opening board
+              // too -- this harness does not walk the sow, so only comparing every position
+              // can tell a board that caught up with the turn from one that never moved.
+              out.row = SOW.positions.map(function(_n, pos){ return mine(sowSlug(pos)); });
+              if (!shown) return out;
+              var target = sowNode().lit[0], slug = sowSlug(target);
+              out.first = sowStep(slug);
+              out.hand = S.hand.length;
+              out.second = sowStep(slug);
+              out.handEnd = S.hand.length;
+              out.after = typeof SOWSHOWN === "string" ? SOWSHOWN : "still shown";
+              out.lineAfter = phaseLine();
+              return out;
+            }
+            """]), "[press(), press()]")
+
+        first, again = got
+        assert first["shown"] is True, "%s: pressing the phase shows nothing" % where
+        assert first["at"], "%s: it shows a question with no node behind it" % where
+        assert rec["nodes"][first["at"]].get("when") == "end_turn", (
+            "%s: what it shows is not an end-of-turn question" % where)
+        assert first["row"] == rec["nodes"][first["at"]]["after"], (
+            "%s: the question is shown over %s and the engine measured %s for that turn, so the "
+            "board never caught up with it"
+            % (where, first["row"], rec["nodes"][first["at"]]["after"]))
+        assert first["city"] >= 1, (
+            "%s: shown with the City empty, so the lift would find nobody" % where)
+        assert first["lit"] == len(rec["nodes"][first["at"]]["lit"]), (
+            "%s: %d tiles lit for a question offering %d"
+            % (where, first["lit"], len(rec["nodes"][first["at"]]["lit"])))
+        assert first["kind"] == "action", (
+            "%s: it shows a question after a %r, and only an action always has somebody to send"
+            % (where, first["kind"]))
+        assert geo["lines"]["endTurnShown"] in first["line"], (
+            "%s: the line does not say the turn was not the player's: %r" % (where, first["line"]))
+        assert first["first"] == "relocation" and first["hand"] == 1, (
+            "%s: the shown question cannot be answered" % where)
+        assert first["second"] == "relocated" and first["handEnd"] == 0, (
+            "%s: answering it leaves somebody in hand" % where)
+        assert first["after"] == "done", (
+            "%s: it is still marked as being shown after it was answered" % where)
+        assert geo["lines"]["endTurnShown"] not in first["lineAfter"], (
+            "%s: the line still names the turn after the move was made: %r"
+            % (where, first["lineAfter"]))
+        assert again["at"] == first["at"], (
+            "%s: a second press shows a different turn, so it wanders between builds" % where)
+
+
+def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
+    """ONE RULE, FOUR PHASES, AND IT USED TO BE A LIST OF EXCEPTIONS.
+
+    "Outside Action Selection every duty is open" was never a claim about the game -- it was the
+    honest state of phases that were labels with nothing behind them. One by one they stopped
+    being labels: Beginning of Turn asks a Dormitory return, Sowing walks a recorded sow, End of
+    Turn sends somebody out. In all three the board is asking something that is not "which duty
+    do you act on", and a duty action is not choosable in any of them.
+
+    SO THE RULE COLLAPSED to the thing it was always circling: an action may be taken in the
+    phase that asks for one, by a seat standing there. The phases are not symmetrical in WHY --
+    before, the choice has not been offered; after, it has been made -- but neither is yours now.
+
+    ONE PREDICATE, FOUR READERS. Both cards, the Tithe and the charcoal layer all ask takeable(),
+    so this is one line rather than a rule in four places, and none of the readers names a phase.
+
+    AND THE TILE STILL ANSWERS. A return, a sow step and a Library move are different questions
+    asked on the same tiles; the guards that drive those run in those phases.
+
+    Falsify: open the duties again in any phase but Action Selection; close them in Action
+    Selection; name a phase inside takeable; leave the chosen-duty gold on where the cards are
+    out of reach; tell the player there are "no Acolytes present" in a phase that is not asking.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps(geo),
+        'var S = {seat: "p1", occupancy: {}, duty: null, phase: "action"};',
+        "GEO.duties.forEach(function(d){ S.occupancy[d.slug] = ['p1']; });",
+        _function(tmpl, "standsOn"),
+        _function(tmpl, "actionPhase"),
+        _function(tmpl, "eligible"),
+        _function(tmpl, "dutyChosen"),
+        _function(tmpl, "reasonFor"),
+        """
+        function sweep(){
+          var out = {};
+          GEO.phases.forEach(function(p){
+            S.phase = p.key;
+            out[p.key] = {
+              open: GEO.duties.filter(function(d){ return eligible(d.slug); }).length,
+              chosen: GEO.duties.filter(function(d){ S.duty = d.slug;
+                                                     return dutyChosen(d.slug); }).length,
+              clause: (function(){
+                var was = S.occupancy[GEO.duties[0].slug];
+                S.occupancy[GEO.duties[0].slug] = [];        // a tile nobody stands on
+                var said = reasonFor(GEO.duties[0].slug);
+                S.occupancy[GEO.duties[0].slug] = was;
+                return said;
+              })()
+            };
+          });
+          return out;
+        }
+        """]), "sweep()")
+
+    n = len(geo["duties"])
+    live = geo["livePhase"]
+    assert got[live]["open"] == n, (
+        "Action Selection refuses a duty this seat is standing on")
+    for key in (geo["readyPhase"], geo["sowPhase"], geo["endTurnPhase"]):
+        assert got[key]["open"] == 0, (
+            "%d of %d duties are choosable in %r, which is not the phase that asks for one"
+            % (got[key]["open"], n, key))
+
+    # AND THE GOLD IS ON ONLY WHILE THE CHOOSING IS. Frames saying "chosen" over cards saying
+    # "out of reach" is the board contradicting itself about the same tile.
+    assert got[live]["chosen"] == n, "Action Selection no longer marks the duty you have chosen"
+    for key in (geo["readyPhase"], geo["sowPhase"], geo["endTurnPhase"]):
+        assert got[key]["chosen"] == 0, (
+            "the chosen-duty frames are still lit in %r" % key)
+
+    # AND THE REASON IS ONLY GIVEN WHERE IT IS THE REASON. Everywhere else the phase is, and the
+    # status line already names it; appending this would say something false about eight tiles.
+    assert got[live]["clause"] == geo["lines"]["noAcolytes"], (
+        "Action Selection no longer says why a duty is out of reach")
+    for key in (geo["readyPhase"], geo["sowPhase"], geo["endTurnPhase"]):
+        assert got[key]["clause"] == "", (
+            "%r tells the player there are no Acolytes present, which is not why" % key)
+
+    # AND NO READER NAMES A PHASE. takeable is the one predicate; the phase half lives in
+    # eligible, so tightening it reaches all four readers at once.
+    takeable = _code(_function(tmpl, "takeable"))
+    assert "eligible(" in takeable and "standsOn(" in takeable, (
+        "takeable no longer asks both halves: %s" % takeable)
+    for named in ("endTurnPhase", "sowPhase", "readyPhase", "livePhase"):
+        assert named not in takeable, (
+            "takeable names %s as well as eligible, so there are two places to change: %s"
+            % (named, takeable))
+
+
 def test_the_recordings_are_found_and_named_by_what_they_cover(gen, tmpl):
     """ADDING ONE SHOULD BE RECORDING A FILE AND NOTHING ELSE.
 
@@ -7993,15 +8899,27 @@ def test_the_recordings_are_found_and_named_by_what_they_cover(gen, tmpl):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     found = gen.sow_offers()
-    assert isinstance(found, list) and len(found) >= 3, (
+    assert isinstance(found, list) and len(found) >= 4, (
         "the build is back to fewer recordings than there are questions to ask")
     labels = [gen.sow_label(d) for d in found]
     assert labels[0] == "plain", "the plain sow is no longer the one the board opens on: %s" % labels
     assert len(set(labels)) == len(labels), "two recordings cover the same thing: %s" % labels
-    for want in ("cloisters", "dormitory"):
+    # AND BOTH ENDS OF A TURN ARE AMONG THEM. Dormitory asks before the sow and Library after
+    # the action, and each is only reachable if its own recording is found -- the board cannot
+    # ask either question out of nowhere.
+    for want in ("cloisters", "dormitory", "library"):
         assert want in labels, (
             "the %s recording is not among them, so that question can never be reached: %s"
             % (want, labels))
+    # AND A RECORDING IS NAMED BY WHICHEVER END IT COVERS, not just by the one that existed
+    # first. A label that dropped `end_turn_building` would collide with the plain sow, which
+    # reaches exactly as far.
+    for rec in found:
+        for key in ("route_building", "start_turn_building", "end_turn_building"):
+            if rec.get(key):
+                assert rec[key] in gen.sow_label(rec), (
+                    "%s covers %s and does not say so in its name (%r)"
+                    % (rec["scenario"], rec[key], gen.sow_label(rec)))
 
     page = _code(tmpl)
     assert "SOWS.forEach" in page and "sowLabel(rec)" in page, (
@@ -8445,7 +9363,7 @@ def _slug_for(rec, pos, geo):
 # THE QUESTION BEFORE THE SOW. Dormitory returns one Acolyte from a Duty action to the City at the
 # start of a turn, which the engine offers as a COMMITTED STEP rather than as a field on the sow:
 # turn_steps() offers it, apply_turn_step() hands back a different board, and the sow that follows
-# is that board's. So a recording of one is two stages, and the board asks the first in Ready/City.
+# is that board's. So a recording of one is two stages, and the board asks the first in Beginning of Turn.
 # =================================================================================================
 
 
@@ -8557,7 +9475,7 @@ def test_a_return_is_one_answer_the_board_draws_as_two_beats(tmpl, gen, geo):
                 "%s lights %s while somebody is in the air rather than the one place the step "
                 "names" % (where, lift["lit"]))
             assert lift["phase"] == geo.as_dict()["readyPhase"], (
-                "%s leaves Ready/City before the acolyte has landed: %r" % (where, lift["phase"]))
+                "%s leaves Beginning of Turn before the acolyte has landed: %r" % (where, lift["phase"]))
             assert r["stray"] is None, (
                 "%s lets a click somewhere other than the destination put them down" % where)
             assert r["took"] == "relocated", (
@@ -8590,7 +9508,7 @@ def test_the_return_is_asked_in_the_phase_it_happens_in(tmpl, gen, geo):
 
     AND THE PHASE IS NAMED BY geometry, like the other two.
 
-    Falsify: open every walk in Ready/City; open a return's in Sowing; type "ready" into the page.
+    Falsify: open every walk in Beginning of Turn; open a return's in Sowing; type "ready" into the page.
     """
     start = _code(_function(tmpl, "startRecordedSow"))
     assert "GEO.readyPhase" in start and "GEO.sowPhase" in start, (
@@ -8636,19 +9554,35 @@ def test_declining_a_return_takes_the_engines_own_branch(tmpl, gen):
         pytest.skip("node is not installed")
     decline = _code(_function(tmpl, "declineReturn"))
     assert "SOWREL !== null" in decline, "a return can be declined mid-flight: %s" % decline
-    assert "n.skip === undefined" in decline, (
-        "a recording with no refusal can still be declined, so the walk would leave its own "
-        "branches: %s" % decline)
+    # WHETHER THERE IS A WAY OUT IS ASKED, NOT SPELLED OUT HERE. The two ends of a turn record it
+    # under different names, because the answers have different shapes: `skip` names the branch
+    # to continue into and `decline` names none, since what ends is the turn. One predicate, so a
+    # third shape is one place to change.
+    assert "refusable(n)" in decline, (
+        "declining no longer asks whether the engine left a way out: %s" % decline)
+    refusable = _code(_function(tmpl, "refusable"))
+    for want in ("skip", "decline"):
+        assert want in refusable, (
+            "a recording with no refusal can still be declined at one end of the turn, so the "
+            "walk would leave its own branches: %s" % refusable)
     assert "sowStopRun()" in decline, "declining leaves a run in flight: %s" % decline
 
     # AND THE CHIP IS THE ONLY WAY IN. The phase row is where declining lives, because pressing
-    # Sowing IS declining; a second caller would be a second way to answer one question.
+    # the phase after a question IS declining it; a second caller would be a second way to
+    # answer one question.
     page = _code(tmpl)
-    assert page.count("declineReturn()") == 2, (
+    assert page.count("declineReturn(") == 2, (
         "declining is reachable from somewhere other than the phase it moves to: %s"
-        % page.count("declineReturn()"))
-    assert "p.key === GEO.sowPhase && declineReturn()" in page, (
+        % page.count("declineReturn("))
+    assert "if (declineReturn(p.key))" in page, (
         "the phase chip is not what declines a return")
+    # AND WHICH CHIP IT IS COMES FROM THE PHASE TABLE. Sowing declines a return and the
+    # beginning of the next turn declines an end-of-turn move; writing either down here would be
+    # a second copy of an order geometry.py already owns.
+    after = _code(_function(tmpl, "phaseAfter"))
+    assert "GEO.phases" in after and "% ps.length" in after, (
+        "the chip that declines is no longer read off the phase order, so it can disagree with "
+        "the row the player is looking at: %s" % after)
 
     returns = [r for r in gen.sow_offers() if r.get("start_turn_building")]
     assert returns, "nothing recorded asks a start-of-turn question"
@@ -8659,7 +9593,9 @@ def test_declining_a_return_takes_the_engines_own_branch(tmpl, gen):
             % gen.sow_label(rec))
         got = _node("\n".join([
             "var SOW = %s;" % json.dumps(rec),
-            "var GEO = {sowPhase: \"sow\"};",
+            # THE REAL PHASE TABLE, because declining now reads the order off it. A hand-written
+            # one here would let this pass while the board's own row disagreed.
+            "var GEO = %s;" % json.dumps(_load("geometry").as_dict()),
             "var S = {phase: \"ready\", offers: {}};",
             "var SOWAT = SOW.root;",
             "var SOWREL = null;",
@@ -8667,6 +9603,9 @@ def test_declining_a_return_takes_the_engines_own_branch(tmpl, gen):
             "function sowSlug(){ return null; }",
             _function(tmpl, "offersFrom"),
             _function(tmpl, "sowNode"),
+            _function(tmpl, "refusable"),
+            _function(tmpl, "phaseAfter"),
+            _function(tmpl, "askedIn"),
             _function(tmpl, "declineReturn"),
             """
             function tries(){

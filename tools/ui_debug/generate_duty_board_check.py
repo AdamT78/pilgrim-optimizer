@@ -591,6 +591,14 @@ def queues(shape):
 # Copied rather than imported on purpose: these tools run wherever the sculpts are rendered,
 # which is Python 3.10 here, and the engine needs 3.12+. A test pins this tuple against the
 # server's by reading it, so the copy cannot drift in silence.
+#
+# NOT THE SOW RECORDER'S VOCABULARY, which is a longer list owned elsewhere: DECISIONS in
+# ui/board_v2/sow/capture_sow_offers.py also carries `omit` and `relocation`, and neither is a
+# FullTurnAction field under that name -- a relocation is a step applied before the turn, and
+# omit is recorded for the field spelled sow_route_omitted_location. The server uses THIS tuple
+# as a residue tuple, unresolved_fields() being every turn field not in it, so adding a recorded
+# node kind here would remove nothing from the residue and would only widen what a `marks` key
+# may be called. A recording is held to the recorder's list instead; the tests say where.
 DECISION_FIELDS = ("origin", "route", "selected_duty", "resolution")
 
 # OF THOSE, THE ONES A PAGE CAN ACTUALLY DRAW. Two are out, for different reasons.

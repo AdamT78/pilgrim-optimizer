@@ -1,0 +1,1300 @@
+{
+  "note": "Captured from the engine by ui/board_v2/sow/capture_sow_offers.py. Every `lit` list is a projection of legal_actions given the decisions in the node's id -- no rule about the board is written anywhere in this file or in the page that reads it. Re-record when the engine's offers change; the page cannot tell that they have.",
+  "positions": [
+    "city",
+    "north",
+    "north_east",
+    "east",
+    "south_east",
+    "south",
+    "south_west",
+    "west",
+    "north_west"
+  ],
+  "seat": 0,
+  "acolytes": [
+    [
+      2,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      3,
+      0
+    ]
+  ],
+  "dummies": [
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+    0
+  ],
+  "duty_tiles": [
+    {
+      "position": 1,
+      "position_name": "north",
+      "duty": "taxation",
+      "tithe": null
+    },
+    {
+      "position": 2,
+      "position_name": "north_east",
+      "duty": "give_alms",
+      "tithe": "cornucopia"
+    },
+    {
+      "position": 3,
+      "position_name": "east",
+      "duty": "produce",
+      "tithe": "silver"
+    },
+    {
+      "position": 4,
+      "position_name": "south_east",
+      "duty": "construct",
+      "tithe": "silver"
+    },
+    {
+      "position": 5,
+      "position_name": "south",
+      "duty": "build_roads",
+      "tithe": "wheat"
+    },
+    {
+      "position": 6,
+      "position_name": "south_west",
+      "duty": "clerical",
+      "tithe": "wheat"
+    },
+    {
+      "position": 7,
+      "position_name": "west",
+      "duty": "allocation",
+      "tithe": "stone"
+    },
+    {
+      "position": 8,
+      "position_name": "north_west",
+      "duty": "ordination",
+      "tithe": "stone"
+    }
+  ],
+  "root": "",
+  "nodes": {
+    "": {
+      "decision": "origin",
+      "lit": [
+        0,
+        2,
+        4
+      ],
+      "next": {
+        "0": "0",
+        "2": "2",
+        "4": "4"
+      }
+    },
+    "0": {
+      "decision": "route",
+      "lit": [
+        1,
+        5
+      ],
+      "next": {
+        "1": "0/1",
+        "5": "0/5"
+      }
+    },
+    "0/1": {
+      "decision": "route",
+      "lit": [
+        2
+      ],
+      "next": {
+        "2": "0/1/2"
+      }
+    },
+    "0/1/2>1a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        0,
+        2,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/1/2>2a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        2,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/1/2>4a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/1/2": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        2,
+        4
+      ],
+      "next": {},
+      "end_turn": {
+        "1": {
+          "action": "0/1/2>1a"
+        },
+        "2": {
+          "action": "0/1/2>2a"
+        },
+        "4": {
+          "action": "0/1/2>4a"
+        }
+      }
+    },
+    "0/5": {
+      "decision": "route",
+      "lit": [
+        6
+      ],
+      "next": {
+        "6": "0/5/6"
+      }
+    },
+    "0/5/6>2a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/5/6>4a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/5/6>5a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/5/6>6a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "0/5/6": {
+      "decision": "selected_duty",
+      "lit": [
+        2,
+        4,
+        5,
+        6
+      ],
+      "next": {},
+      "end_turn": {
+        "2": {
+          "action": "0/5/6>2a"
+        },
+        "4": {
+          "action": "0/5/6>4a"
+        },
+        "5": {
+          "action": "0/5/6>5a"
+        },
+        "6": {
+          "action": "0/5/6>6a"
+        }
+      }
+    },
+    "2": {
+      "decision": "route",
+      "lit": [
+        3
+      ],
+      "next": {
+        "3": "2/3"
+      }
+    },
+    "2/3>3a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        3,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "2/3>3t": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "tithe",
+      "after": [
+        2,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "2/3>4a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        3,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "2/3>4t": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "tithe",
+      "after": [
+        2,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "2/3": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4
+      ],
+      "next": {},
+      "end_turn": {
+        "3": {
+          "action": "2/3>3a",
+          "tithe": "2/3>3t"
+        },
+        "4": {
+          "action": "2/3>4a",
+          "tithe": "2/3>4t"
+        }
+      }
+    },
+    "4": {
+      "decision": "route",
+      "lit": [
+        5
+      ],
+      "next": {
+        "5": "4/5"
+      }
+    },
+    "4/5>2a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        3,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "4/5>2t": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "tithe",
+      "after": [
+        2,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "4/5>5a": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "action",
+      "after": [
+        3,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "4/5>5t": {
+      "decision": "relocation",
+      "building": "library",
+      "when": "end_turn",
+      "took": "tithe",
+      "after": [
+        2,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "lit": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "moves": {
+        "1": {
+          "from": 0,
+          "to": 1
+        },
+        "2": {
+          "from": 0,
+          "to": 2
+        },
+        "3": {
+          "from": 0,
+          "to": 3
+        },
+        "4": {
+          "from": 0,
+          "to": 4
+        },
+        "5": {
+          "from": 0,
+          "to": 5
+        },
+        "6": {
+          "from": 0,
+          "to": 6
+        },
+        "7": {
+          "from": 0,
+          "to": 7
+        },
+        "8": {
+          "from": 0,
+          "to": 8
+        },
+        "abbey": {
+          "from": 0,
+          "to": "abbey"
+        }
+      },
+      "next": {},
+      "decline": "ends_the_turn",
+      "undrawable": [
+        "abbey"
+      ]
+    },
+    "4/5": {
+      "decision": "selected_duty",
+      "lit": [
+        2,
+        5
+      ],
+      "next": {},
+      "end_turn": {
+        "2": {
+          "action": "4/5>2a",
+          "tithe": "4/5>2t"
+        },
+        "5": {
+          "action": "4/5>5a",
+          "tithe": "4/5>5t"
+        }
+      }
+    }
+  },
+  "route_building": null,
+  "start_turn_building": null,
+  "end_turn_building": "library",
+  "turns_recorded": 43,
+  "turns_left_out": 3,
+  "steps_left_out": 0,
+  "scenario": "library_2p"
+}

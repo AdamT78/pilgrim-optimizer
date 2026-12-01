@@ -880,8 +880,14 @@ def face_of(clock: int) -> str:
         raise SystemExit("a duty at %d degrees does not land on one of the eight faces" % clock)
     return COMPASS[(clock // 45) % 8]
 
+# THE KEY IS NOT THE LABEL, and only one of them is anybody's business. The page compares
+# S.phase against these keys in a dozen places and the recordings never mention them; the label
+# is the only half a player reads. So "Ready / City" became "Beginning of Turn" -- which says
+# WHEN rather than naming a place that is only one of the things you do there -- and the key
+# stayed `ready`, because renaming it would touch every comparison and the constant below to buy
+# a word nobody sees.
 PHASES = (
-    ("ready",  "Ready / City",      "Pick up Acolytes or Hire Buildings"),
+    ("ready",  "Beginning of Turn", "Pick up Acolytes or Hire Buildings"),
     ("sow",    "Sowing",            "Choose the next Duty"),
     # AND IT NAMES THE CONDITION, because the condition is the whole of this phase. Both moves
     # available here need an Acolyte standing on a duty tile: the actions you may take are the
@@ -891,8 +897,19 @@ PHASES = (
     # nothing at the top of the board telling them why.
     ("action", "Action Selection",
      "Select a Duty Action where your Acolytes stand, or take a Tithe"),
+    # AND THE OTHER END OF THE TURN, which the board had no name for until a building wanted it.
+    # Library moves one Acolyte out of the City once the turn is resolved, and the engine agrees
+    # that is where it belongs: turn_steps offers a start-of-turn relocation while
+    # `resolution_committed` is false and an end-of-turn one once it is true, so these two phases
+    # are the two sides of that one flag.
+    #
+    # THE LINE NAMES ONE HALF OF THE RULE. Library may also send somebody back to the Abbey, and
+    # the Abbey is a pool on the player board that this board does not draw -- so the move is
+    # recorded, not offered, and the line says what you can actually do here rather than
+    # promising a target with nowhere to land.
+    ("endturn", "End of Turn",      "Send an Acolyte from the City to a Duty action"),
 )
-LIVE_PHASE = "action"          # the other two are placeholders and the page says so
+LIVE_PHASE = "action"          # the other three are placeholders and the page says so
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
 # "am I sowing" in three places now, and three copies of the string "sow" is two too many.
 SOW_PHASE = "sow"
@@ -902,6 +919,10 @@ SOW_PHASE = "sow"
 # it. Named for the same reason as the other two: the page now asks "is this the phase before
 # the sow" in more than one place.
 READY_PHASE = "ready"
+# AND THE ONE AFTER THE ACTION, named for exactly the reason the other two are: the page asks "is
+# this the phase after the turn" wherever an end-of-turn question is drawn, and a typed string in
+# each of those places is a typo waiting to be silent.
+END_TURN_PHASE = "endturn"
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.
 #
@@ -926,6 +947,32 @@ LINES = {
     "noAcolytes": "no Acolytes present",
     "noTithe": "no Tithe to take",
     "titheResource": "Tithe resource",
+    # AND WHEN A PHASE IS REACHABLE BUT ITS QUESTION IS NOT YET. The chips move the board to any
+    # phase, which is what a lab wants; the end of a turn is the first phase whose question lives
+    # somewhere the chip cannot take you -- past a whole sow and a confirmed action. Pressing it
+    # early showed the phase's own line and nothing lit, with the sow's question still on the
+    # status line, so the heading said one thing and the board said another.
+    #
+    # A CLAUSE, NOT A REPLACEMENT, the way `noAcolytes` is: the phase's line still says what this
+    # phase is for, and this says why it is not being asked this second.
+    "endTurnNotYet": "asked once a turn is confirmed",
+    # AND WHEN A TURN HAS BEEN CONFIRMED AND THE ENGINE STILL OFFERS NOTHING, which is a real
+    # answer and not a failure. The board used to confirm the turn and do nothing visible at all:
+    # no phase change, no tiles, no sentence. "Correct and silent" is indistinguishable from
+    # broken, and it was reported as broken.
+    "endTurnNobody": "no Acolyte is in the City to send out",
+    # THE REASON, WHEN THE OTHER CHOICE WOULD HAVE ASKED. Taking a Duty action sends the acting
+    # Acolyte home and the Tithe leaves them standing, which is the whole rule Library turns on
+    # -- so when the same tile would have asked after its action, say that rather than leaving
+    # the player to find it out by trying.
+    "endTurnTitheKept": "the Tithe leaves your Acolyte standing, so none came home",
+    # AND WHEN THE QUESTION IS BEING SHOWN RATHER THAN REACHED. Pressing the phase is how
+    # somebody looks at what a phase does -- it is how Dormitory is looked at, because a return
+    # is the recording's first node and is simply there when you load it. Library's question is
+    # the LAST thing in a turn, so pressing the phase found nothing and the board sat blank.
+    # Rather than explain that, the board shows one of the questions the recording holds and
+    # says which turn it belongs to.
+    "endTurnShown": "shown for",
 }
 
 
@@ -1064,6 +1111,7 @@ def as_dict() -> dict:
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
         "readyPhase": READY_PHASE,
+        "endTurnPhase": END_TURN_PHASE,
         "lines": dict(LINES),
     }
 
