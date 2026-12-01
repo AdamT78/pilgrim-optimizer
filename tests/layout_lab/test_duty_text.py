@@ -34,7 +34,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TEXT = ROOT / "ui" / "board_v2" / "duty_text.json"
 RULES = ROOT / "docs" / "rules" / "DutyTiles.md"
-GEN = ROOT / "ui" / "board_v2" / "action_board" / "generate_action_board.py"
+GEN = ROOT / "ui" / "board_v2" / "action_board" / "board_assets.py"
 GEOMETRY = ROOT / "ui" / "board_v2" / "action_board" / "geometry.py"
 SLOTS = ("actionA", "actionB")
 

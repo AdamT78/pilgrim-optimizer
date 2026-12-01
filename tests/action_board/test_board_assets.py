@@ -60,7 +60,7 @@ def geo():
 
 @pytest.fixture(scope="module")
 def gen():
-    return _load("generate_action_board")
+    return _load("board_assets")
 
 
 # =================================================================================================
@@ -930,7 +930,7 @@ def test_the_top_seal_clears_the_name_as_far_as_the_lower_one_clears_the_edge(ge
 
 def gen_suffixes():
     """The extensions this tree's images may carry, from the one place that says so."""
-    return _load("generate_action_board").image_suffixes()
+    return _load("board_assets").image_suffixes()
 
 
 def _solid_fraction(path):
@@ -956,7 +956,7 @@ def _marks():
     read off the pixels, and the two tests below are why it must not be: they measure the
     silhouette, and a split that measured the silhouette too would be agreeing with itself.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     board = ROOT / "ui" / "board_v2"
     rec = json.loads((board / "attribution.json").read_text(encoding="utf-8")).get("files", {})
     want = set(gen_suffixes())
@@ -1442,7 +1442,7 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
     # build ships the page: v1 named two and v2 adds `place`, the sound of an acolyte landing.
     # Read from the build that makes the page this guard just read, which is the only pairing
     # that means anything now there is one board.
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     board = _load("generate_action_board_v2")
     assert set(gains) == set(board.CUE_SLOTS), (
         "the page prices %s and the build bundles %s, so one of them is silent or unpriced"
@@ -1465,7 +1465,7 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
     # AND THE VERSION IS RESOLVED, NOT FROZEN. Naming a file here is the fault the bench already
     # hit: file a v02 and the board goes on playing v01 with nothing saying so.
     assert not re.search(r'"(?:set\d+_)?[a-z_]+_sfx_v\d+\.ogg"',
-                         (TOOL / "generate_action_board.py").read_text(encoding="utf-8")), (
+                         (TOOL / "board_assets.py").read_text(encoding="utf-8")), (
         "a cue filename with a version in it is written into the generator, which freezes that "
         "slot at whatever take existed the day it was typed")
 
@@ -3215,7 +3215,7 @@ def test_every_sounded_action_lists_beds_that_are_actually_on_disk():
     so it agrees with itself by construction. This asks the question the browser will ask.
     Falsified by adding a bed to the manifest that is not in the folder.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     beds, _notes = gen.bundled_beds()
     board = ROOT / "ui" / "board_v2"
     played = {k: v for k, v in beds.items() if not k.startswith("__")}
@@ -3234,7 +3234,7 @@ def test_a_bed_url_cannot_point_outside_the_sfx_folder():
 
     Falsified by letting an absolute url or one with `..` into the manifest.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     beds, _notes = gen.bundled_beds()
     for action, spec in sorted((k, v) for k, v in beds.items() if not k.startswith("__")):
         for b in spec["beds"]:
@@ -3252,7 +3252,7 @@ def test_every_duty_action_either_has_beds_or_is_named_as_silent():
     ambience of its own. Falsified by dropping a slot from `__silent__` while it still has no
     folder.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     beds, _notes = gen.bundled_beds()
     said = json.loads(TEXT.read_text(encoding="utf-8"))["duties"]
     slots = ["%s_%s" % (slug, slot) for slug, _n, _d in gen.G.DUTIES
@@ -3272,7 +3272,7 @@ def test_the_page_carries_both_levels_for_every_bed_it_will_play():
     -- and a page that shipped with groupDb silently zero would play something nobody auditioned.
     Falsified by dropping groupDb from the manifest or reading it from somewhere else.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     beds, _notes = gen.bundled_beds()
     doc = json.loads((ROOT / "ui" / "board_v2" / "attribution.json").read_text(encoding="utf-8"))
     groups, files = doc["ambientGroups"], doc["files"]
@@ -3296,7 +3296,7 @@ def test_the_server_refuses_a_path_that_leaves_the_sfx_folder():
     leaves, so the rule is only ever tested by `%2e%2e`, which arrives intact. Falsified by
     comparing the raw string instead of resolving, or by dropping the suffix check.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     board = ROOT / "ui" / "board_v2"
     good = "/sfx/ambient/produce_actionB/quarry_wind_sfx_v01.ogg"
     got = gen.served_sfx(good)
@@ -3330,7 +3330,7 @@ def test_every_bed_carries_the_true_length_its_loop_needs():
 
     Falsified by returning buf.duration, a sample count, or the rate of the wrong header.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     bench = ROOT / "ui" / "board_v2" / "sfx_lab" / "generate_sound_bench.py"
     spec_b = importlib.util.spec_from_file_location("_benchfacts", bench)
     facts_mod = importlib.util.module_from_spec(spec_b)
@@ -3377,7 +3377,7 @@ def test_a_last_page_that_ends_no_packet_is_refused_rather_than_read_as_huge(tmp
     A file that does carry one is four lines to make. Falsified by reading the granule unsigned,
     or by returning a length for a non-positive one.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     # ANY 35 s BED WILL DO AND NAMING ONE WAS A MISTAKE. This read
     # produce_actionB/quarry_wind_sfx_v01.ogg by name until 2026-10-18, when that bed was
     # superseded by v02 and left the tree -- and the test failed on a missing fixture rather
@@ -3398,7 +3398,7 @@ def test_a_last_page_that_ends_no_packet_is_refused_rather_than_read_as_huge(tmp
 
     # AND THE BUILD SAYS SO RATHER THAN SHIPPING IT QUIETLY, which is the other half: a bed whose
     # length cannot be read still plays, on the padded duration, and the note is what tells you.
-    src = (TOOL / "generate_action_board.py").read_text(encoding="utf-8")
+    src = (TOOL / "board_assets.py").read_text(encoding="utf-8")
     assert "could not read a length out of" in src, (
         "a bed with an unreadable length is bundled with no note saying its loop is unpinned")
 
@@ -3425,7 +3425,7 @@ def test_the_bench_takes_the_in_use_set_from_the_board_rather_than_its_own_copy(
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     got_set, got_slots = mod.board_cue_set()
     assert got_set == gen.CUE_SET, (
         "the bench reads the board's set as %r and the board says %r" % (got_set, gen.CUE_SET))
@@ -3473,7 +3473,7 @@ def test_the_bench_tags_no_set_when_it_cannot_read_the_board(tmp_path):
 
     fake = tmp_path / "action_board"
     fake.mkdir()
-    (fake / "generate_action_board.py").write_text(
+    (fake / "board_assets.py").write_text(
         "# a generator that names no cue set\nSFX_DIR = None\n", encoding="utf-8")
     mod.BOARD = tmp_path
     assert mod.board_cue_set() == ("", ()), (
@@ -3494,7 +3494,7 @@ def test_a_bed_the_record_says_does_not_loop_is_carried_as_not_looping():
     not an unanswered question. Falsified by defaulting to false, by hardcoding true, or by
     reading the flag off anything but the record.
     """
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     beds, _notes = gen.bundled_beds()
     files = json.loads((ROOT / "ui" / "board_v2" / "attribution.json").read_text(encoding="utf-8"))["files"]
     seen = 0
@@ -3558,7 +3558,7 @@ def test_a_one_shot_never_gets_a_random_entry_point_whatever_the_setting_says():
         "the entry point does not consult BED_START, so the setting does nothing: %s" % offset.strip())
 
     assert len(re.findall(r'var BED_START = ', body)) == 1, "BED_START is declared more than once"
-    gen = _load("generate_action_board")
+    gen = _load("board_assets")
     assert gen.BED_START in ("start", "random"), (
         "BED_START is %r, which the page does not understand -- anything that is not \"random\" "
         "silently means \"start\"" % gen.BED_START)

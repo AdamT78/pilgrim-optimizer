@@ -12,7 +12,7 @@ WHERE EACH THING COMES FROM, and none of it from here:
 
   the eight duties and their order   action_board/geometry.py's DUTIES
   the card's size and the gap        the same file's ART_W, ART_H and ART_GAP
-  which slot a recorded file is in   generate_action_board.py's slot_of()
+  which slot a recorded file is in   board_assets.py's slot_of()
   which file each slot is drawn with its bundled_art(), so this page reports what SHIPS
   what each action is called         ui/board_v2/duty_text.json
   how many actions a duty offers     the same file -- a null actionB means one
@@ -283,7 +283,7 @@ def board():
     Everything this page borrows comes from here: the duty order and names, the card shape, the
     slot rule, and which file each slot is currently drawn with.
     """
-    p = HERE.parent / "action_board" / "generate_action_board.py"
+    p = HERE.parent / "action_board" / "board_assets.py"
     if not p.is_file():
         raise SystemExit("the action board generator is not at %s -- it owns the duty order, the "
                          "card size and the slot rule, and this page is a list of all three" % p)
@@ -427,7 +427,7 @@ def tithe_seals(size: int, briefs: dict) -> list:
     """The three resource seals, which follow the OTHER convention and say so here.
 
     A duty seal carries its version in the print and the newest draws. A resource seal has a
-    stable name -- generate_action_board looks it up as seal_wheat -- so the version lives on
+    stable name -- board_assets looks it up as seal_wheat -- so the version lives on
     the master and replacing the print is the change. One band showing both would imply they
     work the same way, so this one names its master instead of its version."""
     tokens = ART.parent / "tokens"

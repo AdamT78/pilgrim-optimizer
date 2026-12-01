@@ -68,7 +68,7 @@ still the wrong source to ship.
 
 ## How the page gets them
 
-`generate_action_board.py` inlines them as `data:` URIs, byte for byte, exactly as it inlines the
+`board_assets.py` inlines them as `data:` URIs, byte for byte, exactly as it inlines the
 pictures — the board is one file that gets opened from disk and handed around, so a cue loaded as
 a separate request would be silent for everyone but the person who built it.
 
@@ -202,7 +202,7 @@ library     Bundle 1of5  /344 Audio - Antique Books
 Note the last one: the pack *folder* is "Antique Books" and the *filename* says "Antiques -
 Books". They disagree at source. Recording both is the only way to keep that recoverable.
 
-`tests/action_board/test_action_board.py` refuses a sound record with no `originalFilename`, and
+`tests/action_board/test_board_assets.py` refuses a sound record with no `originalFilename`, and
 refuses one whose value has no audio extension — because a description is exactly what the old
 field had decayed into, and it read as a filename right up until someone tried to use it as one.
 
@@ -435,7 +435,7 @@ Set 2 is `general/set2_select_sfx_v01.ogg` and `general/set2_confirm_sfx_v01.ogg
 output, with **no hover at all**, which the bench draws as a gap rather than hiding. Set 3 is
 below.
 
-*Which set is live is `CUE_SET` in `generate_action_board.py`, and this file does not restate
+*Which set is live is `CUE_SET` in `board_assets.py`, and this file does not restate
 it.* It used to say "in use" in five places and every one of them was wrong within a day of the
 board moving; the bench reads `CUE_SET` and draws the tag, which is the one place to look.
 
@@ -3582,7 +3582,7 @@ on files that are already five to ten times the size of any cue.
 
 **They are wired in now, and this is the thing that made it work.** The board has played them
 since 2026-10-18; the first version of its player looped on the decoded buffer's duration and
-this paragraph is what stopped it shipping that way. `generate_action_board.py`'s
+this paragraph is what stopped it shipping that way. `board_assets.py`'s
 `ogg_seconds()` reads the true length off the container's last granule position at build time —
 no decoder involved, which is the point — and the manifest carries it so `loopEnd` can be set
 in seconds. All ninety agree with the loader to under 0.05 ms, and two tests hold the read

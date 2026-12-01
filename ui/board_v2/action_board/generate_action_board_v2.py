@@ -10,7 +10,7 @@ v1's docstring says the board has no sliders, no drag handles, no inspector and 
 this is not an omission to be filled in later: "a board whose geometry can be nudged is a board
 nobody can write a game against, and every reasonable request to `just add a control for` is how
 the lab reached 3,840 lines." That is still right, and it is exactly why this is a FORK rather
-than two flags on v1. v1 keeps its promise. This page breaks it on purpose, for one question.
+than two flags on assets. v1 keeps its promise. This page breaks it on purpose, for one question.
 
 THE QUESTION: can the duty wheel be eight rectangles and a middle?
 
@@ -45,12 +45,12 @@ grid follows; there is no 1174, 622, 28 or 1400 anywhere in the template.
 EVERYTHING THAT FEEDS THE PAGE IS v1'S, IMPORTED RATHER THAN COPIED
 
 The art walk, the attribution gate that refuses to ship a picture with no record, the seals, the
-cues, the beds, the controls, the duty text and the server all come from generate_action_board by
+cues, the beds, the controls, the duty text and the server all come from board_assets by
 import. Those are not design and they are not meant to diverge: a v2 that quietly stopped gating
 art on the record would be a bug wearing a version number. What IS forked is the template,
 because that is the design, and the design is the whole point.
 
-WHAT THIS FORK DOES NOT HAVE: tests. tests/action_board names generate_action_board and
+WHAT THIS FORK DOES NOT HAVE: tests. tests/action_board names board_assets and
 action_board.html.tmpl explicitly, 4,400 lines of them, and none of it reaches this file.
 """
 from __future__ import annotations
@@ -66,7 +66,7 @@ import webbrowser
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import generate_action_board as v1          # noqa: E402  (after the path insert, deliberately)
+import board_assets as assets      # noqa: E402  (after the path insert, deliberately)
 import hood                                 # noqa: E402  board_v2's own copy of the figure
 import friar                                # noqa: E402  and the drawn alternative to it
 import geometry as G                        # noqa: E402
@@ -77,7 +77,7 @@ import geometry as G                        # noqa: E402
 # rather than in the shared set: a board asks for what it plays, and a clip riding along in
 # a page that never sounds it is weight nobody can account for later. What answers the name
 # is v1's business -- today `select`'s clip, on loan, which the build says out loud.
-CUE_SLOTS = v1.CUE_SLOTS + ("place",)
+CUE_SLOTS = assets.CUE_SLOTS + ("place",)
 
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"
@@ -145,7 +145,7 @@ MERCHANT_AT = "taxation"
 # arrangement closes the loop exactly and repeats forever without two tiles ever coinciding.
 # Written out as eight numbers that would be a coincidence nobody could check; written as the
 # rule, `check_open_loop` below can fail the build when the clip and the stagger disagree.
-OPEN_DIR = v1.BOARD / "effects"
+OPEN_DIR = assets.BOARD / "effects"
 OPEN_STEPS = (1, 2)
 
 # ONE FILM PER PHASE, OVER THE SAME SET OF TILES. The tiles a seat's Acolytes stand on are
@@ -191,7 +191,7 @@ CITY_SLUG = "city"
 # so a missing drawing draws the hood and says so in the build line -- the same bargain the
 # artwork, the sounds and the films are all built on.
 ACOLYTE = "friar"
-ACOLYTE_DIR = v1.BOARD / "tokens" / "acolytes"
+ACOLYTE_DIR = assets.BOARD / "tokens" / "acolytes"
 # TWICE THE WIDEST A FIGURE IS EVER DRAWN, which is the usual bargain and is worth stating here
 # because a figure is SMALL. The board gives one 36 pixels at the opening settings and 60 at the
 # widest the sliders go, so 192 is better than three times the worst case on an ordinary screen
@@ -215,9 +215,9 @@ def bundled_acolyte() -> tuple[dict, list]:
     if not ACOLYTE_DIR.is_dir():
         return {}, ["no tokens/acolytes/ at %s" % ACOLYTE_DIR]
     rec = {}
-    if v1.ATTRIB_FILE.is_file():
-        rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
-    want = v1.image_suffixes()
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = assets.image_suffixes()
     out = {}
     for layer in friar.LAYERS:
         found = sorted(f for f in ACOLYTE_DIR.glob("%s_%s_v*" % (friar.STEM, layer))
@@ -230,14 +230,14 @@ def bundled_acolyte() -> tuple[dict, list]:
         if rel not in rec:
             notes.append("%s: no attribution entry, left out" % rel)
             continue
-        out[layer] = v1._inline(f, (ACOLYTE_PX, round(ACOLYTE_PX * friar.FRIAR_H)), "PNG")
+        out[layer] = assets._inline(f, (ACOLYTE_PX, round(ACOLYTE_PX * friar.FRIAR_H)), "PNG")
     if len(out) != len(friar.LAYERS):
         return {}, notes + ["the drawn acolyte is incomplete, so the board draws the hood"]
     return out, notes
 
 
 # WHERE THE THREE RESOURCE CUTS LIVE, and the three keys the board asks for them by.
-TITHE_DIR = v1.BOARD / "tokens" / "resources" / "icons"
+TITHE_DIR = assets.BOARD / "tokens" / "resources" / "icons"
 # THE CORNUCOPIA IS IN THIS LIST AND IS NOT A RESOURCE. It is the WILDCARD -- the tile where the
 # tithing player chooses which resource they take, as ui/concept/build_browser.py and
 # tools/ui_debug/duty_wheel_layout.json's `Cornucopia (wild resource)` both have it. It is listed
@@ -343,7 +343,7 @@ def tithe_by_duty() -> dict:
 # AND IT IS NOT FATAL. A missing file or a missing key falls back to the key with a capital on
 # it and SAYS SO in the build notes -- the same bargain every other missing thing on this board
 # strikes. A build that refused over a caption would be refusing the wrong thing.
-WHEEL_LAYOUT = v1.ROOT / "tools" / "ui_debug" / "duty_wheel_layout.json"
+WHEEL_LAYOUT = assets.ROOT / "tools" / "ui_debug" / "duty_wheel_layout.json"
 
 
 def tithe_names() -> tuple[dict, list]:
@@ -394,9 +394,9 @@ def bundled_tithe() -> tuple[dict, list]:
         return out, ["no tokens/resources/icons/ at %s, so the tithe frames draw empty"
                      % TITHE_DIR]
     rec = {}
-    if v1.ATTRIB_FILE.is_file():
-        rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
-    want = v1.image_suffixes()
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = assets.image_suffixes()
     for key in TITHE_KEYS:
         found = sorted(f for f in TITHE_DIR.glob("resource_%s_icon_v*" % key)
                        if f.is_file() and f.suffix.lower() in want)
@@ -408,14 +408,14 @@ def bundled_tithe() -> tuple[dict, list]:
         if rel not in rec:
             notes.append("%s: no attribution entry, left out" % rel)
             continue
-        out["tithe:%s" % key] = v1._inline(f, (G.MARK * 2, G.MARK * 2), "PNG")
+        out["tithe:%s" % key] = assets._inline(f, (G.MARK * 2, G.MARK * 2), "PNG")
     return out, notes
 
 
 # WHERE THE MERCHANT LIVES, and the size it is carried at. A root of its own beside the acolytes
 # and the resources, because it is a third kind of thing: not a figure a player owns and not a
 # resource a tile hands out, but a marker standing on the line between them.
-MERCHANT_DIR = v1.BOARD / "tokens" / "markers"
+MERCHANT_DIR = assets.BOARD / "tokens" / "markers"
 # TWICE THE WIDEST THE BOARD EVER DRAWS IT, WHICH THE TRADE SLIDER DECIDES AND NOT THE LINE. The
 # marker stands a duty mark tall -- 50 -- so at the drawing's aspect it is about 34 wide, and the
 # slider doubles that at its top end. 192 keeps better than two-to-one even there, and costs
@@ -466,16 +466,16 @@ def _twins(folder_name: str, key_prefix: str) -> tuple[dict, list]:
         from PIL import Image  # noqa: F401
     except ImportError:
         return {}, ["Pillow is not installed, so no %s layer is built in" % folder_name]
-    if not v1.ART_DIR.is_dir():
-        return {}, ["no duty_actions/ folder at %s, so no %s layer" % (v1.ART_DIR, folder_name)]
+    if not assets.ART_DIR.is_dir():
+        return {}, ["no duty_actions/ folder at %s, so no %s layer" % (assets.ART_DIR, folder_name)]
     rec = {}
-    if v1.ATTRIB_FILE.is_file():
-        rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
-    want = set(v1.image_suffixes())
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = set(assets.image_suffixes())
     side_to_slot = {"left": "actionA", "right": "actionB"}
     out: dict = {}
     for slug, _name, _deg in G.DUTIES:
-        duty = v1.ART_DIR / slug
+        duty = assets.ART_DIR / slug
         if not duty.is_dir():
             continue
         for action in sorted(p for p in duty.iterdir() if p.is_dir()):
@@ -487,7 +487,7 @@ def _twins(folder_name: str, key_prefix: str) -> tuple[dict, list]:
             if not found:
                 continue
             f = found[-1]                       # sorted ascending, so _v02 beats _v01
-            rel = f.relative_to(v1.BOARD).as_posix()
+            rel = f.relative_to(assets.BOARD).as_posix()
             if rel not in rec:
                 notes.append("%s: no attribution entry, left out" % rel)
                 continue
@@ -497,8 +497,8 @@ def _twins(folder_name: str, key_prefix: str) -> tuple[dict, list]:
             if side not in side_to_slot:
                 notes.append("%s: no slot recorded, left out" % rel)
                 continue
-            out["%s:%s:%s" % (key_prefix, slug, side_to_slot[side])] = v1._inline(
-                f, (G.ART_W * v1.ART_SCALE, G.ART_H * v1.ART_SCALE))
+            out["%s:%s:%s" % (key_prefix, slug, side_to_slot[side])] = assets._inline(
+                f, (G.ART_W * assets.ART_SCALE, G.ART_H * assets.ART_SCALE))
     return out, notes
 
 
@@ -592,9 +592,9 @@ def bundled_merchant() -> tuple[dict, list]:
         return {"h": 1.0, "src": ""}, ["no tokens/markers/ at %s, so no merchant is drawn"
                                        % MERCHANT_DIR]
     rec = {}
-    if v1.ATTRIB_FILE.is_file():
-        rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
-    want = v1.image_suffixes()
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = assets.image_suffixes()
     found = sorted(f for f in MERCHANT_DIR.glob("merchant_marker_v*")
                    if f.is_file() and f.suffix.lower() in want)
     if not found:
@@ -608,7 +608,7 @@ def bundled_merchant() -> tuple[dict, list]:
         w, h = im.size
     aspect = h / w
     return ({"h": round(aspect, 4),
-             "src": v1._inline(f, (MERCHANT_PX, round(MERCHANT_PX * aspect)), "PNG")}, notes)
+             "src": assets._inline(f, (MERCHANT_PX, round(MERCHANT_PX * aspect)), "PNG")}, notes)
 
 
 # HOW MUCH OF A SLOT A TRIMMED ICON FILLS, and it is 1 rather than a margin of taste. The slot
@@ -631,7 +631,7 @@ INK_FILL = 1.0
 # confirm's ring below it read as the same circle. It is a per-drawing optical correction, so it
 # belongs to the drawing rather than to the layout, and it is the only one -- a second entry here
 # should make somebody ask whether the column's size is wrong instead.
-OPTICAL = {"control:redo": 0.88}
+OPTICAL = {"control:redo_phase": 0.88}
 
 
 def fitted_to_ink(images: dict, box: int) -> tuple[dict, dict, list]:
@@ -827,8 +827,8 @@ def bundled_films() -> tuple[dict, list]:
         return out, ["no effects/ at %s, so no tile is lit in any phase" % OPEN_DIR]
 
     rec = {}
-    if v1.ATTRIB_FILE.is_file():
-        rec = json.loads(v1.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
 
     for phase, stem in FILM_STEMS.items():
         found = sorted(f for f in OPEN_DIR.glob("%s_v*.mp4" % stem) if f.is_file())
@@ -1046,11 +1046,11 @@ def build() -> tuple[str, list]:
     if not TMPL.is_file():
         raise SystemExit("the v2 template is not at %s" % TMPL)
 
-    art, by_duty, notes = v1.bundled_art()
-    seals, seal_by_duty, snotes = v1.bundled_seals()
-    sfx, xnotes = v1.bundled_sfx(CUE_SLOTS)
-    beds, dnotes = v1.bundled_beds()
-    controls, cnotes = v1.bundled_controls()
+    art, by_duty, notes = assets.bundled_art()
+    seals, seal_by_duty, snotes = assets.bundled_seals()
+    sfx, xnotes = assets.bundled_sfx(CUE_SLOTS)
+    beds, dnotes = assets.bundled_beds()
+    controls, cnotes = assets.bundled_controls()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1092,9 +1092,9 @@ def build() -> tuple[str, list]:
     # eight tiles stood on, and the ribbon is gone. Carrying the picture anyway would leave 22 KB
     # of data URI in the page for an element that no longer exists, and would make "the image is
     # removed" true only of the drawing. bundled_backdrop() is not called at all, so a missing
-    # or unrecorded backdrop cannot fail this build -- which is right here and would not be in v1.
+    # or unrecorded backdrop cannot fail this build -- which is right here and would not be in assets.
 
-    text = v1.duty_text()
+    text = assets.duty_text()
     byduty = tithe_by_duty()
     duties = {}
     for slug, name, deg in G.DUTIES:
@@ -1120,13 +1120,13 @@ def build() -> tuple[str, list]:
     fill = {
         "__GEOMETRY__": json.dumps(G.as_dict()),
         "__DUTIES__": json.dumps(duties),
-        "__CONTROLS__": json.dumps(v1.control_text()),
+        "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so
         # the asset could go missing without this build noticing -- which is correct here and
-        # would not be in v1.
+        # would not be in assets.
         "__GRID__": json.dumps(GRID_DEFAULTS),
         # THE MERCHANT AND THE SHAPE OF IT. One picture for all eight duties, inlined once and
         # pointed at eight times, with the aspect measured off that file -- see
@@ -1171,8 +1171,8 @@ def build() -> tuple[str, list]:
         # forty-two times, so they are two custom properties set once and the rule reads them.
         # Empty when the hood is drawn, which costs an empty line in the stylesheet.
         "__FIGURE_VARS__": figure_vars,
-        "__SAVEKEYS__": json.dumps(v1.SAVE_KEYS),
-        "__BUILD__": json.dumps({"version": v1.BUILD_VERSION + "+v2", "notes": notes}),
+        "__SAVEKEYS__": json.dumps(assets.SAVE_KEYS),
+        "__BUILD__": json.dumps({"version": assets.BUILD_VERSION + "+v2", "notes": notes}),
     }
     # AND A TOKEN WRITTEN TWICE IS THE SAME HOLE FROM THE OTHER SIDE. The check below catches a
     # token left IN the page; this catches one substituted somewhere nobody meant it to be, which
@@ -1296,7 +1296,7 @@ def main() -> None:
         print("  note: %s" % n)
 
     if a.serve is not None:
-        v1.serve(OUT, a.serve, a.open)
+        assets.serve(OUT, a.serve, a.open)
     else:
         print("  NOT SERVED -- the save button can only download. Add --serve to write "
               "into the repository.")

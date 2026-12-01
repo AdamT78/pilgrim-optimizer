@@ -120,7 +120,7 @@ without writing. Needs `pillow` and `numpy`.
 The Tithe column's three grey seals go through the same tool, `file_seals.py tithe <wheat>
 <stone> <silver>`, and follow a **different folder convention on purpose**. A duty's seal print
 carries a version and the board draws the newest, so a new one supersedes by arriving. A
-resource's print has a stable name -- `generate_action_board` looks it up as `seal_wheat` -- so
+resource's print has a stable name -- `board_assets` looks it up as `seal_wheat` -- so
 there is nothing to choose at draw time: a new one supersedes by replacing the print, the version
 lives on the master, and the print's own record names the master it was exported from.
 

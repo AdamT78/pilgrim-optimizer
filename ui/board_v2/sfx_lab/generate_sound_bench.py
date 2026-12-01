@@ -57,7 +57,7 @@ def board_cue_set() -> tuple[str, tuple]:
     A FAILED READ RETURNS NO SET, not a guess. A bench that tags the wrong set is worse than one
     that tags none: the tag is the only thing on the page saying which of these a player hears.
     """
-    gen = (BOARD / "action_board" / "generate_action_board.py").read_text(encoding="utf-8")
+    gen = (BOARD / "action_board" / "board_assets.py").read_text(encoding="utf-8")
     s = re.search(r'^CUE_SET = "([a-z0-9_]+)"', gen, re.M)
     slots = re.search(r"^CUE_SLOTS = \(([^)]*)\)", gen, re.M)
     if not s:

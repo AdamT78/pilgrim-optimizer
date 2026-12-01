@@ -723,7 +723,7 @@ def test_the_tile_column_opens_at_geometrys_mark_size(column):
     `var size = GEO.seal` -- the size was fixed here, on the argument that SEAL had been decided
     and a page drawing anything else would be a sketch of a board that does not exist. That was
     right while editing geometry.py was the only way to draw a different size.
-    generate_action_board.py --icons made it a real choice, so the number needs somewhere to be
+    board_assets.py --icons made it a real choice, so the number needs somewhere to be
     chosen, and this is the page that can show it against the tile it has to fit.
 
     What still has to be true is everything that stopped it being a sketch: it opens at the

@@ -10,7 +10,7 @@ all forty-one marks present.
 
 ## 1. What the generator does today
 
-`ui/board_v2/action_board/generate_action_board.py` inlines every picture as a `data:` URI through one
+`ui/board_v2/action_board/board_assets.py` inlines every picture as a `data:` URI through one
 function, `_inline(path, size, fmt="JPEG")`. It encodes in two formats, chosen per call site:
 
 | call site | what | drawn at | inlined at | format |

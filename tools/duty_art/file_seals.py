@@ -11,7 +11,7 @@ subcommands rather than two tools: everything except WHERE THE FILES GO is share
             board draws the newest -- so a new one supersedes by arriving.
 
     tithe   the grey marks in the Take Tithe column, under ui/board_v2/tokens/. The print
-            has a STABLE name, because generate_action_board looks it up by name, and the
+            has a STABLE name, because board_assets looks it up by name, and the
             version lives on the master. A new one supersedes by replacing the print, and
             the print's own record names the master it came from.
 
@@ -272,7 +272,7 @@ def do_duty(a, G) -> None:
 def do_tithe(a, G) -> None:
     """The three resources, whose PRINT NAME IS STABLE and whose version lives on the master.
 
-    generate_action_board looks these up by name -- seal_wheat, seal_stone, seal_silver -- so
+    board_assets looks these up by name -- seal_wheat, seal_stone, seal_silver -- so
     there is no newest-wins here and nothing to choose at draw time. Replacing the print IS the
     change, and the print's record names the master it was exported from, which is the only
     place that says which version the board is showing.

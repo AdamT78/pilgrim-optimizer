@@ -60,7 +60,7 @@ import webbrowser
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BOARD_GEN = HERE.parent / "action_board" / "generate_action_board.py"
+BOARD_GEN = HERE.parent / "action_board" / "board_assets.py"
 TMPL = HERE / "canvas_check.html.tmpl"
 OUT = HERE / "generated" / "canvas_check.html"
 
@@ -90,7 +90,7 @@ def board():
     from another would be two imports where the board itself manages with one. Its `G` is that
     geometry module, and geometry.py remains the sole owner of every figure below.
 
-    The import is cheap: generate_action_board pulls in Pillow only inside the functions that
+    The import is cheap: board_assets pulls in Pillow only inside the functions that
     resize art, none of which this page calls, so loading it here costs no more than the lab did.
     """
     if not BOARD_GEN.is_file():

@@ -120,7 +120,7 @@ up to stack them" at once, which is the pair of questions that have to be answer
 <p class=note>The page opens at <code>SEAL</code>, so the first thing on screen is the board as it
 would be rather than a sketch of one; the readout names geometry.py's number beside the slider's
 whenever you move away from it. <b>Nothing here writes anything down.</b> A size you like goes to
-<code>generate_action_board.py --icons N</code> to see it on the real board, or into geometry.py by
+<code>board_assets.py --icons N</code> to see it on the real board, or into geometry.py by
 hand to keep it. When the column does not fit
 the tiles are outlined in red and the marks are left hanging out of them, because a number saying
 so is a thing you can scroll past. <b>Who pays for a taller tile:</b> nothing below the ribbon
@@ -151,7 +151,7 @@ function V(id){ return +document.getElementById(id).value; }
 // THE SIZE IS A LEVER AGAIN, AND IT IS NOT THE GAP'S LEFTOVER. It was once derived from
 // whatever the gap left over, which answers "how big could they be" and was the wrong question
 // once SEAL had been decided. It is back as its own slider for a different reason: the board can
-// now be built at a size with `generate_action_board.py --icons N`, so the number has to be
+// now be built at a size with `board_assets.py --icons N`, so the number has to be
 // chosen somewhere, and this is the page that can show you it. It opens on geometry.py's SEAL,
 // the readout names that number beside the slider's, and moving it changes nothing but this page.
 // THE TILE'S HEIGHT IS THE OTHER LEVER, and the only one that can make a column of two at the

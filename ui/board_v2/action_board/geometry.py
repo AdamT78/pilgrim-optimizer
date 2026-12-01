@@ -15,7 +15,7 @@ ONE SPACING, AND ONE EXCEPTION THAT MEANS SOMETHING. Everything on this board is
 GAP_WIDE -- exactly twice it -- is used in one place only: between the controls on the right
 that belong to this turn and the ones that are always available. The distance is carrying the
 meaning, so a third value would make it carry nothing. `check()` enforces that there are only
-two, and tests/action_board/test_action_board.py runs it. That rule erodes one box at a time if
+two, and tests/action_board/test_board_assets.py runs it. That rule erodes one box at a time if
 nothing is watching.
 
 THE GEOMETRY IS OURS; THE WHEEL'S SHAPE IS NOT. WHEEL_RATIO comes from the asset's own viewBox,
@@ -32,7 +32,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 BOARD = HERE.parent
 
 # THE WHEEL DRAWING IS BORROWED BY PATH, not copied and not imported. See the fork note in
-# generate_action_board.py: the wheel is being redesigned, so this tool owns its own copy of the
+# board_assets.py: the wheel is being redesigned, so this tool owns its own copy of the
 # logic -- but the 59 KB of SVG is an asset, and an asset read from a path couples nothing. When
 # the redesign lands, this path changes and nothing else does.
 WHEEL_ASSET = BOARD / "assets" / "duty_wheel_v2.svg"
@@ -537,7 +537,12 @@ def tile_x(i: int) -> int:
 # neither is hidden: the strip has no owner until something lands in it.
 # WHICH MARK BEGINS THE PHASE AGAIN, named because two rules turn on it: the press it answers
 # and the cue it plays.
-REDO_MARK = "redo"
+#
+# `redo_phase` AND NOT `redo`, because what it redoes is the part of the answer. A mark that
+# restarts the whole turn is a different control with a different copy of the board behind it,
+# and the day it is drawn the two have to be told apart in a filename, in duty_text.json and in
+# this tuple -- by which time `redo` would be one of them and nobody would remember which.
+REDO_PHASE_MARK = "redo_phase"
 # AND THE COLUMN, IN THE ORDER IT IS DRAWN.
 #
 # THERE WERE TWO OF THESE FOR AS LONG AS THERE WERE TWO BOARDS. v1 stacked its marks from the
@@ -548,7 +553,7 @@ REDO_MARK = "redo"
 #
 # THE RESTART SITS ABOVE THE COMMIT, which keeps the foot of the column because it is the mark
 # that ends a turn.
-MARKS_ORDER = ("map", "hire", REDO_MARK, "commit")
+MARKS_ORDER = ("map", "hire", REDO_PHASE_MARK, "commit")
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.

@@ -11,7 +11,7 @@ they may come back; nothing on the page reads them, and
 `test_no_rectangle_carries_a_name_any_more` holds both halves of that.
 
 WHAT IS COVERED ELSEWHERE AND IS NOT REPEATED HERE. geometry.py checks itself -- the canvas, the
-card row, the Tithe's slack, the controls column -- and `tests/action_board/test_action_board.py`
+card row, the Tithe's slack, the controls column -- and `tests/action_board/test_board_assets.py`
 holds the v1 board. v2 imports v1 for every piece of data bundling, so the art walk, the
 attribution gate, the seals, the cues and the beds are all guarded over there and a v2-specific
 copy would be a second statement of the same rule. What v2 forked is the TEMPLATE, and what it
@@ -2019,14 +2019,14 @@ TRIO_SHAPES = (0.55, 1.0, 1.0)
 # The real aspects are measured at build time and
 # test_every_mark_in_the_column_is_measured_before_it_is_spaced holds the build to handing the
 # page one for each mark; what reaches this arithmetic is only the number.
-COLUMN_SHAPES = {"control:map": 1.25, "control:hire": 1.0, "control:redo": 0.8,
+COLUMN_SHAPES = {"control:map": 1.25, "control:hire": 1.0, "control:redo_phase": 0.8,
                  "control:commit": 0.99, "seal:allocation:actionA": 1.1}
 
 # AND ONE MARK TOLD TO SIT SMALLER IN ITS SLOT, which the build decides and the page applies. The
 # value is this file's own, not the build's: what reaches the arithmetic is a number, and a copy
 # of the real one would be a second thing to keep in step. 0.8 rather than something near 1 so a
 # layout that dropped it fails loudly here.
-COLUMN_OPTICAL = {"control:redo": 0.8}
+COLUMN_OPTICAL = {"control:redo_phase": 0.8}
 
 @pytest.fixture(scope="module")
 def pool(tmpl, geo):
@@ -4440,7 +4440,7 @@ def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
     Falsify: leave the controls out of the ink pass, as they were before the column was spaced
     this way; bundle by v1's three names so the fourth mark arrives with no cut and no shape.
     """
-    controls, cnotes = gen.v1.bundled_controls()
+    controls, cnotes = gen.assets.bundled_controls()
     missing = [n for n in geo.MARKS_ORDER if "control:%s" % n not in controls]
     assert not missing, (
         "the build bundles no cut for %s, so the column would draw the placeholder there: %s"
@@ -7110,23 +7110,23 @@ def test_every_icon_the_board_ships_is_one_flat_cream(gen):
     """
     np = pytest.importorskip("numpy")
     Image = pytest.importorskip("PIL.Image")
-    v1 = gen.v1
+    assets = gen.assets
     cream = _cream_constant()
 
     winners = {}
-    _, seal_by_duty, _ = v1.bundled_seals()
+    _, seal_by_duty, _ = assets.bundled_seals()
     for duty, slots in seal_by_duty.items():
         for slot, info in slots.items():
             winners["seal:%s:%s" % (duty, slot)] = info[1]
     found = {}
     for name in winners.values():
-        hits = sorted(v1.ART_DIR.rglob(name))
+        hits = sorted(assets.ART_DIR.rglob(name))
         assert hits, "the generator named %s and it is not in the tree" % name
         found[name] = hits[0]
     for key in ("wheat", "stone", "silver", "cornucopia"):
-        picks = sorted(f for f in (v1.BOARD / "tokens" / "resources" / "icons")
+        picks = sorted(f for f in (assets.BOARD / "tokens" / "resources" / "icons")
                        .glob("resource_%s_icon_v*" % key)
-                       if f.suffix.lower() in set(v1.image_suffixes()))
+                       if f.suffix.lower() in set(assets.image_suffixes()))
         assert picks, "no %s resource icon at all" % key
         found[picks[-1].name] = picks[-1]          # the highest version is what bundled_tithe takes
 
@@ -9610,17 +9610,17 @@ def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
     Falsify: gate the restart on anything; name it in the page; wire the press to something other
     than the phase's own copy.
     """
-    assert _decl(tmpl, "RESTART") == '"%s"' % geo.REDO_MARK, (
+    assert _decl(tmpl, "REDO_PHASE") == '"%s"' % geo.REDO_PHASE_MARK, (
         "the page names the restart %s where geometry calls it %r"
-        % (_decl(tmpl, "RESTART"), geo.REDO_MARK))
-    assert geo.REDO_MARK in geo.MARKS_ORDER, (
+        % (_decl(tmpl, "REDO_PHASE"), geo.REDO_PHASE_MARK))
+    assert geo.REDO_PHASE_MARK in geo.MARKS_ORDER, (
         "the restart is not in the column geometry publishes: %s" % (geo.MARKS_ORDER,))
-    assert geo.MARKS_ORDER[-1] != geo.REDO_MARK and geo.MARKS_ORDER[-2] == geo.REDO_MARK, (
+    assert geo.MARKS_ORDER[-1] != geo.REDO_PHASE_MARK and geo.MARKS_ORDER[-2] == geo.REDO_PHASE_MARK, (
         "the restart is not directly above the mark that ends the turn: %s"
         % (geo.MARKS_ORDER,))
 
     draw = _code(_function(tmpl, "drawMarks"))
-    assert "name === RESTART" in draw and "restartPhase()" in draw, (
+    assert "name === REDO_PHASE" in draw and "restartPhase()" in draw, (
         "the restart mark is not wired to the phase's own copy:\n%s" % draw)
 
     # AND NOTHING HIDES IT. The commit is the one mark with a rule about being drawn at all, and
@@ -10290,10 +10290,10 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
     assert "place" in gen.CUE_SLOTS, (
         "this board no longer asks for a placement sound, so every acolyte lands in silence: %s"
         % (gen.CUE_SLOTS,))
-    v1 = _load("generate_action_board")
-    assert "place" not in v1.CUE_SLOTS, (
+    assets = _load("board_assets")
+    assert "place" not in assets.CUE_SLOTS, (
         "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
-    sfx, notes = v1.bundled_sfx(gen.CUE_SLOTS)
+    sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
     assert sfx.get("place", "").startswith("data:audio/ogg;base64,"), (
         "the placement cue is not bundled into the page: %s" % notes)
     assert any("place" in n and "on loan" in n for n in notes), (
@@ -10308,13 +10308,13 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
     # AND A LOAN THAT CANNOT BE HONOURED STOPS THE BUILD. A borrowed clip that is not there would
     # leave the cue silent, and a silent cue and a missing one look identical from the page --
     # every acolyte would land without a sound and nothing would say why.
-    was = v1.CUE_BORROWS
+    was = assets.CUE_BORROWS
     try:
-        v1.CUE_BORROWS = {"place": "no_such_clip.ogg"}
+        assets.CUE_BORROWS = {"place": "no_such_clip.ogg"}
         with pytest.raises(SystemExit) as raised:
-            v1.bundled_sfx(gen.CUE_SLOTS)
+            assets.bundled_sfx(gen.CUE_SLOTS)
     finally:
-        v1.CUE_BORROWS = was
+        assets.CUE_BORROWS = was
     assert "no_such_clip.ogg" in str(raised.value), (
         "the build accepted a loan it could not honour: %s" % raised.value)
 

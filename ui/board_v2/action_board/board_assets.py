@@ -1,46 +1,30 @@
 #!/usr/bin/env python3
-"""The action board at its finished size, with the pictures in it and no controls.
+"""The board's assets: the pictures, the sounds, the wording and the record that gates them.
 
-    python3 ui/board_v2/action_board/generate_action_board.py --open
-    python3 ui/board_v2/action_board/generate_action_board.py --serve --open
+WHAT THIS IS. Every file the action board inlines comes through here. The art walk over
+duty_actions/, the wax seals, the four tithe resources, the control marks, the cue clips and the
+ambient beds; the duty and control wording out of duty_text.json; the save-and-record plumbing
+the labs share, and the little server their save buttons write through. generate_action_board_v2
+imports it as `assets` and so do the canvas check, the duty art lab, both sfx tools and
+file_seals.
 
-WHAT THIS IS, AND WHAT IT DELIBERATELY IS NOT
+IT USED TO BUILD A PAGE, AND THAT IS WHERE THE NAME CAME FROM. This was
+generate_action_board.py, the v1 action board: a 1,489-line template and five functions that
+filled it. The v2 board replaced it and the two ran side by side for a release, with v2 importing
+this one for every piece of data bundling -- which is how a page builder came to be the asset
+library for the whole tree. v1 has been deleted; its template, its build, its command line and
+the five functions that served only it went with it. What is left never belonged to that page,
+so it is named for what it does.
 
-It draws ONE board, at 1400 x 1200, from geometry.py -- and it has no sliders, no drag handles,
-no inspector and no zoom. That is not an omission to be filled in later: the layout lab exists to
-FIND those numbers and has a control for every one of them, and this page exists because the
-search finished. A board whose geometry can be nudged is a board nobody can write a game against,
-and every reasonable request to "just add a control for" is how the lab reached 3,840 lines.
+WHAT DID NOT GO: wheel_svg() and recolour(), which look like v1's and are not. The canvas check
+draws the real duty wheel by calling them here, which is a vendored asset being read like any
+other, and the deletion found that out the hard way.
 
-What it does have is the two things the lab cannot do well: it shows the board as it will
-actually be, and it lets you put pictures into it.
-
-A DELIBERATE FORK, AND WHAT IS EXPECTED TO DIVERGE
-
-The wheel drawing and the acolytes are RE-IMPLEMENTED here rather than imported from
-layout_lab/. That is not an oversight and it should not be "tidied up" by unifying them.
-
-Two reasons. There is no seam to import through: on the Python side the wheel is seventy lines,
-but the figure drawing lives scattered through the lab's template -- "acolytes" appears 29 times
-in it, across the render path and three separate CSS rules -- so the half that matters would be
-copied either way, just while pretending otherwise. And they are MEANT to diverge: the wheel is
-being redesigned, the centre will stop holding acolytes, they will be shown in the City box
-instead, and placement will become a function of how many figures occupy a space. Importing
-would couple this tool to a design that is on its way out.
-
-The SVG itself is borrowed by path rather than copied, because an asset read from a path couples
-nothing. When the redesign lands, geometry.WHEEL_ASSET changes and nothing else does.
-
-THE ART COMES FROM THE REPOSITORY, AND THE RECORD GATES IT
-
-bundled_art() walks duty_actions/ and takes the newest file for each duty and slot -- but only a
-file that attribution.json has an entry for. A file with no record is left out and named on
-stderr rather than guessed into place. That is the rule, not a limitation: this tree does not
-ship a picture nobody can say where it came from. It also means you can fill all twelve empty
-slots today without this tool's save button: drop the file in, add its record, re-run.
-
-Twelve of the fourteen action slots are empty at the time of writing, and the empty state is the
-one this page spends most of its life in, so it is the state it is designed for.
+THE RECORD GATES THE ART, which is the rule worth stating twice. bundled_art() walks
+duty_actions/ and takes the newest file for each duty and slot -- but only a file attribution.json
+has an entry for. A file with no record is left out and NAMED on stderr rather than guessed into
+place. This tree does not ship a picture nobody can say where it came from, and that means a slot
+can be filled without any tool: drop the file in, add its record, re-run the build.
 """
 from __future__ import annotations
 
@@ -215,7 +199,7 @@ ART_JPEG_Q = 82
 # generator when it is serving, download when the page was opened as a file -- and they have to
 # write the same keys into the same documents. The placement sheet learned this the hard way:
 # its offline path once wrote the wire payload under the name of the placement file, a shape that
-# file never has. tests/action_board/test_action_board.py pins the two against this list.
+# file never has. tests/action_board/test_board_assets.py pins the two against this list.
 MANIFEST_KEYS = ("art", "seals", "acolytes", "city", "selected")
 # What one new picture carries when it is posted. The BYTES ARE THE ORIGINAL, never the
 # downscaled copy the page is displaying -- see the note on imageFromFile in the template. A save
