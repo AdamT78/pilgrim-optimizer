@@ -232,7 +232,7 @@ The old worry that the two would be indistinguishable does not arise.
 Dormitory returns one acolyte from a Duty action to the City **at the start of a turn**, before the
 sow. The board asks it in Beginning of Turn, whose line has read "Pick up Acolytes or Hire Buildings"
 since there were phases — so the question arrived with a heading already written for it
-(`test_the_return_is_asked_in_the_phase_it_happens_in`).
+(`test_every_recording_opens_at_the_beginning_of_a_turn`).
 
 | | (0) bring one home |
 |---|---|
@@ -371,6 +371,88 @@ it as `decline`. It is not spelled `skip`, because the two have different shapes
 node to continue into, and declining the end of a turn names none, since what ends is the turn. The
 gesture is the phase chip after the question, which the page reads off the phase order rather than
 naming — *Sowing* for a return, and, wrapping, *Beginning of Turn* for this one.
+
+---
+
+### A turn is four phases, and the confirm crosses every boundary
+
+The board used to carry you: the sow ended and you were in Action Selection, a return landed and
+you were in Sowing. Nothing was wrong with where you ended up, but no boundary was ever crossed on
+purpose — and a phase nobody enters deliberately is a phase nobody can be offered a second attempt
+at. Every boundary is a press now, and every recording opens at the beginning of a turn rather than
+wherever its first node happens to sit.
+
+| phase | what you do there | the press |
+|---|---|---|
+| Beginning of Turn | bring one home with Dormitory, or don't | always offered |
+| Sowing | walk the sow | offered once the walk is out and the hand is empty |
+| Action Selection | choose an action, or a Tithe and its resource | offered once something is chosen |
+| End of Turn | send one out with Library, or don't | always offered |
+
+**The two outer phases are always ready**, because taking either building's offer is optional and
+there is nothing to wait for. The two in the middle have something to finish. The marks are
+absolutely positioned, so a hidden confirm moves nothing beside it — which is what will keep a
+per-phase redo icon still when it arrives.
+
+**And a turn is one thing a copy can be taken of**, which is what a phase you can restart needs.
+Where a recording has got to used to be five loose globals — the node being asked, the tile a
+return was answered from, the leaf, whether the question was reached or demonstrated, and why the
+engine asked nothing — written by nine functions, four of which each carried their own list of what
+to put back. The lists did not agree, and they were right not to: `commitTurn` keeps the leaf on
+purpose, because what the engine offers after a turn depends on the path the sow took, while
+`stopRecordedSow` kept the leaf and the shown question only by not mentioning them. Nothing said
+which of those was a decision. They are one object now, and `setWalk` sets all of it: anything a
+caller does not name goes back to nothing, so a site that keeps something has to say which thing,
+and that is where the reason goes.
+
+The board's own state is copied the same way. The opening snapshot used to list eleven of `S`'s
+keys in source, under a comment claiming it took whatever was there; it was complete, and would
+have stopped being complete the day a twelfth arrived, with the symptom appearing in whatever
+restored it rather than in the new field. `snapTurn` reads `S` instead, bar one short list of what
+is not part of a turn — edit mode, which belongs to the lab — and carries the walk with it, because
+a restore that put the board back and left a walk standing would hand you an opening position with
+the engine still mid-sow across it. Reset is one moment that wants that copy and the start of a
+phase is another (`test_a_turn_is_one_thing_a_copy_can_be_taken_of`,
+`test_the_board_can_always_be_put_back_the_way_it_opened`, which sends a key the page's source
+never names through the round trip).
+
+**Declining is this press too.** Press it at the beginning having used the return and the walk is
+already down its branch; press it having taken nothing and it takes the branch the recording kept
+for exactly that. So the phase chips went back to being navigation: pressing *Sowing* used to BE
+declining, which made one control half a way of moving around the board and half an answer
+(`test_a_turn_is_four_phases_and_the_confirm_crosses_every_boundary`).
+
+**Whose click it is asks where the question belongs, not whether a walk is running.** "A running
+walk owns the board" was safe for as long as the walk put the board in the phase its question was
+asked in — there was only one question going, so any click during a walk was that question's.
+Opening every recording at the beginning of a turn broke that on purpose: load Library and the walk
+sits at the sow's first question while the board is at the beginning of the turn, where that
+question is not asked, and clicking an Acolyte lifted a fistful as though you were sowing, into a
+hand this phase does not draw — the figures left the tile and appeared nowhere at all.
+`sowAsksHere()` compares the phase a question belongs to (`askedIn`: a relocation by its `when`,
+anything else the sow) against the phase the board says it is in. A Dormitory return is asked at the
+beginning of a turn and still answers there; a sow node is not, and the press falls through to
+looking at that duty, which is what a press means when nothing is being asked of the tile. The City,
+the duty tiles and the pointer that says the City is pressable all read that one predicate, so none
+of them can invite a click another one refuses
+(`test_a_click_reaches_the_walk_only_where_the_walk_is_asking`,
+`test_the_city_takes_the_click_that_lands_a_return`). With no walk at all it is the sow phase and
+nothing else, which is the by-hand sow.
+
+**And a walk that is over is not a walk that was never there.** The recorded sow puts itself down
+at its leaf — `WALK.at` goes back to null while the phase waits for the confirm — and for that gap
+"no walk" was read as "sow this by hand": pressing a duty you still stood on lifted somebody into
+the hand with every offer already gone, so there was no tile that would take them, and the full hand
+withdrew the confirm as well. The turn could not be finished and Reset was the only way out. The
+hand-worked sow is therefore what happens when no recording has sown this turn, which `WALK.leaf`
+answers — it is the walk's address, set at the leaf and cleared when the turn ends
+(`test_a_finished_sow_cannot_be_started_again_by_hand`). Holding the walk open at its leaf would
+have prevented the lift too, and would have taken away the boundary the confirm exists to cross.
+
+**A sow worked by hand has no walk to ask**, so the only completion it has is an empty hand. That
+means an empty hand reads as finished even before one begins — honest rather than clever, since
+nothing recorded it and refusing would strand anybody sowing by hand. A full hand is the one state
+that certainly is not finished, and that is what the press waits on.
 
 ---
 
