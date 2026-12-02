@@ -553,7 +553,34 @@ REDO_PHASE_MARK = "redo_phase"
 #
 # THE RESTART SITS ABOVE THE COMMIT, which keeps the foot of the column because it is the mark
 # that ends a turn.
-MARKS_ORDER = ("map", "hire", REDO_PHASE_MARK, "commit")
+REDO_TURN_MARK = "redo_turn"
+
+# THE BLOCK IS TWO COLUMNS NOW, AND EACH OF THEM IS STILL A LIST.
+#
+# THREE THINGS YOU DO AND TWO THINGS YOU UNDO. The map, the hiring and the confirm are the turn
+# being played; the two restarts are the turn being taken back. Stacked as one list of five that
+# distinction was carried by nothing but the order, which is the weakest way to say anything --
+# and the alternative that was tried first, a restart sitting BESIDE another mark inside one
+# column, cost more than it looked: a column that holds a row somewhere in it is no longer a
+# list, and "the gaps are equal, measured by the ink" stops being one sentence.
+#
+# TWO LISTS KEEPS THAT SENTENCE. It is said twice instead of once.
+MARKS_COLUMNS = (("map", "hire", "commit"), (REDO_PHASE_MARK, REDO_TURN_MARK))
+
+# WHICH LINES THE SHORT COLUMN STANDS ON, by index into the long one.
+#
+# ONE RHYTHM AND NOT TWO. If each column divided the row by its own count, three marks would be
+# spaced 9.7 apart and two marks 52.5 -- measured, not guessed -- and the short column would
+# float with five times the air of the one beside it. Nothing would line up with anything and
+# the block would read as two unrelated panels. So the LONG column sets the lines and the short
+# one stands on two of them; the gaps stay equal and stay measured by the ink, in both columns,
+# because they are the same gaps.
+MARKS_ROWS = (0, 1)
+
+# AND THE FLAT ORDER, which is what everything that does not care about columns walks: the
+# generator bundling a cut per mark, the guards, the page's own hover. Derived rather than typed,
+# so a mark added to a column cannot be missed by the half of the code that reads a list.
+MARKS_ORDER = tuple(name for col in MARKS_COLUMNS for name in col)
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.
@@ -1074,7 +1101,9 @@ def as_dict() -> dict:
         # THE NAMES AND THE PAD, AND NO RECTS. The per-mark boxes published here were v1's
         # placement; v2 works its own out from the row and the drawings it holds, and a
         # rect nobody reads is a number that goes quietly wrong.
-        "marks": {"order": list(MARKS_ORDER), "pad": CONTROL_PAD},
+        "marks": {"order": list(MARKS_ORDER),
+                  "columns": [list(c) for c in MARKS_COLUMNS],
+                  "rows": list(MARKS_ROWS), "pad": CONTROL_PAD},
         "side": {"x": SIDE_X, "width": SIDE_W},
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page

@@ -774,7 +774,7 @@ INK_FILL = 1.0
 # confirm's ring below it read as the same circle. It is a per-drawing optical correction, so it
 # belongs to the drawing rather than to the layout, and it is the only one -- a second entry here
 # should make somebody ask whether the column's size is wrong instead.
-OPTICAL = {"control:redo_phase": 0.88}
+OPTICAL = {"control:redo_phase": 0.88, "control:redo_turn": 0.88}
 
 
 def fitted_to_ink(images: dict, box: int) -> tuple[dict, dict, list]:

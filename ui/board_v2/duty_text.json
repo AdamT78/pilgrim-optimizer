@@ -22,6 +22,10 @@
     "redo_phase": {
       "name": "Start again",
       "shortLabel": "Begin this phase from the start"
+    },
+    "redo_turn": {
+      "name": "Start the turn again",
+      "shortLabel": "Put the whole turn back as it opened"
     }
   },
   "duties": {

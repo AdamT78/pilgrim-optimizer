@@ -3009,6 +3009,21 @@
       "notes": "NOT CUT FROM A DRAWN ICON, which is why it records `archive: \"self\"`. The three v01 controls were drawn light on a painted black field and v02 and v03 are what tools/duty_art/knockout_icons.py made of them by ramping that field out by luminance; this arrived flat on transparency and never met that script. THE FIELD MATTERS TO MORE THAN PROVENANCE HERE: a control is chosen by VERSION rather than by folder, so without that word the cutter would file a cut of the v01 drawing one version above this and the board would go back to it. See cut_by_version.",
       "sha256": "feedbb43cca7918e0f00b254a747228fe43394d5fda6cf2f2a2dc00a7d08e448"
     },
+    "controls/icons/control_redo_turn_icon_v01.webp": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "licence": "openai-generated",
+      "source": "derived from controls/icons/control_redo_phase_icon_v01.webp; see that entry, and its master's, for where the drawing came from",
+      "collection": "Pilgrim board_v2 control marks",
+      "title": "Restart the turn",
+      "derivedFrom": "control_redo_phase_icon_v01.webp",
+      "ground": "board",
+      "role": "the mark that puts the whole turn back as it opened, standing above the phase restart in the second column. ONE DRAWING SPLIT INTO TWO MARKS, which is the point: the phase restart is an arrow inside a sweeping crescent and this is that arrow alone, so the pair read as the same gesture at two scales rather than as two unrelated emblems.",
+      "modifications": "THE ARROW TAKEN OUT OF THE REDO ICON AND NOTHING ELSE DONE TO IT. The drawing is three separate shapes -- the upper crescent, the lower crescent, and the hooked arrow between them -- and this is the third, lifted whole by connected-component labelling at alpha 8 and trimmed to its own ink. 256,966 pixels kept of 480,199; nothing redrawn, nothing recoloured, no edge reconstructed, because the arrow never touched the crescents.\n\nCUT FROM THE SHIPPED FILE AND NOT FROM THE MASTER, which is the other way round from every other icon here and is deliberate. In control_redo_phase_icon_master_v01.png the three shapes are FUSED at alpha 8 -- they label as one blob of 1,044,055 pixels -- because the master carries a sub-threshold halo that bridges them. It was the clearing of that halo, done when the v01 cut was made, that separated them. For this one file the derived image is the better source than the thing it derives from.\n\nInk 840 x 808, aspect 1.0396 against the phase restart's 0.98. Encoded WebP LOSSLESS with exact=True; checked after a decode, which is pixel-identical to the image that was filed.",
+      "reproducibleBy": "PIL + scipy.ndimage: open control_redo_phase_icon_v01.webp, label the connected components of alpha > 8, keep the largest, crop to the bounding box of alpha > 8, save WEBP with lossless=True, quality=100, method=6, exact=True.",
+      "notes": "DRAWN AT 0.88 OF THE COLUMN'S SIZE, the same optical correction its sibling carries -- see OPTICAL in generate_action_board_v2.py. At 1.00 it was plainly the largest thing in the block, because it is a solid mass where the other four are mostly outline with air inside them. 0.88 matches its sibling's outer extent, which is what makes the two read as a pair; 0.84 would have matched the inked mass more closely and was the other candidate.",
+      "sha256": "b51f1161e4aef8bcd13e016b458febe63c931bdb4619f46ebc3538d2abe767a8"
+    },
     "controls/icons/control_redo_phase_icon_v01.webp": {
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
