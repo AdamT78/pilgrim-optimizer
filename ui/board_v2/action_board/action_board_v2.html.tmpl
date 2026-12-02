@@ -938,7 +938,7 @@ __FIGURE_VARS__
       <div class=btns><button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button> <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button></div></div>
   </details>
   <details open><summary>the sow</summary>
-    <div class=row><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording covers one reach -- the plain sow, or the sow as it stands with a route building the scenario already owns -- because a page cannot ask which building a sow is using, and a union of reaches would light tiles further than the acolytes can actually walk. Choosing here loads nothing; the button does"></select></div>
+    <div class=row><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording is captured per reach -- the plain sow, or the sow as it stands with route buildings the scenario already owns -- because the engine is asked one reach at a time. The build then folds every SMALLER reach of the same position into each of them, since holding a building never obliges you to use it: the Kogge sow offers the plain routes as well, and where a smaller sow is already finished the question a bigger one asks may be declined with the confirm. Two recordings of one reach on different boards are told apart by their scenario. Choosing here loads nothing; the button does"></select></div>
     <div class=btns><button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button></div>
     <label class=chk><input type=checkbox id=cAuto checked title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
   </details>
@@ -1363,15 +1363,18 @@ function setWalk(o){
 // by reach called two different questions by the same name. The build names them the same way
 // and refuses two that would collide; a guard holds the two spellings together.
 function sowLabel(rec){
-  var named = [];
-  if (rec.route_building) named.push(rec.route_building);
-  if (rec.start_turn_building) named.push(rec.start_turn_building);
-  // AND THE OTHER END OF THE TURN. Leaving this out called a Library recording "plain", which
-  // is the same collision the start-of-turn half caused: it sows no further than the plain one
-  // either, so the reach cannot tell them apart. The build and this page spell the name the same
-  // way and a guard runs both over the real recordings, which is what caught the omission.
-  if (rec.end_turn_building) named.push(rec.end_turn_building);
-  return named.length ? named.join(" + ") : "plain";
+  // THE NAME THE BUILD WROTE, and not a second spelling of it.
+  //
+  // THIS FUNCTION USED TO DERIVE IT and drifted from the build three times. A Dormitory
+  // recording read "plain" because the name was the reach alone and a Dormitory sow reaches no
+  // further than a plain one; a Library recording read "plain" for the same reason at the other
+  // end of the turn; and the second half of a reach went unnamed, so the Kogge and the
+  // Kogge+Cloisters recordings both read "kogge" and choosing the second entry loaded the first.
+  // Every one of those was caught by the guard that ran both spellings over the real recordings,
+  // and every one of them had already shipped. The build settles the name -- including the
+  // scenario, where two recordings of one reach would otherwise read alike -- and the picker
+  // shows what it settled, which is one spelling and nothing to keep in step.
+  return rec.label || "a recording the build did not name";
 }
 function filmPhases(slug){
   var all = Object.keys(FILMS.byPhase || {});
@@ -2474,7 +2477,34 @@ function drawMarks(){
 // not begun from one that is over, and refusing the confirm would strand anybody sowing by hand.
 function sowDone(){
   if (S.hand.length) return false;
+  // AND A SKIP THAT MAY BE DECLINED IS NOT SOMETHING TO FINISH. The sow is already complete
+  // where one is asked -- that is what `skip` says, and it is the plain sow's own leaf it points
+  // at -- so withholding the confirm there would make an optional question compulsory, which is
+  // the one thing the fold that put it there exists to undo.
+  if (WALK.at !== null && declinableSkip()) return true;
   return !(WALK.at !== null && askedIn(sowNode()) === GEO.sowPhase);
+}
+
+// WHETHER THE SOW MAY END WHERE IT STANDS, asked once because three things want it: the confirm
+// being offered, what the confirm then does, and the line that has to say so.
+//
+// A SKIP IS OPTIONAL WHEN THE PLAIN SOW IS FINISHED AT THE SAME POINT, which is not this page's
+// opinion but two recordings laid over each other at build time: `skip` holds the plain sow's
+// own leaf. So the answer is read, never worked out.
+function declinableSkip(){
+  var n = sowNode();
+  return n.decision === "omit" && refusable(n);
+}
+
+// AND CONFIRMING TAKES THE SOW THE PLAIN WAY. It ends at the leaf `skip` names -- a real
+// recorded node, which matters because the leaf is the address an end-of-turn question hangs on
+// and an invented one would have no answer behind it.
+function declineSkip(){
+  if (WALK.at === null || !declinableSkip()) return false;
+  WALK.leaf = sowNode().skip;
+  WALK.at = null;
+  offersFrom(sowNode());
+  return true;
 }
 
 // AND WHETHER THIS PHASE MAY BE LEFT, which is what the confirm is shown for.
@@ -2611,6 +2641,10 @@ function advancePhase(){
   if (!confirmable()) return false;
   if (S.phase === GEO.readyPhase) return beginSowing();
   if (S.phase === GEO.sowPhase){
+    // AND A SKIP LEFT UNNAMED IS DECLINED ON THE WAY OUT, rather than the walk being abandoned
+    // mid-question. Confirming at an optional skip means "the sow ended the plain way", and that
+    // leaf is what the rest of the turn is looked up against.
+    declineSkip();
     S.phase = GEO.livePhase;
     sowDraw();
     return true;
@@ -4507,6 +4541,10 @@ var SOW_ASKS = {
   origin: "Pick up your Acolytes \u2014 the mist is where they stand",
   route: "Put one down where the sow may continue",
   omit: "Which tile did the sow step over?",
+  // AND THE SAME QUESTION WHERE THE SOW IS ALREADY FINISHED. The grammar is the relocation's
+  // below, because it is the same shape of thing: an offer, with the confirm as the way to
+  // decline it. A line that read like the compulsory one would make the confirm a secret.
+  omit_optional: "Name the tile the sow stepped over \u2014 or confirm, the sow is complete",
   relocation: "One Acolyte may come home \u2014 or confirm to leave them where they are",
   // AND THE SAME QUESTION ASKED AT THE OTHER END OF THE TURN. Library sends one OUT of the City
   // once the turn is resolved, so the sentence is the mirror of the one above -- and the way to
@@ -4549,6 +4587,9 @@ function sowLine(){
     return out ? "One Acolyte must go out \u2014 this one cannot be declined"
                : "One Acolyte must come home \u2014 this one cannot be declined";
   }
+  // AND AN OPTIONAL SKIP SAYS SO, because the confirm is offered there and a question that
+  // reads as compulsory beside an enabled confirm is the board contradicting itself.
+  if (declinableSkip()) return SOW_ASKS.omit_optional;
   return SOW_ASKS[d] || ("the recording is asking for " + d);
 }
 
@@ -4666,7 +4707,12 @@ function sowStep(slug){
   // AND ONLY THE SKIP. A forced route step is not taken for you: that is the step where the
   // hand visibly empties, which is most of what there is to watch.
   var spin = 0;
-  while (sowNode().decision === "omit" && sowNode().lit.length === 1 && spin++ < 16){
+  // AND A SKIP THAT MAY BE DECLINED IS NEVER FORCED, however few tiles it offers. One answer
+  // plus declining is two answers, so taking the one would be choosing for the player -- the
+  // same mistake as the sow that walked itself into the City, in the one place left that could
+  // still make it.
+  while (sowNode().decision === "omit" && sowNode().lit.length === 1
+         && !refusable(sowNode()) && spin++ < 16){
     WALK.at = sowNode().next[String(sowNode().lit[0])];
   }
   // AND THE WALK IS OVER THE MOMENT THE HAND IS.
