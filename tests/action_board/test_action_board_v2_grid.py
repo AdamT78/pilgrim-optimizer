@@ -2101,6 +2101,159 @@ def test_the_capture_can_ask_for_a_reach_of_two_and_refuses_half_a_one(gen):
         "though it were its primary alone")
 
 
+def test_a_building_only_ever_adds_and_the_plain_routes_are_folded_in(gen):
+    """Every reach offers the plain routes of its own position as well as the ones it reaches.
+
+    THE BUG THIS EXISTS FOR WAS A SOW THAT FINISHED ITSELF. Load the Kogge scenario, lift the two
+    Acolytes at Construct, and the whole sow ran into the City without being asked. At the node
+    after the first Acolyte landed the plain route offers one tile and Kogge offers another, and a
+    recording holding only the Kogge half had ONE answer there -- which the board reads as no
+    choice at all and takes on your behalf. Using the extra movement is not mandatory; it only
+    gives you the option, and a tree that has lost the plain option has lost the player's choice.
+
+    FOLDED HERE RATHER THAN RECORDED THAT WAY. The capture keeps only turns whose sow USES the
+    building it is about, which is the right thing to ask the engine -- one reach per recording,
+    cleanly. The union is a question about a PLAYER rather than about a sow: what may somebody
+    holding this building do. The two trees are the same tree up to the point the reach diverges,
+    so laying them over each other invents nothing.
+
+    ASKED OF THE RECORDINGS ON DISK, AND OF THEM BEFORE AND AFTER. The widening is measured by
+    reading the same file twice -- raw off disk, and as sow_offers() hands it over -- because a
+    superset check alone passes just as well when the fold does nothing at all.
+
+    Falsify: drop the fold; fold the nodes but not their steps; let a reach narrow a plain step.
+    """
+    sows = gen.sow_offers()
+    plain = {gen.position_of(r): r for r in sows if not r.get("route_building")}
+    reaches = [r for r in sows if r.get("route_building")]
+    assert reaches, "no reach is recorded at all, so this guard is asking nothing"
+
+    folded = 0
+    for rec in reaches:
+        base = plain.get(gen.position_of(rec))
+        if base is None:
+            continue
+        folded += 1
+        for nid, node in base["nodes"].items():
+            mine = rec["nodes"].get(nid)
+            assert mine is not None, (
+                "the %s sow has no node %s, which the plain sow of its own position has -- so a "
+                "route needing no building at all cannot be walked while holding one"
+                % (gen.sow_label(rec), nid))
+            for where, to in (node.get("next") or {}).items():
+                assert (mine.get("next") or {}).get(where) == to, (
+                    "%s on %r goes to %r without the building and to %r with it, so holding the "
+                    "building has taken a plain route away"
+                    % (nid, where, to, (mine.get("next") or {}).get(where)))
+            assert set(node.get("lit") or []) <= set(mine.get("lit") or []), (
+                "%s lights fewer tiles in the %s sow than in the plain sow of the same position"
+                % (nid, gen.sow_label(rec)))
+    assert folded, (
+        "no reach has a plain sow of its own position, so nothing was folded and every "
+        "assertion above asked nothing")
+
+    # AND SOMEWHERE THE CHOICE COMES BACK. Read off disk, the Kogge tree has one step at the node
+    # Adam's sow ran through; read as the page gets it, that node has two. Without this the fold
+    # could be a no-op and the superset above would still hold, because a tree is a superset of
+    # itself.
+    after = {gen.sow_label(r): r for r in sows}
+    gained = []
+    for path in sorted(gen.SOW_DIR.glob(gen.SOW_GLOB)):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not raw.get("route_building") or gen.position_of(raw) not in plain:
+            continue
+        for nid, node in raw["nodes"].items():
+            was = set(node.get("next") or {})
+            now = set(after[gen.sow_label(raw)]["nodes"][nid].get("next") or {})
+            if now > was:
+                gained.append((gen.sow_label(raw), nid, sorted(now - was)))
+    assert gained, (
+        "no node of any reach gained a step it did not have on disk, so the extra movement is "
+        "still the only thing on offer where it applies and the sow has no choice left to make")
+
+
+def test_two_recordings_merge_only_if_they_are_of_the_same_board(gen):
+    """The position is what keeps two boards apart, and the fold refuses where they disagree.
+
+    THE CLOISTERS RECORDING IS OF A DIFFERENT BOARD. It was taken on `cloisters_loop_2p` and the
+    plain one on `kogge_and_cloisters_2p`, with different Acolytes on the tiles -- laid over each
+    other their trees disagree about what several nodes are even asking. So a merge is conditional
+    on the position, and the build SAYS which recordings it could not help: the note names the
+    reach and the scenario a plain sow is wanted of.
+
+    AND WHERE TWO OF ONE POSITION DISAGREE IT STOPS. A node asking a different question, a step
+    going somewhere else, a different building committed, a different starting place: each one is
+    the build refusing rather than preferring a half, because silently preferring one would be
+    this file inventing a rule about a game it does not referee.
+
+    Falsify: drop a field from the position; let any disagreement through; make a refusal a note.
+    """
+    def rec(**kw):
+        made = {"scenario": "s", "seat": 0, "acolytes": {"a": 1}, "dummies": None,
+                "duty_tiles": {"north": "clerical"}, "start_turn_building": None,
+                "end_turn_building": None, "root": "0", "positions": {"a": 1},
+                "nodes": {"0": {"decision": "origin", "next": {"a": "1"}, "lit": ["a"],
+                                "took": 2}}}
+        made.update(kw)
+        return made
+
+    # EVERY FIELD OF THE POSITION HAS TO COUNT, or two different boards are laid over each other.
+    for field, other in (("scenario", "t"), ("seat", 1), ("acolytes", {"a": 2}),
+                         ("dummies", {"d": 1}), ("duty_tiles", {"north": "taxation"}),
+                         ("start_turn_building", "dormitory"), ("end_turn_building", "library")):
+        assert gen.position_of(rec()) != gen.position_of(rec(**{field: other})), (
+            "%r does not count towards what board a recording was taken on, so a reach would be "
+            "folded into a plain sow of a different board" % field)
+    assert gen.position_of(rec()) == gen.position_of(rec()), "a position is not even its own"
+
+    # A REACH WITH NO PLAIN SOW OF ITS POSITION IS A NOTE: not a fold, and not a failure either.
+    notes = gen.fold_in_the_plain_routes([rec(route_building="kogge", scenario="t"), rec()])
+    assert len(notes) == 1 and "no plain sow of its own position" in notes[0], (
+        "a reach of a position nothing else was recorded on is not reported: %s" % notes)
+    assert "kogge" in notes[0] and "t" in notes[0], (
+        "the note does not say which reach or which scenario to record: %s" % notes[0])
+
+    # AND ONE THAT HAS A PLAIN SOW OF ITS POSITION GAINS ITS STEPS, ITS LIGHTS AND ITS KEYS.
+    reach = rec(route_building="kogge",
+                nodes={"0": {"decision": "origin", "next": {"b": "2"}, "lit": ["b"]},
+                       "7": {"decision": "leaf", "next": {}}})
+    notes = gen.fold_in_the_plain_routes([rec(), reach])
+    assert reach["nodes"]["0"]["next"] == {"a": "1", "b": "2"}, (
+        "the plain step was not folded in: %s" % reach["nodes"]["0"])
+    assert reach["nodes"]["0"]["lit"] == ["a", "b"], (
+        "the two trees' lit tiles were not unioned: %s" % reach["nodes"]["0"])
+    assert reach["nodes"]["0"]["took"] == 2, (
+        "a key the plain tree carries and the reach does not was dropped rather than copied")
+    assert "7" in reach["nodes"], "the reach lost a node of its own"
+    assert notes and "only ever adds" in notes[0], (
+        "the fold does not say what it folded: %s" % notes)
+
+    # EVERY WAY THE TWO CAN DISAGREE, EACH REFUSED IN WORDS.
+    for says, bad in (
+            ("do not start in the same place", rec(route_building="kogge", root="9")),
+            ("not of the same board",
+             rec(route_building="kogge", nodes={"0": {"decision": "leaf", "next": {}}})),
+            ("goes to",
+             rec(route_building="kogge", nodes={"0": {"decision": "origin",
+                                                      "next": {"a": "9"}}})),
+            ("disagrees about",
+             rec(route_building="kogge", nodes={"0": {"decision": "origin",
+                                                      "next": {"a": "1"}, "took": 3}}))):
+        with pytest.raises(SystemExit) as stopped:
+            gen.fold_in_the_plain_routes([rec(), bad])
+        assert says in str(stopped.value), (
+            "the fold stopped for the wrong reason, or not where it should: %r is not in %r"
+            % (says, str(stopped.value)))
+
+    # AND THE BUILD READS THE NOTES OUT, because a reach folded not at all is otherwise silent.
+    src = _py_code((TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8"))
+    assert "SOW_NOTES[:] = fold_in_the_plain_routes(out)" in src, (
+        "the fold is not run over the recordings the page is handed")
+    assert "for n in SOW_NOTES:" in src, (
+        "the build never prints the notes, so a reach with no plain sow of its position would "
+        "ship with the extra movement as the only thing on offer and say nothing about it")
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 

@@ -1120,6 +1120,9 @@ def bundled_films() -> tuple[dict, list]:
 # which is the good case.
 SOW_DIR = HERE.parent / "sow" / "recordings"
 SOW_GLOB = "duty_sow_offers*.json"
+# WHAT THE FOLD DID, for the build to read out. A list rather than a return value because
+# sow_offers() is called for the recordings in several places and only one of them is a build.
+SOW_NOTES: list = []
 
 
 def sow_label(rec: dict) -> str:
@@ -1147,6 +1150,93 @@ def sow_label(rec: dict) -> str:
              ("route_building", "route_secondary_building",
               "start_turn_building", "end_turn_building") if rec.get(key)]
     return " + ".join(named) if named else "plain"
+
+
+def position_of(rec: dict) -> tuple:
+    """What board a recording was taken on, as one comparable thing.
+
+    TWO RECORDINGS MERGE ONLY IF THEY ARE OF THE SAME POSITION, and that is not a formality: the
+    cloisters recording is of `cloisters_loop_2p` and the plain one of `kogge_and_cloisters_2p`,
+    with different acolytes on the tiles -- laid over each other their trees disagree about what
+    three nodes are even asking. Same scenario, same seat, same figures, same deal, and the same
+    steps asked before and after the sow, or they are two different boards.
+    """
+    return (rec["scenario"], rec["seat"],
+            json.dumps(rec["acolytes"], sort_keys=True),
+            json.dumps(rec.get("dummies"), sort_keys=True),
+            json.dumps(rec.get("duty_tiles"), sort_keys=True),
+            rec.get("start_turn_building"), rec.get("end_turn_building"))
+
+
+def fold_in_the_plain_routes(found: list) -> list:
+    """Give every reach the plain routes of its own position, because a building only adds.
+
+    THIS IS THE RULE A PLAYER STATES IN ONE SENTENCE: using the extra movement is not mandatory,
+    it only gives you the option. A recording holds one reach, because the capture keeps only
+    turns whose sow USES the building it is about -- so the Kogge recording had the Kogge routes
+    and not the plain ones, and the board offered the extra movement as the ONLY thing you could
+    do. Lift two at Construct and the sow ran itself into the City: at the node after the first
+    acolyte landed, plain offers `south_west`, Kogge offers `city`, and the recording holding one
+    half of that choice reads as no choice at all.
+    #
+    MERGED HERE RATHER THAN RECORDED THAT WAY. The capture is right to record one reach at a
+    time -- that is what the engine can be asked cleanly -- and a union is a question about a
+    PLAYER rather than about a sow: what may somebody holding this building do. That question is
+    answered by laying the two trees over each other, and they are the same tree up to the point
+    the reach diverges, so there is nothing to invent.
+
+    IT REFUSES RATHER THAN CHOOSING. Where the two disagree -- a node asking two different
+    things, a step going two different places -- the build stops and says which node. Silently
+    preferring one would be the board inventing a rule, which is the one thing this whole file
+    is arranged not to do.
+    """
+    bases, notes = {}, []
+    for rec in found:
+        if not rec.get("route_building"):
+            bases[position_of(rec)] = rec
+    for rec in found:
+        reach = rec.get("route_building")
+        if not reach:
+            continue
+        base = bases.get(position_of(rec))
+        if base is None:
+            notes.append("the %s sow has no plain sow of its own position to fold in, so it "
+                         "offers only the routes that use it -- record a plain sow of %s to "
+                         "give it the rest" % (sow_label(rec), rec["scenario"]))
+            continue
+        if base["root"] != rec["root"] or base["positions"] != rec["positions"]:
+            raise SystemExit("the plain and %s sows of %s do not start in the same place"
+                             % (sow_label(rec), rec["scenario"]))
+        added = 0
+        for nid, node in base["nodes"].items():
+            mine = rec["nodes"].get(nid)
+            if mine is None:
+                rec["nodes"][nid] = json.loads(json.dumps(node))
+                added += 1
+                continue
+            if mine["decision"] != node["decision"]:
+                raise SystemExit("%s asks %r in the plain sow of %s and %r in the %s one, so "
+                                 "the two are not of the same board"
+                                 % (nid, node["decision"], rec["scenario"], mine["decision"],
+                                    sow_label(rec)))
+            for key in ("skip", "when", "building", "took", "after", "moves", "end_turn"):
+                if key in node and key in mine and node[key] != mine[key]:
+                    raise SystemExit("%s disagrees about %r between the plain sow of %s and the "
+                                     "%s one" % (nid, key, rec["scenario"], sow_label(rec)))
+                if key in node and key not in mine:
+                    mine[key] = json.loads(json.dumps(node[key]))
+            for where, to in (node.get("next") or {}).items():
+                was = (mine.get("next") or {}).get(where)
+                if was is not None and was != to:
+                    raise SystemExit("%s on %r goes to %r in the plain sow of %s and to %r in "
+                                     "the %s one" % (nid, where, to, rec["scenario"], was,
+                                                     sow_label(rec)))
+                mine.setdefault("next", {})[where] = to
+            mine["lit"] = sorted(set(mine.get("lit") or []) | set(node.get("lit") or []))
+        notes.append("the %s sow also offers the %d plain routes of %s, because a building only "
+                     "ever adds: %d nodes in all"
+                     % (sow_label(rec), added, rec["scenario"], len(rec["nodes"])))
+    return notes
 
 
 def sow_offers() -> list:
@@ -1281,6 +1371,12 @@ def sow_offers() -> list:
         raise SystemExit(
             "two recordings cover the same thing (%s), so the picker would show one name twice "
             "and the second would be unreachable" % ", ".join(sorted(labels)))
+    # AND EVERY REACH GAINS THE PLAIN ROUTES OF ITS OWN POSITION, after each recording has been
+    # checked on its own and before any of them is handed to the page. After the duplicate check
+    # too, because folding does not change what a recording is called. The notes come back
+    # through SOW_NOTES rather than being returned, because every caller of this wants the
+    # recordings and only the build wants to read about them.
+    SOW_NOTES[:] = fold_in_the_plain_routes(out)
     return out
 
 
@@ -1539,6 +1635,8 @@ def main() -> None:
     # THE DEAL, READ OUT BY FACE. It is the engine's now rather than this file's, and the one
     # thing a reader needs is to be able to check it against the scenario without opening either.
     sows = sow_offers()
+    for n in SOW_NOTES:
+        print("  note: %s" % n)
     for i, rec in enumerate(sows):
         d = deal_of(rec, "the %s recording" % sow_label(rec))
         print("  deal %s(%s): %s"
