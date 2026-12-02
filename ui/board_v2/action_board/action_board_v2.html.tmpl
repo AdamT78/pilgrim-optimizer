@@ -2122,56 +2122,76 @@ function inkRect(name, size){
 }
 
 function controlBox(size){
-  // THE COLUMN STANDS ON THE ACTION ROW'S OWN LINES, top and bottom.
+  // THE COLUMNS STAND ON THE ACTION ROW'S OWN LINES, top and bottom.
   //
-  // geometry publishes a rect 22 shorter than the row -- room for a heading this column does not
+  // geometry publishes a rect 22 shorter than the row -- room for a heading this block does not
   // have -- and the marks were spaced inside that, so the air above the first mark was measured
   // from a line nothing draws while the air below the last fell short of the one everything else
   // in the row ends on. What the eye lines these up against is the card beside them: its top edge
-  // and its bottom edge. Dividing the row's own height puts the same margin at both, and hands
-  // the column back the 22 as air between its marks.
+  // and its bottom edge. Dividing the row's own height puts the same margin at both.
   //
   // THE RIGHT-HAND EDGE IS STILL GEOMETRY'S, which is the one thing GEO.controls is still for
-  // here: the row ends where it ends and the duty grid lines up on the same number.
+  // here: the row ends where it ends and the duty grid lines up on the same number. What changed
+  // is that the block is two panels wide now, so it is the BLOCK's right edge that lands there
+  // and the long column that has moved left.
+  //
+  // ONE RHYTHM FOR BOTH COLUMNS. The longest column divides the row -- as many equal gaps as it
+  // has marks plus one, above the first, between each pair, below the last -- and the short
+  // column stands on two of the lines that come out, named by GEO.marks.rows. Dividing the row
+  // twice, once per column, gives the short one five times the air of the long one and lines
+  // nothing up with anything.
+  //
+  // AND THE GAPS ARE BETWEEN THE DRAWINGS, NOT BETWEEN THE BOXES. Measured by box, the top gap
+  // came out wider than the bottom one by the difference between the map's drawing and the
+  // confirm's -- the two are 94% and 99% of their squares -- and nothing in the arrangement said
+  // why. What the eye measures is ink to ink, so that is what is divided.
   var c = lifted(GEO.controls), row = lifted(GEO.art);
   var pad = GEO.marks.pad;
-  var order = GEO.marks.order;
-  var n = order.length;
+  var cols = GEO.marks.columns;
+  var rows = GEO.marks.rows;
   // The panel: one mark wide plus its margin either side, plus its own border at each end.
   var width = size + 2 * pad + 2 * PANEL_BORDER;
-  // AS MANY EQUAL GAPS AS THERE ARE MARKS PLUS ONE, not a stack with whatever is left over
-  // collecting at the ends. Above the first, between each pair, below the last: the column is as
-  // even top to bottom as it is from row to row.
-  //
-  // AND THE GAPS ARE BETWEEN THE DRAWINGS, NOT BETWEEN THE BOXES. Measured by box, this column's
-  // top gap came out wider than its bottom one by the difference between the map's drawing and
-  // the confirm's -- the two are 94% and 99% of their squares -- and nothing in the arrangement
-  // said why. What the eye measures is ink to ink, so that is what is divided.
-  var inks = order.map(function(name){ return inkRect(name, size); });
-  var drawn = inks.reduce(function(a, r){ return a + r.height; }, 0);
+  // TWO PADS BETWEEN THE PANELS, which is the margin a mark keeps from its own panel's edge,
+  // taken twice because two edges face each other across the gutter. Not a number of its own.
+  var gutter = 2 * pad;
+  var total = cols.length * width + (cols.length - 1) * gutter;
+
+  var long = cols[0];
+  var inks = {};
+  GEO.marks.order.forEach(function(name){ inks[name] = inkRect(name, size); });
+  var drawn = long.reduce(function(s, name){ return s + inks[name].height; }, 0);
   // DIVIDED OVER THE WHOLE HEIGHT, because this panel paints no edge to be inset from.
   //
   // It still PAYS for a border across -- see PANEL_BORDER and the width above, where the marks
   // really are placed against a padding box -- and this line used to pay for one down as well.
   // Nothing is drawn top or bottom, so those two pixels were not an inset: they came off the
   // interior, every gap got a fifth of what was left, and the two that were never spent
-  // collected under the last mark. The column has had a foot two pixels deeper than its own
-  // spacing since the Take Tithe box handed the arithmetic down. Found by photographing it.
-  var air = (row.height - drawn) / (n + 1);
-  // EACH MARK AT ITS OWN RECTANGLE, stacked with that air between them. Every one is CENTRED IN
-  // THE PANEL'S PADDING BOX -- the panel less its own border at each end. Centring in the
-  // declared width is a pixel out, because `box-sizing:border-box` draws the border INSIDE it
-  // while an absolutely positioned child is placed against the padding box, which is the fault
-  // PANEL_BORDER is named for.
-  var rects = {}, y = air;
-  order.forEach(function(name, i){
-    rects[name] = {left: (width - 2 * PANEL_BORDER - inks[i].width) / 2, top: y,
-                   width: inks[i].width, height: inks[i].height};
-    y += inks[i].height + air;
+  // collected under the last mark. Found by photographing it.
+  var air = (row.height - drawn) / (long.length + 1);
+
+  // THE LINES, as the centre of each drawing in the long column. The short column is placed by
+  // CENTRE and not by top, because its drawings are not the same height as the ones they stand
+  // beside and a shared top edge would read as a shared line only by accident.
+  var lines = [], y = air;
+  long.forEach(function(name){ lines.push(y + inks[name].height / 2); y += inks[name].height + air; });
+
+  var rects = {}, panels = [];
+  cols.forEach(function(names, ci){
+    panels.push({x: c.x + c.width - total + ci * (width + gutter), width: width});
+    names.forEach(function(name, i){
+      var r = inks[name];
+      // EACH MARK CENTRED IN THE PANEL'S PADDING BOX -- the panel less its own border at each
+      // end. Centring in the declared width is a pixel out, because `box-sizing:border-box`
+      // draws the border INSIDE it while an absolutely positioned child is placed against the
+      // padding box, which is the fault PANEL_BORDER is named for.
+      var cy = ci === 0 ? lines[i] : lines[rows[i]];
+      rects[name] = {left: (width - 2 * PANEL_BORDER - r.width) / 2, top: cy - r.height / 2,
+                     width: r.width, height: r.height, col: ci};
+    });
   });
-  return {x: c.x + c.width - width, y: row.y,
-          width: width, height: row.height,
-          size: size, air: air, rects: rects};
+  return {x: panels[0].x, y: row.y, width: total, height: row.height,
+          size: size, air: air, lines: lines, panels: panels, rects: rects,
+          panelWidth: width, gutter: gutter};
 }
 
 function drawArt(){
@@ -2212,6 +2232,7 @@ var COMMIT = "commit";
 // a mark that restarts the whole turn would be another control, and the two cannot both be
 // "the restart".
 var REDO_PHASE = "redo_phase";
+var REDO_TURN = "redo_turn";
 
 function drawMarks(){
   var M = GEO.marks;
@@ -2224,9 +2245,16 @@ function drawMarks(){
   // visibly wrong, which is the failure you want.
   var placeholder = IMAGES["seal:allocation:actionA"];
   var C = controlBox(lineMarkHeight());
-  var panel = el("div", "cbox", {left: px(C.x), top: px(C.y),
-                                 width: px(C.width), height: px(C.height)});
-  panel.id = "controls";
+  // ONE ELEMENT PER COLUMN. They are two panels and not one wide one with a hole down the
+  // middle: the gutter is ground, not panel, and a single element would paint it.
+  var panels = C.panels.map(function(p, i){
+    var e = el("div", "cbox", {left: px(p.x), top: px(C.y),
+                               width: px(p.width), height: px(C.height)});
+    // THE FIRST KEEPS THE NAME. Probes and guards photograph `#controls` to measure the column
+    // and have since before there were two; renaming it would break them for no gain.
+    e.id = i === 0 ? "controls" : "controls-" + i;
+    return e;
+  });
   M.order.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
@@ -2235,7 +2263,7 @@ function drawMarks(){
     // that is comes from the Take Tithe box, so the two columns stay level.
     var R = C.rects[name];
     var e = el("div", "mark", {left: px(R.left), top: px(R.top),
-                               width: px(R.width), height: px(R.height)}, panel);
+                               width: px(R.width), height: px(R.height)}, panels[R.col]);
     e.id = "mark-" + name;
     e.dataset.kind = "mark"; e.dataset.mark = name;
     e.title = said.shortLabel ? label + " \u2014 " + said.shortLabel : label;
@@ -2277,6 +2305,10 @@ function drawMarks(){
     if (name === REDO_PHASE) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
       restartPhase();
+    });
+    if (name === REDO_TURN) e.addEventListener("click", function(){
+      sfxWake(); sfx("select");
+      restartTurn();
     });
   });
 }
@@ -4403,6 +4435,11 @@ function startRecordedSow(){
   // last turn's -- and the restart would put THAT board back over this recording.
   sowStopRun();
   PHASE_OPENED = null;
+  // AND THE TURN'S COPY, for the same reason one line up and one more besides: a recording
+  // loads into the beginning of a turn, which is usually the phase already on screen, so entry
+  // into the first phase would not be noticed and the copy would survive as the board this
+  // recording has just replaced.
+  TURN_OPENED = null;
   S.occupancy = {};
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
@@ -4452,8 +4489,10 @@ function stopRecordedSow(){
 // is in hand, which tiles are lit and which question is being asked -- and four callers each
 // remembering a different subset of that is how half-drawn states happen.
 function sowDraw(){
-  // THE COPY FIRST, BEFORE ANYTHING IS DRAWN FROM IT. This is where a phase notices it has
-  // started; see armPhase for why it lives here and not in the four transitions.
+  // THE COPIES FIRST, BEFORE ANYTHING IS DRAWN FROM THEM. This is where a phase notices it has
+  // started, and where a turn does; see armPhase and armTurn for why they live here and not in
+  // the four transitions.
+  armTurn();
   armPhase();
   reconcile();
   drawPhases();
@@ -4591,6 +4630,35 @@ function restoreOpening(){ return restoreTurn(OPENING); }
 // so the phase alone cannot notice them. Null means there is no copy, and the next draw takes
 // one of whatever the board has become.
 var PHASE_OPENED = null;
+
+// AND THE TURN'S OWN COPY, WHICH IS NOT THE PAGE'S.
+//
+// THE FIRST VERSION OF THE TURN RESTART USED `OPENING` AND WAS WRONG TWICE OVER. That snapshot
+// is the board as the PAGE opened -- the default deal, before any recording has been loaded --
+// and the `reset` control exists to go back to exactly that, which is why its own title says
+// "put the board back exactly as it opened". Hung on it, the turn restart threw away the
+// scenario you had chosen along with the decisions you had made inside it, and left the board
+// in whatever phase the page happened to have opened in. Reported from use, and right: going
+// back to the start of this turn and going back to the start of the session are two different
+// journeys and they need two different copies.
+//
+// TAKEN ON ENTRY TO THE FIRST PHASE, because that is where a turn begins and it is the one
+// place every path into a new turn passes through -- endTurn() returns to it, so the copy is
+// retaken every turn without any of the four transitions knowing about this.
+//
+// AND DROPPED BY ANYTHING THAT DEALS A NEW BOARD. Loading a recording leaves the phase where it
+// already was, so entry alone would not notice; the copy is cleared there and at the reset, and
+// the next draw takes a fresh one. Without that, a recording loaded while sitting at the
+// beginning of a turn would be restartable only back to the board it replaced.
+var TURN_OPENED = null;
+// AND THE PHASE THE LAST DRAW SAW, which is how entry into the first one is noticed at
+// all. It is not part of the turn and is never restored: it is a fact about the page.
+var PHASE_SEEN = null;
+function armTurn(){
+  if (S.phase === GEO.readyPhase && (TURN_OPENED === null || PHASE_SEEN !== GEO.readyPhase))
+    TURN_OPENED = snapTurn();
+  PHASE_SEEN = S.phase;
+}
 function armPhase(){
   if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase)
     PHASE_OPENED = {phase: S.phase, at: snapTurn()};
@@ -4598,6 +4666,36 @@ function armPhase(){
 // AND THE PRESS THAT SPENDS IT. The run is stopped first, for the reason the reset stops it: a
 // tick landing after the board has been put back would walk an acolyte across the state it was
 // put back to, which is the one state nobody would think to doubt.
+// THE WHOLE TURN BACK, which is a copy this board has always taken and never offered.
+//
+// IT IS THE RESET'S OWN MACHINERY, NOT A SECOND COPY OF IT. rememberOpening() takes a snapshot
+// when the board opens and the `reset` control has restored it since there was a reset; all this
+// does is put that behind a mark in the column, where a player would look for it. Two ways to
+// reach one snapshot, which is the opposite of two snapshots.
+//
+// AND THE PHASE'S COPY GOES WITH IT, for the reason the reset drops it: the opening is usually
+// the same phase that is on screen, so a PHASE_OPENED left standing would be a copy of a turn
+// that no longer exists and the phase restart would silently undo the turn restart.
+//
+// THE NINE RECTANGLES ARE REBUILT, because one of the things being put back is built INTO a cell
+// rather than drawn over it -- the Merchant's wagon is a child of the tile it stands on, so
+// restoring S.merchant without a rebuild puts the state back and leaves the wagon where it
+// walked to. The reset learned that the same way.
+function restartTurn(){
+  // NOTHING TO GO BACK TO IS NOT A FAILURE. Before the first draw there is no copy; the mark
+  // does nothing rather than putting the board somewhere nobody has been.
+  if (!TURN_OPENED) return false;
+  sowStopRun();
+  if (!restoreTurn(TURN_OPENED)) return false;
+  // THE PHASE'S COPY GOES TOO, because it is a copy of a phase inside the turn being thrown
+  // away -- left standing, the phase restart would offer to put back a board that no longer
+  // exists. The restored state is the beginning of a turn, so the next draw arms a fresh one.
+  PHASE_OPENED = null;
+  drawGrid();
+  sowDraw();
+  return true;
+}
+
 function restartPhase(){
   if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase) return false;
   sowStopRun();
@@ -5133,6 +5231,9 @@ function wireGrid(){
     // AND THE PHASE'S COPY, for the reason loading a recording drops it: the opening is usually
     // the same phase that was on screen, so nothing else would notice the board had changed.
     PHASE_OPENED = null;
+    // AND THE TURN'S, which is the same argument again. The reset goes further back than the
+    // turn restart does, so a turn copy left standing would be older than the board under it.
+    TURN_OPENED = null;
     // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
     // while you were playing and the list is as long as the table is.
     fillSeats();

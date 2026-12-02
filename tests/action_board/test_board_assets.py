@@ -2733,8 +2733,10 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
         assert typed not in drawn, (
             "%s is typed into the template again, so it can differ from duty_text.json" % typed)
     said = gen.control_text()
+    # THE ORDER IS THE BLOCK'S, WHICH IS TWO COLUMNS READ ONE AFTER THE OTHER: the three you
+    # play the turn with, then the two you take it back with.
     assert [said[k]["name"] for k in geo.MARKS_ORDER] == [
-        "Show Map", "Hire a building", "Start again", "Confirm"]
+        "Show Map", "Hire a building", "Confirm", "Start again", "Start the turn again"]
 
 
 def test_an_unrecorded_control_is_left_out_and_named(gen, tmp_path, monkeypatch):

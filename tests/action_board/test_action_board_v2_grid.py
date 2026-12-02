@@ -248,6 +248,11 @@ def _decl(text: str, name: str) -> str:
     return m.group(1).strip()
 
 
+def _tmpl_text() -> str:
+    """The template's own text, for a guard that already has `geo` and wants the page too."""
+    return TMPL.read_text(encoding="utf-8")
+
+
 def _decl_tmpl(name: str) -> str:
     """The right-hand side of a top-level `var NAME = ...;` in the template, read from disk.
 
@@ -2020,7 +2025,8 @@ TRIO_SHAPES = (0.55, 1.0, 1.0)
 # test_every_mark_in_the_column_is_measured_before_it_is_spaced holds the build to handing the
 # page one for each mark; what reaches this arithmetic is only the number.
 COLUMN_SHAPES = {"control:map": 1.25, "control:hire": 1.0, "control:redo_phase": 0.8,
-                 "control:commit": 0.99, "seal:allocation:actionA": 1.1}
+                 "control:redo_turn": 1.05, "control:commit": 0.99,
+                 "seal:allocation:actionA": 1.1}
 
 # AND ONE MARK TOLD TO SIT SMALLER IN ITS SLOT, which the build decides and the page applies. The
 # value is this file's own, not the build's: what reaches the arithmetic is a number, and a copy
@@ -2049,8 +2055,13 @@ def pool(tmpl, geo):
         "var GEO = %s;" % json.dumps({
             "duties": duties, "controls": geo.as_dict()["controls"],
             "art": geo.as_dict()["art"],
+            # THE COLUMNS AND THE LINES THE SHORT ONE STANDS ON come from geometry like
+            # everything else here, so a guard cannot pass by agreeing with a shape this file
+            # invented for the block.
             "marks": {"pad": geo.as_dict()["marks"]["pad"],
-                      "order": list(geo.as_dict()["marks"]["order"])},
+                      "order": list(geo.as_dict()["marks"]["order"]),
+                      "columns": [list(c) for c in geo.as_dict()["marks"]["columns"]],
+                      "rows": list(geo.as_dict()["marks"]["rows"])},
             "canvas": geo.as_dict()["canvas"], "slots": geo.as_dict()["slots"],
             # THE PHASE COMES FROM GEOMETRY HERE TOO, so a guard on the gate cannot pass by
             # agreeing with a string this file typed. eligible() reads S.phase against this.
@@ -2163,16 +2174,27 @@ def pool(tmpl, geo):
         # below the panel's top edge. This harness used to add one here and the guard above used
         # to take one off again, which is how the two agreed with each other and not with the
         # board.
-        "GEO.marks.order.forEach(function(name){",
-        "  var r = _C.rects[name];",
-        "  out.cols.col.rects.push({name: name, top: _C.y + r.top,",
-        "                           left: r.left, width: r.width, height: r.height}); });",
+        # EACH COLUMN ON ITS OWN, because the block is two lists now and a flat walk would read
+        # the foot of one as the head of the other. The LONG column keeps the name `rects` --
+        # it is the one that divides the row and the one the rhythm guard measures -- and
+        # `lines` is the set of centres both columns are placed against.
+        "out.cols.col.byColumn = GEO.marks.columns.map(function(names){",
+        "  return names.map(function(name){ var r = _C.rects[name];",
+        "    return {name: name, top: _C.y + r.top, left: r.left,",
+        "            width: r.width, height: r.height, col: r.col}; }); });",
+        "out.cols.col.rects = out.cols.col.byColumn[0];",
+        "out.cols.col.lines = _C.lines.map(function(v){ return _C.y + v; });",
+        "out.cols.col.panelWidth = _C.panelWidth;",
         # AND AT TWO OTHER MARK SIZES, because the column's width and its spacing both follow the
         # icons slider and a rule stated once at the default is a rule about the default.
         "out.colSized = {};",
         "[30, %s, 66].forEach(function(z){ var c = controlBox(z);" % BOX_MARK_H,
-        "  out.colSized[z] = {x: c.x, width: c.width, size: c.size, air: c.air,",
-        "                     height: c.height, drawn: GEO.marks.order.map(function(n){",
+        # THE LONG COLUMN'S DRAWINGS AND THE PANEL'S WIDTH. `c.width` spans both columns and
+        # the gutter now, and the row is divided by the long column alone, so weighing all five
+        # drawings against a block-wide box would be comparing two different things.
+        "  out.colSized[z] = {x: c.x, width: c.panelWidth, blockWidth: c.width,",
+        "                     size: c.size, air: c.air, height: c.height,",
+        "                     drawn: GEO.marks.columns[0].map(function(n){",
         "                       return c.rects[n].height; })}; });",
         # THE DEMO OCCUPANCY PROVES LESS THAN IT LOOKS, which three mutations found at once. Every
         # seat that stands on the cornucopia ALSO stands on a silver tile, so removing the union
@@ -4225,8 +4247,13 @@ def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
     # list of marks in the order they are drawn -- geometry owns both, and neither says where
     # anything goes. The per-mark rects beside them are v1's placement, worked out from the
     # titles' line and the row's foot, and reading one here would put a v2 mark on a v1 line.
-    bare = src.replace("GEO.marks.pad", "").replace("GEO.marks.order", "")
-    bare = bare.replace("GEO.marks.order", "")
+    # `columns` AND `rows` ARE ALLOWED FOR THE SAME REASON `order` IS: neither carries a
+    # coordinate. One says which marks share a panel, the other says which of the long column's
+    # LINES -- an index, not a y -- the short column's marks stand on. What is still forbidden
+    # is geometry's per-mark rects, which are v1's placement worked out from the titles' line.
+    bare = src
+    for allowed in ("GEO.marks.pad", "GEO.marks.order", "GEO.marks.columns", "GEO.marks.rows"):
+        bare = bare.replace(allowed, "")
     assert "GEO.marks." not in bare, (
         "the column is reading geometry's own control rects again:\n%s" % src)
 
@@ -4249,9 +4276,11 @@ def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
     assert abs((C["col"]["x"] + C["col"]["width"]) - (C["box"]["x"] + C["box"]["width"])) < 1e-9, (
         "the drawn column ends at %g inside a box that ends at %g"
         % (C["col"]["x"] + C["col"]["width"], C["box"]["x"] + C["box"]["width"]))
-    ends = {round(v["x"] + v["width"], 9) for v in pool["colSized"].values()}
+    # THE BLOCK's RIGHT EDGE, not the left panel's: `width` is one panel now and `blockWidth`
+    # spans both columns and the gutter. It is the block that lands on geometry's line.
+    ends = {round(v["x"] + v["blockWidth"], 9) for v in pool["colSized"].values()}
     assert len(ends) == 1, (
-        "the column's right edge moves with the mark size: %s" % sorted(ends))
+        "the block's right edge moves with the mark size: %s" % sorted(ends))
 
     draw = _code(_function(tmpl, "drawMarks"))
     assert re.search(r"top:\s*px\(R\.top\)", draw) and "C.rects[name]" in draw, (
@@ -4289,11 +4318,14 @@ def test_the_control_column_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
     C = pool["cols"]["col"]
     border = float(_decl(tmpl, "PANEL_BORDER"))
     pad = geo.as_dict()["marks"]["pad"]
-    order = list(geo.as_dict()["marks"]["order"])
+    # THE LONG COLUMN IS WHAT DIVIDES THE ROW. The short one stands on the lines that come out
+    # of it and is guarded next door; measuring the rhythm against a flat list of all five would
+    # read the foot of one column as the head of the other.
+    order = list(geo.as_dict()["marks"]["columns"][0])
     rects = C["rects"]
     n = len(rects)
-    assert n == len(order) == 4 and [r["name"] for r in rects] == order, (
-        "the column no longer holds one rectangle per mark of %s: %s" % (order, rects))
+    assert n == len(order) == 3 and [r["name"] for r in rects] == order, (
+        "the long column no longer holds one rectangle per mark of %s: %s" % (order, rects))
 
     # THE GAPS BETWEEN THE DRAWINGS, which is what the eye measures -- and the box a mark is
     # given IS its drawing, so these are the same numbers read once.
@@ -4333,8 +4365,10 @@ def test_the_control_column_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
             assert max(r["width"], r["height"]) < C["size"] - 1e-9, (
                 "%s is told to sit smaller in its slot and fills it anyway: %s against %g"
                 % (r["name"], r, C["size"]))
-        # CENTRED ACROSS THE COLUMN, which only matters once they are different widths.
-        want_left = (C["width"] - 2 * border - r["width"]) / 2
+        # CENTRED ACROSS ITS OWN PANEL, which only matters once they are different widths --
+        # and the panel is no longer the block: `width` spans both columns and their gutter now,
+        # so centring against it would push every mark half a column to the right.
+        want_left = (C["panelWidth"] - 2 * border - r["width"]) / 2
         assert abs(r["left"] - want_left) < 1e-9, (
             "%s sits %g from the column's edge where centring it puts it at %g"
             % (r["name"], r["left"], want_left))
@@ -4388,7 +4422,11 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     order = list(geo.as_dict()["marks"]["order"])
-    missing = order[-2]                       # the restart, which is the newest cut filed
+    # IN THE LONG COLUMN, because that is the one whose drawings divide the row. A borrowed
+    # mark in the SHORT column changes no gap at all, so the evenness half of this guard would
+    # hold however wrongly the borrow was measured.
+    long = list(geo.as_dict()["marks"]["columns"][0])
+    missing = long[-1]
     size = 50.0
     # A PLACEHOLDER THAT IS NOT SQUARE AND NOT THE MARK'S OWN SHAPE, so a slot measured from
     # either of the two wrong tables is a different height from one measured right.
@@ -4400,7 +4438,9 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({
             "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
-            "marks": {"pad": geo.as_dict()["marks"]["pad"], "order": order}}),
+            "marks": {"pad": geo.as_dict()["marks"]["pad"], "order": order,
+                      "columns": [list(c) for c in geo.as_dict()["marks"]["columns"]],
+                      "rows": list(geo.as_dict()["marks"]["rows"])}}),
         "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
         "var LIFT = %d;" % _lift(geo),
         "var SHAPES = %s;" % json.dumps(shapes),
@@ -4421,12 +4461,131 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     assert abs(r["height"] - size / shapes["control:%s" % missing]) > 1e-9, (
         "the borrowed mark is spaced by the shape of the cut it does NOT have")
     # AND THE COLUMN IS STILL EVEN WITH ONE BORROWED MARK IN IT.
-    tops = [got["rects"][n] for n in order]
+    tops = [got["rects"][n] for n in long]
     gaps = [round(tops[i + 1]["top"] - (tops[i]["top"] + tops[i]["height"]), 9)
-            for i in range(len(order) - 1)]
+            for i in range(len(long) - 1)]
     assert set(gaps) == {round(got["air"], 9)}, (
         "with one mark borrowing a drawing the column is %s apart against %g of air"
         % (gaps, got["air"]))
+
+
+@needs_node
+def test_the_short_column_stands_on_the_long_one_s_lines(pool, geo):
+    """Both columns share one rhythm, and the short one is placed by CENTRE.
+
+    DIVIDING THE ROW TWICE IS THE OBVIOUS THING AND IT IS WRONG. Three marks and two marks each
+    given their own n+1 gaps come out 9.7 and 52.5 apart -- measured off the board, not guessed
+    -- so the short column floats with five times the air of the one beside it and nothing lines
+    up with anything. The block reads as two unrelated panels. So the long column divides the
+    row and the short one stands on two of the lines that fall out of it.
+
+    BY CENTRE AND NOT BY TOP. The drawings are not the same height as the ones they stand
+    beside -- the turn restart is 1.05 wide to the hire's 1.0 and the correction differs too --
+    so a shared top edge would be a shared line only by coincidence, and would drift the moment
+    either drawing was recut.
+
+    Falsify: space the short column by its own count, place it by top, or point `rows` at lines
+    the long column does not have.
+    """
+    C = pool["cols"]["col"]
+    cols = [list(c) for c in geo.as_dict()["marks"]["columns"]]
+    rows = list(geo.as_dict()["marks"]["rows"])
+    lines = C["lines"]
+    assert len(C["byColumn"]) == len(cols) == 2, (
+        "the block is not two columns any more: %s" % (cols,))
+    assert len(lines) == len(cols[0]), (
+        "there are %d lines for a long column of %d marks" % (len(lines), len(cols[0])))
+    assert len(rows) == len(cols[1]), (
+        "%d lines are named for a short column of %d marks" % (len(rows), len(cols[1])))
+    assert all(0 <= r < len(lines) for r in rows), (
+        "the short column is sent to lines %s and there are only %d" % (rows, len(lines)))
+    assert len(set(rows)) == len(rows), "two marks are sent to the same line: %s" % rows
+
+    # the long column's own drawings are centred on those lines, which is what makes them lines
+    for r, want in zip(C["byColumn"][0], lines):
+        got = r["top"] + r["height"] / 2
+        assert abs(got - want) < 1e-9, (
+            "%s is centred at %g and its line is at %g" % (r["name"], got, want))
+    # and the short column's are centred on the ones it was given
+    for r, row in zip(C["byColumn"][1], rows):
+        got = r["top"] + r["height"] / 2
+        assert abs(got - lines[row]) < 1e-9, (
+            "%s stands at %g where line %d is at %g" % (r["name"], got, row, lines[row]))
+
+    # AND `rows` IS ACTUALLY READ, which the check above cannot show while it happens to say
+    # (0, 1): against that, "stand on the line you were given" and "stand on the line of your
+    # own index" are the same instruction, and a layout that ignored `rows` entirely would pass
+    # every assertion so far. A mutation proved exactly that. So the arithmetic is run again
+    # with lines it was NOT given by geometry.
+    for sent in ([1, 2], [2, 0]):
+        got = _node("\n".join([
+            "var GEO = %s;" % json.dumps({
+                "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
+                "marks": dict(geo.as_dict()["marks"], rows=sent)}),
+            "var PANEL_BORDER = %s;" % _decl(_tmpl_text(), "PANEL_BORDER"),
+            "var LIFT = %d;" % _lift(geo),
+            "var SHAPES = %s;" % json.dumps(COLUMN_SHAPES),
+            "var OPTICAL = %s;" % json.dumps(COLUMN_OPTICAL),
+            "var IMAGES = %s;" % json.dumps({k: "data:," for k in COLUMN_SHAPES}),
+            _function(_tmpl_text(), "lifted"), _function(_tmpl_text(), "inkRect"),
+            _function(_tmpl_text(), "controlBox"),
+            "function readOut(){ var c = controlBox(50);",
+            "  return {lines: c.lines, short: GEO.marks.columns[1].map(function(n){",
+            "    var r = c.rects[n]; return r.top + r.height / 2; })}; }"]), "readOut()")
+        for centre, row in zip(got["short"], sent):
+            assert abs(centre - got["lines"][row]) < 1e-9, (
+                "sent to lines %s, the short column stands at %s against lines %s"
+                % (sent, got["short"], got["lines"]))
+
+
+@needs_node
+def test_the_two_panels_are_two_elements_with_ground_between_them(tmpl, geo):
+    """One element per column, a gutter of two pads, and the block still ends on the row.
+
+    THEY ARE TWO PANELS AND NOT ONE WIDE ONE. A single element spanning both columns would paint
+    the gutter, and the gutter is ground -- what separates the things you do from the things you
+    undo is that there is board between them.
+
+    THE GUTTER IS NOT A NUMBER OF ITS OWN. It is twice the pad a mark already keeps from its own
+    panel's edge, because two edges face each other across it. A third spacing constant is a
+    third thing to keep in step with the other two.
+    """
+    draw = _code(_function(tmpl, "drawMarks"))
+    assert "C.panels.map" in draw or "C.panels.forEach" in draw, (
+        "the marks are not drawn into one element per column:\n%s" % draw)
+    assert 'panels[R.col]' in draw, (
+        "a mark is not put into the panel its column says it belongs to:\n%s" % draw)
+    assert '"controls"' in draw, (
+        "the first panel has lost the id every probe photographs")
+    box = _code(_function(tmpl, "controlBox"))
+    assert "2 * pad" in box, "the gutter is no longer two pads"
+    pad = geo.as_dict()["marks"]["pad"]
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"controls": geo.as_dict()["controls"],
+            "art": geo.as_dict()["art"], "marks": geo.as_dict()["marks"]}),
+        "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
+        "var LIFT = %d;" % _lift(geo),
+        "var SHAPES = %s;" % json.dumps(COLUMN_SHAPES),
+        "var OPTICAL = %s;" % json.dumps(COLUMN_OPTICAL),
+        "var IMAGES = %s;" % json.dumps({k: "data:," for k in COLUMN_SHAPES}),
+        _function(tmpl, "lifted"), _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
+        "function readOut(){ var c = controlBox(50);",
+        "  return {panels: c.panels, width: c.width, x: c.x, gutter: c.gutter,",
+        "          panelWidth: c.panelWidth}; }"]), "readOut()")
+    assert abs(got["gutter"] - 2 * pad) < 1e-9, (
+        "the gutter is %g against a pad of %g" % (got["gutter"], pad))
+    p = got["panels"]
+    assert len(p) == 2, "there are %d panels" % len(p)
+    gap = p[1]["x"] - (p[0]["x"] + p[0]["width"])
+    assert abs(gap - got["gutter"]) < 1e-9, (
+        "the panels sit %g apart against a gutter of %g" % (gap, got["gutter"]))
+    # AND THE BLOCK STILL ENDS WHERE THE ROW DOES -- it is the right-hand panel that lands on
+    # geometry's line now, and the long column that has moved left to make room.
+    c = geo.as_dict()["controls"]
+    assert abs((p[-1]["x"] + p[-1]["width"]) - (c["x"] + c["width"])) < 1e-9, (
+        "the block ends at %g where geometry's box ends at %g"
+        % (p[-1]["x"] + p[-1]["width"], c["x"] + c["width"]))
+    assert abs(got["x"] - p[0]["x"]) < 1e-9, "the block's x is not its left-hand panel's"
 
 
 def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
@@ -9633,6 +9792,113 @@ def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
                 "about: %s" % line.strip())
 
 
+def test_the_turn_restart_goes_back_to_the_turn_and_not_to_the_page(tmpl):
+    """The whole turn back: this turn's beginning, on this board, in the first phase.
+
+    BOTH HALVES OF THIS WERE REPORTED FROM USE AND BOTH WERE THE SAME MISTAKE. The first version
+    hung the turn restart on `OPENING`, which is the board as the PAGE opened -- the default deal
+    before any recording was loaded. Pressing it after choosing the Library scenario threw the
+    scenario away along with the decisions made inside it, and left the board in whatever phase
+    the page had opened in rather than at the beginning of a turn. Going back to the start of
+    this turn and going back to the start of the session are two different journeys.
+
+    SO THE COPY IS TAKEN ON ENTRY TO THE FIRST PHASE, and the hard case is the one a phase cannot
+    notice by itself: a new board dealt while the phase does not change. A recording loads into
+    the beginning of a turn, which is usually the phase already on screen, so entry alone would
+    not fire and the copy would survive as the board the recording had just replaced -- which is
+    exactly the bug, one layer down. Whatever deals a board drops the copy, and this drives that.
+
+    Falsify: restore OPENING; take the copy anywhere but the first phase; keep the copy when a
+    board is dealt; let the restored board carry the phase it was restarted from.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"readyPhase": geo["readyPhase"],
+                                      "sowPhase": geo["sowPhase"]}),
+        "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
+        'var S = {seat: "a", hand: [], occupancy: {}, duty: null, slot: null,'
+        ' phase: GEO.readyPhase, editing: false};',
+        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
+        "var PHASE_OPENED = null;",
+        "var TURN_OPENED = %s;" % _decl(tmpl, "TURN_OPENED"),
+        "var PHASE_SEEN = %s;" % _decl(tmpl, "PHASE_SEEN"),
+        "function sowStopRun(){} function drawGrid(){}",
+        # THE PAGE'S OWN sowDraw ARMS BOTH COPIES; the stub has to arm the turn's or this guard
+        # drives a board that never notices a turn beginning. That the real one does it first is
+        # held by its own assertion at the end.
+        "function sowDraw(){ armTurn(); }",
+        _function(tmpl, "setWalk"), _function(tmpl, "snapTurn"), _function(tmpl, "restoreTurn"),
+        _function(tmpl, "armTurn"), _function(tmpl, "restartTurn"),
+        "function board(){ return JSON.stringify([S, WALK]); }",
+        "var out = {};",
+        # ---- a turn on the FIRST board, played well away from its beginning
+        "S.occupancy = {north: ['a']}; sowDraw();",
+        "out.firstOpening = board();",
+        "S.occupancy = {south: ['a','a']}; S.duty = 'south'; S.phase = GEO.sowPhase;",
+        "setWalk({at: 2, leaf: 1, why: 'mid'}); sowDraw();",
+        "out.firstPlayed = board();",
+        "out.firstRestarted = restartTurn() && board();",
+        # pressing it twice must not walk the board anywhere new
+        "out.firstTwice = restartTurn() && board();",
+        # ---- A SECOND TURN, reached the way the board reaches one: out of the first phase and
+        # back into it, with nothing dealing a board and nothing dropping the copy. Each turn
+        # gets its own, or the restart offers the turn before last.
+        "S.phase = GEO.sowPhase; sowDraw();",
+        "S.occupancy = {north: ['a','a']}; S.phase = GEO.readyPhase; setWalk({}); sowDraw();",
+        "out.nextTurnOpening = board();",
+        "S.occupancy = {city: ['a']}; S.phase = GEO.sowPhase; setWalk({at: 3}); sowDraw();",
+        "out.nextTurnRestarted = restartTurn() && board();",
+        # ---- now DEAL A NEW BOARD without the phase changing, as loading a recording does
+        "S.occupancy = {east: ['a']}; S.duty = null; S.phase = GEO.readyPhase;",
+        "setWalk({}); TURN_OPENED = null;",           # what the recording load does
+        "sowDraw();",
+        "out.secondOpening = board();",
+        "S.occupancy = {west: ['a','a']}; S.phase = GEO.sowPhase; setWalk({at: 1, leaf: 0});",
+        "sowDraw();",
+        "out.secondRestarted = restartTurn() && board();",
+        ]), "out")
+
+    assert got["firstPlayed"] != got["firstOpening"], (
+        "the harness never moved the board away from the turn's opening, so nothing below means "
+        "anything")
+    assert got["firstRestarted"] == got["firstOpening"], (
+        "the restart landed on %s where the turn opened at %s"
+        % (got["firstRestarted"], got["firstOpening"]))
+    assert json.loads(got["firstRestarted"])[0]["phase"] == geo["readyPhase"], (
+        "the restart leaves the board in %s rather than at the beginning of a turn"
+        % json.loads(got["firstRestarted"])[0]["phase"])
+    assert got["firstTwice"] == got["firstOpening"], (
+        "pressing the restart twice moves the board the second time")
+
+    # AND EACH TURN HAS ITS OWN COPY. A restart that only ever took one would put the board
+    # back to the first turn of the session for the rest of it -- which is the reported bug
+    # again, reached by playing on rather than by loading anything.
+    assert got["nextTurnRestarted"] == got["nextTurnOpening"], (
+        "the second turn's restart landed on %s where that turn opened at %s"
+        % (got["nextTurnRestarted"], got["nextTurnOpening"]))
+    assert got["nextTurnRestarted"] != got["firstOpening"], (
+        "the restart still offers the first turn of the session once a second one has begun")
+
+    # THE REPORTED BUG, EXACTLY: a second board dealt in the same phase, and a restart that must
+    # come back to THAT one rather than to the first.
+    assert got["secondRestarted"] == got["secondOpening"], (
+        "after a new board was dealt the restart went back to %s, which is the board it replaced"
+        % got["secondRestarted"])
+    assert got["secondRestarted"] != got["firstOpening"], (
+        "the restart goes back to the page's first board whatever has been dealt since")
+
+    src = _code(_function(tmpl, "restartTurn"))
+    assert "OPENING" not in src.replace("TURN_OPENED", ""), (
+        "the turn restart is reaching for the page's opening again:\n%s" % src)
+    assert "TURN_OPENED" in src, "the turn restart no longer restores the turn's own copy"
+    draw = _code(_function(tmpl, "sowDraw"))
+    assert "armTurn()" in draw, (
+        "the turn's copy is not armed where every draw passes, so a turn that began without one "
+        "of the four transitions firing would have none:\n%s" % draw)
+
+
 def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
     """A PHASE YOU LEAVE ON PURPOSE IS A PHASE YOU CAN BEGIN AGAIN, and this is the again.
 
@@ -9799,11 +10065,19 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
 
     # AND THE PAGE'S OWN REDRAW IS WHERE THE COPY IS ARMED, which the harness above stands in for.
     draw = _code(_function(tmpl, "sowDraw"))
-    first = [l.strip() for l in draw[draw.index("{") + 1:].splitlines() if l.strip()][0]
-    assert first.startswith("armPhase()"), (
-        "the board's one redraw no longer arms the phase first, so a phase begun by a path that "
-        "does not call armPhase itself would be restartable to somewhere it never was:\n%s"
-        % draw)
+    body = [l.strip() for l in draw[draw.index("{") + 1:].splitlines() if l.strip()]
+    # BEFORE ANYTHING IS DRAWN FROM IT, which is the claim -- not that it is the very first
+    # line. The turn's copy is armed here too now and one of the two has to go second; what
+    # matters is that both are taken before the first thing that reads the board, or a phase
+    # begun by a path that does not arm it itself would be restartable to somewhere it never was.
+    arms = [i for i, l in enumerate(body) if l.startswith("armPhase()")]
+    assert arms, "the board's one redraw no longer arms the phase at all:\n%s" % draw
+    drawn = [i for i, l in enumerate(body)
+             if l.split("(")[0] in ("reconcile", "drawPhases", "render", "markStanding",
+                                    "markOffers", "drawFigures", "refreshSowControls")]
+    assert drawn and arms[0] < min(drawn), (
+        "the phase's copy is taken after the board has been drawn from, so it is a copy of a "
+        "board that has already moved:\n%s" % draw)
 
 
 def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):

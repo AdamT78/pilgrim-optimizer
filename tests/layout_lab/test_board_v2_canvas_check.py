@@ -127,8 +127,11 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     # itself, from the drawings it holds, so geometry publishes the column's rect and the order
     # of the names in it and nothing else. A page that still drew four boxes would be drawing a
     # layout nobody uses -- so what is held here is that the marks are NOT rects any more.
+    # `columns` AND `rows` JOINED THEM AND ARE THE SAME KIND OF THING: a list of names and a
+    # list of INDICES into the long column's lines. Still no coordinate anywhere, which is what
+    # this is actually holding -- the set is exact, so a rect creeping back in still fails.
     marks = G.as_dict()["marks"]
-    assert set(marks) == {"order", "pad"}, (
+    assert set(marks) == {"order", "pad", "columns", "rows"}, (
         "geometry publishes per-mark rects again: %s" % sorted(marks))
     assert marks["order"], "the column has no order to draw in"
 
