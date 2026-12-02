@@ -659,6 +659,37 @@ def newest_recorded(prefix: str) -> tuple:
     return f, None
 
 
+def bundled_canvases() -> tuple[list, list]:
+    """The canvases the module has to sit inside, from the tool that owns the question.
+
+    NOT COPIED, AND NOT COMPUTED HERE EITHER. ui/render/gen_game_view.py owns the canvas sizes
+    and ui/board_v2/canvas_check/ owns which of them this project measures against; this asks the
+    second, which asks the first. Three integers written down here would be three integers to
+    keep in step with a page nobody opens every week.
+
+    A MISSING TOOL IS A BOARD WITHOUT THE CHECK, NOT A BUILD THAT REFUSES. The canvas_check page
+    is a measuring instrument and rightly will not write itself without its numbers; this is the
+    board, and the check is one thing on it. The note says so out loud, which is the rule every
+    other absent picture on this page is held to.
+    """
+    import importlib.util                              # noqa: PLC0415 - deliberately late
+    f = assets.BOARD / "canvas_check" / "generate_canvas_check.py"
+    if not f.is_file():
+        return [], ["no canvas_check tool at %s, so the board carries no canvas check" % f]
+    try:
+        spec = importlib.util.spec_from_file_location("_canvas_check_tool", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cans = mod.canvases()
+    except BaseException as exc:                       # noqa: BLE001 - the message is the point
+        return [], ["the canvas check tool cannot name its canvases (%s), so the board carries "
+                    "no canvas check" % exc]
+    if not cans:
+        return [], ["the canvas check tool named no canvases, so the board carries none"]
+    short = ", ".join("%d x %d" % (k["w"], k["h"]) for k in cans)
+    return cans, ["canvas check on keys 1-%d in full screen: %s" % (len(cans), short)]
+
+
 def bundled_merchant_layers() -> tuple[dict, list]:
     """The moving wagon -- its bed, one wheel, and where the wheels go -- or nothing at all.
 
@@ -1224,6 +1255,8 @@ def build() -> tuple[str, list]:
     tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
     mlayers, mlnotes = bundled_merchant_layers()
+    canvases, cvnotes = bundled_canvases()
+    mnotes += cvnotes
     mnotes += mlnotes
     cold, kinotes = bundled_cold_art()
     charcoal, chnotes = bundled_charcoal_art()
@@ -1282,6 +1315,9 @@ def build() -> tuple[str, list]:
         # whatever box the page ends up drawing the Merchant in. Empty when the layers are not
         # there, which the page reads as "move him instantly".
         "__MERCHANT_LAYERS__": json.dumps(mlayers),
+        # THE CANVASES THE MODULE HAS TO FIT INSIDE. Empty when the tool that owns them could
+        # not be read, which the page reads as "there is no canvas check".
+        "__CANVASES__": json.dumps(canvases),
         # WHICH DUTY THE MERCHANT IS STANDING ON, as a slug.
         #
         # TAXATION IS THE GAME'S OWN OPENING -- pilgrim/rules/merchant.py starts it there and

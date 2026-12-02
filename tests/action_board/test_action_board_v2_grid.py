@@ -1209,9 +1209,17 @@ def _rule_cached(text: str, selector: str) -> dict:
     then came back under a key made of a paragraph of prose. Nothing failed -- the property was
     simply absent, and a guard asking whether it was there said no. `--plate-edge` was added
     between two comments and was invisible to this for exactly that reason.
+
+    AND THE SELECTOR IS THE WHOLE SELECTOR. This     MATCHED A SELECTOR THAT WAS ONLY THE TAIL OF A LONGER ONE. `#board` found
+    `#stage > #board{...}` -- a different rule, about a different thing -- because the pattern was
+    unanchored and `#board{` is a substring of it. The guard that asks the board's background
+    colour then read the canvas check's placement rule and failed with a message about black,
+    which is as far from the actual fault as a message can get. So a rule has to START where the
+    match starts: at the beginning, after a closing brace, after a newline, or after the comma
+    that separates it from the selector before it.
     """
     body = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    m = re.search(r"%s\s*\{([^}]*)\}" % re.escape(selector), body)
+    m = re.search(r"(?:\A|[\n},])[^\S\n]*%s\s*\{([^}]*)\}" % re.escape(selector), body)
     assert m, "the template has no `%s` rule" % selector
     out = {}
     for d in m.group(1).split(";"):
@@ -1224,6 +1232,38 @@ def _rule_cached(text: str, selector: str) -> dict:
 def _rule(text: str, selector: str) -> dict:
     """The cached answer, copied, so a caller editing it cannot change what the next one reads."""
     return dict(_rule_cached(text, selector))
+
+
+def test_a_rule_is_the_whole_selector_and_not_the_end_of_a_longer_one(tmpl):
+    """`#board` is not `#stage > #board`, and the helper must not confuse the two.
+
+    THIS IS THE FAULT THAT PROMPTED IT, FOUND BY THE LANE AND NOT BY READING. Adding
+    `#stage > #board{position:absolute;right:0;top:0}` to the sheet broke the guard that asks
+    whether the board is the clip's black -- not because the board had changed, but because the
+    unanchored search found the new rule first and reported the wrong one. A helper that answers
+    a question about a DIFFERENT rule is worse than one that cannot find a rule at all: the
+    second says so, and the first hands back a confident answer about something else.
+
+    BOTH DIRECTIONS ARE HELD. The helper must still find a rule that follows a comma, because
+    this sheet groups selectors on one line and several guards ask about the second of a pair.
+    Tightening the anchor far enough to lose those would trade one silent wrong answer for
+    another.
+
+    Falsify: drop the anchor; anchor so hard that a comma-separated selector is unreachable.
+    """
+    sheet = """#stage > #board{position:absolute;right:0}
+#board{background:var(--film-black);overflow:hidden}
+#pane button,#top button{color:red}
+"""
+    assert _rule(sheet, "#board") == {"background": "var(--film-black)",
+                                      "overflow": "hidden"}, (
+        "the helper read a rule whose selector merely ENDS in the one it was asked for: %s"
+        % _rule(sheet, "#board"))
+    assert _rule(sheet, "#stage > #board") == {"position": "absolute", "right": "0"}, (
+        "the helper can no longer find the longer selector either")
+    assert _rule(sheet, "#top button") == {"color": "red"}, (
+        "the helper lost the second selector of a comma-separated pair, which this sheet is "
+        "full of")
 
 
 def test_a_rule_read_twice_is_not_the_same_dictionary(tmpl):
@@ -1323,6 +1363,309 @@ def test_the_frame_is_not_in_any_of_the_arithmetic(tmpl):
     assert tmpl.count('classList.add("bare")') == 1, (
         "the bare class is added in %d places; one is the cell, and a second would be a state "
         "this file cannot follow" % tmpl.count('classList.add("bare")'))
+
+
+def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
+    """The three canvases live in canvas_check/, and the board reads them from there.
+
+    THE WHOLE POINT OF PUTTING THIS ON THE BOARD IS THAT IT CANNOT FALL OUT OF DATE, and three
+    integers typed into a second file is exactly how it would. ui/render/gen_game_view.py owns
+    what a canvas IS; canvas_check/ owns which three this project measures against; the board
+    asks the second, which asks the first. So this guard refuses a literal width in the board's
+    generator even if the numbers happen to agree today -- agreeing today is what a copied
+    constant always does.
+
+    AND A MISSING TOOL IS A BOARD WITHOUT THE CHECK, NOT A BUILD THAT REFUSES. canvas_check is a
+    measuring instrument and rightly will not write itself with no numbers; the board is the
+    game, and the check is one thing on it. bundled_canvases() therefore returns an empty list
+    and a note, which is the rule every other absent picture on this page is already held to --
+    and the page reads an empty list as "there is no canvas check" rather than drawing nothing
+    at a size nobody measured.
+
+    Falsify: type the widths into the generator; raise instead of noting when the tool is gone;
+    hand the page a list it did not get from the tool.
+    """
+    check = _load("generate_canvas_check", where=TOOL.parent / "canvas_check")
+    widths = check.CANVAS_WIDTHS
+    assert len(widths) >= 2 and all(isinstance(w, int) for w in widths), (
+        "canvas_check no longer names its widths in one place: %r" % (widths,))
+
+    src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    body = src[src.index("def bundled_canvases("):]
+    body = body[:body.index("\ndef ")]
+    copied = [w for w in widths if str(w) in body]
+    assert not copied, (
+        "the board's generator carries the canvas widths %s itself, so the two lists can "
+        "disagree the first time one of them moves" % copied)
+
+    # WHAT THE PAGE IS HANDED IS WHAT THE TOOL SAYS, not a reshaped copy of it.
+    gen_mod = _load("generate_action_board_v2")
+    got, notes = gen_mod.bundled_canvases()
+    assert got == check.canvases(), (
+        "the board bundles %r where the tool that owns the question says %r" % (got,
+                                                                               check.canvases()))
+    assert [w["w"] for w in got] == list(widths), (
+        "the bundled canvases are not the widths canvas_check names: %r" % (got,))
+    assert notes and all(isinstance(n, str) for n in notes), (
+        "the build says nothing about the canvas check, so a board without one is silent")
+
+    # AND THE PAGE HAS A SLOT FOR THEM. A template that stopped reading the list would leave the
+    # generator computing something nothing uses.
+    assert tmpl.count("var CANVASES = __CANVASES__;") == 1, (
+        "the page no longer takes its canvases from the build")
+    assert '"__CANVASES__"' in src, "the generator no longer fills the page's canvas slot"
+
+
+def test_a_canvas_check_that_cannot_be_read_costs_the_check_and_not_the_board(tmp_path,
+                                                                              monkeypatch):
+    """No tool, or a tool that raises: a note and an empty list, never a build that stops.
+
+    THIS IS HERE BECAUSE THE DOCSTRING ABOVE CLAIMED IT AND NOTHING RAN IT. Breaking the failure
+    path -- `raise` where the note should be -- left the whole lane green, because every guard
+    was driving the happy path with the real tool sitting there importable. An untaken branch
+    with a paragraph above it explaining its reasoning is exactly the shape of thing this file
+    exists to catch, and it was mine.
+
+    AND THE TWO WAYS IT CAN GO WRONG ARE DIFFERENT. A tool that is not there at all is a missing
+    file; a tool that is there and raises is canvas_check doing its own job correctly -- it
+    refuses to name canvases it cannot derive, which is right for a measuring instrument and
+    must not become the board refusing to exist. Both end the same way here: an empty list, a
+    note that says so in words, and a board that still builds.
+
+    Falsify: raise from either branch; return a note-less empty list; invent a default canvas.
+    """
+    gen_mod = _load("generate_action_board_v2")
+
+    # ---- the tool is not there at all
+    monkeypatch.setattr(gen_mod.assets, "BOARD", tmp_path)
+    got, notes = gen_mod.bundled_canvases()
+    assert got == [], "a board with no canvas_check tool bundled %r" % (got,)
+    assert notes and "canvas check" in notes[0], (
+        "the build is silent about a canvas check it did not bundle: %r" % (notes,))
+
+    # ---- the tool is there and refuses, which is canvas_check doing its job
+    d = tmp_path / "canvas_check"
+    d.mkdir()
+    (d / "generate_canvas_check.py").write_text(
+        "raise SystemExit('cannot import gen_game_view, which owns the canvas sizes')\n",
+        encoding="utf-8")
+    got, notes = gen_mod.bundled_canvases()
+    assert got == [], "a canvas_check that refused still produced %r" % (got,)
+    assert notes and "canvas" in notes[0], (
+        "the build says nothing about a canvas check that refused: %r" % (notes,))
+    assert "canvas sizes" in notes[0], (
+        "the note does not carry the tool's own reason, so the build says a thing is missing "
+        "without saying why: %r" % (notes,))
+
+    # ---- AND THE BOARD IS STILL BUILDABLE, which is the whole claim. A SystemExit escaping
+    # bundled_canvases would refuse the whole board over a measuring aid nobody asked for.
+    (d / "generate_canvas_check.py").write_text("def canvases():\n    return []\n",
+                                                encoding="utf-8")
+    got, notes = gen_mod.bundled_canvases()
+    assert got == [] and notes, "a tool naming no canvases was not reported: %r" % (notes,)
+
+
+def test_the_canvas_check_measures_the_room_left_beside_the_module(tmpl):
+    """A canvas, the module flush right inside it, and the gap on the left said out loud.
+
+    THE QUESTION IS ONE SUBTRACTION AND THE ANSWER MUST BE READ BACK OFF THE BOXES. The board is
+    a settled 1400 x 1200 composition; drop it into a wider canvas and what is left on the left
+    is the room the map and everything else in the game have to live in. So this drives the
+    page's own drawCanvas() and then checks the drawn rectangles against each other and the
+    LABEL against the rectangles -- never against arithmetic restated here, which would agree
+    with a page that had stopped measuring anything.
+
+    THE CANVASES IT DRIVES ARE NOT THE THREE THAT SHIP. One of them is SHORTER than the module,
+    which no real canvas is today, so the overrun line is exercised rather than taken on trust --
+    the board once scaled on width alone and lost the bottom 200 rows of the wheel with no sign
+    that anything was missing, and this is the warning that would have said so.
+
+    AND fit() IS THE REAL ONE. A stub would have scaled whatever it was handed and agreed with
+    any version of the page; the shipped function is run against a stub window, and what it
+    writes is checked for the CANVAS's shape rather than the module's -- which is the one way to
+    tell a fit() that scales the stage from one that still scales GEO.canvas and pushes the
+    canvas off the side of the window.
+
+    Falsify: scale GEO.canvas in fit(); set the free box to anything but the gap; let the label
+    carry its own numbers; answer the keys outside full screen; keep the canvas on the way out.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+
+    # A STUB PAGE, AND IT HAS TO BE ABLE TO TELL THE TWO RECTANGLES APART: the strip, the note
+    # and the pane are given sizes so a fit() that forgot one of them is not quietly forgiven.
+    stub = """
+var CANVASES = [{w:1600,h:1200},{w:2039,h:1200},{w:1700,h:1000}];
+var CANVAS_AT = -1, FULL = false, CLASSES = {};
+function el(){ return {style:{}, innerHTML:"", offsetWidth:0, offsetHeight:0,
+  _b:{textContent:""}, _s:{textContent:""},
+  querySelector:function(q){ return q === "b" ? this._b : this._s; }}; }
+var ELS = {fit:el(), wrap:el(), top:el(), note:el(), pane:el(),
+           stage:el(), free:el(), board:el(), canvaskeys:el()};
+ELS.top.offsetHeight = 40; ELS.note.offsetHeight = 22; ELS.pane.offsetWidth = 260;
+var document = {getElementById:function(id){ return ELS[id] || el(); },
+  body:{classList:{toggle:function(k,v){ CLASSES[k] = !!v; },
+                   contains:function(k){ return !!CLASSES[k]; }}}};
+function getComputedStyle(){ return {paddingLeft:"14px", paddingRight:"14px",
+                                     paddingTop:"14px", paddingBottom:"14px"}; }
+var window = {innerWidth:1680, innerHeight:1050};
+function px(n){ return n + "px"; }
+var GEO = {canvas:{width:1400, height:1200}};
+function num(v){ return parseFloat(String(v)); }
+function snap(){ return {at:CANVAS_AT, meas:!!CLASSES.measuring, full:!!CLASSES.full,
+  stage:[num(ELS.stage.style.width), num(ELS.stage.style.height)],
+  free:[num(ELS.free.style.width), num(ELS.free.style.height)],
+  label:[ELS.free._b.textContent, ELS.free._s.textContent],
+  keys:ELS.canvaskeys.innerHTML,
+  fit:[num(ELS.fit.style.width), num(ELS.fit.style.height)]}; }
+"""
+    drive = """
+var out = {};
+drawCanvas();
+out.off = snap();
+out.labRefused = pickCanvas(0);          // a digit before full screen
+out.labAfter = snap();
+setFull(true);
+out.picked = [];
+for (var i = 0; i < CANVASES.length; i++){ pickCanvas(i); out.picked.push(snap()); }
+out.sameAgain = pickCanvas(CANVASES.length - 1);
+out.afterAgain = snap();
+pickCanvas(1);
+out.held = snap();
+setFull(false);
+out.left = snap();
+"""
+    got = _node("\n".join([
+        stub,
+        _function(tmpl, "stageBox"), _function(tmpl, "fit"),
+        _function(tmpl, "drawCanvas"), _function(tmpl, "pickCanvas"),
+        _function(tmpl, "setFull"),
+        drive]), "out")
+
+    MOD_W, MOD_H = 1400, 1200
+    cans = [(1600, 1200), (2039, 1200), (1700, 1000)]
+
+    def aspect(pair):
+        return round(pair[0] / pair[1], 6)
+
+    # ---- with no canvas chosen the stage IS the module, and nothing is drawn beside it
+    off = got["off"]
+    assert off["at"] == -1 and not off["meas"], "the page opens measuring something"
+    assert off["stage"] == [MOD_W, MOD_H], (
+        "the stage is %s where the module is %s, so the board is standing in a canvas nobody "
+        "chose" % (off["stage"], [MOD_W, MOD_H]))
+    assert off["free"][0] == 0, "there is free space beside the module with no canvas chosen"
+    assert aspect(off["fit"]) == aspect([MOD_W, MOD_H]), (
+        "fit() scaled %s, which is not the module's shape" % off["fit"])
+
+    # ---- A DIGIT IN THE LAB DOES NOTHING AT ALL, and says so, so the key falls through
+    assert got["labRefused"] is False, "the canvas keys answer outside full screen"
+    assert got["labAfter"] == off, "a digit in the lab moved the board"
+
+    # ---- each canvas: the module flush right, the gap measured, the label reading the boxes
+    for i, (cw, ch) in enumerate(cans):
+        v = got["picked"][i]
+        where = "canvas %d (%d x %d)" % (i + 1, cw, ch)
+        assert v["at"] == i and v["meas"], "%s was not chosen" % where
+        assert v["stage"] == [cw, ch], "%s: the stage is %s" % (where, v["stage"])
+
+        # THE ONE PIECE OF ARITHMETIC THAT IS THE WHOLE POINT.
+        assert v["free"] == [cw - MOD_W, ch], (
+            "%s: the free box is %s where the canvas less the module is %s"
+            % (where, v["free"], [cw - MOD_W, ch]))
+
+        # AND THE WORDS AGREE WITH THE BOXES, rather than with a sum of their own.
+        assert v["label"][0] == "%d \u00d7 %d" % (v["free"][0], v["stage"][1]), (
+            "%s: the box says %r and measures %s" % (where, v["label"][0], v["free"]))
+        said = float(re.search(r"([\d.]+)%", v["label"][1]).group(1))
+        drawn = round(100 * v["free"][0] / v["stage"][0], 1)
+        assert said == drawn, (
+            "%s: the box says %s%% free and measures %s%%" % (where, said, drawn))
+
+        # THE WHOLE CANVAS IS WHAT HAS TO FIT, not the module standing in it.
+        assert aspect(v["fit"]) == aspect([cw, ch]), (
+            "%s: fit() scaled %s, which is the module's shape rather than the canvas's -- the "
+            "canvas would run off the side of the window" % (where, v["fit"]))
+        assert v["fit"][0] <= 1680 - 28 and v["fit"][1] <= 1050 - 28 - 62, (
+            "%s: the canvas does not fit in the window at %s" % (where, v["fit"]))
+
+        # THE READOUT BOLDS THE ONE IN FRONT OF YOU AND NO OTHER.
+        bold = re.findall(r"<b>(.*?)</b>", v["keys"])
+        assert any("%d \u00d7 %d" % (cw, ch) in k for k in bold), (
+            "%s: the readout does not mark the canvas on screen: %r" % (where, v["keys"]))
+        for j, (ow, oh) in enumerate(cans):
+            if j != i:
+                assert not any("%d \u00d7 %d" % (ow, oh) in k for k in bold), (
+                    "%s: the readout also marks canvas %d" % (where, j + 1))
+
+        # AND A MODULE TALLER THAN ITS CANVAS SAYS SO instead of being quietly cropped.
+        if ch < MOD_H:
+            assert "overrun" in v["keys"] and str(MOD_H - ch) in v["keys"], (
+                "%s is shorter than the module and the page says nothing: %r" % (where, v["keys"]))
+        else:
+            assert "overrun" not in v["keys"], (
+                "%s fits the module exactly and the page warns anyway" % where)
+
+    # ---- the same key again puts it away, so "none" is one keystroke off
+    assert got["sameAgain"] is True, "the key was not taken"
+    assert got["afterAgain"]["at"] == -1 and not got["afterAgain"]["meas"], (
+        "pressing the same canvas again did not put it away")
+    assert got["afterAgain"]["stage"] == [MOD_W, MOD_H], (
+        "the stage kept the canvas after it was put away: %s" % got["afterAgain"]["stage"])
+
+    # ---- AND SO DOES LEAVING FULL SCREEN, by any route: F, Esc and the window chrome all come
+    # through setFull, which is why it is cleared there and not in the key handler. A canvas left
+    # standing outside full screen is a measurement with no key that will change or clear it.
+    assert got["held"]["at"] == 1, "the harness never had a canvas to leave with"
+    assert got["left"]["at"] == -1 and not got["left"]["meas"], (
+        "leaving full screen left the board standing in a canvas")
+    assert got["left"]["stage"] == [MOD_W, MOD_H], (
+        "leaving full screen left the stage at %s" % got["left"]["stage"])
+
+    # ---- and said in the source as well, so a fit() that reaches for the module again is caught
+    # here rather than only by the shape it happens to produce.
+    code = _code(_function(tmpl, "fit"))
+    assert "stageBox()" in code, "fit() no longer asks what it is scaling:\n%s" % code
+    assert "GEO.canvas" not in code, (
+        "fit() reaches for the module directly, so a chosen canvas is not what gets "
+        "scaled:\n%s" % code)
+
+
+def test_the_module_stands_flush_against_the_right_of_the_canvas(tmpl):
+    """The board is pushed to the right-hand edge, and the stage is always given a size.
+
+    FLUSH RIGHT IS THE MEASUREMENT. The right is where the module lives on a real canvas and the
+    left is the whole question being asked, so a margin or a centring invented on this page would
+    be a layout decision smuggled into a measurement -- the gap would still be drawn, and it
+    would no longer be the gap.
+
+    TWO IDS ON PURPOSE. #board sets position:relative further down the sheet, and a one-id rule
+    here would depend on which of the two came last. Written as `#stage > #board` it wins on
+    specificity wherever it sits, so a stylesheet reordered for any other reason cannot silently
+    drop the board back into the flow.
+
+    AND #stage IS ALWAYS SIZED, because #board is lifted out of the flow: a stage left to its
+    contents has no height at all, and the ordinary board -- the one with no canvas chosen --
+    would collapse. drawCanvas() sets it on every call, which the guard above drives.
+
+    Falsify: centre the module; write the rule with one id; size the stage only while measuring.
+    """
+    rules = [ln.strip() for ln in tmpl.splitlines() if ln.strip().startswith("#stage > #board")]
+    assert len(rules) == 1, "the board's place in the canvas is set in %d rules" % len(rules)
+    rule = rules[0]
+    assert "position:absolute" in rule and "right:0" in rule, (
+        "the module is not pinned to the right of the canvas: %s" % rule)
+    assert "left:" not in rule and "margin" not in rule, (
+        "the module is offset from the right-hand edge, so the gap on the left is no longer the "
+        "gap: %s" % rule)
+    assert tmpl.count("#board{position:relative") == 1, (
+        "#board no longer sets position:relative, so the two-id rule above is guarding against "
+        "something that is not there any more")
+
+    draw = _code(_function(tmpl, "drawCanvas"))
+    assert draw.index("stage.style.width") < draw.index("if (CANVAS_AT >= 0)"), (
+        "the stage is sized only while a canvas is chosen, so the ordinary board has a stage "
+        "with no height:\n%s" % draw)
 
 
 def test_every_control_is_in_the_pane_and_the_pane_is_not_the_game(tmpl):

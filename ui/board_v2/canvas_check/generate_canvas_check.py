@@ -99,6 +99,12 @@ def board():
     return _load(BOARD_GEN, "_canvas_check_board")
 
 
+# THE THREE CANVASES, AND THEY ARE NAMED ONCE. The action board asks this module for them now
+# rather than carrying its own copy -- see bundled_canvases() there. Three integers typed in two
+# places is three integers that disagree the first time one of them moves.
+CANVAS_WIDTHS = (1600, 2039, 2283)
+
+
 def canvases() -> list[dict]:
     """The three canvases, with their heights read back rather than assumed.
 
@@ -114,7 +120,7 @@ def canvases() -> list[dict]:
             "Nothing is hard-coded here on purpose, so there is no page to write without it."
             % exc)
     out = []
-    for width in (1600, 2039, 2283):
+    for width in CANVAS_WIDTHS:
         d = dict(gv.DEFAULTS)
         d["canvas_width"] = width
         gv.geometry(d)

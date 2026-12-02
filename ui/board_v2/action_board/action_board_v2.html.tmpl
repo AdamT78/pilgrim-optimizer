@@ -196,6 +196,29 @@ body.full #top,body.full #note,body.full #pane{display:none}
 body.full #wrap{padding:0;align-items:center;min-height:100vh}
 body.full{background:#000}
 #fit{transform-origin:top left}
+/* ---- the canvas check: how much is left beside the module ------------------------------- */
+/* THE MODULE IS PUSHED FLUSH RIGHT, because the right is where it lives and the left is what
+   the question is about. Nothing here centres it or pads it: a margin invented on this page
+   would be a layout decision smuggled into a measurement. With no canvas chosen the stage IS
+   the module and the two are the same rectangle, which is why the ordinary board sees none of
+   this -- and why #stage is always given a size, since #board is lifted out of the flow and a
+   stage left to its contents would have no height at all.
+   TWO IDS, DELIBERATELY: #board sets position:relative further down, and this has to win
+   wherever it sits in the sheet rather than by being lucky about the order. */
+#stage{position:relative}
+#stage > #board{position:absolute;right:0;top:0}
+#free{position:absolute;left:0;top:0;display:none;place-content:center;text-align:center;
+  background:repeating-linear-gradient(45deg,#0d0f12 0 10px,#101319 10px 20px);
+  border-right:1px dashed #3a4a55;color:#8da2b0;font:12px/1.7 ui-sans-serif,sans-serif}
+#free b{display:block;color:#e8dcc0;font-size:19px;letter-spacing:.04em}
+body.measuring #free{display:grid}
+/* TOP RIGHT, AND ONLY WHILE A CANVAS IS CHOSEN. Full screen is the look at the result; a
+   readout that sat there whether or not it was being used would be chrome on the one view
+   whose whole point is having none. */
+#canvaskeys{position:fixed;right:14px;top:12px;z-index:40;display:none;text-align:right;
+  color:#6f6758;font:11px/1.75 ui-sans-serif,sans-serif;letter-spacing:.06em}
+#canvaskeys b{color:#f0e6cd;font-weight:600}
+body.measuring #canvaskeys{display:block}
 /* THE CANVAS IS THE CLIP'S OWN BLACK, NOT #000, AND THAT IS THE WHOLE REASON IT IS NOT #000.
    The open-duty film is drawn on a near-black that is not zero -- measured off the rendered page
    at rgb(4, 6, 8), steady to within one level across the loop -- and `screen` only disappears
@@ -928,7 +951,8 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button> <button id=bEdit aria-pressed="false" title="click a slot to replace its picture; drop a file on one at any time">images</button> <button id=bSave>save</button></div>
   </details>
 </aside>
-<div id=wrap><div id=fit><div id=board></div></div></div>
+<div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
+<div id=canvaskeys></div>
 </div>
 
 <script>
@@ -6327,6 +6351,69 @@ function draw(){
 // The strip, the note bar and the pane sit OUTSIDE the stage, and the note bar collapses when it
 // is empty, so their sizes are read from the page each time rather than carried as constants that
 // would be wrong whenever the note appeared or a group was opened.
+// THE CANVASES, AND WHICH ONE THE BOARD IS STANDING IN.
+//
+// THE QUESTION IS ONE SUBTRACTION. The module is a settled 1400 x 1200 composition; drop it into
+// a canvas, push it flush right, and what is left on the left is the room the map and everything
+// else in the game have to live in. canvas_check/ has asked exactly this on a page of its own
+// since before the wheel was redrawn -- this asks it of the board that ships rather than of a
+// page of labelled boxes, which is the only version that cannot fall out of date.
+//
+// EMPTY IS A STATE. The build sends no canvases when the tool that owns the sizes cannot be read,
+// and the keys then do nothing at all rather than offer a canvas nobody measured.
+var CANVASES = __CANVASES__;
+var CANVAS_AT = -1;
+
+// WHAT THE STAGE IS, which is the module alone until a canvas is chosen. Everything that has to
+// fit on screen asks this rather than GEO.canvas, which is the module and only ever the module.
+function stageBox(){
+  return CANVAS_AT < 0 ? {w: GEO.canvas.width, h: GEO.canvas.height} : CANVASES[CANVAS_AT];
+}
+
+// THE CANVAS, DRAWN AND MEASURED. Every number said out loud here is read back off the two
+// rectangles rather than carried: the gap is the canvas less the module, and that is the whole
+// of it. Ends in fit(), because changing the stage is changing what has to be scaled.
+function drawCanvas(){
+  var box = stageBox(), gap = Math.max(0, box.w - GEO.canvas.width);
+  var stage = document.getElementById("stage"), free = document.getElementById("free");
+  stage.style.width = px(box.w);
+  stage.style.height = px(box.h);
+  free.style.width = px(gap);
+  free.style.height = px(box.h);
+  document.body.classList.toggle("measuring", CANVAS_AT >= 0);
+  if (CANVAS_AT >= 0){
+    var pct = (100 * gap / box.w).toFixed(1);
+    free.querySelector("b").textContent = gap + " \u00d7 " + box.h;
+    free.querySelector("span").textContent = "free  \u00b7  " + pct + "% of the canvas";
+    // AND THE OVERRUN IS SAID OUT LOUD RATHER THAN CROPPED. Every canvas is as tall as the
+    // module today, so the module fills the height exactly and there is nothing to report; the
+    // day one of them is shorter, this must say so instead of quietly hiding the bottom rows --
+    // which is the fault fit() was once scaling into.
+    var over = GEO.canvas.height - box.h;
+    document.getElementById("canvaskeys").innerHTML =
+      CANVASES.map(function(k, i){
+        var line = (i + 1) + " \u00a0" + k.w + " \u00d7 " + k.h;
+        return "<div>" + (i === CANVAS_AT ? "<b>" + line + "</b>" : line) + "</div>";
+      }).join("")
+      + '<div style="margin-top:7px">free <b>' + gap + " \u00d7 " + box.h
+      + "</b> \u00b7 " + pct + "%</div>"
+      + (over > 0 ? '<div style="color:#e08a6a">the module overruns by ' + over + "</div>" : "");
+  }
+  fit();
+}
+
+// AND THE KEYS, WHICH ONLY ANSWER IN FULL SCREEN. The check is a look at the result and full
+// screen is what that view is for; in the lab the pane is on screen and the board has only part
+// of the window, so a canvas drawn round it there would be measuring the wrong rectangle.
+// The same key again puts it away, so every canvas including "none" is one keystroke off.
+function pickCanvas(n){
+  if (!document.body.classList.contains("full")) return false;
+  if (!CANVASES.length || n < 0 || n >= CANVASES.length) return false;
+  CANVAS_AT = (CANVAS_AT === n) ? -1 : n;
+  drawCanvas();
+  return true;
+}
+
 function fit(){
   var f = document.getElementById("fit");
   var wrap = document.getElementById("wrap");
@@ -6340,10 +6427,14 @@ function fit(){
   // and the reason neither needed a constant when they moved.
   var availW = window.innerWidth - padX - document.getElementById("pane").offsetWidth;
   var availH = window.innerHeight - chrome - padY;
-  var s = Math.min(1, availW / GEO.canvas.width, availH / GEO.canvas.height);
+  // THE STAGE, NOT THE MODULE. With no canvas chosen the two are the same rectangle; with one
+  // chosen, the thing that has to fit on screen is the canvas the module is standing in, and
+  // scaling the module alone would push the canvas off the right of the window.
+  var box = stageBox();
+  var s = Math.min(1, availW / box.w, availH / box.h);
   f.style.transform = "scale(" + s + ")";
-  f.style.width = (GEO.canvas.width * s) + "px";
-  f.style.height = (GEO.canvas.height * s) + "px";
+  f.style.width = (box.w * s) + "px";
+  f.style.height = (box.h * s) + "px";
 }
 
 board.style.width = px(GEO.canvas.width);
@@ -6394,7 +6485,12 @@ function screenEl(){
 function setFull(on){
   FULL = on;
   document.body.classList.toggle("full", on);
-  fit();
+  // AND LEAVING PUTS THE CANVAS AWAY. The keys that chose it do not answer outside full screen,
+  // so a canvas left standing would be a measurement with no way to change or clear it. Every
+  // route out -- F, Esc, the window chrome, another tab taking the screen -- passes through
+  // here, which is why it is here and not in the key handler.
+  if (!on && CANVAS_AT >= 0) CANVAS_AT = -1;
+  drawCanvas();
 }
 
 function toggleFull(){
@@ -6419,6 +6515,9 @@ document.addEventListener("keydown", function(e){
   // the day a slot gets a name, and a page that swallowed the f would be a horrible way to find out.
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
   if (e.key === "f" || e.key === "F"){ e.preventDefault(); toggleFull(); }
+  // 1, 2, 3 -- the canvases, and only once the board has the window to itself. pickCanvas says
+  // whether it took the key, so outside full screen the digit falls through untouched.
+  else if (e.key >= "1" && e.key <= "9" && pickCanvas(+e.key - 1)) e.preventDefault();
   else if (e.key === "Escape" && FULL && !screenEl()) setFull(false);
 });
 
@@ -6433,7 +6532,7 @@ document.addEventListener("keydown", function(e){
 window.addEventListener("resize", fit);
 drawPhases();
 draw();
-fit();
+drawCanvas();        // sizes the stage round the board, and ends in fit()
 // DECODE NOW SO THE FIRST CLICK CAN SOUND. The context is born suspended and the first gesture
 // resumes it; what cannot be hurried is the decoding, so it happens here rather than on a click.
 sfxWake();
