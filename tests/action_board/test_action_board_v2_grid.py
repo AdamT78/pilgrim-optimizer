@@ -2680,6 +2680,44 @@ def test_a_building_you_do_not_use_changes_nothing(gen):
                     % (where, nid, first["nodes"][nid], other["nodes"][nid]))
 
 
+def test_the_status_line_is_as_wide_as_the_two_cards_it_stands_over(geo):
+    """The line follows the cards, not the module.
+
+    IT SPANNED THE WHOLE MODULE and that was wrong at both ends. A long line ran out over the
+    controls column, which belongs to nothing the line says -- the Give Alms description ran off
+    the right edge of the board and was clipped there. And a short one floated in the middle of a
+    width nothing else uses, so its first word landed somewhere different every phase.
+
+    THE CARDS ARE WHAT IT IS READ AGAINST. It sits directly above them, it describes the choice
+    they show, and they are the widest thing under it, so their span is its span: two cards and
+    the gap between them.
+
+    DERIVED, NOT TYPED. The width is written where ART_W is measured rather than beside STATUS,
+    which is declared a long way above it -- a number typed in both places is one that disagrees
+    the first time either moves.
+
+    AND EVERY LINE IT CAN HOLD FITS. The widest is the return's, about 557 at this size against
+    the 1004 the cards leave, so nothing it says needs to wrap or be cut. Measured in the browser
+    rather than asserted here, which is why this holds the WIDTH and not the fitting.
+
+    Falsify: put WORK_W back; type the number; move the line off the cards' left edge.
+    """
+    want = 2 * geo.ART_W + geo.ART_GAP
+    assert geo.STATUS["width"] == want, (
+        "the status line is %d wide and the two cards it stands over span %d, so it is measured "
+        "against something else" % (geo.STATUS["width"], want))
+    assert geo.STATUS["width"] != geo.WORK_W, (
+        "the status line is back to the module's full width, which runs it out over the controls")
+    assert geo.STATUS["x"] == geo.X0, (
+        "the line starts at %d and the cards at %d, so they do not share a left edge"
+        % (geo.STATUS["x"], geo.X0))
+
+    # AND THE PAGE IS HANDED THAT NUMBER rather than working one out of its own.
+    assert geo.as_dict()["status"]["width"] == want, (
+        "the page is handed a status width of %s where geometry holds %d"
+        % (geo.as_dict()["status"]["width"], want))
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 
