@@ -9792,6 +9792,113 @@ def test_the_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
                 "about: %s" % line.strip())
 
 
+def test_the_turn_restart_goes_back_to_the_turn_and_not_to_the_page(tmpl):
+    """The whole turn back: this turn's beginning, on this board, in the first phase.
+
+    BOTH HALVES OF THIS WERE REPORTED FROM USE AND BOTH WERE THE SAME MISTAKE. The first version
+    hung the turn restart on `OPENING`, which is the board as the PAGE opened -- the default deal
+    before any recording was loaded. Pressing it after choosing the Library scenario threw the
+    scenario away along with the decisions made inside it, and left the board in whatever phase
+    the page had opened in rather than at the beginning of a turn. Going back to the start of
+    this turn and going back to the start of the session are two different journeys.
+
+    SO THE COPY IS TAKEN ON ENTRY TO THE FIRST PHASE, and the hard case is the one a phase cannot
+    notice by itself: a new board dealt while the phase does not change. A recording loads into
+    the beginning of a turn, which is usually the phase already on screen, so entry alone would
+    not fire and the copy would survive as the board the recording had just replaced -- which is
+    exactly the bug, one layer down. Whatever deals a board drops the copy, and this drives that.
+
+    Falsify: restore OPENING; take the copy anywhere but the first phase; keep the copy when a
+    board is dealt; let the restored board carry the phase it was restarted from.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"readyPhase": geo["readyPhase"],
+                                      "sowPhase": geo["sowPhase"]}),
+        "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
+        'var S = {seat: "a", hand: [], occupancy: {}, duty: null, slot: null,'
+        ' phase: GEO.readyPhase, editing: false};',
+        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
+        "var PHASE_OPENED = null;",
+        "var TURN_OPENED = %s;" % _decl(tmpl, "TURN_OPENED"),
+        "var PHASE_SEEN = %s;" % _decl(tmpl, "PHASE_SEEN"),
+        "function sowStopRun(){} function drawGrid(){}",
+        # THE PAGE'S OWN sowDraw ARMS BOTH COPIES; the stub has to arm the turn's or this guard
+        # drives a board that never notices a turn beginning. That the real one does it first is
+        # held by its own assertion at the end.
+        "function sowDraw(){ armTurn(); }",
+        _function(tmpl, "setWalk"), _function(tmpl, "snapTurn"), _function(tmpl, "restoreTurn"),
+        _function(tmpl, "armTurn"), _function(tmpl, "restartTurn"),
+        "function board(){ return JSON.stringify([S, WALK]); }",
+        "var out = {};",
+        # ---- a turn on the FIRST board, played well away from its beginning
+        "S.occupancy = {north: ['a']}; sowDraw();",
+        "out.firstOpening = board();",
+        "S.occupancy = {south: ['a','a']}; S.duty = 'south'; S.phase = GEO.sowPhase;",
+        "setWalk({at: 2, leaf: 1, why: 'mid'}); sowDraw();",
+        "out.firstPlayed = board();",
+        "out.firstRestarted = restartTurn() && board();",
+        # pressing it twice must not walk the board anywhere new
+        "out.firstTwice = restartTurn() && board();",
+        # ---- A SECOND TURN, reached the way the board reaches one: out of the first phase and
+        # back into it, with nothing dealing a board and nothing dropping the copy. Each turn
+        # gets its own, or the restart offers the turn before last.
+        "S.phase = GEO.sowPhase; sowDraw();",
+        "S.occupancy = {north: ['a','a']}; S.phase = GEO.readyPhase; setWalk({}); sowDraw();",
+        "out.nextTurnOpening = board();",
+        "S.occupancy = {city: ['a']}; S.phase = GEO.sowPhase; setWalk({at: 3}); sowDraw();",
+        "out.nextTurnRestarted = restartTurn() && board();",
+        # ---- now DEAL A NEW BOARD without the phase changing, as loading a recording does
+        "S.occupancy = {east: ['a']}; S.duty = null; S.phase = GEO.readyPhase;",
+        "setWalk({}); TURN_OPENED = null;",           # what the recording load does
+        "sowDraw();",
+        "out.secondOpening = board();",
+        "S.occupancy = {west: ['a','a']}; S.phase = GEO.sowPhase; setWalk({at: 1, leaf: 0});",
+        "sowDraw();",
+        "out.secondRestarted = restartTurn() && board();",
+        ]), "out")
+
+    assert got["firstPlayed"] != got["firstOpening"], (
+        "the harness never moved the board away from the turn's opening, so nothing below means "
+        "anything")
+    assert got["firstRestarted"] == got["firstOpening"], (
+        "the restart landed on %s where the turn opened at %s"
+        % (got["firstRestarted"], got["firstOpening"]))
+    assert json.loads(got["firstRestarted"])[0]["phase"] == geo["readyPhase"], (
+        "the restart leaves the board in %s rather than at the beginning of a turn"
+        % json.loads(got["firstRestarted"])[0]["phase"])
+    assert got["firstTwice"] == got["firstOpening"], (
+        "pressing the restart twice moves the board the second time")
+
+    # AND EACH TURN HAS ITS OWN COPY. A restart that only ever took one would put the board
+    # back to the first turn of the session for the rest of it -- which is the reported bug
+    # again, reached by playing on rather than by loading anything.
+    assert got["nextTurnRestarted"] == got["nextTurnOpening"], (
+        "the second turn's restart landed on %s where that turn opened at %s"
+        % (got["nextTurnRestarted"], got["nextTurnOpening"]))
+    assert got["nextTurnRestarted"] != got["firstOpening"], (
+        "the restart still offers the first turn of the session once a second one has begun")
+
+    # THE REPORTED BUG, EXACTLY: a second board dealt in the same phase, and a restart that must
+    # come back to THAT one rather than to the first.
+    assert got["secondRestarted"] == got["secondOpening"], (
+        "after a new board was dealt the restart went back to %s, which is the board it replaced"
+        % got["secondRestarted"])
+    assert got["secondRestarted"] != got["firstOpening"], (
+        "the restart goes back to the page's first board whatever has been dealt since")
+
+    src = _code(_function(tmpl, "restartTurn"))
+    assert "OPENING" not in src.replace("TURN_OPENED", ""), (
+        "the turn restart is reaching for the page's opening again:\n%s" % src)
+    assert "TURN_OPENED" in src, "the turn restart no longer restores the turn's own copy"
+    draw = _code(_function(tmpl, "sowDraw"))
+    assert "armTurn()" in draw, (
+        "the turn's copy is not armed where every draw passes, so a turn that began without one "
+        "of the four transitions firing would have none:\n%s" % draw)
+
+
 def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
     """A PHASE YOU LEAVE ON PURPOSE IS A PHASE YOU CAN BEGIN AGAIN, and this is the again.
 
@@ -9958,11 +10065,19 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
 
     # AND THE PAGE'S OWN REDRAW IS WHERE THE COPY IS ARMED, which the harness above stands in for.
     draw = _code(_function(tmpl, "sowDraw"))
-    first = [l.strip() for l in draw[draw.index("{") + 1:].splitlines() if l.strip()][0]
-    assert first.startswith("armPhase()"), (
-        "the board's one redraw no longer arms the phase first, so a phase begun by a path that "
-        "does not call armPhase itself would be restartable to somewhere it never was:\n%s"
-        % draw)
+    body = [l.strip() for l in draw[draw.index("{") + 1:].splitlines() if l.strip()]
+    # BEFORE ANYTHING IS DRAWN FROM IT, which is the claim -- not that it is the very first
+    # line. The turn's copy is armed here too now and one of the two has to go second; what
+    # matters is that both are taken before the first thing that reads the board, or a phase
+    # begun by a path that does not arm it itself would be restartable to somewhere it never was.
+    arms = [i for i, l in enumerate(body) if l.startswith("armPhase()")]
+    assert arms, "the board's one redraw no longer arms the phase at all:\n%s" % draw
+    drawn = [i for i, l in enumerate(body)
+             if l.split("(")[0] in ("reconcile", "drawPhases", "render", "markStanding",
+                                    "markOffers", "drawFigures", "refreshSowControls")]
+    assert drawn and arms[0] < min(drawn), (
+        "the phase's copy is taken after the board has been drawn from, so it is a copy of a "
+        "board that has already moved:\n%s" % draw)
 
 
 def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):

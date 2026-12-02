@@ -4435,6 +4435,11 @@ function startRecordedSow(){
   // last turn's -- and the restart would put THAT board back over this recording.
   sowStopRun();
   PHASE_OPENED = null;
+  // AND THE TURN'S COPY, for the same reason one line up and one more besides: a recording
+  // loads into the beginning of a turn, which is usually the phase already on screen, so entry
+  // into the first phase would not be noticed and the copy would survive as the board this
+  // recording has just replaced.
+  TURN_OPENED = null;
   S.occupancy = {};
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
@@ -4484,8 +4489,10 @@ function stopRecordedSow(){
 // is in hand, which tiles are lit and which question is being asked -- and four callers each
 // remembering a different subset of that is how half-drawn states happen.
 function sowDraw(){
-  // THE COPY FIRST, BEFORE ANYTHING IS DRAWN FROM IT. This is where a phase notices it has
-  // started; see armPhase for why it lives here and not in the four transitions.
+  // THE COPIES FIRST, BEFORE ANYTHING IS DRAWN FROM THEM. This is where a phase notices it has
+  // started, and where a turn does; see armPhase and armTurn for why they live here and not in
+  // the four transitions.
+  armTurn();
   armPhase();
   reconcile();
   drawPhases();
@@ -4623,6 +4630,35 @@ function restoreOpening(){ return restoreTurn(OPENING); }
 // so the phase alone cannot notice them. Null means there is no copy, and the next draw takes
 // one of whatever the board has become.
 var PHASE_OPENED = null;
+
+// AND THE TURN'S OWN COPY, WHICH IS NOT THE PAGE'S.
+//
+// THE FIRST VERSION OF THE TURN RESTART USED `OPENING` AND WAS WRONG TWICE OVER. That snapshot
+// is the board as the PAGE opened -- the default deal, before any recording has been loaded --
+// and the `reset` control exists to go back to exactly that, which is why its own title says
+// "put the board back exactly as it opened". Hung on it, the turn restart threw away the
+// scenario you had chosen along with the decisions you had made inside it, and left the board
+// in whatever phase the page happened to have opened in. Reported from use, and right: going
+// back to the start of this turn and going back to the start of the session are two different
+// journeys and they need two different copies.
+//
+// TAKEN ON ENTRY TO THE FIRST PHASE, because that is where a turn begins and it is the one
+// place every path into a new turn passes through -- endTurn() returns to it, so the copy is
+// retaken every turn without any of the four transitions knowing about this.
+//
+// AND DROPPED BY ANYTHING THAT DEALS A NEW BOARD. Loading a recording leaves the phase where it
+// already was, so entry alone would not notice; the copy is cleared there and at the reset, and
+// the next draw takes a fresh one. Without that, a recording loaded while sitting at the
+// beginning of a turn would be restartable only back to the board it replaced.
+var TURN_OPENED = null;
+// AND THE PHASE THE LAST DRAW SAW, which is how entry into the first one is noticed at
+// all. It is not part of the turn and is never restored: it is a fact about the page.
+var PHASE_SEEN = null;
+function armTurn(){
+  if (S.phase === GEO.readyPhase && (TURN_OPENED === null || PHASE_SEEN !== GEO.readyPhase))
+    TURN_OPENED = snapTurn();
+  PHASE_SEEN = S.phase;
+}
 function armPhase(){
   if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase)
     PHASE_OPENED = {phase: S.phase, at: snapTurn()};
@@ -4646,8 +4682,14 @@ function armPhase(){
 // restoring S.merchant without a rebuild puts the state back and leaves the wagon where it
 // walked to. The reset learned that the same way.
 function restartTurn(){
+  // NOTHING TO GO BACK TO IS NOT A FAILURE. Before the first draw there is no copy; the mark
+  // does nothing rather than putting the board somewhere nobody has been.
+  if (!TURN_OPENED) return false;
   sowStopRun();
-  if (!restoreOpening()) return false;
+  if (!restoreTurn(TURN_OPENED)) return false;
+  // THE PHASE'S COPY GOES TOO, because it is a copy of a phase inside the turn being thrown
+  // away -- left standing, the phase restart would offer to put back a board that no longer
+  // exists. The restored state is the beginning of a turn, so the next draw arms a fresh one.
   PHASE_OPENED = null;
   drawGrid();
   sowDraw();
@@ -5189,6 +5231,9 @@ function wireGrid(){
     // AND THE PHASE'S COPY, for the reason loading a recording drops it: the opening is usually
     // the same phase that was on screen, so nothing else would notice the board had changed.
     PHASE_OPENED = null;
+    // AND THE TURN'S, which is the same argument again. The reset goes further back than the
+    // turn restart does, so a turn copy left standing would be older than the board under it.
+    TURN_OPENED = null;
     // THE SEAT LIST IS REBUILT AND NOT JUST RE-POINTED, because the table may have changed size
     // while you were playing and the list is as long as the table is.
     fillSeats();
