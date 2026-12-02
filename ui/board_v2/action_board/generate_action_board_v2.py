@@ -252,18 +252,21 @@ TITHE_KEYS = ("wheat", "stone", "silver", TITHE_WILD)
 
 # WHICH TITHE RESOURCE SITS BESIDE EACH DUTY'S ICONS, read CLOCKWISE FROM NORTH.
 #
-# DEMO STATE, FLAGGED LIKE V2_SEATS AND FOR THE SAME REASON. These are to be dealt at setup; until
-# there is a setup to deal them the board needs eight answers to look at, and inventing them in the
-# template would put game state in the drawing. The day setup deals them this constant is what gets
-# deleted, and the template reads `d.tithe` either way.
+# THE DEAL IS NOT INVENTED HERE ANY MORE, AND THE DAY THIS SAID IT WOULD BE HAS COME.
 #
-# A TUPLE AGAINST G.DUTIES RATHER THAN A DICT OF SLUGS, which is the whole point of writing it this
-# way. G.DUTIES is in clock order -- north at 0 degrees and 45 clockwise per step, which `face_of`
-# derives rather than lists -- so this reads down the page in the order you would walk the ring, and
-# zipping the two means a duty added, removed or reordered in geometry.py fails HERE instead of
-# quietly pairing Produce's resource with Construct's tile. The zip is length-checked below for the
-# same reason: zip() is happy to be handed seven.
-V2_TITHE = ("wheat", None, "silver", "stone", "cornucopia", "wheat", "silver", "stone")
+# V2_TITHE stood here: eight resources zipped against geometry's duty order, flagged as demo state
+# to be deleted "the day setup deals them". Setup had already dealt them. pilgrim/setup/generator.py
+# shuffles the eight duty categories onto the eight fixed positions and then deals a pool of exactly
+# seven counters -- stone, stone, wheat, wheat, silver, silver, cornucopia -- onto the seven
+# positions that are not Taxation's, and every scenario and every sow recording has carried the
+# result all along under `duty_tiles`.
+#
+# AND IT WAS WRONG IN A WAY A BETTER GUESS WOULD NOT HAVE FIXED. The constant paired a resource
+# with a DUTY. pilgrim/rules/merchant.py says what the Merchant provides is the counter on the
+# tile it occupies, "not a property of the duty, of the tile" -- so the resource belongs to the
+# POSITION and follows the tile, not the duty standing on it. Measured against the engine's deal,
+# the board agreed on one of eight duty placements and half the counters, which is what a plausible
+# invention looks like from the outside.
 
 # ---- the dummy acolytes ------------------------------------------------------------------------
 # WHO ELSE IS ON THE WHEEL WHEN THE TABLE IS SHORT, from pilgrim/rules/dummy.py.
@@ -287,7 +290,14 @@ DUMMY_PER_GROUP = {2: 3, 3: 2, 4: 0}
 
 
 def dummy_seed() -> dict:
-    """Which duty tiles carry a dummy, per player count, in the board's own duty order.
+    """Which duty tiles carry a dummy, per player count, BY FACE and not by duty.
+
+    IT USED TO BE A VECTOR OVER THE DUTIES and that was the same bug the tithe ring had. The
+    anchors are "one tile clockwise from the north and south duties" -- positions, named as
+    positions in the comment above -- and it worked only because geometry's duty order happened
+    to be clock order. Deal the duties onto the ring from the engine's own file and a vector over
+    the duties makes the neutral groups FOLLOW A DUTY around the board instead of standing on
+    their tiles. Keyed by face, where it belongs, so the deal cannot move them.
 
     Keyed by the count as a STRING, because this crosses into JSON and a JavaScript object has
     no integer keys -- a page reading DUMMY[4] against a table written with 4 would find
@@ -301,17 +311,17 @@ def dummy_seed() -> dict:
     """
     out = {}
     for count, per in sorted(DUMMY_PER_GROUP.items()):
-        v = [0] * len(G.DUTIES)
+        v = [0] * len(G.COMPASS)
         for anchor in DUMMY_ANCHORS:
             for k in range(per):
-                v[(anchor - 1 + k) % len(G.DUTIES)] += 1
+                v[(anchor - 1 + k) % len(G.COMPASS)] += 1
         if sum(v) != 2 * per:
             raise SystemExit("the %d-player seed puts %d dummies on the wheel, not two groups "
                              "of %d" % (count, sum(v), per))
         if max(v, default=0) > 1:
             raise SystemExit("the %d-player seed stacks dummies, which no column can draw: %s"
                              % (count, v))
-        out[str(count)] = v
+        out[str(count)] = {f: v[i] for i, f in enumerate(G.COMPASS) if v[i]}
     return out
 
 # TAXATION IS None AND THAT IS NOT "nothing" SPELLED DIFFERENTLY. A duty with no resource gets no
@@ -320,16 +330,62 @@ def dummy_seed() -> dict:
 # only value the template tests, so this is the one place the distinction is made.
 
 
-def tithe_by_duty() -> dict:
-    """Each duty's resource key, or None, paired off against geometry's own clock order."""
-    if len(V2_TITHE) != len(G.DUTIES):
-        raise SystemExit("V2_TITHE names %d resources and geometry publishes %d duties"
-                         % (len(V2_TITHE), len(G.DUTIES)))
-    bad = sorted({k for k in V2_TITHE if k is not None} - set(TITHE_KEYS))
-    if bad:
-        raise SystemExit("V2_TITHE names %s, which is not one of %s"
-                         % (", ".join(bad), ", ".join(TITHE_KEYS)))
-    return {slug: key for (slug, _, _), key in zip(G.DUTIES, V2_TITHE)}
+def deal_of(rec: dict, where: str) -> dict:
+    """One recording's deal: which duty stands on each face, and which counter the face carries.
+
+    READ, NOT DERIVED. `duty_tiles` is written straight out of the engine's view payload by
+    ui/board_v2/sow/capture_sow_offers.py, so this reshapes it into two lookups and checks that
+    it is a deal the engine could have dealt -- it does not decide anything.
+
+    WHAT IS CHECKED IS WHAT A DRAWING WOULD GET WRONG SILENTLY. A missing face leaves a tile with
+    no duty on it; a duty named twice leaves another tile empty and no exception anywhere; a
+    counter that is not one of the four has no picture and draws an empty frame, which on this
+    board MEANS "a resource belongs here and is missing" rather than "none belongs". So each is
+    refused by name here instead of arriving as a hole in the board.
+
+    AND EXACTLY ONE FACE CARRIES NO COUNTER, WHICH IS TAXATION'S. The engine deals seven counters
+    to the seven positions that are not Taxation's, so a deal with two empty tiles or with an
+    empty tile that is not Taxation's did not come from a setup -- and the board would draw it
+    without complaint, because a tile with no counter is a shape it already knows how to draw.
+    """
+    tiles = rec.get("duty_tiles")
+    if not isinstance(tiles, list):
+        raise SystemExit("%s has no duty_tiles, so nothing says which duty is on which tile. "
+                         "Re-record it: an old recording predates the deal being written down."
+                         % where)
+    duty, tithe = {}, {}
+    for t in tiles:
+        face = t.get("position_name")
+        if face not in G.COMPASS:
+            raise SystemExit("%s puts a duty tile on %r, which is not one of the eight faces"
+                             % (where, face))
+        if face in duty:
+            raise SystemExit("%s names the %s tile twice" % (where, face))
+        if t.get("duty") not in {s for s, _n, _d in G.DUTIES}:
+            raise SystemExit("%s puts %r on the %s tile, which is not one of this board's duties"
+                             % (where, t.get("duty"), face))
+        key = t.get("tithe")
+        if key is not None and key not in TITHE_KEYS:
+            raise SystemExit("%s puts %r on the %s tile, which is not one of %s"
+                             % (where, key, face, ", ".join(TITHE_KEYS)))
+        duty[face] = t["duty"]
+        tithe[face] = key
+    missing = [f for f in G.COMPASS if f not in duty]
+    if missing:
+        raise SystemExit("%s leaves %s with no duty tile" % (where, ", ".join(missing)))
+    twice = sorted({s for s in duty.values() if list(duty.values()).count(s) > 1})
+    if twice:
+        raise SystemExit("%s deals %s to more than one tile, so another tile has none"
+                         % (where, ", ".join(twice)))
+    empty = [f for f in G.COMPASS if tithe[f] is None]
+    if len(empty) != 1:
+        raise SystemExit("%s leaves %d tiles without a tithe counter and a setup leaves exactly "
+                         "one: %s" % (where, len(empty), ", ".join(empty) or "none"))
+    if duty[empty[0]] != "taxation":
+        raise SystemExit("%s leaves the %s tile without a counter and %s is standing on it; the "
+                         "engine deals its seven counters to the seven tiles that are not "
+                         "Taxation's" % (where, empty[0], duty[empty[0]]))
+    return {"duty": duty, "tithe": tithe}
 
 
 # WHERE A RESOURCE'S NAME COMES FROM, which is a file and not this one.
@@ -871,21 +927,28 @@ def fitted_to_ink(images: dict, box: int) -> tuple[dict, dict, list]:
 
 
 def open_offsets() -> dict:
-    """Where in the loop each duty starts, clockwise from north.
+    """Where in the loop each FACE starts, clockwise from north.
 
     The rule and its arithmetic in four lines: alternate the two steps round the ring. The total
     is what makes it a ring rather than a list -- see check_open_loop.
+
+    BY FACE, FOR THE REASON dummy_seed() IS. This is a sweep round the ring and the sweep is a
+    property of the ring: the smoke should open at north first whatever duty was dealt there.
+    Keyed by duty it rode on geometry's duty order being clock order, and a dealt board would
+    have sent the sweep round in whatever order the duties happened to land in -- visible as a
+    stagger that no longer travels, which is the kind of fault nobody reports because the board
+    still looks busy.
     """
     out, t = {}, 0
-    for i, (slug, _name, _deg) in enumerate(G.DUTIES):
-        out[slug] = t
+    for i, face in enumerate(G.COMPASS):
+        out[face] = t
         t += OPEN_STEPS[i % len(OPEN_STEPS)]
     return out
 
 
 def open_span() -> int:
     """What the eight steps add up to, which has to be the length of the clip."""
-    return sum(OPEN_STEPS[i % len(OPEN_STEPS)] for i in range(len(G.DUTIES)))
+    return sum(OPEN_STEPS[i % len(OPEN_STEPS)] for i in range(len(G.COMPASS)))
 
 
 def city_offset() -> int:
@@ -1092,7 +1155,7 @@ def sow_offers() -> list:
     for path in found:
         d = json.loads(path.read_text(encoding="utf-8"))
         for key in ("positions", "nodes", "root", "acolytes", "seat", "route_building",
-                    "start_turn_building", "end_turn_building"):
+                    "start_turn_building", "end_turn_building", "duty_tiles"):
             if key not in d:
                 raise SystemExit(
                     "%s has no %r, so the page could not walk it. Re-record it: an old recording "
@@ -1273,16 +1336,15 @@ def build() -> tuple[str, list]:
     # or unrecorded backdrop cannot fail this build -- which is right here and would not be in assets.
 
     text = assets.duty_text()
-    byduty = tithe_by_duty()
     duties = {}
-    for slug, name, deg in G.DUTIES:
+    for slug, name, _deg in G.DUTIES:
         said = text[slug]
-        entry = {"name": name, "clock": deg,
-                 "actions": 1 if said.get("actionB") is None else 2,
-                 # THE KEY, NOT THE PICTURE. The page looks the image up in IMAGES by
-                 # `tithe:<key>` exactly as it does a seal, so a duty whose resource has no cut
-                 # yet still knows it HAS one and draws the frame.
-                 "tithe": byduty[slug]}
+        # NO `clock` AND NO `tithe` ON A DUTY ANY MORE. Both were properties of where the duty
+        # STOOD, and where it stands is dealt per game: the page reads them off the deal, by
+        # face. `clock` was written here and never read even before that, which is how a second
+        # copy of a fact survives -- geometry published the same number beside it.
+        entry = {"name": name,
+                 "actions": 1 if said.get("actionB") is None else 2}
         for slot in G.ACTIONS:
             s = said.get(slot) or {"name": None, "shortLabel": ""}
             a = by_duty.get(slug, {}).get(slot)
@@ -1449,9 +1511,8 @@ def main() -> None:
     # WHO IS ON THE WHEEL AT EACH TABLE SIZE, read out for the same reason the ring is: eight
     # neutral placeholders are the kind of thing that goes unlooked-at, and a seed one tile out
     # is invisible on the page and obvious in a line of names.
-    slugs = [slug for slug, _n, _d in G.DUTIES]
     for count, v in sorted(dummy_seed().items()):
-        where = [slugs[i] for i, n in enumerate(v) if n]
+        where = [f for f in G.COMPASS if v.get(f)]
         print("  %s players: %d acolyte columns, dummies on %s"
               % (count, int(count) + (1 if int(count) < 4 else 0),
                  ", ".join(where) if where else "no tile"))
@@ -1465,10 +1526,19 @@ def main() -> None:
     # that goes unlooked-at for weeks, and the ring is the one property of them that is easy to
     # get wrong by one step -- so the build reads it out with the compass face beside each, which
     # is the form the mistake would be visible in.
-    ring = tithe_by_duty()
-    print("  tithe ring: %s"
-          % ", ".join("%s %s" % (G.face_of(deg), ring[slug] or "none")
-                      for slug, _, deg in G.DUTIES))
+    # THE DEAL, READ OUT BY FACE. It is the engine's now rather than this file's, and the one
+    # thing a reader needs is to be able to check it against the scenario without opening either.
+    sows = sow_offers()
+    for i, rec in enumerate(sows):
+        d = deal_of(rec, "the %s recording" % sow_label(rec))
+        print("  deal %s(%s): %s"
+              % ("* " if i == 0 else "  ", sow_label(rec),
+                 ", ".join("%s %s/%s" % (f, d["duty"][f], d["tithe"][f] or "-")
+                           for f in G.COMPASS)))
+    opening = deal_of(sows[0], "the opening recording")
+    print("  the Merchant opens on %s, which is where %s dealt Taxation"
+          % (next(f for f in G.COMPASS if opening["duty"][f] == "taxation"),
+             sows[0].get("scenario", "the recording")))
     # AND THE STAGGER, IN THE SAME FORM AND FOR THE SAME REASON. Eight start times round a ring
     # are easy to get wrong by one step and impossible to see wrong in a page that is playing
     # them, so the build says what it dealt with the compass face beside each.
@@ -1476,7 +1546,7 @@ def main() -> None:
     print("  effects: %d s loop, %s, starting %s, city %ds in %s"
           % (open_span(),
              "/".join(sorted(FILM_STEMS)) or "none",
-             ", ".join("%s %ds" % (G.face_of(deg), off[slug]) for slug, _, deg in G.DUTIES),
+             ", ".join("%s %ds" % (f, off[f]) for f in G.COMPASS),
              city_offset(), "/".join(FILM_CITY) or "no phase"))
     for n in notes:
         print("  note: %s" % n)
