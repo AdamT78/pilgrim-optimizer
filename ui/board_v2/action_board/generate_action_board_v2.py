@@ -1357,7 +1357,6 @@ def build() -> tuple[str, list]:
         # forty-two times, so they are two custom properties set once and the rule reads them.
         # Empty when the hood is drawn, which costs an empty line in the stylesheet.
         "__FIGURE_VARS__": figure_vars,
-        "__SAVEKEYS__": json.dumps(assets.SAVE_KEYS),
         "__BUILD__": json.dumps({"version": assets.BUILD_VERSION + "+v2", "notes": notes}),
     }
     # AND A TOKEN WRITTEN TWICE IS THE SAME HOLE FROM THE OTHER SIDE. The check below catches a
@@ -1389,9 +1388,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", action="store_true", help="open the page when it is built")
     ap.add_argument("--serve", nargs="?", type=int, const=8778, default=None, metavar="PORT",
-                    help="serve the page on localhost so its save button can write into the "
-                         "repository (default port %(const)s, one above v1's, so both can be up "
-                         "at once); without this the button can only download")
+                    help="serve the page on localhost so the ambient beds are read out of the "
+                         "repository as they play (default port %(const)s, one above v1's, so "
+                         "both can be up at once); opened as a file the board is silent under "
+                         "the duty actions, because the beds are 16 MB nobody wants inlined")
     ap.add_argument("--gap", type=int, metavar="PX",
                     help="the gap the sliders open at instead of %d" % GRID_DEFAULTS["gap"])
     ap.add_argument("--disp", type=int, metavar="PX",
@@ -1484,8 +1484,13 @@ def main() -> None:
     if a.serve is not None:
         assets.serve(OUT, a.serve, a.open)
     else:
-        print("  NOT SERVED -- the save button can only download. Add --serve to write "
-              "into the repository.")
+        # THE BEDS ARE THE REASON TO SERVE NOW. They are referenced by relative path and read
+        # out of sfx/ by the server rather than inlined, because 16 MB copied beside the page
+        # would be 16 MB to keep in step. Opened as a file those paths resolve under generated/
+        # and find nothing, so the duty actions play silent -- which looks like a broken board
+        # rather than a missing server unless the build says so here.
+        print("  NOT SERVED -- the ambient beds are read over http, so the duty actions will "
+              "be silent. Add --serve to hear them.")
         if a.open:
             webbrowser.open(OUT.as_uri())
 

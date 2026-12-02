@@ -876,10 +876,6 @@ body.measuring #canvaskeys{display:block}
 .fig > .over{width:100%;height:100%}
 __FIGURE_VARS__
 
-/* EDIT MODE is a mode, and it says so. In play the board must not look editable; while images
-   are being replaced every slot that can take one is outlined, so there is no guessing. */
-body.editing .art,body.editing .seal{outline:1px dashed #6f6350;cursor:copy}
-body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
 </style>
 
 <!-- THE STRIP: WHAT THE BOARD IS DOING, AND NOTHING THAT DOES ANYTHING TO IT.
@@ -948,7 +944,7 @@ body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
     <label class=chk><input type=checkbox id=cBare title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
   </details>
   <details open><summary>the session</summary>
-    <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button> <button id=bEdit aria-pressed="false" title="click a slot to replace its picture; drop a file on one at any time">images</button> <button id=bSave>save</button></div>
+    <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button></div>
   </details>
 </aside>
 <div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
@@ -962,7 +958,6 @@ var GEO    = __GEOMETRY__;
 var DUTIES = __DUTIES__;
 var CONTROLS = __CONTROLS__;
 var IMAGES = __IMAGES__;
-var SAVE   = __SAVEKEYS__;
 var BUILD  = __BUILD__;
 // NO WHEEL DRAWING IN v2. Nine rectangles stand where it stood, so the 59 KB of borrowed
 // markup is not inlined and geometry.WHEEL_ASSET is never read. What arrives instead is the
@@ -1599,7 +1594,6 @@ var S = {
   // AND HOW MANY ARE PLAYING. The board opens on a full table, which is the arrangement the
   // other three sliders were judged against; the short tables are what the dummies are for.
   players: GEO.players.length,
-  editing: false,
   // WHO STANDS WHERE. Seeded from geometry so a fresh page opens on the crowded state the lab
   // opens on, which is the one worth looking at -- an empty wheel tells you nothing about
   // whether the acolytes crowd.
@@ -2259,10 +2253,9 @@ function drawArt(){
     var a = GEO.slots[slot];
     var art = el("div", "art", box(lifted(a)));
     art.id = "art-" + slot;
-    art.dataset.slot = slot; art.dataset.kind = "art";
+    art.dataset.slot = slot;
     art.dataset.hoverSlot = slot;
-    art.addEventListener("click", function(){ slotOrSelect(slot); });
-    wireDrop(art);
+    art.addEventListener("click", function(){ select(slot); });
   });
 }
 
@@ -2325,7 +2318,7 @@ function drawMarks(){
     var e = el("div", "mark", {left: px(R.left), top: px(R.top),
                                width: px(R.width), height: px(R.height)}, panels[R.col]);
     e.id = "mark-" + name;
-    e.dataset.kind = "mark"; e.dataset.mark = name;
+    e.dataset.mark = name;
     e.title = said.shortLabel ? label + " \u2014 " + said.shortLabel : label;
     // AND THE STATUS LINE ANSWERS FOR IT TOO, which is where a hover on this board actually
     // speaks. A duty tile, a mark and an action card all put a line at the top when the pointer
@@ -3499,7 +3492,6 @@ function drawGrid(){
       // It is "the walk is asking something HERE" -- see sowAsksHere, and the Acolytes that
       // vanished into an undrawn hand when those two stopped meaning the same thing.
       cell.addEventListener("click", function(){
-        if (S.editing) return;
         if (!sowAsksHere()) return;
         sowClick(CITY_SLOT);
       });
@@ -3619,7 +3611,7 @@ function drawGrid(){
       // render()'s `on` class all find these by dataset and by `#board .seal`, so a seal that
       // moved house but changed its labels would break three things at once and none of them
       // here.
-      seal.dataset.duty = d.slug; seal.dataset.slot = kslot; seal.dataset.kind = "seal";
+      seal.dataset.duty = d.slug; seal.dataset.slot = kslot;
       seal.dataset.hoverDuty = d.slug; seal.dataset.hoverSlot = kslot;
       var key = info && info[kslot] && info[kslot].seal;
       if (key && IMAGES[key]){
@@ -3628,7 +3620,6 @@ function drawGrid(){
         if (info[kslot].sealGround === "board") seal.classList.add("plate");
       } else seal.classList.add("empty");
       seal.addEventListener("click", slotClick);
-      wireDrop(seal);
     }
     // THE TITHE RESOURCE, BESIDE THE FRAME AND OUTSIDE IT.
     //
@@ -4645,14 +4636,20 @@ function sowStep(slug){
 // phase is another; two mechanisms would be two lists, and the second one would be the one nobody
 // updated.
 //
-// WHAT IS LEFT OUT IS NOT PART OF A TURN. Edit mode belongs to the lab rather than to the board,
-// and restoring it would put the file picker back over somebody's game. The sliders are untouched
-// for the same reason: they are the arrangement you are tuning, not the state you are playing
-// with, and a reset that threw away an afternoon of them would be a trap.
-var NOT_THE_TURN = ["editing"];
+// AND NOTHING IN S IS LEFT OUT OF IT ANY MORE. There was one exclusion and it was edit mode:
+// it belonged to the lab rather than to the board, and restoring it would have put the file
+// picker back over somebody's game. Picture replacement has gone off this board, so every field
+// in S is part of the turn and the copy takes all of them -- which is why the list of exceptions
+// went with it rather than staying behind as an empty array nobody could falsify.
+//
+// THE SLIDERS WERE NEVER IN HERE AND STILL ARE NOT. They are the arrangement you are tuning
+// rather than the state you are playing with, and a reset that threw an afternoon of them away
+// would be a trap. They are kept out by living OUTSIDE S, which is the stronger way to do it and
+// the reason they never needed naming here. If a lab-only field ever lands inside S, it will
+// need leaving out again -- and the guard on this is written so that it says so.
 function snapTurn(){
   var keep = {}, k;
-  for (k in S) if (NOT_THE_TURN.indexOf(k) < 0) keep[k] = S[k];
+  for (k in S) keep[k] = S[k];
   return JSON.stringify({board: keep, walk: WALK});
 }
 // AND THE WALK COMES BACK WITH THE BOARD, whole. The walk is not part of S -- it is where a
@@ -5683,7 +5680,6 @@ function explainWhy(why){
   lightFace(null);
 }
 function pickDuty(slug){
-  if (S.editing) return;
   // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
   // tile is for in the live phase; while people are being sown the same tile is a step on
   // a route, and the two cannot both have the pointer.
@@ -5722,14 +5718,9 @@ function pickDuty(slug){
   sfxWake(); sfx("select");
   render();
 }
-function slotOrSelect(slot){
-  if (S.editing) return pickFile({kind: "art", duty: S.duty, slot: slot});
-  select(slot);
-}
 function slotClick(ev){
   ev.stopPropagation();
   var d = ev.currentTarget.dataset;
-  if (S.editing) return pickFile({kind: d.kind, duty: d.duty || S.duty, slot: d.slot});
   // A MARK IS ITS ACTION, IN ONE CLICK, WHEREVER YOU WERE STANDING.
   //
   // It used to depend on where you already were: on a duty you were not on, the click chose the
@@ -5858,7 +5849,6 @@ function titheAtTile(ev){
   ev.stopPropagation();
   var el = ev.currentTarget;
   var duty = el.dataset.duty;
-  if (S.editing) return;
   if (!canTitheAt(duty)) return explain(duty, TITHE_SLOT);
   sfxWake(); sfx("select");
   S.duty = duty;
@@ -5901,7 +5891,6 @@ function drawExpansion(){
 // duty and answers the slot for it, then select overwrites that answer -- and draw the whole
 // board twice on the way, once on a slot nobody asked for.
 function pickAction(duty, slot){
-  if (S.editing) return;
   if (!takeable(duty)) return explain(duty, slot);
   sfxWake(); sfx("select");
   S.duty = duty;
@@ -6121,7 +6110,7 @@ function render(){
     } else {
       var ph = document.createElement("div"); ph.className = "ph";
       ph.innerHTML = "<b>" + ((a && a.name) || "no second action") + "</b>" +
-                     (a && a.name ? "<span>no picture yet &mdash; drop one here</span>" : "");
+                     (a && a.name ? "<span>no picture yet</span>" : "");
       art.appendChild(ph);
     }
     if (a && a.name){
@@ -6151,97 +6140,6 @@ function render(){
   bedsFollow();
 }
 
-// =================================================================================================
-// REPLACING A PICTURE. The page keeps the ORIGINAL bytes, never the copy it is displaying: the
-// board draws at 590 x 295 and a save that posted what it was showing would quietly put a small
-// JPEG over a 1120 x 560 master. The downscaling is the generator's job and happens once, at
-// build time, on the way in.
-var PENDING = [];
-function pickFile(target){
-  var inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/png,image/jpeg,image/webp";
-  inp.addEventListener("change", function(){ if (inp.files[0]) takeFile(inp.files[0], target); });
-  inp.click();
-}
-function wireDrop(e){
-  e.addEventListener("dragover", function(ev){ ev.preventDefault(); e.classList.add("drop"); });
-  e.addEventListener("dragleave", function(){ e.classList.remove("drop"); });
-  e.addEventListener("drop", function(ev){
-    ev.preventDefault(); ev.stopPropagation(); e.classList.remove("drop");
-    var f = ev.dataTransfer.files[0]; if (!f) return;
-    var d = e.dataset;
-    takeFile(f, {kind: d.kind, duty: d.duty || S.duty, slot: d.slot});
-  });
-}
-function takeFile(file, target){
-  var r = new FileReader();
-  r.onload = function(){
-    var rec = {kind: target.kind, duty: target.duty, slot: target.slot,
-               filename: file.name, bytes: r.result};
-    PENDING = PENDING.filter(function(p){
-      return !(p.kind === rec.kind && p.duty === rec.duty && p.slot === rec.slot);
-    });
-    PENDING.push(rec);
-    // Shown at once from the original; the browser scales it to the box. The bytes kept for the
-    // save are untouched.
-    // NO "token" KIND ANY MORE. The Tithe's three resources were the only droppable thing that
-    // was not a duty's art or seal, and nothing on the board carries that kind now.
-    var key = rec.kind === "seal" ? ("seal:" + rec.duty + ":" + rec.slot)
-                                  : ("art:" + rec.duty + ":" + rec.slot);
-    IMAGES[key] = r.result;
-    var info = dutyOf(rec.duty);
-    if (info && info[rec.slot]) info[rec.slot][rec.kind === "seal" ? "seal" : "art"] = key;
-    note(PENDING.length + " picture(s) waiting to be saved");
-    board.innerHTML = ""; draw();
-  };
-  r.readAsDataURL(file);
-}
-
-function manifest(){
-  var art = {}, seals = {};
-  Object.keys(DUTIES).forEach(function(slug){
-    ["actionA","actionB"].forEach(function(slot){
-      var a = DUTIES[slug][slot];
-      if (a && a.artFile) art[slug + "/" + slot] = a.artFile;
-      if (a && a.sealFile) seals[slug + "/" + slot] = a.sealFile;
-    });
-  });
-  return {art: art, seals: seals,
-          acolytes: S.occupancy, city: S.city,
-          selected: {duty: S.duty, slot: S.slot}};
-}
-
-// TWO PATHS, ONE KEY LIST. Served, this POSTs and the generator writes the files and the record.
-// Opened as a file it can only download, and it says so -- but it writes the SAME keys, because
-// both read them from SAVE, which the generator filled in from its own constants.
-function doSave(){
-  var payload = {manifest: pick(manifest(), SAVE.manifest),
-                 images: PENDING.map(function(p){ return pick(p, SAVE.image); })};
-  if (location.protocol === "http:" || location.protocol === "https:"){
-    fetch("/save", {method: "POST", headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify(payload)})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        if (j.ok){ PENDING = []; note("saved: " + j.files.join(", ")); }
-        else note("the save was refused: " + (j.error || "no reason given"));
-      })
-      .catch(function(e){ note("the save could not be sent: " + e); });
-  } else {
-    download(SAVE.manifestFile.split("/").pop(), JSON.stringify(payload.manifest, null, 1));
-    note("downloaded the manifest only -- run with --serve to write into the repository, "
-         + "and to have the " + PENDING.length + " new picture(s) filed and recorded.");
-  }
-}
-function pick(o, keys){
-  var out = {};
-  keys.forEach(function(k){ if (o[k] !== undefined) out[k] = o[k]; });
-  return out;
-}
-function download(name, text){
-  var a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
-  a.download = name; a.click(); URL.revokeObjectURL(a.href);
-}
 function note(t){ document.getElementById("note").textContent = t || ""; }
 
 // =================================================================================================
@@ -6442,13 +6340,6 @@ board.style.height = px(GEO.canvas.height);
 board.style.setProperty("--solid", String(GEO.ribbon.solidFraction));
 
 document.getElementById("buildTag").textContent = "build " + BUILD.version;
-document.getElementById("bEdit").addEventListener("click", function(){
-  S.editing = !S.editing;
-  this.setAttribute("aria-pressed", String(S.editing));
-  document.body.classList.toggle("editing", S.editing);
-  note(S.editing ? "click a picture slot to replace it, or drop a file on one" : "");
-});
-document.getElementById("bSave").addEventListener("click", doSave);
 document.getElementById("bSound").addEventListener("click", function(){
   SFX_ON = !SFX_ON;
   sfxBadge();

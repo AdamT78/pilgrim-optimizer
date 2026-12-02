@@ -1696,7 +1696,7 @@ def test_every_control_is_in_the_pane_and_the_pane_is_not_the_game(tmpl):
                 "bReset", "bMerch",                                    # the turn
                 "rGap", "rDisp", "rSize", "rHeight", "rFig", "rCols",  # the arrangement
                 "rIcon", "rMerch", "cBare",
-                "bSound", "bEdit", "bSave"]                            # the session
+                "bSound"]                                              # the session
     missing = [c for c in controls if ("id=%s " % c) not in pane and ("id=%s>" % c) not in pane]
     assert not missing, "these controls are not in the pane: %s" % missing
     left = [c for c in controls if ("id=%s " % c) in strip or ("id=%s>" % c) in strip]
@@ -2022,15 +2022,17 @@ def test_both_action_pictures_are_click_targets_for_their_own_action(tmpl):
     body = _code(_function(tmpl, "drawArt"))
     assert '["actionA","actionB"].forEach(function(slot){' in body, (
         "the two cards are no longer drawn from one list of slots:\n%s" % body)
-    assert re.search(r'art\.addEventListener\("click", function\(\)\{ slotOrSelect\(slot\); \}\);',
+    assert re.search(r'art\.addEventListener\("click", function\(\)\{ select\(slot\); \}\);',
                      body), (
         "an action card is no longer wired to choose its own slot:\n%s" % body)
-    route = _code(_function(tmpl, "slotOrSelect"))
-    assert "select(slot)" in route, (
-        "the card's click no longer reaches select():\n%s" % route)
-    assert "pickFile" in route, (
-        "the card's click no longer opens the picker while images are being replaced, so edit "
-        "mode has lost its way in:\n%s" % route)
+    # AND IT REACHES select() DIRECTLY. The click used to go through slotOrSelect, which existed
+    # to ask whether pictures were being replaced before it would choose anything. Picture
+    # replacement has gone off this board, so that wrapper had one call left in its body and the
+    # listener names select itself -- a pass-through kept for old times' sake is a second place
+    # for this click to be changed and only one of them would be.
+    assert "slotOrSelect" not in tmpl, (
+        "the card's click is behind a wrapper again, and the wrapper has no question left to "
+        "ask")
 
 
 def test_one_click_on_a_mark_chooses_its_action_whatever_duty_you_were_on(tmpl, geo):
@@ -6796,15 +6798,24 @@ def test_where_the_merchant_stands_is_state_and_the_reset_puts_it_back(tmpl):
     assert "merchant: MERCHANT_AT" in body, "the board does not open where the build put it"
 
     # AND IT RIDES IN THE COPY RATHER THAN BEING LISTED IN IT. The opening takes whatever is in
-    # S, so the only way the Merchant can fall out of a reset is by being named as not part of a
-    # turn -- which is the one short list worth pinning here.
+    # S, so the Merchant is in it by being in S and by nothing else.
     # test_the_board_can_always_be_put_back_the_way_it_opened drives the round trip itself.
     opening = _code(_function(tmpl, "rememberOpening"))
     assert "snapTurn()" in opening, (
         "the opening is not the copy a turn is taken as, so what the reset puts back is a list "
         "again: %s" % opening)
-    assert "merchant" not in _decl(tmpl, "NOT_THE_TURN"), (
-        "where the Merchant stands is excluded from a turn, so the reset cannot put it back")
+    # THERE IS NOTHING LEFT TO FALL OUT OF. This used to check that the Merchant was not named
+    # on NOT_THE_TURN, the list of what a copy skips; that list had one member, edit mode, and
+    # it went when picture replacement went. The claim is stronger now and is asked of the copy
+    # rather than of a list: it takes every key, so no field of S can be excluded from a reset
+    # without the loop itself being changed.
+    assert "NOT_THE_TURN" not in tmpl, (
+        "a list of what is not part of a turn is back, and where the Merchant stands can now "
+        "fall out of a reset by being put on it")
+    snap = _code(_function(tmpl, "snapTurn"))
+    assert "for (k in S) keep[k] = S[k];" in snap, (
+        "the copy no longer takes whatever is in S, so where the Merchant stands can be left "
+        "out of it: %s" % snap)
 
     reset = body[body.index('reset.addEventListener("click"'):]
     reset = reset[:reset.index("});") + 3]
@@ -7959,8 +7970,15 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
     is asked of the copy instead, with a key in S that the page's source never mentions -- which
     only a snapshot that takes whatever is there can bring back.
 
+    AND THERE IS NO LONGER ANYTHING LEFT OUT. A copy used to skip one field -- the lab's own edit
+    mode, which would have dropped a file picker over somebody's board had a reset put it back.
+    Picture replacement has gone off this board, every field in S is part of the turn, and the
+    list of exceptions went with it rather than staying as an empty array no mutation could
+    falsify. The sliders are still left alone, and still by living OUTSIDE S, which is why they
+    never appeared on that list either.
+
     Falsify: list the keys to restore; capture before the seeding or after a click is possible;
-    leave WALK.at running; put the sliders in the snapshot; restore the lab's own edit mode.
+    leave WALK.at running; put the sliders in the snapshot.
     """
     assert "bOffer" not in tmpl, (
         "the offer toggle is back: it offered the tile the picker named rather than the one you "
@@ -7982,9 +8000,8 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
     got = _node("\n".join([
         # A KEY THE PAGE NEVER NAMES, which is the whole claim: a snapshot that lists what to put
         # back cannot bring this one home, and nor can one that lists what to leave out.
-        "var S = %s;" % json.dumps(dict(board, editing=True, unnamedByTheSource="kept")),
+        "var S = %s;" % json.dumps(dict(board, unnamedByTheSource="kept")),
         "var WALK = %s;" % json.dumps(walk),
-        "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
         _function(tmpl, "setWalk"), _function(tmpl, "snapTurn"),
         _function(tmpl, "restoreTurn"),
         """
@@ -7992,7 +8009,7 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
           var snap = snapTurn(), took = JSON.parse(snap);
           // and then an afternoon in the lab happens to all of it
           S.occupancy = {}; S.offers = {}; S.duty = null; S.phase = "ready"; S.merchant = 7;
-          S.unnamedByTheSource = "lost"; S.editing = false; S.hand = ["p1"];
+          S.unnamedByTheSource = "lost"; S.hand = ["p1"];
           setWalk({at: "somewhere else"});
           var back = restoreTurn(snap);
           return {keys: Object.keys(took.board).sort(), walkTaken: took.walk, back: back,
@@ -8002,8 +8019,7 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
 
     want = sorted(list(board) + ["unnamedByTheSource"])
     assert got["keys"] == want, (
-        "the copy is not of whatever is in S: it took %s, and S held %s besides the lab's own "
-        "edit mode" % (got["keys"], want))
+        "the copy is not of whatever is in S: it took %s where S held %s" % (got["keys"], want))
     assert got["walkTaken"] == walk, (
         "the copy leaves the walk out, so a reset would hand back an opening board with the "
         "engine still mid-sow across it: %s" % got["walkTaken"])
@@ -8014,9 +8030,6 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
     assert got["board"]["unnamedByTheSource"] == "kept", (
         "a key the page's source never names did not come back, so the snapshot is a list of "
         "keys again and the next thing added to a turn will quietly stop being restored")
-    assert got["board"]["editing"] is False, (
-        "the reset put the lab's own edit mode back, which would drop the file picker over "
-        "somebody's board")
     assert got["walk"] == walk, (
         "the walk did not come back whole: %s" % got["walk"])
 
@@ -10218,9 +10231,8 @@ def test_the_turn_restart_goes_back_to_the_turn_and_not_to_the_page(tmpl):
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({"readyPhase": geo["readyPhase"],
                                       "sowPhase": geo["sowPhase"]}),
-        "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
         'var S = {seat: "a", hand: [], occupancy: {}, duty: null, slot: null,'
-        ' phase: GEO.readyPhase, editing: false};',
+        ' phase: GEO.readyPhase};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         "var PHASE_OPENED = null;",
         "var TURN_OPENED = %s;" % _decl(tmpl, "TURN_OPENED"),
@@ -10339,9 +10351,8 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
             "var GEO = %s;" % json.dumps(geo),
             "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
             "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            "var NOT_THE_TURN = %s;" % _decl(tmpl, "NOT_THE_TURN"),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action", editing: false};',
+            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, '
+            'slot: null, tithe: null, phase: "action"};',
             "var WALK = {at: null, rel: null, leaf: null, shown: null, why: \"\"};",
             "function sfxWake(){} function sfx(){} function render(){}",
             "function sowStopRun(){} function sowRunOn(){}",
