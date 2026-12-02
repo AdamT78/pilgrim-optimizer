@@ -2718,6 +2718,68 @@ def test_the_status_line_is_as_wide_as_the_two_cards_it_stands_over(geo):
         % (geo.as_dict()["status"]["width"], want))
 
 
+def test_the_phase_marker_is_the_players_own_piece(tmpl, geo, hood):
+    """The marker wears the colour that seat's figures are drawn in, for every seat.
+
+    IT USED TO BE GOLD, which is this board's word for "you may choose this" -- the lit tile, the
+    choosable edge. A phase is not chooseable: it is crossed by the confirm and by nothing else,
+    which is why the track is marks rather than buttons. So the gold was borrowed from a sentence
+    that does not apply, and the colour is free to say something true instead: whose round it is.
+
+    AND THE COLOUR COMES FROM THE FIGURES' OWN TABLE. There are two: hood.SEAT_SWATCH, which the
+    Acolytes are drawn from, and geometry's PLAYERS[].colour, which disagrees with it -- it calls
+    the fourth seat amber where the figure on the board is bone. Nothing read geometry's, so
+    nothing looked wrong until something asked it for a colour and got the wrong one. Asked of
+    all four seats here, against the swatch, so a marker in the wrong table's colours fails.
+
+    Falsify: read GEO.players[].colour; light a phase that is not the current one; join the two
+    lists by anything but position.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    order = list(hood.SEAT_ORDER)
+    seats = [p["id"] for p in geo.as_dict()["players"]]
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"players": geo.as_dict()["players"],
+                                      "phases": geo.as_dict()["phases"],
+                                      "canvas": geo.as_dict()["canvas"]}),
+        "var HOOD = %s;" % json.dumps({"swatch": dict(hood.SEAT_SWATCH), "order": order}),
+        'var S = {seat: null, phase: "%s"};' % geo.LIVE_PHASE,
+        "var CANVASES = [{w: 2039, h: 1200}];",
+        "var CANVAS_AT = -1;",
+        "var MADE = [];",
+        'function mk(){ return {style:{}, className:"", textContent:"",'
+        ' appendChild:function(c){ MADE.push(c); }}; }',
+        "var TRACK = mk();",
+        'var document = {getElementById:function(id){ return id === "phasetrack" ? TRACK : mk(); },'
+        " createElement:function(){ return mk(); }};",
+        _function(tmpl, "stageBox"), _function(tmpl, "colourOf"),
+        _function(tmpl, "whoseRound"), _function(tmpl, "drawTrack"),
+        "var out = {};",
+        "%s.forEach(function(who){ MADE = []; S.seat = who; drawTrack();" % json.dumps(seats),
+        "  out[who] = MADE.filter(function(e){ return e.className === 'phdot' "
+        "&& e.style.background; }).map(function(e){ return e.style.background; }); });",
+        ]), "out")
+
+    swatch = dict(hood.SEAT_SWATCH)
+    for i, who in enumerate(seats):
+        want = swatch[order[i]]
+        assert got[who] == [want], (
+            "seat %s has one marker in %s and its figures are drawn in %s"
+            % (who, got[who], want))
+
+    # AND EXACTLY ONE MARKER IS FILLED, whichever seat it is: a track with two is not a track.
+    assert all(len(v) == 1 for v in got.values()), (
+        "more than one phase is marked at once: %s" % got)
+
+    # AND IT IS NOT GEOMETRY'S TABLE, which is the one that disagrees.
+    stale = {p["id"]: p["colour"] for p in geo.as_dict()["players"]}
+    wrong = [w for w in seats if got[w] == [stale[w]] and stale[w] != swatch[order[seats.index(w)]]]
+    assert not wrong, (
+        "the marker reads geometry's player colours for %s, which disagree with the figures"
+        % wrong)
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 
@@ -2868,7 +2930,11 @@ function px(n){ return n + "px"; }
 var GEO = {canvas:{width:1400, height:1200}, phases:[
   {key:"ready", label:"Beginning of Turn"}, {key:"sow", label:"Sowing"},
   {key:"action", label:"Action Selection"}, {key:"endturn", label:"End of Turn"}]};
-var S = {phase:"action"};
+var S = {phase:"action", seat:"p1"};
+// THE TRACK FILLS ITS MARKER IN THE SEAT'S OWN COLOUR, so the seat table comes with it. Values
+// of its own rather than the shipped ones: what this harness is asking about is the canvas.
+GEO.players = [{id:"p1"},{id:"p2"}];
+var HOOD = {swatch:{a:"#111111", b:"#222222"}, order:["a","b"]};
 function num(v){ return parseFloat(String(v)); }
 function snap(){ return {at:CANVAS_AT, meas:!!CLASSES.measuring, full:!!CLASSES.full,
   stage:[num(ELS.stage.style.width), num(ELS.stage.style.height)],
@@ -2896,6 +2962,7 @@ out.left = snap();
     got = _node("\n".join([
         stub,
         _function(tmpl, "stageBox"), _function(tmpl, "fit"),
+        _function(tmpl, "colourOf"), _function(tmpl, "whoseRound"),
         _function(tmpl, "drawTrack"),
         _function(tmpl, "drawCanvas"), _function(tmpl, "pickCanvas"),
         _function(tmpl, "setFull"),

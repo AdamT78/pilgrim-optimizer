@@ -237,7 +237,9 @@ body.full{background:#000}
 .ph.now{font-weight:700;color:#f0e6cd}
 .phdot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;border:1px solid #5c564a}
 .ph.done .phdot{border-color:#3c372e}
-.ph.now .phdot{background:#c9b27a;border-color:#c9b27a;
+/* THE CURRENT MARKER IS FILLED, and what it is filled WITH is set on the element: the seat
+   whose round it is. This rule is the shape and the fallback for a board with no seat yet. */
+.ph.now .phdot{background:var(--line);border-color:var(--line);
   box-shadow:0 0 0 4px rgba(201,178,122,.18)}
 .phsep{color:#3c372e;font:15px/1.2 Georgia,serif}
 #free{position:absolute;left:0;top:0;display:none;place-content:center;text-align:center;
@@ -1817,10 +1819,28 @@ function el(tag, cls, css, parent){
 }
 function box(o){ return {left:o.x+"px", top:o.y+"px", width:o.width+"px", height:o.height+"px"}; }
 function px(n){ return n + "px"; }
+// A SEAT'S COLOUR IS THE ONE ITS FIGURES ARE DRAWN IN, which is HOOD.swatch and not
+// GEO.players[].colour. Those are two tables and they disagreed: geometry called the fourth seat
+// amber where the figure standing on the board is bone. Nothing read geometry's -- this function
+// was its only reader and had no callers of its own -- so nothing looked wrong, and the first
+// thing to ask it for a colour got the wrong one.
+//
+// JOINED BY POSITION, which is how the two lists are already put together where the key is drawn:
+// the i-th player wears the i-th swatch.
 function colourOf(id){
-  for (var i = 0; i < GEO.players.length; i++) if (GEO.players[i].id === id) return GEO.players[i].colour;
-  return "#8fae6a";
+  for (var i = 0; i < GEO.players.length; i++)
+    if (GEO.players[i].id === id) return HOOD.swatch[HOOD.order[i]] || HOOD.swatch[HOOD.order[0]];
+  return HOOD.swatch[HOOD.order[0]];
 }
+
+// WHOSE ROUND THE TRACK IS SHOWING. The four phases are ONE player's round -- hire, sow, act,
+// end -- and then the next player takes theirs, so the marker is that player's piece on the
+// track rather than an abstract "here".
+//
+// v2 HAS NO TURN ORDER and says so where the seat is chosen. S.seat is the honest stand-in: the
+// board this is. Named here rather than reached for inside the track, so there is one place to
+// connect when the engine has a turn order to ask.
+function whoseRound(){ return S.seat; }
 function dutyOf(slug){ return DUTIES[slug]; }
 
 // THE LINE IN THE UPPER BOX, and the one place that decides it. A hover shows what the hovered
@@ -6349,6 +6369,17 @@ function drawTrack(){
     one.className = "ph" + (at >= 0 && n < at ? " done" : n === at ? " now" : "");
     var dot = document.createElement("span");
     dot.className = "phdot";
+    // THE MARKER IS THE PLAYER'S, so it is filled and haloed in their own colour. The gold it
+    // used to wear is this board's word for "you may choose this", and a phase is not something
+    // you choose -- it is crossed by the confirm and by nothing else, which is why this is a
+    // mark and not a button. Whose round it is says more, and says it in a colour the player
+    // already reads off their own figures.
+    if (n === at){
+      var ink = colourOf(whoseRound());
+      dot.style.background = ink;
+      dot.style.borderColor = ink;
+      dot.style.boxShadow = "0 0 0 4px " + ink + "2e";
+    }
     var lab = document.createElement("span");
     lab.textContent = p.label;
     one.appendChild(dot);
