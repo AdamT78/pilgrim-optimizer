@@ -2617,6 +2617,69 @@ def test_two_recordings_of_one_reach_are_told_apart_by_their_scenario(gen):
         "a recording reached the page with no name at all: %s" % shown)
 
 
+def test_a_building_you_do_not_use_changes_nothing(gen):
+    """Two boards differing only in a building the sow does not use answer the same sow.
+
+    THIS IS THE RULE THE WHOLE SUBSET FOLD RESTS ON, and it was an inference until the board
+    that owns Kogge alone was recorded. kogge_2p is kogge_and_cloisters_2p with Cloisters taken
+    off player one and nothing else changed -- same deal, same Acolytes, same dummies -- so its
+    plain sow and its Kogge sow are the same questions asked of a player who owns one more
+    building they are not using. The engine answers them identically, node for node. "A building
+    only ever adds" is measured here rather than reasoned from, which matters because every
+    reach on this board is assembled out of smaller reaches on the strength of it.
+
+    READ RAW OFF DISK, because sow_offers() folds and a fold is perfectly capable of making two
+    trees agree where the engine did not. What is checked is what the ENGINE said.
+
+    AND IT IS NOT A CLAIM THAT THE TWO POSITIONS ARE IDENTICAL. The plain capture recorded 55
+    turns on the board that owns both and 54 on the board that owns one, so a turn exists on the
+    first that the second has not got; it projects to the same sow decisions. The rule holds for
+    the PROJECTION, which is all this board draws, and the turn counts are left out of the
+    comparison deliberately rather than by oversight.
+
+    Falsify: change one of the two boards' deal or Acolytes; compare the folded trees instead of
+    the recorded ones; let a node differ.
+    """
+    raw = [json.loads(p.read_text(encoding="utf-8"))
+           for p in sorted(gen.SOW_DIR.glob(gen.SOW_GLOB))]
+
+    def board_but_for_the_scenario(rec):
+        """Everything that makes two recordings the same question, except which board it was."""
+        return (rec["seat"],
+                json.dumps(rec["acolytes"], sort_keys=True),
+                json.dumps(rec.get("dummies"), sort_keys=True),
+                json.dumps(rec.get("duty_tiles"), sort_keys=True),
+                rec.get("start_turn_building"), rec.get("end_turn_building"),
+                json.dumps(sorted(b for b in (rec.get("route_building"),
+                                              rec.get("route_secondary_building")) if b)))
+
+    groups = {}
+    for rec in raw:
+        groups.setdefault(board_but_for_the_scenario(rec), []).append(rec)
+    twins = [g for g in groups.values() if len(g) > 1]
+    assert twins, (
+        "no two recordings are the same sow on two boards, so this guard is asking nothing -- "
+        "the pair is the plain and Kogge sows of kogge_2p beside those of "
+        "kogge_and_cloisters_2p, and it exists to measure the rule the fold is built on")
+
+    for group in twins:
+        first = group[0]
+        for other in group[1:]:
+            where = "the %s sow of %s and of %s" % (gen.sow_label(first), first["scenario"],
+                                                    other["scenario"])
+            assert first["root"] == other["root"], "%s do not start in the same place" % where
+            assert first["positions"] == other["positions"], "%s are not the same ring" % where
+            assert set(first["nodes"]) == set(other["nodes"]), (
+                "%s offer different nodes: %s"
+                % (where, sorted(set(first["nodes"]) ^ set(other["nodes"]))))
+            for nid in sorted(first["nodes"]):
+                assert first["nodes"][nid] == other["nodes"][nid], (
+                    "%s disagree at %s, so owning a building the sow DOES NOT USE changes what "
+                    "the engine offers -- and every reach on this board is assembled out of "
+                    "smaller reaches on the strength of that not happening:\n  %s\n  %s"
+                    % (where, nid, first["nodes"][nid], other["nodes"][nid]))
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 
