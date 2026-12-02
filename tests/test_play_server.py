@@ -84,6 +84,7 @@ PLAYTEST_SCENARIOS = SCENARIOS / "playtest"
 PLAYTEST_CLOISTERS = "cloisters_reach_2p.json"
 PLAYTEST_CLOISTERS_LOOP = "cloisters_loop_2p.json"
 PLAYTEST_KOGGE_AND_CLOISTERS = "kogge_and_cloisters_2p.json"
+PLAYTEST_KOGGE = "kogge_2p.json"
 PLAYTEST_CONVERSIONS = "conversions_2p.json"
 PLAYTEST_MOVEMENT = "movement_2p.json"
 PLAYTEST_PULPIT = "pulpit_2p.json"
@@ -93,6 +94,7 @@ PLAYTEST_POSITION_NAMES = (
     PLAYTEST_CLOISTERS,
     PLAYTEST_CLOISTERS_LOOP,
     PLAYTEST_KOGGE_AND_CLOISTERS,
+    PLAYTEST_KOGGE,
     PLAYTEST_CONVERSIONS,
     PLAYTEST_MOVEMENT,
     PLAYTEST_PULPIT,
@@ -2106,7 +2108,7 @@ def test_every_unresolved_field_has_server_written_player_text(
                 if not isinstance(text, str) or not text:
                     unnamed.append((scenario_path.name, field))
 
-    assert scenarios_checked == 326, "the player-wording check no longer walks the full corpus"
+    assert scenarios_checked == 327, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact
@@ -4332,7 +4334,7 @@ def test_every_playtest_end_window_directly_confirms_its_only_engine_action(tmp_
         finally:
             server.server_close()
 
-    assert len(observed) == len(PLAYTEST_POSITION_NAMES) == 8
+    assert len(observed) == len(PLAYTEST_POSITION_NAMES) == 9
     assert all(enabled == "true" and label == "end_turn" for _, enabled, label in observed), observed
 
     for scenario_path, _, _ in observed:
