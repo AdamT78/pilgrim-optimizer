@@ -743,7 +743,10 @@ def bundled_canvases() -> tuple[list, list]:
     if not cans:
         return [], ["the canvas check tool named no canvases, so the board carries none"]
     short = ", ".join("%d x %d" % (k["w"], k["h"]) for k in cans)
-    return cans, ["canvas check on keys 1-%d in full screen: %s" % (len(cans), short)]
+    # KEYS 2 AND UP, because the first canvas is the one the game is played on and needs no key
+    # to reach -- it is where the board already stands. 1 was 1600 and has gone with it.
+    return cans, ["the game is played on %d x %d; canvas check on keys 2-%d in full screen: %s"
+                  % (cans[0]["w"], cans[0]["h"], len(cans) + 1, short)]
 
 
 def bundled_merchant_layers() -> tuple[dict, list]:

@@ -2813,25 +2813,30 @@ def test_the_canvas_check_measures_the_room_left_beside_the_module(tmpl):
 var CANVASES = [{w:1600,h:1200},{w:2039,h:1200},{w:1700,h:1000}];
 var CANVAS_AT = -1, FULL = false, CLASSES = {};
 function el(){ return {style:{}, innerHTML:"", offsetWidth:0, offsetHeight:0,
+  textContent:"", className:"", appendChild:function(){},
   _b:{textContent:""}, _s:{textContent:""},
   querySelector:function(q){ return q === "b" ? this._b : this._s; }}; }
 var ELS = {fit:el(), wrap:el(), top:el(), note:el(), pane:el(),
-           stage:el(), free:el(), board:el(), canvaskeys:el()};
+           stage:el(), free:el(), board:el(), canvaskeys:el(), phasetrack:el()};
 ELS.top.offsetHeight = 40; ELS.note.offsetHeight = 22; ELS.pane.offsetWidth = 260;
 var document = {getElementById:function(id){ return ELS[id] || el(); },
+  createElement:function(){ return el(); },
   body:{classList:{toggle:function(k,v){ CLASSES[k] = !!v; },
                    contains:function(k){ return !!CLASSES[k]; }}}};
 function getComputedStyle(){ return {paddingLeft:"14px", paddingRight:"14px",
                                      paddingTop:"14px", paddingBottom:"14px"}; }
 var window = {innerWidth:1680, innerHeight:1050};
 function px(n){ return n + "px"; }
-var GEO = {canvas:{width:1400, height:1200}};
+var GEO = {canvas:{width:1400, height:1200}, phases:[
+  {key:"ready", label:"Beginning of Turn"}, {key:"sow", label:"Sowing"},
+  {key:"action", label:"Action Selection"}, {key:"endturn", label:"End of Turn"}]};
+var S = {phase:"action"};
 function num(v){ return parseFloat(String(v)); }
 function snap(){ return {at:CANVAS_AT, meas:!!CLASSES.measuring, full:!!CLASSES.full,
   stage:[num(ELS.stage.style.width), num(ELS.stage.style.height)],
   free:[num(ELS.free.style.width), num(ELS.free.style.height)],
   label:[ELS.free._b.textContent, ELS.free._s.textContent],
-  keys:ELS.canvaskeys.innerHTML,
+  keys:ELS.canvaskeys.innerHTML, track:ELS.phasetrack.style.display,
   fit:[num(ELS.fit.style.width), num(ELS.fit.style.height)]}; }
 """
     drive = """
@@ -2853,6 +2858,7 @@ out.left = snap();
     got = _node("\n".join([
         stub,
         _function(tmpl, "stageBox"), _function(tmpl, "fit"),
+        _function(tmpl, "drawTrack"),
         _function(tmpl, "drawCanvas"), _function(tmpl, "pickCanvas"),
         _function(tmpl, "setFull"),
         drive]), "out")
@@ -2863,15 +2869,37 @@ out.left = snap();
     def aspect(pair):
         return round(pair[0] / pair[1], 6)
 
-    # ---- with no canvas chosen the stage IS the module, and nothing is drawn beside it
+    # ---- WITH NO KEY PRESSED THE STAGE IS THE GAME'S CANVAS, AND NOTHING IS MEASURED.
+    #
+    # It used to be the MODULE -- 1400 wide, the board and nothing else -- and the wider canvases
+    # existed only while a key was held down. That made the room the player boards will stand in
+    # a thing you had to ask for, and drew the board, by default, in a canvas the game never
+    # uses. The first canvas in the list is the game's; the rest are checks against it.
+    #
+    # AND THE OVERLAY IS NOT THE CANVAS. Standing in the game's canvas is not measuring it, so
+    # the striped box and its caption stay down until a key asks for them. These were one flag
+    # and had to come apart, or the game would have shipped with a ruler across it.
     off = got["off"]
     assert off["at"] == -1 and not off["meas"], "the page opens measuring something"
-    assert off["stage"] == [MOD_W, MOD_H], (
-        "the stage is %s where the module is %s, so the board is standing in a canvas nobody "
-        "chose" % (off["stage"], [MOD_W, MOD_H]))
-    assert off["free"][0] == 0, "there is free space beside the module with no canvas chosen"
-    assert aspect(off["fit"]) == aspect([MOD_W, MOD_H]), (
-        "fit() scaled %s, which is not the module's shape" % off["fit"])
+    assert off["stage"] == list(cans[0]), (
+        "the stage is %s where the game's canvas is %s, so the board is standing somewhere the "
+        "game never shows it" % (off["stage"], list(cans[0])))
+    assert aspect(off["fit"]) == aspect(list(cans[0])), (
+        "fit() scaled %s, which is not the game canvas's shape" % off["fit"])
+
+    # ---- THE TRACK IS DRAWN WHERE THERE IS ROOM FOR IT AND NOWHERE ELSE.
+    #
+    # It stands in the canvas less the module, less the margins each side, and four phase names
+    # want about 520 of that. The game's canvas leaves 639 and has room; a canvas that is barely
+    # wider than the module has none, and the answer there is no track rather than four names
+    # lying across the board. Driven over all three of this harness's canvases, one of which is
+    # deliberately too small.
+    for i, (cw, ch) in enumerate(cans):
+        room = cw - MOD_W - 56
+        want = "flex" if room >= 520 else "none"
+        assert got["picked"][i]["track"] == want, (
+            "at %d x %d the canvas leaves %d beside the module and the track is %r, wanted %r"
+            % (cw, ch, room, got["picked"][i]["track"], want))
 
     # ---- A DIGIT IN THE LAB DOES NOTHING AT ALL, and says so, so the key falls through
     assert got["labRefused"] is False, "the canvas keys answer outside full screen"
@@ -2925,8 +2953,9 @@ out.left = snap();
     assert got["sameAgain"] is True, "the key was not taken"
     assert got["afterAgain"]["at"] == -1 and not got["afterAgain"]["meas"], (
         "pressing the same canvas again did not put it away")
-    assert got["afterAgain"]["stage"] == [MOD_W, MOD_H], (
-        "the stage kept the canvas after it was put away: %s" % got["afterAgain"]["stage"])
+    assert got["afterAgain"]["stage"] == list(cans[0]), (
+        "the stage kept the chosen canvas after it was put away: %s"
+        % got["afterAgain"]["stage"])
 
     # ---- AND SO DOES LEAVING FULL SCREEN, by any route: F, Esc and the window chrome all come
     # through setFull, which is why it is cleared there and not in the key handler. A canvas left
@@ -2934,7 +2963,7 @@ out.left = snap();
     assert got["held"]["at"] == 1, "the harness never had a canvas to leave with"
     assert got["left"]["at"] == -1 and not got["left"]["meas"], (
         "leaving full screen left the board standing in a canvas")
-    assert got["left"]["stage"] == [MOD_W, MOD_H], (
+    assert got["left"]["stage"] == list(cans[0]), (
         "leaving full screen left the stage at %s" % got["left"]["stage"])
 
     # ---- and said in the source as well, so a fit() that reaches for the module again is caught

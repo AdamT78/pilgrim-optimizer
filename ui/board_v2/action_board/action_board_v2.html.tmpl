@@ -217,8 +217,29 @@ body.full{background:#000}
    stage left to its contents would have no height at all.
    TWO IDS, DELIBERATELY: #board sets position:relative further down, and this has to win
    wherever it sits in the sheet rather than by being lucky about the order. */
-#stage{position:relative}
+/* THE CANVAS IS ONE SURFACE. The board carries --film-black and the page behind it is pure
+   black, so with the board right-aligned in a wider canvas the join showed as a seam down the
+   left edge of the module -- the room beside the board read as nothing rather than as part of
+   the same board. */
+#stage{position:relative;background:var(--film-black)}
 #stage > #board{position:absolute;right:0;top:0}
+/* THE TURN, READ OFF THE CANVAS ITSELF. It sits in the room beside the board, level with the
+   status line, so the top of the canvas says where you are on the left and what to do on the
+   right -- two facts about the whole game at one height. In the board's face, Georgia, because
+   this is the board talking and the sans belongs to the lab.
+   AND NOTHING HERE IS PRESSABLE. The phase is crossed by the confirm and by nothing else, which
+   is why these are marks on a track rather than buttons: a dot that fills, not a thing to aim
+   at. */
+#phasetrack{position:absolute;left:28px;top:10px;height:29px;display:none;align-items:center;
+  gap:13px;white-space:nowrap}
+.ph{display:inline-flex;align-items:center;gap:8px;font:400 15px/1.2 Georgia,serif;color:#968e7c}
+.ph.done{color:#5c564a}
+.ph.now{font-weight:700;color:#f0e6cd}
+.phdot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;border:1px solid #5c564a}
+.ph.done .phdot{border-color:#3c372e}
+.ph.now .phdot{background:#c9b27a;border-color:#c9b27a;
+  box-shadow:0 0 0 4px rgba(201,178,122,.18)}
+.phsep{color:#3c372e;font:15px/1.2 Georgia,serif}
 #free{position:absolute;left:0;top:0;display:none;place-content:center;text-align:center;
   background:repeating-linear-gradient(45deg,#0d0f12 0 10px,#101319 10px 20px);
   border-right:1px dashed #3a4a55;color:#8da2b0;font:12px/1.7 ui-sans-serif,sans-serif}
@@ -970,7 +991,7 @@ __FIGURE_VARS__
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button></div>
   </details>
 </aside>
-<div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
+<div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=phasetrack></div><div id=board></div></div></div></div>
 <div id=canvaskeys></div>
 </div>
 
@@ -6300,6 +6321,42 @@ function render(){
 function note(t){ document.getElementById("note").textContent = t || ""; }
 
 // =================================================================================================
+// WHERE YOU ARE IN THE TURN, ON THE BOARD RATHER THAN IN THE BAR.
+//
+// IT NEEDS ROOM AND SAYS SO BY NOT DRAWING. The track lives in the canvas's spare width, which
+// is the canvas less the board module; at the game's 2039 that is 639 and plenty, and a canvas
+// with nothing to spare gets no track rather than a row of names overlapping the board.
+//
+// THE SAME THREE STATES THE CHIPS HAD, in the board's own vocabulary: behind you, here, still
+// to come. The dot is what moves, because a track is read by where the marker is.
+function drawTrack(){
+  var el = document.getElementById("phasetrack");
+  if (!el) return;
+  var room = stageBox().w - GEO.canvas.width - 56;
+  if (room < 520){ el.style.display = "none"; return; }
+  el.style.display = "flex";
+  var at = -1, i;
+  for (i = 0; i < GEO.phases.length; i++) if (GEO.phases[i].key === S.phase) at = i;
+  el.textContent = "";
+  GEO.phases.forEach(function(p, n){
+    if (n){
+      var sep = document.createElement("span");
+      sep.className = "phsep";
+      sep.textContent = "\u203a";
+      el.appendChild(sep);
+    }
+    var one = document.createElement("span");
+    one.className = "ph" + (at >= 0 && n < at ? " done" : n === at ? " now" : "");
+    var dot = document.createElement("span");
+    dot.className = "phdot";
+    var lab = document.createElement("span");
+    lab.textContent = p.label;
+    one.appendChild(dot);
+    one.appendChild(lab);
+    el.appendChild(one);
+  });
+}
+
 function drawPhases(){
   // THE BOARD KNOWS WHICH QUESTION IS BEING ASKED, in one place, set wherever the phase is
   // drawn -- which is at startup and on every change, so there is no path that misses it.
@@ -6315,6 +6372,10 @@ function drawPhases(){
   // that used to sit at the end then walked holder.children against GEO.phases[i], which is
   // shorter, threw on the undefined, and took note() and setStatus() down with it -- so the
   // phase line silently stopped updating as well. One clear fixes both.
+  // AND THE BOARD'S OWN TRACK IS PAINTED HERE TOO. Both say which phase it is, so both are
+  // drawn where that is decided -- a second call site is how one of them comes to be a phase
+  // behind the other.
+  drawTrack();
   holder.textContent = "";
   GEO.phases.forEach(function(p){
     var b = document.createElement("button");
@@ -6403,7 +6464,16 @@ var CANVAS_AT = -1;
 // WHAT THE STAGE IS, which is the module alone until a canvas is chosen. Everything that has to
 // fit on screen asks this rather than GEO.canvas, which is the module and only ever the module.
 function stageBox(){
-  return CANVAS_AT < 0 ? {w: GEO.canvas.width, h: GEO.canvas.height} : CANVASES[CANVAS_AT];
+  // THE GAME'S CANVAS IS THE FIRST OF THEM and is what the board sits in unless a key says
+  // otherwise. It used to be the board's own module, 1400 wide, with the wider canvases only
+  // reachable by pressing a key -- so the room the player boards will occupy existed only while
+  // somebody was measuring it, and the board was drawn centred in a canvas that was not the
+  // game's. Named once, in the list the build hands over: the game's canvas is CANVASES[0].
+  //
+  // AND THE FALLBACK IS THE MODULE, for a build handed no canvases at all. It cannot happen
+  // from this generator, but a stage with no size is a blank page and that is worth a line.
+  if (CANVAS_AT >= 0) return CANVASES[CANVAS_AT];
+  return CANVASES[0] || {w: GEO.canvas.width, h: GEO.canvas.height};
 }
 
 // THE CANVAS, DRAWN AND MEASURED. Every number said out loud here is read back off the two
@@ -6428,13 +6498,16 @@ function drawCanvas(){
     var over = GEO.canvas.height - box.h;
     document.getElementById("canvaskeys").innerHTML =
       CANVASES.map(function(k, i){
-        var line = (i + 1) + " \u00a0" + k.w + " \u00d7 " + k.h;
+        var line = (i + 2) + " \u00a0" + k.w + " \u00d7 " + k.h;
         return "<div>" + (i === CANVAS_AT ? "<b>" + line + "</b>" : line) + "</div>";
       }).join("")
       + '<div style="margin-top:7px">free <b>' + gap + " \u00d7 " + box.h
       + "</b> \u00b7 " + pct + "%</div>"
       + (over > 0 ? '<div style="color:#e08a6a">the module overruns by ' + over + "</div>" : "");
   }
+  // AND THE TRACK IS REPAINTED, because whether it fits is a question about the canvas and the
+  // canvas has just changed.
+  drawTrack();
   fit();
 }
 
@@ -6546,7 +6619,7 @@ document.addEventListener("keydown", function(e){
   if (e.key === "f" || e.key === "F"){ e.preventDefault(); toggleFull(); }
   // 1, 2, 3 -- the canvases, and only once the board has the window to itself. pickCanvas says
   // whether it took the key, so outside full screen the digit falls through untouched.
-  else if (e.key >= "1" && e.key <= "9" && pickCanvas(+e.key - 1)) e.preventDefault();
+  else if (e.key >= "1" && e.key <= "9" && pickCanvas(+e.key - 2)) e.preventDefault();
   else if (e.key === "Escape" && FULL && !screenEl()) setFull(false);
 });
 
