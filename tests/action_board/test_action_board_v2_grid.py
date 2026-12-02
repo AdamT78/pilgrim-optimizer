@@ -2229,7 +2229,12 @@ def test_a_building_only_ever_adds_and_the_plain_routes_are_folded_in(gen):
     # Adam's sow ran through; read as the page gets it, that node has two. Without this the fold
     # could be a no-op and the superset above would still hold, because a tree is a superset of
     # itself.
-    after = {gen.sow_label(r): r for r in sows}
+    # KEYED ON THE RECORDING AND NOT ON ITS REACH NAME, because a reach name is not a key: the
+    # Cloisters sow of cloisters_loop_2p and the Cloisters sow of kogge_and_cloisters_2p are both
+    # "cloisters", so a dict keyed that way holds one of them and this guard then looked up the
+    # other one's nodes in it and raised. Position plus reach is what the fold itself keys on and
+    # is unique by construction.
+    after = {(gen.position_of(r), reach_of(r)): r for r in sows}
     gained = []
     for path in sorted(gen.SOW_DIR.glob(gen.SOW_GLOB)):
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -2239,9 +2244,10 @@ def test_a_building_only_ever_adds_and_the_plain_routes_are_folded_in(gen):
             continue
         for nid, node in raw["nodes"].items():
             was = set(node.get("next") or {})
-            now = set(after[gen.sow_label(raw)]["nodes"][nid].get("next") or {})
+            now = set(after[(gen.position_of(raw), reach_of(raw))]["nodes"][nid]
+                      .get("next") or {})
             if now > was:
-                gained.append((gen.sow_label(raw), nid, sorted(now - was)))
+                gained.append((raw["scenario"], sorted(reach_of(raw)), nid, sorted(now - was)))
     assert gained, (
         "no node of any reach gained a step it did not have on disk, so the extra movement is "
         "still the only thing on offer where it applies and the sow has no choice left to make")
@@ -11922,7 +11928,12 @@ def test_the_recordings_are_found_and_named_by_what_they_cover(gen, tmpl):
     # THE NAME THE PICKER SHOWS, which the build settles -- the reach, plus the scenario where
     # two recordings of one reach would otherwise read alike.
     labels = [d["label"] for d in found]
-    assert labels[0] == "plain", "the plain sow is no longer the one the board opens on: %s" % labels
+    # THE REACH OF THE FIRST ENTRY, not its shown name. The board opens able to walk a sow that
+    # needs no building, which is what this holds; once a second board had a plain sow recorded
+    # the two collided and both took their scenario, so the first entry reads "plain (on ...)"
+    # and the thing being asked is that it is a PLAIN one.
+    assert gen.sow_label(found[0]) == "plain", (
+        "the board no longer opens on a sow it can walk with no building at all: %s" % labels)
     assert len(set(labels)) == len(labels), "two recordings cover the same thing: %s" % labels
     # AND BOTH ENDS OF A TURN ARE AMONG THEM. Dormitory asks before the sow and Library after
     # the action, and each is only reachable if its own recording is found -- the board cannot
