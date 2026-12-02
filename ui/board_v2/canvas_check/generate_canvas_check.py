@@ -102,7 +102,15 @@ def board():
 # THE THREE CANVASES, AND THEY ARE NAMED ONCE. The action board asks this module for them now
 # rather than carrying its own copy -- see bundled_canvases() there. Three integers typed in two
 # places is three integers that disagree the first time one of them moves.
-CANVAS_WIDTHS = (1600, 2039, 2283)
+# THE FIRST IS THE ONE THE GAME IS PLAYED ON, and the rest are checks against it. The board
+# module is 1400 wide and does not change; what changes is the canvas around it, and the room
+# left over -- 639 at 2039 -- is where the player boards go. 1600 has gone: it is NARROWER than
+# the game's canvas, so it was asking how the board looks somewhere it will never be shown.
+#
+# AND THE KEYS KEEP THE NUMBERS THEY HAD. 2 and 3 still mean 2039 and 2283 in full screen, so
+# nobody has to relearn them; 1 now does nothing, which is what removing a canvas looks like
+# from the keyboard.
+CANVAS_WIDTHS = (2039, 2283)
 
 
 def canvases() -> list[dict]:

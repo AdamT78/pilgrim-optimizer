@@ -59,7 +59,7 @@ def test_the_canvases_are_the_ones_gen_game_view_gives(cc):
     import ui.render.gen_game_view as gv
 
     expected = []
-    for width in (1600, 2039, 2283):
+    for width in (2039, 2283):
         d = dict(gv.DEFAULTS)
         d["canvas_width"] = width
         gv.geometry(d)

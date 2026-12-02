@@ -2680,6 +2680,106 @@ def test_a_building_you_do_not_use_changes_nothing(gen):
                     % (where, nid, first["nodes"][nid], other["nodes"][nid]))
 
 
+def test_the_status_line_is_as_wide_as_the_two_cards_it_stands_over(geo):
+    """The line follows the cards, not the module.
+
+    IT SPANNED THE WHOLE MODULE and that was wrong at both ends. A long line ran out over the
+    controls column, which belongs to nothing the line says -- the Give Alms description ran off
+    the right edge of the board and was clipped there. And a short one floated in the middle of a
+    width nothing else uses, so its first word landed somewhere different every phase.
+
+    THE CARDS ARE WHAT IT IS READ AGAINST. It sits directly above them, it describes the choice
+    they show, and they are the widest thing under it, so their span is its span: two cards and
+    the gap between them.
+
+    DERIVED, NOT TYPED. The width is written where ART_W is measured rather than beside STATUS,
+    which is declared a long way above it -- a number typed in both places is one that disagrees
+    the first time either moves.
+
+    AND EVERY LINE IT CAN HOLD FITS. The widest is the return's, about 557 at this size against
+    the 1004 the cards leave, so nothing it says needs to wrap or be cut. Measured in the browser
+    rather than asserted here, which is why this holds the WIDTH and not the fitting.
+
+    Falsify: put WORK_W back; type the number; move the line off the cards' left edge.
+    """
+    want = 2 * geo.ART_W + geo.ART_GAP
+    assert geo.STATUS["width"] == want, (
+        "the status line is %d wide and the two cards it stands over span %d, so it is measured "
+        "against something else" % (geo.STATUS["width"], want))
+    assert geo.STATUS["width"] != geo.WORK_W, (
+        "the status line is back to the module's full width, which runs it out over the controls")
+    assert geo.STATUS["x"] == geo.X0, (
+        "the line starts at %d and the cards at %d, so they do not share a left edge"
+        % (geo.STATUS["x"], geo.X0))
+
+    # AND THE PAGE IS HANDED THAT NUMBER rather than working one out of its own.
+    assert geo.as_dict()["status"]["width"] == want, (
+        "the page is handed a status width of %s where geometry holds %d"
+        % (geo.as_dict()["status"]["width"], want))
+
+
+def test_the_phase_marker_is_the_players_own_piece(tmpl, geo, hood):
+    """The marker wears the colour that seat's figures are drawn in, for every seat.
+
+    IT USED TO BE GOLD, which is this board's word for "you may choose this" -- the lit tile, the
+    choosable edge. A phase is not chooseable: it is crossed by the confirm and by nothing else,
+    which is why the track is marks rather than buttons. So the gold was borrowed from a sentence
+    that does not apply, and the colour is free to say something true instead: whose round it is.
+
+    AND THE COLOUR COMES FROM THE FIGURES' OWN TABLE. There are two: hood.SEAT_SWATCH, which the
+    Acolytes are drawn from, and geometry's PLAYERS[].colour, which disagrees with it -- it calls
+    the fourth seat amber where the figure on the board is bone. Nothing read geometry's, so
+    nothing looked wrong until something asked it for a colour and got the wrong one. Asked of
+    all four seats here, against the swatch, so a marker in the wrong table's colours fails.
+
+    Falsify: read GEO.players[].colour; light a phase that is not the current one; join the two
+    lists by anything but position.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    order = list(hood.SEAT_ORDER)
+    seats = [p["id"] for p in geo.as_dict()["players"]]
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"players": geo.as_dict()["players"],
+                                      "phases": geo.as_dict()["phases"],
+                                      "canvas": geo.as_dict()["canvas"]}),
+        "var HOOD = %s;" % json.dumps({"swatch": dict(hood.SEAT_SWATCH), "order": order}),
+        'var S = {seat: null, phase: "%s"};' % geo.LIVE_PHASE,
+        "var CANVASES = [{w: 2039, h: 1200}];",
+        "var CANVAS_AT = -1;",
+        "var MADE = [];",
+        'function mk(){ return {style:{}, className:"", textContent:"",'
+        ' appendChild:function(c){ MADE.push(c); }}; }',
+        "var TRACK = mk();",
+        'var document = {getElementById:function(id){ return id === "phasetrack" ? TRACK : mk(); },'
+        " createElement:function(){ return mk(); }};",
+        _function(tmpl, "stageBox"), _function(tmpl, "colourOf"),
+        _function(tmpl, "whoseRound"), _function(tmpl, "drawTrack"),
+        "var out = {};",
+        "%s.forEach(function(who){ MADE = []; S.seat = who; drawTrack();" % json.dumps(seats),
+        "  out[who] = MADE.filter(function(e){ return e.className === 'phdot' "
+        "&& e.style.background; }).map(function(e){ return e.style.background; }); });",
+        ]), "out")
+
+    swatch = dict(hood.SEAT_SWATCH)
+    for i, who in enumerate(seats):
+        want = swatch[order[i]]
+        assert got[who] == [want], (
+            "seat %s has one marker in %s and its figures are drawn in %s"
+            % (who, got[who], want))
+
+    # AND EXACTLY ONE MARKER IS FILLED, whichever seat it is: a track with two is not a track.
+    assert all(len(v) == 1 for v in got.values()), (
+        "more than one phase is marked at once: %s" % got)
+
+    # AND IT IS NOT GEOMETRY'S TABLE, which is the one that disagrees.
+    stale = {p["id"]: p["colour"] for p in geo.as_dict()["players"]}
+    wrong = [w for w in seats if got[w] == [stale[w]] and stale[w] != swatch[order[seats.index(w)]]]
+    assert not wrong, (
+        "the marker reads geometry's player colours for %s, which disagree with the figures"
+        % wrong)
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 
@@ -2813,25 +2913,34 @@ def test_the_canvas_check_measures_the_room_left_beside_the_module(tmpl):
 var CANVASES = [{w:1600,h:1200},{w:2039,h:1200},{w:1700,h:1000}];
 var CANVAS_AT = -1, FULL = false, CLASSES = {};
 function el(){ return {style:{}, innerHTML:"", offsetWidth:0, offsetHeight:0,
+  textContent:"", className:"", appendChild:function(){},
   _b:{textContent:""}, _s:{textContent:""},
   querySelector:function(q){ return q === "b" ? this._b : this._s; }}; }
 var ELS = {fit:el(), wrap:el(), top:el(), note:el(), pane:el(),
-           stage:el(), free:el(), board:el(), canvaskeys:el()};
+           stage:el(), free:el(), board:el(), canvaskeys:el(), phasetrack:el()};
 ELS.top.offsetHeight = 40; ELS.note.offsetHeight = 22; ELS.pane.offsetWidth = 260;
 var document = {getElementById:function(id){ return ELS[id] || el(); },
+  createElement:function(){ return el(); },
   body:{classList:{toggle:function(k,v){ CLASSES[k] = !!v; },
                    contains:function(k){ return !!CLASSES[k]; }}}};
 function getComputedStyle(){ return {paddingLeft:"14px", paddingRight:"14px",
                                      paddingTop:"14px", paddingBottom:"14px"}; }
 var window = {innerWidth:1680, innerHeight:1050};
 function px(n){ return n + "px"; }
-var GEO = {canvas:{width:1400, height:1200}};
+var GEO = {canvas:{width:1400, height:1200}, phases:[
+  {key:"ready", label:"Beginning of Turn"}, {key:"sow", label:"Sowing"},
+  {key:"action", label:"Action Selection"}, {key:"endturn", label:"End of Turn"}]};
+var S = {phase:"action", seat:"p1"};
+// THE TRACK FILLS ITS MARKER IN THE SEAT'S OWN COLOUR, so the seat table comes with it. Values
+// of its own rather than the shipped ones: what this harness is asking about is the canvas.
+GEO.players = [{id:"p1"},{id:"p2"}];
+var HOOD = {swatch:{a:"#111111", b:"#222222"}, order:["a","b"]};
 function num(v){ return parseFloat(String(v)); }
 function snap(){ return {at:CANVAS_AT, meas:!!CLASSES.measuring, full:!!CLASSES.full,
   stage:[num(ELS.stage.style.width), num(ELS.stage.style.height)],
   free:[num(ELS.free.style.width), num(ELS.free.style.height)],
   label:[ELS.free._b.textContent, ELS.free._s.textContent],
-  keys:ELS.canvaskeys.innerHTML,
+  keys:ELS.canvaskeys.innerHTML, track:ELS.phasetrack.style.display,
   fit:[num(ELS.fit.style.width), num(ELS.fit.style.height)]}; }
 """
     drive = """
@@ -2853,6 +2962,8 @@ out.left = snap();
     got = _node("\n".join([
         stub,
         _function(tmpl, "stageBox"), _function(tmpl, "fit"),
+        _function(tmpl, "colourOf"), _function(tmpl, "whoseRound"),
+        _function(tmpl, "drawTrack"),
         _function(tmpl, "drawCanvas"), _function(tmpl, "pickCanvas"),
         _function(tmpl, "setFull"),
         drive]), "out")
@@ -2863,15 +2974,37 @@ out.left = snap();
     def aspect(pair):
         return round(pair[0] / pair[1], 6)
 
-    # ---- with no canvas chosen the stage IS the module, and nothing is drawn beside it
+    # ---- WITH NO KEY PRESSED THE STAGE IS THE GAME'S CANVAS, AND NOTHING IS MEASURED.
+    #
+    # It used to be the MODULE -- 1400 wide, the board and nothing else -- and the wider canvases
+    # existed only while a key was held down. That made the room the player boards will stand in
+    # a thing you had to ask for, and drew the board, by default, in a canvas the game never
+    # uses. The first canvas in the list is the game's; the rest are checks against it.
+    #
+    # AND THE OVERLAY IS NOT THE CANVAS. Standing in the game's canvas is not measuring it, so
+    # the striped box and its caption stay down until a key asks for them. These were one flag
+    # and had to come apart, or the game would have shipped with a ruler across it.
     off = got["off"]
     assert off["at"] == -1 and not off["meas"], "the page opens measuring something"
-    assert off["stage"] == [MOD_W, MOD_H], (
-        "the stage is %s where the module is %s, so the board is standing in a canvas nobody "
-        "chose" % (off["stage"], [MOD_W, MOD_H]))
-    assert off["free"][0] == 0, "there is free space beside the module with no canvas chosen"
-    assert aspect(off["fit"]) == aspect([MOD_W, MOD_H]), (
-        "fit() scaled %s, which is not the module's shape" % off["fit"])
+    assert off["stage"] == list(cans[0]), (
+        "the stage is %s where the game's canvas is %s, so the board is standing somewhere the "
+        "game never shows it" % (off["stage"], list(cans[0])))
+    assert aspect(off["fit"]) == aspect(list(cans[0])), (
+        "fit() scaled %s, which is not the game canvas's shape" % off["fit"])
+
+    # ---- THE TRACK IS DRAWN WHERE THERE IS ROOM FOR IT AND NOWHERE ELSE.
+    #
+    # It stands in the canvas less the module, less the margins each side, and four phase names
+    # want about 520 of that. The game's canvas leaves 639 and has room; a canvas that is barely
+    # wider than the module has none, and the answer there is no track rather than four names
+    # lying across the board. Driven over all three of this harness's canvases, one of which is
+    # deliberately too small.
+    for i, (cw, ch) in enumerate(cans):
+        room = cw - MOD_W - 56
+        want = "flex" if room >= 520 else "none"
+        assert got["picked"][i]["track"] == want, (
+            "at %d x %d the canvas leaves %d beside the module and the track is %r, wanted %r"
+            % (cw, ch, room, got["picked"][i]["track"], want))
 
     # ---- A DIGIT IN THE LAB DOES NOTHING AT ALL, and says so, so the key falls through
     assert got["labRefused"] is False, "the canvas keys answer outside full screen"
@@ -2925,8 +3058,9 @@ out.left = snap();
     assert got["sameAgain"] is True, "the key was not taken"
     assert got["afterAgain"]["at"] == -1 and not got["afterAgain"]["meas"], (
         "pressing the same canvas again did not put it away")
-    assert got["afterAgain"]["stage"] == [MOD_W, MOD_H], (
-        "the stage kept the canvas after it was put away: %s" % got["afterAgain"]["stage"])
+    assert got["afterAgain"]["stage"] == list(cans[0]), (
+        "the stage kept the chosen canvas after it was put away: %s"
+        % got["afterAgain"]["stage"])
 
     # ---- AND SO DOES LEAVING FULL SCREEN, by any route: F, Esc and the window chrome all come
     # through setFull, which is why it is cleared there and not in the key handler. A canvas left
@@ -2934,7 +3068,7 @@ out.left = snap();
     assert got["held"]["at"] == 1, "the harness never had a canvas to leave with"
     assert got["left"]["at"] == -1 and not got["left"]["meas"], (
         "leaving full screen left the board standing in a canvas")
-    assert got["left"]["stage"] == [MOD_W, MOD_H], (
+    assert got["left"]["stage"] == list(cans[0]), (
         "leaving full screen left the stage at %s" % got["left"]["stage"])
 
     # ---- and said in the source as well, so a fit() that reaches for the module again is caught

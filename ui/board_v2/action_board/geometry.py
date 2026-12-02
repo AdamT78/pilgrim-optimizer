@@ -429,6 +429,17 @@ SIDE_X = X0 + WORK_W - SIDE_W
 
 ART_GAP = GAP
 
+# AND THE STATUS LINE IS AS WIDE AS THE TWO CARDS IT STANDS OVER, which is not how it started.
+# It spanned WORK_W -- the whole module less its margins -- so a long line ran out over the
+# controls column, which belongs to nothing the line says, and a short one floated in the middle
+# of a width nothing else on the board uses. The cards are what it sits above and what it is
+# read against, so they are what it follows.
+#
+# WRITTEN HERE RATHER THAN AT STATUS ABOVE, because ART_W is measured here and STATUS is declared
+# a long way up: a number typed twice is one that disagrees the first time either moves. If the
+# cards ever change width the line changes with them.
+STATUS["width"] = 2 * ART_W + ART_GAP
+
 # THE CARD ROW STARTS ON THE FIRST TILE'S LEFT EDGE. It began at that tile's CENTRE for a while,
 # so the row read as hung beneath the eight rather than butted against them -- and the price was
 # that nothing on the board shared a vertical line with anything else. The cards line up with the
