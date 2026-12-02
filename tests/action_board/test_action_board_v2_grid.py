@@ -1690,6 +1690,122 @@ def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl
             "%s" % (name, got[name]["ring"], want))
 
 
+def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
+    """Pressing a mark you cannot act on brings the tile into view; it does not choose anything.
+
+    THE MARKS WERE A HOLE IN THE TILE'S HITBOX. Clicking the BACKGROUND of a tile with none of
+    your Acolytes on it brings it into view in charcoal -- S.duty set, S.slot left null, which is
+    looking rather than selecting. Clicking an ICON on that same tile did nothing you could see:
+    pickAction refused with explain(), which sets the status line and lights the compass face and
+    never touches S.duty. Two routes into one tile and one of them dead. Measured on the built
+    page before this guard existed.
+
+    SO THE REFUSAL FALLS THROUGH TO THE TILE. pickDuty is what the background already runs, and it
+    leaves S.slot null unless the duty is takeable -- so there is no new rule here, no second
+    answer to keep in step, and the two routes cannot disagree again.
+
+    AND IT CARRIES THE SOW GATE WITH IT, which is the whole of why this is one call and not a
+    copy: during Sowing a mark takes the route step the tile under it would have taken. eligible()
+    is false outside Action Selection, so every mark is "not takeable" then and every one of them
+    goes through the gate.
+
+    Falsify: refuse with explain() again; set a slot on a tile you may not act on; give the
+    refusal its own body rather than the tile's.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"livePhase": geo.LIVE_PHASE, "sowPhase": geo.SOW_PHASE}),
+        'var S = {seat: "p1", phase: GEO.livePhase, duty: null, slot: null, tithe: null,'
+        ' occupancy: {standing: ["p1"], empty: []}};',
+        "var SOWCLICKED = null;",
+        "function standsOn(seat, slug){ return (S.occupancy[slug] || []).indexOf(seat) >= 0; }",
+        "function onlySlot(){ return 'actionA'; }",
+        "function sowAsksHere(){ return S.phase === GEO.sowPhase; }",
+        "function sowClick(slug){ SOWCLICKED = slug; return true; }",
+        "function render(){} function sfx(){} function sfxWake(){}",
+        _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
+        _function(tmpl, "takeable"), _function(tmpl, "pickDuty"),
+        _function(tmpl, "pickAction"),
+        "function look(){ return {duty: S.duty, slot: S.slot, sowClicked: SOWCLICKED}; }",
+        "var out = {};",
+        # ---- a mark on a tile you stand on, in Action Selection: it chooses
+        "pickAction('standing', 'actionB'); out.chose = look();",
+        # ---- a mark on a tile you do NOT stand on: it brings the tile into view
+        "S.duty = null; S.slot = null; pickAction('empty', 'actionB'); out.looked = look();",
+        # ---- and during Sowing every mark goes through the gate
+        "S.phase = GEO.sowPhase; S.duty = null; S.slot = null;",
+        "pickAction('standing', 'actionA'); out.sowing = look();",
+        ]), "out")
+
+    assert got["chose"] == {"duty": "standing", "slot": "actionB", "sowClicked": None}, (
+        "a mark on a tile you may act on no longer chooses its own action: %s" % got["chose"])
+    assert got["looked"]["duty"] == "empty", (
+        "a mark on a tile you may not act on still does nothing, so the icons are a hole in the "
+        "tile's hitbox: %s" % got["looked"])
+    assert got["looked"]["slot"] is None, (
+        "pressing a mark you may not act on SELECTS something, which is the one thing it must "
+        "not do: %s" % got["looked"])
+    assert got["sowing"]["sowClicked"] == "standing", (
+        "during Sowing a mark does not take the route step the tile under it would take, so the "
+        "icon and the tile behave differently in that phase: %s" % got["sowing"])
+
+    # AND THE REFUSAL IS THE TILE'S OWN BODY, not a second copy of it.
+    src = _code(_function(tmpl, "pickAction"))
+    assert "pickDuty(duty)" in src, (
+        "the refusal no longer falls through to the tile:\n%s" % src)
+    assert "explain(" not in src, (
+        "the refusal carries its own answer again, so the mark and the background can "
+        "disagree:\n%s" % src)
+    # THE RESOURCE IS THE SAME HOLE AND GETS THE SAME ANSWER.
+    tithe = _code(_function(tmpl, "titheAtTile"))
+    assert "pickDuty(duty)" in tithe, (
+        "the tithe resource is still a dead patch over a tile worth looking at:\n%s" % tithe)
+
+
+def test_a_mark_only_lights_where_pressing_it_would_choose_something(tmpl):
+    """The brighten is a promise, and on a locked tile the board does not keep it.
+
+    THE RULE IS ALREADY WRITTEN IN THIS STYLESHEET, one rule above the one that broke it: "only
+    the choosable ones brighten... a label that responds to hover is a button that does nothing
+    when pressed." That is why `.tmark.filled` -- a tile's resource -- never lights. The duty
+    line's SEALS lit under the pointer on every tile, takeable or not, and then did nothing. The
+    `.art` cards have had the opposite treatment since they gained a charcoal state: `.art.locked`
+    drops them to cursor:default so they make no promise either.
+
+    KEYED ON takeable, WHICH IS WHAT THE CLICK ASKS. One answer, so the cue and the gesture cannot
+    drift apart -- and it falls out that no mark lights during Sowing, where nothing is choosable
+    and a press is a step on a route.
+
+    BOTH THE PLATE AND THE CELL WEAR IT, and that is not belt and braces. A seal hangs on the
+    PLATE, which is a separate element below the rectangle -- so a rule written `.dcell.locked
+    .seal` matches nothing whatever, which is what the first version of this did: measured on the
+    built page, the marks went on brightening over a tile they could not act on. The plate IS the
+    cell for a duty that has no plate, so both carry the class.
+
+    Falsify: scope the rule to the cell alone; stop setting the class in either place; key it on
+    anything but takeable.
+    """
+    rules = [ln.strip() for ln in tmpl.splitlines() if ".locked .seal.filled:hover" in ln]
+    assert rules, "nothing holds a locked tile's marks at their rest weight"
+    joined = " ".join(rules)
+    for where in (".dcell.locked", ".iplate.locked"):
+        assert "%s .seal.filled:hover" % where in joined, (
+            "%s has no rule, and a seal hangs on the plate rather than in the cell -- so the "
+            "marks would go on promising over a tile they cannot act on: %s" % (where, rules))
+
+    mark = _code(_function(tmpl, "markChosen"))
+    assert mark.count('toggle("locked", !takeable(') == 2, (
+        "the locked class is set in %d places and it has to be on both the cell and the plate:"
+        "\n%s" % (mark.count('toggle("locked", !takeable('), mark))
+    assert 'f.classList.toggle("locked"' in mark and 'cell.classList.toggle("locked"' in mark, (
+        "the class is not set on both the plate and the cell:\n%s" % mark)
+
+    # AND THE RESOURCE STILL NEVER LIGHTS, which is the rule this one is an extension of.
+    assert not re.search(r"\.tmark\.filled:hover\{[^}]*brightness\(1", tmpl), (
+        "a tile's resource lights under the pointer, and it is a label with no state to enter")
+
+
 def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, geo):
     """The haze marks where you may lift from: not before a seat stands there, not after the sow.
 
@@ -3884,18 +4000,36 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
 
     Falsify: move any guard below its sfx call, or give select() the others' test.
     """
-    for name, asked in (("pickAction", "duty"), ("select", "S.duty")):
-        body = _code(_function(tmpl, name))
-        m = re.search(r"if \(!takeable\((%s)\)\) return explain\(" % re.escape(asked), body)
-        assert m, "%s does not refuse an ineligible %s:\n%s" % (name, asked, body)
-        sound = body.find("sfx(")
-        assert sound < 0 or m.start() < sound, (
-            "%s refuses after it has already sounded like a choice:\n%s" % (name, body))
+    # THE CARD REFUSES AND THE MARK LOOKS, AND THE TWO ARE NOT INCONSISTENT. An `.art` card shows
+    # an action of the duty you are ALREADY looking at, so a press it cannot honour has nowhere
+    # to go and refusing is the whole of the right answer -- silently, costing nothing. A MARK
+    # sits on a different tile, so a press it cannot honour has somewhere perfectly sensible to
+    # go: that tile, in charcoal. Which is what pressing its background already did.
+    body = _code(_function(tmpl, "select"))
+    m = re.search(r"if \(!takeable\(S\.duty\)\) return explain\(", body)
+    assert m, "the card no longer refuses an action it cannot honour:\n%s" % body
+    sound = body.find("sfx(")
+    assert sound < 0 or m.start() < sound, (
+        "the card refuses after it has already sounded like a choice:\n%s" % body)
 
     told = _code(_function(tmpl, "explain"))
     assert "S." not in told.replace("setStatus", ""), (
         "a refusal writes to the state, so it costs you something:\n%s" % told)
     assert "sfx" not in told, "a refusal makes a sound:\n%s" % told
+
+    # AND A MARK CHOOSES NOTHING, AND THE SOUND IS THE TILE'S OWN. Pressing a mark on a tile you
+    # may not act on is not a refusal any more -- it brings that tile into view, exactly as its
+    # background does, with the same cue the background plays. What it must never do is SELECT:
+    # S.slot is left null, which is the line that says "looking, not choosing".
+    # test_a_mark_is_part_of_the_tile_it_sits_on drives that end to end.
+    for name in ("pickAction", "titheAtTile"):
+        src = _code(_function(tmpl, name))
+        assert "pickDuty(duty)" in src, (
+            "%s refuses with an answer of its own again, so a mark and the background it sits on "
+            "can disagree about the same tile:\n%s" % (name, src))
+    look = _code(_function(tmpl, "pickDuty"))
+    assert "takeable(slug) ? onlySlot(slug) : null" in look, (
+        "looking at a tile you may not act on would select something on it:\n%s" % look)
 
 
 def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
@@ -4324,8 +4458,18 @@ def test_the_open_tile_is_lit_and_nothing_is_dimmed(tmpl):
     # looking under. A mutation found it; the fix is to ask the question of the whole stylesheet.
     body = _rule_free(tmpl)
     sheet = body.split("</style>")[0]
+    # THE RULE HAS TO BE ABOUT THE RECTANGLE, NOT MERELY MENTION IT. Asked of every selector that
+    # contained `dcell`, this caught `.dcell.locked .seal.filled:hover` -- a rule that holds a
+    # MARK at the same rest weight every other mark on the board already has, and touches the
+    # rectangle not at all. So the test is the LAST compound in each selector: that is what the
+    # declarations actually land on. `.dcell:not(.eligible){opacity:.6}` still ends in the
+    # rectangle and is still caught, which is the mutation this guard was rewritten for.
+    def lands_on_a_rectangle(sel):
+        last = sel.strip().replace(">", " ").replace("+", " ").replace("~", " ").split()[-1]
+        return re.search(r"\bdcell\b|\bsmoke\b", last) is not None
+
     dim = sorted(sel.strip() for sel, decls in re.findall(r"([^{}]+)\{([^}]*)\}", sheet)
-                 if re.search(r"\bdcell\b|\bsmoke\b", sel)
+                 if any(lands_on_a_rectangle(part) for part in sel.split(","))
                  and re.search(r"(^|;)\s*(opacity|filter)\s*:", decls))
     assert not dim, (
         "a rectangle is dimmed by %s, so a shut tile wears a disabled look" % ", ".join(dim))
@@ -4465,15 +4609,17 @@ def test_the_tiles_say_it_in_light_and_there_is_no_box_to_say_it_in_words(tmpl):
     assert 'id = "tithe"' not in code and 'getElementById("tithe")' not in code, (
         "something still builds or reaches for the Take Tithe box")
 
-    # THE REFUSAL OUT LOUD, which is the half that stayed. It was a press on an empty box; it is
-    # a press on a counter at a tile you are not standing on -- see titheAtTile.
+    # AND THE COUNTER IS PART OF ITS TILE, which is where the refusal went. It was a press on an
+    # empty box; then it was a press on a counter at a tile you are not standing on, refused out
+    # loud with explain(); now it brings that tile into view, exactly as the tile's own background
+    # does -- because a dead patch over a tile worth looking at is the same hole the duty marks
+    # had. Nothing is CHOSEN by it, which test_a_mark_is_part_of_the_tile_it_sits_on drives.
     take = _code(_function(tmpl, "titheAtTile"))
-    assert "explain(duty, TITHE_SLOT)" in take, (
-        "a click on a resource you have no claim to is silent:\n%s" % take)
-    assert re.search(r"if \(!canTitheAt\(duty\)\) return explain", take), (
-        "the refusal is taken on something other than whether this seat may tithe here:\n%s"
-        % take)
-
+    assert "pickDuty(duty)" in take, (
+        "a press on a counter you have no claim to does nothing again, so the resource is a hole "
+        "in its tile's hitbox:\n%s" % take)
+    assert "canTitheAt(duty)" in take, (
+        "the counter no longer asks whether this seat may take it:\n%s" % take)
 
 def test_the_phase_picks_the_film_and_the_occupancy_picks_the_tiles(tmpl):
     """TWO QUESTIONS, AND THEY MUST NOT BE ANSWERED BY ONE RULE.

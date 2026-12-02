@@ -360,6 +360,17 @@ body.measuring #canvaskeys{display:block}
    pointer; it has no state to enter, and a label that responds to hover is a button that does
    nothing when pressed. */
 .seal.filled:hover, .seal.filled.on{filter:brightness(1.12)}
+/* AND NOT ON A TILE YOU MAY NOT ACT ON, which is that same rule one step further out. The
+   brighten says "pressing this chooses it"; on a locked tile pressing it brings the TILE into
+   view instead, so the mark keeps its rest weight and the status line does the talking. The
+   `.art` cards have had this since they gained a charcoal state -- `.art.locked` drops them to
+   cursor:default so they do not make a promise the board does not keep -- and the duty line's
+   marks never got it: they lit under the pointer on every tile and then did nothing at all.
+   KEYED ON takeable, WHICH IS WHAT THE CLICK ASKS, so there is one answer rather than two. That
+   also means no mark lights during Sowing, where no action is choosable and the click is a step
+   on a route. */
+.dcell.locked .seal.filled:hover,
+.iplate.locked .seal.filled:hover{filter:brightness(.88)}
 @media (prefers-reduced-motion:reduce){
   .seal.filled, .tmark.filled{transition:none}}
 .seal img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
@@ -5924,7 +5935,9 @@ function titheAtTile(ev){
   ev.stopPropagation();
   var el = ev.currentTarget;
   var duty = el.dataset.duty;
-  if (!canTitheAt(duty)) return explain(duty, TITHE_SLOT);
+  // THE RESOURCE IS PART OF THE TILE TOO, for the reason pickAction states. It is the same hole:
+  // a dead patch over a tile that is perfectly worth looking at.
+  if (!canTitheAt(duty)) return pickDuty(duty);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = TITHE_SLOT;
@@ -5966,7 +5979,18 @@ function drawExpansion(){
 // duty and answers the slot for it, then select overwrites that answer -- and draw the whole
 // board twice on the way, once on a slot nobody asked for.
 function pickAction(duty, slot){
-  if (!takeable(duty)) return explain(duty, slot);
+  // A MARK IS PART OF THE TILE IT SITS ON, and on a tile you may not act on that is ALL it is.
+  //
+  // IT USED TO REFUSE WITH explain(), which sets the status line and lights the compass face and
+  // never touches S.duty -- so clicking an icon on a tile with none of your Acolytes on it did
+  // nothing you could see, while clicking the BACKGROUND of that same tile brought it into view
+  // in charcoal. Two routes into one tile, one of them a hole. Reported as exactly that.
+  //
+  // SO IT FALLS THROUGH TO THE TILE rather than carrying its own refusal. pickDuty sets S.duty
+  // and leaves S.slot null unless the duty is takeable, which is "looking, not selecting" --
+  // there is no new rule here and no second answer to keep in step. It also carries the sow gate,
+  // so during Sowing a mark takes the route step the tile under it would have taken.
+  if (!takeable(duty)) return pickDuty(duty);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = slot;
@@ -6080,10 +6104,19 @@ function dutyChosen(slug){ return slug === S.duty && actionPhase(); }
 function markChosen(){
   GEO.duties.forEach(function(d){
     var cell = document.getElementById("dcell-" + d.slug);
-    if (cell) cell.classList.toggle("sel", dutyChosen(d.slug));
+    if (!cell) return;
+    cell.classList.toggle("sel", dutyChosen(d.slug));
+    // AND WHETHER PRESSING A MARK ON IT WOULD CHOOSE ANYTHING, which is what the marks' hover
+    // needs to know. The same answer the click uses, so the cue and the gesture cannot drift.
+    cell.classList.toggle("locked", !takeable(d.slug));
   });
   Array.prototype.forEach.call(document.querySelectorAll("#board .iplate"), function(f){
     f.classList.toggle("sel", dutyChosen(f.dataset.duty));
+    // AND THE PLATE CARRIES IT TOO, because the seals hang on the PLATE and not in the cell --
+    // measured on the built page, where a rule written `.dcell.locked .seal` matched nothing at
+    // all and the marks went on brightening over a tile they could not act on. The plate is the
+    // cell itself when a duty has no plate, which is why both wear the class.
+    f.classList.toggle("locked", !takeable(f.dataset.duty));
   });
 }
 
