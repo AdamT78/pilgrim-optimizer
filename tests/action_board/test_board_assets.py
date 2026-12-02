@@ -278,15 +278,45 @@ def test_every_duty_stands_on_a_face_the_drawing_actually_has(geo):
 # this the hard way, when its offline path wrote the wire payload under the name of the placement
 # file, a shape that file never has.
 
-def test_the_page_is_handed_the_key_lists_rather_than_carrying_its_own(gen):
-    """Falsified by typing a key list into the template: then the two paths can disagree."""
+def test_the_v2_board_has_no_way_to_write_into_the_repository(gen):
+    """The board replaces no pictures and posts no saves, and this records that it is deliberate.
+
+    THIS GUARD USED TO HOLD THE OPPOSITE. It checked that the v2 page took its key lists from
+    the build rather than typing them -- a real rule while the page had a save button, and a
+    rule about nothing the moment the button went. A guard whose subject has been removed is
+    not loosened or left passing on an empty string; it is replaced by the rule that is true
+    now, so the removal is a thing the suite states rather than a thing it stopped mentioning.
+
+    PICTURE REPLACEMENT WAS A LAB AFFORDANCE ON A BOARD THAT IS THE GAME. Clicking a slot opened
+    a file picker, a file dropped on one replaced it, and `save` posted the originals to the
+    development server, which filed and recorded them. It is gone at the request of the person
+    whose board it is. If it comes back it should come back somewhere that is not the board, and
+    this is what will say so.
+
+    THE MACHINERY IT POSTED TO IS STILL HERE AND IS STILL GUARDED. board_assets keeps SAVE_KEYS,
+    MANIFEST_KEYS, IMAGE_KEYS and save(), with the tests below them unchanged: they are shared
+    module code, they still describe themselves correctly, and nothing on this board calls them
+    any more. That is worth knowing and is not this guard's business to tidy away.
+
+    Falsify: put a file input, a drop handler, a save post or the key-list slot back on the page.
+    """
     page = TMPL.read_text(encoding="utf-8")
-    assert "__SAVEKEYS__" in page, "the template no longer takes the key list from the build"
-    for key in gen.MANIFEST_KEYS:
-        assert '"%s"' % key not in page.split("var SAVE")[0], (
-            "%r is written into the template as well as into the generator" % key)
-    assert "SAVE.manifest" in page and "SAVE.image" in page, (
-        "the save paths no longer read the key lists they were handed")
+    # THE TWO BUTTONS BY NAME AS WELL AS THE MACHINERY BEHIND THEM. A mutation putting them back
+    # in the pane passed everything: the pane's roll call asks whether each control it NAMES is
+    # there, which is the right question for a list of what must exist and says nothing about a
+    # control that should not. A button with no handler is exactly what creeps back.
+    for gone in ("__SAVEKEYS__", "pickFile", "wireDrop", "takeFile", "doSave", "PENDING",
+                 "S.editing", "body.editing", "id=bEdit", "id=bSave"):
+        assert gone not in page, (
+            "%r is back on the board, so picture replacement has returned to the page that is "
+            "the game" % gone)
+    assert 'type = "file"' not in page and 'inp.type' not in page, (
+        "the board opens a file picker again")
+    assert "/save" not in page, "the board posts saves again"
+    # AND THE SHARED MACHINERY IS UNTOUCHED, which the guards below this one still cover.
+    assert gen.MANIFEST_KEYS and gen.IMAGE_KEYS and gen.SAVE_KEYS, (
+        "board_assets lost the save key lists, which are shared module code and were not this "
+        "removal's to take")
 
 
 def test_a_save_refuses_a_key_the_manifest_has_no_room_for(gen, tmp_path, monkeypatch):

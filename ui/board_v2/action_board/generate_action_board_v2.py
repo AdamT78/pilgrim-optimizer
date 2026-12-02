@@ -659,6 +659,37 @@ def newest_recorded(prefix: str) -> tuple:
     return f, None
 
 
+def bundled_canvases() -> tuple[list, list]:
+    """The canvases the module has to sit inside, from the tool that owns the question.
+
+    NOT COPIED, AND NOT COMPUTED HERE EITHER. ui/render/gen_game_view.py owns the canvas sizes
+    and ui/board_v2/canvas_check/ owns which of them this project measures against; this asks the
+    second, which asks the first. Three integers written down here would be three integers to
+    keep in step with a page nobody opens every week.
+
+    A MISSING TOOL IS A BOARD WITHOUT THE CHECK, NOT A BUILD THAT REFUSES. The canvas_check page
+    is a measuring instrument and rightly will not write itself without its numbers; this is the
+    board, and the check is one thing on it. The note says so out loud, which is the rule every
+    other absent picture on this page is held to.
+    """
+    import importlib.util                              # noqa: PLC0415 - deliberately late
+    f = assets.BOARD / "canvas_check" / "generate_canvas_check.py"
+    if not f.is_file():
+        return [], ["no canvas_check tool at %s, so the board carries no canvas check" % f]
+    try:
+        spec = importlib.util.spec_from_file_location("_canvas_check_tool", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cans = mod.canvases()
+    except BaseException as exc:                       # noqa: BLE001 - the message is the point
+        return [], ["the canvas check tool cannot name its canvases (%s), so the board carries "
+                    "no canvas check" % exc]
+    if not cans:
+        return [], ["the canvas check tool named no canvases, so the board carries none"]
+    short = ", ".join("%d x %d" % (k["w"], k["h"]) for k in cans)
+    return cans, ["canvas check on keys 1-%d in full screen: %s" % (len(cans), short)]
+
+
 def bundled_merchant_layers() -> tuple[dict, list]:
     """The moving wagon -- its bed, one wheel, and where the wheels go -- or nothing at all.
 
@@ -1224,6 +1255,8 @@ def build() -> tuple[str, list]:
     tnotes += widest_note(shapes)
     merchant, mnotes = bundled_merchant()
     mlayers, mlnotes = bundled_merchant_layers()
+    canvases, cvnotes = bundled_canvases()
+    mnotes += cvnotes
     mnotes += mlnotes
     cold, kinotes = bundled_cold_art()
     charcoal, chnotes = bundled_charcoal_art()
@@ -1282,6 +1315,9 @@ def build() -> tuple[str, list]:
         # whatever box the page ends up drawing the Merchant in. Empty when the layers are not
         # there, which the page reads as "move him instantly".
         "__MERCHANT_LAYERS__": json.dumps(mlayers),
+        # THE CANVASES THE MODULE HAS TO FIT INSIDE. Empty when the tool that owns them could
+        # not be read, which the page reads as "there is no canvas check".
+        "__CANVASES__": json.dumps(canvases),
         # WHICH DUTY THE MERCHANT IS STANDING ON, as a slug.
         #
         # TAXATION IS THE GAME'S OWN OPENING -- pilgrim/rules/merchant.py starts it there and
@@ -1321,7 +1357,6 @@ def build() -> tuple[str, list]:
         # forty-two times, so they are two custom properties set once and the rule reads them.
         # Empty when the hood is drawn, which costs an empty line in the stylesheet.
         "__FIGURE_VARS__": figure_vars,
-        "__SAVEKEYS__": json.dumps(assets.SAVE_KEYS),
         "__BUILD__": json.dumps({"version": assets.BUILD_VERSION + "+v2", "notes": notes}),
     }
     # AND A TOKEN WRITTEN TWICE IS THE SAME HOLE FROM THE OTHER SIDE. The check below catches a
@@ -1353,9 +1388,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", action="store_true", help="open the page when it is built")
     ap.add_argument("--serve", nargs="?", type=int, const=8778, default=None, metavar="PORT",
-                    help="serve the page on localhost so its save button can write into the "
-                         "repository (default port %(const)s, one above v1's, so both can be up "
-                         "at once); without this the button can only download")
+                    help="serve the page on localhost so the ambient beds are read out of the "
+                         "repository as they play (default port %(const)s, one above v1's, so "
+                         "both can be up at once); opened as a file the board is silent under "
+                         "the duty actions, because the beds are 16 MB nobody wants inlined")
     ap.add_argument("--gap", type=int, metavar="PX",
                     help="the gap the sliders open at instead of %d" % GRID_DEFAULTS["gap"])
     ap.add_argument("--disp", type=int, metavar="PX",
@@ -1448,8 +1484,13 @@ def main() -> None:
     if a.serve is not None:
         assets.serve(OUT, a.serve, a.open)
     else:
-        print("  NOT SERVED -- the save button can only download. Add --serve to write "
-              "into the repository.")
+        # THE BEDS ARE THE REASON TO SERVE NOW. They are referenced by relative path and read
+        # out of sfx/ by the server rather than inlined, because 16 MB copied beside the page
+        # would be 16 MB to keep in step. Opened as a file those paths resolve under generated/
+        # and find nothing, so the duty actions play silent -- which looks like a broken board
+        # rather than a missing server unless the build says so here.
+        print("  NOT SERVED -- the ambient beds are read over http, so the duty actions will "
+              "be silent. Add --serve to hear them.")
         if a.open:
             webbrowser.open(OUT.as_uri())
 
