@@ -2010,6 +2010,97 @@ def test_the_phase_strip_is_a_readout_and_the_confirm_is_the_only_door(tmpl):
         "between phases at all")
 
 
+def test_a_reach_of_two_buildings_is_a_reach_of_its_own(gen):
+    """Kogge, Cloisters and the two together are three reaches, and the picker names all three.
+
+    THEY COMPOSE INTO SOMETHING NEITHER OF THEM REACHES ALONE. Kogge makes the City spokes
+    passable both ways; Cloisters lets one tile be stepped over; together they reach tiles neither
+    does -- the capture's own filter comment has said so since it was written: "from Construct in
+    kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches `south_west`, and
+    kogge+cloisters reaches `city`". What it could not do was record that, because the filter
+    demanded a secondary of None, so those turns were counted among the ones left out.
+
+    AND THE LABEL IS WHAT KEEPS THEM APART. The picker names a recording from its own buildings,
+    and a combined recording that reported only its primary would read "kogge" beside the Kogge
+    one -- which the duplicate refusal would throw out as though one of them were a mistake.
+
+    A MISSING KEY IS A REACH OF ONE. Every recording written before the capture could name a
+    secondary has no such key, and all of them are single reaches, so absent and null mean the
+    same thing here and nothing had to be recorded again. That is asked of the recordings on
+    disk, not assumed.
+
+    Falsify: drop the secondary from the label; make a missing key anything but a single reach.
+    """
+    assert gen.sow_label({"route_building": "kogge",
+                          "route_secondary_building": "cloisters"}) == "kogge + cloisters", (
+        "a reach of two buildings is not named as one, so it cannot be told from either half")
+    assert gen.sow_label({"route_building": "kogge"}) == "kogge", (
+        "a reach of one building picked up a second name")
+    assert gen.sow_label({"route_building": "cloisters"}) == "cloisters"
+    assert gen.sow_label({}) == "plain", "a sow with no reach is no longer the plain one"
+    # THE ORDER IS THE ORDER A TURN HAPPENS IN: what the sow reaches with, then what was asked
+    # before it, then what is asked after.
+    assert gen.sow_label({"route_building": "kogge", "route_secondary_building": "cloisters",
+                          "start_turn_building": "dormitory",
+                          "end_turn_building": "library"}) == \
+        "kogge + cloisters + dormitory + library", (
+        "the parts of a reach are not named in the order the turn takes them")
+
+    # AND NO TWO RECORDINGS ON DISK SHARE A NAME, which is what the label is for.
+    labels = [gen.sow_label(r) for r in gen.sow_offers()]
+    assert len(labels) == len(set(labels)), (
+        "two recordings read the same in the picker: %s" % labels)
+
+
+def test_the_capture_can_ask_for_a_reach_of_two_and_refuses_half_a_one(gen):
+    """The filter takes both halves, and a secondary with no primary is refused before anything.
+
+    THIS GUARD READS A TOOL IT CANNOT RUN. capture_sow_offers.py imports the engine, which wants
+    Python 3.12 while this board builds under whatever is to hand -- the same split that keeps
+    the dummy seed restated rather than imported. So what is checked is the SHAPE of the ask: the
+    filter compares the secondary rather than demanding None, the flag exists, and the two ways
+    of asking for half a reach are refused with a sentence rather than by the filter quietly
+    matching nothing and the refusal blaming the scenario for it.
+
+    Falsify: put `is None` back in the filter; drop the flag; let a secondary stand alone.
+    """
+    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
+    code = _py_code(src)
+
+    assert "a.sow_route_secondary_building_id == secondary_building" in code, (
+        "the filter still demands a secondary of None, so a reach of two buildings is counted "
+        "among the turns left out and can never be recorded")
+    assert "sow_route_secondary_building_id is None" not in code, (
+        "the old single-reach filter is still in place somewhere")
+    assert '"--secondary-building"' in code, "there is no way to ask for the second half"
+    assert '"route_secondary_building": secondary_building' in code, (
+        "the recording does not carry the second half, so the page cannot name it")
+
+    # THE TWO WAYS OF ASKING FOR HALF A REACH, each refused in words.
+    assert "if args.secondary_building and not args.route_building:" in code, (
+        "a secondary with no primary is not refused, and the filter would ask for a primary of "
+        "None beside a named secondary -- which no action carries")
+    assert "args.secondary_building == args.route_building" in code, (
+        "the same building may be given as both halves of a reach")
+
+    # AND EVERY MESSAGE NAMES THE REACH THE SAME WAY, so a refusal can be matched to the ask.
+    # EACH SITE BY NAME, NOT A COUNT. `>= 3` counted the definition among the callers, so
+    # reverting ONE refusal to its old spelling still left three and passed -- which a mutation
+    # found. The two refusals and the summary are asked for individually.
+    # THE DEFINITION HAS THE SAME SHAPE AS A CALL, which is why it is taken out first -- counting
+    # it among the callers is how `>= 3` came to pass with one refusal reverted.
+    assert "def reach_name(route_building, secondary_building):" in code, (
+        "the reach has no one name any more, so each message can spell it differently")
+    calls = code.replace("def reach_name(route_building, secondary_building):", "")
+    assert calls.count("reach_name(route_building, secondary_building)") == 2, (
+        "the two refusals do not both name the reach they were asked for, so one of them blames "
+        "the scenario for a reach it was never asked about: %d of 2"
+        % calls.count("reach_name(route_building, secondary_building)"))
+    assert 'reach_name(rec["route_building"], rec["route_secondary_building"])' in code, (
+        "the summary does not say which reach was recorded, so a combined recording reads as "
+        "though it were its primary alone")
+
+
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
     """The three canvases live in canvas_check/, and the board reads them from there.
 

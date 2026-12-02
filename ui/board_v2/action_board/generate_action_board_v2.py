@@ -1134,8 +1134,18 @@ def sow_label(rec: dict) -> str:
     NAMED FROM THE RECORDING, NOT THE FILENAME, which is the part of this anybody can change
     without meaning to.
     """
+    # THE SECOND HALF OF A REACH IS PART OF WHAT MAKES THIS RECORDING DIFFERENT, so it is named
+    # here with the rest. Kogge alone, Cloisters alone and the two together are three reaches and
+    # the picker has to tell them apart -- "kogge" and "kogge + cloisters" rather than two
+    # entries both reading "kogge", which is the duplicate the refusal below would have thrown
+    # out as though one of them were a mistake.
+    #
+    # READ WITH .get, SO A MISSING KEY IS A REACH OF ONE. Every recording written before the
+    # capture could name a secondary has no such key, and all of them are single reaches -- so
+    # absent and null mean the same thing and nothing had to be recorded again.
     named = [rec[key] for key in
-             ("route_building", "start_turn_building", "end_turn_building") if rec.get(key)]
+             ("route_building", "route_secondary_building",
+              "start_turn_building", "end_turn_building") if rec.get(key)]
     return " + ".join(named) if named else "plain"
 
 

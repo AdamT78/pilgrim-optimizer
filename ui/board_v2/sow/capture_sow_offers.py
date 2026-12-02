@@ -208,8 +208,25 @@ def _moved_out(before, after):
     return gone[0]
 
 
+def reach_name(route_building, secondary_building):
+    """What to call the reach being recorded, in the one form every message here uses.
+
+    A REACH CAN BE TWO BUILDINGS. Kogge and Cloisters compose -- Kogge reverses the City spokes
+    and Cloisters lets one tile be stepped over -- and the engine answers that as a third reach,
+    distinct from either alone: from Construct in kogge_and_cloisters_2p the plain sow reaches
+    `south`, Cloisters also reaches `south_west`, and the two together reach `city`. The comment
+    on the filter below has said so since the filter was written; what it could not do was record
+    it, because the filter demanded a secondary of None.
+    """
+    if route_building is None:
+        return "no route building"
+    if secondary_building is None:
+        return route_building
+    return "%s + %s" % (route_building, secondary_building)
+
+
 def offers(state, config, eng, seat=None, route_building=None, start_turn_building=None,
-           end_turn_building=None):
+           end_turn_building=None, secondary_building=None):
     """The offer tree for the active player's turn, as nodes a page can walk.
 
     A node id is the decisions taken to reach it: "" is before anything is chosen, "4" after
@@ -374,9 +391,12 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         # cannot be asked. Excluded and COUNTED, exactly like a hire: both are turns the page has
         # no way to ask about, and a recording that dropped them in silence would read as the
         # engine refusing a move it in fact allows.
+        # AND A REACH MAY BE TWO BUILDINGS, which is what `secondary_building` picks. It is
+        # `None` for every reach that is one building or none, so the three recordings that
+        # predate this ask exactly what they asked before: a secondary of None.
         actions = [a for a in every
                    if a.sow_route_building_id == route_building
-                   and a.sow_route_secondary_building_id is None
+                   and a.sow_route_secondary_building_id == secondary_building
                    and a.hired_building_id is None
                    and (end_turn_building is None
                         or a.donate_building_id != end_turn_building)]
@@ -470,7 +490,7 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
             raise SystemExit(
                 "no legal turn here sows with %s and hires nothing -- the scenario has to own "
                 "the building already, because this page cannot ask which one to use"
-                % (route_building or "no route building"))
+                % reach_name(route_building, secondary_building))
         steps_left_out = len(eng.turn_steps(state, config))
     else:
         every_step = eng.turn_steps(state, config)
@@ -500,7 +520,7 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
                     "taking %s at %d leaves no legal turn that sows with %s, so the page would "
                     "light a tile that leads nowhere"
                     % (start_turn_building, step.selected_position,
-                       route_building or "no route building"))
+                       reach_name(route_building, secondary_building)))
             lit.append(step.selected_position)
             moves[str(step.selected_position)] = {"from": frm, "to": to}
             nxt[str(step.selected_position)] = stage
@@ -546,6 +566,10 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         # page labels the recording with it, so the name a reader picks from comes from the
         # recording rather than from a filename somebody can rename.
         "route_building": route_building,
+        # AND THE SECOND BUILDING OF THE REACH, when the reach is two. `None` on every recording
+        # of a single reach, which is what the ones written before this all are -- so the page
+        # reads a missing key and a null as the same thing, and nothing had to be re-recorded.
+        "route_secondary_building": secondary_building,
         # AND WHICH START-OF-TURN STEP IT COVERS, which is the other half of what makes two
         # recordings different. A plain sow and a plain sow with Dormitory in front of it reach
         # exactly as far as each other, so the reach alone cannot tell them apart and the picker
@@ -578,6 +602,13 @@ def main():
     ap.add_argument("--route-building", default=None,
                     help="record the sow as it stands using this route building, which the "
                          "scenario must already own (e.g. cloisters); omit for the plain sow")
+    # AND THE SECOND HALF OF A REACH THAT HAS ONE. Kogge and Cloisters compose into a reach that
+    # is neither of them alone, and the engine answers it as such; without this the filter asks
+    # for a secondary of None and those turns are counted among the ones left out.
+    ap.add_argument("--secondary-building", default=None,
+                    help="record the reach this building makes TOGETHER with --route-building, "
+                         "which the scenario must already own as well (e.g. cloisters beside "
+                         "kogge); omit for a reach of one building")
     # AND THE DECISION THAT COMES BEFORE THE SOW. A relocation building is committed as a step
     # rather than carried on the sow, so this is not another reach: it is a question asked first,
     # whose answer is a different board to sow across.
@@ -596,6 +627,17 @@ def main():
     ap.add_argument("--out", default=None, help="where to write (default %s)" % OUT.name)
     args = ap.parse_args()
 
+    # A SECOND BUILDING WITH NO FIRST IS NOT A REACH. The filter would ask for a primary of None
+    # beside a named secondary, which no action carries, and the refusal further down would blame
+    # the scenario for it.
+    if args.secondary_building and not args.route_building:
+        raise SystemExit("--secondary-building names the SECOND half of a reach; give "
+                         "--route-building as well (e.g. --route-building kogge "
+                         "--secondary-building cloisters)")
+    if args.secondary_building and args.secondary_building == args.route_building:
+        raise SystemExit("--route-building and --secondary-building are both %r, and a reach of "
+                         "two buildings is two different ones" % args.route_building)
+
     eng = _engine()
     path = SCENARIOS / ("%s.json" % args.scenario)
     if not path.is_file():
@@ -604,6 +646,7 @@ def main():
     loaded = eng.load(str(path))
     rec = offers(loaded.state, loaded.config, eng,
                  route_building=args.route_building,
+                 secondary_building=args.secondary_building,
                  start_turn_building=args.start_turn_building,
                  end_turn_building=args.end_turn_building)
     rec["scenario"] = args.scenario
@@ -629,7 +672,8 @@ def main():
     # for sowing with a building this recording is not about, for hiring one mid-turn, or -- when
     # an end-of-turn building is being recorded -- for giving that very building away as alms.
     print("  %s: %d turns recorded, %d left out (a different reach, a hire%s)"
-          % (rec["route_building"] or "plain sow", rec["turns_recorded"],
+          % (reach_name(rec["route_building"], rec["route_secondary_building"])
+             if rec["route_building"] else "plain sow", rec["turns_recorded"],
              rec["turns_left_out"],
              ", or donating the %s" % rec["end_turn_building"]
              if rec["end_turn_building"] else ""))
