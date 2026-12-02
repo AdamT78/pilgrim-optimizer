@@ -977,6 +977,76 @@ var MERCHANT_LAYERS = __MERCHANT_LAYERS__;
 // a moment of being watched.
 var MERCHANT_LEAVE_MS = 2000;
 
+// HOW LONG THE BOARD HAS NO MERCHANT ON IT AT ALL, in milliseconds.
+//
+// IT IS THERE TO MAKE ROOM FOR TWO SOUNDS. Without it the gap is 32 milliseconds -- measured,
+// not guessed: he has 106 pixels of road and his last visible pixel leaves at 102, which is
+// 98.4% of the way through a run that is still accelerating, so the final four pixels go by at
+// about 114 px/s. Two frames. Leaving and arriving were one event with one moment, and two cues
+// fired across it would have overlapped into a single noise.
+//
+// SO THE SECOND IS THE SOUND'S, not the picture's. Nothing is drawn during it: he is off the
+// tile he left and not yet on the tile he is going to, which is the one moment in this sequence
+// where the board is telling the truth about where the Merchant is -- in between.
+var MERCHANT_GAP_MS = 1000;
+
+// AND HOW HE STOPS, which is the departure's physics run backwards.
+//
+// A WAGON THAT IS HALTED PITCHES FORWARD AND THEN ROCKS BACK. Leaving, the bed leans AWAY from
+// the pull; arriving, the momentum of the load carries it over the axles the other way, and what
+// is left when the wagon stops is a bed tipped forward with nowhere to go but back. So the
+// settle is a damped swing that starts at its extreme with no angular speed -- which is exactly
+// what a bed that has just been stopped is doing -- and dies out over rather less than a second.
+//
+// IT ENDS AT EXACTLY NOUGHT, and that is not a detail. The drawing it hands back to is the
+// resting marker, which is the bed and the wheels at zero; a settle that finished at a tenth of
+// a degree would snap the last tenth away in one frame at the moment the player's eye is on it.
+//
+// 2480 IS THE SAME QUARTER SPEED THE DEPARTURE RUNS AT, and it is here because the two were
+// chosen apart and disagreed. The departure was slowed to a quarter and the settle was shipped
+// at the speed it was drawn at -- 620 -- so the rock on the board ran four times faster than
+// the rock that had been looked at and agreed, at three-quarters the size and a quarter the
+// contrast. It read as a different animation because it was one. Whatever these two are set to
+// they want setting together: this is one event, and half of it in slow motion is worse than
+// either speed throughout.
+//
+// THE PRICE IS THE WHOLE PRESS. 2000 to leave, 1000 of empty board, 2480 to settle: five and a
+// half seconds from the button to the last movement, on a board where everything else answers
+// in the frame it was pressed. That is defensible only because this is the one control that is
+// the board acting rather than the board answering.
+var MERCHANT_SETTLE_MS = 2480;
+
+// HOW FAR THE BED TIPS FORWARD AT THE INSTANT HE STOPS, in degrees.
+//
+// BIGGER THAN THE DEPARTURE'S LEAN, because stopping is more abrupt than starting: a team takes
+// up the load over a beat and the ground takes it away all at once.
+var MERCHANT_TIP_DEG = 2.6;
+
+// HOW MANY TIMES IT SWINGS ACROSS THE SETTLE, and how fast that dies.
+//
+// ONCE, NOT A WOBBLE. At 1.55 swings with this damping he goes over, comes back past level by
+// about a fifth of what he started with, and is done -- three crossings of the level line. More
+// swings reads as a spring; fewer reads as a thing being set down by hand.
+var MERCHANT_SETTLE_SWINGS = 1.55;
+var MERCHANT_SETTLE_DAMP = 3.0;
+
+// AND THE LAST OF THE ROLL, as a fraction of the wagon's own width. It is NOUGHT.
+//
+// IT WAS 0.0547 AND IT LOOKED LIKE A WHEEL SLIPPING, which is the one thing everything else
+// here is built to make impossible. The arithmetic was right: over that creep the body moves
+// 5.3 screen pixels and a spoke tip moves 5.3 screen pixels, the same distance, exactly as
+// distance-over-radius requires. The EYE does not weigh them the same. A smooth amber shape
+// shifting five pixels at 26% opacity is invisible; a spoked wheel sweeping the same five
+// pixels is a wheel spinning, because half a dozen high-contrast edges cross the same ground.
+// So the wagon read as standing still with its wheels turning under it.
+//
+// THE MACHINERY STAYS AND THE NUMBER GOES TO NOUGHT. wagonSettleRoll is still here and still
+// guarded, because the creep is right in principle and may be wanted at a larger draw or a
+// higher opacity; what it is not is right at the size and the haze this board draws the
+// Merchant at. A fraction rather than a pixel count, so whatever it is set to survives the
+// trade slider.
+var MERCHANT_LAST_ROLL = 0.0;
+
 // HOW FAR THE BED LEANS BACK at the hardest the team pulls, in degrees.
 //
 // SMALL, BECAUSE IT IS NOT A CARTOON. The whole wagon is about 50 pixels tall on a shipped
@@ -1258,8 +1328,98 @@ function wagonProfile(travel){
   return {d: d, a: a, amax: amax};
 }
 
+// THE SETTLE, as an angle over the arrival. Nose-down is positive.
+//
+// A DAMPED SWING FROM REST, which is the one shape a stopped load can make: it starts at the tip
+// it was left at, with no angular speed, and every swing after is smaller than the last. Pure,
+// and taking its numbers from the constants above, so a guard can run it rather than read it.
+function wagonTip(u){
+  return MERCHANT_TIP_DEG * Math.exp(-MERCHANT_SETTLE_DAMP * u * 2)
+       * Math.cos(2 * Math.PI * MERCHANT_SETTLE_SWINGS * u);
+}
+
+// AND HOW MUCH OF THE LAST ROLL HE HAS DONE, from 0 to 1.
+//
+// DECELERATING INTO A DEAD STOP A THIRD OF THE WAY IN, never after. The rock is what the stop
+// produces, so the rolling has to be over while the rocking is still going on; a wagon still
+// creeping forward while its bed swings is a wagon on ice.
+function wagonSettleRoll(u){
+  var k = Math.min(1, u / 0.34);
+  return 1 - Math.pow(1 - k, 3);
+}
+
 // IS THE MERCHANT MID-JOURNEY. One press at a time; see departMerchant.
 var MERCHANT_RUN = false;
+
+// THE WAGON, TAKEN APART, STANDING EXACTLY WHERE THE RESTING ONE STANDS.
+//
+// ONE BUILDER FOR BOTH ENDS OF THE JOURNEY. He comes apart to leave and he comes apart to
+// settle, and those are the same three elements in the same three places; written at both ends
+// they would be two answers the first time one of them was edited.
+//
+// MEASURED OFF THE RESTING WAGON RATHER THAN WORKED OUT AGAIN. drawGrid has already placed a
+// wagon here; this reads that element's own left, bottom, width and height back off it. Two
+// calculations for one position agree right up until one of them changes, and the moment they
+// disagree is the moment somebody is looking.
+function wagonLayers(cell, rest){
+  var M = MERCHANT_LAYERS;
+  var L = {left: parseFloat(rest.style.left), bottom: parseFloat(rest.style.bottom),
+           w: parseFloat(rest.style.width), h: parseFloat(rest.style.height)};
+  var run = el("div", "merchrun", {left: px(L.left), bottom: px(L.bottom),
+                                   width: px(L.w), height: px(L.h),
+                                   opacity: String(MERCHANT_HAZE)}, cell);
+  var bed = el("div", "mbed",
+               {height: px(L.h * M.bodyH),
+                backgroundImage: "url(" + M.body + ")",
+                // THE POINT BETWEEN THE AXLES, in the BED's own coordinates -- which is why the
+                // second number is over 100%: the axles are below the bottom of the bed.
+                transformOrigin: (100 * ((M.rearL + M.frontL) / 2 + M.wheelW / 2)) + "% "
+                                 + (100 * (M.wheelT + M.wheelH / 2) / M.bodyH) + "%"}, run);
+  var whs = [M.rearL, M.frontL].map(function(lf){
+    return el("div", "mwh", {left: px(L.w * lf), top: px(L.h * M.wheelT),
+                             width: px(L.w * M.wheelW), height: px(L.h * M.wheelH),
+                             backgroundImage: "url(" + M.wheel + ")"}, run);
+  });
+  return {run: run, bed: bed, whs: whs, L: L};
+}
+
+// THE MERCHANT ARRIVING, WHICH IS THE ONLY PART OF THIS HE IS STILL ON SCREEN FOR.
+//
+// IT RUNS AFTER THE MOVE AND CHANGES NO STATE. By the time this is called the Merchant IS on the
+// new duty and drawGrid has drawn him resting there; all this does is stand the taken-apart
+// wagon in the resting one's place for six hundred milliseconds, rock it, and put the resting
+// one back. Nothing downstream can tell the difference, which is the point: if the layers are
+// missing, or a rebuild sweeps the pieces away mid-rock, the board is already correct.
+//
+// THE RESTING WAGON IS HIDDEN AND NOT REMOVED. It is what the settle hands back to, and the
+// cheapest way to hand back to a thing is to have kept it.
+function arriveMerchant(){
+  var cell = document.getElementById("dcell-" + S.merchant);
+  var rest = cell ? cell.querySelector(".merchbg") : null;
+  var M = MERCHANT_LAYERS;
+  if (!rest || !M || !M.body || !M.wheel) return false;
+  var W = wagonLayers(cell, rest), L = W.L;
+  rest.style.visibility = "hidden";
+  var roll = L.w * MERCHANT_LAST_ROLL, radius = L.w * M.radius, t0 = null;
+  function done(){
+    W.run.remove();
+    rest.style.visibility = "";
+  }
+  function step(now){
+    if (!W.run.isConnected || !rest.isConnected){ done(); return; }
+    if (t0 === null) t0 = now;
+    var u = Math.min(1, (now - t0) / MERCHANT_SETTLE_MS);
+    var d = roll * wagonSettleRoll(u);
+    W.run.style.transform = "translateX(" + (d - roll) + "px)";
+    var deg = d / radius * 180 / Math.PI;
+    for (var j = 0; j < W.whs.length; j++) W.whs[j].style.transform = "rotate(" + deg + "deg)";
+    W.bed.style.transform = "rotate(" + wagonTip(u) + "deg)";
+    if (u < 1){ requestAnimationFrame(step); return; }
+    done();
+  }
+  requestAnimationFrame(step);
+  return true;
+}
 
 // THE MERCHANT LEAVING A TILE, AND THEN HAVING LEFT IT.
 //
@@ -1303,30 +1463,28 @@ function departMerchant(){
   // Merchant moves the way he did before any of this existed.
   if (MERCHANT_RUN || !rest || !M || !M.body || !M.wheel) return moveMerchant();
 
-  var L = {left: parseFloat(rest.style.left), bottom: parseFloat(rest.style.bottom),
-           w: parseFloat(rest.style.width), h: parseFloat(rest.style.height)};
+  var W = wagonLayers(cell, rest), L = W.L;
   // FAR ENOUGH TO BE GONE, measured to the edge rather than set to a round number.
-  var travel = cell.getBoundingClientRect().width - L.left + 4;
+  //
+  // clientWidth AND NOT getBoundingClientRect().width, WHICH IS NOT A PREFERENCE. `L.left` is
+  // read off `style.left`, so it is in the board's own layout pixels; the board is drawn scaled,
+  // so a rectangle measured off the screen is in different units entirely -- 215.67 against a
+  // layout width of 267 when this was found. Subtracting one from the other gave 79 pixels of
+  // road where 130 were needed, and about forty pixels of wagon stopped short and vanished where
+  // they stood instead of sliding out of the tile. clientWidth is the padding box in layout
+  // pixels, which is the same frame `style.left` is measured in and the same frame the wagon is
+  // moved in.
+  var travel = cell.clientWidth - L.left + 4;
 
-  var run = el("div", "merchrun", {left: px(L.left), bottom: px(L.bottom),
-                                   width: px(L.w), height: px(L.h),
-                                   opacity: String(MERCHANT_HAZE)}, cell);
-  var bed = el("div", "mbed",
-               {height: px(L.h * M.bodyH),
-                backgroundImage: "url(" + M.body + ")",
-                // THE POINT BETWEEN THE AXLES, in the BED's own coordinates -- which is why the
-                // second number is over 100%: the axles are below the bottom of the bed.
-                transformOrigin: (100 * ((M.rearL + M.frontL) / 2 + M.wheelW / 2)) + "% "
-                                 + (100 * (M.wheelT + M.wheelH / 2) / M.bodyH) + "%"}, run);
-  var whs = [M.rearL, M.frontL].map(function(lf){
-    return el("div", "mwh", {left: px(L.w * lf), top: px(L.h * M.wheelT),
-                             width: px(L.w * M.wheelW), height: px(L.h * M.wheelH),
-                             backgroundImage: "url(" + M.wheel + ")"}, run);
-  });
+  var run = W.run, bed = W.bed, whs = W.whs;
   rest.remove();
 
   var P = wagonProfile(travel), radius = L.w * M.radius, t0 = null;
   MERCHANT_RUN = true;
+  // AND HE IS HEARD TO GO. sfxWake first because this is a press and therefore a gesture, which
+  // is what an audio context needs before it will play anything -- and the arriving cue, a
+  // second and a half later, is on a timer with no gesture of its own to wake it.
+  sfxWake(); sfx("wagon_leaves");
   function step(now){
     if (!run.isConnected){ MERCHANT_RUN = false; return; }
     if (t0 === null) t0 = now;
@@ -1337,9 +1495,25 @@ function departMerchant(){
     for (var j = 0; j < whs.length; j++) whs[j].style.transform = "rotate(" + deg + "deg)";
     bed.style.transform = "rotate(" + (-MERCHANT_LEAN_DEG * P.a[i] / P.amax) + "deg)";
     if (t < 1){ requestAnimationFrame(step); return; }
-    MERCHANT_RUN = false;
     run.remove();
-    moveMerchant();
+    // AND THEN A SECOND OF NOTHING. See MERCHANT_GAP_MS. MERCHANT_RUN stays true across it, so
+    // a second press during the pause is ignored rather than starting a departure from a tile
+    // he is already leaving -- and so the two cues cannot overlap each other.
+    //
+    // REFUSED IF HE HAS MOVED MEANWHILE. A reset during the pause puts the Merchant back where
+    // the build opened him, and a timer that fired regardless would then walk him one tile on
+    // from THAT, which is a press nobody made. The move is only made if he is still standing
+    // where this departure left from.
+    window.setTimeout(function(){
+      MERCHANT_RUN = false;
+      if (S.merchant !== from) return;
+      // AND HE IS HEARD TO ARRIVE, on the frame he appears rather than a beat into the rock.
+      // The bed is at its most tipped at that instant -- the settle starts at its extreme and
+      // decays from there -- so the sound and the picture are both at their strongest together.
+      sfx("wagon_arrives");
+      moveMerchant();
+      arriveMerchant();
+    }, MERCHANT_GAP_MS);
   }
   requestAnimationFrame(step);
   return true;
@@ -5043,7 +5217,21 @@ var SFX = __SFX__;
 // AND `place` IS SELECT'S, because it is select's clip until a footfall is cut for it -- see
 // CUE_BORROWS. A number of its own here would be a second thing to change when the clip is
 // replaced, and the one that would be forgotten.
-var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.23};
+// THE WAGON'S LEVEL IS DERIVED, NOT CHOSEN. gainDb in attribution.json is a per-file
+// measurement -- the trim that would bring that file to -24 LUFS -- and these numbers are the
+// page's own choice of how loud each cue plays, which is why the two do not track each other.
+// set3_select is measured at -13.0 LUFS and played at 0.23, so it reaches the ear at about
+// -25.8; the wagon is measured at -26.41, which is quiet enough that matching the select click
+// would want 1.07 -- and a gain here may not exceed 1, which a guard says out loud. That cap is
+// right: above 1 this is amplification, and amplification belongs in the clip or nowhere.
+//
+// SO IT PLAYS WIDE OPEN, AT -26.4 LUFS, which is 0.6 dB under the select click -- a difference
+// nobody can hear, and the whole of what the cap costs here. The lever that remains, if the
+// wagon ever needs to be louder than this, is the CLIP: re-cut a louder window, or accept that
+// sfx/README.md's "no normalising" rule is what is holding it down and argue with that rule
+// rather than quietly working around it with a number.
+var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.23,
+                wagon_leaves: 1.0, wagon_arrives: 1.0};
 var SFX_ON = true, actx = null, BUF = {};
 
 // THE AMBIENT BEDS. A duty action is a place, and choosing it should put you in that place --

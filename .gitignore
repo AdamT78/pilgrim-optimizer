@@ -87,3 +87,4 @@ tests/layout_lab/.mut*_stash/
 # the folder is not an invisible hole in the tree.
 ui/board_v2/sfx/_masters/*
 !ui/board_v2/sfx/_masters/README.md
+_probe/

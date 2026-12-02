@@ -10959,16 +10959,136 @@ def test_the_merchant_always_leaves_to_the_right(tmpl):
     assert m, "departMerchant no longer has a `var travel = ...` to check"
     # FAR ENOUGH ON EVERY ARRANGEMENT THE SLIDERS REACH, not just on the shipped one: his LEFT
     # edge has to pass the tile's right edge, or a sliver of wagon is left standing on the tile.
-    cases = [(215.67, 113.47, 96.54), (160.0, 20.0, 60.0), (300.0, 250.0, 48.0),
-             (120.0, 0.0, 119.0)]
+    # THE TWO WIDTHS ARE DELIBERATELY DIFFERENT HERE, and that is the whole point of this
+    # half of the guard. The wagon is placed and moved in the board's own LAYOUT pixels --
+    # `style.left`, which is what departMerchant reads -- and the board is drawn scaled, so the
+    # same cell measures 267 wide in layout and 215.67 on screen. An earlier version of this
+    # test handed the stub one number for both and passed happily while the code subtracted a
+    # screen width from a layout offset: 79 pixels of road where 130 were needed, and about
+    # forty pixels of wagon vanishing where they stood. A stub that cannot tell the two apart
+    # cannot catch that, so this one tells them apart.
+    cases = [(267.0, 215.67, 140.59), (200.0, 160.0, 20.0), (380.0, 300.0, 310.0),
+             (150.0, 120.0, 0.0)]
     got = _node("function travelFor(cell, L){ return %s; }" % m.group(1),
-                "%s.map(function(c){ return travelFor({getBoundingClientRect: function(){"
-                " return {width: c[0]}; }}, {left: c[1], w: c[2]}); })"
-                % json.dumps([list(c) for c in cases]))
-    for (cellw, left, _w), travel in zip(cases, got):
-        assert travel >= cellw - left, (
-            "on a %r tile with the wagon at %r he travels %r, which leaves him on the tile"
-            % (cellw, left, travel))
+                "%s.map(function(c){ return travelFor({clientWidth: c[0],"
+                " getBoundingClientRect: function(){ return {width: c[1]}; }},"
+                " {left: c[2], w: 96.5}); })" % json.dumps([list(c) for c in cases]))
+    for (layout, screen, left), travel in zip(cases, got):
+        # EVERY CASE HAS THE SCREEN WIDTH SMALLER THAN THE LAYOUT ONE, as the real board does,
+        # so this single assertion separates the two: measured in layout pixels it clears the
+        # tile, and measured in screen pixels it falls short of this line every time.
+        assert travel >= layout - left, (
+            "on a tile %r wide in layout (%r on screen) with the wagon at %r he travels only "
+            "%r, which leaves him standing on it" % (layout, screen, left, travel))
+
+
+def test_the_wagon_settles_when_it_stops_instead_of_simply_being_there(tmpl):
+    """The bed pitches forward, rocks back once, and finishes at exactly level.
+
+    IT IS THE DEPARTURE RUN BACKWARDS. Leaving, the bed leans away from the pull; arriving, the
+    load carries it over the axles the other way, so what is left when the wagon is halted is a
+    bed tipped FORWARD with nowhere to go but back. A settle that began at nought and worked up
+    to a tip would be a wagon starting to move again.
+
+    AND IT HAS TO LAND ON NOUGHT. What the rock hands back to is the resting marker, which is
+    the bed at zero degrees; a settle finishing a tenth of a degree out would snap that tenth
+    away in a single frame, at the one moment the player is looking straight at it.
+
+    ONCE, NOT A WOBBLE. Three crossings of the level line is over, back, and done.
+    """
+    pre = "\n".join([
+        "var MERCHANT_TIP_DEG = %s;" % _decl(tmpl, "MERCHANT_TIP_DEG"),
+        "var MERCHANT_SETTLE_SWINGS = %s;" % _decl(tmpl, "MERCHANT_SETTLE_SWINGS"),
+        "var MERCHANT_SETTLE_DAMP = %s;" % _decl(tmpl, "MERCHANT_SETTLE_DAMP"),
+        _function(tmpl, "wagonTip"),
+    ])
+    s = _node(pre, "Array.from({length: 241}, function(_, i){ return wagonTip(i / 240); })")
+    assert s[0] > 0.5, "the bed does not start tipped forward: it opens at %r" % s[0]
+    assert abs(s[-1]) < 0.02, (
+        "the settle ends at %r degrees rather than level, so the last of it is snapped away "
+        "in one frame" % s[-1])
+    crossings = sum(1 for i in range(1, len(s)) if (s[i] < 0) != (s[i - 1] < 0))
+    assert 1 <= crossings <= 4, (
+        "the bed crosses level %d times, which is a spring rather than a wagon settling"
+        % crossings)
+    assert min(s) < 0, "it never comes back past level at all, so it does not rock"
+    # and every swing is smaller than the one before it -- that is what damped means
+    assert abs(min(s)) < s[0], (
+        "it swings back further (%r) than it was tipped (%r), which no stopped load does"
+        % (min(s), s[0]))
+
+
+def test_the_last_of_the_roll_is_over_before_the_rocking_is(tmpl):
+    """He creeps forward into the stop and is still well before the bed stops moving.
+
+    A WAGON STILL CREEPING WHILE ITS BED SWINGS IS A WAGON ON ICE. The rock is what the STOP
+    produces, so the rolling has to be finished while the rocking is still going on -- and the
+    roll must never run backwards, because a wheel that reverses at the end of a journey is a
+    wheel that has been animated rather than driven.
+    """
+    pre = _function(tmpl, "wagonSettleRoll")
+    r = _node(pre, "Array.from({length: 101}, function(_, i){ return wagonSettleRoll(i / 100); })")
+    assert abs(r[0]) < 1e-9, "the roll does not start from nothing: %r" % r[0]
+    assert abs(r[-1] - 1) < 1e-9, "the roll never completes: it ends at %r" % r[-1]
+    for i in range(1, len(r)):
+        assert r[i] >= r[i - 1] - 1e-12, "the roll goes backwards at %d%%" % i
+    done = next(i for i in range(len(r)) if r[i] > 0.999)
+    assert done < 50, (
+        "he is still rolling %d%% of the way through the settle, so the bed rocks while the "
+        "wagon is still moving" % done)
+
+
+def test_the_arrival_changes_nothing_and_hands_back_what_it_found(tmpl):
+    """The rock is decoration over a board that is already correct.
+
+    THE MOVE HAS ALREADY HAPPENED BY THEN. arriveMerchant runs after moveMerchant, on a board
+    drawGrid has already drawn right, so it must not touch the state at all: if the layers are
+    missing, or a rebuild sweeps its pieces away mid-rock, what is left behind has to be the
+    resting wagon and nothing else. That is why the resting one is HIDDEN rather than removed --
+    the cheapest way to hand back to a thing is to have kept it.
+    """
+    body = _code(_function(tmpl, "arriveMerchant"))
+    assert "S.merchant =" not in body and "moveMerchant" not in body, (
+        "the arrival moves the Merchant, which is a second place the state changes")
+    assert "drawGrid" not in body, "the arrival rebuilds the board it was handed"
+    assert "rest.remove()" not in body, (
+        "the arrival removes the resting wagon instead of hiding it, so there is nothing to "
+        "hand back to if a rebuild interrupts the rock")
+    assert 'rest.style.visibility = "hidden"' in body and 'rest.style.visibility = ""' in body, (
+        "the resting wagon is not hidden and shown again around the rock")
+    assert "isConnected" in body, (
+        "the rock does not notice being swept away by a rebuild, so it goes on posing elements "
+        "that are no longer on the board")
+
+
+def test_the_board_is_empty_for_a_beat_between_leaving_and_arriving(tmpl):
+    """The move waits out MERCHANT_GAP_MS, and is dropped if he moved meanwhile.
+
+    THIRTY-TWO MILLISECONDS IS NOT ROOM FOR TWO SOUNDS. Measured on the built page: the wagon's
+    last visible pixel leaves at 98.4% of a run that is still accelerating, so leaving and
+    arriving were two names for one moment and two cues fired across it would have been one
+    noise. The pause is the sound's, not the picture's -- nothing is drawn during it.
+
+    AND THE TIMER IS NOT ALLOWED TO BE RIGHT ABOUT A STALE WORLD. A reset during the pause puts
+    the Merchant back where the build opened him; a timer that fired regardless would walk him
+    one tile on from there, which is a press nobody made. So the move is conditional on his
+    still standing where this departure left from -- the same lesson the orphan check learned,
+    at the other end of the run.
+    """
+    gap = _decl(tmpl, "MERCHANT_GAP_MS")
+    assert float(gap) > 0, "the gap is %s, so the two cues land on top of each other" % gap
+    body = _code(_function(tmpl, "departMerchant"))
+    assert "MERCHANT_GAP_MS" in body, "the departure no longer waits for anything"
+    # the move must be BEHIND the wait, not beside it
+    held = body[body.index("setTimeout"):]
+    assert "moveMerchant()" in held, "the move does not happen inside the pause"
+    assert "S.merchant !== from" in held, (
+        "the delayed move is not checked against where he actually is, so a reset during the "
+        "pause would move him from wherever the reset put him")
+    assert held.index("S.merchant !== from") < held.index("moveMerchant()"), (
+        "the check comes after the move, which is not a check")
+    for cue in ("wagon_leaves", "wagon_arrives"):
+        assert 'sfx("%s")' % cue in body, "nothing sounds the %s cue" % cue
 
 
 def test_a_rebuild_moves_the_films_rather_than_making_them_again(tmpl):
@@ -11085,3 +11205,25 @@ def test_a_wheel_that_is_not_its_own_disc_is_refused(gen, tmp_path, monkeypatch)
     layers, notes = gen.bundled_merchant_layers()
     assert not layers, "a wheel 6 pixels wider than its own disc was accepted"
     assert any("axle" in n for n in notes), "the refusal does not say why: %r" % notes
+
+
+
+def test_every_cue_the_page_sounds_is_a_cue_the_build_bundles(tmpl, gen):
+    """Every `sfx("x")` in the page names a slot the build actually fills.
+
+    A CUE THAT RESOLVES TO NOTHING IS SILENCE WITH NOTHING SAYING WHY. The asset side of this
+    is already guarded -- every slot in CUE_SLOTS must have a clip or a recorded loan -- but
+    that guard walks the SLOTS, so a call in the page for a cue nobody ever declared is
+    invisible to it: sfx() looks the name up, finds no buffer, and returns. This walks the
+    other way, from the calls to the slots, and closes that side.
+
+    It was written because the author of the wagon cues did exactly that: wired two sfx()
+    calls for cues that were not in CUE_SLOTS, on the reasoning that they would simply be quiet
+    until the clips arrived. They would have been -- permanently and silently.
+    """
+    cues = sorted(set(re.findall(r'\bsfx\("([a-z_]+)"\)', _code(tmpl))))
+    assert cues, "the page sounds no cues at all, which cannot be right"
+    unknown = [c for c in cues if c not in gen.CUE_SLOTS]
+    assert not unknown, (
+        "the page sounds %s and the build bundles %s, so %s resolve%s to nothing"
+        % (cues, sorted(gen.CUE_SLOTS), unknown, "" if len(unknown) > 1 else "s"))

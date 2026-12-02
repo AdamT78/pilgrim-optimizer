@@ -9,19 +9,19 @@
       "attributionRequired": false,
       "shareAlike": false
     },
-      "project-authored": {
-        "name": "Made by hand by this project's author, in an editor. Nothing traced, filmed, diffused or model-generated is in the file and no upstream footage was used, so there is no third party's licence to honour and nobody to attribute. DISTINCT FROM `project-generated`, which means output a script in this repository produces and can produce again: this was composed by a person, the editor project is not in the tree, and the file is therefore the artefact rather than a rebuildable one.",
-        "url": "",
-        "attributionRequired": false,
-        "shareAlike": false
-      },
+    "project-authored": {
+      "name": "Made by hand by this project's author, in an editor. Nothing traced, filmed, diffused or model-generated is in the file and no upstream footage was used, so there is no third party's licence to honour and nobody to attribute. DISTINCT FROM `project-generated`, which means output a script in this repository produces and can produce again: this was composed by a person, the editor project is not in the tree, and the file is therefore the artefact rather than a rebuildable one.",
+      "url": "",
+      "attributionRequired": false,
+      "shareAlike": false
+    },
     "krea-2-community": {
-    "name": "Generated locally with the open-weight Krea 2 Turbo checkpoint in ComfyUI -- NOT through Krea's hosted service, so the hosted terms do not apply and the weights' own licence governs. That is the Krea 2 Community License Agreement v.1 (22 June 2026). OUTPUTS: \"You own all Outputs you generate, subject to your compliance with this Agreement\"; Krea claims no ownership and the holder is solely responsible for them. COMMERCIAL USE IS PERMITTED BUT CONDITIONAL, and the condition is the one thing a record like this exists to carry: company-wide annual revenue, counted across affiliates under common ownership on a trailing-twelve-month basis, must stay UNDER 1,000,000 USD. At or above it a separate enterprise licence is required BEFORE any commercial use, and reaching the threshold mid-use obliges you to stop commercial use immediately and contact Krea. ATTRIBUTION IS NOT REQUIRED FOR OUTPUTS, which is why attributionRequired is false: the naming and NOTICE duties in that agreement attach to DISTRIBUTING the model or a derivative of it, and this project ships neither -- it ships pictures. Two further live conditions: the Acceptable Use Policy and reasonable content filtering bind the use of the model, and AI generation must be disclosed where law or a platform's policy requires it, which several game storefronts do. AND IT IS REVOCABLE, unlike the OpenAI assignment the rest of this tree relies on: the grant is non-exclusive, royalty-free and revocable, terminates automatically on breach, and ends if the holder brings a legal claim against Krea over the model. Verified against the licence text on 2026-11-17; re-read it before release rather than trusting this paragraph.",
-    "url": "https://krea.ai/krea-2-licensing",
-    "attributionRequired": false,
-    "shareAlike": false
-  },
-  "openai-generated": {
+      "name": "Generated locally with the open-weight Krea 2 Turbo checkpoint in ComfyUI -- NOT through Krea's hosted service, so the hosted terms do not apply and the weights' own licence governs. That is the Krea 2 Community License Agreement v.1 (22 June 2026). OUTPUTS: \"You own all Outputs you generate, subject to your compliance with this Agreement\"; Krea claims no ownership and the holder is solely responsible for them. COMMERCIAL USE IS PERMITTED BUT CONDITIONAL, and the condition is the one thing a record like this exists to carry: company-wide annual revenue, counted across affiliates under common ownership on a trailing-twelve-month basis, must stay UNDER 1,000,000 USD. At or above it a separate enterprise licence is required BEFORE any commercial use, and reaching the threshold mid-use obliges you to stop commercial use immediately and contact Krea. ATTRIBUTION IS NOT REQUIRED FOR OUTPUTS, which is why attributionRequired is false: the naming and NOTICE duties in that agreement attach to DISTRIBUTING the model or a derivative of it, and this project ships neither -- it ships pictures. Two further live conditions: the Acceptable Use Policy and reasonable content filtering bind the use of the model, and AI generation must be disclosed where law or a platform's policy requires it, which several game storefronts do. AND IT IS REVOCABLE, unlike the OpenAI assignment the rest of this tree relies on: the grant is non-exclusive, royalty-free and revocable, terminates automatically on breach, and ends if the holder brings a legal claim against Krea over the model. Verified against the licence text on 2026-11-17; re-read it before release rather than trusting this paragraph.",
+      "url": "https://krea.ai/krea-2-licensing",
+      "attributionRequired": false,
+      "shareAlike": false
+    },
+    "openai-generated": {
       "name": "OpenAI-generated output; rights assigned to the user under the OpenAI Europe Terms of Use. Not CC0, public domain or royalty-free stock",
       "url": "https://openai.com/policies/eu-terms-of-use/",
       "attributionRequired": false,
@@ -2933,7 +2933,6 @@
       "sha256": "4db53b4e2479cb011f982e03e6e370d7628324989625eca3d3f3cfa64fca531f"
     },
     "controls/icons/control_map_icon_v04.webp": {
-
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
       "licence": "openai-generated",
@@ -2966,7 +2965,6 @@
       "sha256": "4c57e117da9e1bce642c99bb5bd0a240438a3b5401aa2617ba647124cf18d211"
     },
     "controls/icons/control_hire_icon_v04.webp": {
-
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
       "licence": "openai-generated",
@@ -2999,7 +2997,6 @@
       "sha256": "fcd2bc9c3758a5e0205582085f0c169bf24e095930dbfade39b14c7624f626f8"
     },
     "controls/icons/control_commit_icon_v04.webp": {
-
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
       "licence": "openai-generated",
@@ -3260,34 +3257,34 @@
       "reproducibleBy": "tools/duty_art/knockout_icons.py --write, which rebuilds every one of these from the icons it finds. The thresholds and the cream are constants at the top of that file.",
       "sha256": "27656573c962c47cc5442b9ebb4ad69adc3f204be2602a89abb929db7d4895db"
     },
-      "effects/duty_open_smoke_v01.mp4": {
-        "state": "present",
-        "creator": "The project's author",
-        "licence": "project-authored",
-        "source": "hand-built in a video editor for this project; no upstream footage, no stock, nothing model-generated, and no URL to point at.",
-        "collection": "Pilgrim board_v2 board effects",
-        "title": "Open duty, rising smoke",
-        "role": "WHAT AN OPEN DUTY TILE LOOKS LIKE IN ACTION SELECTION. A tile this seat has an Acolyte on carries this behind its figures; a tile it has none on carries nothing. Warm smoke rising off the line the Acolytes stand on and thinning out before the top, drawn on black so the page can screen it over the rectangle and the black costs nothing -- there is no alpha channel in it and none is needed.\nIT REPLACED A STILL GOLD GRADIENT, which is worth recording because the gradient is what this has to beat: the cue before that was a 1px warm edge on the icon frame, and it failed in use for want of AREA rather than contrast. Both are gone.",
-        "notes": "ONE FILE, EIGHT TILES, EIGHT DIFFERENT PLACES IN IT. The page gives each duty its own start offset so the wheel does not pulse in unison: the twelve seconds are divided evenly among the eight duties in clock order from north, floored to whole seconds, which is 0, 1, 3, 4, 6, 7, 9 and 10. The increments alternate 1 and 2 and the last step closes the loop, so the arrangement repeats exactly and no two tiles ever coincide.\nINLINED, NOT SERVED. generate_action_board_v2.py reads these bytes at build time and writes them into the page as a data URI, the way the interface sounds are handled; nothing in generated/ points at this path at run time.",
-        "modifications": "NONE. The file ships byte for byte as it was delivered -- 97520 bytes, sha256 below matching the source -- and that is deliberate rather than incidental: re-encoding is the one thing that would cost the 48 fps the effect was authored at, and a smoke loop resampled to 30 or 60 stops being seamless at the wrap.",
-        "reproducibleBy": "nothing in this repository. The editor project it was composed in is not in the tree, so this file is the artefact and not a build output; a change means a new version beside it rather than a re-run.",
-        "measured": "12.000 s, 576 frames at 48/1 fps, 192 x 128, H.264 High, yuv420p, 95.2 KB. The tile is 196 x 128 as a border box and 192 x 124 inside its 2px border, so the width matches the inner box and the height the outer one; the page covers from the floor rather than relying on either. ITS BACKGROUND IS NOT TRUE BLACK: it renders at rgb(4, 6, 8), steady to within one level across the whole loop, which matters because the page composites the clip with `screen` and screen only makes TRUE black disappear. The board's canvas is set to that same value -- --film-black in action_board_v2.html.tmpl -- so a lit tile leaves no rectangle on the board. Replace this clip with one drawn on a different black and that declaration has to move with it; a guard holds the two together.",
-        "sha256": "8c72dc6c7118c30519054454c7998359707ef6e2d64e010afec622de7d282b36"
-      },
-      "effects/duty_sow_smoke_v01.mp4": {
-        "state": "present",
-        "creator": "The project's author",
-        "licence": "project-authored",
-        "source": "hand-built in a video editor for this project; no upstream footage, no stock, nothing model-generated, and no URL to point at.",
-        "collection": "Pilgrim board_v2 board effects",
-        "title": "Sowing, smouldering duty",
-        "role": "WHAT A TILE THIS SEAT'S ACOLYTES STAND ON LOOKS LIKE DURING SOWING. The same set of tiles the Action Selection clip marks -- where your figures are -- under a different film, because the two phases ask different things of that set: in Action Selection it is where you may ACT, and in Sowing it is where your people are STANDING before you move them.\nSO IT IS THE QUIET ONE ON PURPOSE, and measurably so rather than by eye. Against duty_open_smoke_v01.mp4: mean luma 24.1 against 42.1, peak 79 against 105, 45% of the frame above a quarter brightness against 62%, and half the frame-to-frame movement -- 0.053 against 0.137. A smoulder beside a billow. Two cues that read the same would leave the phase carried by nothing but the word in the bar.\nAN EARLIER TAKE WAS SET ASIDE FOR BEING TOO STILL, at 0.026 -- a fifth of the Action Selection clip's movement rather than a half. It never left the working tree, which is why this is v01 and not v02: the version numbers count what shipped. Same brightness, twice the motion, so the quiet was right and the stillness was not, and the two turned out to be separable.",
-        "notes": "THE STAGGER IS SHARED WITH THE OTHER CLIP AND SO IS THE CLOCK. Both run twelve seconds and both are played from the eight start offsets generate_action_board_v2.py derives, so changing phase leaves the ring in step instead of restarting it: a tile swaps which film it is showing without moving in the loop.\nDRAWN ON THE SAME BLACK, WHICH IS WHY NOTHING ELSE HAD TO MOVE. Measured at the same rgb(4, 6, 8) as the first clip, so the board's --film-black already matches it and the two compose identically under `lighten`. A clip drawn on some other black would have needed its own canvas colour and the two could not have shared one.\nSOWING ITSELF IS STILL A PLACEHOLDER. The phase has a drawing now and no rules -- how far an Acolyte walks and how the city is passed through are not built -- so this marks where figures ARE and says nothing about where they may go.",
-        "modifications": "NONE. 98666 bytes, shipping byte for byte as delivered, sha256 below matching the source. Deliberate for the reason the other clip's entry gives: re-encoding is the one thing that would cost the 48 fps it was authored at.",
-        "reproducibleBy": "nothing in this repository. The editor project it was composed in is not in the tree, so this file is the artefact and not a build output; a change means a new version beside it rather than a re-run.",
-        "measured": "12.000 s, 576 frames at 48/1 fps, 192 x 128, H.264 High, yuv420p, limited range, 96.4 KB. Its background renders at rgb(4, 6, 8), the same ground the Action Selection clip is drawn on and the same value the board's --film-black carries, which is what lets `lighten` absorb it without a rectangle.",
-        "sha256": "ff59c48bc82f7d062fb5b33603d912bda33221b878d3d4660e19f664b7c9b527"
-      },
+    "effects/duty_open_smoke_v01.mp4": {
+      "state": "present",
+      "creator": "The project's author",
+      "licence": "project-authored",
+      "source": "hand-built in a video editor for this project; no upstream footage, no stock, nothing model-generated, and no URL to point at.",
+      "collection": "Pilgrim board_v2 board effects",
+      "title": "Open duty, rising smoke",
+      "role": "WHAT AN OPEN DUTY TILE LOOKS LIKE IN ACTION SELECTION. A tile this seat has an Acolyte on carries this behind its figures; a tile it has none on carries nothing. Warm smoke rising off the line the Acolytes stand on and thinning out before the top, drawn on black so the page can screen it over the rectangle and the black costs nothing -- there is no alpha channel in it and none is needed.\nIT REPLACED A STILL GOLD GRADIENT, which is worth recording because the gradient is what this has to beat: the cue before that was a 1px warm edge on the icon frame, and it failed in use for want of AREA rather than contrast. Both are gone.",
+      "notes": "ONE FILE, EIGHT TILES, EIGHT DIFFERENT PLACES IN IT. The page gives each duty its own start offset so the wheel does not pulse in unison: the twelve seconds are divided evenly among the eight duties in clock order from north, floored to whole seconds, which is 0, 1, 3, 4, 6, 7, 9 and 10. The increments alternate 1 and 2 and the last step closes the loop, so the arrangement repeats exactly and no two tiles ever coincide.\nINLINED, NOT SERVED. generate_action_board_v2.py reads these bytes at build time and writes them into the page as a data URI, the way the interface sounds are handled; nothing in generated/ points at this path at run time.",
+      "modifications": "NONE. The file ships byte for byte as it was delivered -- 97520 bytes, sha256 below matching the source -- and that is deliberate rather than incidental: re-encoding is the one thing that would cost the 48 fps the effect was authored at, and a smoke loop resampled to 30 or 60 stops being seamless at the wrap.",
+      "reproducibleBy": "nothing in this repository. The editor project it was composed in is not in the tree, so this file is the artefact and not a build output; a change means a new version beside it rather than a re-run.",
+      "measured": "12.000 s, 576 frames at 48/1 fps, 192 x 128, H.264 High, yuv420p, 95.2 KB. The tile is 196 x 128 as a border box and 192 x 124 inside its 2px border, so the width matches the inner box and the height the outer one; the page covers from the floor rather than relying on either. ITS BACKGROUND IS NOT TRUE BLACK: it renders at rgb(4, 6, 8), steady to within one level across the whole loop, which matters because the page composites the clip with `screen` and screen only makes TRUE black disappear. The board's canvas is set to that same value -- --film-black in action_board_v2.html.tmpl -- so a lit tile leaves no rectangle on the board. Replace this clip with one drawn on a different black and that declaration has to move with it; a guard holds the two together.",
+      "sha256": "8c72dc6c7118c30519054454c7998359707ef6e2d64e010afec622de7d282b36"
+    },
+    "effects/duty_sow_smoke_v01.mp4": {
+      "state": "present",
+      "creator": "The project's author",
+      "licence": "project-authored",
+      "source": "hand-built in a video editor for this project; no upstream footage, no stock, nothing model-generated, and no URL to point at.",
+      "collection": "Pilgrim board_v2 board effects",
+      "title": "Sowing, smouldering duty",
+      "role": "WHAT A TILE THIS SEAT'S ACOLYTES STAND ON LOOKS LIKE DURING SOWING. The same set of tiles the Action Selection clip marks -- where your figures are -- under a different film, because the two phases ask different things of that set: in Action Selection it is where you may ACT, and in Sowing it is where your people are STANDING before you move them.\nSO IT IS THE QUIET ONE ON PURPOSE, and measurably so rather than by eye. Against duty_open_smoke_v01.mp4: mean luma 24.1 against 42.1, peak 79 against 105, 45% of the frame above a quarter brightness against 62%, and half the frame-to-frame movement -- 0.053 against 0.137. A smoulder beside a billow. Two cues that read the same would leave the phase carried by nothing but the word in the bar.\nAN EARLIER TAKE WAS SET ASIDE FOR BEING TOO STILL, at 0.026 -- a fifth of the Action Selection clip's movement rather than a half. It never left the working tree, which is why this is v01 and not v02: the version numbers count what shipped. Same brightness, twice the motion, so the quiet was right and the stillness was not, and the two turned out to be separable.",
+      "notes": "THE STAGGER IS SHARED WITH THE OTHER CLIP AND SO IS THE CLOCK. Both run twelve seconds and both are played from the eight start offsets generate_action_board_v2.py derives, so changing phase leaves the ring in step instead of restarting it: a tile swaps which film it is showing without moving in the loop.\nDRAWN ON THE SAME BLACK, WHICH IS WHY NOTHING ELSE HAD TO MOVE. Measured at the same rgb(4, 6, 8) as the first clip, so the board's --film-black already matches it and the two compose identically under `lighten`. A clip drawn on some other black would have needed its own canvas colour and the two could not have shared one.\nSOWING ITSELF IS STILL A PLACEHOLDER. The phase has a drawing now and no rules -- how far an Acolyte walks and how the city is passed through are not built -- so this marks where figures ARE and says nothing about where they may go.",
+      "modifications": "NONE. 98666 bytes, shipping byte for byte as delivered, sha256 below matching the source. Deliberate for the reason the other clip's entry gives: re-encoding is the one thing that would cost the 48 fps it was authored at.",
+      "reproducibleBy": "nothing in this repository. The editor project it was composed in is not in the tree, so this file is the artefact and not a build output; a change means a new version beside it rather than a re-run.",
+      "measured": "12.000 s, 576 frames at 48/1 fps, 192 x 128, H.264 High, yuv420p, limited range, 96.4 KB. Its background renders at rgb(4, 6, 8), the same ground the Action Selection clip is drawn on and the same value the board's --film-black carries, which is what lets `lighten` absorb it without a rectangle.",
+      "sha256": "ff59c48bc82f7d062fb5b33603d912bda33221b878d3d4660e19f664b7c9b527"
+    },
     "backdrop/ribbon_backdrop_v07.webp": {
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",
@@ -4074,6 +4071,52 @@
       "measured": "1180 ms, peak -3.2 dB, mean -18.8 dB. Not clipped. Identity lands at -3.2 dB inside the first 150 ms -- at its own peak. Ends 31.9 dB below that. Centroid 8524 Hz, 85% rolloff 10083, loudest band 8-24 kHz at -6.0 dB by peak, spread 40.3 dB. THE PARTIALS ARE LOW AND THE ENERGY IS HIGH, which is the interesting thing about it: the strongest partials sit at 444, 470, 526, 593, 634, 717, 742 and 798 Hz -- a dense inharmonic cluster, as a bell should be -- while the loudest octave band is 8 kHz and above. The shimmer is louder than the pitch. IF IT IS EVER GIVEN A SLOT, the one to listen against is Silversmith, the tree's other metallic ring at 5174 Hz with its energy in 2-4 kHz: an octave and a half darker and a different kind of object. Its nearest centroids -- Wheat tithe 8878 at about 1 semitone, Grain Store 9212, Inquisition 9483 -- are all noise sources where this is tonal, so the ranking flags them and the character separates them.",
       "gainDb": -10.7,
       "sha256": "cf84e49ef9a48d9ba6be592c302ac13ba61bf8a496ee51fe7f6f60264dcd0be7"
+    },
+    "sfx/general/set3_wagon_arrives_sfx_v01.ogg": {
+      "state": "present",
+      "creator": "bruno.auzet",
+      "licence": "cc0",
+      "originalFilename": "538438__brunoauzet__horse-with-old-cart.wav",
+      "originalPath": "freesound.org",
+      "collection": "Pilgrim board_v2 interface cues",
+      "source": "the same master as the departure cue -- Freesound 538438, https://freesound.org/people/bruno.auzet/sounds/538438/, sha256 1d8be7ea719d69ae91b92bc8dc1eaaaab1a80cf53140b04c22b45493b3ed348b -- cut at 6.4300 to 6.9300 s.",
+      "title": "Wagon arrives -- the Merchant reaching a duty",
+      "role": "the cue under the arrival: the half second in which the Merchant's wagon comes to rest on the duty it has reached, while the bed rocks once and settles. Short on purpose -- the settle it plays under runs 2480 ms, and a cue that ran with it would be a passage rather than an event.",
+      "modifications": "CUT 6.4300 to 6.9300 s, 500 ms. THE SAME RECORDING AS THE DEPARTURE, which is the point: a cue taken from elsewhere would put the Merchant in a different room halfway through one move. FOUND BY SEARCHING FOR AN ISOLATED EVENT rather than by matching a curve, because an arrival is a single thing happening and not a shape unfolding. Every 500, 700 and 900 ms window in the master was scored on three things at once: how far its attack rises above the 120 ms before it, how far its tail falls below its own body, and whether a second onset arrives inside the window to make it a passage. This one rises 19.4x over the quiet before it, the strongest in the recording, and its tail is 0.213 of its body.\n\nIN-POINT ON A ZERO CROSSING, exactly 0.000000 of full scale -- there is no fade in by house rule, and this clip opens on an attack, which is the one place a click would be least forgivable. FADE OUT over the last 150 ms, raised to the power 1.6. Mono as (L + R) / 2, 48 kHz kept, Vorbis q6, no normalising.\n\nCHOSEN FROM FOUR, AND BY EAR RATHER THAN BY NUMBER. Four isolated events survived the search -- at 2.20, 6.43, 11.57 and 24.89 s -- and they were cut and listened to before one was taken. The measurements narrowed the field and did not decide it, which is the right division of labour and worth recording, because the departure cue was chosen the other way round and had to be cut again.",
+      "measured": "505 ms, peak -9.2 dBFS, true peak -9.03 dBTP, RMS -35.8 dBFS, loudest 200 ms -30.96 LUFS. It wants +7.0 dB to reach the cue target and the page can give it none, so it plays wide open at about 1.3 dB under the departure cue -- which for a half-second settle under a two-second roll-off is the right way round.",
+      "sha256": "bda5ecb3d183a3267fdd39f9e160b8cc765669e27459ccac8eb5fe2878c32391",
+      "gainDb": 7.0
+    },
+    "sfx/general/set3_wagon_leaves_sfx_v02.ogg": {
+      "state": "present",
+      "creator": "bruno.auzet",
+      "licence": "cc0",
+      "originalFilename": "538438__brunoauzet__horse-with-old-cart.wav",
+      "originalPath": "freesound.org",
+      "collection": "Pilgrim board_v2 interface cues",
+      "source": "the same master as v01 -- Freesound 538438, https://freesound.org/people/bruno.auzet/sounds/538438/, sha256 1d8be7ea719d69ae91b92bc8dc1eaaaab1a80cf53140b04c22b45493b3ed348b -- cut at 19.9962 to 22.2462 s instead of at 7.3569.",
+      "title": "Wagon leaves -- the Merchant departing a duty",
+      "derivedFrom": "set3_wagon_leaves_sfx_v01.ogg",
+      "role": "the cue under departMerchant: the two seconds in which the Merchant's wagon rolls off the tile it is standing on, plus a quarter of a second after he is out of sight.",
+      "modifications": "CUT 19.9962 to 22.2462 s, 2250 ms. IT IS HERE BECAUSE v01 ENDED IN THE MIDDLE OF A HORSE. v01's window was chosen for how well its loudness followed the wagon's acceleration, and it followed it well -- which means it was still RISING where it had to stop. Measured: the last 300 ms of v01 sit 2.53 times louder than the rest of it, so the fade was pulling down an event that was still happening and the clip read as cut off. This window's tail is 0.266 of its body: the recording has already thinned out by 21 s, so the fade lands on something that is ending anyway. The lesson is that matching the motion and ending cleanly are two different criteria and v01 was scored on only the first.\n\nIN-POINT ON A ZERO CROSSING, 0.000031 of full scale, because house rule is no fade in. FADE OUT 1950 to 2250 ms as before, raised to the power 1.6, and the last 10 ms peak at 0.000088 -- an eighth of v01's, which is the measurement this version exists for. Mono as (L + R) / 2, 48 kHz kept, Vorbis q6, no normalising.\n\nIT IS 3.3 dB QUIETER THAN v01 and that is the price. The part of this recording that ends quietly is also the part that IS quieter: -29.70 LUFS against -26.41. SFX_GAIN is at its ceiling of 1, so there is no headroom in the page to make it up, and the cue plays about 4 dB under the select click. For a wagon rolling away in the background that is arguably where it belongs; if it turns out to be too faint the lever is the clip, not the gain.",
+      "measured": "2250 ms authored, 2268 ms as the decoder returns it. Peak -12.5 dBFS, true peak -12.33 dBTP, RMS -36.2 dBFS, loudest 200 ms -29.70 LUFS -- which wants +5.7 dB to reach the cue target, more than any other clip here asks for. NO RANK IS CLAIMED HERE, and an earlier draft of this record did claim one. It ranked this clip against every other on the strength of its LUFS alone; by PEAK, seven of them sit below it. The two measures disagree, so a superlative that does not say which one it means is a statement about every other file -- and a guard on this tree checks exactly that and caught it.",
+      "sha256": "ab6f66b6052ee868a4ba186eef5d58bc46646ffd0890f0037485ec952cd8efb6",
+      "gainDb": 5.7
+    },
+    "sfx/general/set3_wagon_leaves_sfx_v01.ogg": {
+      "state": "present",
+      "creator": "bruno.auzet",
+      "licence": "cc0",
+      "originalFilename": "538438__brunoauzet__horse-with-old-cart.wav",
+      "originalPath": "freesound.org",
+      "collection": "Pilgrim board_v2 interface cues",
+      "source": "Horse with old cart, uploaded to Freesound as sound 538438 by the bruno.auzet account -- https://freesound.org/people/bruno.auzet/sounds/538438/ -- and supplied to the build in chat on 2026-12-01. The master is 33.360 s, 48 kHz stereo PCM, peak -8.4 dBFS, sha256 1d8be7ea719d69ae91b92bc8dc1eaaaab1a80cf53140b04c22b45493b3ed348b. This clip is 7.3569 to 9.6069 s of it.",
+      "title": "Wagon leaves -- the Merchant departing a duty",
+      "role": "SUPERSEDED BY set3_wagon_leaves_sfx_v02.ogg AND KEPT FOR THE RECORD, because what it got wrong is worth keeping. It was the cue under departMerchant and it ended in the middle of a horse: its last 300 ms are 2.53 times louder than the rest of it, so the fade was ducking an event that had not finished. The window was picked for following the wagon's acceleration and it does that well -- which is exactly why it was still rising where it had to stop. Two criteria, scored on one.",
+      "modifications": "CUT 7.3569 to 9.6069 s, 2250 ms. THE WINDOW WAS CHOSEN BY MEASUREMENT AND NOT BY EAR, because the person cutting it could not listen to it. The departure's own speed curve was rebuilt from the template -- wagonAccel integrated once -- the master's loudness was taken in 25 ms frames, and every 2250 ms window in the 33 s recording was scored by how well its envelope correlates with that curve. The winner is a tight cluster at 7.3 to 7.5 s at r = 0.82, rising 3.7x across the window; nothing else came close. So the sound gets louder as the wagon gets faster because the window was picked for doing that, not because either was fitted to the other afterwards.\n\nTHE IN-POINT IS A ZERO CROSSING, 0.000031 of full scale. House rule is no fade in, and a cut anywhere else in a recording this dense is a click.\n\nFADE OUT 1950 to 2250 ms, which is not a round number either: the wagon's last visible pixel leaves the tile at 1995 ms, so the fade is already under way as he goes and ends 255 ms after. Raised to the power 1.6 rather than linear, so it dies away instead of ramping down. Last 10 ms peak 0.00047.\n\nMono as (L + R) / 2, 48 kHz kept, Vorbis q6, NO NORMALISING -- the four rules sfx/README.md sets out. Nothing was levelled; the clip plays as recorded and SFX_GAIN is what decides how loud it is.",
+      "measured": "2250 ms authored, 2268 ms as the decoder hands it back -- Vorbis padding, which is why the board measures playback trims rather than trusting durations. Peak -12.9 dBFS, true peak -12.88 dBTP, RMS -31.3 dBFS, loudest 200 ms -26.41 LUFS. A quiet clip: it wants +2.4 dB to reach the -24 LUFS the cue target is, where the other set 3 cues want about -11.",
+      "sha256": "057dee127544262f26a37a8e5a73c3f7996e96df8c0bad2a9173abc8f333f4ed",
+      "gainDb": 2.4
     },
     "sfx/general/set3_select_sfx_v01.ogg": {
       "state": "present",
