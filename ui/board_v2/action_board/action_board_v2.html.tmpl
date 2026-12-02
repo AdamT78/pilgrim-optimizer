@@ -181,7 +181,14 @@ html,body{margin:0;background:#07070a;color:var(--ink);
 #note:empty{display:none}
 
 /* ---- the stage ------------------------------------------------------------------------- */
-#wrap{display:flex;justify-content:center;padding:14px}
+/* THE STAGE TAKES WHAT THE PANE DOES NOT, AND THE BOARD SITS IN THE MIDDLE OF IT.
+   `justify-content:center` has centred this since before there was a pane, and it went
+   on saying so while centring nothing: as a flex CHILD the stage shrank to the width of
+   the board inside it, so the board was centred in itself and the pair sat against the
+   pane. `flex:1` is what makes the centring have something to centre in. `min-width:0`
+   because a flex child will not shrink below its content without it, and the scaled
+   stage is wide. */
+#wrap{display:flex;justify-content:center;padding:14px;flex:1;min-width:0}
 /* FULL SCREEN takes the chrome away and gives the padding back. Nothing here tells fit() what
    changed: it reads the toolbar's height and the stage's padding off the page every time, so
    hiding one and zeroing the other is enough and the scale follows. */
