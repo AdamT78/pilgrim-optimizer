@@ -77,7 +77,7 @@ import geometry as G                        # noqa: E402
 # rather than in the shared set: a board asks for what it plays, and a clip riding along in
 # a page that never sounds it is weight nobody can account for later. What answers the name
 # is v1's business -- today `select`'s clip, on loan, which the build says out loud.
-CUE_SLOTS = assets.CUE_SLOTS + ("place",)
+CUE_SLOTS = assets.CUE_SLOTS + ("place", "wagon_leaves", "wagon_arrives")
 
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"
