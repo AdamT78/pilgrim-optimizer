@@ -1129,6 +1129,12 @@ def as_dict() -> dict:
                   "city": dict(START_CITY_COUNTS)},
         "duties": [{"slug": s, "name": n, "clock": d, "face": face_of(d)}
                    for s, n, d in DUTIES],
+        # THE RING, WITHOUT A DUTY ON IT. The eight faces and the angle each stands at is
+        # geometry; WHICH DUTY stands on which face is the game's, dealt at setup and read off
+        # the engine's own recording -- see bundled_deals() in generate_action_board_v2.py. The
+        # `clock` on each duty above is the DEFAULT pairing: v1's ribbon is laid out from it and
+        # v2 does not read it at all, which a guard holds.
+        "faces": [{"face": f, "clock": i * 45} for i, f in enumerate(COMPASS)],
         "phases": [{"key": k, "label": lbl, "line": line, "confirm": done}
                    for k, lbl, line, done in PHASES],
         "livePhase": LIVE_PHASE,

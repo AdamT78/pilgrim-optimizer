@@ -119,24 +119,6 @@ COLS = tuple(sorted({-150, 0, 150, _D["cols"]}))
 NACTS = (1, 2)
 
 
-def _v2_tithe() -> tuple:
-    """The ring of resources the generator deals, read out of it as text.
-
-    Read the way _grid_defaults is and for the same reason: importing the generator pulls v1 and
-    everything v1 imports in behind it, for one tuple. `None` is kept as None rather than turned
-    into a string, because the whole of what this constant says about Taxation is that its entry
-    is not a key.
-    """
-    src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
-    m = re.search(r"^V2_TITHE\s*=\s*\((.*?)\)\s*$", src, re.M | re.S)
-    assert m, "the generator no longer declares V2_TITHE on one line"
-    out = []
-    for part in m.group(1).split(","):
-        part = part.strip()
-        if not part:
-            continue
-        out.append(None if part == "None" else part.strip('"'))
-    return tuple(out)
 
 
 def _tithe_keys() -> tuple:
@@ -296,9 +278,89 @@ def _code(text: str) -> str:
     return "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
 
 
+@functools.lru_cache(maxsize=None)
+def _opening_deal_cached():
+    """The deal the board opens on: the plain recording's, read by the build's own deal_of().
+
+    THE RING IS NOT THIS FILE'S TO WRITE DOWN ANY MORE. It was V2_TITHE, a tuple in the generator,
+    and several guards here read it to know which tile carried what. pilgrim/setup/generator.py
+    deals it and every sow recording carries the result, so the guards ask the file -- through the
+    build's own reader, not a second parse of the JSON, because a guard with its own parse would
+    agree with itself about a malformed deal the build would have refused.
+    """
+    gen = _load("generate_action_board_v2")
+    rec = gen.sow_offers()[0]
+    return gen.deal_of(rec, "the opening recording"), tuple(
+        (t["position_name"], t["duty"], t["tithe"]) for t in rec["duty_tiles"])
+
+
+def _opening_deal() -> tuple:
+    """A copy of it, so a caller editing what it got cannot change what the next one reads."""
+    deal, tiles = _opening_deal_cached()
+    return ({"duty": dict(deal["duty"]), "tithe": dict(deal["tithe"])},
+            [{"position": i + 1, "position_name": f, "duty": d, "tithe": c}
+             for i, (f, d, c) in enumerate(tiles)])
+
+
+def _dealt_ring() -> dict:
+    """Which resource each DUTY is standing on in the opening deal, keyed by slug.
+
+    A CONVENIENCE AND NOT A FACT ABOUT DUTIES. The counter belongs to the tile; this is the
+    answer for the one deal the board opens on, for guards that ask about seats and pools rather
+    than about placement.
+    """
+    deal, _tiles = _opening_deal()
+    return {slug: deal["tithe"][face] for face, slug in deal["duty"].items()}
+
+
+def _py_code(text: str) -> str:
+    """The same Python with its whole-line `#` comments dropped.
+
+    THE JAVASCRIPT SIDE HAS HAD `_code` FOR FIVE OF THESE AND THE PYTHON SIDE JUST EARNED ONE. A
+    guard asking whether the generator still pairs a resource with a duty tripped on the paragraph
+    explaining that it no longer does -- the comment names the constant it replaced, as it should,
+    and the search found the word. Same fault, same remedy: ask the CODE.
+    """
+    return "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("#"))
+
+
+@functools.lru_cache(maxsize=None)
+def _deal_prelude() -> str:
+    """The deal, the ring and the two lookups that read them, for every harness in this file.
+
+    THIRTY-THREE PRELUDES NEEDED THIS AND ONE PLACE HAS IT. Which duty stands on which tile used
+    to be geometry's -- a `clock` on each duty -- so a harness that sliced `sowSlug` or `titheAt`
+    out of the page got the pairing for free from the `var GEO` it was already declaring. The
+    pairing is dealt now, read off the recording, and those functions ask the deal for it. Adding
+    four lines to every prelude by hand would have been thirty-three chances to add three.
+
+    THE OPENING DEAL, WHICH IS WHAT THE BOARD OPENS ON. A harness that cares which deal it is
+    driving declares its own `DEAL` after this and wins, because that is what a later `var`
+    assignment does -- which is how the guard that drives two deals of the same eight duties
+    works.
+
+    NOT GEO. Most preludes here declare their own `var GEO` with exactly the keys they need, and a
+    second one would silently replace it. So the ring is `RING_FACES`, which is what the page calls
+    it, and nothing here touches GEO at all.
+    """
+    tmpl = _tmpl_text()
+    _deal, tiles = _opening_deal()
+    return "\n".join([
+        "var RING_FACES = %s;" % json.dumps(list(_load("geometry").COMPASS)),
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "faceOfDuty"),
+        "var DEAL = dealFrom({duty_tiles: %s});" % json.dumps(tiles),
+    ])
+
+
 def _node(prelude: str, expression: str):
-    """One expression, against a prelude of the template's own code, in node."""
-    script = "%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (prelude, expression)
+    """One expression, against a prelude of the template's own code, in node.
+
+    The deal goes in front of every one of them -- see _deal_prelude.
+    """
+    script = "%s\n%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (
+        _deal_prelude(), prelude, expression)
     done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
     return json.loads(done.stdout)
 
@@ -500,10 +562,20 @@ def test_the_ring_names_the_eight_faces_geometry_names(tmpl, geo):
 
     Falsify: reorder or rename one entry of RING_FACES in the template.
     """
-    faces = json.loads(_decl(tmpl, "RING_FACES").replace("'", '"'))
-    assert faces == list(geo.COMPASS), (
-        "the template's ring faces are %s and geometry's COMPASS is %s"
-        % (faces, list(geo.COMPASS)))
+    # THE RING IS DERIVED RATHER THAN WRITTEN, which is stronger than the two agreeing. This used
+    # to read the page's own eight names and compare them with geometry's; the page maps them off
+    # geometry's `faces` payload now, so there is no second list that could disagree -- and the
+    # deal reaches the drawing through these names, so a list that had drifted would put duties on
+    # tiles nobody draws.
+    assert _decl(tmpl, "RING_FACES") == "GEO.faces.map(function(f){ return f.face; })", (
+        "the page writes its ring out again rather than reading geometry's: %s"
+        % _decl(tmpl, "RING_FACES"))
+    published = [f["face"] for f in geo.as_dict()["faces"]]
+    assert published == list(geo.COMPASS), (
+        "geometry publishes the faces as %s and its COMPASS is %s" % (published, geo.COMPASS))
+    assert [f["clock"] for f in geo.as_dict()["faces"]] == [i * 45 for i in range(8)], (
+        "the faces are not published at 45 degrees apart clockwise from north: %s"
+        % geo.as_dict()["faces"])
 
 
 def test_every_face_in_the_ring_is_a_face_some_duty_stands_on(tmpl, geo):
@@ -515,13 +587,17 @@ def test_every_face_in_the_ring_is_a_face_some_duty_stands_on(tmpl, geo):
 
     Falsify: drop a duty from geometry's DUTIES, or name the same cell twice in RING_ORDER.
     """
-    faces = json.loads(_decl(tmpl, "RING_FACES").replace("'", '"'))
+    faces = [f["face"] for f in geo.as_dict()["faces"]]
     order = json.loads(_decl(tmpl, "RING_ORDER"))
     assert len(faces) == len(order) == 8, (
         "the ring is %d faces against %d cells" % (len(faces), len(order)))
-    standing = {geo.face_of(clock) for _slug, _name, clock in geo.DUTIES}
-    assert standing == set(faces), (
-        "the duties stand on %s and the ring draws %s" % (sorted(standing), sorted(faces)))
+    # AND IT IS THE DEAL THAT PUTS A DUTY ON EACH, not a clock angle on each duty. This read the
+    # faces off the duties' own angles, which was the default pairing; the pairing is the engine's
+    # and a face with nothing dealt to it is a rectangle with no duty in it.
+    deal, _tiles = _opening_deal()
+    assert sorted(deal["duty"]) == sorted(faces), (
+        "the deal places duties on %s and the ring draws %s"
+        % (sorted(deal["duty"]), sorted(faces)))
     assert len({tuple(c) for c in order}) == 8, "two ring slots name the same cell: %s" % order
 
 
@@ -540,17 +616,21 @@ def test_each_duty_lands_in_the_cell_its_clock_angle_points_at(tmpl, geo):
 
     Falsify: swap any two entries of RING_ORDER in the template.
     """
-    faces = json.loads(_decl(tmpl, "RING_FACES").replace("'", '"'))
+    # ASKED OF THE FACE, NOT OF THE DUTY. The angle belongs to the tile and the duty is dealt onto
+    # it, so "Clerical stands at 0 degrees" is no longer a fact about Clerical -- it is a fact
+    # about north, and it is north that has to land in the cell the angle points at. Which duty is
+    # there changes with the deal; where north is drawn does not.
+    published = geo.as_dict()["faces"]
     order = json.loads(_decl(tmpl, "RING_ORDER"))
-    where = dict(zip(faces, [tuple(c) for c in order]))
+    where = dict(zip([f["face"] for f in published], [tuple(c) for c in order]))
 
-    for _slug, name, clock in geo.DUTIES:
-        th = math.radians(clock)
+    for f in published:
+        th = math.radians(f["clock"])
         want = (1 + round(math.sin(th)), 1 - round(math.cos(th)))
-        got = where[geo.face_of(clock)]
+        got = where[f["face"]]
         assert got == want, (
             "%s stands at %d degrees, which points at cell (col %d, row %d), but the ring puts it "
-            "at (col %d, row %d)" % (name, clock, want[0], want[1], got[0], got[1]))
+            "at (col %d, row %d)" % (f["face"], f["clock"], want[0], want[1], got[0], got[1]))
 
 
 def test_the_centre_is_not_in_the_ring(tmpl):
@@ -1363,6 +1443,362 @@ def test_the_frame_is_not_in_any_of_the_arithmetic(tmpl):
     assert tmpl.count('classList.add("bare")') == 1, (
         "the bare class is added in %d places; one is the cell, and a second would be a state "
         "this file cannot follow" % tmpl.count('classList.add("bare")'))
+
+
+def test_the_deal_comes_from_the_engine_and_is_not_invented_here(tmpl, gen):
+    """Which duty is on which tile, and which counter the tile carries, are read from the file.
+
+    THE BOARD USED TO INVENT BOTH AND WAS WRONG ABOUT BOTH. `V2_TITHE` was eight resources zipped
+    against geometry's duty order, flagged as demo state "until there is a setup to deal them";
+    setup had been dealing them for a long time, and every scenario and every sow recording has
+    carried the answer under `duty_tiles` all along. Measured against the engine's deal, the
+    invented board agreed on one of eight duty placements. A plausible invention is the hardest
+    kind of wrong to notice, which is why this asks whether anything is invented at all rather
+    than whether the numbers look right.
+
+    AND NEITHER FACT IS A DUTY'S. pilgrim/rules/merchant.py: what the Merchant provides is the
+    counter on the tile it occupies, "not a property of the duty, of the tile". So a duty carries
+    no `tithe` and no `clock` into the page any more -- both were about where it was STANDING,
+    and where it stands is dealt. `clock` was being published twice over and read neither time.
+
+    Falsify: put a resource table back in the generator; put tithe or clock on a duty; stop
+    requiring duty_tiles of a recording.
+    """
+    src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    # THE CODE AND NOT THE PROSE. The comment where V2_TITHE stood names it on purpose -- it is
+    # the record of what was removed and why -- and an unfiltered search finds that paragraph and
+    # calls it the fault. This file has made that mistake six times now.
+    code = _py_code(src)
+    assert "V2_TITHE" not in code and "tithe_by_duty" not in code, (
+        "the generator is pairing resources with duties again, which is a deal invented beside "
+        "the one the engine dealt")
+    for key in ("wheat", "silver", "stone", "cornucopia"):
+        pairs = [ln for ln in code.splitlines()
+                 if key in ln and "=" in ln and "TITHE_KEYS" not in ln
+                 # NAMING WHICH KEY IS THE WILDCARD IS NOT PLACING IT. TITHE_WILD says that the
+                 # cornucopia is the resource the paying player chooses against -- a fact about
+                 # the resource, which pilgrim/rules/merchant.py states too. What this guard is
+                 # looking for is a resource being put on a TILE.
+                 and "TITHE_WILD" not in ln]
+        assert not pairs, (
+            "the generator assigns %r somewhere, so a resource is being placed here rather than "
+            "read: %s" % (key, pairs))
+
+    # EVERY RECORDING MUST CARRY IT, pinned to the list sow_offers() actually walks rather
+    # than to the word appearing anywhere in the file.
+    assert '"end_turn_building", "duty_tiles"' in src, (
+        "a recording is accepted without a deal, so the board would draw a ring nobody dealt")
+
+    # AND NOTHING ABOUT WHERE A DUTY STANDS TRAVELS WITH THE DUTY.
+    payload = src[src.index("    duties = {}"):src.index("    page = TMPL.read_text")]
+    for gone in ('"clock"', '"tithe"'):
+        assert gone not in payload, (
+            "the duties payload still carries %s, which is a property of the tile the duty was "
+            "dealt to rather than of the duty" % gone)
+
+
+def test_a_deal_the_engine_could_not_have_dealt_is_refused(gen):
+    """Five ways a deal can be wrong, and a board that would draw every one of them in silence.
+
+    EACH OF THESE IS A HOLE IN THE BOARD AND NOT AN EXCEPTION. A face left out leaves a tile with
+    no duty; a duty dealt twice leaves another tile empty with nothing raised anywhere; a counter
+    that is not one of the four has no picture, and an empty frame on this board MEANS "a resource
+    belongs here and is missing" rather than "none belongs" -- so a typo would read as a different
+    true statement. None of them throws.
+
+    AND EXACTLY ONE TILE CARRIES NO COUNTER, WHICH IS TAXATION'S. The engine deals seven counters
+    to the seven positions that are not Taxation's, so two empty tiles or an empty tile with
+    something else standing on it did not come out of a setup. The board can draw that perfectly
+    well, which is exactly why it has to be refused here.
+
+    Falsify: drop any one of the five checks.
+    """
+    good = [{"position": i + 1, "position_name": f, "duty": d, "tithe": c}
+            for i, (f, d, c) in enumerate(zip(
+                ("north", "north_east", "east", "south_east",
+                 "south", "south_west", "west", "north_west"),
+                ("taxation", "give_alms", "produce", "construct",
+                 "build_roads", "clerical", "allocation", "ordination"),
+                (None, "cornucopia", "silver", "silver", "wheat", "wheat", "stone", "stone")))]
+    ok = gen.deal_of({"duty_tiles": good}, "the good deal")
+    assert ok["duty"]["north"] == "taxation" and ok["tithe"]["north_east"] == "cornucopia", (
+        "the guard's own good deal does not come back intact, so nothing below means anything")
+
+    def refused(tiles, why):
+        with pytest.raises(SystemExit) as caught:
+            gen.deal_of({"duty_tiles": tiles}, "the bad deal")
+        return str(caught.value), why
+
+    import copy
+    cases = []
+    # a face left out
+    cases.append(refused(good[:-1], "a tile with no duty on it"))
+    # a duty dealt twice
+    two = copy.deepcopy(good); two[2]["duty"] = "taxation"
+    cases.append(refused(two, "a duty on two tiles and another tile empty"))
+    # a counter that is not one of the four
+    bad = copy.deepcopy(good); bad[2]["tithe"] = "gold"
+    cases.append(refused(bad, "a resource with no picture, drawn as an empty frame"))
+    # two tiles with no counter
+    empty = copy.deepcopy(good); empty[3]["tithe"] = None
+    cases.append(refused(empty, "two tiles carrying nothing"))
+    # the empty tile is not Taxation's
+    moved = copy.deepcopy(good)
+    moved[0]["tithe"], moved[1]["tithe"] = "cornucopia", None
+    cases.append(refused(moved, "the empty tile under a duty that is not Taxation"))
+    # and a face that is not a face at all
+    nowhere = copy.deepcopy(good); nowhere[4]["position_name"] = "nor-east"
+    cases.append(refused(nowhere, "a duty tile somewhere that is not one of the eight faces"))
+
+    for said, why in cases:
+        assert said.strip(), "a deal was refused with nothing said about why: %s" % why
+        assert "the bad deal" in said, (
+            "the refusal does not say WHICH recording was wrong, so a reader has four files to "
+            "open: %r (%s)" % (said, why))
+
+    # AND THE GOOD DEAL STILL PASSES AFTER ALL OF THAT, so none of the six checks is refusing
+    # every deal it is shown -- which would pass this guard and fail the build.
+    again = gen.deal_of({"duty_tiles": good}, "the good deal")
+    assert again == ok, "deal_of is not stable over the same deal"
+
+
+def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl):
+    """Two deals of the same eight duties, and everything on the board follows the tiles.
+
+    THE ONLY DEAL IN THE TREE IS ONE DEAL. Every playtest scenario carries the same layout, so
+    "the board reads the file" and "the board agrees with the one deal we have" are the same
+    sentence against anything real -- the shape of trap that let a `rows` guard pass against a
+    layout ignoring `rows` entirely. So this drives a deal the engine has never produced: the
+    same eight duties rotated round the ring, with the counters dealt elsewhere.
+
+    AND THE COUNTER IS THE TILE'S. Each duty is asked for its resource under both deals; a board
+    that still pinned the resource to the duty would answer the same twice, which is exactly what
+    the generator's old table did and is the half of this that looked nearly right.
+
+    Falsify: key the counter by duty; read the duty off anything but the face; leave the face
+    lookup pointing at geometry's default pairing.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    faces = ["north", "north_east", "east", "south_east",
+             "south", "south_west", "west", "north_west"]
+    one = list(zip(faces,
+                   ["taxation", "give_alms", "produce", "construct",
+                    "build_roads", "clerical", "allocation", "ordination"],
+                   [None, "cornucopia", "silver", "silver",
+                    "wheat", "wheat", "stone", "stone"]))
+    two = list(zip(faces,
+                   ["clerical", "produce", "ordination", "taxation",
+                    "allocation", "give_alms", "construct", "build_roads"],
+                   ["wheat", "stone", "silver", None,
+                    "cornucopia", "silver", "wheat", "stone"]))
+
+    def tiles(deal):
+        return [{"position": i + 1, "position_name": f, "duty": d, "tithe": c}
+                for i, (f, d, c) in enumerate(deal)]
+
+    got = _node("\n".join([
+        "var GEO = {faces: %s};" % json.dumps([{"face": f, "clock": i * 45}
+                                               for i, f in enumerate(faces)]),
+        "var RING_FACES = GEO.faces.map(function(f){ return f.face; });",
+        "var DUMMY = %s;" % json.dumps({"2": {"north": 1, "north_east": 1, "east": 1,
+                                              "south": 1, "south_west": 1, "west": 1}}),
+        "var FILMS = {offsets: %s};" % json.dumps(
+            {f: i for i, f in enumerate(faces)}),
+        "var S = {players: 2, merchant: null};",
+        'var CITY_SLOT = "city";',
+        "var SOW = {positions: %s};" % json.dumps(["city"] + faces),
+        _function(tmpl, "dealFrom"), _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "faceOfDuty"), _function(tmpl, "clockOfFace"),
+        _function(tmpl, "titheAt"), _function(tmpl, "nextClockwise"),
+        _function(tmpl, "dummiesAt"), _function(tmpl, "sowPos"),
+        _function(tmpl, "ringDuties"),
+        # ringDuties() reads DUTIES for each duty's NAME, so the eight have to be there -- a page
+        # that dealt a duty the payload does not carry would leave that tile out, which is the
+        # second line of defence the build is the first for.
+        "var DUTIES = %s;" % json.dumps({s: {"name": s} for s, _n, _d in
+                                         _load("geometry").DUTIES}),
+        "var DEAL = null;",
+        "function look(ts){",
+        "  DEAL = dealFrom({duty_tiles: ts});",
+        "  var duties = {}, counters = {}, ring = [], dum = {}, pos = {}, f;",
+        "  for (var i = 0; i < RING_FACES.length; i++){",
+        "    f = RING_FACES[i];",
+        "    duties[f] = dutyAtFace(f);",
+        "    counters[f] = titheAt(dutyAtFace(f));",
+        "    dum[f] = dummiesAt(dutyAtFace(f));",
+        "    pos[f] = sowPos(dutyAtFace(f));",
+        "    ring.push(nextClockwise(dutyAtFace(f)));",
+        "  }",
+        "  var bridge = {}, bf = ringDuties(), bk;",
+        "  for (bk in bf) bridge[bk] = bf[bk].slug;",
+        "  return {duties: duties, counters: counters, ring: ring, dummies: dum, pos: pos,",
+        "          bridge: bridge,",
+        "          byDuty: (function(){ var o = {}, k;",
+        "            for (k in DEAL.face) o[k] = titheAt(k); return o; })()};",
+        "}",
+        "var out = {one: look(%s), two: look(%s)};" % (json.dumps(tiles(one)),
+                                                       json.dumps(tiles(two))),
+        ]), "out")
+
+    for name, deal in (("one", one), ("two", two)):
+        v = got[name]
+        want_duty = {f: d for f, d, _c in deal}
+        want_ctr = {f: c for f, _d, c in deal}
+        assert v["duties"] == want_duty, (
+            "deal %s: the board puts %s on the tiles where it was dealt %s"
+            % (name, v["duties"], want_duty))
+        assert v["counters"] == want_ctr, (
+            "deal %s: the board draws %s where the tiles carry %s"
+            % (name, v["counters"], want_ctr))
+        # THE SOW'S INDEX FOLLOWS THE TILE TOO, or a recorded step would light a tile the engine
+        # did not offer -- the one failure here that looks like the engine being wrong.
+        assert v["pos"] == {f: i + 1 for i, f in enumerate(faces)}, (
+            "deal %s: a duty's position index is %s and the ring is %s"
+            % (name, v["pos"], {f: i + 1 for i, f in enumerate(faces)}))
+
+    # ---- THE COUNTER MOVED WITH THE TILE AND NOT WITH THE DUTY
+    moved = [d for d in got["one"]["byDuty"]
+             if got["one"]["byDuty"][d] != got["two"]["byDuty"][d]]
+    assert moved, (
+        "every duty carries the same resource under both deals, so the resource is still pinned "
+        "to the duty rather than to the tile it was dealt to: %s" % got["one"]["byDuty"])
+
+    # ---- AND THE NEUTRAL GROUPS AND THE SMOKE STAYED ON THEIR TILES
+    assert got["one"]["dummies"] == got["two"]["dummies"], (
+        "the neutral groups moved when the duties were re-dealt, so they are following a duty "
+        "round the ring instead of standing on the tiles the seed names: %s vs %s"
+        % (got["one"]["dummies"], got["two"]["dummies"]))
+
+    # ---- AND THE DRAWING'S OWN BRIDGE CARRIES IT. ringDuties() is what drawGrid asks which duty
+    # is on each tile; every rectangle, plate, resource and figure row below it comes from that
+    # answer. It is a function of its own precisely so a guard can reach it: as four lines inside
+    # drawGrid, putting `GEO.duties.forEach(function(d){ byFace[d.face] = d; })` back -- the
+    # default pairing, not the deal -- left this whole suite green and only the rendered board
+    # disagreed. A mutation sweep found that, which is the one thing a sweep is for.
+    for name, deal in (("one", one), ("two", two)):
+        want = {f: d for f, d, _c in deal}
+        assert got[name]["bridge"] == want, (
+            "deal %s: the drawing is handed %s where the tiles were dealt %s"
+            % (name, got[name]["bridge"], want))
+
+    # ---- AND THE MERCHANT WALKS TILES, MEETING WHATEVER IS ON THEM
+    for name, deal in (("one", one), ("two", two)):
+        want = [deal[(i + 1) % len(deal)][1] for i in range(len(deal))]
+        assert got[name]["ring"] == want, (
+            "deal %s: from each tile the Merchant goes to %s where the next tile clockwise holds "
+            "%s" % (name, got[name]["ring"], want))
+
+
+def test_the_strip_says_which_phase_the_board_is_in(tmpl):
+    """The current phase is painted, in both places a control can be current.
+
+    THIS GUARD EXISTS BECAUSE THE BOARD SPENT TWO COMMITS NOT SAYING SO. The rule read
+    `#bar button[aria-pressed="true"]` while the phase chips and the controls shared one bar. The
+    move to a pane rewrote it as `#pane`, and the chips had gone the other way -- to the strip --
+    so `aria-pressed` moved with every phase change and NOTHING ON SCREEN CHANGED. All four chips
+    rendered identically: one background colour between them, measured on the built page.
+
+    AND THAT IS INDISTINGUISHABLE FROM A CONFIRM THAT DOES NOTHING, which is how it was reported.
+    The state was right the whole time. A guard that the controls had moved was written and
+    passed; nothing asked whether the strip could still be READ, which is the whole reason the
+    strip is what was left behind in it.
+
+    Falsify: scope the rule to one of the two again.
+    """
+    rule = [ln for ln in tmpl.splitlines() if 'aria-pressed="true"]' in ln]
+    assert rule, "nothing paints the pressed state at all"
+    joined = " ".join(rule)
+    for where in ("#pane", "#top"):
+        assert '%s button[aria-pressed="true"]' % where in joined, (
+            "%s has no rule for the control that is current, so anything current in it is drawn "
+            "exactly like everything beside it: %s" % (where, rule))
+
+    # AND THE CHIPS ARE WHERE THE STRIP'S aria-pressed COMES FROM, so the rule above has a subject.
+    draw = _code(_function(tmpl, "drawPhases"))
+    assert 'setAttribute("aria-pressed", String(p.key === S.phase))' in draw, (
+        "the chips no longer mark which phase is current, so there is nothing for the strip's "
+        "rule to paint:\n%s" % draw)
+
+
+def test_the_board_opens_where_a_turn_starts_and_both_restarts_are_alive_there(tmpl, geo):
+    """The opening phase is the beginning of a turn, and the two copies are taken there.
+
+    IT OPENED IN ACTION SELECTION, which is the one phase whose confirm is conditional -- so the
+    board appeared with a hole in the control column where the confirm belongs and the first press
+    landed on nothing. Every recording already forced the beginning of a turn and said why in its
+    own comment; the page's own opening was the one thing disagreeing with a rule the board
+    already stated.
+
+    AND BOTH RESTARTS WERE DEAD UNTIL A BOUNDARY WAS CROSSED. The copies are taken on ENTRY to a
+    phase, inside sowDraw, and the boot does not go through sowDraw -- so TURN_OPENED and
+    PHASE_OPENED were both null on a freshly opened board, restartTurn() returned false, and the
+    two marks did nothing whatever. Measured on the built page. They are taken in draw() now,
+    beside the opening and before anything is drawn from them, which is the rule that line states.
+
+    THE BOOT IS THE SECOND PLACE THEY ARE ARMED AND THERE WILL NOT BE A THIRD. sowDraw covers
+    every draw after this one; between them every path on which a board comes into being is
+    covered, which is what this holds.
+
+    Falsify: open in any other phase; drop either arming from the boot; take the copies after the
+    board has been drawn from.
+    """
+    opened = _decl(tmpl, "S")
+    assert "phase: GEO.readyPhase" in opened, (
+        "the board does not open at the beginning of a turn: %s"
+        % [ln for ln in opened.splitlines() if "phase:" in ln])
+    # READ FROM GEOMETRY, so "the beginning of a turn" is the phase geometry publishes first and
+    # not a name this file agrees with by accident.
+    assert geo.as_dict()["phases"][0]["key"] == geo.READY_PHASE, (
+        "geometry's first phase is %s and its readyPhase is %s"
+        % (geo.as_dict()["phases"][0]["key"], geo.READY_PHASE))
+
+    boot = _code(_function(tmpl, "draw"))
+    for arm in ("armTurn();", "armPhase();"):
+        assert arm in boot, (
+            "the boot does not take the %s copy, so the restart it feeds is dead until a "
+            "boundary is crossed:\n%s" % (arm[3:-3].lower(), boot))
+    assert boot.index("rememberOpening();") < boot.index("armTurn();") < boot.index("drawGrid();"), (
+        "the copies are not taken between the seeding and the first draw, so they are either "
+        "incomplete or already a state somebody has played with:\n%s" % boot)
+
+
+def test_the_phase_strip_is_a_readout_and_the_confirm_is_the_only_door(tmpl):
+    """A chip says which phase you are in. It is not a way of getting into one.
+
+    A CHIP USED TO SET THE PHASE, and that is a second way in. The copies a restart puts a board
+    back to are taken on ENTRY to a phase, so jumping to the beginning of a turn halfway through
+    one took a fresh turn copy at a moment that was never a turn's opening -- and Restart Turn
+    would then have put the board back to a point that never existed. One door means the copies
+    are only ever taken at real boundaries.
+
+    THEY STAY <button>, which is what carries aria-pressed and what the strip already looks like.
+    What changed is that pressing one does nothing, and that it no longer looks as though it
+    would: no pointer, and no hover.
+
+    Falsify: wire a chip up again; give the strip a pointer or a hover.
+    """
+    draw = _code(_function(tmpl, "drawPhases"))
+    assert "addEventListener" not in draw, (
+        "a phase chip is wired to something again, so there are two ways into a phase and only "
+        "one of them crosses a boundary:\n%s" % draw)
+    assert "S.phase =" not in draw, (
+        "drawPhases sets the phase, which is a draw deciding what it is drawing:\n%s" % draw)
+
+    assert "#phases button{cursor:default}" in tmpl, (
+        "the phase strip still takes a pointer, so it looks like something that can be pressed")
+    hover = [ln for ln in tmpl.splitlines() if "button:hover" in ln]
+    assert hover and not any("#top" in ln for ln in hover), (
+        "the strip still lights under the pointer, which is a control saying it would answer: %s"
+        % hover)
+
+    # AND THE CONFIRM STILL CROSSES ALL FOUR, which is the other half of "the only door". The
+    # boundaries themselves are held by test_a_turn_is_four_phases_and_the_confirm_crosses_every_
+    # boundary; this is only that the mark is still wired to it.
+    body = _code(tmpl)
+    assert "if (name === COMMIT) e.addEventListener(\"click\"" in body, (
+        "the confirm mark is no longer wired, and with the chips inert there would be no way "
+        "between phases at all")
 
 
 def test_the_canvases_are_named_once_and_the_board_asks_for_the_list(tmpl):
@@ -2374,9 +2810,15 @@ def _lift(geo) -> int:
 
 
 def _wild_duty(geo, ring) -> str:
-    """The slug the wildcard is dealt to, found rather than typed -- it has moved once already."""
+    """The slug the wildcard is dealt to, found rather than typed -- it has moved once already.
+
+    AND IT IS A MAP NOW, NOT A SEQUENCE. `ring` was V2_TITHE, eight entries in geometry's duty
+    order, zipped against DUTIES to find whose it was; the ring is the engine's and arrives keyed
+    by slug, and zipping a dict hands back its KEYS -- so this compared slugs against a resource
+    name, found nothing, and said the wildcard had not been dealt.
+    """
     wild = _tithe_token()["wild"]
-    for (slug, _, _), key in zip(geo.DUTIES, ring):
+    for slug, key in ring.items():
         if key == wild:
             return slug
     raise AssertionError("no duty is dealt the wildcard, so its rule cannot be isolated")
@@ -2441,16 +2883,25 @@ COLUMN_OPTICAL = {"control:redo_phase": 0.8}
 def pool(tmpl, geo):
     """Every seat's tithe pool, worked out by the template's own functions in node.
 
-    Driven against the REAL demo occupancy and the REAL ring rather than a fixture of this
-    file's own, because what is being checked is partly the deal: that the cornucopia on
-    Construct reaches p3, and that Taxation's seats bring nothing. A stub here would check the
-    arithmetic and miss the thing the arithmetic is for.
+    Driven against the REAL demo occupancy and the REAL deal rather than a fixture of this file's
+    own, because what is being checked is partly the deal: that the wildcard reaches whoever is
+    standing on the tile it was dealt to, and that the seats on Taxation's tile bring nothing. A
+    stub here would check the arithmetic and miss the thing the arithmetic is for.
+
+    THE DEAL IS THE ENGINE'S, so which duty that is depends on the recording rather than on a
+    name written here -- see _opening_deal(). Naming Construct, as this did while the ring was a
+    constant in the generator, would be this file holding a copy of the deal.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
-    ring = _v2_tithe()
-    duties = [{"slug": s, "face": geo.face_of(d)} for s, _, d in geo.DUTIES]
-    dmap = {s: {"tithe": k} for (s, _, _), k in zip(geo.DUTIES, ring)}
+    deal, tiles = _opening_deal()
+    ring = _dealt_ring()
+    duties = [{"slug": s, "face": deal["duty"] and
+               next(f for f, d in deal["duty"].items() if d == s)}
+              for s, _n, _d in geo.DUTIES]
+    # NO `tithe` ON A DUTY. titheAt() asks the deal which tile the duty is on and what that tile
+    # carries, so handing one here would let a page that still read d.tithe pass this.
+    dmap = {s: {} for s, _n, _d in geo.DUTIES}
     seats = _v2_seats()
     occ = {slug: seats.get(slug, []) for slug in dmap}
     players = [p["id"] for p in geo.as_dict()["players"]]
@@ -2484,6 +2935,10 @@ def pool(tmpl, geo):
         "var LIFT = %d;" % _lift(geo),
         "var DUTIES = %s;" % json.dumps(dmap),
         "var TITHE = %s;" % json.dumps(_tithe_token()),
+        # THE DEAL, FROM THE ONE PLACE THAT BUILDS IT. This fixture runs node itself rather than
+        # through _node, so the block _node puts in front of every other harness has to be asked
+        # for here by name -- not restated, which is the whole reason it is a function.
+        _deal_prelude(),
         "var S = {occupancy: %s, seat: null, slot: null, tithe: null, phase: GEO.livePhase};"
         % json.dumps(occ),
         "function dutyOf(slug){ return DUTIES[slug]; }",
@@ -2658,7 +3113,7 @@ def test_a_seat_may_tithe_exactly_where_it_stands_on_a_counter(pool, geo):
     Falsify: offer a tile the seat does not stand on, or a tile with no counter.
     """
     seats = _v2_seats()
-    ring = dict(zip([s for s, _n, _d in geo.DUTIES], _v2_tithe()))
+    ring = _dealt_ring()
     for seat, got in pool["tithable"].items():
         want = sorted(slug for slug, key in ring.items()
                       if key is not None and seat in seats.get(slug, []))
@@ -2698,7 +3153,7 @@ def test_two_tiles_carrying_the_same_counter_are_two_different_tithes(pool, geo)
 
     Falsify: collapse the tithable tiles by their resource again.
     """
-    ring = dict(zip([s for s, _n, _d in geo.DUTIES], _v2_tithe()))
+    ring = _dealt_ring()
     pairs = {}
     for seat, got in pool["tithable"].items():
         by_key = {}
@@ -3720,13 +4175,23 @@ def test_a_chosen_action_does_not_survive_losing_the_right_to_it(tmpl):
     assert "TITHE_SLOT" in body, (
         "a tithe is reconciled as though it were an action: %s" % body)
 
-    phases = _code(_function(tmpl, "drawPhases"))
     # THROUGH sowDraw, WHICH IS WHAT A CHANGE OF PHASE REDRAWS WITH. It used to call reconcile()
     # itself, among three other pieces; that subset was how an end-of-turn question came to be
-    # lit in state and undrawn on screen, so the phase row now redraws the way the walk does.
-    # Reconciling still happens -- it is the first thing sowDraw does -- so this follows the call
-    # rather than pinning the spelling it used to have.
-    assert "sowDraw()" in phases, "a change of phase does not redraw the board:\n%s" % phases
+    # lit in state and undrawn on screen, so a phase change now redraws the way the walk does.
+    #
+    # ASKED OF THE TRANSITIONS AND NO LONGER OF drawPhases. The phase chips used to set the phase,
+    # so the row that drew them was also a place one changed and the redraw belonged there. They
+    # are a readout now and the confirm is the only door, so the four things advancePhase can do
+    # are every way a phase changes -- and each has to redraw, or a choice the new phase refuses
+    # stays marked on screen.
+    advance = _code(_function(tmpl, "advancePhase"))
+    assert "sowDraw();" in advance, (
+        "the sow-to-action step does not redraw:\n%s" % advance)
+    for step in ("beginSowing", "commitTurn", "endTurn"):
+        assert step in advance, "advancePhase no longer reaches %s:\n%s" % (step, advance)
+        assert "sowDraw()" in _code(_function(tmpl, step)), (
+            "%s changes the phase without redrawing, so a choice the new phase refuses stays "
+            "marked on screen" % step)
     assert "reconcile()" in _code(_function(tmpl, "sowDraw")), (
         "sowDraw no longer reconciles, so changing phase leaves a choice the new phase refuses")
     # ALSO THROUGH sowDraw, for the same reason the reconcile above goes through it.
@@ -4021,11 +4486,14 @@ def test_the_stagger_is_the_sequence_that_was_asked_for(gen):
     """
     geo = _load("geometry")
     off = gen.open_offsets()
-    assert [off[slug] for slug, _n, _d in geo.DUTIES] == [0, 1, 3, 4, 6, 7, 9, 10], (
+    # BY FACE, BECAUSE THE SWEEP IS THE RING'S. The smoke opens at north first whatever duty was
+    # dealt there; keyed by duty it rode on geometry's duty order being clock order, and a dealt
+    # board would have sent the wave round in whatever order the duties happened to land in.
+    assert [off[f] for f in geo.COMPASS] == [0, 1, 3, 4, 6, 7, 9, 10], (
         "the stagger is not the sequence asked for: %s" % off)
-    assert off[geo.DUTIES[0][0]] == 0, "north does not start at the beginning of the clip"
-    assert len(set(off.values())) == len(geo.DUTIES), (
-        "two duties share a start time, which is the one thing the stagger exists to prevent")
+    assert off["north"] == 0, "north does not start at the beginning of the clip"
+    assert len(set(off.values())) == len(geo.COMPASS), (
+        "two tiles share a start time, which is the one thing the stagger exists to prevent")
 
 
 def test_the_stagger_closes_the_loop_and_the_build_refuses_when_it_cannot(gen):
@@ -4472,72 +4940,103 @@ def test_the_resource_order_and_the_wildcard_come_from_the_generator(tmpl):
             "the template writes the resource name %r out instead of reading TITHE" % key)
 
 
-def test_the_tithe_ring_reads_clockwise_from_north(geo):
-    """THE DEAL, WRITTEN DOWN IN THE ONE FORM THE MISTAKE WOULD BE VISIBLE IN.
+def test_the_deal_is_read_out_in_the_form_the_mistake_would_be_visible_in(gen):
+    """The build prints the deal by face, and what it prints is the deal it read.
 
-    V2_TITHE is a bare tuple with no slugs in it, zipped against geometry's DUTIES -- which is the
-    right way to write it, because repeating the slugs would be a second list to keep in step. The
-    cost is that it is one step away from being silently wrong: reorder DUTIES, or drop an entry,
-    and every duty quietly takes its neighbour's resource. Nothing would raise and the board would
-    look finished.
+    THIS GUARD CHANGED SUBJECT RATHER THAN BEING DROPPED. It used to pin V2_TITHE's eight entries
+    by compass face, because a bare tuple zipped against geometry's duty order was one step from
+    being silently wrong -- rotate it and every duty quietly takes its neighbour's resource. The
+    tuple is gone and so is that failure: the deal is keyed by face in the file it comes from, so
+    there is no index to slip.
 
-    So the deal is held here BY COMPASS FACE rather than by position, with the face derived from
-    each duty's clock angle the way geometry derives it -- 0 degrees north, 45 clockwise per step.
-    A reorder moves a resource to a different face and this fails; a reorder that somehow kept
-    every face's resource would not be a mistake.
+    WHAT IS STILL TRUE IS THAT NOBODY LOOKS AT IT. Eight placeholders on a ring are the kind of
+    thing that goes unexamined for weeks, and the deal is now something a reader may want to check
+    against a scenario without opening either file. So the build says it, per recording, face by
+    face -- and this holds the saying to the reading, which is the part that could drift: a
+    summary built from anything but deal_of() would be a second copy of the answer.
 
-    THE CORNUCOPIA IS DEALT TO SOUTH, WHICH IS CONSTRUCT, and it is the WILDCARD rather than a
-    fourth resource -- the tile where the tithing player chooses what they take. It sits in the
-    ring like the other three because that is the arrangement being looked at; this guard holds
-    where it is, not what it means.
-
-    Falsify: rotate V2_TITHE by one, swap two entries, or reorder geometry's DUTIES.
+    Falsify: stop printing the deal; print it from somewhere other than the deal the build reads;
+    print it in duty order rather than by face.
     """
-    want = {"north": "wheat", "north_east": None, "east": "silver", "south_east": "stone",
-            "south": "cornucopia", "south_west": "wheat", "west": "silver",
-            "north_west": "stone"}
-    ring = _v2_tithe()
-    assert len(ring) == len(geo.DUTIES), (
-        "V2_TITHE names %d resources and geometry publishes %d duties" % (len(ring),
-                                                                          len(geo.DUTIES)))
-    got = {geo.face_of(deg): key for (_, _, deg), key in zip(geo.DUTIES, ring)}
-    assert got == want, (
-        "the ring reads %s"
-        % ", ".join("%s %s" % (f, got.get(f, "missing") or "none") for f in geo.COMPASS))
+    recs = gen.sow_offers()
+    said = {}
+    for rec in recs:
+        deal = gen.deal_of(rec, "the %s recording" % gen.sow_label(rec))
+        said[gen.sow_label(rec)] = deal
 
+    src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    code = _py_code(src)
+    assert 'print("  deal' in code, (
+        "the build no longer reads the deal out, so nothing says what was dealt without opening "
+        "the recording")
+    # BY FACE, IN THE RING'S ORDER. A line in duty order would be a line whose first entry moves
+    # with the deal, which is the one form the reader cannot check against a scenario.
+    assert "for f in G.COMPASS" in code, (
+        "the deal is not read out face by face, so the line cannot be compared with the scenario "
+        "it came from")
+    assert "deal_of(" in code.split('print("  deal')[0].rsplit("def main", 1)[-1], (
+        "the printed deal is not the deal the build read, so the two can disagree")
 
-def test_only_taxation_is_dealt_no_resource(geo):
-    """THE ONE EXCEPTION, NAMED RATHER THAN COUNTED.
+    # AND EVERY RECORDING'S DEAL IS COMPLETE, which is what the line would show.
+    for label, deal in said.items():
+        assert set(deal["duty"]) == set(gen.G.COMPASS), (
+            "the %s recording names %s and the ring is %s"
+            % (label, sorted(deal["duty"]), sorted(gen.G.COMPASS)))
+        assert sorted(deal["duty"].values()) == sorted(s for s, _n, _d in gen.G.DUTIES), (
+            "the %s recording deals %s, which is not the eight duties"
+            % (label, sorted(deal["duty"].values())))
 
-    "Every duty but Taxation takes a resource" is the rule, and the two halves of it fail
-    differently: a second None is a duty quietly missing its resource, and a None that has MOVED is
-    two duties wrong at once with the count still right. Asserting there is exactly one None would
-    catch the first and miss the second, so this asks which duty it belongs to.
+def test_only_taxation_is_dealt_no_resource(gen):
+    """THE ONE EXCEPTION, NAMED RATHER THAN COUNTED, AND NOW ASKED OF THE RECORDINGS WE SHIP.
 
-    Falsify: deal Taxation a resource, or deal any other duty None.
+    "Every tile but Taxation's carries a counter" is the rule, and the two halves of it fail
+    differently: a second empty tile is a counter quietly missing, and an empty tile that has MOVED
+    is two tiles wrong at once with the count still right. Asserting there is exactly one empty
+    tile would catch the first and miss the second, so this asks which duty is standing on it.
+
+    THE SUBJECT CHANGED AND THE RULE DID NOT. This used to read V2_TITHE, the resource ring the
+    generator invented; the ring is the engine's now, dealt per game and carried in every sow
+    recording. So the rule is asked of the FILES -- what the board will actually draw -- rather
+    than of a constant, which is a stronger question than the one it replaces. deal_of() refuses a
+    deal that breaks it; this says the deals in the tree do not.
+
+    Falsify: record a scenario whose Taxation tile carries a counter, or whose empty tile is
+    somewhere else.
     """
-    ring = _v2_tithe()
-    none_at = [slug for (slug, _, _), key in zip(geo.DUTIES, ring) if key is None]
-    assert none_at == ["taxation"], (
-        "the duties dealt no resource are %s" % (", ".join(none_at) or "none"))
+    for rec in gen.sow_offers():
+        deal = gen.deal_of(rec, "the %s recording" % gen.sow_label(rec))
+        empty = [f for f, key in deal["tithe"].items() if key is None]
+        assert len(empty) == 1, (
+            "the %s recording leaves %d tiles without a counter: %s"
+            % (gen.sow_label(rec), len(empty), ", ".join(empty) or "none"))
+        assert deal["duty"][empty[0]] == "taxation", (
+            "the %s recording leaves the %s tile empty and %s is standing on it"
+            % (gen.sow_label(rec), empty[0], deal["duty"][empty[0]]))
 
 
-def test_every_resource_the_ring_deals_is_one_the_tree_can_draw(geo):
+def test_every_resource_the_ring_deals_is_one_the_tree_can_draw(gen):
     """A KEY WITH NO CUT BEHIND IT DRAWS AN EMPTY FRAME, SILENTLY, which is the failure this
     catches before it reaches the board.
 
     The page looks a resource up in IMAGES by `tithe:<key>` and falls back to an empty frame, which
     is the right behaviour at draw time -- a visible hole beats a crash -- and is exactly why a
-    typo in V2_TITHE would survive a build and a look at the page. So the three names are held
-    against TITHE_KEYS, and TITHE_KEYS against what is actually on disk AND recorded, which is the
-    pair of conditions the bundler gates on.
+    typo in a recording would survive a build and a look at the page. So the names the recordings
+    deal are held against TITHE_KEYS, and TITHE_KEYS against what is actually on disk AND
+    recorded, which is the pair of conditions the bundler gates on.
 
-    Falsify: add a fourth name to V2_TITHE, or rename a cut without renaming the key.
+    Falsify: record a resource the tree has no cut for, or rename a cut without renaming the key.
     """
     keys = _tithe_keys()
-    dealt = {k for k in _v2_tithe() if k is not None}
+    # ASKED OF THE RECORDINGS, for the reason the guard above it is: the ring is dealt by the
+    # engine and carried in the files, so what the board can be asked to draw is what they deal.
+    dealt = set()
+    for rec in gen.sow_offers():
+        deal = gen.deal_of(rec, "the %s recording" % gen.sow_label(rec))
+        dealt |= {k for k in deal["tithe"].values() if k is not None}
+    assert dealt, "no recording deals a resource at all, so nothing below is being checked"
     assert dealt <= set(keys), (
-        "the ring deals %s, which TITHE_KEYS does not name" % ", ".join(sorted(dealt - set(keys))))
+        "the recordings deal %s, which TITHE_KEYS does not name"
+        % ", ".join(sorted(dealt - set(keys))))
 
     folder = BOARD / "tokens" / "resources" / "icons"
     rec = json.loads((BOARD / "attribution.json").read_text(encoding="utf-8"))["files"]
@@ -5837,13 +6336,18 @@ def test_a_short_table_grows_one_neutral_column_and_never_a_fifth(tmpl, gen):
                 "a full table has a neutral column, which the rules do not seed")
 
     # AND NEVER MORE THAN ONE ON A TILE, which is what the single column rests on.
+    # A MAP OF FACES NOW, NOT A VECTOR OVER THE DUTIES -- which is what stopped the neutral groups
+    # following a duty around the ring once the duties were dealt onto it. max() over a dict walks
+    # its KEYS, so these two read .values() or they compare a face name with a number.
     for count, v in sorted(gen.dummy_seed().items()):
-        assert max(v, default=0) <= 1, (
+        assert set(v) <= set(gen.G.COMPASS), (
+            "the %s-player seed names %s, which is not a tile" % (count, sorted(set(v) - set(gen.G.COMPASS))))
+        assert max(v.values(), default=0) <= 1, (
             "the %s-player seed stacks dummies: %s" % (count, v))
         per = gen.DUMMY_PER_GROUP[int(count)]
-        assert sum(v) == 2 * per, (
+        assert sum(v.values()) == 2 * per, (
             "the %s-player seed puts %d dummies out, not two groups of %d"
-            % (count, sum(v), per))
+            % (count, sum(v.values()), per))
 
     # THE CITY NEVER HAS ONE. A dummy is never recalled anywhere, and the seed is published over
     # the eight duties, so this falls out rather than being a case -- which is worth asserting,
@@ -6737,8 +7241,15 @@ def test_the_merchant_walks_the_ring_the_wheel_is_drawn_on(tmpl, geo):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     src = _code(_function(tmpl, "nextClockwise"))
-    assert "GEO.duties" in src and "clock" in src, (
-        "the ring is not read off the angles the wheel is drawn at: %s" % src)
+    # THE STEP IS TAKEN ON THE RING AND THE ANSWER IS WHOEVER IS THERE. This used to require the
+    # duties be sorted by their own clock angle, which only worked while a duty HAD one. The angle
+    # is the tile's now; pilgrim/rules/merchant.py takes the same step the same way, reading the
+    # one onward edge that is not the City off the board's own graph.
+    assert "RING_FACES" in src and "faceOfDuty" in src and "dutyAtFace" in src, (
+        "the Merchant is not walking the ring of tiles: %s" % src)
+    assert "GEO.duties" not in src, (
+        "the Merchant's ring is read off the default pairing geometry publishes for v1 rather "
+        "than off the deal: %s" % src)
     for written_down in ("north", "south", "east", "west"):
         assert '"%s"' % written_down not in src, (
             "the ring is written down a second time, as %r: %s" % (written_down, src))
@@ -6762,10 +7273,18 @@ def test_the_merchant_walks_the_ring_the_wheel_is_drawn_on(tmpl, geo):
     assert ring[len(duties)] == ring[0], (
         "%d steps do not come home, so the ring is not closed: %s" % (len(duties), ring))
 
-    # AND IT IS THE WHEEL'S OWN ORDER, which is what "clockwise" means on this board: the angle
-    # geometry places each duty at, ascending. Derived here the same way and compared, rather
-    # than a compass list being typed into the test -- which would be the copy this is against.
-    by_angle = [d["slug"] for d in sorted(duties, key=lambda d: d["clock"])]
+    # AND IT IS THE WHEEL'S OWN ORDER, which is what "clockwise" means on this board: the faces in
+    # ascending angle, and on each of them whatever the deal put there. Derived here the same way
+    # and compared, rather than a compass list being typed into the test -- which would be the copy
+    # this is against.
+    #
+    # IT USED TO BE THE DUTIES SORTED BY THEIR OWN ANGLE and that is the default pairing geometry
+    # publishes for v1's ribbon. The board does not draw it: the engine deals the duties onto the
+    # faces, so the Merchant meets them in whatever order that deal produced. Asking the old
+    # question of the new board said the walk was wrong when it was the expectation that was.
+    deal, _tiles = _opening_deal()
+    by_angle = [deal["duty"][f["face"]]
+                for f in sorted(geo.as_dict()["faces"], key=lambda f: f["clock"])]
     start = by_angle.index(ring[0])
     assert ring[:len(duties)] == by_angle[start:] + by_angle[:start], (
         "the Merchant walks %s and the wheel is drawn %s" % (ring[:len(duties)], by_angle))
@@ -7348,6 +7867,14 @@ def test_the_widest_drawing_on_the_board_still_fits_its_slot(tmpl, geo):
         "var DUTIES = %s;" % json.dumps(duties),
         "var GRID = {merch: 200};",
         "function dutyOf(slug){ return DUTIES[slug]; }",
+        # bandFor() ASKS EACH TILE WHAT IT CARRIES, so this harness needs a deal of its own and
+        # the lookup that reads it -- the resource is the tile's now, not the duty's, and the
+        # whole point here is that the widest drawing on the board is the tithe's. Declared after
+        # the shared prelude's deal, which is what a later `var` assignment is for.
+        "var DEAL = dealFrom({duty_tiles: %s});" % json.dumps(
+            [{"position": 1, "position_name": "north", "duty": "a", "tithe": "x"},
+             {"position": 2, "position_name": "north_east", "duty": "b", "tithe": None}]),
+        _function(tmpl, "titheAt"),
         _function(tmpl, "mostActions"),
         _function(tmpl, "plateHeight"),
         _function(tmpl, "plateFor"),
@@ -8042,10 +8569,19 @@ def test_the_board_can_always_be_put_back_the_way_it_opened(tmpl):
         "running over an opening board -- the opening's copy is taken with nothing running, so "
         "restoring it is also what puts a walk down: %s" % restore)
 
-    boot = _code(tmpl)
-    assert "rememberOpening();\n  drawGrid(); render(); wireGrid();" in boot, (
-        "the opening is not captured between the seeding and the first draw, so it is either "
-        "incomplete or already a state somebody has played with")
+    boot = _code(_function(tmpl, "draw"))
+    # AND THE PHASE'S AND THE TURN'S COPIES ARE TAKEN WITH IT. This pinned the two lines either
+    # side of rememberOpening as one string, which broke the moment anything correct was added
+    # between them -- and what was added is the arming the two restarts need to be alive on a
+    # freshly opened board. Stated as an ORDER now rather than as a spelling: seeded, then
+    # copied, then drawn.
+    for call in ("rememberOpening();", "armTurn();", "armPhase();", "drawGrid();", "wireGrid();"):
+        assert call in boot, "the boot no longer calls %s:\n%s" % (call, boot)
+    assert boot.index("rememberOpening();") < boot.index("armTurn();"), (
+        "the turn's copy is taken before the opening is remembered:\n%s" % boot)
+    assert boot.index("armPhase();") < boot.index("drawGrid();"), (
+        "the copies are taken after the board has been drawn from, so they are a state somebody "
+        "could already have played with:\n%s" % boot)
 
 
 def _hex(value: str) -> tuple:
@@ -8506,11 +9042,18 @@ def test_the_recording_is_read_by_ring_position_and_not_by_duty(tmpl):
     """
     slug_of = _code(_function(tmpl, "sowSlug"))
     pos_of = _code(_function(tmpl, "sowPos"))
-    assert "GEO.duties[i].face === name" in slug_of, (
+    # THROUGH THE DEAL, WHICH IS THE SAME CLAIM ONE LAYER DOWN. A recording names POSITIONS, and
+    # the tile at a position is whatever the deal put there -- so matching a position against the
+    # default pairing geometry publishes would draw the route through whichever tiles happen to
+    # carry those duties, which is exactly the fault this guard was written for.
+    assert "dutyAtFace(name)" in slug_of, (
         "the recording's positions are no longer matched against the ring, so the route is "
         "drawn through whichever tiles happen to carry those duties: %s" % slug_of)
-    assert "SOW.positions.indexOf(GEO.duties[i].face)" in pos_of, (
+    assert "SOW.positions.indexOf(faceOfDuty(slug))" in pos_of, (
         "a clicked tile is no longer turned back into a ring position: %s" % pos_of)
+    for src, name in ((slug_of, "sowSlug"), (pos_of, "sowPos")):
+        assert "GEO.duties" not in src, (
+            "%s reads the default pairing rather than the deal: %s" % (name, src))
 
 
 def test_a_running_walk_owns_the_board(tmpl):
@@ -9058,44 +9601,6 @@ def test_the_board_names_both_ends_of_a_turn(tmpl):
         "the page types the end-of-turn phase instead of reading it")
 
 
-def test_a_phase_is_only_called_a_placeholder_when_nothing_asks_there(tmpl, gen):
-    """IT WAS CALLING ITSELF EMPTY WITH A QUESTION ON SCREEN.
-
-    The note under the bar said anything but Sowing and Action Selection was "a placeholder --
-    nothing is built behind it yet". That was already wrong before Library arrived: load the
-    Dormitory recording and Beginning of Turn has a real question in it. The honest answer is not
-    a list of phases but a question about the recording in hand, which is also why it changes
-    when you pick another from the dropdown.
-
-    Falsify: go back to naming the two live phases; answer from the phase alone; let a recording
-    with no building claim a question.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    page = _code(tmpl)
-    assert "phaseAsks(p.key)" in page, (
-        "the note still decides what is a placeholder without asking the recording")
-    for rec in gen.sow_offers():
-        got = _node("\n".join([
-            "var SOW = %s;" % json.dumps(rec),
-            "var GEO = %s;" % json.dumps(geo),
-            _function(tmpl, "phaseAsks"),
-            "var out = {};",
-            "GEO.phases.forEach(function(p){ out[p.key] = phaseAsks(p.key); });"]), "out")
-        label = gen.sow_label(rec)
-        assert got[geo["sowPhase"]] and got[geo["livePhase"]], (
-            "%s calls the sow or the action phase empty" % label)
-        assert got[geo["readyPhase"]] is bool(rec.get("start_turn_building")), (
-            "%s answers %r for the beginning of a turn and it %s a start-of-turn building"
-            % (label, got[geo["readyPhase"]],
-               "has" if rec.get("start_turn_building") else "has no"))
-        assert got[geo["endTurnPhase"]] is bool(rec.get("end_turn_building")), (
-            "%s answers %r for the end of a turn and it %s an end-of-turn building"
-            % (label, got[geo["endTurnPhase"]],
-               "has" if rec.get("end_turn_building") else "has no"))
-
-
 def test_what_follows_a_turn_is_asked_of_the_tile_and_of_what_was_taken(gen):
     """THE ENGINE'S ANSWER DEPENDS ON BOTH, SO THE RECORDING IS KEYED BY BOTH.
 
@@ -9444,17 +9949,21 @@ def test_the_pulse_travels_round_the_wheel_rather_than_flashing_at_once(tmpl):
 
     # AND THE FRACTION IS WHERE THE TILE IS, not a counter or an index into a list.
     assert 'setProperty("--offer-turn"' in page, "no tile is told where it sits round the wheel"
-    assert re.search(r'setProperty\("--offer-turn",[^;]*d\.clock[^;]*360', page), (
-        "the lag is no longer read off the duty's own clock angle: %s"
-        % page[page.index('setProperty("--offer-turn"'):][:160])
+    # OFF THE TILE'S ANGLE AND NOT THE DUTY'S. The duty has no angle any more -- it is dealt onto
+    # a tile that has one -- and a wave computed from the duty would travel in whatever order the
+    # duties happened to land in rather than round the wheel.
+    assert re.search(r'setProperty\("--offer-turn",\s*\n?\s*String\(\(clockOfFace\('
+                     r'RING_FACES\[ring\]\) % 360\) / 360\)\)', page), (
+        "the lag is no longer read off the tile's own clock angle: %s"
+        % page[page.index('setProperty("--offer-turn"'):][:220])
 
     # EIGHT PLACES, EIGHT LAGS. If two duties shared an angle they would breathe together, and
     # the wave would have a seam in it.
-    duties = _load("geometry").as_dict()["duties"]
-    turns = {d["clock"] % 360 for d in duties}
-    assert len(turns) == len(duties) == 8, (
-        "%d duties share %d places round the wheel, so the pulse would pair them up"
-        % (len(duties), len(turns)))
+    faces = _load("geometry").as_dict()["faces"]
+    turns = {f["clock"] % 360 for f in faces}
+    assert len(turns) == len(faces) == 8, (
+        "%d tiles share %d places round the wheel, so the pulse would pair them up"
+        % (len(faces), len(turns)))
 
 
 def test_the_line_answers_for_the_phase_the_board_says_it_is_in(tmpl, gen):
@@ -9669,132 +10178,37 @@ def test_a_confirmed_turn_that_asks_nothing_still_says_what_happened(tmpl, gen):
         "the line works the reason out again, and by then the choice it reads has been refused")
 
 
-def test_pressing_the_end_of_turn_phase_shows_the_question_it_holds(tmpl, gen):
-    """PRESSING A PHASE IS HOW ANYBODY LOOKS AT WHAT THAT PHASE DOES.
+def test_the_end_of_turn_question_is_reached_by_confirming_and_not_by_browsing(tmpl):
+    """Confirming out of Action Selection is what puts the end-of-turn question on the board.
 
-    It worked for every phase until this one. A Dormitory return is the recording's FIRST node,
-    so loading it puts the question straight on the board; Library's is the LAST thing in a turn,
-    reachable only by walking a sow, choosing a duty and confirming. So pressing End of Turn
-    found nothing and left a blank board under a heading -- which is indistinguishable from a
-    broken one, and was reported as broken twice before it was believed.
+    THIS GUARD HELD THE OPPOSITE AND ITS SUBJECT IS GONE. Pressing the End of Turn chip used to
+    call showEndTurn(), which borrowed a recorded end-of-turn question so the phase had something
+    to show without a whole turn being played. The chips are a readout now -- the confirm is the
+    only way between phases -- so that gesture does not exist, and showEndTurn() and the
+    anEndTurnQuestion() it leaned on went with it rather than staying as code nothing reaches.
 
-    IT INVENTS NOTHING. The node is the engine's, the tiles are the engine's, and the position it
-    is asked of is the row the engine measured for that turn. The only thing that is not the
-    player's is the CHOICE of turn, so the line names it and confirming a turn of your own
-    replaces it.
+    WHAT REPLACES IT IS THE REAL THING. commitTurn() asks the engine what this turn offers and
+    puts THAT up, and says why when the answer is nothing -- which was already the behaviour for
+    a turn you played, and is now the only behaviour. A borrowed question was a demonstration; the
+    board shows your own turn's.
 
-    AND THE CHOICE IS STABLE: the first leaf in the file that asks after a Duty action. First so
-    it does not wander between builds; an action because an action always leaves somebody in the
-    City to send, while a Tithe only sometimes does.
-
-    Falsify: stop showing it; show it over the board as it was, so the City is empty and the lift
-    finds nobody; pick a different turn each build; let the line claim the player chose it; leave
-    it marked as shown after it has been answered.
+    Falsify: wire the browsing back in; let commitTurn leave the phase without asking or saying
+    why.
     """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
+    body = _code(tmpl)
+    for gone in ("showEndTurn", "anEndTurnQuestion"):
+        assert gone not in body, (
+            "%s is back, so a question nobody reached can be put on the board again" % gone)
 
-    page = _code(tmpl)
-    assert "if (p.key === GEO.endTurnPhase) showEndTurn();" in page, (
-        "pressing the phase no longer shows the question it holds")
-    chips = _code(_function(tmpl, "drawPhases"))
-    assert "sowDraw()" in chips, (
-        "the phase row redraws its own way, so a question it puts up may not be drawn: %s"
-        % chips[-500:])
-    for piece in ("markOffers()", "markStanding()", "render()", "drawFigures()"):
-        assert piece not in chips, (
-            "the phase row hand-rolls %s instead of sowDraw -- the subset that left the "
-            "end-of-turn tiles lit in state and undrawn on screen" % piece)
-
-    for rec in gen.sow_offers():
-        if not rec.get("end_turn_building"):
-            continue
-        where = gen.sow_label(rec)
-        got = _node("\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "sow"};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowStopRun(){} function sowDraw(){} function render(){}",
-            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
-            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
-            "function onlySlot(){ return null; } function titheName(k){ return k; }",
-            "var document = {getElementById: function(){ return null; }};",
-            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
-            _function(tmpl, "placeName"), _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"), _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
-            _function(tmpl, "startRecordedSow"), _function(tmpl, "seatRowTo"),
-            _function(tmpl, "committable"), _function(tmpl, "endTurnAsk"),
-            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
-            _function(tmpl, "anEndTurnQuestion"), _function(tmpl, "showEndTurn"),
-            _function(tmpl, "relocStep"), _function(tmpl, "forcedStep"),
-            _function(tmpl, "sowStep"), _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
-            """
-            function mine(slug){
-              var who = GEO.players[SOW.seat].id;
-              return (S.occupancy[slug] || []).filter(function(x){ return x === who; }).length;
-            }
-            function press(){
-              startRecordedSow();
-              S.phase = GEO.endTurnPhase;
-              var shown = showEndTurn();
-              var out = {shown: shown, at: WALK.at, city: mine(CITY_SLOT),
-                         lit: Object.keys(S.offers).length, line: phaseLine(),
-                         pick: WALK.shown && WALK.shown.duty, kind: WALK.shown && WALK.shown.kind};
-              // THE WHOLE ROW, because "somebody is in the City" is true of the opening board
-              // too -- this harness does not walk the sow, so only comparing every position
-              // can tell a board that caught up with the turn from one that never moved.
-              out.row = SOW.positions.map(function(_n, pos){ return mine(sowSlug(pos)); });
-              if (!shown) return out;
-              var target = sowNode().lit[0], slug = sowSlug(target);
-              out.first = sowStep(slug);
-              out.hand = S.hand.length;
-              out.second = sowStep(slug);
-              out.handEnd = S.hand.length;
-              out.after = typeof WALK.shown === "string" ? WALK.shown : "still shown";
-              out.lineAfter = phaseLine();
-              return out;
-            }
-            """]), "[press(), press()]")
-
-        first, again = got
-        assert first["shown"] is True, "%s: pressing the phase shows nothing" % where
-        assert first["at"], "%s: it shows a question with no node behind it" % where
-        assert rec["nodes"][first["at"]].get("when") == "end_turn", (
-            "%s: what it shows is not an end-of-turn question" % where)
-        assert first["row"] == rec["nodes"][first["at"]]["after"], (
-            "%s: the question is shown over %s and the engine measured %s for that turn, so the "
-            "board never caught up with it"
-            % (where, first["row"], rec["nodes"][first["at"]]["after"]))
-        assert first["city"] >= 1, (
-            "%s: shown with the City empty, so the lift would find nobody" % where)
-        assert first["lit"] == len(rec["nodes"][first["at"]]["lit"]), (
-            "%s: %d tiles lit for a question offering %d"
-            % (where, first["lit"], len(rec["nodes"][first["at"]]["lit"])))
-        assert first["kind"] == "action", (
-            "%s: it shows a question after a %r, and only an action always has somebody to send"
-            % (where, first["kind"]))
-        assert geo["lines"]["endTurnShown"] in first["line"], (
-            "%s: the line does not say the turn was not the player's: %r" % (where, first["line"]))
-        assert first["first"] == "relocation" and first["hand"] == 1, (
-            "%s: the shown question cannot be answered" % where)
-        assert first["second"] == "relocated" and first["handEnd"] == 0, (
-            "%s: answering it leaves somebody in hand" % where)
-        assert first["after"] == "done", (
-            "%s: it is still marked as being shown after it was answered" % where)
-        assert geo["lines"]["endTurnShown"] not in first["lineAfter"], (
-            "%s: the line still names the turn after the move was made: %r"
-            % (where, first["lineAfter"]))
-        assert again["at"] == first["at"], (
-            "%s: a second press shows a different turn, so it wanders between builds" % where)
+    commit = _code(_function(tmpl, "commitTurn"))
+    assert "endTurnAsk()" in commit, (
+        "the turn no longer asks the engine what it offers:\n%s" % commit)
+    assert "setWalk(" in commit, (
+        "the question is not put on the board when the turn is confirmed:\n%s" % commit)
+    assert "endTurnWhyNot()" in commit, (
+        "a turn that offers nothing no longer says why, which is indistinguishable from the "
+        "confirm not having registered -- the fault this whole control was built around:\n%s"
+        % commit)
 
 
 def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
@@ -10379,7 +10793,6 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
             _function(tmpl, "committable"), _function(tmpl, "sowDone"),
             _function(tmpl, "confirmable"), _function(tmpl, "endTurnAsk"),
             _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
-            _function(tmpl, "anEndTurnQuestion"), _function(tmpl, "showEndTurn"),
             _function(tmpl, "commitTurn"), _function(tmpl, "beginSowing"),
             _function(tmpl, "endTurn"), _function(tmpl, "advancePhase"),
             "var PHASE_OPENED = null;",
@@ -10395,7 +10808,6 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
               }
               // AN END-OF-TURN QUESTION IS SHOWN BEFORE IT CAN BE ANSWERED, which is the board's
               // own path into that phase: the chip shows one when the turn asked nothing.
-              if (S.phase === GEO.endTurnPhase && showEndTurn()) return true;
               return false;
             }
             // AND WHAT IT TAKES TO LEAVE, which is not the same as doing something in it: the

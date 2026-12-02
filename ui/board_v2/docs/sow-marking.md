@@ -326,15 +326,18 @@ walk answers only where its own question is asked (`askedIn`). When the question
 the line says so rather than describing a move you cannot make
 (`test_the_line_answers_for_the_phase_the_board_says_it_is_in`).
 
-**Pressing the phase shows one of the questions the recording holds.** This is the asymmetry
-that made Library hard to find and it was reported as broken twice before it was believed. A
-Dormitory return is the recording's *first* node, so loading it puts the question straight on the
-board; Library's is the *last* thing in a turn, reachable only by walking a sow, choosing a duty
-and confirming. Pressing a phase is how anybody looks at what that phase does, and for this one
-it found nothing — a blank board under a heading, which cannot be told apart from a broken one.
-It now shows the first leaf in the file that asks after a Duty action, over the row the engine
-measured for that turn, and the line names which turn it is; confirming a turn of your own
-replaces it (`test_pressing_the_end_of_turn_phase_shows_the_question_it_holds`).
+**The end-of-turn question is reached by confirming, and the browse that showed it is gone.**
+This was the asymmetry that made Library hard to find, and it was reported as broken twice before
+it was believed. A Dormitory return is the recording's *first* node, so loading it puts the
+question straight on the board; Library's is the *last* thing in a turn, reachable only by walking
+a sow, choosing a duty and confirming. Pressing the phase chip used to borrow a recorded question
+so the phase had something to show — a blank board under a heading cannot be told apart from a
+broken one. The chips are a readout now: the confirm is the only way between phases, so there is
+no gesture to show a question nobody reached, and `showEndTurn()` went with it rather than
+staying as code nothing calls. What the board shows instead is your own turn's question, asked of
+the engine, with the reason said out loud when there is none
+(`test_the_end_of_turn_question_is_reached_by_confirming_and_not_by_browsing`, and
+`test_a_confirmed_turn_that_asks_nothing_still_says_what_happened` for the silent case).
 
 **A confirmed turn that asks nothing still says what happened.** Walk from the City, take the
 Tithe on the tile already selected, confirm — and the engine offers no step, because the sow

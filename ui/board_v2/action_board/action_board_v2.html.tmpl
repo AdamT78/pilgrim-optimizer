@@ -155,8 +155,20 @@ html,body{margin:0;background:#07070a;color:var(--ink);
 #pane button,#top button{background:#1b1915;color:var(--ink);border:1px solid #3c372e;border-radius:3px;
   padding:4px 10px;font:600 11px/1.4 ui-sans-serif,sans-serif;letter-spacing:.09em;
   text-transform:uppercase;cursor:pointer}
-#pane button:hover,#top button:hover{border-color:#6a6050}
-#pane button[aria-pressed="true"]{background:#2e2718;border-color:var(--line);color:#f0e6cd}
+#pane button:hover{border-color:#6a6050}
+/* THE PHASE STRIP IS A READOUT. Its buttons carry no handler -- the confirm is the only way
+   between phases -- so they do not take a pointer and do not light under one. They stay
+   <button> because aria-pressed is what marks the current phase and a segmented readout is what
+   they already look like; what changed is that pressing one no longer does anything, and now it
+   no longer looks as though it would. */
+#phases button{cursor:default}
+/* WHICH ONE IS CURRENT, IN BOTH PLACES THERE IS ONE. This said `#bar` while the phase chips and
+   the controls shared a bar; the move to a pane rewrote it as `#pane` and the chips had gone the
+   other way, to the strip -- so for two commits the phases advanced, `aria-pressed` moved with
+   them, and NOTHING ON SCREEN CHANGED. The state was right and the board would not say so, which
+   is indistinguishable from a confirm that does nothing, and was reported as exactly that. */
+#pane button[aria-pressed="true"],#top button[aria-pressed="true"]{background:#2e2718;
+  border-color:var(--line);color:#f0e6cd}
 /* NOTHING TO TAKE AWAY LOOKS LIKE NOTHING TO TAKE AWAY. The minus goes dead at zero rather
    than being hidden: a control that disappears moves the two beside it, and a row of buttons
    that reflows as you press one is a row you cannot keep the pointer in. */
@@ -1192,6 +1204,62 @@ var SOWS = __SOW__;
 // WHICH ONE THE BUTTON WALKS. One recording covers one reach, because a page cannot ask which
 // building a sow is using and a union of several reaches is a lie about every one of them.
 var SOW = SOWS[0];
+
+// ============ WHICH DUTY IS ON WHICH TILE, AND WHICH COUNTER THE TILE CARRIES ==================
+//
+// DEALT AT SETUP, AND THE PAGE IS TOLD RATHER THAN DECIDING. pilgrim/setup/generator.py shuffles
+// the eight duty categories onto the eight fixed positions, then deals seven counters -- stone,
+// stone, wheat, wheat, silver, silver, cornucopia -- onto the seven positions that are not
+// Taxation's. Every sow recording has carried the result all along, under `duty_tiles`, written
+// straight out of the engine's view payload. Nothing here derives any of it.
+//
+// IT IS THE RECORDING'S, NOT THE BUILD'S, which is why this is read here rather than inlined as a
+// constant. Each recording is a different game and may have been dealt differently; choosing one
+// in the pane re-deals the board in front of you. A deal baked in at build time would have been
+// right about the one scenario it was built from and quietly wrong about every other.
+//
+// BY FACE, BECAUSE BOTH FACTS BELONG TO THE TILE. pilgrim/rules/merchant.py says what the
+// Merchant provides is the counter on the tile it occupies, "not a property of the duty, of the
+// tile" -- so a duty carries no resource around with it, and the drawing looks both up by where
+// it is standing.
+function dealFrom(rec){
+  var duty = {}, tithe = {}, face = {}, t = (rec && rec.duty_tiles) || [], i;
+  for (i = 0; i < t.length; i++){
+    // `== null` and not falsy: Taxation's tile carries null, and a future "" or 0 must not read
+    // as "no counter here" -- which on this board is a different drawing from an empty frame.
+    duty[t[i].position_name] = t[i].duty;
+    tithe[t[i].position_name] = t[i].tithe == null ? null : t[i].tithe;
+    face[t[i].duty] = t[i].position_name;
+  }
+  return {duty: duty, tithe: tithe, face: face};
+}
+var DEAL = dealFrom(SOW);
+function dutyAtFace(face){ return DEAL.duty[face] || null; }
+function faceOfDuty(slug){ return DEAL.face[slug] || null; }
+// THE ONE PLACE THE DEAL REACHES THE DRAWING, and it is a function of its own so that it can be
+// driven. Everything in drawGrid walks RING_FACES and asks this which duty is on each; the grid
+// was already laid out face-first, so dealing from the file is this lookup and nothing else.
+//
+// IT WAS FOUR LINES INSIDE drawGrid AND THAT MADE IT THE ONE CLAIM NOTHING COULD CHECK. Putting
+// the old `GEO.duties.forEach(function(d){ byFace[d.face] = d; })` back -- which reads the default
+// pairing geometry publishes for v1's ribbon, not the deal -- left every guard in the suite green,
+// because no guard can reach inside a function that builds a board. Out here it is one call.
+//
+// A DUTY THE DEAL DOES NOT PLACE IS LEFT OUT rather than drawn somewhere arbitrary. The build
+// refuses such a deal, so this is the second line of defence and not the first.
+function ringDuties(){
+  var byFace = {};
+  RING_FACES.forEach(function(f){
+    var slug = dutyAtFace(f);
+    if (slug && DUTIES[slug]) byFace[f] = {slug: slug, name: DUTIES[slug].name, face: f};
+  });
+  return byFace;
+}
+function clockOfFace(face){
+  for (var i = 0; i < GEO.faces.length; i++)
+    if (GEO.faces[i].face === face) return GEO.faces[i].clock;
+  return 0;
+}
 // WHERE THE RECORDING HAS GOT TO, IN ONE OBJECT. None of it is about the board: it is which
 // question is on screen, how it got there, and what was left behind by the last one.
 //
@@ -1312,11 +1380,16 @@ function filmPhases(slug){
 //
 // AND THE CITY IS NOT IN IT, for free rather than by a rule: GEO.duties is the eight, and the
 // City is a different thing on this board. The Merchant never enters it.
+// THE NEXT TILE CLOCKWISE, AND THEN WHATEVER IS STANDING ON IT. This used to sort the duties by
+// their clock angle, which worked only while a duty HAD one; the angle belongs to the tile now
+// and the duty is dealt onto it. So the step is taken on the ring -- pilgrim/rules/merchant.py
+// does the same, reading the one onward edge that is not the City off the board's own graph --
+// and the answer is the duty found there. On a different deal the Merchant visits the same eight
+// tiles in the same order and meets the duties in a different one, which is the point.
 function nextClockwise(slug){
-  var ring = GEO.duties.slice().sort(function(a, b){ return a.clock - b.clock; }), i;
-  for (i = 0; i < ring.length; i++)
-    if (ring[i].slug === slug) return ring[(i + 1) % ring.length].slug;
-  return null;
+  var i = RING_FACES.indexOf(faceOfDuty(slug));
+  if (i < 0) return null;
+  return dutyAtFace(RING_FACES[(i + 1) % RING_FACES.length]);
 }
 
 // ONE TILE CLOCKWISE, WHICH IS A ROUND END WITH NO ROUND BEHIND IT.
@@ -1579,11 +1652,21 @@ function filmAt(slug){
   var span = FILMS.loop || 0;
   if (!span) return 0;
   var since = (Date.now() / 1000) - FILM_T0;
-  return (((FILMS.offsets && FILMS.offsets[slug]) || 0) + since) % span;
+  // KEYED BY FACE for the eight, and by its own slug for the City, which is not on the ring.
+  // The stagger is a sweep round the wheel: it has to open at north first whatever stands there.
+  var key = faceOfDuty(slug) || slug;
+  return (((FILMS.offsets && FILMS.offsets[key]) || 0) + since) % span;
 }
 
 var S = {
-  phase: GEO.livePhase,
+  // WHERE A TURN STARTS, WHICH IS WHERE THE BOARD NOW OPENS. It opened in Action Selection --
+  // the one phase whose confirm is conditional -- so the first thing anybody saw was a control
+  // column with a hole where the confirm belongs, and the first press landed on nothing.
+  //
+  // AND EVERY RECORDING ALREADY DID THIS. startRecordedSow() forces the beginning of a turn and
+  // says why: "that is where a turn starts". The page's own opening was the one thing that
+  // disagreed with a rule the board already stated.
+  phase: GEO.readyPhase,
   duty: GEO.duties[0].slug,
   slot: null,                       // the chosen action, or TITHE_SLOT; set below, not here
   // THE OTHER HALF OF A TITHE. `slot` says you are taking one; this says which resource, and the
@@ -1964,8 +2047,10 @@ function eligible(slug){
 // wildcard box and the reconcile. Four copies of `info && info.tithe != null ? info.tithe : null`
 // is four chances for one of them to treat "" or 0 as absent.
 function titheAt(slug){
-  var info = dutyOf(slug);
-  return info && info.tithe != null ? info.tithe : null;
+  // ASKED OF THE TILE. The duty used to carry its resource, which made the resource follow the
+  // duty round the board; the counter is dealt to the position and stays there.
+  var f = faceOfDuty(slug);
+  return f === null ? null : DEAL.tithe[f];
 }
 
 // WHETHER THIS SEAT MAY TITHE HERE, which is the same question as whether it may act here.
@@ -2467,49 +2552,7 @@ function endTurnWhyNot(){
     ? (GEO.lines.endTurnTitheKept || "") : (GEO.lines.endTurnNobody || "");
 }
 
-// ONE OF THE QUESTIONS THIS RECORDING HOLDS, chosen the same way every time.
-//
-// The first leaf in the file that asks after a Duty action: first so it does not wander between
-// builds, and an action rather than a Tithe because an action is the case that always has
-// somebody to send -- a Tithe only asks when the sow left the City occupied, so picking one
-// could land on a turn with nothing to show.
-function anEndTurnQuestion(){
-  var ids = Object.keys(SOW.nodes).sort(), i, leaf, duties, d, kinds;
-  for (i = 0; i < ids.length; i++){
-    leaf = SOW.nodes[ids[i]];
-    if (leaf.decision !== "selected_duty" || !leaf.end_turn) continue;
-    duties = Object.keys(leaf.end_turn).sort(function(a, b){ return Number(a) - Number(b); });
-    for (d = 0; d < duties.length; d++){
-      kinds = leaf.end_turn[duties[d]];
-      if (kinds.action)
-        return {leaf: ids[i], duty: Number(duties[d]), kind: "action", id: kinds.action};
-    }
-  }
-  return null;
-}
 
-// PRESSING THE PHASE PUTS ONE ON THE BOARD, which is what pressing a phase does everywhere else.
-//
-// IT DOES NOT INVENT ANYTHING. The node is the engine's, the tiles it lights are the engine's,
-// and the position it is asked of is the row the engine measured for that turn. What is not the
-// player's is the CHOICE of turn -- so the line says which one, and confirming a turn of your
-// own replaces it.
-function showEndTurn(){
-  var pick, node;
-  if (!phaseAsks(GEO.endTurnPhase)) return false;
-  // A TURN YOU CONFIRMED OUTRANKS A DEMONSTRATION, and one already on screen is left alone.
-  if (WALK.at !== null && sowNode().when === "end_turn") return false;
-  if (endTurnAsk() !== null) return false;
-  pick = anEndTurnQuestion();
-  if (!pick) return false;
-  sowStopRun();
-  // SHOWN, NOT REACHED, and the leaf comes with it because the question belongs to that turn.
-  setWalk({at: pick.id, leaf: pick.leaf, shown: pick});
-  node = sowNode();
-  if (node.after) seatRowTo(node.after);
-  offersFrom(node);
-  return true;
-}
 
 // LEAVING THE BEGINNING OF A TURN, WITH OR WITHOUT HAVING USED THE BUILDING.
 //
@@ -2771,8 +2814,11 @@ var PLATE_BORDER = 1;
 // and the ring knows its cells, so the two are indexed against each other and there is no table
 // here to fall out of step with the one over there.
 var RING_ORDER = [[1,0],[2,0],[2,1],[2,2],[1,2],[0,2],[0,1],[0,0]];
-var RING_FACES = ["north", "north_east", "east", "south_east",
-                  "south", "south_west", "west", "north_west"];
+// READ OFF GEOMETRY RATHER THAN TYPED. The eight faces and the angle each stands at are the one
+// part of this board that is NOT dealt, so geometry publishes them and this is that same list --
+// a literal here was a second thing to keep in clock order, and the deal now reaches the drawing
+// through these names, so a list that disagreed would put duties on tiles nobody drew.
+var RING_FACES = GEO.faces.map(function(f){ return f.face; });
 
 // THE AREA THE NINE RECTANGLES ARE CENTRED IN, WHICH IS NO LONGER GEO.wheel.
 //
@@ -3250,7 +3296,7 @@ function merchantTileBox(frameW){
 // cost 4% the day a wide one was tried. A square goes in its place rather than nothing at all,
 // because the four acolyte columns are the four slot middles and dropping the slot would move
 // three of them.
-function lineShapes(info){
+function lineShapes(info, tkey){
   var out = [], most = mostActions();
   for (var k = 0; k < most; k++){
     var key = info && info[k === 0 ? "actionA" : "actionB"];
@@ -3258,8 +3304,7 @@ function lineShapes(info){
     out.push((key && SHAPES[key]) || 1);
   }
   out.push(1);
-  var tk = info && info.tithe != null ? info.tithe : null;
-  out.push((tk != null && SHAPES["tithe:" + tk]) || 1);
+  out.push((tkey != null && SHAPES["tithe:" + tkey]) || 1);
   return out;
 }
 
@@ -3273,7 +3318,7 @@ function lineShapes(info){
 function bandFor(P){
   var worst = 1;
   GEO.duties.forEach(function(d){
-    var a = lineShapes(dutyOf(d.slug));
+    var a = lineShapes(dutyOf(d.slug), titheAt(d.slug));
     for (var i = 0; i < a.length; i++) worst = Math.max(worst, a[i]);
   });
   var box = (P.span - P.gaps * LINE_MIN_GAP) / (P.most + 2);
@@ -3422,8 +3467,7 @@ function drawGrid(){
   TITHES_DROPPED = 0;
   MERCHANTS_DROPPED = 0;
   PLATE_H = 0;
-  var byFace = {};
-  GEO.duties.forEach(function(d){ byFace[d.face] = d; });
+  var byFace = ringDuties();
 
   // THE BAND: ONE INK HEIGHT FOR EVERYTHING ON EVERY LINE, worked out before any of them is
   // drawn. Each duty's line needs a width proportional to the shapes it holds -- two wide marks
@@ -3510,8 +3554,12 @@ function drawGrid(){
     // Read off the clock angle the duty is placed at -- the same number the Merchant's ring is
     // derived from -- so the wave runs the way the board is drawn and nothing here holds a
     // second copy of the order.
-    cell.style.setProperty("--offer-turn", String((d.clock % 360) / 360));
-    cell.setAttribute("data-face", d.face);
+    // WHERE THIS TILE SITS ROUND THE WHEEL, from the FACE and not from the duty: the angle is
+    // the tile's and the duty is dealt onto it, so the wave runs the way the board is drawn
+    // whatever was dealt where.
+    cell.style.setProperty("--offer-turn",
+                           String((clockOfFace(RING_FACES[ring]) % 360) / 360));
+    cell.setAttribute("data-face", RING_FACES[ring]);
     cell.dataset.hoverDuty = d.slug;
 
     // THE FILMS, INSIDE THE RECTANGLE AND BEHIND EVERYTHING IN IT. See buildFilms, which the
@@ -3551,8 +3599,8 @@ function drawGrid(){
     // which is exactly what a resource with no cut on disk DOES say, two lines down, and the two
     // states have to stay distinguishable. `=== null` rather than falsy: a key is a string or it
     // is null, and testing truthiness would make a future "" mean Taxation.
-    var tkey = info && info.tithe != null ? info.tithe : null;
-    var L = placeFor(r, nAct, tkey !== null, lineShapes(info), LINE);
+    var tkey = titheAt(d.slug);
+    var L = placeFor(r, nAct, tkey !== null, lineShapes(info, tkey), LINE);
     var P = L.p, ip = P.ip, igap = P.igap, sz = P.sz;
     var plateW = L.width, plateH = P.height;
     var plateX = L.x, plateY = L.y;
@@ -4350,16 +4398,11 @@ function dropAt(slug){
 function sowSlug(pos){
   var name = SOW.positions[pos], i;
   if (name === CITY_SLOT) return CITY_SLOT;
-  for (i = 0; i < GEO.duties.length; i++)
-    if (GEO.duties[i].face === name) return GEO.duties[i].slug;
-  return null;
+  return dutyAtFace(name);
 }
 function sowPos(slug){
-  var i;
   if (slug === CITY_SLOT) return SOW.positions.indexOf(CITY_SLOT);
-  for (i = 0; i < GEO.duties.length; i++)
-    if (GEO.duties[i].slug === slug) return SOW.positions.indexOf(GEO.duties[i].face);
-  return -1;
+  return SOW.positions.indexOf(faceOfDuty(slug));
 }
 function sowNode(){
   return (WALK.at !== null && SOW.nodes[WALK.at]) || {decision: null, lit: [], next: {}};
@@ -5261,6 +5304,13 @@ function wireGrid(){
   });
   pickSow.addEventListener("change", function(){
     SOW = SOWS[parseInt(pickSow.value, 10)] || SOWS[0];
+    // AND THE BOARD IS RE-DEALT, because a recording is a different game and may have been dealt
+    // differently. The Merchant goes back to Taxation with it: it starts there every game, and
+    // the tile Taxation is on has just moved.
+    DEAL = dealFrom(SOW);
+    S.merchant = MERCHANT_AT;
+    drawGrid();
+    render();
     if (WALK.at !== null) stopRecordedSow();
   });
   function showWalk(){
@@ -5956,11 +6006,14 @@ function columnsNow(){
 // eight duties and the City is not one of them, so it falls out of the lookup. The rules keep
 // them off it -- a dummy is never recalled anywhere.
 function dummiesAt(slug){
+  // BY FACE, SO A DEAL CANNOT MOVE THEM. The seed is "one tile clockwise from the north and south
+  // duties" -- positions, both of them -- and it used to be read as a vector over the duties,
+  // which was the same answer only while a duty and a tile were the same thing. Dealt from the
+  // file, that would have had the two neutral groups follow a duty around the ring.
   var v = DUMMY[String(S.players)];
   if (!v) return 0;
-  for (var i = 0; i < GEO.duties.length; i++)
-    if (GEO.duties[i].slug === slug) return v[i] || 0;
-  return 0;
+  var f = faceOfDuty(slug);
+  return (f !== null && v[f]) || 0;
 }
 
 // AND NOTHING IS CHOSEN WHILE PEOPLE ARE BEING SOWN, which is the third half of this rule.
@@ -6163,41 +6216,11 @@ function drawPhases(){
     var b = document.createElement("button");
     b.textContent = p.label;
     b.setAttribute("aria-pressed", String(p.key === S.phase));
-    b.addEventListener("click", function(){
-      // AND THE CHIPS ARE NAVIGATION AGAIN. Pressing Sowing used to BE declining a return,
-      // which made one control half a way of moving around the board and half an answer to a
-      // question. The confirm answers now, in every phase, so a chip is only ever "show me that
-      // phase" -- which is what it looks like, and what a lab wants it to be.
-      S.phase = p.key;
-      // AND THE END OF A TURN PUTS ITS QUESTION UP, because pressing a phase is how anybody
-      // looks at what that phase does. Every other phase shows its own thing the moment you
-      // press it; this one had nothing to show until a whole turn had been played.
-      if (p.key === GEO.endTurnPhase) showEndTurn();
-      // AND THE PHASE IS NOW PART OF WHAT MAY BE CHOSEN, so changing it reconciles and redraws
-      // like changing seat does. It used to set the line and nothing else, which was right while
-      // the phase was a label: eligibility reads the phase, so leaving this at setStatus() would
-      // have left the frames marked for a phase the board was no longer in, and an action chosen
-      // under "Sowing" -- where nothing is refused -- still chosen on arrival in Action Selection,
-      // where it is.
-      // AND SOWING IS NO LONGER A LABEL. It has a gesture and a hand behind it now, so the
-      // placeholder note would be the page contradicting itself -- but it is still driven by
-      // hand rather than by the engine, and saying so is the difference between a demo and a
-      // lie.
-      note(p.key === GEO.livePhase ? "" :
-           p.key === GEO.sowPhase
-             ? "Sowing is driven by hand here — a click lifts and a click puts down. Press “recorded sow” to walk one the engine answered."
-             : phaseAsks(p.key)
-               ? "“" + p.label + "” has a question behind it in this recording — " + sowLabel(SOW) + " asks one here."
-               : "“" + p.label + "” is a placeholder — nothing is built behind it yet.");
-      // AND THE WHOLE BOARD IS REDRAWN, not the four pieces this used to remember.
-      //
-      // THE SAME SUBSET BUG, IN A SECOND PLACE. It was reconcile, drawPhases, render and
-      // drawFigures -- which is right for a phase that only changes what is refused, and wrong
-      // the moment pressing a phase can put a question on the board: markOffers() was missing,
-      // so End of Turn lit its eight tiles in S.offers and drew none of them. sowDraw is the
-      // walk's own redraw and says in its comment why a subset is never safe here.
-      sowDraw();
-    });
+    // NO HANDLER. A chip used to SET the phase, which made it a second way in -- and the copies
+    // a restart puts a board back to are taken on ENTRY to a phase, so jumping to the beginning
+    // of a turn halfway through one took a fresh turn copy at a moment that was never a turn's
+    // opening. The confirm is the one door now, in all four phases, and these say which room you
+    // are in and nothing else. They keep aria-pressed, which is what paints the current one.
     holder.appendChild(b);
   });
 }
@@ -6234,6 +6257,17 @@ function draw(){
   drawStatus(); drawArt(); drawMarks();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
+  // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go
+  // through sowDraw -- where they are taken for every draw after this one.
+  //
+  // BOTH RESTARTS WERE DEAD ON A FRESHLY OPENED BOARD and nothing said so. The copies are taken
+  // on ENTRY to a phase, the boot enters none, so TURN_OPENED and PHASE_OPENED were both null
+  // until something crossed a boundary: restartTurn() returned false and the two marks did
+  // nothing at all. Measured on the built page before this line existed. Taken here, at the same
+  // moment as the opening and before anything is drawn from them, which is the rule the line
+  // above states.
+  armTurn();
+  armPhase();
   drawGrid(); render(); wireGrid();
 }
 
