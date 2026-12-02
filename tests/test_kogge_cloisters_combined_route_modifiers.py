@@ -346,8 +346,16 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     assert moved == EXPECTED_MOVED_ACTION_DELTAS
     # Chapter House adds 78 and the different-resource Bank fixture adds five actions to both
     # representations; neither moves a Kogge+Cloisters delta.
-    assert sum(legacy_counts.values()) == 8479
-    assert sum(current_counts.values()) == 7667
+    #
+    # AND BOTH SUMS MOVE WITH THE STEP-FREE CORPUS ITSELF, which is the fourth and quietest way
+    # this repo pins the corpus: not a count of scenarios and not a list of their names, but a
+    # total of their action counts. kogge_2p joined it and took the legacy sum from 8479 to
+    # 8613 -- its own 134 legal actions, which is also what the hire manifest records for it and
+    # what its two captures add up to, 54 plain plus 80 Kogge. The current sum moves by the same
+    # 134 and not by some other number, because `moved` above is unchanged: a scenario whose
+    # legacy and current counts differed would appear in it.
+    assert sum(legacy_counts.values()) == 8613
+    assert sum(current_counts.values()) == 7801
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:
