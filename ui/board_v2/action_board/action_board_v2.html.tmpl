@@ -3909,6 +3909,43 @@ function buildFilms(cell, slug){
   });
 }
 
+// WHETHER A PLACE WEARS ITS FILM, lifted out of markStanding so it can be driven.
+//
+// IT WAS FOUR LINES INSIDE A FUNCTION THAT NEEDS NINE VIDEO ELEMENTS AND A DOM to run, which is
+// how it came to be wrong without any guard noticing -- the same shape of fault as the deal's
+// one bridge, and found the same way: by watching the board rather than by reading it.
+//
+// NOT WHILE A SOW IS UNDER WAY. Both films mark where this seat STANDS, which during a sow is
+// the question "where may I lift from" -- and that question is answered the moment you have
+// lifted. Leaving the haze up through the rest of it marks the tile you just emptied and every
+// tile you are not being asked about, next to a pulse asking about one.
+//
+// WHICH IS NOT THE SAME AS "WHILE YOUR HAND IS FULL", and Cloisters is where the two come apart:
+// the last thing a Cloisters sow asks is which tile it stepped over, and the hand is already
+// empty by then. Keyed on the hand alone the films would come back up underneath that question.
+//
+// AND NOT AFTER IT IS OVER EITHER, WHICH IS THE HALF THIS GOT WRONG. The old line read "a sow is
+// over when the recording stops asking" and then turned the haze back ON at that moment -- so
+// the tiles you had just sown FROM were marked again, under a heading you had not left yet,
+// saying "you may lift from here" about a question nobody was asking any more. Reported as the
+// mist still being there after the sow. Being over is a reason to stop marking, not to start.
+//
+// THE RECORDING IS WHAT KNOWS. `WALK.leaf` is set exactly where a walk reaches its last node and
+// is null before one begins, so it tells "finished" from "not started" -- which the hand and the
+// walk cannot, both being empty in either. A sow driven BY HAND has no such moment and keeps its
+// mist throughout: nothing can say when it is done, which is the fact sowDone() is built around.
+//
+// SCOPED TO THE SOWING FILM. Action Selection's film asks a different question of the same tiles
+// -- where you may ACT -- and the leaf is still set when you arrive there, so a blanket test
+// would have taken that one down too.
+function filmOn(slug, phase, here){
+  if (!here || phase !== S.phase) return false;
+  if (S.hand.length > 0) return false;
+  if (WALK.at !== null && sowNode().decision !== "origin") return false;
+  if (phase === GEO.sowPhase && WALK.leaf !== null) return false;
+  return true;
+}
+
 function markStanding(){
   // THE CITY IS ONE OF THE PLACES, not a second loop after the eight. It answers standsOn like
   // any other -- S.occupancy.city is where the seats in the city are -- and filmPhases hands it
@@ -3919,19 +3956,7 @@ function markStanding(){
     filmPhases(slug).forEach(function(phase){
       var sm = document.getElementById("smoke-" + phase + "-" + slug);
       if (!sm) return;
-      // AND NOT WHILE A SOW IS UNDER WAY. Both films mark where this seat STANDS, which
-      // during a sow is the question "where may I lift from" -- and that question is
-      // answered the moment you have lifted. Leaving the haze up through the rest of it
-      // marks the tile you just emptied and every tile you are not being asked about, next
-      // to a pulse asking about one. Reported as exactly that.
-      //
-      // WHICH IS NOT THE SAME AS "WHILE YOUR HAND IS FULL", and Cloisters is where the two
-      // come apart: the last thing a Cloisters sow asks is which tile it stepped over, and
-      // the hand is already empty by then. Keyed on the hand alone the films would come back
-      // up underneath that question. A sow is over when the recording stops asking.
-      var sowing = S.hand.length > 0 ||
-                   (WALK.at !== null && sowNode().decision !== "origin");
-      var on = here && phase === S.phase && !sowing;
+      var on = filmOn(slug, phase, here);
       sm.classList.toggle("on", on);
       // AND A CLIP IS STOPPED WHEN IT IS NOT BEING LOOKED AT. `display:none` hides a video and
       // does not pause it, so the films of every other phase -- and of every tile this seat is

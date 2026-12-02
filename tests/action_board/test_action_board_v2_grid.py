@@ -1690,6 +1690,99 @@ def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl
             "%s" % (name, got[name]["ring"], want))
 
 
+def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, geo):
+    """The haze marks where you may lift from: not before a seat stands there, not after the sow.
+
+    THE OLD LINE HAD IT EXACTLY BACKWARDS AND SAID SO OUT LOUD. It read "a sow is over when the
+    recording stops asking" -- and then turned the haze back ON at that moment. So the tiles you
+    had just sown FROM were marked again, under a heading you had not left yet, saying "you may
+    lift from here" about a question nobody was asking any more. Reported as the mist still being
+    there after the sow, and reproduced on the built page before this guard existed: three tiles
+    misted, lift, nothing misted, walk out, and two of them misted again.
+
+    FOUR STATES AND THE MIDDLE TWO ARE THE POINT. Not begun; hand full; walked out but still in
+    Sowing; and Action Selection afterwards. The hand and the walk cannot tell the first from the
+    third -- both are empty in either -- so `WALK.leaf` is what answers: set exactly where a walk
+    reaches its last node, null before one begins.
+
+    AND A HAND SOW KEEPS ITS MIST, which is not an oversight. Nothing can say when a sow driven by
+    hand is finished -- an empty hand reads as done before you have started, which is the fact
+    sowDone() is built around -- so the question stays on the board.
+
+    THE ACTION SELECTION FILM IS NOT TOUCHED. It asks a different question of the same tiles, and
+    the leaf is still set when you arrive there, so a test that was not scoped to the sowing film
+    would have taken that one down with it.
+
+    Falsify: drop the leaf test; widen it past the sowing film; bring back the hand-only gate.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    sow, live = geo.SOW_PHASE, geo.LIVE_PHASE
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": sow, "livePhase": live}),
+        "var S = {hand: [], phase: %s};" % json.dumps(sow),
+        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
+        "var NODE = {decision: null};",
+        "function sowNode(){ return NODE; }",
+        _function(tmpl, "filmOn"),
+        "function look(){ return {sowFilm: filmOn('clerical', GEO.sowPhase, true),",
+        "                        actionFilm: filmOn('clerical', GEO.livePhase, true),",
+        "                        elsewhere: filmOn('clerical', GEO.sowPhase, false)}; }",
+        "var out = {};",
+        # ---- in Sowing, nobody has lifted: the question is on the board
+        "out.notBegun = look();",
+        # ---- the hand is full: it has been answered
+        "S.hand = ['p1']; out.handFull = look();",
+        # ---- a walk is live past its origin: still answered
+        "S.hand = []; WALK.at = '0/1'; NODE = {decision: 'route'}; out.midWalk = look();",
+        # ---- AN ORIGIN NODE IS NOT A SOW UNDER WAY: it is the lift being asked for
+        "WALK.at = ''; NODE = {decision: 'origin'}; out.atOrigin = look();",
+        # ---- walked out, still in Sowing: the reported fault
+        "WALK.at = null; WALK.leaf = '0/1/2'; NODE = {decision: null}; out.walkedOut = look();",
+        # ---- and in Action Selection afterwards, with the leaf still set
+        "S.phase = GEO.livePhase; out.afterwards = look();",
+        # ---- a sow driven by hand never sets a leaf
+        "S.phase = GEO.sowPhase; WALK.leaf = null; out.byHand = look();",
+        ]), "out")
+
+    assert got["notBegun"]["sowFilm"] is True, (
+        "the mist is not on the tiles a seat stands on before a sow begins, which is the one "
+        "moment the question is being asked")
+    assert got["atOrigin"]["sowFilm"] is True, (
+        "an origin node is the lift being ASKED for, not a sow under way, and the mist is what "
+        "marks the tiles it is asking about")
+    assert got["handFull"]["sowFilm"] is False, (
+        "the mist stays up with an acolyte in hand, marking the tile you just emptied")
+    assert got["midWalk"]["sowFilm"] is False, (
+        "the mist stays up mid-walk, marking every tile the sow is not asking about next to a "
+        "pulse asking about one")
+
+    # ---- THE FAULT ITSELF
+    assert got["walkedOut"]["sowFilm"] is False, (
+        "the mist comes back when the sow is walked out, so the tiles you sowed FROM are marked "
+        "again under a heading you have not left -- which is the fault this guard is for")
+
+    # ---- AND THE OTHER FILM IS LEFT ALONE
+    assert got["afterwards"]["actionFilm"] is True, (
+        "Action Selection's film is taken down with the sowing one; it asks a different question "
+        "of the same tiles and the leaf is still set when you get there")
+
+    # ---- a hand sow has no finish, so the question stays put
+    assert got["byHand"]["sowFilm"] is True, (
+        "a sow driven by hand loses its mist, and nothing can say when one is over")
+
+    # ---- and a tile this seat is not on never wears one, in any state
+    assert not any(v["elsewhere"] for v in got.values()), (
+        "a film is shown on a tile this seat does not stand on: %s"
+        % [k for k, v in got.items() if v["elsewhere"]])
+
+    # ---- THE DECISION IS OUT WHERE IT CAN BE DRIVEN, which is why the above is possible at all.
+    mark = _code(_function(tmpl, "markStanding"))
+    assert "filmOn(" in mark, (
+        "the decision is back inside markStanding, where it needs nine video elements and a DOM "
+        "to run and no guard can reach it:\n%s" % mark)
+
+
 def test_the_strip_says_which_phase_the_board_is_in(tmpl):
     """The current phase is painted, in both places a control can be current.
 
@@ -4419,10 +4512,16 @@ def test_the_phase_picks_the_film_and_the_occupancy_picks_the_tiles(tmpl):
     assert "eligible(" not in body, (
         "the sweep asks the refusal rule, which is true of every duty outside Action Selection "
         "and would light all eight during Sowing:\n%s" % body)
-    assert re.search(r"phase === S\.phase", body), (
-        "the film is not chosen by the phase:\n%s" % body)
+    # THE PHASE TEST IS ONE FUNCTION ALONG NOW, which is where it moved when the decision was
+    # lifted out so a guard could drive it -- see filmOn and the guard on it. The sweep's job is
+    # still to walk the places and show the answer; what it no longer holds is the answer itself.
+    assert "filmOn(" in body, (
+        "the sweep no longer asks whether a film should be on:\n%s" % body)
     assert re.search(r'toggle\("on",\s*on\)', body), (
         "the chosen film is not shown from that answer:\n%s" % body)
+    decide = _code(_function(tmpl, "filmOn"))
+    assert re.search(r"phase !== S\.phase", decide), (
+        "the film is not chosen by the phase:\n%s" % decide)
     # THE BUNDLE IS READ ONE FUNCTION DOWN, which is where the question moved when the City
     # arrived: the sweep asks filmPhases, and filmPhases is what consults FILMS. Pinned where it
     # lives rather than where it used to, so this keeps meaning "no typed list of phases".
@@ -9344,12 +9443,19 @@ def test_the_films_are_down_for_the_whole_sow_and_not_just_a_full_hand(tmpl):
 
     Falsify: key the films on the hand alone; let them up at any decision but the origin.
     """
-    mark = _code(_function(tmpl, "markStanding"))
-    assert "S.hand.length > 0" in mark and 'sowNode().decision !== "origin"' in mark, (
+    # ASKED OF filmOn, where the decision now lives, and asked of its BEHAVIOUR as well as its
+    # spelling -- test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking drives all
+    # four states. This keeps the half that is about the Cloisters case specifically: the hand is
+    # already empty when the last thing a Cloisters sow asks is which tile it stepped over, so a
+    # gate keyed on the hand alone brings the films back up underneath that question.
+    decide = _code(_function(tmpl, "filmOn"))
+    assert "S.hand.length > 0" in decide and 'sowNode().decision !== "origin"' in decide, (
         "the films are no longer down for the whole of a sow, so the skip would be asked "
-        "underneath them: %s" % mark)
-    assert mark.index("var sowing") < mark.index("var on"), (
-        "the films are decided before it is known whether a sow is under way: %s" % mark)
+        "underneath them: %s" % decide)
+    # AND THE HALF THAT WAS MISSING: over is a reason to stop marking, not to start again.
+    assert "WALK.leaf !== null" in decide, (
+        "the films come back when the sow is walked out, marking the tiles you sowed FROM under "
+        "a heading you have not left: %s" % decide)
 
 
 def test_the_walk_ends_the_moment_the_hand_does(tmpl):
