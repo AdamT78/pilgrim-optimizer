@@ -128,33 +128,54 @@
 html,body{margin:0;background:#07070a;color:var(--ink);
   font:13px/1.4 ui-sans-serif,system-ui,sans-serif}
 
-/* ---- the toolbar. NOT the board. ------------------------------------------------------- */
-#bar{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#111013;
-  border-bottom:1px solid #26231e;position:sticky;top:0;z-index:30;flex-wrap:wrap}
-#bar button{background:#1b1915;color:var(--ink);border:1px solid #3c372e;border-radius:3px;
+/* ---- the strip and the pane. NEITHER IS THE BOARD. -------------------------------------- */
+#top{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#111013;
+  border-bottom:1px solid #26231e;position:sticky;top:0;z-index:30}
+#page{display:flex;align-items:flex-start}
+/* ONE COLUMN, ITS OWN SCROLL, AND A WIDTH THAT DOES NOT MOVE. A pane that resized with its
+   contents would rescale the board every time a group was opened. */
+#pane{flex:0 0 260px;width:260px;align-self:stretch;background:#111013;
+  border-right:1px solid #26231e;padding:8px 10px 14px;overflow-y:auto;max-height:100vh;
+  position:sticky;top:0}
+#pane details{border-top:1px solid #221f1a;padding:2px 0 6px}
+#pane details:first-of-type{border-top:0}
+#pane summary{color:#8a7f69;font:600 10.5px/1.9 ui-sans-serif,sans-serif;letter-spacing:.12em;
+  text-transform:uppercase;cursor:pointer;list-style:none;padding:3px 0}
+#pane summary::-webkit-details-marker{display:none}
+#pane summary::before{content:"\25B8 ";color:#5a5347}
+#pane details[open] summary::before{content:"\25BE ";color:#6f6758}
+#pane summary:hover{color:#c3b596}
+/* A ROW IS A NAME, ITS VALUE, AND THE CONTROL UNDER BOTH. The slider spans because 96 pixels of
+   track was what a crowded row could spare, not what the control wants. */
+#pane .row{display:grid;grid-template-columns:1fr auto;align-items:center;
+  gap:2px 8px;padding:3px 0 5px}
+#pane .row input[type=range],#pane .row select{grid-column:1/-1;width:100%}
+#pane .row .btns{grid-column:1/-1}
+#pane .btns{display:flex;flex-wrap:wrap;gap:6px;padding:3px 0 4px}
+#pane button,#top button{background:#1b1915;color:var(--ink);border:1px solid #3c372e;border-radius:3px;
   padding:4px 10px;font:600 11px/1.4 ui-sans-serif,sans-serif;letter-spacing:.09em;
   text-transform:uppercase;cursor:pointer}
-#bar button:hover{border-color:#6a6050}
-#bar button[aria-pressed="true"]{background:#2e2718;border-color:var(--line);color:#f0e6cd}
+#pane button:hover,#top button:hover{border-color:#6a6050}
+#pane button[aria-pressed="true"]{background:#2e2718;border-color:var(--line);color:#f0e6cd}
 /* NOTHING TO TAKE AWAY LOOKS LIKE NOTHING TO TAKE AWAY. The minus goes dead at zero rather
    than being hidden: a control that disappears moves the two beside it, and a row of buttons
    that reflows as you press one is a row you cannot keep the pointer in. */
-#bar button[disabled]{opacity:.38;cursor:default;border-color:#2b2823}
-#bar button[disabled]:hover{border-color:#2b2823}
-#bar .tag{color:#6f6758;font-size:11px;letter-spacing:.06em}
-/* THE CONTROLS LIVE IN THE BAR, WHICH IS OUTSIDE THE BOARD, and that is the whole reason they
-   are allowed to exist here at all. The canvas stays 1400 x 1200 with nothing in it that is not
-   the board, `body.full` already hides the bar, so a full-screen look at the result has no
-   sliders in it. v1's docstring is right that a board whose geometry can be nudged is a board
+#pane button[disabled]{opacity:.38;cursor:default;border-color:#2b2823}
+#pane button[disabled]:hover{border-color:#2b2823}
+#pane .tag,#top .tag{color:#6f6758;font-size:11px;letter-spacing:.06em}
+/* THE CONTROLS LIVE IN THE PANE, WHICH IS OUTSIDE THE BOARD, and that is the whole reason they
+   are allowed to exist at all. The canvas stays 1400 x 1200 with nothing in it that is not the
+   board, and `body.full` hides the pane, so a full-screen look at the result has no sliders in
+   it. v1's docstring is right that a board whose geometry can be nudged is a board
    nobody can write a game against -- this is a fork for finding two numbers, not the board. */
-#bar input[type=range]{width:96px;accent-color:var(--line);background:transparent;cursor:pointer;
+#pane input[type=range]{accent-color:var(--line);background:transparent;cursor:pointer;
   height:18px;margin:0}
-#bar .val{color:var(--ink);font-size:11px;min-width:20px;text-align:right;
+#pane .val{color:var(--ink);font-size:11px;min-width:20px;text-align:right;
   font-variant-numeric:tabular-nums}
-#bar .chk{display:flex;align-items:center;gap:5px;color:#6f6758;font-size:11px;
+#pane .chk{display:flex;align-items:center;gap:5px;color:#6f6758;font-size:11px;
   letter-spacing:.06em;cursor:pointer}
-#bar .chk input{accent-color:var(--line);width:13px;height:13px;margin:0;cursor:pointer}
-#bar .sp{flex:1}
+#pane .chk input{accent-color:var(--line);width:13px;height:13px;margin:0;cursor:pointer}
+#top .sp{flex:1}
 #note{padding:6px 12px;color:#9a8f77;font-size:11px;background:#15130f;
   border-bottom:1px solid #26231e}
 #note:empty{display:none}
@@ -164,7 +185,7 @@ html,body{margin:0;background:#07070a;color:var(--ink);
 /* FULL SCREEN takes the chrome away and gives the padding back. Nothing here tells fit() what
    changed: it reads the toolbar's height and the stage's padding off the page every time, so
    hiding one and zeroing the other is enough and the scale follows. */
-body.full #bar,body.full #note{display:none}
+body.full #top,body.full #note,body.full #pane{display:none}
 body.full #wrap{padding:0;align-items:center;min-height:100vh}
 body.full{background:#000}
 #fit{transform-origin:top left}
@@ -831,69 +852,77 @@ body.editing .art,body.editing .seal{outline:1px dashed #6f6350;cursor:copy}
 body.editing .art.drop,body.editing .seal.drop{outline:2px solid var(--line)}
 </style>
 
-<div id=bar>
+<!-- THE STRIP: WHAT THE BOARD IS DOING, AND NOTHING THAT DOES ANYTHING TO IT.
+     The phase belongs beside the board because it is the board talking; the controls do not,
+     which is the whole of why they are down the left now. What is left here is a readout and
+     it stays one line at every width. -->
+<div id=top>
   <span class=tag>phase</span>
   <span id=phases></span>
   <span class=sp></span>
-  <button id=bSound aria-pressed="true" title="interface sounds">sound</button>
-  <button id=bEdit aria-pressed="false" title="click a slot to replace its picture; drop a file on one at any time">images</button>
-  <button id=bSave>save</button>
-  <span class=tag>gap</span>
-  <input type=range id=rGap min=0 max=150 step=1 title="the gap between rectangles, both ways">
-  <span class=val id=vGap></span>
-  <span class=tag>edge</span>
-  <input type=range id=rDisp min=0 max=150 step=1
-         title="top up, bottom down, left left, right right -- all by the same amount">
-  <span class=val id=vDisp></span>
-  <span class=tag>size</span>
-  <input type=range id=rSize min=40 max=160 step=1
-         title="the size of the nine rectangles, as a percentage of what fits">
-  <span class=val id=vSize></span>
-  <span class=tag>height</span>
-  <input type=range id=rHeight min=100 max=250 step=1
-         title="taller rectangles, as a percentage of the 2:1 height; they grow UPWARD, so the line the acolytes stand on does not move">
-  <span class=val id=vHeight></span>
-  <span class=tag>folk</span>
-  <input type=range id=rFig min=40 max=220 step=1
-         title="the size of the acolytes, as a percentage of the size the board works out for itself; the rectangles do not move">
-  <span class=val id=vFig></span>
-  <span class=tag>cols</span>
-  <input type=range id=rCols min=-150 max=150 step=1
-         title="how far the left and right columns of tiles sit from the middle one, in board pixels; both move by the same amount and the middle column does not move">
-  <span class=val id=vCols></span>
-  <span class=tag>icons</span>
-  <input type=range id=rIcon min=40 max=200 step=1
-         title="how big the duty action icons and the tile's tithe resource are drawn, as a percentage of the height the duty line gives them; one number for all of them, and nothing moves -- the four columns stay where they are and only the drawings change size inside them. Over 100 they grow past their slot on purpose, so the size can be chosen by eye">
-  <span class=val id=vIcon></span>
-  <span class=tag>trade</span>
-  <input type=range id=rMerch min=40 max=200 step=1
-         title="how big the merchant stands on the duty line, as a percentage of the height the line gives it -- the same measure the icons slider uses, so the two can be compared. It has a slot of its own and stands on the line rather than being centred in it; over 100 it grows past that slot on purpose, so the size can be chosen by eye">
-  <span class=val id=vMerch></span>
-  <label class=chk><input type=checkbox id=cBare
-         title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
-  <span class=tag>players</span>
-  <select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select>
-  <span class=tag>seat</span>
-  <select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select>
-  <span class=tag>tile</span>
-  <select id=rCell title="which rectangle the buttons beside this work on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select>
-  <button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button>
-  <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button>
-  <span class=val id=vCell></span>
-  <label class=chk><input type=checkbox id=cAuto checked
-         title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
-  <span class=tag>sow</span>
-  <select id=rSow title="which recorded sow the button beside this walks. One recording covers one reach -- the plain sow, or the sow as it stands with a route building the scenario already owns -- because a page cannot ask which building a sow is using, and a union of reaches would light tiles further than the acolytes can actually walk. Choosing here loads nothing; the button does"></select>
-  <button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button>
-  <button id=bMerch title="move the Merchant one duty tile clockwise, which is what the rules do at the end of a round. pilgrim/rules/merchant.py: it rides the eight duty tiles, starts on Taxation and never enters the City -- so this walks the same ring and wraps round to where it started after eight presses. There are no turns in v2, so the press stands in for the round end; what the Merchant PROVIDES -- the tithe counter on the tile it stands on -- is not wired to anything here yet">merchant &#9656;</button>
-  <button id=bReset title="put the board back exactly as it opened: who stands where, the seat, the size of the table, the phase, and anything left in hand or half-walked. The sliders are left alone -- they are the arrangement you are tuning, not the state you are playing with">reset</button>
-  <span class=tag id=gridTag
-        title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
+  <span class=tag id=gridTag title="one rectangle, then the nine together -- what the sliders cost and what they come to"></span>
   <span class=tag>f &nbsp;full screen</span>
   <span class=tag id=buildTag></span>
 </div>
 <div id=note></div>
+<div id=page>
+<!-- THE PANE IS THE LAB AND THE BOARD IS THE GAME, and `f` is the line between them: it hides
+     this exactly as it has always hidden the bar, so a full-screen look at the result has no
+     controls in it anywhere. Reset and the Merchant live here too and go with it -- they act on
+     the session rather than inside a turn, which is why the two restarts went to the board and
+     these two did not.
+     IT COSTS WIDTH AND BUYS HEIGHT, which is the trade worth making: the stage is scaled by
+     min(width, height) and on every laptop it is HEIGHT that binds. Measured on the built page,
+     the bar had stopped being one row long ago -- 74 pixels tall at 1920 across, 107 at 1440 --
+     and every one of those pixels came off the board. The same controls down the left cost
+     width that was never the constraint and give the board 8% more at 1920 x 1080 and 15% at
+     1440 x 900.
+     GROUPED BY WHAT A THING IS FOR, not by what kind of control it is: a slider and a button
+     that answer the same question belong together, and two sliders that answer different ones
+     do not. -->
+<aside id=pane>
+  <details open><summary>the table</summary>
+    <div class=row><span class=tag>players</span><select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select></div>
+    <div class=row><span class=tag>seat</span><select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select></div>
+    <div class=row><span class=tag>tile</span><select id=rCell title="which rectangle the buttons beside this work on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select></div>
+    <div class=row><span class=tag>on that tile</span><span class=val id=vCell></span>
+      <div class=btns><button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button> <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button></div></div>
+  </details>
+  <details open><summary>the sow</summary>
+    <div class=row><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording covers one reach -- the plain sow, or the sow as it stands with a route building the scenario already owns -- because a page cannot ask which building a sow is using, and a union of reaches would light tiles further than the acolytes can actually walk. Choosing here loads nothing; the button does"></select></div>
+    <div class=btns><button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button></div>
+    <label class=chk><input type=checkbox id=cAuto checked title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
+  </details>
+  <details open><summary>the turn</summary>
+    <div class=btns><button id=bReset title="put the board back exactly as it opened: who stands where, the seat, the size of the table, the phase, and anything left in hand or half-walked. The sliders are left alone -- they are the arrangement you are tuning, not the state you are playing with">reset</button> <button id=bMerch title="move the Merchant one duty tile clockwise, which is what the rules do at the end of a round. pilgrim/rules/merchant.py: it rides the eight duty tiles, starts on Taxation and never enters the City -- so this walks the same ring and wraps round to where it started after eight presses. There are no turns in v2, so the press stands in for the round end; what the Merchant PROVIDES -- the tithe counter on the tile it stands on -- is not wired to anything here yet">merchant &#9656;</button></div>
+  </details>
+  <!-- CLOSED, BECAUSE IT IS THE GROUP YOU TUNE IN LONG SITTINGS AND THEN LEAVE ALONE FOR WEEKS.
+       It is also the one that grows, so it is the one that must not push the rest off screen. -->
+  <details><summary>the arrangement</summary>
+    <div class=row><span class=tag>gap</span><span class=val id=vGap></span>
+      <input type=range id=rGap min=0 max=150 step=1 title="the gap between rectangles, both ways"></div>
+    <div class=row><span class=tag>edge</span><span class=val id=vDisp></span>
+      <input type=range id=rDisp min=0 max=150 step=1 title="top up, bottom down, left left, right right -- all by the same amount"></div>
+    <div class=row><span class=tag>size</span><span class=val id=vSize></span>
+      <input type=range id=rSize min=40 max=160 step=1 title="the size of the nine rectangles, as a percentage of what fits"></div>
+    <div class=row><span class=tag>height</span><span class=val id=vHeight></span>
+      <input type=range id=rHeight min=100 max=250 step=1 title="taller rectangles, as a percentage of the 2:1 height; they grow UPWARD, so the line the acolytes stand on does not move"></div>
+    <div class=row><span class=tag>folk</span><span class=val id=vFig></span>
+      <input type=range id=rFig min=40 max=220 step=1 title="the size of the acolytes, as a percentage of the size the board works out for itself; the rectangles do not move"></div>
+    <div class=row><span class=tag>cols</span><span class=val id=vCols></span>
+      <input type=range id=rCols min=-150 max=150 step=1 title="how far the left and right columns of tiles sit from the middle one, in board pixels; both move by the same amount and the middle column does not move"></div>
+    <div class=row><span class=tag>icons</span><span class=val id=vIcon></span>
+      <input type=range id=rIcon min=40 max=200 step=1 title="how big the duty action icons and the tile's tithe resource are drawn, as a percentage of the height the duty line gives them; one number for all of them, and nothing moves -- the four columns stay where they are and only the drawings change size inside them. Over 100 they grow past their slot on purpose, so the size can be chosen by eye"></div>
+    <div class=row><span class=tag>trade</span><span class=val id=vMerch></span>
+      <input type=range id=rMerch min=40 max=200 step=1 title="how big the merchant stands on the duty line, as a percentage of the height the line gives it -- the same measure the icons slider uses, so the two can be compared. It has a slot of its own and stands on the line rather than being centred in it; over 100 it grows past that slot on purpose, so the size can be chosen by eye"></div>
+    <label class=chk><input type=checkbox id=cBare title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
+  </details>
+  <details open><summary>the session</summary>
+    <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button> <button id=bEdit aria-pressed="false" title="click a slot to replace its picture; drop a file on one at any time">images</button> <button id=bSave>save</button></div>
+  </details>
+</aside>
 <div id=wrap><div id=fit><div id=board></div></div></div>
+</div>
 
 <script>
 // =================================================================================================
@@ -6288,18 +6317,21 @@ function draw(){
 // check next door has always scaled on min(width, height) -- which is exactly why that page looked
 // right on the same screen where this one did not.
 //
-// The toolbar and the note bar sit OUTSIDE the stage and the note bar collapses when it is empty,
-// so their height is read from the page each time rather than carried as a constant that would be
-// wrong whenever the note appears.
+// The strip, the note bar and the pane sit OUTSIDE the stage, and the note bar collapses when it
+// is empty, so their sizes are read from the page each time rather than carried as constants that
+// would be wrong whenever the note appeared or a group was opened.
 function fit(){
   var f = document.getElementById("fit");
   var wrap = document.getElementById("wrap");
   var cs = getComputedStyle(wrap);
   var padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   var padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  var chrome = document.getElementById("bar").offsetHeight
+  var chrome = document.getElementById("top").offsetHeight
              + document.getElementById("note").offsetHeight;
-  var availW = window.innerWidth - padX;
+  // AND THE PANE COMES OFF THE WIDTH, measured rather than named. Hidden by `body.full` it is
+  // zero wide and the board takes the window, which is the same way the strip's height works
+  // and the reason neither needed a constant when they moved.
+  var availW = window.innerWidth - padX - document.getElementById("pane").offsetWidth;
   var availH = window.innerHeight - chrome - padY;
   var s = Math.min(1, availW / GEO.canvas.width, availH / GEO.canvas.height);
   f.style.transform = "scale(" + s + ")";

@@ -1325,6 +1325,64 @@ def test_the_frame_is_not_in_any_of_the_arithmetic(tmpl):
         "this file cannot follow" % tmpl.count('classList.add("bare")'))
 
 
+def test_every_control_is_in_the_pane_and_the_pane_is_not_the_game(tmpl):
+    """The controls are all in the pane, the strip holds none of them, and `f` hides it.
+
+    THE PANE IS THE LAB AND THE BOARD IS THE GAME. That line is the whole reason the sliders are
+    allowed to exist at all -- the canvas stays 1400 x 1200 with nothing in it that is not the
+    board -- and `f` is where the line is drawn. A control that stayed behind in the strip would
+    be a control still on screen in a full-screen look at the result, which is exactly what the
+    stylesheet's own note says must not happen.
+
+    AND THE PANE'S WIDTH IS MEASURED, NEVER NAMED. fit() reads it off the page, so hiding it
+    leaves nothing to subtract and the board takes the window -- the same way the strip's height
+    has always worked, and the reason neither needed a constant when they moved. A number here
+    would be a second place the pane's width lives, wrong the moment the stylesheet changed.
+
+    Falsify: leave a control in the strip; drop #pane from the full-screen rule; subtract a
+    typed width in fit().
+    """
+    a = tmpl.index("<aside id=pane>")
+    pane = tmpl[a:tmpl.index("</aside>", a)]
+    strip = tmpl[tmpl.index("<div id=top>"):tmpl.index("</div>", tmpl.index("<div id=top>"))]
+
+    # EVERY ONE OF THEM, NAMED HERE ON PURPOSE. A guard that walked whatever it found in the
+    # pane would agree with a pane that had lost one.
+    controls = ["rCount", "rSeat", "rCell", "bLess", "bMore",          # the table
+                "rSow", "bSow", "cAuto",                               # the sow
+                "bReset", "bMerch",                                    # the turn
+                "rGap", "rDisp", "rSize", "rHeight", "rFig", "rCols",  # the arrangement
+                "rIcon", "rMerch", "cBare",
+                "bSound", "bEdit", "bSave"]                            # the session
+    missing = [c for c in controls if ("id=%s " % c) not in pane and ("id=%s>" % c) not in pane]
+    assert not missing, "these controls are not in the pane: %s" % missing
+    left = [c for c in controls if ("id=%s " % c) in strip or ("id=%s>" % c) in strip]
+    assert not left, "these controls stayed in the strip, so `f` will not hide them: %s" % left
+
+    # AND THE GROUPS ARE GROUPS, not one long list with headings that mean nothing.
+    # EVERY HEADING OPENS A GROUP. Counting sections alone is a floor and a floor is no use:
+    # a group flattened to a plain div leaves its heading behind and the count still clears it.
+    # A mutation walked straight through exactly that.
+    assert pane.count("<details") == pane.count("<summary") >= 5, (
+        "%d sections carry %d headings, so a heading is not opening a group"
+        % (pane.count("<details"), pane.count("<summary")))
+    assert "<details><summary>the arrangement" in pane, (
+        "the arrangement is not the group that starts closed -- it is the one that grows and "
+        "the one you leave alone for weeks")
+
+    full = [l for l in tmpl.splitlines() if l.startswith("body.full") and "display:none" in l]
+    assert full and "#pane" in full[0], (
+        "the full-screen rule does not hide the pane, so a look at the result has the lab in "
+        "it: %s" % full)
+
+    fit = _code(_function(tmpl, "fit"))
+    assert 'getElementById("pane").offsetWidth' in fit, (
+        "fit() does not measure the pane off the page:\n%s" % fit)
+    assert "#pane" not in fit and not re.search(r"-\s*\d{2,}\s*;", fit), (
+        "fit() carries a width for the pane rather than measuring it, so the two can "
+        "disagree:\n%s" % fit)
+
+
 def test_the_stand_control_puts_the_chosen_seats_people_on_any_of_the_nine(tmpl):
     """A DEMO CONTROL, AND THE ONLY WAY TO SEE A DEEP PILE ON A BOARD WITH NO ENGINE.
 
@@ -1396,7 +1454,7 @@ def test_the_stand_control_puts_the_chosen_seats_people_on_any_of_the_nine(tmpl)
     # the pointer in.
     assert "less.disabled = n === 0;" in body, (
         "the minus stays live with nobody to take away:\n%s" % body)
-    assert "#bar button[disabled]" in tmpl, (
+    assert "#pane button[disabled]" in tmpl, (
         "a dead button is not drawn as one, so it looks pressable and does nothing")
 
 
