@@ -5540,9 +5540,16 @@ var SFX = __SFX__;
 // wagon ever needs to be louder than this, is the CLIP: re-cut a louder window, or accept that
 // sfx/README.md's "no normalising" rule is what is holding it down and argue with that rule
 // rather than quietly working around it with a number.
-var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.23,
+// AND `place` IS RE-PRICED BECAUSE IT IS A DIFFERENT CLIP NOW. 0.23 was the number for set 1's
+// Kenney click, which is a loud little file -- it measures -24.4 LUFS over its loudest 200 ms,
+// where these three sit between -31 and -33. 0.6 puts the new cue at the same place in the mix
+// the borrowed one had, to within a tenth of a dB, so this is a change of clip and not a change
+// of how loud an acolyte lands. The lever if it wants to be louder is this number.
+var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.6,
                 wagon_leaves: 1.0, wagon_arrives: 1.0};
-var SFX_ON = true, actx = null, BUF = {};
+// WHICH VOICE EACH CUE PLAYED LAST, so the next one can be a different one. Per cue, because
+// two cues with voices would otherwise take turns out of one another's history.
+var SFX_ON = true, actx = null, BUF = {}, SFX_LAST = {};
 
 // THE AMBIENT BEDS. A duty action is a place, and choosing it should put you in that place --
 // which is a different kind of sound from a cue and is built differently all the way down.
@@ -5722,11 +5729,21 @@ function sfxWake(){
   var C = window.AudioContext || window.webkitAudioContext;
   if (!C) return;
   actx = new C();
+  // A CUE IS A LIST OF VOICES, always, and a cue with one clip is a list of one. Two shapes
+  // here would mean every reader downstream testing which one it has.
+  //
+  // THEY ARRIVE IN NO ORDER. decodeAudioData is asynchronous, so the array fills in whatever
+  // order the decoder finishes in and has holes in it until it does not -- which is why what
+  // plays a cue filters rather than indexing.
   Object.keys(SFX).forEach(function(k){
-    var raw = atob(SFX[k].split(",")[1]);
-    var b = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
-    actx.decodeAudioData(b.buffer, function(buf){ BUF[k] = buf; }, function(){});
+    BUF[k] = [];
+    SFX[k].forEach(function(voice, i){
+      var raw = atob(voice.src.split(",")[1]);
+      var b = new Uint8Array(raw.length);
+      for (var j = 0; j < raw.length; j++) b[j] = raw.charCodeAt(j);
+      actx.decodeAudioData(b.buffer, function(buf){ BUF[k][i] = {buf: buf, trim: voice.trim}; },
+                           function(){});
+    });
   });
 }
 // THE CUE IS NAMED, THE CLIP IS LOOKED UP. `tile` is one file today and the page asks for
@@ -5778,11 +5795,30 @@ function sfx(cue){
   // ternary that quietly answered every cue that was not confirm with the tile clip, so a
   // misspelled cue made a sound instead of nothing and `hover` and `select` shared a file by
   // arrangement rather than by lookup. The generator decides what is behind a name; this asks.
-  var buf = BUF[cue];
-  if (!buf) return;
+  // ONE OF THE CUE'S VOICES, AND NOT THE ONE IT JUST PLAYED. An acolyte lands eight or ten
+  // times in a sow and twice a second in an automatic one; picked freely at random, three
+  // clips give you the same one twice in a row about a third of the time, and a repeat is
+  // exactly what the ear notices. Compared by identity rather than by index, because the
+  // array above fills as the decoder finishes and an index does not mean the same voice
+  // from one call to the next.
+  var voices = (BUF[cue] || []).filter(function(v){ return v; });
+  if (!voices.length) return;
+  var one = voices[Math.floor(Math.random() * voices.length)];
+  // AND THE WRAP IS WHAT MAKES A LONE VOICE WORK. This read `voices.length > 1 && one ===
+  // SFX_LAST[cue]`, and the length test could not fail: with one voice the step below lands on
+  // (0 + 1) % 1, which is 0, which is the same voice. So it was protection that was not
+  // protecting -- select would have gone silent on every second press whether it was there or
+  // not -- and this file has carried conditions like that before and been the worse for
+  // trusting them. The modulo is the line that has to be right.
+  if (one === SFX_LAST[cue])
+    one = voices[(voices.indexOf(one) + 1) % voices.length];
+  SFX_LAST[cue] = one;
   if (actx.state === "suspended") actx.resume();
   var s = actx.createBufferSource(), g = actx.createGain();
-  s.buffer = buf; g.gain.value = SFX_GAIN[cue] || 0.5;
+  // THE CUE'S GAIN IS ITS PLACE IN THE MIX AND THE VOICE'S TRIM IS ITS PLACE AMONG ITS OWN
+  // SIBLINGS. Two numbers because they answer two questions, and because a voice added later
+  // must not change how loud the cue is against the rest of the board.
+  s.buffer = one.buf; g.gain.value = (SFX_GAIN[cue] || 0.5) * (one.trim || 1);
   s.connect(g); g.connect(actx.destination); s.start();
 }
 
