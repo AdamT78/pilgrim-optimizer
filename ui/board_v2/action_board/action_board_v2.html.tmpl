@@ -1843,23 +1843,19 @@ function colourOf(id){
 function whoseRound(){ return S.seat; }
 function dutyOf(slug){ return DUTIES[slug]; }
 
-// THE LINE IN THE UPPER BOX, and the one place that decides it. A hover shows what the hovered
-// thing does; nothing hovered shows the phase's own line. Two functions would be two answers.
-var hovered = null;
+// WHICH DUTY THE POINTER IS OVER, AND THAT IS THE WHOLE OF WHAT IT IS FOR.
+//
+// It used to be a small record of whatever was under the pointer -- a duty and its slot, a
+// control's name, a tithe key, a refusal's own sentence -- because the status line read it and
+// said something different for each of them. The line does not read it any more; see setStatus.
+// The one thing still asked of it is whether the duty under the pointer CHANGED, which is what
+// the bed prefetch waits for, so it holds a slug or null and nothing else.
+var hoveredDuty = null;
 // WHAT A RESOURCE IS CALLED, from the generator rather than from a capital letter put on the key
 // here. The board's rule, stated where the controls are drawn: the wording comes from data.
 function titheName(key){
   return (TITHE.names && TITHE.names[key]) || key;
 }
-// AND WHAT THE STATUS LINE SAYS WHEN THE POINTER IS ON ONE. Two halves from two places on
-// purpose: the LABEL is board chrome and lives with the phase lines in geometry, and the NAME is
-// a fact about the tree -- the icon lab's own label for that resource, by way of the generator.
-// So this reads "Tithe resource: Silver coin" rather than "silver", and a resource renamed in
-// the lab is renamed here without anybody remembering to.
-function titheLine(key){
-  return ((GEO.lines && GEO.lines.titheResource) || "") + ": " + titheName(key);
-}
-
 function phaseLine(){
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
@@ -1920,38 +1916,6 @@ function phaseLine(){
   }
   return "";
 }
-// WHY A DUTY IS OUT OF REACH, JOINED ONTO WHAT IT DOES RATHER THAN REPLACING IT.
-//
-// The line a player wants over an ineligible tile answers two questions at once: what is this,
-// and why can I not press it. Replacing the labels with the reason answers only the second, and
-// the first is the one that makes the tile worth reading at all on a turn you cannot take it --
-// you are looking at Ordination BECAUSE you are deciding where to walk next.
-//
-// AND IT IS THE WHOLE OF THE FEEDBACK. A refused press changes no state and makes no sound, so
-// this sentence is the only thing that happens; see pickDuty.
-// AND ONLY WHERE THAT IS THE REASON. "No Acolytes present" answers "why can I not press this"
-// in the phase that is offering the press. In Sowing or at either end of a turn the reason is
-// the phase, not the people -- the status line already names it -- and appending this there
-// would have told you something false about eight tiles at once.
-function reasonFor(slug){
-  if (!actionPhase()) return "";
-  return eligible(slug) ? "" : (GEO.lines.noAcolytes || "");
-}
-function say(body, why){
-  if (!why) return body;
-  return body ? body + "   —   " + why : why;
-}
-function lineFor(slug, slot){
-  var d = dutyOf(slug);
-  if (!d) return phaseLine();
-  if (slot) return say((d[slot] && d[slot].shortLabel) || "", reasonFor(slug));
-  // A whole tile covers both of its actions, so it says both. A one-action duty says one.
-  var out = [];
-  ["actionA","actionB"].forEach(function(k){
-    if (d[k] && d[k].shortLabel) out.push(d[k].shortLabel);
-  });
-  return say(out.join("   ·   "), reasonFor(slug));
-}
 // WHAT A CONTROL IS CALLED, from the same wording the tooltip and the icon lab read.
 // AND THE CONFIRM SAYS WHICH BOUNDARY IT CROSSES. The other two marks are one thing each and
 // their name is the whole of it; this one does a different job in every phase, and "Confirm" on
@@ -1966,20 +1930,25 @@ function controlLine(name){
   return said.name || name;
 }
 
+// THE LINE SAYS WHAT TO DO NOW, AND THE POINTER CANNOT MOVE IT.
+//
+// IT USED TO BE TWO JOBS IN ONE PLACE. The line was the phase's instruction while nothing was
+// under the pointer, and a DESCRIPTION of whatever was while something was: a duty's two action
+// labels with "no Acolytes present" after an em dash, a resource's name, a control's name, a
+// refused press's own sentence. So the one sentence a player needs while they are deciding was
+// the first thing to go the moment they moved the mouse to read a tile, and it came back only
+// once the pointer left the board. Reading a tile cost you the instruction, and the instruction
+// cost you the tile.
+//
+// SO IT IS THE INSTRUCTION, ALWAYS. phaseLine() answers for the state the board is in -- the
+// phase's own line, the walk's question while one is being asked here, the tithe once it is
+// being taken -- and nothing else writes here. What a duty action DOES is going onto the duty
+// action images, beside the thing it describes rather than a board's width above it.
+//
+// AND THE TILE STILL LIGHTS. Hovering has lost its voice, not its effect: lightFace follows the
+// pointer exactly as it did. What it no longer does is talk.
 function setStatus(){
-  var t;
-  // A LINE CARRIED RATHER THAN LOOKED UP, which is how an object with no duty behind it says
-  // something. A refused press is the one thing on this board that has a sentence of its own:
-  // it is not a duty's line and not a control's name, so neither of the two routes below can
-  // answer for it. Set by the refusal and cleared by the next crossing, like every other hover
-  // state. The Take Tithe box used to be the other -- it was an object with no duty to hand to
-  // lineFor -- and it is gone.
-  if (hovered && hovered.why) t = hovered.why;
-  else if (hovered && hovered.tithe) t = titheLine(hovered.tithe);
-  else if (hovered && hovered.mark) t = controlLine(hovered.mark);
-  else if (hovered) t = lineFor(hovered.duty, hovered.slot);
-  else t = phaseLine();
-  document.getElementById("statusText").textContent = t;
+  document.getElementById("statusText").textContent = phaseLine();
 }
 
 // HOVERING A CONTROL, which is its own small state because a control has no duty to hang off.
@@ -1988,8 +1957,10 @@ function setStatus(){
 // pointer has left the wheel; leaving a tile lit while the line talks about Show Map would be two
 // objects claiming the pointer at once.
 function hoverMark(name){
-  hovered = {mark: name};
-  setStatus();
+  // THE POINTER HAS LEFT THE WHEEL, which is now the whole of what crossing a mark records. The
+  // mark's name used to go to the status line from here; the line carries the phase's
+  // instruction now, and the name is on the mark itself.
+  hoveredDuty = null;
   lightFace(null);
 }
 // HOVERING A TITHE RESOURCE, wherever it is drawn: a tile's own counter, and any of the three a
@@ -2002,8 +1973,15 @@ function hoverMark(name){
 // given in a panel that was not a tile; the answer is given on the tile now, so there is no
 // longer a resource anywhere that belongs to no face.
 function hoverTithe(key, duty){
-  hovered = {tithe: key};
-  setStatus();
+  // A RESOURCE IS PART OF THE TILE IT IS DRAWN ON, so the face it belongs to lights and nothing
+  // is said. It used to name the resource up at the top as well -- "Tithe resource: Silver coin"
+  // -- and that was a description, which the line does not carry any more.
+  //
+  // THE KEY IS STILL TAKEN, AND NOT BECAUSE THIS READS IT. The route exists to be the
+  // RESOURCE'S, so that a label is not announced as the two actions of the tile it sits on; it
+  // keeps its subject in the signature for the day the tiles carry their own text, which is
+  // where what a resource is called is going.
+  hoveredDuty = null;
   lightFace(duty || null);
 }
 function hover(duty, slot){
@@ -2011,8 +1989,8 @@ function hover(duty, slot){
   // between a tile and the mark inside it, which is the same duty twice -- so a cue fired here
   // without this test would rattle while you sat still over one tile. The duty under the pointer
   // changing is the thing that happened.
-  var was = hovered ? hovered.duty : null;
-  hovered = duty ? {duty: duty, slot: slot || null} : null;
+  var was = hoveredDuty;
+  hoveredDuty = duty || null;
   // FETCHED WHILE THE POINTER IS STILL MOVING. An action with eleven beds is 2.85 MB and takes a
   // noticeable moment to decode; asked for only on the click, the fade would start into silence.
   // Hovering a duty is the warning that a selection may be coming.
@@ -2025,7 +2003,8 @@ function hover(duty, slot){
     var info = dutyOf(duty);
     bedPrefetch(duty + "_" + (slot || (info && info.actions === 1 ? "actionA" : "actionB")));
   }
-  setStatus();
+  // AND IT SAYS NOTHING. A pointer crossing a tile has not changed the phase, and the phase is
+  // what the line is about; see setStatus. Lighting the face is the whole of the answer.
   lightFace(duty);
 }
 // ONE FUNCTION FOR BOTH DIRECTIONS. Hovering a tile lights its rectangle in the grid and
@@ -5817,41 +5796,6 @@ function onlySlot(slug){
   var info = dutyOf(slug);
   return (info && info.actions === 1) ? "actionA" : null;
 }
-// A REFUSED PRESS, WHICH ANSWERS AND CHANGES NOTHING.
-//
-// IT COSTS YOU NOTHING YOU HAD. The state is not touched -- not the duty being looked at, not the
-// chosen action, not the resource -- so pressing a tile you cannot take does not put down a
-// choice you had already made somewhere you can. A press that both refuses you AND takes your
-// answer away would be the worst of both: you learn you cannot do this, and you have to redo the
-// thing you could.
-//
-// AND IT IS SILENT. `sfx("select")` is the sound of a choice being made and nothing was chosen;
-// played here it would be the board sounding exactly as it does when it accepts you. A refusal
-// cue of its own was considered and not added -- it is an asset with a measured trim and a
-// record, and a line that answers you is not confusing.
-//
-// THE LINE IS THE WHOLE OF IT, WHICH IS REDUNDANT ON A MOUSE AND ESSENTIAL ON A TOUCH SCREEN. A
-// pointer hovering the tile has already been told by lineFor; a finger has no hover at all, so
-// without this the tile would be the one object on the board that answers a tap with nothing.
-// Taking the hover state is deliberate rather than a convenience: a tap IS the pointer arriving,
-// and leaving the tile clears it by the route a mouse leaving already uses.
-function explain(slug, slot){
-  hovered = {duty: slug, slot: slot || null};
-  setStatus();
-  lightFace(slug);
-}
-// A REFUSAL THAT CARRIES ITS OWN SENTENCE instead of being described by one; see setStatus.
-//
-// NOTHING CALLS IT, AND THAT WAS ALREADY TRUE BEFORE THE BOX LEFT. It was written for the Take
-// Tithe box -- an object with no duty to hand to lineFor -- and its last caller went when the
-// box stopped refusing an empty pool, which happened a release ago. Left in place rather than
-// swept with the box, because deleting it is a separate decision from this change and the
-// `why` branch in setStatus goes with it: both are reported, neither is touched here.
-function explainWhy(why){
-  hovered = {why: why};
-  setStatus();
-  lightFace(null);
-}
 function pickDuty(slug){
   // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
   // tile is for in the live phase; while people are being sown the same tile is a step on
@@ -5942,7 +5886,12 @@ function slotClick(ev){
 // pickAction ask about the duty in the press. Missing it would leave the one route to a choice
 // that does not go through a tile able to choose an action the tiles refuse.
 function select(slot){
-  if (!takeable(S.duty)) return explain(S.duty, slot);
+  // AND A CARD YOU MAY NOT PRESS DOES NOTHING AT ALL. It used to refuse with explain(), which
+  // put the duty's two action labels and the reason on the status line -- the only answer a
+  // touch screen ever got, since a finger has no hover. The line is the phase's instruction now
+  // and will not carry a refusal, so the refusal is silent: no state written, no sound, nothing
+  // said. The sentence it used to give belongs on the duty action images, where a tap reaches it.
+  if (!takeable(S.duty)) return;
   sfxWake(); sfx("select"); S.slot = slot; S.tithe = null; render();
 }
 

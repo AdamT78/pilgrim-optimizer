@@ -70,7 +70,10 @@ def inner(width: int, height: int) -> tuple:
     return width - 2 * BORDER, height - 2 * BORDER
 
 # ---- the upper text box ----------------------------------------------------------------------
-# It holds the phase's line now and the hovered action's wording later.
+# It holds the phase's instruction, and that is the whole of what it is for. It was written
+# expecting the hovered action's wording to arrive here as well; the opposite happened --
+# the descriptions it did carry have gone, so the one sentence a player needs while they
+# are deciding is not displaced by anything they point at. See setStatus on the page.
 #
 # THE BOX IS DECLARED AND THE TYPE IS NOT DERIVED FROM IT, which is the thing to understand before
 # changing either. STATUS["height"] is what the tiles hang off -- RIBBON_Y is its foot plus a GAP
@@ -955,7 +958,12 @@ PHASES = (
     # true of the phase for the scenarios that offer nothing here as well.
     ("ready",  "Beginning of Turn", "Hire and/or use Buildings",
      "Confirm \u2014 begin the Sowing"),
-    ("sow",    "Sowing",            "Choose the next Duty",
+    # AND THIS ONE NAMES BOTH HALVES OF THE PHASE. "Choose the next Duty" was written when the
+    # line was also the hover's, so it described the step you were on rather than the phase you
+    # were in -- and it is only true once the people are already in hand. Picking them up is the
+    # first thing that happens here and the thing a player arriving in this phase has to do;
+    # the walk's own questions still answer over the top of this while one is being asked.
+    ("sow",    "Sowing",            "Pick up Acolytes and Sow",
      "Confirm \u2014 the sow is done"),
     # AND IT NAMES THE CONDITION, because the condition is the whole of this phase. Both moves
     # available here need an Acolyte standing on a duty tile: the actions you may take are the
@@ -976,7 +984,13 @@ PHASES = (
     # the Abbey is a pool on the player board that this board does not draw -- so the move is
     # recorded, not offered, and the line says what you can actually do here rather than
     # promising a target with nowhere to land.
-    ("endturn", "End of Turn",      "Send an Acolyte from the City to a Duty action",
+    # AND THIS ONE SAYS THE THING THAT IS ALWAYS TRUE HERE. It read "Send an Acolyte from the
+    # City to a Duty action", which is Library's move -- and when that move is actually offered
+    # the walk's own question says so in better words ("One Acolyte may go out from the City --
+    # or confirm to leave them there"), over the top of this. So the phase's own line was read
+    # only when there was nothing to send, where it described a move that was not available.
+    # Confirming is what there is to do at the end of a turn.
+    ("endturn", "End of Turn",      "Confirm end of turn",
      "Confirm \u2014 end the turn"),
 )
 LIVE_PHASE = "action"          # the other three are placeholders and the page says so
@@ -1002,20 +1016,18 @@ END_TURN_PHASE = "endturn"
 # nothing outside the status line reads. PHASES has held exactly that kind of string here since
 # there were phases, so this sits beside it rather than starting a second home for one clause.
 #
-# APPENDED TO A LINE, NOT REPLACING IT. `noAcolytes` is a clause the page joins onto whatever the
-# pointer was already going to say, so hovering a duty you cannot take still tells you what its
-# actions DO and adds why it is out of reach -- the two things a player wants at once, and the
-# reason this is a fragment rather than a finished sentence.
-# AND `titheResource` IS A LABEL RATHER THAN A SENTENCE, which is why it carries no colon and no
-# name of its own. The page joins it to whatever the hovered resource is CALLED, and what it is
-# called comes from the icon lab by way of the generator -- "Silver coin", not "silver" -- so a
-# resource renamed in one place is renamed on the status line too. Writing the finished sentence
-# here would put half the wording in this file and half in the tree, with nothing holding the two
-# in step.
+# AND EVERY ONE OF THEM IS SOMETHING THE BOARD SAYS ABOUT THE STATE IT IS IN, which is now the
+# whole of the table. Three have gone with the hover: `noAcolytes` ("no Acolytes present") was a
+# clause joined onto a duty's action labels, `titheResource` ("Tithe resource") was a label
+# joined onto a resource's name, and the status line does not describe what the pointer is over
+# any more. `noTithe` ("no Tithe to take") was read by nothing even before this change -- it
+# belonged to the Take Tithe box's refusal and the box went a release ago.
+#
+# WHAT A DUTY ACTION DOES IS NOT CHROME AND IS NOT COMING BACK HERE. It lives in duty_text.json,
+# where the cards and the icon lab read it, and it is going onto the duty action images. The one
+# piece the hover carried that is neither an instruction nor a name -- WHY a tile cannot be
+# pressed -- has no home on the board today, and belongs beside the tile rather than above it.
 LINES = {
-    "noAcolytes": "no Acolytes present",
-    "noTithe": "no Tithe to take",
-    "titheResource": "Tithe resource",
     # AND WHEN A PHASE IS REACHABLE BUT ITS QUESTION IS NOT YET. The chips move the board to any
     # phase, which is what a lab wants; the end of a turn is the first phase whose question lives
     # somewhere the chip cannot take you -- past a whole sow and a confirmed action. Pressing it
