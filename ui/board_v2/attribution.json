@@ -4133,6 +4133,21 @@
       "sha256": "057dee127544262f26a37a8e5a73c3f7996e96df8c0bad2a9173abc8f333f4ed",
       "gainDb": 2.4
     },
+    "sfx/general/set3_lift_sfx_v01.ogg": {
+      "state": "present",
+      "creator": "H_Botha",
+      "licence": "cc0",
+      "originalFilename": "764367__h_botha__dice-rolling.wav",
+      "originalPath": "freesound.org",
+      "collection": "Pilgrim board_v2 interface cues",
+      "source": "Dice rolling, uploaded to Freesound as sound 764367 by the H_Botha account -- https://freesound.org/people/H_Botha/sounds/764367/, sha256 1b45989bf3e76b562e735d2e3a2fa99499f85cfdce58e23199d005f8c175e606 -- and supplied to the build in chat. Cut at 13.184938 to 13.484937 s.",
+      "title": "Acolytes picked up -- the lift cue",
+      "role": "the cue under picking a fistful of acolytes up off a misted duty tile and into the hand, by hand or as a recorded walk's `origin` step. IT REPLACES `select` ON THAT GESTURE: lifting used to make the same noise as choosing a duty action, so the one press that empties a tile sounded like a decision about a card. The sow now says lift, land, or choose. A relocation lifts somebody too and is deliberately not this: it moves one named acolyte as the answer to a question, which is a choice.",
+      "modifications": "CUT 13.184938 to 13.484937 s, 297 ms, from the head of the long roll that begins at 13.18. IT HAD TO SAY NO NUMBER. The first cuts from this master were single scoops of three or four dice, and four audible impacts tell the player four acolytes were picked up on a turn when they picked up one -- the ear counts to about four and then stops. So the clip is dense instead: a roll under way, where the impacts run together and there is nothing in it to count. Its median crest factor through the body is 11.9 dB, which is the measurement that says the grains are not separable.\\n\\nIT STARTS FROM QUIET, so there is no fade in by house rule: the 120 ms before the in-point peak at -43 dBFS and the clip rises 141x over that inside its first 20 ms. IN-POINT zero crossing at 0.000687 of full scale. FADE OUT over the last 40 ms, linear; the last 10 ms peak at 0.002765 -- higher than the placement cues' because this is a roll being stopped rather than an impact ending, and 40 ms is as long as the fade can be before the gesture reads as fading rather than finishing.\\n\\nMono as (L + R) / 2 and not ffmpeg's -ac 1, which sums 3 dB hot. 48 kHz kept, which is both the master's rate and this folder's. The master is 24-bit; it was decoded to float and cut there rather than through a 16-bit intermediate. Vorbis q6, no normalising.",
+      "measured": "297 ms, peak -0.01 dBFS, true peak +0.47 dBTP, RMS -29.0 dBFS, loudest 200 ms -24.12 LUFS. THE MASTER IS A MAXIMISED ONE and its true peak is over full scale, so the trim to the cue target is clamped by the -1 dBTP ceiling rather than by the target: -1.5 dB. The board does not apply that trim -- it plays the clip at SFX_GAIN.lift, which is 0.83, chosen to put this cue within two hundredths of a dB of the `select` click it takes over from (-24.12 LUFS at 0.83 against -12.96 at 0.23). At that gain its true peak lands at -1.15 dBTP, under the ceiling.",
+      "sha256": "ebcb154d9cd3a9113b592e625311e19308aa4cc14f9d52e8dac535fa510f5390",
+      "gainDb": -1.5
+    },
     "sfx/general/set3_place_a_sfx_v01.ogg": {
       "state": "present",
       "creator": "taure",

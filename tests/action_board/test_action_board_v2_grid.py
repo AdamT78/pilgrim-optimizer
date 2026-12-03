@@ -10323,7 +10323,7 @@ def test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest(tmpl, gen, geo
         _function(tmpl, "offersFrom"),
         _function(tmpl, "liftFrom"),
         _function(tmpl, "dropAt"),
-        _function(tmpl, "landed"),
+        _function(tmpl, "landed"), _function(tmpl, "gathered"),
         _function(tmpl, "startRecordedSow"),
         _function(tmpl, "relocStep"),
         _function(tmpl, "forcedStep"),
@@ -11668,7 +11668,7 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "refusable"), _function(tmpl, "phaseAfter"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"),
+            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
@@ -11982,7 +11982,7 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "refusable"), _function(tmpl, "phaseAfter"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
-            _function(tmpl, "landed"), _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "landed"), _function(tmpl, "gathered"), _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"), _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
@@ -12153,7 +12153,7 @@ def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):
             _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"),
+            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "forcedStep"), _function(tmpl, "sowStep"),
             _function(tmpl, "sowClick"), _function(tmpl, "standsOn"),
@@ -12600,8 +12600,12 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
 
     A placement that was silent when you clicked it and audible when the board took it for you
     would read as a bug in one of the two. So both paths play the same cue, and it is a cue of
-    its own: lifting a fistful and naming the tile a route stepped over are you choosing, and
-    they keep the choosing sound.
+    its own.
+
+    AND LIFTING IS NO LONGER ONE OF THE THINGS THAT KEEP THE CHOOSING SOUND. This said that
+    "lifting a fistful and naming the tile a route stepped over are you choosing", and the first
+    half of that has gone: picking people up off a misted tile has its own cue now. Naming a
+    skipped tile still has no sound of its own, because it moves nobody.
 
     AND THE PAGE ASKS FOR IT BY NAME, WHICH IS WHY THE LOAN COULD END WITHOUT TOUCHING IT. This
     guard used to assert that `place` was BORROWING set 1's click, because it had no clip of its
@@ -12620,7 +12624,7 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
     clicks = _code(_function(tmpl, "sowClick"))
     assert clicks.count('sfx("place")') == 0, (
         "the cue is chosen by a branch rather than by what happened: %s" % clicks)
-    assert 'sfx(landed(took) ? "place" : "select")' in clicks, (
+    assert 'sfx(landed(took) ? "place" : gathered(took) ? "lift" : "select")' in clicks, (
         "a step that puts somebody down does not sound different from a choice: %s" % clicks)
     # AND WHICH GESTURES THOSE ARE IS ASKED OF THE PAGE'S OWN FUNCTION. A return has two beats
     # and only the second one lands; reading the list off the source would pass just as well
@@ -12631,7 +12635,7 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
         assert sounds == [False, True, False, False, True], (
             "the gestures that put an acolyte down are not the ones that sound like it: %s"
             % sounds)
-    assert 'sfx(holding ? "place" : "select")' in clicks, (
+    assert 'sfx(holding ? "place" : "lift")' in clicks, (
         "placing by hand does not make the same sound as placing automatically: %s" % clicks)
     assert "var holding = S.hand.length > 0;" in clicks and \
         clicks.index("var holding") < clicks.index("dropAt"), (
@@ -12788,6 +12792,64 @@ def test_a_cue_with_voices_plays_a_different_one_each_time(tmpl):
     assert got["loneG"] == round(
         float(re.search(r"select:\s*([0-9.]+)", _decl(tmpl, "SFX_GAIN")).group(1)), 5), (
         "a lone voice is not played at its cue's own gain: %s" % got["loneG"])
+
+
+def test_picking_acolytes_up_has_its_own_cue_and_only_that_gesture_does(tmpl):
+    """The sow has three sounds and they mean lift, land, and choose.
+
+    LIFTING USED TO BE `select`. Pressing a misted tile empties it into your hand, and it made
+    exactly the noise that choosing a duty action makes -- so the one gesture that takes people
+    off the board sounded like a decision about a card. It has a cue of its own now and `select`
+    keeps only the gestures that really are decisions.
+
+    BOTH WAYS OF LIFTING, which is the same rule the landing cue lives under: a gesture must not
+    sound different depending on whether you clicked it or a recorded walk took it for you. The
+    by-hand branch lifts when you are not holding anybody; the recorded branch lifts on `origin`.
+
+    AND NOTHING ELSE. A relocation lifts somebody too -- the first beat of a Dormitory return
+    calls the same liftFrom -- and it deliberately keeps the choosing sound: it moves one named
+    acolyte as the answer to a question the board asked, which is a choice being made, not a
+    fistful being picked up. `omit` moves nobody at all. Driven over all five gestures rather
+    than read off the source, because a list in a comment can be right while the code is not.
+
+    Falsify: give the lift cue to a relocation or to omit; leave either way of lifting on
+    `select`; let `lift` fall out of the cue set; price it at nothing.
+    """
+    clicks = _code(_function(tmpl, "sowClick"))
+    assert 'sfx(holding ? "place" : "lift")' in clicks, (
+        "lifting by hand does not have its own sound: %s" % clicks)
+    assert 'gathered(took) ? "lift"' in clicks, (
+        "a recorded walk's lift does not have its own sound: %s" % clicks)
+
+    if shutil.which("node") is not None:
+        got = _node(_function(tmpl, "gathered"),
+                    '["origin", "route", "omit", "relocation", "relocated"].map(gathered)')
+        assert got == [True, False, False, False, False], (
+            "the gestures that take acolytes off the board are not the ones that sound like "
+            "it: %s" % got)
+
+    # AND THE BUILD ASKS FOR THE CLIP, AND THE PAGE PRICES IT. A cue played but unpriced is
+    # silent, and a cue priced but unasked-for is weight in the page that never sounds.
+    gen = _load("generate_action_board_v2")
+    assert "lift" in gen.CUE_SLOTS, (
+        "the board no longer asks for a lift sound, so picking people up is silent: %s"
+        % (gen.CUE_SLOTS,))
+    assets = _load("board_assets")
+    assert "lift" not in assets.CUE_SLOTS, (
+        "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
+    sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
+    voices = sfx.get("lift") or []
+    assert len(voices) == 1, (
+        "the lift cue is not bundled into the page as one clip: %s" % notes)
+    assert voices[0]["src"].startswith("data:audio/ogg;base64,"), notes
+    assert not any("lift" in n and "on loan" in n for n in notes), (
+        "the lift cue is borrowing a clip although it has its own: %s" % notes)
+
+    # AND IT IS NOT ANY OF THE SOUNDS IT SITS BESIDE. Taking over from `select` and then being
+    # select's own clip would be the whole change undone and nothing to show for it.
+    for other in ("select", "place"):
+        assert voices[0]["src"] not in {v["src"] for v in sfx[other]}, (
+            "lifting plays the same clip as %s, so the cue carries nothing" % other)
 
 
 def test_the_recording_covers_one_reach_and_says_which():

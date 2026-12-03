@@ -5070,6 +5070,23 @@ function declineReturn(){
 // thing on this board that happens TO it, and it has a cue of its own; choosing -- a fistful
 // lifted, an acolyte called home, a stepped-over tile named -- keeps the choosing sound.
 function landed(took){ return took === "route" || took === "relocated"; }
+// AND WHICH ONE TAKES PEOPLE OFF THE BOARD INTO YOUR HAND, which is the sow's other half.
+//
+// NOT CALLED `lifted`, WHICH IS THE OBVIOUS NAME AND IS TAKEN. There is a lifted() in the
+// drawing already -- it moves a box up by LIFT, the gap the ribbon left behind -- and a second
+// one would have shadowed it for the three call sites that lay out the cards and the controls.
+// Found by the build refusing the edit rather than by anything going wrong on screen, which is
+// the only reason it is worth a note.
+//
+// ONE DECISION, AND DELIBERATELY NOT TWO. `relocation` lifts somebody as well -- the first beat
+// of a Dormitory return calls the same liftFrom -- and it is NOT a lift here. The sound is for
+// the gesture the player recognises: a misted tile pressed, a fistful into the hand, the tile
+// emptied. A relocation moves one named acolyte as the answer to a question the board asked,
+// which is a choice being made and keeps the choosing sound. `omit` moves nobody at all.
+//
+// SO THE SOW HAS THREE SOUNDS AND THEY MEAN LIFT, LAND, AND CHOOSE. Before this, lifting a
+// fistful and choosing a duty action made exactly the same noise.
+function gathered(took){ return took === "origin"; }
 
 // HALF A SECOND BETWEEN ACOLYTES, which is the whole reason the automatic steps are paced
 // rather than resolved at once. Eight placements in one frame is one noise and one redraw; at
@@ -5164,7 +5181,7 @@ function sowClick(slug){
     // THE CUE IS THE GESTURE'S, NOT THE CONTROL'S. An acolyte landing is the one thing here
     // that happens TO the board; lifting a fistful, bringing one home and naming the tile a
     // route stepped over are all you choosing, and they keep the choosing sound.
-    sfxWake(); sfx(landed(took) ? "place" : "select");
+    sfxWake(); sfx(landed(took) ? "place" : gathered(took) ? "lift" : "select");
     sowDraw();
     sowRunOn();
     return true;
@@ -5176,7 +5193,10 @@ function sowClick(slug){
   // AND THE SAME CUE FOR THE SAME EVENT, however it was reached. A placement that was silent
   // when you clicked it and audible when the board took it would read as a bug in one of the
   // two.
-  sfxWake(); sfx(holding ? "place" : "select");
+  // HOLDING MEANS THIS PRESS PUTS SOMEBODY DOWN, and not holding means it picks them up: the
+  // by-hand branch has exactly the two gestures the recorded one calls `route` and `origin`,
+  // so it answers with the same two sounds.
+  sfxWake(); sfx(holding ? "place" : "lift");
   // THE SAME REDRAW THE WALK USES. Picking somebody up changes the mist now, so the two paths
   // cannot redraw different subsets of the board and stay in step.
   sowDraw();
@@ -5545,7 +5565,12 @@ var SFX = __SFX__;
 // where these three sit between -31 and -33. 0.6 puts the new cue at the same place in the mix
 // the borrowed one had, to within a tenth of a dB, so this is a change of clip and not a change
 // of how loud an acolyte lands. The lever if it wants to be louder is this number.
-var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.6,
+// AND `lift` IS PRICED WHERE `select` WAS, because that is the cue it takes over from. It
+// measures -24.12 LUFS over its loudest 200 ms against the select click's -12.96, so 0.83 puts
+// it within two hundredths of a dB of the sound it replaces -- this is a change of sound and
+// not a change of how loud picking people up is. Its true peak is 0.47 dBTP, the master being
+// a maximised one, and at this gain it plays at -1.15 dBTP, which is under the ceiling.
+var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.6, lift: 0.83,
                 wagon_leaves: 1.0, wagon_arrives: 1.0};
 // WHICH VOICE EACH CUE PLAYED LAST, so the next one can be a different one. Per cue, because
 // two cues with voices would otherwise take turns out of one another's history.

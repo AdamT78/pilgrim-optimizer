@@ -73,11 +73,16 @@ import geometry as G                        # noqa: E402
 
 # THE CUES THIS BOARD ASKS FOR, which is v1's two and one more.
 #
-# `place` is an acolyte landing. v1 has no sow and never plays it, so it is named here
-# rather than in the shared set: a board asks for what it plays, and a clip riding along in
-# a page that never sounds it is weight nobody can account for later. What answers the name
-# is v1's business -- today `select`'s clip, on loan, which the build says out loud.
-CUE_SLOTS = assets.CUE_SLOTS + ("place", "wagon_leaves", "wagon_arrives")
+# `place` is an acolyte landing and `lift` is a fistful being picked up off a misted tile.
+# v1 has no sow and plays neither, so they are named here rather than in the shared set: a
+# board asks for what it plays, and a clip riding along in a page that never sounds it is
+# weight nobody can account for later.
+#
+# THEY ARE THE TWO HALVES OF THE SOW AND THEY SOUND DIFFERENT. Lifting used to be `select` --
+# the same press as choosing a duty action -- so the one gesture that empties a tile into your
+# hand sounded exactly like a decision about a card. The sow now says lift, land, or choose,
+# and only the third is still `select`.
+CUE_SLOTS = assets.CUE_SLOTS + ("place", "lift", "wagon_leaves", "wagon_arrives")
 
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"
