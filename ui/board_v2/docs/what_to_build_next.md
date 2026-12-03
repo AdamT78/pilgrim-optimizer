@@ -58,7 +58,16 @@ is its own tree. Twelve buildings, each reachable from three sources — owned, 
 player — do not enumerate that way. A recording-driven board can carry a few hand-picked building
 configurations and never the general case.
 
-There is a second reason, smaller but concrete. Hiring is gated on affordability, and
+There is a second reason, and it is measurable. The board is one self-contained file: every
+picture it can show is inlined at build time. A game draws twelve buildings from a catalogue of
+24, and which twelve is a fact about a particular game — the generator runs before any game
+exists. So a page built generically has to carry all 24 pictures, and a page built from a captured
+position carries 12. The built page is 5.33 MB today with 4.22 MB of inlined images, and a
+building picture is a duty action card's asset, which averages 103 KB: 12 of them add 1.27 MB and
+24 add 2.53 MB. Building buildings against a generic page means shipping twelve pictures that
+will never be shown, which costs about as much again as all fourteen duty cards together.
+
+There is a third reason, smaller but concrete. Hiring is gated on affordability, and
 affordability is a player's resource pool, which is exactly the state the board does not have. So
 the hire half of the buildings design cannot be built at all until a position arrives, and the
 reference half would have to be rebuilt the day it does.

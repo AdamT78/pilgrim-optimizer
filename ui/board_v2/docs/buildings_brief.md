@@ -71,36 +71,44 @@ The action row is six of the ribbon's columns. A slice is 154 and a tile gap is 
 three slices and two gaps, and the row is two cards and a gap — which is also six slices and five
 gaps. Every number below falls out of that, so none of it is a new constant.
 
-**Two arrangements fit, and they cost different things.**
+**The grid is the arrangement, and it is four columns rather than three.** Three columns of 154
+fit a card exactly, which is where this started — but the twelve are four per level, and three
+columns split each level across two rows, so the grouping the whole layout rests on stops being
+visible. Four columns fit a card too: (494 − 48) / 4 is 111.5, and three rows in 247 with two
+gaps is 71.67, which is one row per level. A cell 111 wide still carries the longest name in the
+catalogue — Confession Box wants about 98px at the caption's 14px Georgia.
 
-*A row of twelve across the top, detail underneath.* Twelve cells and eleven gaps in the row's
-width give a cell of 69 at the board's own gap of 16, or 80 if the gap drops to 4. The cost is
-type size: the longest name in the catalogue is Confession Box, which at the caption's 14px
-Georgia wants about 98px, so a row of twelve cannot carry a name at any size this board already
-uses. The earlier track solved that by writing names at roughly half the caption size, which is
-smaller than anything on the board today. The detail pane is then the full width and whatever
-height is left, which is a letterbox rather than a picture shape.
+**A row of twelve was drawn and rejected.** Twelve cells and eleven gaps across the row give 69
+at the board's own gap of 16, or 80 if the gap drops to 4. Neither carries a name at any size
+this board already uses, so the mockup had to set them at 9px, roughly half the caption, and
+Indulgences truncated anyway. The detail pane underneath came out 1004 by 147, which is a
+letterbox rather than a picture shape. The row is closer to the track this design came from and
+that is the whole of what it has going for it.
 
-*A grid of twelve in one card's footprint, detail in the other's.* Three columns of 154 and two
-gaps is 494, exactly a card. Four rows in 247 gives a cell of about 50 at the 16 gap, or about 57
-at the tile inset of 6. A cell 154 wide carries the longest name at the caption's own size with
-room to spare, plus an emblem and an owner mark. And the detail pane is then exactly a card.
+**The detail pane is the other card, and the picture fills it.** 494 by 247 drawn, the ratio of 2
+that `ART_RATIO` states, inlined at 988 by 494 exactly as the fourteen duty cards are — so a
+building picture is not a new asset size, it is the size the pipeline already builds. The effect
+text sits on a scrim over the bottom of the picture. The descriptions run 44 to 148 characters
+with a median of 81, and at the pane's full width that is two lines usually and three at worst,
+so the scrim is shallow. **Whoever draws these should keep the subject in the upper two thirds**,
+because the bottom of every one of them will be curtained.
 
-**Which matters for the artwork**, because a detail pane that is exactly a card means a building
-picture is exactly a duty action picture: 494 by 247 drawn, the ratio of 2 that `ART_RATIO`
-states, the same 29-pixel caption band, and the same inlining — the fourteen duty cards go in at
-988 by 494, which `webp_inlining_note.md` tabulates along with the quality they are written at. So
-a building picture is not a new asset size to invent; it is the size the pipeline already builds,
-and the same art can be commissioned to the same brief.
+The alternative was drawn and put aside: a square 247 picture with a text column of 231 beside
+it, which reads a little better — a sentence on ground beats a sentence over artwork, and the
+column leaves room for a hire line naming the price and who it pays. It was not taken because it
+makes a building picture a new asset shape, where the scrim keeps it a shape this tree already
+produces.
 
-In the other arrangement there is no card-shaped space, and a picture would have to be authored
-to whatever the leftover letterbox turns out to be.
+**What that weighs, measured rather than guessed.** The built page is 5.33 MB and 4.22 MB of it
+is inlined images; the fourteen duty action cards average 103 KB each. Twelve building pictures
+at that size add 1.27 MB and twenty-four add 2.53 MB. Which of those two it is depends on
+something outside this document: the market is twelve drawn from a catalogue of 24, a page built
+without knowing the market has to carry all 24, and a page built from a captured position carries
+12. See `what_to_build_next.md` section 3.
 
-**A cell carries no picture in either arrangement.** At 154 by 50, or 80 by anything, there is
-room for a category emblem, a name, an owner mark and an arrival round, and that is all. The
-emblem is a mark, and the sizes marks are drawn and inlined at are in the inlining note.
-
-The choice between the two arrangements is not made here — see section 11.
+**A cell carries no picture.** At 111 by 72 there is room for a category emblem, a name, an owner
+mark and an arrival round, and that is all. The emblem is a mark, and the sizes marks are drawn
+and inlined at are in the inlining note.
 
 **The height does not change between views.** The wheel sits below the action row with a little
 air above it; letting the buildings view borrow that air would make the wheel appear to move when
@@ -321,10 +329,3 @@ is not a blocker, but somebody has to draw four things.
 
 **Whether the one-action duty takes the full width** once panes come from content, which section 3
 raises and does not settle.
-
-**Which of the two arrangements the buildings view uses** — a row of twelve with the detail
-underneath, or a grid of twelve in one card's footprint with the detail in the other. Section 3
-measures both. The grid keeps names at the board's own type size and makes a building picture the
-same asset as a duty action picture; the row is closer to the track this design came from and
-costs a type size smaller than anything on the board. It is a judgement about reading, and it
-should be made by looking at both rather than from the arithmetic.
