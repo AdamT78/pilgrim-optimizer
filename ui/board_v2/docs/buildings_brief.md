@@ -64,6 +64,44 @@ buildings view divides the same box differently: a strip of twelve along the top
 whichever is selected underneath. A grid of twelve cut in half by the cards' gutter would be a
 division in a place where nothing divides.
 
+
+### How big the pieces are
+
+The action row is six of the ribbon's columns. A slice is 154 and a tile gap is 16, a card is
+three slices and two gaps, and the row is two cards and a gap — which is also six slices and five
+gaps. Every number below falls out of that, so none of it is a new constant.
+
+**Two arrangements fit, and they cost different things.**
+
+*A row of twelve across the top, detail underneath.* Twelve cells and eleven gaps in the row's
+width give a cell of 69 at the board's own gap of 16, or 80 if the gap drops to 4. The cost is
+type size: the longest name in the catalogue is Confession Box, which at the caption's 14px
+Georgia wants about 98px, so a row of twelve cannot carry a name at any size this board already
+uses. The earlier track solved that by writing names at roughly half the caption size, which is
+smaller than anything on the board today. The detail pane is then the full width and whatever
+height is left, which is a letterbox rather than a picture shape.
+
+*A grid of twelve in one card's footprint, detail in the other's.* Three columns of 154 and two
+gaps is 494, exactly a card. Four rows in 247 gives a cell of about 50 at the 16 gap, or about 57
+at the tile inset of 6. A cell 154 wide carries the longest name at the caption's own size with
+room to spare, plus an emblem and an owner mark. And the detail pane is then exactly a card.
+
+**Which matters for the artwork**, because a detail pane that is exactly a card means a building
+picture is exactly a duty action picture: 494 by 247 drawn, the ratio of 2 that `ART_RATIO`
+states, the same 29-pixel caption band, and the same inlining — the fourteen duty cards go in at
+988 by 494, which `webp_inlining_note.md` tabulates along with the quality they are written at. So
+a building picture is not a new asset size to invent; it is the size the pipeline already builds,
+and the same art can be commissioned to the same brief.
+
+In the other arrangement there is no card-shaped space, and a picture would have to be authored
+to whatever the leftover letterbox turns out to be.
+
+**A cell carries no picture in either arrangement.** At 154 by 50, or 80 by anything, there is
+room for a category emblem, a name, an owner mark and an arrival round, and that is all. The
+emblem is a mark, and the sizes marks are drawn and inlined at are in the inlining note.
+
+The choice between the two arrangements is not made here — see section 11.
+
 **The height does not change between views.** The wheel sits below the action row with a little
 air above it; letting the buildings view borrow that air would make the wheel appear to move when
 you swap, which is the one thing a view switch must not do.
@@ -283,3 +321,10 @@ is not a blocker, but somebody has to draw four things.
 
 **Whether the one-action duty takes the full width** once panes come from content, which section 3
 raises and does not settle.
+
+**Which of the two arrangements the buildings view uses** — a row of twelve with the detail
+underneath, or a grid of twelve in one card's footprint with the detail in the other. Section 3
+measures both. The grid keeps names at the board's own type size and makes a building picture the
+same asset as a duty action picture; the row is closer to the track this design came from and
+costs a type size smaller than anything on the board. It is a judgement about reading, and it
+should be made by looking at both rather than from the arithmetic.
