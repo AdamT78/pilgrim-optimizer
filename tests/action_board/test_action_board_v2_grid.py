@@ -4810,16 +4810,21 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     # sits on a different tile, so a press it cannot honour has somewhere perfectly sensible to
     # go: that tile, in charcoal. Which is what pressing its background already did.
     body = _code(_function(tmpl, "select"))
-    m = re.search(r"if \(!takeable\(S\.duty\)\) return explain\(", body)
+    m = re.search(r"if \(!takeable\(S\.duty\)\) return;", body)
     assert m, "the card no longer refuses an action it cannot honour:\n%s" % body
     sound = body.find("sfx(")
     assert sound < 0 or m.start() < sound, (
         "the card refuses after it has already sounded like a choice:\n%s" % body)
 
-    told = _code(_function(tmpl, "explain"))
-    assert "S." not in told.replace("setStatus", ""), (
-        "a refusal writes to the state, so it costs you something:\n%s" % told)
-    assert "sfx" not in told, "a refusal makes a sound:\n%s" % told
+    # AND THE REFUSAL IS SILENT NOW, WHICH IS A SMALLER CLAIM THAN IT WAS. It used to return
+    # explain(), which took the hover state and put the duty's two action labels and the reason
+    # on the status line -- the only answer a touch screen got, since a finger has no hover. The
+    # line carries the phase's instruction and nothing else, so there is no sentence left to give
+    # and nothing after the `return`: the refusal is the whole of the branch.
+    assert "explain" not in body, (
+        "the card refuses by describing itself, and the line does not describe:\n%s" % body)
+    assert "function explain" not in _code(tmpl), (
+        "explain() is back, so a refused press writes over the phase's instruction")
 
     # AND A MARK CHOOSES NOTHING, AND THE SOUND IS THE TILE'S OWN. Pressing a mark on a tile you
     # may not act on is not a refusal any more -- it brings that tile into view, exactly as its
@@ -4869,6 +4874,9 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         "function sfxWake(){}",
         "function sfx(){ sounded++; }",
         "function render(){ drawn++; }",
+        # EXPLAIN IS GONE FROM THE PAGE and the stub stays anyway, which is the point: nothing
+        # sliced in here defines it, so a refusal that starts describing itself again lands on
+        # this counter instead of throwing somewhere less legible.
         "function explain(){ explained++; }",
         "function sowClick(){ throw new Error('a walk took the click'); }",
         "function dutyOf(slug){ return DUTIES[slug]; }",
@@ -5021,37 +5029,124 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
         "the no-cold-twin fallback has gone, so an ungraded action would fade to nothing")
 
 
-def test_the_refusal_says_what_the_duty_does_as_well_as_why(tmpl):
-    """TWO QUESTIONS AT ONCE: what is this, and why can I not press it.
+def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
+    """ONE LINE, ONE JOB. Crossing the whole board with the pointer does not change a word of it.
 
-    The first is the one that makes a tile worth reading on a turn you cannot take it -- you are
-    looking at Ordination BECAUSE you are deciding where to walk next -- so the reason is JOINED
-    onto the labels rather than put in their place.
+    IT USED TO BE TWO JOBS IN ONE PLACE. The line was the phase's instruction while nothing was
+    under the pointer and a DESCRIPTION of whatever was while something was: a duty's two action
+    labels with "no Acolytes present" after an em dash, a resource's name, a control's name, a
+    refused press's own sentence. So the one sentence a player needs while they are deciding was
+    the first thing to go the moment they moved the mouse to read a tile, and it came back only
+    once the pointer left the board.
 
-    AND THE WORDING IS NOT IN THE PAGE. It comes from geometry with the phase lines, which is
-    where the status line's own sentences live; typed here it would be the fault duty_text.json
-    was created to end.
+    SO THE DESCRIPTIONS ARE GONE AND THE INSTRUCTION STAYS. What a duty action does is going onto
+    the duty action images, beside the thing it describes rather than a board's width above it.
 
-    Falsify: return the reason instead of appending it, or type the clause into the template.
+    AND THE TILE STILL LIGHTS, which is asserted here too -- otherwise "the line does not move"
+    would be satisfied by a hover that had stopped doing anything at all. Hovering lost its
+    voice, not its effect.
+
+    DRIVEN, NOT READ. Every hover route is called in turn, in a phase with no walk and in a phase
+    with one, and the line is read after each; a new branch in setStatus fails this even if it is
+    spelled in a way no source assertion thought to look for.
+
+    Falsify: put any hover branch back in setStatus; make a refusal speak; stop lighting the
+    face; let hover() write the line.
     """
-    body = _code(_function(tmpl, "lineFor"))
-    assert body.count("say(") == 2, (
-        "both the tile line and the mark line no longer carry the reason:\n%s" % body)
-    assert "reasonFor(" in body, "the reason is no longer asked for:\n%s" % body
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = _load("geometry").as_dict()
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps(geo),
+        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+        "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
+        "var COMMIT = %s;" % _decl(tmpl, "COMMIT"),
+        "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+        "var SOW = {root: 0, seat: 0, nodes: {0: {decision: \"origin\", lit: [0], next: {}}}};",
+        'var S = {phase: GEO.livePhase, seat: null, slot: null, tithe: null, duty: null,'
+        ' offers: {}, hand: []};',
+        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
+        # THE PAGE'S OWN DECLARATION, sliced rather than typed: hover() READS it before anything
+        # writes it, and reading a global that was never declared throws rather than answering
+        # undefined. Asked of the template so that a rename reaches this harness too.
+        "var hoveredDuty = %s;" % _decl(tmpl, "hoveredDuty"),
+        "var BOX = {textContent: \"\"};",
+        "var LIT = [], FETCHED = [];",
+        "var document = {getElementById: function(){ return BOX; }};",
+        "function titheName(k){ return k; }",
+        "function lightFace(x){ LIT.push(x === undefined ? null : x); }",
+        "function bedPrefetch(k){ FETCHED.push(k); }",
+        "function dutyOf(){ return {actions: 2}; }",
+        _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+        _function(tmpl, "placeName"), _function(tmpl, "refusable"),
+        _function(tmpl, "askedIn"), _function(tmpl, "committable"),
+        _function(tmpl, "endTurnAsk"), _function(tmpl, "endTurnWhyNot"),
+        _function(tmpl, "phaseAsks"), _function(tmpl, "declinableSkip"),
+        _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
+        _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
+        _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
+        """
+        // EVERY WAY THERE IS OF POINTING AT SOMETHING, one after the other, reading the line
+        // after each one. setStatus() is asked again between them because on the page it is
+        // called from render() as well, and a branch that only fires on the second ask would
+        // slip past a single sweep.
+        function sweep(){
+          var out = [], slug = GEO.duties[0].slug;
+          function note(what){ out.push({what: what, line: BOX.textContent}); }
+          setStatus(); note("nothing under the pointer");
+          hover(slug, "actionA"); setStatus(); note("a duty");
+          hover(slug, null); setStatus(); note("a whole tile");
+          hoverTithe("wheat", slug); setStatus(); note("a tithe resource");
+          hoverMark(COMMIT); setStatus(); note("a control");
+          hover(null, null); setStatus(); note("the pointer leaves");
+          return out;
+        }
+        function bothWays(){
+          var out = {};
+          out.quiet = sweep();                       // the live phase, no walk running
+          S.phase = GEO.sowPhase;
+          WALK.at = SOW.root;
+          out.walking = sweep();                     // a walk, asking in this phase
+          return {runs: out, lit: LIT, fetched: FETCHED.length};
+        }
+        """]), "bothWays()")
 
-    why = _code(_function(tmpl, "reasonFor"))
-    assert "GEO.lines.noAcolytes" in why, "the clause is not read from geometry: %s" % why
-    assert "eligible(" in why, "the clause is not gated on eligibility: %s" % why
+    for where, steps in got["runs"].items():
+        said = set(s["line"] for s in steps)
+        assert len(said) == 1, (
+            "with a walk %s the line changes as the pointer moves: %s"
+            % (where, [(s["what"], s["line"]) for s in steps]))
+        assert steps[0]["line"], "the line is empty with nothing under the pointer (%s)" % where
+    # AND THE TWO STATES DO NOT SAY THE SAME THING, or the sweep above would pass on a line that
+    # never changes at all -- including one wired to a constant.
+    assert got["runs"]["quiet"][0]["line"] != got["runs"]["walking"][0]["line"], (
+        "the line says %r whether a walk is asking or not, so it is not reading the state"
+        % got["runs"]["quiet"][0]["line"])
 
-    join = _code(_function(tmpl, "say"))
-    assert "body +" in join, "the reason replaces the labels instead of joining them: %s" % join
+    # AND THE POINTER STILL LIGHTS WHAT IT IS OVER: the duty for a tile and for a resource drawn
+    # on one, nothing for a control and nothing once the pointer has left.
+    slug = geo["duties"][0]["slug"]
+    want = [slug, slug, slug, None, None] * 2
+    assert got["lit"] == want, (
+        "the pointer no longer lights what it is over, so the hover has gone silent AND dark: "
+        "%s, wanted %s" % (got["lit"], want))
+    assert got["fetched"], "the bed prefetch no longer fires, so the change test was lost"
 
-    page = _code(_rule_free(tmpl))
-    assert "no Acolytes present" not in page and "no Tithe to take" not in page, (
-        "the refusal wording is typed into the page as well as published by geometry")
+    # AND THE LINE'S ONE ROUTE IS THE PHASE'S OWN, in source as well as in the driving: six
+    # functions existed only to describe what the pointer was over, and they are gone rather
+    # than left unreachable.
+    says = _code(_function(tmpl, "setStatus"))
+    assert "phaseLine()" in says, "the line is no longer the phase's:\n%s" % says
+    for dead in ("hovered", "hoveredDuty", "lineFor", "titheLine", "controlLine"):
+        assert dead not in says, (
+            "the status line reads %s again, so the pointer can move it:\n%s" % (dead, says))
+    for dead in ("function lineFor", "function titheLine", "function reasonFor",
+                 "function say(", "function explain(", "function explainWhy"):
+        assert dead not in _code(tmpl), (
+            "%s is still here with nothing to call it" % dead)
 
 
-def test_the_refusal_wording_is_published_by_geometry(geo):
+def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     """THE STATUS LINE'S OWN SENTENCES LIVE WITH THE PHASES, and reach the page as data.
 
     duty_text.json holds what the game's things are CALLED and is read by both boards and the
@@ -5067,11 +5162,25 @@ def test_the_refusal_wording_is_published_by_geometry(geo):
     # EVERY LINE IN THE TABLE, not a list of the ones that existed when this was written. A new
     # sentence added to LINES and left out of here is a sentence nothing checks, which is the
     # same shape of hole as a walk that names its file types.
-    assert set(lines) >= {"noAcolytes", "noTithe", "titheResource"}, sorted(lines)
+    assert set(lines) >= {"endTurnNotYet", "endTurnNobody", "sowFinished"}, sorted(lines)
     for key, text in sorted(lines.items()):
         assert text, "`%s` is missing or empty: %s" % (key, lines)
         assert text == text.strip(), "`%s` is padded: %r" % (key, text)
     assert lines == geo.LINES, "the export is not the table"
+
+    # AND NOTHING IS PUBLISHED THAT NOTHING READS, which is the trap three of these fell into.
+    # `noAcolytes` and `titheResource` were read only by the hover and went with it;
+    # `noTithe` had already lost its last reader a release earlier, when the Take Tithe box
+    # stopped refusing an empty pool, and sat here looking exactly like wording in use. A
+    # sentence nothing reads is worse than a missing one: it reads as a decision somebody made.
+    page = _code(_rule_free(tmpl))
+    for key in sorted(lines):
+        assert "GEO.lines.%s" % key in page, (
+            "geometry publishes `%s` (%r) and the page never reads it" % (key, lines[key]))
+    for gone in ("noAcolytes", "noTithe", "titheResource"):
+        assert gone not in lines, (
+            "`%s` is back in the table; the status line does not describe what the pointer is "
+            "over, so nothing would read it" % gone)
 
     # AND THE PHASE NAMES THE CONDITION. The line a player reads while deciding has to say what
     # makes a duty choosable, or seven unpressable tiles have nothing explaining them.
@@ -5133,7 +5242,7 @@ def test_the_city_is_lit_in_sowing_and_in_no_other_phase(gen, tmpl):
     assert "CITY_SLOT" in body, "the City is not what the exception is about:\n%s" % body
 
 
-def test_a_resource_names_itself_wherever_it_is_drawn(tmpl):
+def test_a_resource_lights_its_own_tile_wherever_it_is_drawn(tmpl):
     """THE SAME QUESTION IN TWO PLACES GETS THE SAME ANSWER.
 
     The four resources are drawn in two kinds of place -- as the counter beside each duty's
@@ -5142,17 +5251,24 @@ def test_a_resource_names_itself_wherever_it_is_drawn(tmpl):
     reach one line; two routes answering separately is how a board ends up knowing a name in one
     place and not the other.
 
-    THE LINE IS HALF CHROME AND HALF DATA, deliberately. `titheResource` is the board's own label
-    and lives with the phase lines in geometry; the NAME is the icon lab's own, by way of the
-    generator -- which is why it reads "Silver coin" rather than "silver", and why renaming a
-    resource in the lab renames it here with nobody remembering to.
+    AND WHAT THEY DO WITH IT IS LIGHT THE TILE. Pointing at a resource used to name it at the top
+    of the board -- "Tithe resource: Silver coin" -- and the status line carries the phase's
+    instruction now and no descriptions at all. The route stays because the lighting does and
+    because the resource is still the subject: see
+    test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it.
 
-    AND A LABEL IS ASKED BEFORE THE DUTY IT SITS ON. A tile's label carries both: the resource it
-    names and the duty it belongs to. Asked the other way round it would announce the duty's two
-    actions -- true of the tile, and not of the thing under the pointer. The duty travels anyway,
-    so the face still lights.
+    AND A RESOURCE IS ASKED BEFORE THE DUTY IT SITS ON. A tile's resource carries both: itself
+    and the duty it belongs to. Asked the other way round the duty would answer for it, which is
+    true of the tile and not of the thing under the pointer. The duty travels anyway, so the
+    face still lights.
 
-    Falsify: type the label into the page, drop either route, or read the duty first.
+    THE NAME IS STILL THE ICON LAB'S, where it is still said: the line names the resource once
+    you are taking it ("Confirm to take Silver coin"), and that reads titheName for the same
+    reason the hover did -- a resource renamed in the lab is renamed on the board with nobody
+    remembering to.
+
+    Falsify: drop either route, read the duty first, stop lighting the face, or name the
+    resource from a capital letter put on the key.
     """
     # BOTH KINDS ARE BUILT IN ONE BLOCK NOW, so the count is what holds the second one: a
     # single `hoverTithe` in there would pass a membership test while the three picks said
@@ -5163,15 +5279,18 @@ def test_a_resource_names_itself_wherever_it_is_drawn(tmpl):
     assert "pk.dataset.hoverTithe = tkeyi;" in block, (
         "the wildcard's three do not name themselves on hover:\n%s" % block)
 
-    line = _code(_function(tmpl, "titheLine"))
-    assert "GEO.lines.titheResource" in line, (
-        "the label is not read from geometry, so it is typed into the page: %s" % line)
-    assert "titheName(key)" in line, (
-        "the resource's own name is not used, so the line cannot follow a rename: %s" % line)
+    on = _code(_function(tmpl, "hoverTithe"))
+    assert "lightFace(duty" in on, (
+        "a resource no longer lights the tile it is drawn on, so the route does nothing:\n%s" % on)
+    assert "setStatus" not in on, (
+        "a resource writes the status line again, which is the phase's instruction:\n%s" % on)
 
-    says = _code(_function(tmpl, "setStatus"))
-    assert "titheLine(hovered.tithe)" in says, (
-        "the status line has no branch for a hovered resource:\n%s" % says)
+    # AND THE NAME IS READ WHERE IT IS STILL SAID. phaseLine names the resource being taken, and
+    # it asks the generator for the name rather than dressing up the key.
+    named = _code(_function(tmpl, "phaseLine"))
+    assert "titheName(" in named, (
+        "the line names the resource from the key rather than from the lab's own label:\n%s"
+        % named)
 
     seen = _code(_function(tmpl, "hoverDataOf"))
     assert "d.hoverTithe" in seen, (
@@ -5831,28 +5950,31 @@ def test_the_top_line_answers_for_the_tithe_once_it_is_being_taken(tmpl):
     assert "GEO.phases" in body, "the phase line has stopped being the fallback"
 
 
-def test_hovering_a_control_puts_its_name_in_the_status_line(tmpl):
-    """EVERY OTHER HOVER ON THIS BOARD SPEAKS IN ONE PLACE, and these three did not.
+def test_hovering_a_control_clears_the_wheel_and_says_nothing(tmpl):
+    """A CONTROL TAKES THE POINTER OFF THE WHEEL, and that is all it does now.
 
-    A duty tile, a mark and an action card all put a line at the top when the pointer crosses
-    them. Show Map, Hire a building and Confirm had only a tooltip -- a different register
-    altogether: it arrives late, it sits where the pointer is rather than where the board's
-    sentence is, and it was the only thing here that worked that way.
+    IT USED TO SPEAK. Show Map, Hire a building and Confirm put their names on the status line
+    when the pointer crossed them, because the line described whatever was under the pointer.
+    The line is the phase's instruction now and carries no descriptions, so the three marks say
+    nothing up there -- see
+    test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it.
 
-    A CONTROL IS NOT A DUTY AND HAS NO SLOT, so it cannot go through the duty route. Passing it
-    `S.duty` would announce whichever duty happened to be selected -- the board saying something
-    true about the wrong object -- so the mark carries its own name and `hoverMark` is its own
-    small state.
+    A CONTROL IS NOT A DUTY AND HAS NO SLOT, so it still cannot go through the duty route:
+    passing it `S.duty` would light whichever duty happened to be selected, which is the board
+    answering about the wrong object. The mark keeps its own route and its own name.
 
-    AND IT CLEARS THE WHEEL. The pointer has left the tiles; a tile still lit while the line
-    talks about Show Map is two objects claiming the pointer at once.
+    AND IT CLEARS THE WHEEL, which is the part that is visible. The pointer has left the tiles; a
+    tile still lit under a pointer that is somewhere else is two objects claiming it at once.
 
-    THE NAME ALONE UP THERE, though the tooltip keeps `shortLabel` after an em dash. A tooltip is
-    a second look and can afford the sentence; the status line is one line in a fixed place.
-    Both read duty_text.json, so they cannot disagree about what the mark is called.
+    AND THE COMMIT'S OWN SENTENCE IS NOT DISPLAYED ANYWHERE TODAY. controlLine resolves it per
+    phase -- "Confirm -- begin the Sowing", and the three others -- and the status line was its
+    only reader. The phase table still publishes them and
+    test_a_turn_is_four_phases_and_the_confirm_crosses_every_boundary still drives them, so the
+    wording is held; where it is SHOWN is a separate decision and is reported rather than
+    guessed at here.
 
-    Falsify: route a control through hover(), drop the lightFace(null), or read the name from
-    anywhere but the shared wording.
+    Falsify: route a control through hover(), drop the lightFace(null), let a mark write the
+    line, or read the name from anywhere but the shared wording.
     """
     draw = _code(_function(tmpl, "drawMarks"))
     assert "e.dataset.hoverMark = name;" in draw, (
@@ -5871,15 +5993,12 @@ def test_hovering_a_control_puts_its_name_in_the_status_line(tmpl):
         "as whatever duty is selected")
 
     on = _code(_function(tmpl, "hoverMark"))
-    assert "hovered = {mark: name}" in on, "hovering a control sets no state:\n%s" % on
+    assert "hoveredDuty = null" in on, (
+        "hovering a control does not put the duty under the pointer down:\n%s" % on)
     assert "lightFace(null)" in on, (
         "hovering a control leaves a duty tile lit, so two objects claim the pointer:\n%s" % on)
-
-    status = _code(_function(tmpl, "setStatus"))
-    assert "hovered.mark" in status and "controlLine(" in status, (
-        "the status line does not answer for a control:\n%s" % status)
-    assert "phaseLine()" in status and "lineFor(" in status, (
-        "the status line has lost one of its other two answers:\n%s" % status)
+    assert "setStatus" not in on, (
+        "a control writes the status line again, which is the phase's instruction:\n%s" % on)
 
     line = _code(_function(tmpl, "controlLine"))
     assert "CONTROLS[" in line, "the line is not read from the shared wording:\n%s" % line
@@ -11318,7 +11437,7 @@ def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
 
     Falsify: open the duties again in any phase but Action Selection; close them in Action
     Selection; name a phase inside takeable; leave the chosen-duty gold on where the cards are
-    out of reach; tell the player there are "no Acolytes present" in a phase that is not asking.
+    out of reach.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -11331,7 +11450,6 @@ def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
         _function(tmpl, "actionPhase"),
         _function(tmpl, "eligible"),
         _function(tmpl, "dutyChosen"),
-        _function(tmpl, "reasonFor"),
         """
         function sweep(){
           var out = {};
@@ -11340,14 +11458,7 @@ def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
             out[p.key] = {
               open: GEO.duties.filter(function(d){ return eligible(d.slug); }).length,
               chosen: GEO.duties.filter(function(d){ S.duty = d.slug;
-                                                     return dutyChosen(d.slug); }).length,
-              clause: (function(){
-                var was = S.occupancy[GEO.duties[0].slug];
-                S.occupancy[GEO.duties[0].slug] = [];        // a tile nobody stands on
-                var said = reasonFor(GEO.duties[0].slug);
-                S.occupancy[GEO.duties[0].slug] = was;
-                return said;
-              })()
+                                                     return dutyChosen(d.slug); }).length
             };
           });
           return out;
@@ -11369,14 +11480,6 @@ def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
     for key in (geo["readyPhase"], geo["sowPhase"], geo["endTurnPhase"]):
         assert got[key]["chosen"] == 0, (
             "the chosen-duty frames are still lit in %r" % key)
-
-    # AND THE REASON IS ONLY GIVEN WHERE IT IS THE REASON. Everywhere else the phase is, and the
-    # status line already names it; appending this would say something false about eight tiles.
-    assert got[live]["clause"] == geo["lines"]["noAcolytes"], (
-        "Action Selection no longer says why a duty is out of reach")
-    for key in (geo["readyPhase"], geo["sowPhase"], geo["endTurnPhase"]):
-        assert got[key]["clause"] == "", (
-            "%r tells the player there are no Acolytes present, which is not why" % key)
 
     # AND NO READER NAMES A PHASE. takeable is the one predicate; the phase half lives in
     # eligible, so tightening it reaches all four readers at once.

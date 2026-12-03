@@ -104,7 +104,7 @@ contains no ring arithmetic at all.
 | the bottom edge breathing to gold | the turn is asking about this tile | `.dcell.offer`, `offersFrom` | `test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else`, `test_a_tile_on_offer_pulses_whatever_else_is_true_of_it` |
 | both icon frames washed, warmer ground | this duty is chosen | `dutyChosen`, `markChosen`, `.iplate.sel` | `test_what_a_chosen_duty_wears_is_marked_in_one_place`, `test_both_frames_of_the_chosen_duty_are_lit_and_they_know_whose_they_are` |
 | the resource frame washed warm | the Merchant stands here, and this is the counter it provides | `.iplate.trade` | `test_the_merchants_tile_is_lit_on_the_resource_and_nowhere_else` |
-| *(nothing on the wheel)* | the pointer is on this tile — said by the status line and by the pointer | `lightFace` | `test_hover_left_the_wheel_and_the_card_kept_it` |
+| *(nothing on the wheel)* | the pointer is on this tile — the light is the whole of the answer, since the status line stopped describing what is under the pointer | `lightFace` | `test_hover_left_the_wheel_and_the_card_kept_it` |
 | an icon at brightness 1.12 | this is the action or resource you picked | `render` | `test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state` |
 | the two cards in charcoal | none of your Acolytes stand on this duty, so you are looking at it and cannot take it | `standsOn`, `.art.locked` | `test_a_duty_you_cannot_take_can_still_be_looked_at`, `test_the_card_holds_three_pictures_and_shows_one_of_them` |
 | figures on a line beside the City, under "in hand" | these are the people you are holding | `drawHand` | `test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city`, `test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise` |
@@ -361,8 +361,7 @@ Dormitory return, Sowing walks a recorded sow, End of Turn sends somebody out, a
 questions is "which duty do you act on". So the rule collapsed to `actionPhase() && standsOn(...)`.
 In the other three the cards wear their charcoal picture, they do not warm under the pointer,
 neither they nor the Tithe can be chosen, the gold comes off the chosen duty's frames — which
-would otherwise say "chosen" over pictures saying "out of reach" — and the hover clause stops
-saying "no Acolytes present", because there the reason is the phase and not the people. It is one
+would otherwise say "chosen" over pictures saying "out of reach". It is one
 line, because `takeable()` is the single predicate all four readers already ask
 (`test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one`). The tiles themselves
 still answer: a return, a sow step and a Library move are different questions on the same tiles.
@@ -370,6 +369,14 @@ still answer: a return, a sow step and a Library move are different questions on
 The phases are not symmetrical in *why* — before Action Selection the choice has not been offered,
 after it the choice has been made — and that is worth remembering even though the answer is now
 the same in both directions.
+
+**And the clause that said why has gone, with the rest of the hover's voice.** The status line used
+to describe whatever the pointer was over and append "no Acolytes present" where that was the
+reason; it carries the phase's instruction now and nothing else, so a tile out of reach answers in
+colour alone — charcoal pictures, no warming under the pointer, a press that does nothing. What a
+duty action does, and why it cannot be taken, are going onto the duty action images, where they sit
+beside the thing they are about rather than a board's width above it
+(`test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it`).
 
 **Declining is the engine's answer here too.** `legal_actions` on the resolved state returns exactly
 one thing, an `EndTurnAction` — so refusing is a branch and not an escape, and the recording carries
