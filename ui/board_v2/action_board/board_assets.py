@@ -511,21 +511,101 @@ def bundled_controls() -> tuple[dict, list]:
 
 
 
+def cue_voices(slot: str) -> list[pathlib.Path]:
+    """Every clip that answers one cue: `general/<CUE_SET>_<slot>[_<voice>]_sfx_vNN.ogg`.
+
+    A CUE MAY BE ANSWERED BY MORE THAN ONE CLIP, and `place` is the first that is. An acolyte
+    landing happens eight or ten times in a sow, twice a second in an automatic one, and one
+    clip played that many times in ten seconds stops being a sound and becomes a tick. Three
+    takes of the same gesture is what a real board sounds like: the same pieces, never quite the
+    same landing.
+
+    A VOICE IS NOT A VERSION, AND THE TWO AXES DO NOT MIX. `vNN` has always meant "a better take
+    of this", and the highest wins, because a v02 nobody plays is the fault this resolution was
+    written to end. A voice means "another clip that is also this cue", and they all play. So
+    they are separate parts of the name and resolved separately: the highest version OF EACH
+    VOICE. Filing `set3_place_b_sfx_v02.ogg` replaces b and leaves a and c alone.
+
+    A SINGLE-CLIP CUE NAMES NO VOICE and is not a special case: `set3_select_sfx_v01.ogg` is a
+    cue with one voice whose name is empty, and it comes back as a list of one.
+
+    ONE LETTER, AND THAT IS DELIBERATE. A voice is not a description -- it is not "soft" or
+    "hard", because what makes three takes work is that none of them is the one that means
+    something. Naming them would invite the page to ask for the soft one, which is the decision
+    this whole arrangement exists to keep out of the page.
+    """
+    folder = SFX_DIR / "general"
+    best: dict[str, tuple[int, pathlib.Path]] = {}
+    pat = re.compile(re.escape("%s_%s" % (CUE_SET, slot)) + r"(?:_([a-z]))?_sfx_v(\d+)$")
+    for p in folder.glob("%s_%s*_sfx_v*.ogg" % (CUE_SET, slot)):
+        m = pat.match(p.stem)
+        if not m:
+            continue
+        voice, ver = m.group(1) or "", int(m.group(2))
+        if voice not in best or ver > best[voice][0]:
+            best[voice] = (ver, p)
+    return [best[v][1] for v in sorted(best)]
+
+
 def cue_file(slot: str) -> pathlib.Path | None:
-    """The clip behind one cue: `general/<CUE_SET>_<slot>_sfx_vNN.ogg`, highest NN wins.
+    """The first clip behind one cue, or None where the cue has no clip at all.
 
     THE SAME RESOLUTION THE BENCH USES, so the board plays the take the bench auditions rather
     than whichever one was current when a filename was typed. Kept out of bundled_sfx() so a test
     can ask it directly -- the bench's own note on this says a closure cannot be tested, and that
     was learned by having one.
+
+    IT IS THE FIRST VOICE NOW AND NOT THE ONLY ONE, which is a narrowing worth stating rather
+    than a change of meaning: this answers "is there a clip for this cue", which is what both its
+    callers ask it. Anything that plays the cue wants cue_voices.
     """
-    folder = SFX_DIR / "general"
-    best: tuple[int, pathlib.Path | None] = (0, None)
-    for p in folder.glob("%s_%s_sfx_v*.ogg" % (CUE_SET, slot)):
-        m = re.match(re.escape("%s_%s" % (CUE_SET, slot)) + r"_sfx_v(\d+)$", p.stem)
-        if m and int(m.group(1)) > best[0]:
-            best = (int(m.group(1)), p)
-    return best[1]
+    found = cue_voices(slot)
+    return found[0] if found else None
+
+
+def voice_trims(found: list) -> tuple[list, list]:
+    """How far each voice of one cue is held back so that the voices match each other.
+
+    THREE TAKES OF ONE GESTURE MUST NOT DIFFER IN LOUDNESS. The set's clips keep the levels they
+    were recorded at, on purpose -- a select and a confirm are different events and how loud one
+    is against the other is information. Voices are the opposite case: they are the SAME event,
+    so a loudness difference between them is not information, it is a fault. These three were
+    recorded as they fell and sit 7.4 dB apart; played untrimmed, every third placement would
+    sound like a mistake in the mix.
+
+    THE LEVEL IS ALREADY MEASURED AND IS NOT MEASURED AGAIN HERE. `gainDb` is in each record,
+    written by sfx_lab/sfx_levels.py, re-derived by a guard on every run, and it is how far the
+    clip is from the cue target. The difference between two of them is the difference between
+    two clips, which is the whole of what this needs.
+
+    HELD BACK, NEVER PUSHED. The reference is the voice that asks for the MOST lift, which is the
+    quietest one, so every trim is at or below unity and the cue cannot be made to clip by adding
+    a voice to it. The price is that a cue is as loud as its quietest voice; the alternative is a
+    cue that clips the day somebody files a loud take.
+
+    A CEILING-CLAMPED VOICE LANDS A LITTLE HIGH, and that is the one inexactness here. gainDb is
+    clamped so true peak cannot pass -1 dBTP, so a clip with a wide crest factor reports a
+    smaller number than its loudness alone would ask for and comes out slightly louder than its
+    siblings. Voice b is such a clip and sits about 1.7 dB over the other two. sfx_levels reports
+    that clamp rather than hiding it, and at this size it reads as a piece put down harder.
+
+    UNTRIMMED IF ANYTHING IS UNMEASURED, and said out loud. A missing gainDb is already a test
+    failure of its own; what must not happen is a silent guess at how loud a clip is.
+    """
+    notes: list = []
+    rec: dict = {}
+    if ATTRIB_FILE.is_file():
+        rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    levels = []
+    for p in found:
+        said = rec.get("sfx/" + p.relative_to(SFX_DIR).as_posix(), {}).get("gainDb")
+        levels.append(said if isinstance(said, (int, float)) else None)
+    if any(g is None for g in levels):
+        notes.append("%s: not every voice carries a measured gainDb, so they play untrimmed"
+                     % ", ".join(p.name for p in found))
+        return [1.0] * len(found), notes
+    ref = max(levels)
+    return [round(10 ** ((g - ref) / 20), 4) for g in levels], notes
 
 
 def bundled_sfx(slots: tuple[str, ...] = CUE_SLOTS) -> tuple[dict, list]:
@@ -550,21 +630,29 @@ def bundled_sfx(slots: tuple[str, ...] = CUE_SLOTS) -> tuple[dict, list]:
     if not SFX_DIR.is_dir():
         return out, ["no sfx/ at %s, so the board is silent" % SFX_DIR]
     for cue in slots:
-        f = cue_file(cue)
-        if f is None and cue in CUE_BORROWS:
+        found = cue_voices(cue)
+        if not found and cue in CUE_BORROWS:
             lent = SFX_DIR / CUE_BORROWS[cue]
             if not lent.is_file():
                 raise SystemExit(
                     "%s is set to borrow %s and there is no such file, so every %s would be "
                     "silent and nothing would say why" % (cue, lent, cue))
-            f = lent
+            found = [lent]
             notes.append("%s has no clip in %s, so it is %s on loan until it does"
-                         % (cue, CUE_SET, f.name))
-        if f is None:
+                         % (cue, CUE_SET, lent.name))
+        if not found:
             notes.append("no %s_%s_sfx_vNN.ogg under sfx/general/, so the %s cue is silent"
                          % (CUE_SET, cue, cue))
             continue
-        out[cue] = "data:audio/ogg;base64," + base64.b64encode(f.read_bytes()).decode("ascii")
+        trims, said = voice_trims(found)
+        notes.extend(said)
+        if len(found) > 1:
+            notes.append("%s has %d voices and plays one of them: %s"
+                         % (cue, len(found),
+                            ", ".join("%s x%.4f" % (p.name, g) for p, g in zip(found, trims))))
+        out[cue] = [{"src": "data:audio/ogg;base64,"
+                            + base64.b64encode(p.read_bytes()).decode("ascii"), "trim": g}
+                    for p, g in zip(found, trims)]
     return out, notes
 
 

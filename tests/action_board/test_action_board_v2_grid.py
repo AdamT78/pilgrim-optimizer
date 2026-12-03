@@ -10323,7 +10323,7 @@ def test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest(tmpl, gen, geo
         _function(tmpl, "offersFrom"),
         _function(tmpl, "liftFrom"),
         _function(tmpl, "dropAt"),
-        _function(tmpl, "landed"),
+        _function(tmpl, "landed"), _function(tmpl, "gathered"),
         _function(tmpl, "startRecordedSow"),
         _function(tmpl, "relocStep"),
         _function(tmpl, "forcedStep"),
@@ -11668,7 +11668,7 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "refusable"), _function(tmpl, "phaseAfter"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"),
+            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
@@ -11982,7 +11982,7 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "refusable"), _function(tmpl, "phaseAfter"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
-            _function(tmpl, "landed"), _function(tmpl, "startRecordedSow"),
+            _function(tmpl, "landed"), _function(tmpl, "gathered"), _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"), _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
@@ -12153,7 +12153,7 @@ def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):
             _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"),
+            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "forcedStep"), _function(tmpl, "sowStep"),
             _function(tmpl, "sowClick"), _function(tmpl, "standsOn"),
@@ -12600,20 +12600,31 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
 
     A placement that was silent when you clicked it and audible when the board took it for you
     would read as a bug in one of the two. So both paths play the same cue, and it is a cue of
-    its own: lifting a fistful and naming the tile a route stepped over are you choosing, and
-    they keep the choosing sound.
+    its own.
 
-    AND THE PAGE ASKS FOR IT BY NAME. `place` has no clip yet and borrows `select`'s, which the
-    build says out loud every time it runs; dropping a clip into sfx/general takes the borrow
-    out of service without an edit here. The page never learns which clip answered.
+    AND LIFTING IS NO LONGER ONE OF THE THINGS THAT KEEP THE CHOOSING SOUND. This said that
+    "lifting a fistful and naming the tile a route stepped over are you choosing", and the first
+    half of that has gone: picking people up off a misted tile has its own cue now. Naming a
+    skipped tile still has no sound of its own, because it moves nobody.
+
+    AND THE PAGE ASKS FOR IT BY NAME, WHICH IS WHY THE LOAN COULD END WITHOUT TOUCHING IT. This
+    guard used to assert that `place` was BORROWING set 1's click, because it had no clip of its
+    own and the build said so on every run. Three were filed into sfx/general and the borrow went
+    out of service with no edit to the page and none to the build -- which is the whole of what
+    the indirection was for, and is worth leaving written down here rather than quietly updating.
+
+    AND NOW THERE ARE THREE OF THEM. An acolyte lands eight or ten times in a sow and twice a
+    second in an automatic one, so one clip at that rate becomes a tick. The page still asks for
+    `place` and still never learns which clip answered.
 
     Falsify: play `select` when an acolyte lands; sound only one of the two paths; let `place`
-    fall out of the cue set, which would make every placement silent.
+    fall out of the cue set, which would make every placement silent; put the loan back while
+    there are clips on disk.
     """
     clicks = _code(_function(tmpl, "sowClick"))
     assert clicks.count('sfx("place")') == 0, (
         "the cue is chosen by a branch rather than by what happened: %s" % clicks)
-    assert 'sfx(landed(took) ? "place" : "select")' in clicks, (
+    assert 'sfx(landed(took) ? "place" : gathered(took) ? "lift" : "select")' in clicks, (
         "a step that puts somebody down does not sound different from a choice: %s" % clicks)
     # AND WHICH GESTURES THOSE ARE IS ASKED OF THE PAGE'S OWN FUNCTION. A return has two beats
     # and only the second one lands; reading the list off the source would pass just as well
@@ -12624,7 +12635,7 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
         assert sounds == [False, True, False, False, True], (
             "the gestures that put an acolyte down are not the ones that sound like it: %s"
             % sounds)
-    assert 'sfx(holding ? "place" : "select")' in clicks, (
+    assert 'sfx(holding ? "place" : "lift")' in clicks, (
         "placing by hand does not make the same sound as placing automatically: %s" % clicks)
     assert "var holding = S.hand.length > 0;" in clicks and \
         clicks.index("var holding") < clicks.index("dropAt"), (
@@ -12646,29 +12657,199 @@ def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, ge
     assert "place" not in assets.CUE_SLOTS, (
         "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
     sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
-    assert sfx.get("place", "").startswith("data:audio/ogg;base64,"), (
-        "the placement cue is not bundled into the page: %s" % notes)
-    assert any("place" in n and "on loan" in n for n in notes), (
-        "the build no longer says that the placement cue is borrowed, so the loan can quietly "
-        "become permanent: %s" % notes)
+    voices = sfx.get("place") or []
+    assert len(voices) > 1, "the placement cue is not bundled into the page: %s" % notes
+    for v in voices:
+        assert v["src"].startswith("data:audio/ogg;base64,"), (
+            "a placement voice is not an inlined clip: %s" % notes)
+
+    # AND THE LOAN IS OVER, which is the state this guard used to hold the opposite of. A loan
+    # that outlives the clips it was standing in for is the quiet failure here: the build would
+    # go on playing set 1's click with three files on disk that nothing reads.
+    assert not any("place" in n and "on loan" in n for n in notes), (
+        "the placement cue is still borrowing a clip although it has its own: %s" % notes)
+    assert any("place" in n and "voices" in n for n in notes), (
+        "the build does not say how many clips answer the placement cue: %s" % notes)
     # AND IT IS NOT THE CLIP THE BOARD ALREADY PRESSES. Borrowing select's would make an
     # acolyte landing sound exactly like choosing something, which is what a cue of its own
     # is for -- the reason this is a file from another set rather than a slot in this one.
-    assert sfx["place"] != sfx["select"], (
+    said = {v["src"] for v in voices}
+    assert said.isdisjoint({v["src"] for v in sfx["select"]}), (
         "a placement sounds exactly like a selection, so the cue carries nothing")
+    assert len(said) == len(voices), "two of the placement voices are the same clip twice"
 
-    # AND A LOAN THAT CANNOT BE HONOURED STOPS THE BUILD. A borrowed clip that is not there would
-    # leave the cue silent, and a silent cue and a missing one look identical from the page --
-    # every acolyte would land without a sound and nothing would say why.
+    # AND A LOAN THAT CANNOT BE HONOURED STILL STOPS THE BUILD. A borrowed clip that is not
+    # there would leave the cue silent, and a silent cue and a missing one look identical from
+    # the page -- every acolyte would land without a sound and nothing would say why.
+    #
+    # ASKED OF A CUE WITH NOTHING OF ITS OWN, which `place` no longer is. Pointing a loan at a
+    # cue that has three clips on disk does not reach the borrow at all, so the version of this
+    # that named `place` passed for the wrong reason the moment the clips landed and would have
+    # gone on passing if the branch had been deleted.
     was = assets.CUE_BORROWS
     try:
-        assets.CUE_BORROWS = {"place": "no_such_clip.ogg"}
+        assets.CUE_BORROWS = {"no_such_cue": "no_such_clip.ogg"}
         with pytest.raises(SystemExit) as raised:
-            assets.bundled_sfx(gen.CUE_SLOTS)
+            assets.bundled_sfx(("no_such_cue",))
     finally:
         assets.CUE_BORROWS = was
     assert "no_such_clip.ogg" in str(raised.value), (
         "the build accepted a loan it could not honour: %s" % raised.value)
+
+    # AND A CUE THAT HAS ITS OWN CLIPS NEVER REACHES THE LOAN, however the table is set.
+    try:
+        assets.CUE_BORROWS = {"place": "no_such_clip.ogg"}
+        again, said = assets.bundled_sfx(("place",))
+    finally:
+        assets.CUE_BORROWS = was
+    assert len(again["place"]) == len(voices) and not any("loan" in n for n in said), (
+        "a cue with clips of its own is still consulting the loan table: %s" % said)
+
+
+def test_a_cue_with_voices_plays_a_different_one_each_time(tmpl):
+    """Three clips behind one cue, and never the same one twice running.
+
+    A REPEAT IS THE ONE THING THE EAR CATCHES. An acolyte lands eight or ten times in a sow and
+    twice a second in an automatic one, and three voices picked freely at random hand you the
+    same clip twice in a row about a third of the time -- which sounds less like variety than
+    one clip with a stutter in it. So the pick refuses its own predecessor.
+
+    BY IDENTITY, NOT BY INDEX. The voices are decoded asynchronously and the array fills in
+    whatever order the decoder finishes in, so index 1 is not the same clip from one call to the
+    next while the page is still loading; what plays is also filtered for the holes. Comparing
+    indices would both miss repeats and invent them.
+
+    AND THE TWO GAINS MULTIPLY. The cue's gain is its place in the mix and the voice's trim is
+    its place among its siblings; a voice added later must not change how loud the cue is
+    against the rest of the board, and a cue re-priced must not undo the levelling of its own
+    voices. Driven here with the page's own SFX_GAIN, so re-pricing `place` without re-reading
+    this is caught.
+
+    A LONE VOICE REPEATS HAPPILY, which is the other half: select has one clip and pressing
+    twice must sound twice. A refusal written without that test would silence every second
+    press of everything on the board.
+
+    Falsify: pick freely; compare by index; drop the trim; drop the cue gain; refuse to repeat a
+    cue that has only one voice.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    got = _node("\n".join([
+        "var SFX_ON = true;",
+        "var SFX_GAIN = %s;" % _decl(tmpl, "SFX_GAIN"),
+        'var BUF = {place: [{buf: "a", trim: 0.8913}, {buf: "b", trim: 0.5188},'
+        ' {buf: "c", trim: 1.0}], select: [{buf: "s", trim: 1.0}]};',
+        "var SFX_LAST = {};",
+        "var LASTG = null, played = [];",
+        'var actx = {state: "running", resume: function(){}, destination: {},'
+        ' createGain: function(){ LASTG = {gain: {value: 0}, connect: function(){}};'
+        ' return LASTG; },'
+        ' createBufferSource: function(){'
+        ' var s = {buffer: null, connect: function(){},'
+        ' start: function(){ played.push({v: s.buffer, g: LASTG.gain.value}); }};'
+        ' return s; }};',
+        _function(tmpl, "sfx"),
+        """
+        function sweep(){
+          var i;
+          for (i = 0; i < 400; i++) sfx("place");
+          var repeats = 0, seen = {}, gains = {};
+          for (i = 0; i < played.length; i++){
+            seen[played[i].v] = (seen[played[i].v] || 0) + 1;
+            gains[played[i].v] = Math.round(played[i].g * 100000) / 100000;
+            if (i && played[i].v === played[i - 1].v) repeats++;
+          }
+          var was = played.length;
+          for (i = 0; i < 5; i++) sfx("select");
+          var lone = played.slice(was);
+          return {n: was, repeats: repeats, seen: seen, gains: gains,
+                  lone: lone.length, loneV: lone.map(function(p){ return p.v; }),
+                  loneG: Math.round(lone[0].g * 100000) / 100000};
+        }
+        """]), "sweep()")
+
+    assert got["n"] == 400, "the cue did not play every time it was asked: %s" % got["n"]
+    assert got["repeats"] == 0, (
+        "the same voice played twice running %d times out of 400" % got["repeats"])
+    assert set(got["seen"]) == {"a", "b", "c"}, (
+        "not every voice is reachable: %s" % got["seen"])
+    # AND NONE OF THEM IS RARE. Refusing the predecessor alone would also be satisfied by two
+    # voices alternating while the third is never chosen.
+    for v, n in got["seen"].items():
+        assert n > 60, "voice %s played %d times in 400, so the pick is not even: %s" % (
+            v, n, got["seen"])
+
+    gains = {"a": 0.8913, "b": 0.5188, "c": 1.0}
+    cue = float(re.search(r"place:\s*([0-9.]+)", _decl(tmpl, "SFX_GAIN")).group(1))
+    for v, trim in gains.items():
+        want = round(cue * trim, 5)
+        assert got["gains"][v] == want, (
+            "voice %s plays at %s and the cue's %s times its own %s is %s"
+            % (v, got["gains"][v], cue, trim, want))
+
+    assert got["lone"] == 5 and got["loneV"] == ["s"] * 5, (
+        "a cue with one voice went quiet when it was asked twice: %s" % got["loneV"])
+    assert got["loneG"] == round(
+        float(re.search(r"select:\s*([0-9.]+)", _decl(tmpl, "SFX_GAIN")).group(1)), 5), (
+        "a lone voice is not played at its cue's own gain: %s" % got["loneG"])
+
+
+def test_picking_acolytes_up_has_its_own_cue_and_only_that_gesture_does(tmpl):
+    """The sow has three sounds and they mean lift, land, and choose.
+
+    LIFTING USED TO BE `select`. Pressing a misted tile empties it into your hand, and it made
+    exactly the noise that choosing a duty action makes -- so the one gesture that takes people
+    off the board sounded like a decision about a card. It has a cue of its own now and `select`
+    keeps only the gestures that really are decisions.
+
+    BOTH WAYS OF LIFTING, which is the same rule the landing cue lives under: a gesture must not
+    sound different depending on whether you clicked it or a recorded walk took it for you. The
+    by-hand branch lifts when you are not holding anybody; the recorded branch lifts on `origin`.
+
+    AND NOTHING ELSE. A relocation lifts somebody too -- the first beat of a Dormitory return
+    calls the same liftFrom -- and it deliberately keeps the choosing sound: it moves one named
+    acolyte as the answer to a question the board asked, which is a choice being made, not a
+    fistful being picked up. `omit` moves nobody at all. Driven over all five gestures rather
+    than read off the source, because a list in a comment can be right while the code is not.
+
+    Falsify: give the lift cue to a relocation or to omit; leave either way of lifting on
+    `select`; let `lift` fall out of the cue set; price it at nothing.
+    """
+    clicks = _code(_function(tmpl, "sowClick"))
+    assert 'sfx(holding ? "place" : "lift")' in clicks, (
+        "lifting by hand does not have its own sound: %s" % clicks)
+    assert 'gathered(took) ? "lift"' in clicks, (
+        "a recorded walk's lift does not have its own sound: %s" % clicks)
+
+    if shutil.which("node") is not None:
+        got = _node(_function(tmpl, "gathered"),
+                    '["origin", "route", "omit", "relocation", "relocated"].map(gathered)')
+        assert got == [True, False, False, False, False], (
+            "the gestures that take acolytes off the board are not the ones that sound like "
+            "it: %s" % got)
+
+    # AND THE BUILD ASKS FOR THE CLIP, AND THE PAGE PRICES IT. A cue played but unpriced is
+    # silent, and a cue priced but unasked-for is weight in the page that never sounds.
+    gen = _load("generate_action_board_v2")
+    assert "lift" in gen.CUE_SLOTS, (
+        "the board no longer asks for a lift sound, so picking people up is silent: %s"
+        % (gen.CUE_SLOTS,))
+    assets = _load("board_assets")
+    assert "lift" not in assets.CUE_SLOTS, (
+        "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
+    sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
+    voices = sfx.get("lift") or []
+    assert len(voices) == 1, (
+        "the lift cue is not bundled into the page as one clip: %s" % notes)
+    assert voices[0]["src"].startswith("data:audio/ogg;base64,"), notes
+    assert not any("lift" in n and "on loan" in n for n in notes), (
+        "the lift cue is borrowing a clip although it has its own: %s" % notes)
+
+    # AND IT IS NOT ANY OF THE SOUNDS IT SITS BESIDE. Taking over from `select` and then being
+    # select's own clip would be the whole change undone and nothing to show for it.
+    for other in ("select", "place"):
+        assert voices[0]["src"] not in {v["src"] for v in sfx[other]}, (
+            "lifting plays the same clip as %s, so the cue carries nothing" % other)
 
 
 def test_the_recording_covers_one_reach_and_says_which():

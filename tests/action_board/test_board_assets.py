@@ -1489,8 +1489,16 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
         assert f is not None and f.is_file(), (
             "the board plays %s from set %r and there is no %s_%s_sfx_vNN.ogg under sfx/general/ "
             "and no loan recorded for it" % (slot, gen.CUE_SET, gen.CUE_SET, slot))
-        assert bundled.get(slot, "").startswith("data:audio/ogg;base64,"), (
+        # A CUE IS A LIST OF VOICES, and a cue with one clip is a list of one rather than a
+        # second shape. The page would otherwise have to ask which it had been handed.
+        voices = bundled.get(slot)
+        assert isinstance(voices, list) and voices, (
             "%s resolves to %s and the page did not get it" % (slot, f.name))
+        for v in voices:
+            assert v["src"].startswith("data:audio/ogg;base64,"), (
+                "%s carries a voice that is not an inlined clip: %r" % (slot, v["src"][:40]))
+            assert 0 < v["trim"] <= 1, (
+                "%s carries a voice at %s, which is a push rather than a hold-back" % (slot, v))
 
     # AND THE VERSION IS RESOLVED, NOT FROZEN. Naming a file here is the fault the bench already
     # hit: file a v02 and the board goes on playing v01 with nothing saying so.
@@ -1498,6 +1506,97 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
                          (TOOL / "board_assets.py").read_text(encoding="utf-8")), (
         "a cue filename with a version in it is written into the generator, which freezes that "
         "slot at whatever take existed the day it was typed")
+
+
+def test_a_cue_may_have_several_voices_and_a_version_is_not_one_of_them():
+    """Two axes in one filename, and mixing them up breaks the other.
+
+    `vNN` MEANS "A BETTER TAKE OF THIS" and the highest wins, which is the resolution the bench
+    and the board have always shared: a v02 that nobody plays is the fault that rule exists to
+    end. A VOICE means "another clip that is also this cue", and they all play. So filing three
+    placements as v01, v02, v03 would have left two of them silent, which is why they are a
+    separate part of the name and resolved separately -- the highest version OF EACH VOICE.
+
+    AND A CUE WITH ONE CLIP IS A LIST OF ONE. Not a special case, not a second shape: an unvoiced
+    file is a voice whose name is empty, so select and confirm travel the same road as place.
+
+    Falsify: resolve voices by version; drop the version resolution inside a voice; return a bare
+    path for a single-clip cue.
+    """
+    gen = _load("board_assets")
+    voices = gen.cue_voices("place")
+    assert len(voices) > 1, (
+        "the placement cue is back to one clip, so an acolyte lands the same way every time")
+    names = [p.name for p in voices]
+    assert names == sorted(names), "the voices do not come back in a settled order: %s" % names
+    for p in voices:
+        assert p.is_file() and p.suffix == ".ogg", p
+
+    # AND EACH NAME CARRIES BOTH AXES, which is what a reader has to be able to see at a glance.
+    for p in voices:
+        rest = p.stem[len(gen.CUE_SET) + len("_place"):]
+        assert re.match(r"^_[a-z]_sfx_v\d+$", rest), (
+            "%s does not name a voice and a version separately" % p.name)
+
+    # A SINGLE-CLIP CUE IS A LIST OF ONE, and the first of a list is what cue_file answers with.
+    one = gen.cue_voices("select")
+    assert len(one) == 1, "select has grown voices without anything saying so: %s" % one
+    assert gen.cue_file("select") == one[0]
+    assert gen.cue_file("place") == voices[0]
+
+    # AND A CUE WITH NO CLIP AT ALL IS AN EMPTY LIST AND NOT A CRASH.
+    assert gen.cue_voices("no_such_cue_exists") == []
+
+
+def test_the_voices_of_one_cue_are_held_back_to_match_each_other():
+    """Three takes of ONE gesture must not differ in loudness. Two different cues may.
+
+    THAT IS THE WHOLE DISTINCTION. The set keeps the levels it was recorded at on purpose: how
+    loud a select is against a confirm is information, and normalising threw it away the first
+    time anyone tried. Voices are the opposite case -- the same event, so a difference between
+    them is not information but a fault, and these three fell 7.4 dB apart.
+
+    HELD BACK, NEVER PUSHED. The reference is the voice that asks for the most lift, which is the
+    quietest, so every trim is at or below unity and no voice can be added to a cue in a way that
+    makes it clip. A cue is therefore as loud as its quietest voice, which is the price.
+
+    AND THE LEVEL IS READ, NOT RE-MEASURED. `gainDb` is already in each record, written by
+    sfx_levels.py and re-derived by test_every_sound_carries_a_measured_playback_trim, so this
+    asks the record rather than opening a decoder the Mac does not have.
+
+    Falsify: reference the loudest voice; push a voice above unity; trim a cue by something other
+    than its own siblings; silently invent a level for an unmeasured clip.
+    """
+    gen = _load("board_assets")
+    rec = json.loads((ROOT / "ui" / "board_v2" / "attribution.json")
+                     .read_text(encoding="utf-8"))["files"]
+    voices = gen.cue_voices("place")
+    trims, notes = gen.voice_trims(voices)
+    assert not notes, "the voices are not all measured, so they play untrimmed: %s" % notes
+    assert len(trims) == len(voices)
+    assert max(trims) == 1.0, (
+        "no voice plays at full, so the cue is quieter than any clip in it: %s" % trims)
+    assert all(0 < t <= 1 for t in trims), "a voice is pushed rather than held back: %s" % trims
+
+    # THE ONE AT FULL IS THE QUIETEST, which is the voice asking for the most lift.
+    levels = [rec["sfx/general/" + p.name]["gainDb"] for p in voices]
+    assert trims[levels.index(max(levels))] == 1.0, (
+        "the voice at full is not the quietest one, so the others are being pushed up to it")
+
+    # AND THE HELD-BACK ONES LAND WHERE THE RECORD SAYS. A voice 5.7 dB louder than the
+    # reference plays at 10 ** (-5.7 / 20); asked of the arithmetic, not of a typed number.
+    for p, t, lvl in zip(voices, trims, levels):
+        want = round(10 ** ((lvl - max(levels)) / 20), 4)
+        assert t == want, "%s plays at %s and its record asks for %s" % (p.name, t, want)
+
+    # A LONE VOICE IS NEVER TRIMMED, whatever its own level is: there is nothing to match.
+    alone, said = gen.voice_trims(gen.cue_voices("select"))
+    assert alone == [1.0] and not said, (
+        "a cue with one clip is being trimmed against itself: %s %s" % (alone, said))
+
+    # AND AN UNMEASURED CLIP IS SAID OUT LOUD RATHER THAN GUESSED AT.
+    missing, said = gen.voice_trims([gen.SFX_DIR / "general" / "no_such_clip_sfx_v01.ogg"])
+    assert missing == [1.0] and said, "an unmeasured voice is given a level out of nowhere"
 
 
 def test_a_sound_in_the_tree_says_where_it_came_from():
