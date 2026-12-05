@@ -33,8 +33,9 @@ WHAT IS RECORDED, and what is deliberately not:
     the board reads that file itself. Wording on this board comes from data and from one place;
     a capture that also carried the names would be a second place for them to drift.
 
-WHAT IT CANNOT RECORD YET, said here because the column will want it. "In effect for a player"
--- owned by them, or hired by them this turn -- is not recoverable from state. `transition.py`
+WHAT IT CANNOT RECORD YET, said here because the column HAS wanted it since the in-effect iron
+landed on the cards. "In effect for a player" -- owned by them, or hired by them this turn --
+is only half recoverable from state: ownership is, and the hire is not. `transition.py`
 folds a hire into the turn's used set (`used_buildings | hired_buildings`), so afterwards the
 engine knows a building was used this turn but not that it is working for the player who paid.
 `EFFECT_APPLIES_FOR_REST_OF_TURN` is the nearest thing and it is a reason an ability cannot fire
@@ -133,6 +134,11 @@ def capture(state, config, eng: Engine) -> dict:
                 "id": building_id,
                 "live_round": availability.get(building_id),
                 "owner": owner.get(building_id),
+                # ALWAYS NULL, AND RECORDED ANYWAY. See the docstring: "hired by X this turn"
+                # is not recoverable from state, so this is the shape of the answer with no
+                # answer in it. A recorder that left the key out would make the page's rule read
+                # as half a rule; a recorder that invented a value would be worse than both.
+                "hired_by": None,
                 "donated": building_id in donated,
                 "in_market": building_id in market,
                 "used_this_turn": building_id in used,

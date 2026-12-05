@@ -169,6 +169,16 @@ MERCHANT_AT = "taxation"
 # Written out as eight numbers that would be a coincidence nobody could check; written as the
 # rule, `check_open_loop` below can fail the build when the clip and the stagger disagree.
 OPEN_DIR = assets.BOARD / "effects"
+# THE IRON THE IN-EFFECT CARDS WEAR, and the stylesheet that plays it. Both delivered together
+# and kept together: the sheet is meaningless without the keyframes that step through it, and
+# the keyframes name the sheet's own grid, so replacing one means replacing the other.
+ORBIT_SHEET = OPEN_DIR / "pilgrim-iron-orbit.webp"
+ORBIT_CSS = OPEN_DIR / "pilgrim-iron-orbit.css"
+# WHAT THE STYLESHEET SAYS WHERE ITS PICTURE IS. It ships expecting to be served beside the
+# webp; this board serves nothing, so the one url in it is replaced by the inlined sheet.
+ORBIT_URL = 'url("pilgrim-iron-orbit.webp")'
+# THE SHEET'S OWN GRID, as its README states it and as the keyframes step through it.
+ORBIT_COLS, ORBIT_ROWS = 12, 16
 OPEN_STEPS = (1, 2)
 
 # ONE FILM PER PHASE, OVER THE SAME SET OF TILES. The tiles a seat's Acolytes stand on are
@@ -1129,6 +1139,84 @@ def bundled_films() -> tuple[dict, list]:
 
 
 
+def bundled_orbit() -> tuple[str, list]:
+    """The in-effect card's stylesheet, with its one picture inlined into it.
+
+    A STYLESHEET RATHER THAN AN IMAGE, which is why this returns text and not a data URI. The
+    effect is 192 frames of a shared sheet and 192 keyframes that step through it; the sheet
+    alone draws nothing and the keyframes alone point at nothing. They were delivered together
+    and they travel together.
+
+    SHIPPED AS DELIVERED, EXCEPT FOR THE URL. The stylesheet expects to be served beside its
+    webp. This board serves nothing -- it is one file, opened off disk and saved with a button,
+    which is bundled_sfx's decision and the reason every other picture here is inlined too -- so
+    the single `url(...)` is replaced by the sheet's own bytes and the rest is untouched. Not
+    reformatted, not minified, not re-indented: a stylesheet this board edited is a stylesheet
+    that has to be re-merged by hand the next time the pack is re-rendered.
+
+    THE RECORD GATES THE SHEET, exactly as it gates every picture on this board: no attribution
+    entry, no iron, and the build says so rather than shipping it.
+
+    AND THE SUBSTITUTION IS CHECKED RATHER THAN ASSUMED. A replace that matched nothing would
+    ship a stylesheet pointing at a file that is not there, and the failure is a card that stays
+    its old colour -- indistinguishable from a card the board decided was not in effect, which
+    is the one thing this effect exists to say.
+
+    IT IS THE BIGGEST THING THE PAGE CARRIES. 1.23 MB of webp is about 1.7 MB of base64, where
+    the two smoke clips together are 250 KB. That is said in the notes rather than hidden,
+    because it is the kind of cost that is noticed as "the board got slow to open" months later.
+    """
+    notes: list = []
+    if not ORBIT_CSS.is_file():
+        return "", ["no %s, so no building card is drawn in effect" % ORBIT_CSS.name]
+    if not ORBIT_SHEET.is_file():
+        return "", ["no %s, so the in-effect stylesheet is left out" % ORBIT_SHEET.name]
+
+    rel = "effects/%s" % ORBIT_SHEET.name
+    rec = {}
+    if assets.ATTRIB_FILE.is_file():
+        rec = json.loads(assets.ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    if rel not in rec:
+        return "", ["%s: no attribution entry, left out" % rel]
+
+    css = ORBIT_CSS.read_text(encoding="utf-8")
+    if css.count(ORBIT_URL) != 1:
+        raise SystemExit(
+            "%s names %s %d times and the board inlines it exactly once. A stylesheet whose "
+            "picture is not substituted draws nothing and looks like a card that is not in "
+            "effect." % (ORBIT_CSS.name, ORBIT_URL, css.count(ORBIT_URL)))
+
+    raw = ORBIT_SHEET.read_bytes()
+    # THE SHEET'S FRAME AGAINST THE CARD IT IS DRAWN ON. The keyframes position frames as
+    # twelfths and sixteenths of the card's own box, so a sheet whose frame is a different
+    # SHAPE from a card is stretched into it -- which does not fail, it just looks wrong, and
+    # looking wrong is what gets lived with. Said here; pinned by the grid guard in
+    # tests/action_board/test_action_board_v2_grid.py.
+    try:
+        from PIL import Image
+        import io
+        with Image.open(io.BytesIO(raw)) as im:
+            sw, sh = im.size
+    except Exception:                                     # pragma: no cover - Pillow is present
+        sw = sh = 0
+    if sw and sh:
+        fw, fh = sw / ORBIT_COLS, sh / ORBIT_ROWS
+        card = G.BUILDINGS_COL_W / G.BUILDINGS_ROW_H
+        if abs(fw / fh - card) > 0.01:
+            notes.append(
+                "%s: a frame is %g x %g and a card is %d x %d, so the iron is stretched to fit"
+                % (rel, fw, fh, G.BUILDINGS_COL_W, G.BUILDINGS_ROW_H))
+        else:
+            notes.append(
+                "%s: %d x %d, %d frames of %g x %g at %gx the card, %d KB inlined"
+                % (rel, sw, sh, ORBIT_COLS * ORBIT_ROWS, fw, fh,
+                   fw / G.BUILDINGS_COL_W, len(raw) // 1024))
+
+    uri = "data:image/webp;base64," + base64.b64encode(raw).decode("ascii")
+    return css.replace(ORBIT_URL, "url(%s)" % uri), notes
+
+
+
 # THE ENGINE'S OWN ANSWERS, RECORDED. tools/capture_sow_offers.py walks a real position and
 # writes, for every point in a sow, which board positions are on offer and which decision is
 # being asked, with a node id for where each click leads. Inlined here so the page can walk a
@@ -1455,6 +1543,15 @@ def building_stack() -> dict:
             "level": entry["level"],
             "liveRound": row["live_round"],
             "owner": row["owner"],
+            # WHO HIRED IT THIS TURN, WHICH IS ALWAYS NOBODY TODAY, and the field is here
+            # anyway. `in effect` is owned OR hired-this-turn, and the second half is not
+            # recoverable from engine state: transition.py folds a hire into the turn's used
+            # set, so afterwards the engine knows a building was USED this turn and not that it
+            # is working for the player who paid. See ui/board_v2/docs/buildings_brief.md
+            # section 12. Carrying the field as a recorded null rather than leaving it out
+            # means the page reads data for both halves of the rule instead of one half of it
+            # and a hole, and the day the recorder can answer, this line is where it arrives.
+            "hiredBy": row.get("hired_by"),
             "donated": bool(row["donated"]),
             "usable": bool(row["usable"]),
             "reason": row["reason"],
@@ -1674,12 +1771,13 @@ def build() -> tuple[str, list]:
     mnotes += cvnotes
     mnotes += mlnotes
     cold, kinotes = bundled_cold_art()
+    orbit_css, orbitnotes = bundled_orbit()
     charcoal, chnotes = bundled_charcoal_art()
     kinotes += chnotes
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
     notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
-    notes += kinotes
+    notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
     # eight tiles stood on, and the ribbon is gone. Carrying the picture anyway would leave 22 KB
@@ -1743,6 +1841,10 @@ def build() -> tuple[str, list]:
         "__DUMMY__": json.dumps(dummy_seed()),
         # THE TWELVE, AND WHICH ROUND THE BOARD IS STANDING IN. See building_stack().
         "__BUILDINGS__": json.dumps(building_stack()),
+        # AND WHAT A CARD WEARS WHILE IT IS IN EFFECT. A whole stylesheet rather than a picture;
+        # see bundled_orbit(). Empty when the pack is absent or unrecorded, which leaves every
+        # card its plate and is said in the notes.
+        "__ORBIT_CSS__": orbit_css,
         # THE RECORDED SOW. See sow_offers().
         "__SOW__": json.dumps(sow_offers()),
         # THE SHAPE OF EVERY DRAWING ON THE DUTY LINE, keyed as the images are. The page sizes

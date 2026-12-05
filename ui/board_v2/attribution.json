@@ -3286,6 +3286,21 @@
       "measured": "12.000 s, 576 frames at 48/1 fps, 192 x 128, H.264 High, yuv420p, 95.2 KB. The tile is 196 x 128 as a border box and 192 x 124 inside its 2px border, so the width matches the inner box and the height the outer one; the page covers from the floor rather than relying on either. ITS BACKGROUND IS NOT TRUE BLACK: it renders at rgb(4, 6, 8), steady to within one level across the whole loop, which matters because the page composites the clip with `screen` and screen only makes TRUE black disappear. The board's canvas is set to that same value -- --film-black in action_board_v2.html.tmpl -- so a lit tile leaves no rectangle on the board. Replace this clip with one drawn on a different black and that declaration has to move with it; a guard holds the two together.",
       "sha256": "8c72dc6c7118c30519054454c7998359707ef6e2d64e010afec622de7d282b36"
     },
+    "effects/pilgrim-iron-orbit.webp": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI), from Blender renders it produced",
+      "licence": "openai-generated",
+      "source": "delivered as pilgrim_iron_orbit_game_assets.zip with its own README and playback stylesheet; the README names Blender as the renderer and is the only account of how the frames were made. No upstream footage and no stock.",
+      "collection": "Pilgrim board_v2 board effects",
+      "title": "Blackened iron, off-centre orbit",
+      "ground": "board",
+      "role": "WHAT A BUILDING CARD LOOKS LIKE WHILE IT IS IN EFFECT FOR THE SEAT THE BOARD IS SHOWING -- owned by them, or hired by them this turn. It is the one state the card's four channels cannot reach: the name's colour is liveness, the left edge is ownership, the frame is selection and the round is arrival, and none of them is about what the VIEWING player may do. See ui/board_v2/docs/buildings_brief.md section 11.\nTHE WHOLE CARD MOVES WITH IT. The sheet supplies the iron face and its travelling reflection; the stylesheet beside it tilts the plate, so the name, the frame and the ownership stripe ride the same pose rather than sitting still on a moving ground.",
+      "modifications": "NONE. 1286670 bytes, shipping byte for byte as delivered, sha256 below matching the file in the zip. The board inlines it whole rather than resizing it, which is the one place it differs from the markers: the stylesheet positions frames as percentages of a 12 x 16 grid, so a resize that did not land on exact twelfths and sixteenths would smear every frame into its neighbour.",
+      "reproducibleBy": "nothing in this repository. The Blender scene is not in the tree, so this file is the artefact and not a build output; a change means a new version beside it rather than a re-run.",
+      "measured": "3696 x 1984 WebP RGBA, 192 frames in 12 columns by 16 rows, each 308 x 124 and drawn at 154 x 62 CSS px, which is the card's own footprint at twice its density. 8.000 s at 24 fps, one shared loop for every lit card. 1.23 MB on disk and about 1.7 MB as the base64 data URI the page carries, which makes it the largest single asset the board inlines. A frame is 99.5% opaque, so the iron replaces the plate's own fill everywhere but the rounded corners.",
+      "notes": "THE PLAYBACK STYLESHEET IS BESIDE IT, as pilgrim-iron-orbit.css, and is not an asset by this record's own definition -- it is source, and it is read and inlined by generate_action_board_v2.py rather than linked. It is kept unedited next to the sheet it plays so the pair can be replaced together.\nPHASE IS NOT IN THE FILE. Every lit card plays this one sheet; which frame a card starts on is a per-building offset the board works out, so the twelve are never in step. See orbitPhase() in the template.",
+      "sha256": "e281b5d8d709767e5346d4bab5d6ae91c853c4f60dc5fc180759f3f990390a76"
+    },
     "effects/duty_sow_smoke_v01.mp4": {
       "state": "present",
       "creator": "The project's author",
