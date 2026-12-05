@@ -108,16 +108,25 @@ small for tracked capitals and wants checking on glass rather than in a crop.
 
 Four channels carry state, and they compose, which is why there is so little else on a card:
 
-- **The name's colour** is liveness. Live is `#f8e8c8`, which is not a chosen value: it is the
-  duty icons' own ink, sampled from the `seal:ordination:actionA` asset. Not-yet-live is a neutral
-  `#8a8a8a`. Donated is `#b5503f`, which **is** invented — the board's custom properties contain no
-  red at all, and this is the one value on screen with no provenance.
+- **The name's colour** is liveness. Live is the board's own `--ink`, `#e2d7bc`, which is what
+  the build actually ships: `BUILDING_LIVE` is `var(--ink)`, so the column cannot drift from the
+  rest of the board's lettering. (An earlier draft of this file said `#f8e8c8`, the duty icons'
+  ink sampled from the `seal:ordination:actionA` asset. That was the mock's value and it did not
+  survive into the generator; the sampled ink is close enough that the difference was invisible in
+  a crop, which is how it went unnoticed.) Not-yet-live is a neutral `#8a8a8a`. Donated is
+  `#b5503f`, which **is** invented — the board's custom properties contain no red at all, and this
+  is the one value on screen with no provenance.
 - **A 3px left edge in the seat colour** is ownership, from `hood.SEAT_SWATCH`. No edge means the
   market.
-- **A faint gold wash** is the current selection.
+- **The card's own frame, in the name's colour**, is the current selection — gold when live, grey
+  when waiting, red when donated. A faint gold wash was the mock's answer and is superseded by
+  section 6: once a card that has not arrived can be selected, a gold mark on it would make gold
+  mean two things.
 - **The round it goes live**, at the foot of the card, smaller and in the name's own colour —
   **only on cards that are not live yet**. Present means waiting; absent means arrived. The field
-  is gated on the colour so the two cannot drift apart.
+  is gated on the **round**, not on the colour — an earlier draft of this file said the opposite.
+  The colour acquires other causes, the sow greys almost everything mid-sow, and a field derived
+  from a presentation value breaks the first time that value means a second thing.
 
 "Yours and free to use right now" is therefore not a fifth mark: it is your seat edge plus the live
 colour. "Someone else's and spent" is their edge plus grey. Each new mark would multiply against
@@ -127,8 +136,10 @@ in-effect light of section 11, which carries the one state these four cannot rea
 **The one thing worth adding** is the duty-bonus seals and their `+1`. They pass the test the rest
 fail: you need all of them visible at once, while your eye is on the wheel, to decide which duty to
 take, and selecting one building at a time is exactly what destroys that comparison. Only three of
-twelve carry one, so they are sparse. They are not in the mock column because the width was not
-there before the wheel moved; see section 9.
+twelve carry one, so they are sparse. They were not in the mock column because the width was not
+there before the wheel moved; the wheel has since moved and shipped, so that reason has expired
+and the seals are a decision rather than a blocker. Note that they are the one place a symbol is
+still proposed anywhere in this region — the frame of section 5 is words throughout.
 
 Level, category, effect text, hire cost and build cost are all deliberately absent. Each is either
 constant across the twelve, derivable, or read after you have already chosen — and anything you
@@ -143,17 +154,114 @@ you have selected, not the one you are hovering. That was a deliberate choice ov
 alternative: a hover readout makes the frame twitch at every mouse move and shows nothing when the
 pointer is anywhere else, whereas a selection is a thing you are in the middle of doing.
 
-Its title is the selected building's name, set in the cards' own `.nm` element, so BUILDINGS,
-DEVOTION and SILVERSMITH read as a row of three. With nothing selected the title falls back to
-"Buildings" and the body says what to press. One consequence to be aware of: from the first click
-onward the word "Buildings" never reappears, so the region loses its own name on screen.
+Its title is the selected building's name, set in the cards' own `.nm` element, so the frame,
+DEVOTION and SILVERSMITH read as a row of three.
 
-The body is the duty seals and their amount, the effect text in full, and one status line at the
-foot — whose it is and what the hire costs you. Descriptions run 44 to 148 characters, median 81;
-at this width the median is one line and the worst case, Mill, is three.
+**It is never empty.** An earlier version fell back to the word "Buildings" with the body saying
+what to press, which had the awkward consequence that from the first click onward the region lost
+its own name on screen. Instead: *each turn opens on the most recently arrived building.* Because
+the column is sorted by arrival round and then by name, that is simply the lowest live card in the
+stack — and at game start only one building is live and it is also the top card, so "the first
+building" and "the most recently arrived" are the same rule and there is no special case for the
+opening turn. Within a turn the selection follows the player's clicks; it resets at the turn
+boundary, not at a phase boundary.
 
-**There is no building art yet.** The frame is 324 × 247, which is 240 × 183 on screen, and it is
-the only place on this board with room for a picture. If art exists it goes here.
+The rule earns its place rather than merely filling a hole. It changes only when a building
+arrives, so it holds still for several rounds at a stretch and then, on the round one shows up,
+every player's turn opens on the new thing. That is an announcement for nothing.
+
+### The three registers, measured
+
+The frame is 324 × 247, beside two action cards that are 494 × 247 each.
+
+The text needs far less of that than it looks. All 24 effect strings were measured in Georgia at
+the frame's inner width of 304, with the resource tokens already replaced by words: the shortest
+is 40 characters, the median 82, the longest Mill at 142, and at 12px/1.55 the worst case is
+**three lines — 56px**. Eight of the 24 fit on one line. So the prose wants about 60 of the 247
+and the picture can have the rest.
+
+That makes the image 324 × 162, which is exactly 2:1 — the ratio the two action cards beside it
+use and the ratio `duty_art_lab/prompts/panels/*.md` already composes to, so the frame reads as
+the third card in the row rather than as a panel that wandered in.
+
+**Two single lines sit on the picture, and the prose sits under it.** The name goes top left,
+exactly as the action cards carry theirs, and one status line bottom left; both use the board's
+three-shadow stack. This follows from a rule the board already committed to — the dark goes on the
+letters, not over the picture, which is why a scrim was refused. That rule survives one overlaid
+line, as the name proves, but not three lines of prose, which would need a scrim and bring back
+the thing that was refused. So the prose gets a clean register below the image and the picture
+keeps its full height.
+
+The budget is tight and should be stated honestly: 162 for the image, 6 of padding, 56 of effect
+at its worst, 4, a 15px footer line and 6 of padding is 249 against 247. Two over. The image comes
+down to 160 — two pixels off the picture is cheaper than losing a register.
+
+### What it carries
+
+**The effect text**, from `configs/buildings.json`, with `{stone}`, `{wheat}` and `{silver}`
+replaced by the words. The catalogue is already written in the vocabulary this board wants —
+Mint's reads "Generates +1 silver when Clerical Duty and Silversmith is selected", naming the duty
+and the action card next to it. **No symbols and no icons anywhere in this frame**: a resource is
+its name.
+
+**One status line**, which is the only thing here that changes per player and per turn, and which
+the engine already computes. `BuildingAbilitySource` carries owner, usable, reason, hire resource,
+hire cost and payee, so the line reads "Yours — free to use", "Hire: 2 wheat to Player 2", "Hire:
+2 wheat to the market", "Already used this turn", "Arrives in round 15", "Donated by Player 2".
+This is the frame's strongest claim on the space: a grey card says a building is unavailable, and
+only the frame can say why.
+
+**One quiet footer line**: "2 stone to build · 4 points if donated".
+
+### What it leaves out, and one reason worth recording
+
+The name is the title and is not repeated. The category is dropped — there are four of them across
+24 buildings, and for a third of the catalogue the whole effect is one line, so a shelf label buys
+nothing the sentence does not already say with more detail.
+
+**The level is dropped because it is not a third fact.** Across all 24 buildings, without
+exception, the stone cost equals the level and the donation points equal twice the level. Level,
+build cost and donation value are one number wearing three hats, and printing all three is
+printing the same fact three times. What survives are the two that are in the player's own units.
+
+### The picture has two states
+
+**Colour and charcoal, and nothing else.** The switch is `source.usable` straight from the engine:
+true draws the colour panel, false draws the charcoal twin. Charcoal therefore covers both a
+building that has not arrived and one that is live but out of reach this turn, and donated needs
+no special case at all because `DONATED` already sets `usable` false.
+
+This divides the labour cleanly. **The picture answers "can I act on this right now" and the
+status line answers "why not".** Two different questions, neither competing with the other.
+
+The duty cards carry three pictures — colour when chosen, Cold Slate when reachable and unchosen,
+Charcoal when out of reach — and buildings deliberately take only two of the three. The frame
+shows one picture at a time, so unlike a wheel of nine tiles there is nothing beside it to compare
+a third grade against, and a third state would be one more thing to learn for no gain.
+
+Both greys are separate images, not a CSS filter: the colour original is transformed by a script
+in the repo, `tools/duty_art/pilgrim_slate_batch.py` at gamma 0.88 and
+`tools/duty_art/pilgrim_charcoal_batch.py` at gamma 0.84, and
+`tests/layout_lab/test_board_v2_attribution.py` re-runs the script on every pair and compares
+pixels against the colour file named in `derivedFrom`, so a twin touched by hand fails rather than
+drifting. For the buildings that means the art job is **24 colour panels and nothing else by
+hand** — one archival prompt file each under the `duty_art_lab/prompts/panels/` convention with
+`produces:` naming the PNG — then one batch run. 48 files.
+
+Two pieces of plumbing are new. The buildings need a root in `assetDirs`, and the generator needs
+its own bundler keyed by building id, because `bundled_cold_art` and `bundled_charcoal_art` both
+walk `duty_actions/<duty>/<slot>/`. `charcoal/` is already in `nonSlotFolders`, which is what stops
+the twin quietly becoming the card art.
+
+### The pictures are scenes, not object portraits
+
+The duty art lab already answers this. Silversmith is a man bringing a hammer down on a coin die,
+not a picture of an anvil: a wide 2:1 composition, painted engraving, near-monochrome sepia and
+ash, with the forge as the only warm light. A Quarry drawn as an isolated building on black will
+read as a different game sitting next to it. A Quarry is men splitting stone, a Mint is a counting
+table, a Dormitory is cots in the dark.
+
+The cost is worth saying before committing: 24 buildings is three times the eight duty panels.
 
 ---
 
@@ -176,6 +284,20 @@ these holds decides whether section 4's four channels need a fifth.
 What survives from the first version is the reason click-to-hire is wrong: you cannot read what a
 building does until it is selected, because the effect lives in the frame, so a press that hired
 immediately would mean paying before reading.
+
+**Grey cards are selectable, and that changes what selection means.** The mock made a card that is
+not live unclickable. Section 5's rule makes the frame the only place a building's effect can be
+read, so a stack of twelve with ten of them unreadable defeats the point — reading ahead, deciding
+whether Scriptorium is worth waiting for, is exactly what the column is for, and the status line
+already has the sentence for it. So selection becomes *what I am reading about* rather than *what
+I may use*.
+
+That costs something and it has to be paid. Gold on this board means "you may choose this". A gold
+frame on a card that arrives in round 15 would be gold saying two things at once. **So the
+selected card's frame takes the colour of its own name** — gold when live, grey when waiting, red
+when donated. Selection then reads as selection everywhere and gold keeps its one meaning. This is
+a return: frames coloured by the card's own state were tried in the mockups, then replaced by
+all-gold frames, then dropped altogether. It comes back for a different reason than it left.
 
 ---
 
@@ -258,12 +380,31 @@ The wheel is centred on the two duty action cards, so the middle column of duty 
 symmetrical about the gap between the cards. The cards span 28 to 1032, centre 530; the gap runs
 522 to 538, centre 530; the wheel's span now centres on 530.
 
-**It costs 27 pixels.** The wheel is 1114 wide, so centring it on 530 puts its left edge at -27 —
-past the board module's left edge, where the board was clipping the Allocation icon plate in half.
-The mock turns the clipping off and the overspill lands in the 639 spare, which is why nothing is
-cut. That is a mock trick and not a design. The real options are to move the two duty cards right
-so their centre moves with the wheel, to widen the board module, or to decide deliberately that
-the wheel is drawn partly in the free column.
+**It costs 27 pixels, and that is now a decision rather than a mock trick.** The wheel is 1114
+wide, so centring it on 530 puts its left edge at -27 — past the board module's left edge, where
+`#board` used to crop. Of the three options once open — move the cards right, widen the module, or
+draw the wheel partly in the free column — the third was taken: the overspill lands in the 639
+spare, which a player reads as board, and cropping it would hide the thing the centring is for.
+
+**The wheel moved without shrinking, and the two had to be separated to manage it.** Ending the
+wheel's area on the second card would make the symmetry true by construction and would also cut
+the wheel from 1174 to 1004, which at the opening slider settings leaves a duty rectangle 211 wide
+where two icon plates need 213 — a third of a pixel from the board having no icons at all. So the
+*area* still answers to the row and ends one gap short of the building stack, while the *centre*
+is the gap between the cards. Size reader and centre are two things now.
+
+**What replaced the crop is a count, not a smaller wheel.** `drawGrid` tallies anything it places
+outside the **canvas** — not the module, since the free column beside it is fair ground — and the
+readout says so, which is louder than a crop and names the fault. The readout's own "past the
+limit" figure was re-aimed at the same time: it used to measure all four edges against the wheel's
+area, which was right only while the area was also the line the crop ran on. Each edge now answers
+to what actually stops it — left to the canvas's free column, right to the area that ends one gap
+short of the stack, bottom to the area's margin, and top to the duty cards' own foot. That last
+one mattered independently of the centring: the area begins a margin below the cards and the wheel
+already uses 25 of that air at rest, because the bottom is pinned and whatever will not fit comes
+off the top, so measured the old way the board called itself past the margin and held the readout
+amber in its own resting state. At the opening settings the wheel's top now clears the card row by
+2.7 pixels.
 
 Centring also frees width on the right, which is where the duty-bonus seals of section 4 would go.
 
@@ -363,6 +504,24 @@ plate's own edge catching the light as a material. So **the next attempt is rend
 than more CSS** — which, if it is a sprite or a short loop, has to be inlined like everything else
 on this board and costs bytes per building state rather than per building.
 
+### The light is load-bearing, because charcoal says two things
+
+Section 5 settles the frame's picture on two states, switched by `source.usable`. One state breaks
+the neatness of that, and it is the one this section is about. `tools/play_server.py` derives a
+reason the engine itself never returns — `EFFECT_APPLIES_FOR_REST_OF_TURN`, for the buildings in
+its `_PERMITTER_BUILDING_IDS`, whose effect keeps permitting after it has been used. Its
+player-facing text is already written and is literally "In effect for the rest of this turn.", and
+the v1 play view greys that tile.
+
+Under the settled rule such a building goes charcoal, so the one state most worth lighting is
+drawn in the colour the board uses for "you cannot have this". **The rule stands anyway, because
+it is true**: a permitter in the middle of its turn genuinely cannot be acted on again.
+
+What that does is sharpen this section's job rather than muddy it. Charcoal then means two things
+— you cannot have this, and it is already working for you — and **the in-effect light is the only
+thing that separates them**. That is a stronger brief for whoever designs it than "mark the ones
+that are on", and it should be given to them in those words.
+
 ---
 
 ## 12. What can be built today, and what has to wait
@@ -375,6 +534,14 @@ So the first version is the view and not the transaction: the column, the four c
 frame, and the phase rule about when a selection means anything. Nothing hireable yet. That is the
 same order the placement cue was built in — named, carried, and silent for a while before it had
 anything behind it.
+
+**One state the board cannot see at all today.** `building_ability_source` never returns
+`EFFECT_APPLIES_FOR_REST_OF_TURN`; `_used_building_ability_reason` in `tools/play_server.py`
+derives it by consulting its own list of permitters. `capture_building_state.py` reads the engine
+function only, so section 11's distinction is invisible to this board until either the engine
+takes the rule over or the capture tool derives it the same way — and the second would put a rule
+in a second place, which is exactly what the capture tool was written to avoid. The first looks
+right; it is an engine change and is not this board's to make.
 
 Three things it needs from the start. The names and the effect text come from
 `configs/buildings.json`, the way every other piece of wording on this board comes from data and
@@ -398,14 +565,15 @@ which decides whether a "hired this turn" state is needed on a card. Note that s
 depends on the answer: in effect includes hired-this-turn, so if several hires are possible the
 light may be on several cards at once.
 
-**Whether building art exists.** There are building *sounds* in the tree, one per building.
-Whether there are pictures decides what fills the frame's 324 × 247. If art is made, it wants
-designing as a mark rather than a picture: at 52 a drawing reads as a silhouette, and a mill, a
-chapel, a bank and a guild hall all collapse into "building with a roof" at that size.
+**Whether building art gets made.** It is now specified rather than open in kind: section 5
+settles the size, the ratio, the two grades, the pipeline and the direction, and the earlier worry
+— that a drawing at 52 collapses into "building with a roof" — went away when the cards took names
+instead of pictures. What is open is whether 24 panels get commissioned.
 
 **The red.** `#b5503f` is invented and is the only value on the board with no provenance.
 
-**The 27 pixels** of section 9: cards right, board wider, or deliberate overspill.
+**Who owns `EFFECT_APPLIES_FOR_REST_OF_TURN`**, which section 12 describes: the engine, or a
+second copy of the permitter list on this side of the seam.
 
 **The neutral grey.** `#8a8a8a` replaced the board's own warm `--dim` because at 13px on black the
 warm grey read as a dull gold. It is now the only cool value on screen.
@@ -419,9 +587,8 @@ saying nothing would be worse.
 **Where the player boards go**, now that the frame and the column have the top and right of the
 board and the spare 639 has the wheel's overspill in it.
 
-**Whether the twelve should be sorted by arrival round.** In the mock the five not-yet-live
-buildings happen to be the last five, so the column splits cleanly into live above and waiting
-below without a divider. If the real order is not sorted by arrival the countdowns scatter through
-the column and read as noise rather than structure.
+**Whether a donated building is in effect for its owner.** It still sits on their board and still
+fills a slot. Section 5's picture rule gives it charcoal either way, since `DONATED` sets `usable`
+false, so this decides only whether section 11's light reaches it.
 
 **The special cases around owned buildings**, which section 10 defers.
