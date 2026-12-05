@@ -11,8 +11,17 @@ layout. Where a claim is already held by a test, the test is named. Where someth
 or still open, or was got wrong first, it says so — the wrong turns are kept because most of them
 were only found by following them.
 
-**Status.** Nothing in this file is in the generator yet. Every measurement comes from mock pages
-built by injecting a script before `</html>` of a built board; those pages are not in the repo.
+**Status.** Most of this file is now in the generator, which is a change from the first version
+and from the second. Built and shipped: the home and the measured card of sections 3 and 4, the
+word frame of section 5 (without its art), the one-at-a-time choosing of section 6, the centred
+wheel of section 9, and the in-effect mark of section 11 — though that last was built differently
+from the way this file specifies it, which section 11 now records.
+
+Not built: the building art and its ground, deferred until the art exists; the player boards,
+which section 13 still leaves homeless.
+
+Measurements from before the build came from mock pages injected before `</html>` of a built
+board, and those pages are not in the repo. Measurements added since come from the real page.
 
 ---
 
@@ -267,19 +276,37 @@ The cost is worth saying before committing: 24 buildings is three times the eigh
 
 ## 6. Choosing: one at a time — a reversal
 
-**One building is selected at a time.** Pressing another replaces it; pressing the same one clears
-it.
+**One building is selected at a time, and a selection can only be replaced.** Pressing another
+replaces it; pressing the same one does nothing.
+
+**The clearing half was dropped by decision**, and the sentence here used to promise it: "pressing
+the same one clears it". The code never did that — `pickBuilding` returns early when the pressed
+card is already selected — and the code is right. Clearing had nowhere to go, because
+`selectedBuilding()` falls back to the newest live building whenever `BUILDING_SEL` is null, so
+the frame always shows something and "cleared" could only have meant "showing a different
+building" rather than "showing nothing". A selection that cannot be taken back costs the player
+nothing here: the frame is a reading surface, not a commitment, and pressing any other card is the
+whole of undo.
 
 The first version of this file said the opposite, in a whole section: selections accumulate, press
 to add, press again to drop, and the confirm pays for the set. That was written from an earlier
 statement that a turn may hire more than one building, and it is now reversed by decision.
 
-The reversal leaves one thing unresolved and it should not be lost. If a turn can still hire more
-than one building, then a hire has to be committed before the next can be selected, and the
-buildings already hired this turn need a signal of their own on the card — the column has no state
-for "hired" today. If instead only one hire per turn is possible, nothing is needed, but then the
-separate rule that *one building can only be hired once per turn* becomes redundant. Which of
-these holds decides whether section 4's four channels need a fifth.
+The reversal left one thing unresolved, and it has since been measured rather than argued.
+**A turn can hire two buildings.** Sweeping the committed turns the corpus offers: 1,637 hire
+nothing, 333 hire one, and 4 hire two — Cloisters and Well together, in
+`bank_hire_market_construct_substitution_001`. So the branch this paragraph used to leave open is
+settled on the side that needs the extra state: a hire has to be committed before the next can be
+selected, and the buildings already hired this turn need a signal of their own.
+
+**That signal exists now.** The recording carries `hired_by`, a seat or null, derived in the
+engine from the turn's own `BUILDING_HIRED` events, and section 11's mark reads it. So section 4's
+four channels did need a fifth, and the fifth is not a channel on the card's bar at all — it is
+the whole plate, which is what section 11 ended up being.
+
+The other half of the old paragraph still holds: because more than one hire is possible, the
+separate rule that *one building can only be hired once per turn* is not redundant and is doing
+real work. The engine enforces it, and `tests/test_building_ability_in_turn.py` holds it.
 
 What survives from the first version is the reason click-to-hire is wrong: you cannot read what a
 building does until it is selected, because the effect lives in the frame, so a press that hired
@@ -429,7 +456,15 @@ any of the above.
 
 ## 11. In effect: the light down the left of a card
 
-**To be implemented.** What it means and how it behaves are settled below. How it is drawn is not.
+**Built, and the drawing is settled.** What it means and how it behaves are below and were built
+as written. How it is drawn was open when this section was first set down, and the answer that
+arrived — a blackened-iron surface on the whole plate — **supersedes the three decisions below
+about colour, placement and motion**. It was judged on the real board and kept.
+
+Those three decisions are left standing unedited, and what replaced them is recorded at the end
+of the section. The thing worth keeping is not the specification but the distance between it and
+what survived contact with the page; a reader who only finds the winner learns nothing about why
+the other was wanted.
 
 ### What "in effect" means
 
@@ -441,9 +476,17 @@ is left to know why, and the in-effect cards are the answer to "why do I have th
 
 ### What it adds that the four channels cannot
 
-Owned-by-you is already carried: your seat edge next to a live name. The state the column cannot
-express today is **hired this turn** — a hired building has no seat edge and no state of its own,
-yet it works for you until the turn ends. That case is what the mark mostly earns its place on.
+Owned-by-you is already carried: your seat edge next to a live name. The state the column could
+not express when this was written is **hired this turn** — a hired building has no seat edge and
+no state of its own, yet it works for you until the turn ends. That case is what the mark mostly
+earns its place on.
+
+**It can express it now, and that took engine work rather than drawing.** A turn used to fold its
+hires into `used_buildings`, so afterwards the engine knew a building had been used and no longer
+knew that somebody had paid to borrow it. `TurnProgress.hired_buildings` derives the hires from
+the turn's own `BUILDING_HIRED` events, the recorder writes `hired_by` as a seat, and `inEffectFor`
+reads it. Before that the field existed in the page and was null in every recording, so the hire
+clause of the rule had never once been exercised with real data.
 
 It earns a second, smaller thing on the owned case: without it the player scans twelve bars for
 their own seat colour, which is a cost paid every turn rather than once.
@@ -484,7 +527,7 @@ against the current round, which is what it should always have been. **The colou
 while grey meant exactly one thing**, and that is the general lesson: a field derived from a
 presentation value breaks the first time that value acquires a second cause.
 
-### How it is drawn is still open
+### How it is drawn: two refusals, then rendered art
 
 Two CSS attempts were made and both were refused, and they are kept here because the second was
 only reachable through the first.
@@ -504,14 +547,56 @@ plate's own edge catching the light as a material. So **the next attempt is rend
 than more CSS** — which, if it is a sprite or a short loop, has to be inlined like everything else
 on this board and costs bytes per building state rather than per building.
 
+**That is what happened, and the cost estimate was right.** The mark that shipped is a rendered
+sprite sheet, `effects/pilgrim-iron-orbit.webp`: 3696 × 1984, 192 frames of 308 × 124 at twice the
+card, 1256 KB inlined, an eight-second loop at 24 fps. Two keyframe tracks run together — one
+varies the card's pose by a fraction of a degree, the other steps the sheet's background position.
+
+### What replaced the three decisions above
+
+None of the three survived, and all three went the same way: towards a material rather than a
+light. That was a deliberate choice made by looking at the built page, not a drift.
+
+**It is the whole plate, not a light down the left edge.** `.bcard.is-in-effect` replaces the
+card's background with blackened iron. The light is in the surface rather than beside the card,
+so "where it sits" stopped being a question — there is nowhere for it to sit, because the card
+*is* the thing that is lit.
+
+**It is iron, not seat colour.** The argument above for seat colour was that gold means "you may
+choose this" and a condition is not a choice, and that argument is untouched — but the mark no
+longer answers *whose*. A hired card and an owned card now look the same while they are lit, and
+only the seat bar underneath distinguishes them. That is the cost of the change and it is not
+obviously worth paying; it is the first thing to look at if the mark ever reads as noise.
+
+**It moves continuously, against "still or nearly still".** The energy was supposed to live in the
+moment a building enters effect. Instead the orbit runs the whole time a card is lit. What keeps
+twelve lit cards from reading as one object is that each enters the loop at a frame of its own:
+`orbitPhase` hashes the building id, and collisions resolve by stepping a coprime stride of 79
+through the 192 frames, so no two cards in a stack share a pose. Without that they synchronise and
+the column breathes as a single panel, which is exactly the permanent distraction this section
+warned about.
+
+The warning still stands even though it was overruled: a standing condition at the edge of vision
+is how a board acquires a distraction, and whether this one has done so can only be told by
+playing with it. It has been looked at on the real board and kept, so the question is now about
+hours of play rather than about the first impression.
+
 ### The light is load-bearing, because charcoal says two things
 
 Section 5 settles the frame's picture on two states, switched by `source.usable`. One state breaks
-the neatness of that, and it is the one this section is about. `tools/play_server.py` derives a
-reason the engine itself never returns — `EFFECT_APPLIES_FOR_REST_OF_TURN`, for the buildings in
-its `_PERMITTER_BUILDING_IDS`, whose effect keeps permitting after it has been used. Its
-player-facing text is already written and is literally "In effect for the rest of this turn.", and
-the v1 play view greys that tile.
+the neatness of that, and it is the one this section is about: `EFFECT_APPLIES_FOR_REST_OF_TURN`,
+for a permitter whose effect keeps permitting after it has been used. Its player-facing text is
+already written and is literally "In effect for the rest of this turn.", and the v1 play view
+greys that tile.
+
+**The engine returns it now.** When this paragraph was written, `tools/play_server.py` derived
+that reason itself, from its own `_PERMITTER_BUILDING_IDS` — so the board could not have it
+without running a server script, and five of `BuildingAbilityReason`'s ten members were declared
+by the engine and produced only by a tool. `PERMITTER_BUILDING_IDS` now lives in
+`pilgrim/rules/buildings.py` beside the reason it names, `building_ability_in_turn()` answers for
+the position and `building_ability_windows()` for the three turn windows, and the play server
+imports both instead of deciding anything. `tests/test_building_ability_windows.py` holds the
+claim that the engine emits every reason it declares.
 
 Under the settled rule such a building goes charcoal, so the one state most worth lighting is
 drawn in the colour the board uses for "you cannot have this". **The rule stands anyway, because
@@ -556,14 +641,16 @@ is the one piece of it that should not survive into the build.
 
 ## 13. Still open
 
-**How the in-effect light is drawn.** Section 11 settles what it means and how it behaves and
-leaves the rendering open; two CSS attempts were refused and rendered art is the next thing to
-try.
+**~~How the in-effect light is drawn.~~** Answered: rendered art, a blackened-iron sprite sheet
+on the whole plate. Section 11 records it, and records that it departs from that section's own
+decisions on colour, placement and motion. What is newly open is whether the loss of *whose* —
+iron says a card is in effect but not for whom — costs more than the material gains.
 
-**Whether more than one building can be hired per turn**, which section 6 leaves unresolved and
-which decides whether a "hired this turn" state is needed on a card. Note that section 11 now
-depends on the answer: in effect includes hired-this-turn, so if several hires are possible the
-light may be on several cards at once.
+**~~Whether more than one building can be hired per turn.~~** Answered by measurement, in
+section 6: a turn can hire two. Of the committed turns the corpus offers, 1,637 hire nothing, 333
+hire one and 4 hire two. So the "hired this turn" state was needed, it exists as `hired_by`, and
+the light can indeed be on several cards at once — which is why each card enters the loop at a
+frame of its own.
 
 **Whether building art gets made.** It is now specified rather than open in kind: section 5
 settles the size, the ratio, the two grades, the pipeline and the direction, and the earlier worry
@@ -572,8 +659,10 @@ instead of pictures. What is open is whether 24 panels get commissioned.
 
 **The red.** `#b5503f` is invented and is the only value on the board with no provenance.
 
-**Who owns `EFFECT_APPLIES_FOR_REST_OF_TURN`**, which section 12 describes: the engine, or a
-second copy of the permitter list on this side of the seam.
+**~~Who owns `EFFECT_APPLIES_FOR_REST_OF_TURN`.~~** Answered: the engine.
+`PERMITTER_BUILDING_IDS` and the reason sit together in `pilgrim/rules/buildings.py`, and the
+play server imports them rather than keeping a second copy. All ten of
+`BuildingAbilityReason`'s members now come from the engine.
 
 **The neutral grey.** `#8a8a8a` replaced the board's own warm `--dim` because at 13px on black the
 warm grey read as a dull gold. It is now the only cool value on screen.
@@ -587,8 +676,30 @@ saying nothing would be worse.
 **Where the player boards go**, now that the frame and the column have the top and right of the
 board and the spare 639 has the wheel's overspill in it.
 
-**Whether a donated building is in effect for its owner.** It still sits on their board and still
-fills a slot. Section 5's picture rule gives it charcoal either way, since `DONATED` sets `usable`
-false, so this decides only whether section 11's light reaches it.
+**~~Whether a donated building is in effect for its owner.~~** Answered by the designer: no. A
+donated building cannot be used by its owner or hired by anyone. `BUILDING_DONATED_IN_EFFECT` is
+false, so the light does not reach it, and the grid tests pin both the owned-and-donated and
+hired-and-donated cases to that one constant.
 
 **The special cases around owned buildings**, which section 10 defers.
+
+**Five of the nine playtest scenarios model positions the rules forbid.** `cloisters_loop_2p`,
+`cloisters_reach_2p`, `conversions_2p`, `kogge_2p` and `kogge_and_cloisters_2p` each put a
+building on a player's board without putting it in the market timeline, so it is owned and has no
+live round. A real game cannot reach that: a generated setup starts every board empty, the market
+and the availability map are the same twelve, and a player comes to own a building only by hiring
+or constructing it. Nothing breaks — the recorder keeps such a building and the stack correctly
+draws only what the market dealt, so `conversions_2p` records fourteen and draws twelve — but it
+means the column's appearance is being judged on positions no player will reach, and the
+recorder's own note defends its union rule by citing one of them as though it were a real state.
+
+Generating replacements is possible and has been tried: play forward from a generated setup with
+`legal_actions` and `apply_action`, which is rules-correct by construction. The missing piece is
+a writer. `state_to_record` is the log format, not the scenario format, and the two differ by one
+type (`players` is a list in the log and an object keyed by player id in a scenario) and one key
+the reader refuses. The reader has no key the writer lacks.
+
+**Whether the iron's loss of *whose* matters.** Not a question about keeping the iron, which is
+decided, but about what it does not say: an owned card and a hired card look identical while lit,
+and only the seat bar beneath separates them. Worth watching in play, and cheap to answer later
+if it reads as a gap, because the mark is per card already.

@@ -190,7 +190,7 @@
       "id": "customs_house",
       "name": "Customs House",
       "category": "Duty Bonus",
-      "description": "When taking the Taxation Duty a majority is claimed on any Duty the active player's acolytes occupy, including the Taxation Duty.",
+      "description": "When the Taxation Duty is activated, a majority is claimed on any Duty the active player's acolytes occupy, including the Taxation Duty.",
       "level": 3,
       "stone_cost": 3,
       "donation_vp": 6,
