@@ -620,13 +620,18 @@ frame, and the phase rule about when a selection means anything. Nothing hireabl
 same order the placement cue was built in — named, carried, and silent for a while before it had
 anything behind it.
 
-**One state the board cannot see at all today.** `building_ability_source` never returns
-`EFFECT_APPLIES_FOR_REST_OF_TURN`; `_used_building_ability_reason` in `tools/play_server.py`
-derives it by consulting its own list of permitters. `capture_building_state.py` reads the engine
-function only, so section 11's distinction is invisible to this board until either the engine
-takes the rule over or the capture tool derives it the same way — and the second would put a rule
-in a second place, which is exactly what the capture tool was written to avoid. The first looks
-right; it is an engine change and is not this board's to make.
+**~~One state the board cannot see at all today.~~** It can now, and the fix was the one this
+paragraph predicted. It used to read: `building_ability_source` never returns
+`EFFECT_APPLIES_FOR_REST_OF_TURN`, `tools/play_server.py` derives it from its own list of
+permitters, and the capture tool reads the engine only — so the distinction was invisible here
+until either the engine took the rule over or the capture tool derived it a second time. It
+called the second option a rule in two places and the first one right, while noting it was an
+engine change and not this board's to make.
+
+The engine change was made. `PERMITTER_BUILDING_IDS` and `building_ability_in_turn()` live in
+`pilgrim/rules/buildings.py`, the capture tool asks that instead of the bare position lookup, and
+the board sees the state. Worth keeping as written, because the reasoning picked the right one of
+two options before either had been tried.
 
 Three things it needs from the start. The names and the effect text come from
 `configs/buildings.json`, the way every other piece of wording on this board comes from data and
