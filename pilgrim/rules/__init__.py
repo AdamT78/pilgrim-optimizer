@@ -14,6 +14,10 @@ from pilgrim.rules.buildings import (
     BuildingHireTurnContext,
     available_player_board_slots,
     available_building_ability_sources,
+    building_ability_in_turn,
+    buildings_with_spent_turn_abilities,
+    route_buildings_used_by_committed_sow,
+    used_building_ability_reason,
     apply_building_hire_payment,
     building_ability_source,
     building_by_id,
@@ -129,6 +133,11 @@ from pilgrim.rules.transition import (
     legal_actions,
     turn_steps,
 )
+from pilgrim.rules.building_windows import (
+    BUILDING_ABILITY_WINDOW_NAMES,
+    BuildingAbilityWindow,
+    building_ability_windows,
+)
 from pilgrim.rules.validation import TransitionValidationError, validate_state_invariants
 
 __all__ = [
@@ -144,6 +153,13 @@ __all__ = [
     "load_building_config",
     "building_ability_source",
     "available_building_ability_sources",
+    "building_ability_in_turn",
+    "building_ability_windows",
+    "BuildingAbilityWindow",
+    "BUILDING_ABILITY_WINDOW_NAMES",
+    "buildings_with_spent_turn_abilities",
+    "route_buildings_used_by_committed_sow",
+    "used_building_ability_reason",
     "can_use_building_ability",
     "building_hire_cost",
     "building_hire_payment",

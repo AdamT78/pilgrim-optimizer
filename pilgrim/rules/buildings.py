@@ -16,7 +16,7 @@ from pilgrim.model.buildings import (
     buildings_config_from_dict,
 )
 from pilgrim.model.config import GameConfig
-from pilgrim.model.enums import PlayerId
+from pilgrim.model.enums import EventType, PlayerId
 from pilgrim.model.resources import Resources
 from pilgrim.model.state import GameState, PlayerState
 from pilgrim.rules.merchant import (
@@ -35,6 +35,36 @@ MIN_BUILDING_LIVE_ROUND = 2
 MAX_BUILDING_LIVE_ROUND = 26
 DEFAULT_BUILDING_LIVE_ROUND = MIN_BUILDING_LIVE_ROUND
 _HIRE_COST = 1
+
+# THE IDS THE TURN-SPENDING QUESTION NEEDS, KEPT WHERE THAT QUESTION IS ANSWERED.
+# These used to live in `transition.py` and be imported from there by their private names,
+# which made the board's own view of a building reach into the module that moves pieces.
+# `transition.py` now imports them from here instead; its own spellings are aliases.
+ROUTE_BUILDING_KOGGE = "kogge"
+ROUTE_BUILDING_CLOISTERS = "cloisters"
+ROUTE_BUILDING_IDS: tuple[str, str] = (ROUTE_BUILDING_KOGGE, ROUTE_BUILDING_CLOISTERS)
+BUILDING_SCRIPTORIUM = "scriptorium"
+BUILDING_CUSTOMS_HOUSE = "customs_house"
+BUILDING_BANK = "bank"
+BUILDING_WAGON_YARD = "wagon_yard"
+HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
+    BUILDING_SCRIPTORIUM,
+    BUILDING_CUSTOMS_HOUSE,
+    BUILDING_BANK,
+    BUILDING_WAGON_YARD,
+)
+
+# A PERMITTER'S EFFECT IS A PERMISSION, NOT AN ACT. Using one does not spend it: it widens what
+# the rest of the turn may do, so a second look must find it still in effect rather than already
+# used. That is the whole difference between the two reasons this file can now give.
+#
+# THE WAGON YARD IS THE EXCEPTION AND THE REASON THIS SET IS A SUBTRACTION. Its effect is a
+# single free hire -- an act, spent when taken -- so it belongs in the modifier list for the
+# transition's sake and out of this one.
+WAGON_YARD_ONE_SHOT_FREE_HIRE_BUILDING_ID = BUILDING_WAGON_YARD
+PERMITTER_BUILDING_IDS: frozenset[str] = frozenset(
+    (*ROUTE_BUILDING_IDS, *HIRED_MODIFIER_BUILDING_IDS)
+) - {WAGON_YARD_ONE_SHOT_FREE_HIRE_BUILDING_ID}
 
 
 class BuildingAbilityReason(StrEnum):
@@ -557,6 +587,93 @@ def building_ability_source(
         source_type="unavailable",
         usable=False,
         reason=BuildingAbilityReason.NOT_SELECTED,
+    )
+
+
+def used_building_ability_reason(building_id: str) -> BuildingAbilityReason:
+    """Say whether a building that has been used is spent, or still permitting."""
+    if building_id in PERMITTER_BUILDING_IDS:
+        return BuildingAbilityReason.EFFECT_APPLIES_FOR_REST_OF_TURN
+    return BuildingAbilityReason.ALREADY_USED
+
+
+def route_buildings_used_by_committed_sow(state: GameState) -> frozenset[str]:
+    """Read spent route effects from the event that records their use.
+
+    Route buildings are chosen as fields of a FullTurnAction rather than as turn steps, so they
+    intentionally never enter ``used_buildings``. The transition emits this building-bonus event
+    only while applying that action, so a sow still held in a browser's preview has no event here
+    and no spent route -- which is correct: nothing has been committed.
+
+    Widening ``used_buildings`` to cover them instead would erase that distinction from the
+    engine state, which is why this is a second source rather than a repair of the first.
+    """
+    return frozenset(
+        building_id
+        for event in state.turn_progress.events
+        if event.event_type is EventType.BUILDING_BONUS
+        and (details := dict(event.details)).get("action") == "sowing"
+        and isinstance(building_id := details.get("building"), str)
+        and building_id in ROUTE_BUILDING_IDS
+    )
+
+
+def buildings_with_spent_turn_abilities(state: GameState) -> frozenset[str]:
+    """Name every building whose allowance this turn has already spent, by any of three routes.
+
+    THREE, BECAUSE TWO WAS A BUG. `used_buildings` covers ordinary turn steps and
+    `route_buildings_used_by_committed_sow` covers routes that travel on a sow. Neither covers an
+    Allocation turn that hires Chapter House or Infirmary: that records BUILDING_HIRED and marks
+    nothing used, because nothing about an allocation is a turn step.
+
+    With only the first two, this reported such a building free to hire while the engine offered
+    zero turn steps and zero legal actions for it -- a board drawn from that would have shown an
+    offer the engine refuses. The union of all three is what keeps one game from having two
+    answers, which is the only reason this function exists.
+    """
+    return frozenset(
+        state.turn_progress.used_buildings
+        | state.turn_progress.hired_buildings
+        | route_buildings_used_by_committed_sow(state)
+    )
+
+
+def building_ability_in_turn(
+    state: GameState,
+    config: GameConfig,
+    *,
+    acting_player: PlayerId,
+    building_key: str,
+) -> BuildingAbilitySource:
+    """The ability as this turn now stands: reachable, and not already spent.
+
+    THIS IS THE SECOND HALF OF A DELIBERATE PAIR, AND THE HALVES MUST NOT BE MERGED.
+    `building_ability_source` answers only how a player may reach an ability, and says nothing
+    about what the turn has spent. That silence is what the transition needs, because it calls
+    that lookup twenty-seven times while computing the very step that will mark a building used.
+
+    Folding this check into it was tried and the rules refused it: with the two joined, the wagon
+    yard's free hire of the Bank can no longer enumerate the bank payment it is in the middle of
+    granting, because the engine has begun reading back its own bookkeeping mid-turn
+    (`tests/test_building_bank.py::test_wagon_yard_can_free_hire_bank_and_apply_substitution`,
+    and `tests/test_building_ability_in_turn.py` keeps the two questions apart on purpose).
+
+    So the turn's spending is layered on top, here, for the callers that describe a position
+    rather than compute one: a board, a view payload, a recorder.
+
+    THE SPENT CHECK COMES LAST AND OVERRIDES, which is how the play server has always done it.
+    A lookup after a hire can report its source unaffordable because the committed step already
+    paid the fee, so this cannot lean on `source.usable`.
+    """
+    source = building_ability_source(
+        state, config, acting_player=acting_player, building_key=building_key
+    )
+    if building_key not in buildings_with_spent_turn_abilities(state):
+        return source
+    return replace(
+        source,
+        usable=False,
+        reason=used_building_ability_reason(building_key),
     )
 
 

@@ -52,7 +52,7 @@ from pilgrim.model.enums import (
     PlayerId,
     TurnResolutionType,
 )
-from pilgrim.rules import transition
+from pilgrim.rules import buildings as engine_buildings
 from pilgrim.rules.buildings import (
     BUILDING_ABILITY_REASONS,
     BuildingAbilityReason,
@@ -7848,7 +7848,7 @@ _PERMITTER_COMMITTED_STEP_CASES = (
 
 def _committed_activation_tile(scenario_path: str, building_id: str) -> dict[str, object]:
     scenario = load_scenario(scenario_path)
-    if building_id in transition._ROUTE_BUILDING_IDS:
+    if building_id in engine_buildings.ROUTE_BUILDING_IDS:
         action = next(
             action
             for action in legal_actions(scenario.state, scenario.config)
@@ -7979,8 +7979,8 @@ def test_committed_spent_activation_tiles_keep_the_already_used_status(
 
 
 def test_permitter_reason_partitions_the_reviewed_engine_building_tuples() -> None:
-    assert transition._ROUTE_BUILDING_IDS == ("kogge", "cloisters")
-    assert transition._HIRED_MODIFIER_BUILDING_IDS == (
+    assert engine_buildings.ROUTE_BUILDING_IDS == ("kogge", "cloisters")
+    assert engine_buildings.HIRED_MODIFIER_BUILDING_IDS == (
         "scriptorium",
         "customs_house",
         "bank",
@@ -7988,13 +7988,16 @@ def test_permitter_reason_partitions_the_reviewed_engine_building_tuples() -> No
     )
 
     scenario = load_scenario(str(PLAYTEST_SCENARIOS / PLAYTEST_MOVEMENT))
-    tuple_buildings = set(transition._ROUTE_BUILDING_IDS) | set(
-        transition._HIRED_MODIFIER_BUILDING_IDS
+    # THE LISTS AND THE JUDGEMENT BOTH LIVE IN THE ENGINE NOW, so this asks the engine. It
+    # used to read the tuples off `transition` and the judgement off `play_server`, which is
+    # exactly the split this guard exists to notice.
+    tuple_buildings = set(engine_buildings.ROUTE_BUILDING_IDS) | set(
+        engine_buildings.HIRED_MODIFIER_BUILDING_IDS
     )
     permitters = {
         building.id
         for building in scenario.config.buildings.catalogue
-        if play_server._used_building_ability_reason(building.id)
+        if engine_buildings.used_building_ability_reason(building.id)
         is BuildingAbilityReason.EFFECT_APPLIES_FOR_REST_OF_TURN
     }
 
