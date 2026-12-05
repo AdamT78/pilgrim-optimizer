@@ -3490,6 +3490,11 @@ var TRIO_MIN_AIR = 0.1;
 // and below inside a frame -- (62 - 51.83) / 2 at the shipped defaults -- and then fixed there.
 // Derived, it would re-place the wagon at every setting of the icons slider, which is a drawing
 // being moved by a control that has nothing to do with it.
+//
+// IT IS A SIDE MARGIN ONLY, AND IT USED TO BE FOUR. The same number was also subtracted from the
+// wagon's bottom, which stood it 5.09 off the floor -- see merchantTileBox, where that is now
+// zero. The name is kept because it still describes what it does on the axis it is still used
+// on; what it no longer does is hold the wagon up.
 var WAGON_INSET = 5.09;
 
 // HOW PRESENT THE WAGON IS ON ITS TILE.
@@ -3521,9 +3526,23 @@ var MERCHANT_HAZE = 0.26;
 // AND THE TRADE SLIDER STILL MOVES IT, about its own middle, standing on the same floor. It
 // scales nothing else: the wagon is inside the cell and no longer has a slot on the line to
 // grow out of.
+//
+// IT STANDS ON THE LINE, NOT ABOVE IT -- the same sentence the acolytes' own placement carries,
+// for the same reason and after the same mistake. The wagon used to be lifted WAGON_INSET off
+// the inner bottom edge, on the reasoning that a drawing inside a frame keeps a margin all
+// round. It is not inside a frame: the inner bottom edge is the floor of the tile, it is what
+// the acolytes' feet are flush to and what the smoke stands on, and a wagon 5 pixels above it
+// is a wagon hovering. The marker's own art reaches the last row of its file -- the two wheel
+// contact patches are the bottom 80 pixels of it -- so a bottom of zero puts the wheels on the
+// line rather than merely closer to it.
+//
+// AND THE TWO ANIMATIONS NEEDED NOTHING. wagonLayers reads this element's own left, bottom,
+// width and height back off it rather than working the box out again, so the arrival and the
+// departure stand wherever the resting wagon stands. That was written to stop the two
+// disagreeing by a pixel; it is what made this a one-line fix in three places.
 function merchantTileBox(frameW){
   var w = (frameW - 2 * WAGON_INSET) * ((GRID.merch == null ? 100 : GRID.merch) / 100);
-  return {w: w, h: w * (MERCHANT.h || 1), bottom: WAGON_INSET};
+  return {w: w, h: w * (MERCHANT.h || 1), bottom: 0};
 }
 
 // THE SHAPES ONE DUTY'S LINE HOLDS, in slot order: its marks, the slot the merchant used to
@@ -3667,10 +3686,17 @@ function placeFor(r, nAct, hasTithe, shapes, line){
   var tfr = hasT ? {x: x + P.frameW + FRAME_GAP, y: y, w: P.frameW, h: P.height} : null;
   if (tfr) tm = {x: tfr.x + (P.frameW - tm.w) / 2, y: tm.y, w: tm.w, h: tm.h};
   // AND THE MERCHANT'S WAGON, WHICH IS INSIDE THE TILE rather than on the line. Refused when
-  // the drawing plus its margins no longer fit the cell: the sliders take a tile to 215 x 107,
-  // and a wagon taller than its tile is cropped by `overflow:hidden` into a smear.
+  // the drawing no longer fits the cell: the sliders take a tile to 215 x 107, and a wagon
+  // taller than its tile is cropped by `overflow:hidden` into a smear.
+  //
+  // AGAINST THE INNER HEIGHT, WHOLE. It used to be the drawing plus a margin at each end, which
+  // was the same WAGON_INSET that used to hold the wagon off the floor. The wagon stands ON the
+  // floor now, so there is no bottom margin to pay for, and there is no top one either: a full
+  // pile of acolytes reaches the inner top edge by definition, so this board already says that
+  // touching that edge is not an overflow. The wagon therefore survives about ten pixels of
+  // rectangle that it used to be refused at.
   var wag = merchantTileBox(P.frameW);
-  var mer = (has && wag.h + 2 * WAGON_INSET <= r.height - 2 * CELL_BORDER) ? wag : null;
+  var mer = (has && wag.h <= r.height - 2 * CELL_BORDER) ? wag : null;
   // THE FOUR PLACES AN ACOLYTE STANDS OVER, which is the whole reason the slots are even. Seat
   // one stands over the first mark, seat two over the second, seat three over the merchant and
   // seat four over the resource -- on every tile, including the two that leave a slot empty,

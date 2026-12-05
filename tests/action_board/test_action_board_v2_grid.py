@@ -8369,9 +8369,15 @@ def test_the_wagon_is_its_frames_column_less_a_fixed_inset(sweep, tmpl):
         assert abs(m["h"] - m["w"] * 0.75) < 1e-6, (
             "%s: the wagon is %g x %g, so the aspect is not the drawing's"
             % (_tag(row), m["w"], m["h"]))
-        assert m["bottom"] == inset, (
-            "%s: the wagon stands %g off the tile's floor, not %g"
-            % (_tag(row), m["bottom"], inset))
+        # AND IT STANDS ON THE FLOOR, WHICH IS A ZERO AND NOT A MARGIN. It was lifted by the
+        # same WAGON_INSET that holds it off the frame's sides, on the reasoning that a drawing
+        # inside a frame keeps a margin all round -- and it is not inside a frame. The inner
+        # bottom edge is the tile's floor: the acolytes' feet are flush to it, the smoke stands
+        # on it, and a wagon five pixels above it hovers. The marker's art reaches the last row
+        # of its own file, so a zero puts the wheels on the line rather than near it.
+        assert m["bottom"] == 0, (
+            "%s: the wagon stands %g off the tile's floor rather than on it"
+            % (_tag(row), m["bottom"]))
     assert checked, "the wagon was refused on every rectangle in the sweep"
 
 
@@ -8390,9 +8396,16 @@ def test_a_wagon_that_will_not_fit_its_tile_is_refused_and_counted(sweep, tmpl):
 
     Falsify: draw it regardless of the cell, or count a tile the Merchant is not standing on.
     """
-    inset = float(_decl(tmpl, "WAGON_INSET"))
     border = int(_decl(tmpl, "CELL_BORDER"))
     body = _code(tmpl)
+    # AND IT IS MEASURED AGAINST THE INNER HEIGHT, WHOLE. The wagon stands on the tile's floor,
+    # so there is no bottom margin to pay for, and a full pile of acolytes already reaches the
+    # inner top edge -- so touching that edge is not what this refuses. The old rule subtracted
+    # a WAGON_INSET at each end, which is the same number that used to hold the wagon up.
+    fit = re.search(r"var mer = \(has && (.*?)\) \? wag : null;", body)
+    assert fit, "the wagon's fit test is no longer a single readable condition"
+    assert "WAGON_INSET" not in fit.group(1), (
+        "the fit test pays for a margin the wagon no longer keeps: %s" % fit.group(1))
     assert "MERCHANTS_DROPPED++" in body, "nothing counts a merchant that could not be drawn"
     assert "d.slug === S.merchant && !L.merchant" in body, (
         "the dropped count is being taken on tiles the Merchant is not standing on")
@@ -8408,7 +8421,10 @@ def test_a_wagon_that_will_not_fit_its_tile_is_refused_and_counted(sweep, tmpl):
             refused += 1
             continue
         fits += 1
-        assert m["h"] + 2 * inset <= room + 1e-9, (
+        # THE WHOLE INNER HEIGHT, WITH NO MARGIN AT EITHER END. The wagon stands on the floor,
+        # so there is no bottom margin to pay for, and a full pile of acolytes already reaches
+        # the inner top edge -- so touching that edge is not what this refuses.
+        assert m["h"] <= room + 1e-9, (
             "%s: a %g-tall wagon was drawn in %g of room" % (_tag(row), m["h"], room))
     assert fits, "the wagon was refused everywhere, so the fit test refuses everything"
     # THE REFUSAL ITSELF IS PROVED BY THE TRADE SLIDER'S GUARD, which drives the wagon past the
@@ -8758,37 +8774,68 @@ def test_the_trade_slider_scales_the_wagon_and_moves_nothing_else(tmpl, geo):
         _function(tmplsrc, "titheMarkAt"),
         _function(tmplsrc, "merchantTileBox"),
         _function(tmplsrc, "placeFor"),
-        "var out = [];",
-        "var R = cellRect(gridCells().filter(function(c){ return !c.centre; })[0]);",
-        "[40, 70, 100, 130, 160, 200].forEach(function(v){",
-        "  GRID.merch = v;",
-        "  var L = placeFor(R, 2, true);",
-        "  out.push({v: v, m: L.merchant, frameW: L.frameW, at: L.p.line.at,",
-        "            room: R.height - 2 * CELL_BORDER,",
-        "            widths: L.p.line.w, g: L.p.line.g, band: L.p.line.band,",
-        "            mark: markAt(L.p, 0), tithe: L.titheMark, seats: L.seats}); });",
+        # TWO PASSES, AND THE SECOND ONE IS WHY. The first is the shipped rectangle and carries
+        # every claim about what the slider does and does not move. The refusal cannot be
+        # reached there -- at 271 x 190 the wagon still fits the tile at the slider's own
+        # maximum -- so the second pass drops the HEIGHT slider to its minimum, which is the
+        # flattest tile the board can be put into, and the wagon runs out of tile at about 140.
+        # Driving `merch` past 200 instead would be testing a setting the slider cannot reach.
+        "function sweepAt(h){",
+        "  GRID.height = h; GRID.merch = 100;",
+        "  var R = cellRect(gridCells().filter(function(c){ return !c.centre; })[0]);",
+        "  var rows = [];",
+        # 140 IS THE ONE THAT DISCRIMINATES, and it is here for that and nothing else. On the
+        # flat tile the wagon runs out of room at 146 measured against the inner height, and at
+        # 134 measured against the inner height less a margin at each end. Every other sample
+        # agrees under both rules; 140 is drawn under the first and refused under the second.
+        "  [40, 70, 100, 130, 140, 160, 200].forEach(function(v){",
+        "    GRID.merch = v;",
+        "    var L = placeFor(R, 2, true);",
+        "    rows.push({v: v, m: L.merchant, has: L.has, frameW: L.frameW, at: L.p.line.at,",
+        "               room: R.height - 2 * CELL_BORDER,",
+        "               widths: L.p.line.w, g: L.p.line.g, band: L.p.line.band,",
+        "               mark: markAt(L.p, 0), tithe: L.titheMark, seats: L.seats}); });",
+        "  return rows;",
+        "}",
+        "var out = {tall: sweepAt(140), flat: sweepAt(100)};",
         "process.stdout.write(JSON.stringify(out));",
     ])
     done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, (
         "the template's own merchant arithmetic would not run:\n%s" % done.stderr[-3000:])
-    rows = {row["v"]: row for row in json.loads(done.stdout)}
+    data = json.loads(done.stdout)
+    rows = {row["v"]: row for row in data["tall"]}
+    flat = {row["v"]: row for row in data["flat"]}
     base = rows[100]
     assert base["m"], "the wagon is not drawn at the setting the board opens at"
-    inset = float(_decl(tmplsrc, "WAGON_INSET"))
     room = base["room"]
-    refused = [v for v, row in rows.items() if row["m"] is None]
+
+    # THE REFUSAL, PROVED ON THE FLATTEST TILE THE SLIDERS CAN MAKE. At the shipped rectangle
+    # the wagon fits at every setting the trade slider has, which is worth knowing and is not
+    # the same as the branch being dead -- so it is driven where it is live rather than by
+    # pushing a slider past its own maximum.
+    flat_base = flat[100]
+    assert flat_base["m"], "the wagon is already refused at 100% on the flat tile"
+    refused = [v for v, row in flat.items() if row["has"] and row["m"] is None]
     assert refused, (
-        "the wagon is drawn at every setting up to 200%, so the fit test is never taken")
+        "the wagon is drawn at every setting of the trade slider on the flattest tile the "
+        "height slider can make, so the fit test is never taken anywhere")
     for v in refused:
-        would = (base["m"]["w"] * v / 100) * 0.75
-        assert would + 2 * inset > room + 1e-9, (
-            "at %d%% a %g-tall wagon was refused in %g of room" % (v, would, room))
+        would = (flat_base["m"]["w"] * v / 100) * 0.75
+        assert would > flat_base["room"] + 1e-9, (
+            "at %d%% a %g-tall wagon was refused in %g of room"
+            % (v, would, flat_base["room"]))
+    for v, row in sorted(flat.items()):
+        if row["m"] is not None:
+            assert row["m"]["h"] <= row["room"] + 1e-9, (
+                "at %d%% a %g-tall wagon was drawn in %g of room"
+                % (v, row["m"]["h"], row["room"]))
+
     for v, row in sorted(rows.items()):
         m = row["m"]
         if m is None:
             continue
-        assert m["h"] + 2 * inset <= room + 1e-9, (
+        assert m["h"] <= room + 1e-9, (
             "at %d%% a %g-tall wagon was drawn in %g of room" % (v, m["h"], room))
         assert abs(m["w"] - base["m"]["w"] * v / 100) < 1e-6, (
             "at %d%% the wagon is %.3f wide against %.3f at 100%%"
