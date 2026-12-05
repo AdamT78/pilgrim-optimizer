@@ -619,9 +619,22 @@ def route_buildings_used_by_committed_sow(state: GameState) -> frozenset[str]:
 
 
 def buildings_with_spent_turn_abilities(state: GameState) -> frozenset[str]:
-    """Name every building whose allowance this turn has already spent, by either route."""
+    """Name every building whose allowance this turn has already spent, by any of three routes.
+
+    THREE, BECAUSE TWO WAS A BUG. `used_buildings` covers ordinary turn steps and
+    `route_buildings_used_by_committed_sow` covers routes that travel on a sow. Neither covers an
+    Allocation turn that hires Chapter House or Infirmary: that records BUILDING_HIRED and marks
+    nothing used, because nothing about an allocation is a turn step.
+
+    With only the first two, this reported such a building free to hire while the engine offered
+    zero turn steps and zero legal actions for it -- a board drawn from that would have shown an
+    offer the engine refuses. The union of all three is what keeps one game from having two
+    answers, which is the only reason this function exists.
+    """
     return frozenset(
-        state.turn_progress.used_buildings | route_buildings_used_by_committed_sow(state)
+        state.turn_progress.used_buildings
+        | state.turn_progress.hired_buildings
+        | route_buildings_used_by_committed_sow(state)
     )
 
 

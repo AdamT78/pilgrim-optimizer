@@ -17,6 +17,7 @@ from __future__ import annotations
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
+from pilgrim.model.enums import TurnResolutionType
 from pilgrim.rules.buildings import (
     BuildingAbilityReason,
     HIRED_MODIFIER_BUILDING_IDS,
@@ -32,6 +33,9 @@ from pilgrim.rules.transition import apply_action, apply_turn_step, legal_action
 
 # An ordinary activation the active player owns: used once, spent for the turn.
 SPENT = ("scenarios/guild_active_move_merchant_001.json", "guild")
+# An Allocation turn that may hire one of the two buildings which modify an allocation. That
+# hire records BUILDING_HIRED and marks nothing used, which is the third source's whole reason.
+HIRE = "scenarios/allocation_hire_infirmary_chapter_house_bank_001.json"
 # A permitter the active player owns: used once, still permitting.
 PERMITS = ("scenarios/wagon_yard_active_free_hire_market_bank_ordination_001.json", "bank")
 
@@ -233,8 +237,15 @@ def test_a_building_bonus_that_is_not_a_sow_spends_nothing(
     assert route_buildings_used_by_committed_sow(after) == frozenset(), (
         "a building bonus that was not a sow was read as a spent route"
     )
-    assert buildings_with_spent_turn_abilities(after) == frozenset()
 
+    # AND THE BONUS ALONE DOES NOT SPEND IT. Guarded on the hire, because one of these three
+    # samples pays to borrow the building it then takes a bonus from, and a hire DOES spend it.
+    # Asserting "still usable" for all three would make this test a claim about which scenarios
+    # happen to contain a hire rather than about the event read.
+    if building_id in after.turn_progress.hired_buildings:
+        return
+
+    assert buildings_with_spent_turn_abilities(after) == frozenset()
     in_turn = building_ability_in_turn(
         after,
         scenario.config,
@@ -245,6 +256,58 @@ def test_a_building_bonus_that_is_not_a_sow_spends_nothing(
         BuildingAbilityReason.ALREADY_USED,
         BuildingAbilityReason.EFFECT_APPLIES_FOR_REST_OF_TURN,
     }, f"{building_id} helped with one action and was reported spent for the turn"
+
+
+def test_a_building_hired_this_turn_is_spent_even_when_nothing_marked_it_used() -> None:
+    """THE THIRD SOURCE, AND THE BUG THAT MADE IT NECESSARY.
+
+    An Allocation turn may hire Chapter House or Infirmary -- the two buildings that modify an
+    allocation -- paying their owner. That hire records BUILDING_HIRED and leaves
+    `used_buildings` EMPTY, because nothing about the allocation is a turn step.
+
+    The engine already refuses a second hire: after one, it offers zero turn steps and zero
+    legal actions for that building. But a spent-set reading only `used_buildings` did not know
+    that, and reported the building free to hire -- so a board drawn from it would offer a hire
+    the engine will not accept. Two places disagreeing about one game is the whole thing this
+    layer exists to prevent, so the hire is the third source.
+
+    Falsify: drop `hired_buildings` from the union; read it only for route buildings; decide
+    this from `turn_steps` instead, which answers for a window rather than for the turn.
+    """
+    scenario = load_scenario(HIRE)
+    hire = next(
+        action
+        for action in legal_actions(scenario.state, scenario.config)
+        if action.resolution is TurnResolutionType.ALLOCATION
+        and action.hired_building_id == "chapter_house"
+    )
+    after = apply_action(scenario.state, hire, scenario.config).state
+
+    assert after.turn_progress.used_buildings == frozenset(), (
+        "the allocation hire now marks the building used, so this test no longer covers the "
+        "case where it does not -- which may be the right rule, but it is a change of rule"
+    )
+    assert "chapter_house" in buildings_with_spent_turn_abilities(after)
+
+    in_turn = building_ability_in_turn(
+        after,
+        scenario.config,
+        acting_player=after.active_player,
+        building_key="chapter_house",
+    )
+    assert not in_turn.usable
+    assert in_turn.reason is BuildingAbilityReason.ALREADY_USED
+
+    # AND THE ENGINE AGREES, which is the point. Asked of both the step enumerator and the
+    # action list, because the disagreement this caught was with exactly these two.
+    assert not [
+        step for step in turn_steps(after, scenario.config)
+        if getattr(step, "building_id", None) == "chapter_house"
+    ]
+    assert not [
+        action for action in legal_actions(after, scenario.config)
+        if getattr(action, "hired_building_id", None) == "chapter_house"
+    ]
 
 
 def test_an_untouched_turn_spends_nothing() -> None:
