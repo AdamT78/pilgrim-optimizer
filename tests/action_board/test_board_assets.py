@@ -2862,10 +2862,11 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
         assert typed not in drawn, (
             "%s is typed into the template again, so it can differ from duty_text.json" % typed)
     said = gen.control_text()
-    # THE ORDER IS THE BLOCK'S, WHICH IS TWO COLUMNS READ ONE AFTER THE OTHER: the three you
-    # play the turn with, then the two you take it back with.
+    # THE ORDER IS THE ROW'S, READ LEFT TO RIGHT: the two that stand apart from a turn, then
+    # the two that take one back, then the confirm. A confirm belongs at the end of a row that
+    # is read the way a sentence is, which is an argument two columns could not make.
     assert [said[k]["name"] for k in geo.MARKS_ORDER] == [
-        "Show Map", "Hire a building", "Confirm", "Start again", "Start the turn again"]
+        "Hire a building", "Show Map", "Start the turn again", "Start again", "Confirm"]
 
 
 def test_an_unrecorded_control_is_left_out_and_named(gen, tmp_path, monkeypatch):

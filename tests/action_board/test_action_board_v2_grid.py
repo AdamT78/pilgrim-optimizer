@@ -235,6 +235,24 @@ def _tmpl_text() -> str:
     return TMPL.read_text(encoding="utf-8")
 
 
+def _board_rule(text: str) -> str:
+    """The stylesheet's own `#board{...}` rule, so a guard can ask what the board declares.
+
+    Anchored on the selector at the start of a line, because `#board > *` and `#board .iplate`
+    are different rules with different jobs and a guard that caught any of them would pass on
+    the wrong one.
+    """
+    m = re.search(r"^#board\{(.*?)\}", text, re.M | re.S)
+    assert m, "the stylesheet has no `#board{...}` rule to read"
+    return m.group(1)
+
+
+@functools.lru_cache(maxsize=None)
+def _canvas_check():
+    """The tool that owns the list of canvases the module has to fit inside."""
+    return _load("generate_canvas_check", where=TOOL.parent / "canvas_check")
+
+
 def _decl_tmpl(name: str) -> str:
     """The right-hand side of a top-level `var NAME = ...;` in the template, read from disk.
 
@@ -389,8 +407,19 @@ def sweep(tmpl, geo):
         # else, which is one short guard of its own below; running it as a sixth dimension would
         # multiply 18,000 rectangles by however many sizes were tried, to re-answer a question
         # that does not interact with any of the five.
-        "var GRID = {gap: 0, disp: 0, size: 100, height: 100, cols: 0, merch: %d};"
-        % _grid_defaults()["merch"],
+        # THE DIMENSIONS THIS SWEEP DOES NOT VARY ARE HELD AT THE BOARD'S OWN DEFAULTS, and
+        # `merch` was the only one that was. The other three were simply absent, which is not
+        # the same as "not varied": `icon`, `fig` and `bare` are read by the plate block, so an
+        # absent one arrives as undefined and the arithmetic downstream of it is NaN. That cost
+        # nothing while the rectangles were wide enough to take a different branch, and the
+        # moment the wheel was centred on the cards -- 1004 of area where there had been 1174 --
+        # every plate in the sweep reported itself as not drawn while the page drew fifteen.
+        # `bare` IS NOT ONE OF THEM. It is not a dimension held at a default, it is a switch that
+        # takes the art off the rectangles, and holding it at the board's own `true` left the
+        # sweep with no wagon to measure at all.
+        "var GRID = {gap: 0, disp: 0, size: 100, height: 100, cols: 0,"
+        " merch: %d, icon: %d, fig: %d};"
+        % (_grid_defaults()["merch"], _grid_defaults()["icon"], _grid_defaults()["fig"]),
         "var PLATES_DROPPED = 0;",
         "var PLATE_H = 0;",
         "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
@@ -778,9 +807,17 @@ def test_nothing_is_displaced_out_of_the_grid_area(sweep):
         # them -- and the price of that is exactly this.
         if row["cols"] > 0:
             continue
+        # THE LEFT EDGE IS NO LONGER THE AREA'S, AND THE CLAIM IS NOW ABOUT WIDTH. The wheel is
+        # centred on the gap between the two cards while the area reaches past them to the
+        # building stack, so the arrangement sits left of the area on purpose -- 27px at the
+        # opening settings, into the canvas's free column, which a player sees as board. What
+        # the displacement must still never do is make the arrangement WIDER than the area it
+        # was sized in: insetting after sizing instead of before is the fault this guard was
+        # written for, and it is what put Ordination at x -12 and cropped it.
         box, c = row["area"], row["cell"]
-        assert c["x"] >= box["x"] - 1e-9, (
-            "%s: starts at x %g, left of %g" % (_tag(row), c["x"], box["x"]))
+        assert c["width"] <= box["width"] + 1e-9, (
+            "%s: a rectangle is %g wide inside an area of %g"
+            % (_tag(row), c["width"], box["width"]))
         # THE TOP IS A CLAIM AT HEIGHT 100 ONLY. The height slider grows the rectangles upward
         # on purpose and is allowed to take them past the area -- that is the trade it makes to
         # keep every bottom edge where it was, and the readout reports it in amber. Everything
@@ -845,7 +882,7 @@ def test_the_block_stays_on_the_canvas_at_every_setting(sweep, geo):
 
 
 @needs_node
-def test_the_wheel_stands_on_the_bottom_margin_and_is_centred_across(sweep, tmpl):
+def test_the_wheel_stands_on_the_bottom_margin_and_is_centred_across(sweep, tmpl, geo):
     """Across it is centred; down it is pinned, to the one gap this board already repeats.
 
     IT WAS CENTRED BOTH WAYS and the vertical half never held still: the slack moved with every
@@ -865,20 +902,27 @@ def test_the_wheel_stands_on_the_bottom_margin_and_is_centred_across(sweep, tmpl
     it to the rectangles instead of the plates.
     """
     drop = PLATE_DROP_OF(tmpl)
+    CARD_A = geo.as_dict()["slots"]["actionA"]
+    CARD_B = geo.as_dict()["slots"]["actionB"]
     by_arrangement = {}
     for row in sweep:
         key = (row["gap"], row["disp"], row["size"], row["height"], row["cols"])
         by_arrangement.setdefault(key, []).append(row)
     for key, rows in by_arrangement.items():
-        area = rows[0]["area"]
         cells = [r["cell"] for r in rows]
         left = min(c["x"] for c in cells)
         right = max(c["x"] + c["width"] for c in cells)
         tag = "gap %d, edge %d, size %d, height %d, cols %d" % key
         if key[4] <= 0:
-            assert abs((left - area["x"]) - (area["x"] + area["width"] - right)) < 1e-6, (
-                "%s: %g of slack on the left and %g on the right"
-                % (tag, left - area["x"], area["x"] + area["width"] - right))
+            # ACROSS IS THE GAP BETWEEN THE TWO CARDS, NOT THE MIDDLE OF THE AREA. It was the
+            # area for three releases, and the area reaches past the cards to the last object
+            # standing in the row -- which put the middle column of duties 85px right of the
+            # line between the two pictures the wheel is a choice about. The area still decides
+            # how BIG the wheel may be; it no longer decides where its middle is.
+            mid = ((CARD_A["x"] + CARD_A["width"]) + CARD_B["x"]) / 2
+            assert abs((left + right) / 2 - mid) < 1e-6, (
+                "%s: the arrangement is centred on %g and the cards' gap on %g"
+                % (tag, (left + right) / 2, mid))
         # THE PIN, measured the way the page draws it: the lowest rectangle's bottom, the drop
         # below it, the plate's own height, and then the same drop again to the board's edge.
         plated = [r for r in rows if r.get("plate") and r["plate"]["hasPlate"]]
@@ -1068,7 +1112,8 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     A constant that happened to equal today's 1174 would pass any check OF today's numbers, so
     this moves the objects and demands the area follow them.
 
-    Falsify: type either end, read the second card's right edge again, or go back to GEO.tithe.
+    Falsify: type either end, read the second card's right edge again, or go back to GEO.tithe
+    or GEO.controls -- neither is drawn, which is the whole point of reading an object.
     """
     def area(g):
         return _node("\n".join([
@@ -1083,10 +1128,10 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     assert base["x"] == want["slots"]["actionA"]["x"], (
         "the area starts at %g and the leftmost card at %g"
         % (base["x"], want["slots"]["actionA"]["x"]))
-    far = want["controls"]
-    assert base["x"] + base["width"] == far["x"] + far["width"], (
-        "the area ends at %g and the control column at %g"
-        % (base["x"] + base["width"], far["x"] + far["width"]))
+    far = want["buildings"]
+    assert base["x"] + base["width"] == far["colX"] - want["gap"], (
+        "the area ends at %g and one gap short of the building stack at %g"
+        % (base["x"] + base["width"], far["colX"] - want["gap"]))
 
     # move the left end
     g = geo.as_dict()
@@ -1105,11 +1150,11 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
 
     # and the right end, on its own
     g = geo.as_dict()
-    g["controls"]["x"] -= 40
+    g["buildings"]["colX"] -= 40
     shrunk = area(g)
-    assert shrunk["x"] == base["x"], "moving the control column moved the area's LEFT edge"
+    assert shrunk["x"] == base["x"], "moving the building stack moved the area's LEFT edge"
     assert shrunk["width"] == base["width"] - 40, (
-        "the control column moved 40 left and the width went from %g to %g"
+        "the building stack moved 40 left and the width went from %g to %g"
         % (base["width"], shrunk["width"]))
 
     # AND THE BOX THE COLUMN REPLACED IS NO LONGER ONE OF ITS ENDS. The two rects agree today,
@@ -1120,11 +1165,15 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
         "moving the Take Tithe box still moves the grid, so v2 is lined up with a box it does "
         "not draw")
 
-    # and the second card is no longer one of its ends
+    # AND THE SECOND CARD IS STILL NOT ONE OF ITS ENDS. The wheel is centred on the gap between
+    # the two cards now, but that is gridCells()' business -- the AREA is what the wheel is
+    # SIZED in, and it answers to the row. Separating the two is what let the wheel move left
+    # without getting smaller.
     g = geo.as_dict()
     g["slots"]["actionB"]["x"] += 55
     assert area(g)["width"] == base["width"], (
-        "moving the second action card changed the grid's width, so it is still one of the ends")
+        "moving the second action card changed the grid's width, so the size is answering to "
+        "the centring")
 
 
 @needs_node
@@ -1147,10 +1196,12 @@ def test_the_build_summary_says_what_the_page_will_draw(tmpl, geo):
     assert m, "the build summary no longer prints the grid's area"
     d = geo.as_dict()
     # THE SAME TWO OBJECTS THE SUMMARY NAMES, bound here so the printed expression can be run.
-    # They are the first action card and the Take Tithe box -- the ends of the row above the
-    # wheel -- and if the summary ever names something else this evaluates to nothing and says
-    # so, which is the point of running it rather than reading it.
-    card, far = d["slots"]["actionA"], d["tithe"]
+    # They are the two action cards -- the wheel is symmetrical about the gap between them -- and
+    # if the summary ever names something else this evaluates to nothing and says so, which is
+    # the point of running it rather than reading it. It has named three different right-hand
+    # objects now: the Tithe box, the control column, and the second card.
+    card = d["slots"]["actionA"]
+    far = {"x": d["buildings"]["colX"] - d["gap"], "width": 0}
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
     m_ = card["x"]
     top = (card["y"] - lift) + card["height"] + m_
@@ -3920,15 +3971,18 @@ def pool(tmpl, geo):
     players = [p["id"] for p in geo.as_dict()["players"]]
     script = "\n".join([
         "var GEO = %s;" % json.dumps({
-            "duties": duties, "controls": geo.as_dict()["controls"],
+            "duties": duties,
             "art": geo.as_dict()["art"],
-            # THE COLUMNS AND THE LINES THE SHORT ONE STANDS ON come from geometry like
-            # everything else here, so a guard cannot pass by agreeing with a shape this file
-            # invented for the block.
+            # NO `controls` RECT. The marks are a row under the City and geometry publishes no
+            # box for them -- see test_the_control_row_is_centred_under_the_city for why it
+            # cannot. Handing one to this harness would let a guard pass against a rect the
+            # board does not have.
+            #
+            # THE ROW COMES FROM GEOMETRY like everything else here, so a guard cannot pass by
+            # agreeing with an order this file invented.
             "marks": {"pad": geo.as_dict()["marks"]["pad"],
                       "order": list(geo.as_dict()["marks"]["order"]),
-                      "columns": [list(c) for c in geo.as_dict()["marks"]["columns"]],
-                      "rows": list(geo.as_dict()["marks"]["rows"])},
+                      "row": list(geo.as_dict()["marks"]["row"])},
             "canvas": geo.as_dict()["canvas"], "slots": geo.as_dict()["slots"],
             # THE PHASE COMES FROM GEOMETRY HERE TOO, so a guard on the gate cannot pass by
             # agreeing with a string this file typed. eligible() reads S.phase against this.
@@ -3966,7 +4020,7 @@ def pool(tmpl, geo):
         _function(tmpl, "titheAt"),
         _function(tmpl, "canTitheAt"),
         _function(tmpl, "lifted"),
-        _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
+        _function(tmpl, "inkRect"), _function(tmpl, "controlRow"),
         "var TRIO_SCALE = %s;" % _decl(tmpl, "TRIO_SCALE"),
         "var TRIO_MIN_AIR = %s;" % _decl(tmpl, "TRIO_MIN_AIR"),
         _function(tmpl, "titheTrio"),
@@ -4029,14 +4083,14 @@ def pool(tmpl, geo):
         # right at the origin and wrong on seven tiles out of eight.
         "out.trio.moved  = titheTrio({x: 500, y: 300, w: %s, h: %s}, SH, MARK_H);" % (FRAME_W, FRAME_H),
         "out.frame = FR;",
-        # THE CONTROL COLUMN'S ROWS IN BOARD COORDINATES, worked out by the page's own function.
-        # It used to be hung off the Take Tithe box's first row, so the two columns' rows were
-        # what had to be compared; there is one column now and what has to be held is its own
-        # evenness and the edge it ends on.
-        "var _C = controlBox(MARK_H), _cb = lifted(GEO.controls);",
-        "out.cols = {box: {y: _cb.y, height: _cb.height, x: _cb.x, width: _cb.width},",
-        "            col: {y: _C.y, height: _C.height, width: _C.width, air: _C.air,",
-        "                  size: _C.size, x: _C.x, rects: []}};",
+        # THE CONTROL ROW'S ARRANGEMENT, worked out by the page's own function. It has no
+        # coordinates in it and that is the point: where the row STANDS is not knowable until
+        # the wheel has placed the City, so what is measured here is the arrangement inside it.
+        "var _C = controlRow(MARK_H);",
+        "out.row = {width: _C.width, height: _C.height, size: _C.size, gutter: _C.gutter,",
+        "           rects: GEO.marks.row.map(function(name){ var r = _C.rects[name];",
+        "             return {name: name, left: r.left, top: r.top,",
+        "                     width: r.width, height: r.height}; })};",
         # EVERY MARK'S DRAWN RECTANGLE IN BOARD COORDINATES. The box a mark is given IS the
         # drawing it holds now, so these are the inks and there is no second set of numbers.
         # AGAINST THE PANEL'S OWN TOP, with no border added. `.cbox` paints none -- its rule is
@@ -4049,24 +4103,13 @@ def pool(tmpl, geo):
         # the foot of one as the head of the other. The LONG column keeps the name `rects` --
         # it is the one that divides the row and the one the rhythm guard measures -- and
         # `lines` is the set of centres both columns are placed against.
-        "out.cols.col.byColumn = GEO.marks.columns.map(function(names){",
-        "  return names.map(function(name){ var r = _C.rects[name];",
-        "    return {name: name, top: _C.y + r.top, left: r.left,",
-        "            width: r.width, height: r.height, col: r.col}; }); });",
-        "out.cols.col.rects = out.cols.col.byColumn[0];",
-        "out.cols.col.lines = _C.lines.map(function(v){ return _C.y + v; });",
-        "out.cols.col.panelWidth = _C.panelWidth;",
-        # AND AT TWO OTHER MARK SIZES, because the column's width and its spacing both follow the
+        # AND AT TWO OTHER MARK SIZES, because the row's width and its spacing both follow the
         # icons slider and a rule stated once at the default is a rule about the default.
-        "out.colSized = {};",
-        "[30, %s, 66].forEach(function(z){ var c = controlBox(z);" % BOX_MARK_H,
-        # THE LONG COLUMN'S DRAWINGS AND THE PANEL'S WIDTH. `c.width` spans both columns and
-        # the gutter now, and the row is divided by the long column alone, so weighing all five
-        # drawings against a block-wide box would be comparing two different things.
-        "  out.colSized[z] = {x: c.x, width: c.panelWidth, blockWidth: c.width,",
-        "                     size: c.size, air: c.air, height: c.height,",
-        "                     drawn: GEO.marks.columns[0].map(function(n){",
-        "                       return c.rects[n].height; })}; });",
+        "out.rowSized = {};",
+        "[30, %s, 66].forEach(function(z){ var c = controlRow(z);" % BOX_MARK_H,
+        "  out.rowSized[z] = {width: c.width, height: c.height, size: c.size, gutter: c.gutter,",
+        "                     drawn: GEO.marks.row.map(function(n){",
+        "                       return c.rects[n].width; })}; });",
         # THE DEMO OCCUPANCY PROVES LESS THAN IT LOOKS, which three mutations found at once. Every
         # seat that stands on the cornucopia ALSO stands on a silver tile, so removing the union
         # changes nothing; every seat on Taxation already holds wheat, so counting Taxation
@@ -4470,7 +4513,7 @@ def test_a_control_is_drawn_at_the_height_the_duty_line_draws_a_resource(tmpl):
     box's rows and inherited it. Map, Hire and Confirm are read down the same board as the duty
     marks, so they are drawn at the same height, and the icons slider moves all of them.
 
-    TOLD, NOT ASKED. controlBox takes the size as an argument so that a question about the column
+    TOLD, NOT ASKED. controlRow takes the size as an argument so that a question about the column
     does not drag plateFor, bandFor, gridCells and a live #board in with it -- which is what lets
     the guards above drive it at three sizes. What this asserts is the other half: that the page
     hands it the DUTY LINE's number and not one of its own.
@@ -4479,7 +4522,7 @@ def test_a_control_is_drawn_at_the_height_the_duty_line_draws_a_resource(tmpl):
     so a tile that expands cannot put three drawings on the board at a size the slider does not
     reach.
 
-    Falsify: type a size at either call site, or let controlBox work the height out again.
+    Falsify: type a size at either call site, or let controlRow work the height out again.
     """
     src = _code(_function(tmpl, "lineMarkHeight"))
     assert "bandFor(" in src and "iconScale()" in src, (
@@ -4488,14 +4531,14 @@ def test_a_control_is_drawn_at_the_height_the_duty_line_draws_a_resource(tmpl):
         "the height is no longer measured from a real cell:\n%s" % src)
 
     body = _code(tmpl)
-    assert "controlBox(lineMarkHeight())" in body, (
+    assert "controlRow(lineMarkHeight())" in body, (
         "the control column is not sized from the duty line, so it can drift from the marks")
     assert re.search(r"titheTrio\(L\.titheFrame, tshapes, tat\.h\)", body), (
         "the wildcard's three are not sized from the resource they replace")
 
     # AND NOBODY HANDS EITHER A NUMBER. A literal at a call site is the whole failure coming
     # back, with the column and the line agreeing until either moves.
-    typed = re.findall(r"(?:controlBox\(|titheTrio\([^)]*,)\s*[\d.]+\s*[,)]", body)
+    typed = re.findall(r"(?:controlRow\(|titheTrio\([^)]*,)\s*[\d.]+\s*[,)]", body)
     assert not typed, "a size is typed into a call instead of coming from the line: %s" % typed
 
 
@@ -6288,192 +6331,211 @@ def test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state(tmpl):
 
 
 @needs_node
-def test_the_control_column_ends_where_the_action_row_ends(pool, geo, tmpl):
-    """THE RIGHT-HAND EDGE IS THE ROW'S, AND THE DUTY GRID READS THE SAME ONE.
+def test_the_control_row_is_centred_under_the_city(pool, geo, tmpl):
+    """THE ROW STANDS ON THE CITY, AND THE DUTY GRID NO LONGER READS A BOX NOBODY DRAWS.
 
-    geometry puts the three controls on y values of its own -- 265, 333 and 432, unevenly spaced
-    because the commit was given extra air -- which belong to no line anything else on this board
-    uses, and v1 draws them there. v2 does not. They stood against the Take Tithe box for a
-    release: same size as a resource, same three rows, and the box's own right-hand edge.
+    The marks spent two releases in a column at the end of the action row, right-aligned inside a
+    rect geometry published for them. The buildings want that end of the row, and the question
+    "where do five marks go" turned out to have a better answer than "where they were": under the
+    City, which is the one cell on the wheel with dead space beneath it and the middle of the
+    board.
 
-    THE BOX IS GONE AND THE EDGE IS NOT. SIDE_X - GAP is where the action row has always stopped
-    -- PLAY_W is measured to it and the Tithe happened to be the object sitting on it -- so the
-    column takes that line and nothing else in the row moves. The duty grid lines its own
-    right-hand end up with the rightmost object in the row, which is now this column, and the
-    two have to be reading ONE number: a grid lined up with a rect nothing draws is lined up
-    with a coincidence.
+    WHICH MEANS THE ROW HAS NO RECT, and cannot. The City is a cell three sliders move, so the
+    row is placed at the end of drawGrid() once the wheel knows where it put things, and what
+    controlRow() works out is the arrangement INSIDE it and nothing else. A coordinate in there
+    would be a coordinate about a place this function cannot know.
 
-    RIGHT-ALIGNED INSIDE THE PUBLISHED BOX, not filling it. The box is one ribbon column wide and
-    a mark is about a third of that; what the eye lines up on is the end.
+    AND THE GRID READS AN OBJECT THAT IS DRAWN. gridArea() ended on GEO.controls, which is no
+    longer published for exactly this reason -- a grid lined up with a rect nothing draws is
+    lined up with a coincidence. It ends one gap short of the building stack now, which is the
+    same number and a reader you can see.
 
-    Falsify: hang the column off GEO.tithe again, right-align it to the canvas margin, or let
-    gridArea keep its own idea of where the row stops.
+    Falsify: put a coordinate back in controlRow, send gridArea back to GEO.controls or
+    GEO.tithe, or place the row off anything but the City's own cell.
     """
-    src = _code(_function(tmpl, "controlBox"))
-    assert "lifted(GEO.controls)" in src, (
-        "the control column no longer takes its box from geometry:\n%s" % src)
-    assert "GEO.tithe" not in src, (
-        "the column is laid out against the Take Tithe box again:\n%s" % src)
-    assert "GEO.canvas" not in src, (
-        "the column is measured off the canvas rather than off the row:\n%s" % src)
-    # THE NAMES AND THE PAD, AND NOTHING WITH A y IN IT. `pad` is a margin and `column` is the
-    # list of marks in the order they are drawn -- geometry owns both, and neither says where
-    # anything goes. The per-mark rects beside them are v1's placement, worked out from the
-    # titles' line and the row's foot, and reading one here would put a v2 mark on a v1 line.
-    # `columns` AND `rows` ARE ALLOWED FOR THE SAME REASON `order` IS: neither carries a
-    # coordinate. One says which marks share a panel, the other says which of the long column's
-    # LINES -- an index, not a y -- the short column's marks stand on. What is still forbidden
-    # is geometry's per-mark rects, which are v1's placement worked out from the titles' line.
+    src = _code(_function(tmpl, "controlRow"))
+    for gone in ("GEO.controls", "GEO.tithe", "GEO.canvas", "GEO.slots", "lifted("):
+        assert gone not in src, (
+            "controlRow is reading a position again (%s):\n%s" % (gone, src))
     bare = src
-    for allowed in ("GEO.marks.pad", "GEO.marks.order", "GEO.marks.columns", "GEO.marks.rows"):
+    for allowed in ("GEO.marks.pad", "GEO.marks.row"):
         bare = bare.replace(allowed, "")
-    assert "GEO.marks." not in bare, (
-        "the column is reading geometry's own control rects again:\n%s" % src)
+    assert "GEO." not in bare, (
+        "controlRow is reading geometry for something other than its names and its pad:\n%s" % src)
 
     area = _code(_function(tmpl, "gridArea"))
-    assert "GEO.controls" in area and "GEO.tithe" not in area, (
-        "the duty grid does not end on the control column:\n%s" % area)
+    # ASKED OF THE WIDTH AND NOT OF THE FUNCTION. Naming a rect somewhere in here proves nothing:
+    # an earlier version of this guard passed a mutation that declared one object and then
+    # measured with another that is the same number today and a different thing tomorrow. What
+    # has to be read is the expression the width is actually made of.
+    width = re.search(r"width:\s*\(([^)]*)\)\s*-\s*a\.x", area)
+    assert width and "colX" in width.group(1), (
+        "the duty grid's width is not measured from the building stack's own edge:\n%s" % area)
+    for gone in ("GEO.controls", "GEO.tithe", "GEO.side"):
+        assert gone not in area, (
+            "the duty grid is back on a rect nothing draws (%s):\n%s" % (gone, area))
 
+    # THE NUMBER DID NOT CHANGE, WHICH IS THE WHOLE POINT. One slice in from the working column's
+    # right edge, less one gap, is where the action row has always stopped.
     g = geo.as_dict()
     row_end = g["side"]["x"] - g["gap"]
-    c = g["controls"]
-    assert c["x"] + c["width"] == row_end, (
-        "the control column ends at %g where the action row stops at %g"
-        % (c["x"] + c["width"], row_end))
-    assert g["tithe"]["x"] + g["tithe"]["width"] == row_end, (
-        "the Take Tithe box no longer ends on that line, so v1 and v2 have parted company")
+    assert g["buildings"]["colX"] - g["gap"] == row_end, (
+        "the stack puts the row's end at %g where it has always been %g"
+        % (g["buildings"]["colX"] - g["gap"], row_end))
 
-    # AND THE DRAWN PANEL ENDS THERE TOO, AT EVERY MARK SIZE. The width follows the icons slider,
-    # so a column anchored by its LEFT edge would keep the published box and still wander.
-    C = pool["cols"]
-    assert abs((C["col"]["x"] + C["col"]["width"]) - (C["box"]["x"] + C["box"]["width"])) < 1e-9, (
-        "the drawn column ends at %g inside a box that ends at %g"
-        % (C["col"]["x"] + C["col"]["width"], C["box"]["x"] + C["box"]["width"]))
-    # THE BLOCK's RIGHT EDGE, not the left panel's: `width` is one panel now and `blockWidth`
-    # spans both columns and the gutter. It is the block that lands on geometry's line.
-    ends = {round(v["x"] + v["blockWidth"], 9) for v in pool["colSized"].values()}
-    assert len(ends) == 1, (
-        "the block's right edge moves with the mark size: %s" % sorted(ends))
+    place = _code(_function(tmpl, "placeControlRow"))
+    assert 'GRIDPOS["city"]' in place or "GRIDPOS.city" in place, (
+        "the row is not placed off the City's own cell:\n%s" % place)
+    assert "GEO.gapWide" in place, (
+        "the air under the City is a number of its own again rather than the board's:\n%s" % place)
+    assert "offsetWidth" in place, (
+        "the row is centred on a width it assumed rather than the one it was drawn at:\n%s"
+        % place)
 
     draw = _code(_function(tmpl, "drawMarks"))
-    assert re.search(r"top:\s*px\(R\.top\)", draw) and "C.rects[name]" in draw, (
-        "the marks are not placed on the rows the column worked out for them -- which are per "
-        "mark now, because each one's box is placed under its own drawing:\n%s" % draw)
+    assert re.search(r"left:\s*px\(R\.left\)", draw) and "C.rects[name]" in draw, (
+        "the marks are not placed on the rectangles the row worked out for them:\n%s" % draw)
     assert re.search(r"width:\s*px\(R\.width\)", draw), (
-        "the marks are not drawn at the rectangle the column measured for them:\n%s" % draw)
-    assert "box(marked(" not in draw, "the old geometry-driven placement is still here"
+        "the marks are not drawn at the rectangle the row measured for them:\n%s" % draw)
 
 
 @needs_node
-def test_the_control_column_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
-    """AS MANY EQUAL GAPS AS THERE ARE MARKS PLUS ONE -- AND THE GAPS ARE BETWEEN THE DRAWINGS.
+def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
+    """THE MIDDLE COLUMN OF DUTIES SITS ON THE GAP BETWEEN THE TWO PICTURES IT IS A CHOICE ABOUT.
 
-    The column used to get its evenness for nothing by borrowing the Take Tithe box's rows, and
-    then stated the same arithmetic itself when that box went. Both versions divided the BOXES,
-    which is the right answer only while every drawing fills its own square. They do not: a
-    control is fitted into a square by its longer side, so a wide drawing stops short of the
-    height and `object-fit` centres it there. Even boxes then read as uneven air -- the map's
-    drawing covers 94% of its square's height against the confirm's 99%, so the top of the
-    column was three pixels looser than the foot and nothing in the arrangement said why.
+    The area ran to the last object standing in the action row for three releases -- the Tithe
+    box, then the control column, then the building stack -- and every one of those put its
+    centre to the RIGHT of the cards' own. Measured: 615 against 530, which is 85px of a wheel
+    that is off-centre from the only thing it answers to.
 
-    SO THE INK IS WHAT IS DIVIDED, and the box is placed under it: the drawing sits centred in
-    its box, so a box whose ink is shorter hangs half the difference above the line that ink has
-    to start on. What this guard measures is the ink line, not the box top.
+    ENDING ON THE SECOND CARD MAKES IT SYMMETRICAL BY CONSTRUCTION. The area is the two cards end
+    to end, so its centre IS the centre of the gap between them, and no arithmetic anywhere has
+    to agree with anything for that to stay true.
 
-    AND FOUR MARKS, NOT THREE. Start again sits above the confirm. The confirm keeps the foot of
-    the column because it is the mark that ends a turn, and the restart is the thing you reach
-    for instead of it.
-
-    Falsify: divide the boxes rather than the ink; collect the slack at the ends; space by a
-    typed number; place the box where the ink goes and let the drawing sit low in it; let the
-    column take the whole of the action row's height.
+    Falsify: send the area back to the stack, to GEO.side or to the canvas, or centre the block
+    on anything but the area.
     """
-    C = pool["cols"]["col"]
-    border = float(_decl(tmpl, "PANEL_BORDER"))
+    g = geo.as_dict()
+    area = _node("\n".join([
+        "var GEO = %s;" % json.dumps(g),
+        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+        _function(tmpl, "gridArea"),
+    ]), "gridArea()")
+
+    a, b = g["slots"]["actionA"], g["slots"]["actionB"]
+    gap_centre = ((a["x"] + a["width"]) + b["x"]) / 2
+
+    # THE AREA IS NOT WHAT IS CENTRED. It is what the wheel is SIZED in and it answers to the
+    # row, ending one gap short of the building stack -- which is why the wheel could move left
+    # without getting smaller. Both halves asserted, so the two cannot be quietly joined up.
+    assert area["x"] + area["width"] == g["buildings"]["colX"] - g["gap"], (
+        "the area no longer ends on the building stack, so the size is answering to the centring")
+    assert abs((area["x"] + area["width"] / 2) - gap_centre) > 1, (
+        "the area happens to be centred on the gap, so this guard cannot tell the two apart")
+
+    cells = _node("\n".join([
+        "var GEO = %s;" % json.dumps(g),
+        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+        "var GRID = %s;" % json.dumps(_grid_defaults()),
+        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
+        # THE PLATES' HANG IS PART OF THE ARRANGEMENT, so gridCells() calls plateHang() to pay
+        # for it and the harness has to carry that whole chain. Stubbing it would be worse than
+        # leaving it out: a stub that returned 0 would move the rectangles vertically and this
+        # guard would still pass, because what it measures is horizontal.
+        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+        _function(tmpl, "plateHeight"),
+        _function(tmpl, "plateHang"),
+        _function(tmpl, "gridArea"),
+        _function(tmpl, "gridCells"),
+    ]), "gridCells()")
+    left = min(c["x"] for c in cells)
+    right = max(c["x"] + c["width"] for c in cells)
+    assert abs((left + right) / 2 - gap_centre) < 1e-6, (
+        "the arrangement is centred on %g and the gap between the cards on %g"
+        % ((left + right) / 2, gap_centre))
+
+    # AND IT REACHES PAST THE MODULE, which is the price and is deliberate: the overhang lands in
+    # the canvas's free column, and drawGrid counts anything that leaves the CANVAS instead.
+    assert left < 0, (
+        "the arrangement no longer reaches past the module, so either the wheel shrank or the "
+        "cards moved")
+
+    # AND THE STACK IS CLEAR OF IT, which is the other half of why this is safe to do: the room
+    # the wheel gives up is board nobody else is standing in.
+    assert area["x"] + area["width"] <= g["buildings"]["colX"] - g["gap"], (
+        "the wheel's area runs into the building stack")
+
+
+@needs_node
+def test_the_control_row_spaces_its_marks_by_ink_end_to_end(pool, geo, tmpl):
+    """EQUAL GAPS BETWEEN THE DRAWINGS, ACROSS INSTEAD OF DOWN, and the same argument as before.
+
+    Measured by box, the gaps come out uneven by the difference between the map's drawing and the
+    confirm's -- the two are 94% and 99% of their squares -- and nothing in the arrangement says
+    why. What the eye measures is ink to ink, so that is what is spaced.
+
+    AND THEY SIT ON ONE LINE. A row of five drawings of different heights has to agree about
+    something vertical; what it agrees on is their middles, so the tallest sets the row's height
+    and every other one is centred in it.
+
+    THE GUTTER IS NOT A NUMBER OF ITS OWN. It is twice the pad a mark already keeps, because two
+    edges face each other across it -- the same gutter the two panels used to have between them,
+    which is the one piece of that arrangement worth keeping.
+
+    Falsify: space the boxes instead of the ink, top-align the drawings, or type a gutter.
+    """
+    R = pool["row"]
+    order = geo.as_dict()["marks"]["row"]
+    rects = R["rects"]
+    assert [r["name"] for r in rects] == order and len(order) == 5, (
+        "the row no longer holds one rectangle per mark of %s: %s" % (order, rects))
+
+    gaps = [round(rects[i + 1]["left"] - (rects[i]["left"] + rects[i]["width"]), 9)
+            for i in range(len(rects) - 1)]
+    assert set(gaps) == {round(R["gutter"], 9)}, (
+        "the drawings are %s apart against a gutter of %g" % (gaps, R["gutter"]))
+
     pad = geo.as_dict()["marks"]["pad"]
-    # THE LONG COLUMN IS WHAT DIVIDES THE ROW. The short one stands on the lines that come out
-    # of it and is guarded next door; measuring the rhythm against a flat list of all five would
-    # read the foot of one column as the head of the other.
-    order = list(geo.as_dict()["marks"]["columns"][0])
-    rects = C["rects"]
-    n = len(rects)
-    assert n == len(order) == 3 and [r["name"] for r in rects] == order, (
-        "the long column no longer holds one rectangle per mark of %s: %s" % (order, rects))
+    assert abs(R["gutter"] - 2 * pad) < 1e-9, (
+        "the gutter is %g against a pad of %g" % (R["gutter"], pad))
 
-    # THE GAPS BETWEEN THE DRAWINGS, which is what the eye measures -- and the box a mark is
-    # given IS its drawing, so these are the same numbers read once.
-    air = C["air"]
-    gaps = [round(rects[i + 1]["top"] - (rects[i]["top"] + rects[i]["height"]), 9)
-            for i in range(n - 1)]
-    assert set(gaps) == {round(air, 9)}, (
-        "the drawings are %s apart against %g of air above the first" % (gaps, air))
-    # AND THE TWO ENDS ARE MEASURED AGAINST THE PANEL ITSELF, not against the panel less a
-    # border it does not paint. Measuring the ends the way the arithmetic computed them is how a
-    # two-pixel-deeper foot survived every version of this guard: the formula agreed with itself
-    # and the board did not. The photograph of the rendered column is what caught it.
-    top = rects[0]["top"] - C["y"]
-    below = (C["y"] + C["height"]) - (rects[-1]["top"] + rects[-1]["height"])
-    assert abs(top - air) < 1e-9 and abs(below - air) < 1e-9, (
-        "the column leaves %g above its drawings and %g below, against %g between them"
-        % (top, below, air))
+    # THE ROW IS AS TALL AS ITS TALLEST DRAWING, and every other one is centred in that.
+    tall = max(r["height"] for r in rects)
+    assert abs(R["height"] - tall) < 1e-9, (
+        "the row is %g tall against a tallest drawing of %g" % (R["height"], tall))
+    for r in rects:
+        want = (tall - r["height"]) / 2
+        assert abs(r["top"] - want) < 1e-9, (
+            "%s sits %g down the row where centring it puts it at %g"
+            % (r["name"], r["top"], want))
 
-    # AND A MARK IS ITS DRAWING'S SHAPE, not a square with the drawing adrift in it. `.mark` is a
-    # grid that centres its item, so a drawing taller than its box sizes the row instead and
-    # overflows into the mark below -- which is what a square box did to the hire mark.
+    # AND EVERY DRAWING IS ITS OWN INK AT THIS SIZE, which is what makes the spacing mean
+    # anything: equal gaps between boxes that are not the drawings would be equal gaps between
+    # the wrong things.
     for r in rects:
         shape = COLUMN_SHAPES["control:" + r["name"]]
-        # AND THE SLOT A MARK IS TOLD TO SIT SMALLER IN IS SMALLER BY THAT MUCH, which is the
-        # only number in this column that is a judgement; see OPTICAL in the generator.
-        fit = C["size"] * COLUMN_OPTICAL.get("control:" + r["name"], 1)
+        fit = R["size"] * COLUMN_OPTICAL.get("control:" + r["name"], 1)
         want = ({"width": fit, "height": fit / shape} if shape >= 1
                 else {"width": fit * shape, "height": fit})
         assert abs(r["width"] - want["width"]) < 1e-9 and (
             abs(r["height"] - want["height"]) < 1e-9), (
             "%s is drawn %g x %g where its ink at this size is %g x %g"
             % (r["name"], r["width"], r["height"], want["width"], want["height"]))
-        assert max(r["width"], r["height"]) <= C["size"] + 1e-9, (
-            "%s is drawn bigger than the column's own size: %s against %g"
-            % (r["name"], r, C["size"]))
-        if COLUMN_OPTICAL.get("control:" + r["name"]):
-            assert max(r["width"], r["height"]) < C["size"] - 1e-9, (
-                "%s is told to sit smaller in its slot and fills it anyway: %s against %g"
-                % (r["name"], r, C["size"]))
-        # CENTRED ACROSS ITS OWN PANEL, which only matters once they are different widths --
-        # and the panel is no longer the block: `width` spans both columns and their gutter now,
-        # so centring against it would push every mark half a column to the right.
-        want_left = (C["panelWidth"] - 2 * border - r["width"]) / 2
-        assert abs(r["left"] - want_left) < 1e-9, (
-            "%s sits %g from the column's edge where centring it puts it at %g"
-            % (r["name"], r["left"], want_left))
+        assert max(r["width"], r["height"]) <= R["size"] + 1e-9, (
+            "%s is drawn bigger than the row's own size: %s against %g"
+            % (r["name"], r, R["size"]))
 
-    # AND THEY ARE NOT ALL THE SAME SHAPE IN HERE, so none of the above is a rule about four
-    # squares that happens to hold: with four squares, spacing the boxes and spacing the ink are
-    # the same arrangement and this guard could not tell them apart.
-    assert len({round(r["height"], 6) for r in rects}) > 1, (
-        "every mark in this harness is the same height: %s" % rects)
+    # THE HARNESS HAS TO HOLD MARKS OF DIFFERENT SHAPES or none of the above proves anything.
+    assert len({round(r["width"], 6) for r in rects}) > 1, (
+        "every mark in this harness is the same width: %s" % rects)
 
-    # AND IT STANDS ON THE ACTION ROW'S OWN LINES, top and bottom.
-    #
-    # It used to fill the rect geometry publishes for it, which is the row less 22 of room for a
-    # heading this column does not have. That put the air above the first mark against a line
-    # nothing draws, while the air below the last stopped short of the line every other object in
-    # the row ends on -- so the two margins the eye actually compares, against the card beside
-    # it, were different by 22. Dividing the row's own height makes them the same and gives the
-    # 22 back as air between the marks.
-    art = geo.as_dict()["art"]
-    row = {"y": art["y"] - _lift(geo), "height": art["height"]}
-    assert C["y"] == row["y"] and C["height"] == row["height"], (
-        "the column is not standing on the action row's lines: %s against %s" % (C, row))
-
-    # AND THE SPACING FOLLOWS THE MARK, at three sizes, so none of this is true only at 51.83.
-    for z, v in pool["colSized"].items():
-        got = (v["height"] - sum(v["drawn"])) / (n + 1)
-        assert abs(v["air"] - got) < 1e-9, (
-            "at a mark of %s the column leaves %g between drawings where %d equal gaps give %g"
-            % (z, v["air"], n + 1, got))
-        want = v["size"] + 2 * pad + 2 * border
+    # AND AT EVERY MARK SIZE, because the width follows the icons slider.
+    for z, v in pool["rowSized"].items():
+        want = sum(v["drawn"]) + (len(v["drawn"]) - 1) * v["gutter"]
         assert abs(v["width"] - want) < 1e-9, (
-            "at a mark of %s the column is %g wide where one mark plus its margins is %g"
+            "at a mark of %s the row is %g wide where its drawings and gutters come to %g"
             % (z, v["width"], want))
 
 
@@ -6495,10 +6557,11 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     order = list(geo.as_dict()["marks"]["order"])
-    # IN THE LONG COLUMN, because that is the one whose drawings divide the row. A borrowed
-    # mark in the SHORT column changes no gap at all, so the evenness half of this guard would
-    # hold however wrongly the borrow was measured.
-    long = list(geo.as_dict()["marks"]["columns"][0])
+    # ANY MARK IN THE ROW WILL DO NOW. This used to have to be one of the three in the long
+    # column, because a borrowed drawing in the short one changed no gap at all and the evenness
+    # half of the guard would have held however wrongly the borrow was measured. One row means
+    # every mark's width is in every gap after it.
+    long = list(geo.as_dict()["marks"]["row"])
     missing = long[-1]
     size = 50.0
     # A PLACEHOLDER THAT IS NOT SQUARE AND NOT THE MARK'S OWN SHAPE, so a slot measured from
@@ -6510,17 +6573,17 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
     images = {"control:%s" % n: "data:," for n in order if n != missing}
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({
-            "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
+            "art": geo.as_dict()["art"],
             "marks": {"pad": geo.as_dict()["marks"]["pad"], "order": order,
-                      "columns": [list(c) for c in geo.as_dict()["marks"]["columns"]],
-                      "rows": list(geo.as_dict()["marks"]["rows"])}}),
+                      "row": list(geo.as_dict()["marks"]["row"])}}),
         "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
         "var LIFT = %d;" % _lift(geo),
         "var SHAPES = %s;" % json.dumps(shapes),
         "var OPTICAL = {};" ,
         "var IMAGES = %s;" % json.dumps(images),
-        _function(tmpl, "lifted"), _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
-        "function readOut(){ var c = controlBox(%g); return {rects: c.rects, air: c.air}; }"
+        _function(tmpl, "lifted"), _function(tmpl, "inkRect"), _function(tmpl, "controlRow"),
+        "function readOut(){ var c = controlRow(%g);"
+        " return {rects: c.rects, gutter: c.gutter}; }"
         % size]), "readOut()")
 
     r = got["rects"][missing]
@@ -6533,132 +6596,50 @@ def test_a_mark_with_no_cut_is_spaced_as_the_drawing_it_borrows(tmpl, geo):
         "mark under it moves")
     assert abs(r["height"] - size / shapes["control:%s" % missing]) > 1e-9, (
         "the borrowed mark is spaced by the shape of the cut it does NOT have")
-    # AND THE COLUMN IS STILL EVEN WITH ONE BORROWED MARK IN IT.
-    tops = [got["rects"][n] for n in long]
-    gaps = [round(tops[i + 1]["top"] - (tops[i]["top"] + tops[i]["height"]), 9)
+    # AND THE ROW IS STILL EVEN WITH ONE BORROWED MARK IN IT. Across now rather than down: a
+    # borrowed drawing measured as a square would be the wrong WIDTH, and every mark after it
+    # would sit that much out.
+    across = [got["rects"][n] for n in long]
+    gaps = [round(across[i + 1]["left"] - (across[i]["left"] + across[i]["width"]), 9)
             for i in range(len(long) - 1)]
-    assert set(gaps) == {round(got["air"], 9)}, (
-        "with one mark borrowing a drawing the column is %s apart against %g of air"
-        % (gaps, got["air"]))
+    assert set(gaps) == {round(got["gutter"], 9)}, (
+        "with one mark borrowing a drawing the row is %s apart against a gutter of %g"
+        % (gaps, got["gutter"]))
+
+
 
 
 @needs_node
-def test_the_short_column_stands_on_the_long_one_s_lines(pool, geo):
-    """Both columns share one rhythm, and the short one is placed by CENTRE.
+def test_the_control_row_is_one_element_that_paints_nothing(tmpl, geo):
+    """ONE ELEMENT, NO GROUND, NO EDGE -- and it keeps the id every probe photographs.
 
-    DIVIDING THE ROW TWICE IS THE OBVIOUS THING AND IT IS WRONG. Three marks and two marks each
-    given their own n+1 gaps come out 9.7 and 52.5 apart -- measured off the board, not guessed
-    -- so the short column floats with five times the air of the one beside it and nothing lines
-    up with anything. The block reads as two unrelated panels. So the long column divides the
-    row and the short one stands on two of the lines that fall out of it.
+    The column wore a panel because three marks stacked in a corner needed one to read as a
+    group. Five on a line under the City do not, and a plate there would read as a thirteenth
+    duty on the wheel and lie about the hit target, which is the whole plate for a duty and the
+    glyph here. So the row positions and paints nothing.
 
-    BY CENTRE AND NOT BY TOP. The drawings are not the same height as the ones they stand
-    beside -- the turn restart is 1.05 wide to the hire's 1.0 and the correction differs too --
-    so a shared top edge would be a shared line only by coincidence, and would drift the moment
-    either drawing was recut.
+    THE TWO PANELS ARE GONE WITH IT. They existed so the gutter between the things you do and the
+    things you undo was ground rather than panel; with nothing painted anywhere, every gap is
+    ground and the distinction costs no elements at all.
 
-    Falsify: space the short column by its own count, place it by top, or point `rows` at lines
-    the long column does not have.
-    """
-    C = pool["cols"]["col"]
-    cols = [list(c) for c in geo.as_dict()["marks"]["columns"]]
-    rows = list(geo.as_dict()["marks"]["rows"])
-    lines = C["lines"]
-    assert len(C["byColumn"]) == len(cols) == 2, (
-        "the block is not two columns any more: %s" % (cols,))
-    assert len(lines) == len(cols[0]), (
-        "there are %d lines for a long column of %d marks" % (len(lines), len(cols[0])))
-    assert len(rows) == len(cols[1]), (
-        "%d lines are named for a short column of %d marks" % (len(rows), len(cols[1])))
-    assert all(0 <= r < len(lines) for r in rows), (
-        "the short column is sent to lines %s and there are only %d" % (rows, len(lines)))
-    assert len(set(rows)) == len(rows), "two marks are sent to the same line: %s" % rows
-
-    # the long column's own drawings are centred on those lines, which is what makes them lines
-    for r, want in zip(C["byColumn"][0], lines):
-        got = r["top"] + r["height"] / 2
-        assert abs(got - want) < 1e-9, (
-            "%s is centred at %g and its line is at %g" % (r["name"], got, want))
-    # and the short column's are centred on the ones it was given
-    for r, row in zip(C["byColumn"][1], rows):
-        got = r["top"] + r["height"] / 2
-        assert abs(got - lines[row]) < 1e-9, (
-            "%s stands at %g where line %d is at %g" % (r["name"], got, row, lines[row]))
-
-    # AND `rows` IS ACTUALLY READ, which the check above cannot show while it happens to say
-    # (0, 1): against that, "stand on the line you were given" and "stand on the line of your
-    # own index" are the same instruction, and a layout that ignored `rows` entirely would pass
-    # every assertion so far. A mutation proved exactly that. So the arithmetic is run again
-    # with lines it was NOT given by geometry.
-    for sent in ([1, 2], [2, 0]):
-        got = _node("\n".join([
-            "var GEO = %s;" % json.dumps({
-                "controls": geo.as_dict()["controls"], "art": geo.as_dict()["art"],
-                "marks": dict(geo.as_dict()["marks"], rows=sent)}),
-            "var PANEL_BORDER = %s;" % _decl(_tmpl_text(), "PANEL_BORDER"),
-            "var LIFT = %d;" % _lift(geo),
-            "var SHAPES = %s;" % json.dumps(COLUMN_SHAPES),
-            "var OPTICAL = %s;" % json.dumps(COLUMN_OPTICAL),
-            "var IMAGES = %s;" % json.dumps({k: "data:," for k in COLUMN_SHAPES}),
-            _function(_tmpl_text(), "lifted"), _function(_tmpl_text(), "inkRect"),
-            _function(_tmpl_text(), "controlBox"),
-            "function readOut(){ var c = controlBox(50);",
-            "  return {lines: c.lines, short: GEO.marks.columns[1].map(function(n){",
-            "    var r = c.rects[n]; return r.top + r.height / 2; })}; }"]), "readOut()")
-        for centre, row in zip(got["short"], sent):
-            assert abs(centre - got["lines"][row]) < 1e-9, (
-                "sent to lines %s, the short column stands at %s against lines %s"
-                % (sent, got["short"], got["lines"]))
-
-
-@needs_node
-def test_the_two_panels_are_two_elements_with_ground_between_them(tmpl, geo):
-    """One element per column, a gutter of two pads, and the block still ends on the row.
-
-    THEY ARE TWO PANELS AND NOT ONE WIDE ONE. A single element spanning both columns would paint
-    the gutter, and the gutter is ground -- what separates the things you do from the things you
-    undo is that there is board between them.
-
-    THE GUTTER IS NOT A NUMBER OF ITS OWN. It is twice the pad a mark already keeps from its own
-    panel's edge, because two edges face each other across it. A third spacing constant is a
-    third thing to keep in step with the other two.
+    Falsify: give `.crow` a background or a border, split it into panels again, or rename it out
+    from under the probes.
     """
     draw = _code(_function(tmpl, "drawMarks"))
-    assert "C.panels.map" in draw or "C.panels.forEach" in draw, (
-        "the marks are not drawn into one element per column:\n%s" % draw)
-    assert 'panels[R.col]' in draw, (
-        "a mark is not put into the panel its column says it belongs to:\n%s" % draw)
+    assert "C.panels" not in draw and "panels[R.col]" not in draw, (
+        "the marks are being drawn into panels again:\n%s" % draw)
     assert '"controls"' in draw, (
-        "the first panel has lost the id every probe photographs")
-    box = _code(_function(tmpl, "controlBox"))
-    assert "2 * pad" in box, "the gutter is no longer two pads"
-    pad = geo.as_dict()["marks"]["pad"]
-    got = _node("\n".join([
-        "var GEO = %s;" % json.dumps({"controls": geo.as_dict()["controls"],
-            "art": geo.as_dict()["art"], "marks": geo.as_dict()["marks"]}),
-        "var PANEL_BORDER = %s;" % _decl(tmpl, "PANEL_BORDER"),
-        "var LIFT = %d;" % _lift(geo),
-        "var SHAPES = %s;" % json.dumps(COLUMN_SHAPES),
-        "var OPTICAL = %s;" % json.dumps(COLUMN_OPTICAL),
-        "var IMAGES = %s;" % json.dumps({k: "data:," for k in COLUMN_SHAPES}),
-        _function(tmpl, "lifted"), _function(tmpl, "inkRect"), _function(tmpl, "controlBox"),
-        "function readOut(){ var c = controlBox(50);",
-        "  return {panels: c.panels, width: c.width, x: c.x, gutter: c.gutter,",
-        "          panelWidth: c.panelWidth}; }"]), "readOut()")
-    assert abs(got["gutter"] - 2 * pad) < 1e-9, (
-        "the gutter is %g against a pad of %g" % (got["gutter"], pad))
-    p = got["panels"]
-    assert len(p) == 2, "there are %d panels" % len(p)
-    gap = p[1]["x"] - (p[0]["x"] + p[0]["width"])
-    assert abs(gap - got["gutter"]) < 1e-9, (
-        "the panels sit %g apart against a gutter of %g" % (gap, got["gutter"]))
-    # AND THE BLOCK STILL ENDS WHERE THE ROW DOES -- it is the right-hand panel that lands on
-    # geometry's line now, and the long column that has moved left to make room.
-    c = geo.as_dict()["controls"]
-    assert abs((p[-1]["x"] + p[-1]["width"]) - (c["x"] + c["width"])) < 1e-9, (
-        "the block ends at %g where geometry's box ends at %g"
-        % (p[-1]["x"] + p[-1]["width"], c["x"] + c["width"]))
-    assert abs(got["x"] - p[0]["x"]) < 1e-9, "the block's x is not its left-hand panel's"
+        "the row has lost the id every probe photographs")
+    assert '"crow"' in draw, "the row is not the class the stylesheet knows it by"
+    assert "rowbox" in draw, "the marks are not drawn into one element"
+
+    sheet = re.sub(r"/\*.*?\*/", "", tmpl, flags=re.S).split("</style>")[0]
+    rules = re.findall(r"\.crow\s*\{([^}]*)\}", sheet)
+    assert rules, "there is no .crow rule at all"
+    for body in rules:
+        for painted in ("background", "border", "box-shadow", "outline"):
+            assert painted not in body, (
+                "the control row paints a %s of its own: %s" % (painted, body.strip()))
 
 
 def test_every_mark_in_the_column_is_measured_before_it_is_spaced(gen, geo):
@@ -6743,14 +6724,13 @@ def test_the_control_column_draws_no_ground_and_no_edge(tmpl):
     # collected under the last mark and the column's foot was deeper than its own spacing. A
     # photograph of the rendered column is what told the two apart; the arithmetic could not,
     # because the guard subtracted the same phantom the layout had added.
-    src = _code(_function(tmpl, "controlBox"))
-    assert src.count("PANEL_BORDER") >= 2, (
-        "the column has stopped paying for the border across, which moves every mark in "
-        "it:\n%s" % src)
-    air = src[src.index("var air ="):src.index(";", src.index("var air ="))]
-    assert "PANEL_BORDER" not in air, (
-        "the column is dividing a height it does not have again: the panel paints no edge, so "
-        "the pixels taken off here are never inset and collect under the last mark -- %s" % air)
+    # AND IT PAYS FOR NO BORDER, which is the other half of painting none. The column carried
+    # PANEL_BORDER through its width because a mark was centred in a padding box; the row has no
+    # box, so a border term in here would be pixels taken off an edge that is never drawn --
+    # the same fault the column had when it divided a height it did not have.
+    src = _code(_function(tmpl, "controlRow"))
+    assert "PANEL_BORDER" not in src, (
+        "the row is paying for a border it does not paint:\n%s" % src)
 
     # NO PER-MARK GROUND SURVIVES. A mark is drawn at the line's own size now and a ground of
     # `pad` either side of it is taller than the row pitch, so three of them would overlap.
@@ -7086,6 +7066,166 @@ def test_a_plate_that_would_not_fit_is_counted_and_said(tmpl):
         "printed in the same grey as the numbers that are fine: %s" % terms)
     assert "over > 0.5" in terms, (
         "the readout no longer colours itself when the arrangement passes the margin: %s" % terms)
+
+
+@needs_node
+def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl):
+    """A WARNING THAT IS ALWAYS ON IS THE SAME AS NO WARNING.
+
+    `over` was one comparison against the wheel's own area, which was right for exactly as long
+    as the area was also the line #board cropped at. The wheel is centred on the gap between the
+    duty cards now and opens 27 left of its area, so measured the old way the board reported
+    itself 55 past the margin and held the tag amber before anybody had touched a slider.
+
+    The four edges do not answer to the same thing any more. LEFT answers to the canvas, whose
+    free column is empty board and is what the centring reaches into. RIGHT answers to the area,
+    which stops one gap short of the building stack -- there is something standing there. TOP and
+    BOTTOM answer to the area as before.
+
+    THE TWO LEFT CASES ARE THE WHOLE POINT. An arrangement inside the free column must be silent
+    and one past it must not, and a measurement that could not tell them apart would either cry
+    wolf at rest or say nothing when the wheel walks off the table.
+
+    Falsify: measure the left edge against `a.x` again, or drop the `free` term, or make the
+    right edge answer to the canvas.
+    """
+    # THE PAGE'S OWN ARITHMETIC, sliced from the readout. A second copy here would agree with a
+    # mistake in the first, which is what this file keeps relearning.
+    start = tmpl.index("    var l = Math.min.apply(null, cs.map(")
+    end = tmpl.index("var over = Math.max(", start)
+    end = tmpl.index(";", end) + 1
+    block = tmpl[start:end]
+    assert tmpl.count("    var l = Math.min.apply(null, cs.map(") == 1, "the slice is not unique"
+    assert "stageBox" in block, (
+        "the readout no longer asks the stage how wide it is, so the left edge cannot know about "
+        "the free column")
+
+    g = geo.as_dict()
+    prelude = "\n".join([
+        "var GEO = %s;" % json.dumps(g),
+        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+        "var GRID = %s;" % json.dumps(_grid_defaults()),
+        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
+        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+        _function(tmpl, "plateHeight"),
+        _function(tmpl, "plateHang"),
+        _function(tmpl, "gridArea"),
+        _function(tmpl, "gridCells"),
+        "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
+        "var CANVAS_AT = -1;",
+        _function(tmpl, "stageBox"),
+        # The block reads `cs` and `a` out of the scope it was sliced from, so the harness binds
+        # the same two names and slides the arrangement under it.
+        "function over(dx, dy){",
+        "  var a = gridArea();",
+        "  var cs = gridCells().map(function(k){",
+        "    return {x: k.x + dx, y: k.y + dy, width: k.width, height: k.height}; });",
+        block,
+        "  return over;",
+        "}",
+    ])
+    free = _canvas_check().canvases()[0]["w"] - g["canvas"]["width"]
+    rest, into_column, past_column, past_stack, into_air, past_cards = _node(
+        prelude,
+        "[over(0, 0), over(-%d, 0), over(-%d, 0), over(150, 0), over(0, -2), over(0, -20)]"
+        % (free - 100, free + 100))
+
+    assert rest <= 0.5, (
+        "the board reports itself %g past a limit at the opening settings, so the tag is amber "
+        "before anybody has touched a slider" % rest)
+    assert into_column <= 0.5, (
+        "an arrangement still inside the canvas's free column is reported as %g past a limit, so "
+        "the left edge is being measured against the module instead of the canvas" % into_column)
+    assert past_column > 0.5, (
+        "an arrangement %d past the free column is not reported at all, so the left edge has no "
+        "limit rather than a further one" % 100)
+    # 150 RATHER THAN SOMETHING COMFORTABLE. The arrangement's right edge is 1087 and the area's
+    # is 1202, so 150 puts it 35 past the stack's gap and still 163 clear of the canvas -- which
+    # is the only shift that can tell a right edge reading the area from one reading the canvas.
+    # A bigger push passes both and the mutation that swaps them survives; it did.
+    assert past_stack > 0.5, (
+        "an arrangement run into the building stack is not reported, so the right edge stopped "
+        "answering to the area it has to share")
+
+    # AND THE SAME PAIR GOING UP. The wheel opens 25 into the margin between it and the cards and
+    # is meant to: the bottom is pinned, so what will not fit comes off the top. The cards are
+    # where that stops, and at the opening settings there is under 3 of headroom left -- which is
+    # why the pair is 2 and 20 rather than anything rounder. A top measured against the area
+    # would report the board's own resting state; one measured against nothing would let the
+    # wheel climb into the pictures.
+    assert into_air <= 0.5, (
+        "the wheel is reported %g past a limit for using the margin above it, which it does at "
+        "rest and is allowed to do" % into_air)
+    assert past_cards > 0.5, (
+        "an arrangement climbing into the duty cards is not reported, so the top edge has no "
+        "limit at all")
+
+
+@needs_node
+def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tmpl):
+    """#board USED TO HIDE ITS OVERFLOW, AND HIDING IT WAS THE BUG.
+
+    The crop was doing a real job -- a slider could put Ordination at x -12 and Construct 17 past
+    the bottom and both were quietly halved -- but it stopped being safe the day the wheel was
+    centred on the gap between the two duty cards instead of on its own area. The wheel now
+    reaches 27px past the module's left edge ON PURPOSE, into the free column the canvas keeps
+    for the player boards, and a crop there would cut off the ink the centring was for. So the
+    crop is gone and a count stands in its place: louder than a crop, and it names the fault.
+
+    THE PREDICATE IS LIFTED OUT OF drawGrid RATHER THAN WRITTEN AGAIN. A second copy of "is this
+    rectangle on the canvas" would agree with a mistake in the first, which is the failure three
+    other guards in this file were rewritten to stop making.
+
+    WHAT MAKES THE OVERHANG LEGAL IS THE FREE COLUMN, and that is the half worth proving: the
+    same cells, checked against a stage no wider than the module, must be counted. A predicate
+    that could not tell those two stages apart would pass everything.
+
+    Falsify: drop the `r.x < -SPARE` term, or set SPARE to 0, or stop resetting the count.
+    """
+    grid = _code(_function(tmpl, "drawGrid"))
+    assert "CELLS_OUTSIDE = 0" in grid, (
+        "drawGrid does not reset the count, so it climbs on every slider event")
+    assert "overflow" not in _code(_board_rule(tmpl)), (
+        "#board sets overflow again, so a misplaced wheel is cropped and the count is decoration")
+
+    # THE PAGE'S OWN CHECK, sliced from the loop that draws. It opens the forEach itself, so the
+    # harness closes it and reads the counter the page's own line incremented.
+    start = tmpl.index("  var SPARE = (typeof stageBox")
+    end = tmpl.index("CELLS_OUTSIDE++;", start) + len("CELLS_OUTSIDE++;")
+    check = tmpl[start:end]
+    assert tmpl.count("  var SPARE = (typeof stageBox") == 1, "the slice is no longer unique"
+    assert "gridCells()" in check and "cellRect(c)" in check, (
+        "the sliced check no longer runs over the cells drawGrid draws")
+
+    counts = _node("\n".join([
+        "var GEO = %s;" % json.dumps(geo.as_dict()),
+        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+        "var GRID = %s;" % json.dumps(_grid_defaults()),
+        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
+        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+        _function(tmpl, "plateHeight"),
+        _function(tmpl, "plateHang"),
+        _function(tmpl, "gridArea"),
+        _function(tmpl, "gridCells"),
+        _function(tmpl, "cellRect"),
+        # THE REAL STAGE, from the tool that owns the list, so the free column this test turns on
+        # and off is the one the game is actually played in.
+        "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
+        "var CANVAS_AT = -1;",
+        _function(tmpl, "stageBox"),
+        "var CELLS_OUTSIDE = 0;",
+        "function count(){ CELLS_OUTSIDE = 0;\n" + check + "\n}); return CELLS_OUTSIDE; }",
+    ]), "[count(), (CANVASES[0] = {w: GEO.canvas.width, h: GEO.canvas.height}, count())]")
+
+    wide, narrow = counts
+    assert wide == 0, (
+        "%d of the wheel's rectangles are drawn outside the game's canvas at the opening "
+        "settings, which is not an overhang into the free column but ink off the table" % wide)
+    assert narrow, (
+        "the wheel's overhang goes uncounted even on a stage no wider than the module, so the "
+        "check cannot tell the free column from the edge of the table")
 
 
 @needs_node

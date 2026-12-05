@@ -86,6 +86,24 @@ CUE_SLOTS = assets.CUE_SLOTS + ("place", "lift", "wagon_leaves", "wagon_arrives"
 
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"
+
+# WHERE THE BUILDINGS COME FROM, which is two files and deliberately not one.
+#
+# THE STATE is a recording, made by ui/board_v2/buildings/capture_building_state.py against a
+# scenario, for the same reason the sow is a recording: this board has no engine and cannot be
+# given one -- the generator imports the standard library and its own three modules so it builds
+# on whatever Python a laptop has, and the engine needs 3.12. Every value in it is the engine's
+# own, so when the board can one day be told the state live, the source changes and the page
+# does not.
+#
+# THE WORDS are the game's config, read here rather than carried in the recording. Wording on
+# this board comes from data and from ONE place; a recording that also carried the names would
+# be a second place for them to drift, and the drift would be silent because both would look
+# right on their own.
+REPO = HERE.parents[2]
+BUILDINGS_DIR = HERE.parent / "buildings" / "recordings"
+BUILDINGS_REC = BUILDINGS_DIR / "building_state.json"
+BUILDINGS_CATALOGUE = REPO / "configs" / "buildings.json"
 # NO BANNER CONSTANTS. The nine parchments and the face that lettered them are off this
 # board: a rectangle carries no name at all now. THE FILES STAY WHERE THEY ARE --
 # duty_actions/banners/*.webp and fonts/PirataOne-Regular.ttf, still recorded in
@@ -1391,6 +1409,77 @@ def sow_labels(found: list) -> None:
         rec["label"] = name if seen[name] == 1 else "%s (on %s)" % (name, rec["scenario"])
 
 
+def building_stack() -> dict:
+    """The market timeline as the stack draws it, named from the catalogue and checked for fit.
+
+    WHAT IS DRAWN IS WHAT THE MARKET DEALT, which is a rule and not a filter of convenience. A
+    recording holds every building the engine knows about for that game, and two kinds of thing
+    come back: the ones with a live round, which were drawn into this game's market and arrive as
+    the rounds pass, and the ones without, which a player simply has -- starting buildings that
+    the market never offered. The stack is the thing you shop from, so it draws the first kind;
+    the second belongs on its owner's board, which this page does not have yet.
+
+    AND IT REFUSES AN OVERFLOW RATHER THAN TRUNCATING ONE. The side can hold geometry's
+    BUILDINGS_MAX_ROWS cards between the frame's foot and the canvas. A game that dealt more
+    than that has to lose the row height or the frame, and a stack that quietly dropped the
+    remainder would be the one outcome with nothing on screen saying so.
+    """
+    if not BUILDINGS_REC.exists():
+        raise SystemExit(
+            "no building state at %s, so the stack would have nothing to draw. Record one with "
+            "ui/board_v2/buildings/capture_building_state.py --scenario <name>, which needs "
+            "Python 3.12 because it imports the engine." % BUILDINGS_REC)
+    rec = json.loads(BUILDINGS_REC.read_text(encoding="utf-8"))
+    for key in ("scenario", "round", "season", "acting_seat", "buildings"):
+        if key not in rec:
+            raise SystemExit(
+                "%s has no %r, so it predates the fields the stack reads. Re-record it."
+                % (BUILDINGS_REC.name, key))
+
+    cat = json.loads(BUILDINGS_CATALOGUE.read_text(encoding="utf-8"))["catalogue"]
+    named = {entry["id"]: entry for entry in cat}
+
+    rows = []
+    for row in rec["buildings"]:
+        if row["live_round"] is None:
+            continue
+        entry = named.get(row["id"])
+        if entry is None:
+            raise SystemExit(
+                "%s names %r and configs/buildings.json does not, so the recording and the "
+                "catalogue are out of step. Re-record against the current config."
+                % (BUILDINGS_REC.name, row["id"]))
+        rows.append({
+            "id": row["id"],
+            "name": entry["name"],
+            "level": entry["level"],
+            "liveRound": row["live_round"],
+            "owner": row["owner"],
+            "donated": bool(row["donated"]),
+            "usable": bool(row["usable"]),
+            "reason": row["reason"],
+            "sourceType": row["source_type"],
+            "hireCost": row["hire_cost"],
+            "hireResource": row["hire_resource"],
+            "payableTo": row["payable_to"],
+        })
+
+    # SORTED BY ARRIVAL, which is the one order that makes the stack readable. The states it
+    # draws split on whether a building has arrived, so an unsorted list scatters the countdowns
+    # through the live ones and the column reads as noise; in arrival order it reads as what it
+    # is -- what you can act on, above what you are waiting for, in the order it will come.
+    rows.sort(key=lambda r: (r["liveRound"], r["name"]))
+
+    if len(rows) > G.BUILDINGS_MAX_ROWS:
+        raise SystemExit(
+            "%s deals %d buildings into the market and the side holds %d between the frame's "
+            "foot and the canvas. The stack will not truncate itself: either the card height or "
+            "the frame has to give." % (BUILDINGS_REC.name, len(rows), G.BUILDINGS_MAX_ROWS))
+
+    return {"scenario": rec["scenario"], "round": rec["round"], "season": rec["season"],
+            "actingSeat": rec["acting_seat"], "rows": rows}
+
+
 def sow_offers() -> list:
     """Every recorded sow in the metadata folder, checked for the shape the page walks.
 
@@ -1652,6 +1741,8 @@ def build() -> tuple[str, list]:
         # opens in. --merchant puts it on any other duty to look at.
         "__MERCHANT_AT__": json.dumps(MERCHANT_AT),
         "__DUMMY__": json.dumps(dummy_seed()),
+        # THE TWELVE, AND WHICH ROUND THE BOARD IS STANDING IN. See building_stack().
+        "__BUILDINGS__": json.dumps(building_stack()),
         # THE RECORDED SOW. See sow_offers().
         "__SOW__": json.dumps(sow_offers()),
         # THE SHAPE OF EVERY DRAWING ON THE DUTY LINE, keyed as the images are. The page sizes
@@ -1709,9 +1800,13 @@ def build() -> tuple[str, list]:
 
 
 def main() -> None:
-    global MERCHANT_AT
+    global MERCHANT_AT, BUILDINGS_REC
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", action="store_true", help="open the page when it is built")
+    ap.add_argument("--buildings", metavar="FILE", default=None,
+                    help="building state recording to draw (default %s). Record one with "
+                         "ui/board_v2/buildings/capture_building_state.py"
+                         % BUILDINGS_REC.name)
     ap.add_argument("--serve", nargs="?", type=int, const=8778, default=None, metavar="PORT",
                     help="serve the page on localhost so the ambient beds are read out of the "
                          "repository as they play (default port %(const)s, one above v1's, so "
@@ -1741,6 +1836,8 @@ def main() -> None:
             raise SystemExit("--merchant %s is not a duty; the eight are %s"
                              % (want, ", ".join(sorted(known))))
         MERCHANT_AT = want
+    if a.buildings is not None:
+        BUILDINGS_REC = pathlib.Path(a.buildings)
     if a.gap is not None:
         GRID_DEFAULTS["gap"] = a.gap
     if a.disp is not None:
@@ -1764,7 +1861,13 @@ def main() -> None:
     # page drew 1174 -- a wrong number in the one place somebody checks instead of measuring.
     # `test_the_build_summary_agrees_with_the_page` now runs both and compares them.
     d = G.as_dict()
-    card, far = d["slots"]["actionA"], d["tithe"]
+    # AND IT HAS DRIFTED AGAIN, which is the third entry in this note and the argument for the
+    # guard that caught it. The span was margin-to-margin, then the Tithe box's right edge, then
+    # the control column's, then the building stack's -- and it is the SECOND CARD's now, so the
+    # wheel is symmetrical about the gap between the two pictures it is a choice about. This copy
+    # said 1174 while the page drew 1004 until the guard ran.
+    card = d["slots"]["actionA"]
+    far = {"x": d["buildings"]["colX"] - d["gap"], "width": 0}
     m = card["x"]
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
     top = (card["y"] - lift) + card["height"] + m

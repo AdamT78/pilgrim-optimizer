@@ -266,7 +266,14 @@ body.measuring #canvaskeys{display:block}
    It has to STAY in step with the clip: the number is recorded in attribution.json under the
    clip's `measured`, and tests/action_board/test_action_board_v2_grid.py holds the two together.
    See --film-black. */
-#board{position:relative;background:var(--film-black);overflow:hidden}
+/* #board DOES NOT CROP. It did, and the crop was doing a real job: a slider could push
+   Ordination to x -12 and Construct 17 past the bottom and both were quietly halved. But the
+   wheel is centred on the gap between the two cards now and reaches 27px past the module's own
+   left edge into the canvas's free column -- which is empty, and which a player sees as board.
+   Cropping that would hide the thing the centring is for. What replaces it is CELLS_OUTSIDE,
+   counted in drawGrid() against the CANVAS rather than the module and said out loud in the
+   readout, which is louder than a crop and names the fault instead of hiding it. */
+#board{position:relative;background:var(--film-black)}
 /* DIRECT CHILDREN ONLY. `#board *` made every descendant absolute, which quietly killed the
    text flow inside the placeholders -- a card with no picture drew its action name and "no
    picture yet" on top of each other. Anything nested that needs placing says so itself. */
@@ -480,7 +487,11 @@ body.measuring #canvaskeys{display:block}
    darkening a corner that is already dark and flattening the top of fourteen pictures to buy one
    word its contrast. The halo below buys it on the glyphs instead. If a picture ever fights the
    name, fix the picture. */
-.art .nm{position:absolute;left:0;right:0;top:0;font-family:Georgia,serif;font-weight:600;
+/* A BUILDING CARD IS TITLED THE WAY A DUTY CARD IS, so the selector takes a second user rather
+   than the face, the weight and the tracking being typed twice. The SIZE is the one thing that
+   differs and it arrives inline, from geometry, because a card is a quarter of a duty card's
+   height and the caption was sized for the larger of the two. */
+.art .nm, .bcard .nm{position:absolute;left:0;right:0;top:0;font-family:Georgia,serif;font-weight:600;
   letter-spacing:.11em;text-transform:uppercase;color:var(--ink);
   /* THE DARK IS ON THE LETTERS, NOT OVER THE PICTURE. Three stacked shadows: a tight one that
      separates the stroke from whatever it lands on, a wider soft one that carries the separation
@@ -791,6 +802,26 @@ body.measuring #canvaskeys{display:block}
    more present the honest fix is a higher alpha HERE, not a second hard-coded slate. */
 .iplate{position:absolute;border:1px solid var(--plate-edge);pointer-events:none;
   background:var(--plate-ground)}
+/* A BUILDING CARD IS A PLATE AND DOES NOT CARRY THE CLASS, which is a concession and worth
+   saying why. drawGrid() sweeps `.dcell, .iplate, .tmark, .mmark` off #board on every rebuild,
+   because anything hanging below a rectangle is a child of the board and is swept by the board
+   or not at all -- so a card wearing `.iplate` was drawn and then swept on the first slider
+   event, with nothing saying so. It takes the same two declarations from the same two
+   variables instead, so the ground and the edge still cannot drift from the plates'. */
+.bcard{position:absolute;border:1px solid var(--plate-edge);background:var(--plate-ground)}
+/* AND A CARD DROPS THE TRACKING, WHICH IS THE ONE PART OF THAT TITLE THAT IS WIDTH. A duty card
+   is 494 across and can afford .11em between letters; a building card is 154, and the first
+   build of this stack wrapped CONFESSION BOX onto two lines and pushed it into its own
+   countdown. The face, the weight and the capitals are what make the two read as one system --
+   the tracking was carrying no meaning at this size, and it was the only thing between the
+   longest name and the room it has. */
+.bcard .nm{letter-spacing:normal}
+/* THE CONTROL ROW IS GROUND. It positions five marks and paints nothing itself -- see the note
+   in drawMarks() for why the panel went. `.bframe` is the same kind of nothing: the buildings
+   frame is an `.art` so that its outline and its title are the duty cards' own, and this is the
+   one thing it does not want from them, which is answering a pointer. */
+.crow{position:absolute}
+.art.bframe{cursor:default;pointer-events:none}
 /* THE RESOURCE HAS A FRAME AGAIN, and this is the third thing that has happened to it. It had
    one; then it was bare ground beside the duty's frame, on the reasoning that an action is
    CHOSEN and a resource is told to you, so the two should not share a container. That reasoning
@@ -1005,6 +1036,10 @@ var DUTIES = __DUTIES__;
 var CONTROLS = __CONTROLS__;
 var IMAGES = __IMAGES__;
 var BUILD  = __BUILD__;
+// THE TWELVE, AND THE ROUND THE BOARD IS STANDING IN. Recorded from the engine by
+// ui/board_v2/buildings/capture_building_state.py and named from configs/buildings.json --
+// see building_stack() in the generator for why those are two files and not one.
+var BUILDINGS = __BUILDINGS__;
 // NO WHEEL DRAWING IN v2. Nine rectangles stand where it stood, so the 59 KB of borrowed
 // markup is not inlined and geometry.WHEEL_ASSET is never read. What arrives instead is the
 // two numbers the sliders start at, so the defaults live in the generator with every other
@@ -2294,45 +2329,37 @@ function inkRect(name, size){
                     : {width: fit * shape, height: fit};
 }
 
-function controlBox(size){
-  // THE COLUMNS STAND ON THE ACTION ROW'S OWN LINES, top and bottom.
+function controlRow(size){
+  // THE FIVE MARKS ON ONE LINE, MEASURED BY THE INK AND NOT BY THE BOXES.
   //
-  // geometry publishes a rect 22 shorter than the row -- room for a heading this block does not
-  // have -- and the marks were spaced inside that, so the air above the first mark was measured
-  // from a line nothing draws while the air below the last fell short of the one everything else
-  // in the row ends on. What the eye lines these up against is the card beside them: its top edge
-  // and its bottom edge. Dividing the row's own height puts the same margin at both.
+  // The arrangement this replaces was two columns in a panel at the end of the action row, laid
+  // out against a rect geometry published for them. The buildings have that end of the row now,
+  // and the marks went to the one place on the wheel with dead space under it. What is left of
+  // that design is the one piece of it that was right: the gaps go between the DRAWINGS. The
+  // cuts are not all the same size inside their squares -- the map's is 94% of its own and the
+  // confirm's 99% -- so boxes spaced evenly put uneven air between the things you see.
   //
-  // THE RIGHT-HAND EDGE IS STILL GEOMETRY'S, which is the one thing GEO.controls is still for
-  // here: the row ends where it ends and the duty grid lines up on the same number. What changed
-  // is that the block is two panels wide now, so it is the BLOCK's right edge that lands there
-  // and the long column that has moved left.
+  // AND THERE ARE NO COORDINATES IN HERE. Where the row stands is the City's to say and the City
+  // is a cell three sliders move, so it is placed at the end of drawGrid() once the wheel knows
+  // where it put things. This works out the arrangement inside the row and nothing else.
   //
-  // ONE RHYTHM FOR BOTH COLUMNS. The longest column divides the row -- as many equal gaps as it
-  // has marks plus one, above the first, between each pair, below the last -- and the short
-  // column stands on two of the lines that come out, named by GEO.marks.rows. Dividing the row
-  // twice, once per column, gives the short one five times the air of the long one and lines
-  // nothing up with anything.
-  //
-  // AND THE GAPS ARE BETWEEN THE DRAWINGS, NOT BETWEEN THE BOXES. Measured by box, the top gap
-  // came out wider than the bottom one by the difference between the map's drawing and the
-  // confirm's -- the two are 94% and 99% of their squares -- and nothing in the arrangement said
-  // why. What the eye measures is ink to ink, so that is what is divided.
-  var c = lifted(GEO.controls), row = lifted(GEO.art);
+  // NOR A BORDER. The column carried PANEL_BORDER through its width because a mark was centred
+  // in a padding box; the row paints nothing at all, so a border term here would be pixels taken
+  // off an edge that is never drawn.
   var pad = GEO.marks.pad;
-  var cols = GEO.marks.columns;
-  var rows = GEO.marks.rows;
-  // The panel: one mark wide plus its margin either side, plus its own border at each end.
-  var width = size + 2 * pad + 2 * PANEL_BORDER;
-  // TWO PADS BETWEEN THE PANELS, which is the margin a mark keeps from its own panel's edge,
-  // taken twice because two edges face each other across the gutter. Not a number of its own.
+  var names = GEO.marks.row;
+  // TWO PADS BETWEEN THE DRAWINGS, which is the margin a mark kept from its own panel's edge,
+  // taken twice because two of them face each other across the gap. Not a number of its own.
   var gutter = 2 * pad;
-  var total = cols.length * width + (cols.length - 1) * gutter;
 
-  var long = cols[0];
+  // MEASURED BY THE INK, ACROSS INSTEAD OF DOWN, and for the same reason it was measured that
+  // way in the column: the drawings are not all the same width inside their squares, so boxes
+  // laid out evenly put uneven air between the things you actually see.
   var inks = {};
-  GEO.marks.order.forEach(function(name){ inks[name] = inkRect(name, size); });
-  var drawn = long.reduce(function(s, name){ return s + inks[name].height; }, 0);
+  names.forEach(function(name){ inks[name] = inkRect(name, size); });
+  var drawn = names.reduce(function(s, name){ return s + inks[name].width; }, 0);
+  var total = drawn + (names.length - 1) * gutter;
+  var tall = names.reduce(function(h, name){ return Math.max(h, inks[name].height); }, 0);
   // DIVIDED OVER THE WHOLE HEIGHT, because this panel paints no edge to be inset from.
   //
   // It still PAYS for a border across -- see PANEL_BORDER and the width above, where the marks
@@ -2340,31 +2367,25 @@ function controlBox(size){
   // Nothing is drawn top or bottom, so those two pixels were not an inset: they came off the
   // interior, every gap got a fifth of what was left, and the two that were never spent
   // collected under the last mark. Found by photographing it.
-  var air = (row.height - drawn) / (long.length + 1);
 
   // THE LINES, as the centre of each drawing in the long column. The short column is placed by
   // CENTRE and not by top, because its drawings are not the same height as the ones they stand
   // beside and a shared top edge would read as a shared line only by accident.
-  var lines = [], y = air;
-  long.forEach(function(name){ lines.push(y + inks[name].height / 2); y += inks[name].height + air; });
-
-  var rects = {}, panels = [];
-  cols.forEach(function(names, ci){
-    panels.push({x: c.x + c.width - total + ci * (width + gutter), width: width});
-    names.forEach(function(name, i){
-      var r = inks[name];
+  // RELATIVE TO THE ROW AND NOT TO THE BOARD. Where the row STANDS is not knowable here: it
+  // is centred under the City, which is a cell three sliders move, so it is placed at the end
+  // of drawGrid() once the wheel knows where it put things. What is worked out here is the
+  // arrangement inside it, which depends on the mark size and nothing else.
+  var rects = {}, x = 0;
+  names.forEach(function(name){
+    var r = inks[name];
       // EACH MARK CENTRED IN THE PANEL'S PADDING BOX -- the panel less its own border at each
       // end. Centring in the declared width is a pixel out, because `box-sizing:border-box`
       // draws the border INSIDE it while an absolutely positioned child is placed against the
       // padding box, which is the fault PANEL_BORDER is named for.
-      var cy = ci === 0 ? lines[i] : lines[rows[i]];
-      rects[name] = {left: (width - 2 * PANEL_BORDER - r.width) / 2, top: cy - r.height / 2,
-                     width: r.width, height: r.height, col: ci};
-    });
+    rects[name] = {left: x, top: (tall - r.height) / 2, width: r.width, height: r.height};
+    x += r.width + gutter;
   });
-  return {x: panels[0].x, y: row.y, width: total, height: row.height,
-          size: size, air: air, lines: lines, panels: panels, rects: rects,
-          panelWidth: width, gutter: gutter};
+  return {width: total, height: tall, size: size, rects: rects, gutter: gutter};
 }
 
 function drawArt(){
@@ -2406,6 +2427,125 @@ var COMMIT = "commit";
 var REDO_PHASE = "redo_phase";
 var REDO_TURN = "redo_turn";
 
+// =================================================================================================
+// THE BUILDINGS, as a stack of cards down the side of the board.
+//
+// WHY A CARD IS A PLATE. It carries `.iplate` and adds nothing to it, so its ground, its border
+// and its corner are the duty icon plates' own. That is the whole argument for the stack reading
+// as part of the board rather than as a list beside it: a building is the same size and the same
+// material as a thing the board already asks you to look at. geometry makes the height the same
+// number for the same reason -- see BUILDINGS_ROW_H, which is CONTROL_BOX.
+//
+// WHAT THE COLOUR SAYS. One of three, and nothing else on a card says it: the name is the board's
+// ink while a building is live, a neutral grey while it has not arrived, and red once it has been
+// donated. The grey is neutral rather than the board's own `--dim`, which is a WARM grey and at
+// this size on this ground reads as a dull gold -- which made "not here yet" look like a third
+// kind of available. The red is the one value on this board with no provenance: there is no red
+// in the stylesheet's variables at all, and this is the open question the brief records.
+//
+// AND THE FOOT IS FOUND, NOT SET. The stack ends on the lowest duty plate drawn on the board,
+// which three sliders decide, so it is measured here and cannot be a number in geometry. What
+// geometry owns is the ceiling: BUILDINGS_MAX_ROWS is the most the side can hold between the
+// frame's foot and the canvas, and the generator refuses a recording with more rather than
+// letting the stack truncate itself.
+var BUILDING_LIVE = "var(--ink)";
+var BUILDING_WAITING = "#8a8a8a";
+var BUILDING_DONATED = "#b5503f";
+
+function lowestPlateFoot(){
+  // IN BOARD PIXELS, WHICH IS WHY IT IS offsetTop AND NOT A RECT. The board is scaled to the
+  // window, so a bounding rect would be in screen pixels and would have to be divided by a scale
+  // this function would then have to know. Offsets are in the coordinate space everything here
+  // is positioned in, so there is nothing to convert and nothing to get wrong.
+  var foot = 0, plates = board.querySelectorAll(".iplate");
+  for (var i = 0; i < plates.length; i++){
+    foot = Math.max(foot, plates[i].offsetTop + plates[i].offsetHeight);
+  }
+  // NOTHING DRAWN YET IS A REAL STATE, not a fault: the stack is drawn after the wheel, but a
+  // board with no plates at all would otherwise put the stack at the top of the canvas.
+  return foot || (GEO.canvas.height - GEO.gap);
+}
+
+// WHERE THE FIVE MARKS STAND, which is the one thing controlRow() cannot answer.
+function placeControlRow(){
+  var rowbox = document.getElementById("controls");
+  if (!rowbox) return;
+  var c = GRIDPOS["city"];
+  if (!c) return;
+  rowbox.style.left = px(Math.round(c.x + c.width / 2 - rowbox.offsetWidth / 2));
+  // TWO GAPS UNDER THE CITY, which is GAP_WIDE -- the board's own name for twice its margin and
+  // the spacing it already keeps between the things in the action row.
+  rowbox.style.top = px(Math.round(c.y + c.height + GEO.gapWide));
+}
+
+// THE BUILDINGS FRAME, which is a third card in the row the two duty cards stand in. It carries
+// `.art`, so its outline, its ground and its title are the cards' own and cannot drift from
+// them; it carries `.bframe` as well, which does nothing but refuse the hover a duty card
+// answers, because this one is not a choice.
+function drawFrame(){
+  var f = lifted(GEO.buildings);
+  var e = el("div", "art bframe", box(f));
+  e.id = "bldframe";
+  var nm = el("div", "nm", {fontSize: px(GEO.art.capSize),
+                            lineHeight: String(GEO.art.capLh),
+                            padding: GEO.art.capPadY + "px " + GEO.art.capPadX + "px"}, e);
+  // THE TITLE IS THE REGION'S UNTIL SOMETHING IS SELECTED. What it becomes then -- the selected
+  // building's name -- is the next piece of this and is not wired yet.
+  nm.textContent = "Buildings";
+}
+
+function drawBuildings(){
+  var B = GEO.buildings, rows = (BUILDINGS && BUILDINGS.rows) || [];
+  if (!rows.length) return;
+  var pitch = B.rowH + B.rowGap;
+  var foot = lowestPlateFoot();
+  var top = foot - (rows.length * pitch - B.rowGap);
+
+  rows.forEach(function(b, i){
+    var waiting = b.liveRound > BUILDINGS.round;
+    var ink = b.donated ? BUILDING_DONATED : waiting ? BUILDING_WAITING : BUILDING_LIVE;
+    var card = el("div", "bcard", {left: px(B.colX), top: px(top + i * pitch),
+                                   width: px(B.colW), height: px(B.rowH),
+                                   borderRadius: px(GEO.ribbon.radius)});
+    card.id = "bcard-" + b.id;
+    card.dataset.building = b.id;
+    // OWNERSHIP IS THE SEAT'S COLOUR ON THE EDGE THE LIGHT WOULD COME FROM, and it is the only
+    // thing on a card that is not about the building itself. No edge means the market.
+    if (b.owner !== null && b.owner !== undefined){
+      card.style.borderLeft = "3px solid " + (HOOD.swatch[HOOD.order[b.owner]] || HOOD.swatch[HOOD.order[0]]);
+    }
+    var nm = el("div", "nm", {color: ink, fontSize: px(B.nameSize),
+                              padding: B.padY + "px " + B.padX + "px"}, card);
+    nm.textContent = b.name;
+    // THE COUNTDOWN IS DRAWN ONLY WHILE A BUILDING HAS NOT ARRIVED. Present means waiting and
+    // absent means live, which is a stronger statement than a number that is sometimes history.
+    // It is gated on the ROUND and not on the colour: the colour acquires other causes -- the
+    // sow greys almost everything mid-sow -- and a field derived from a presentation value
+    // breaks the first time that value means a second thing.
+    if (waiting){
+      var r = el("div", "bround", {position: "absolute", left: px(B.padX),
+                                   bottom: px(B.padY), color: ink,
+                                   font: "400 " + B.roundSize + "px/1.2 Georgia, serif"}, card);
+      r.textContent = "Round " + b.liveRound;
+    }
+  });
+}
+
+// WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
+// of the sentence the status line says -- that line has one job and the pointer cannot move it
+// -- so it is a second object sharing the line's geometry rather than text inside it.
+function drawRound(){
+  if (!BUILDINGS || !BUILDINGS.round) return;
+  var B = GEO.buildings, S = GEO.status;
+  var e = el("div", "roundline",
+             {left: px(B.x), top: px(S.y), width: px(B.width), height: px(S.height),
+              lineHeight: px(S.height), textAlign: "right",
+              font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
+              color: "var(--line)"});
+  e.id = "roundline";
+  e.textContent = "Round: " + BUILDINGS.round;
+}
+
 function drawMarks(){
   var M = GEO.marks;
   // THE WORDING COMES FROM duty_text.json, like every other string the board prints. It was a
@@ -2416,17 +2556,13 @@ function drawMarks(){
   // refused to draw would look finished and be empty; a column wearing the wrong emblem is
   // visibly wrong, which is the failure you want.
   var placeholder = IMAGES["seal:allocation:actionA"];
-  var C = controlBox(lineMarkHeight());
-  // ONE ELEMENT PER COLUMN. They are two panels and not one wide one with a hole down the
-  // middle: the gutter is ground, not panel, and a single element would paint it.
-  var panels = C.panels.map(function(p, i){
-    var e = el("div", "cbox", {left: px(p.x), top: px(C.y),
-                               width: px(p.width), height: px(C.height)});
-    // THE FIRST KEEPS THE NAME. Probes and guards photograph `#controls` to measure the column
-    // and have since before there were two; renaming it would break them for no gain.
-    e.id = i === 0 ? "controls" : "controls-" + i;
-    return e;
-  });
+  var C = controlRow(lineMarkHeight());
+  // ONE ELEMENT, AND IT PAINTS NOTHING. The column wore a panel because three marks stacked in
+  // a corner needed one to read as a group; five on a line under the City do not, and a plate
+  // there would read as a thirteenth duty. It keeps the id `#controls` because probes and
+  // guards photograph that name and have since before there were two of them.
+  var rowbox = el("div", "crow", {width: px(C.width), height: px(C.height)});
+  rowbox.id = "controls";
   M.order.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
@@ -2435,7 +2571,7 @@ function drawMarks(){
     // that is comes from the Take Tithe box, so the two columns stay level.
     var R = C.rects[name];
     var e = el("div", "mark", {left: px(R.left), top: px(R.top),
-                               width: px(R.width), height: px(R.height)}, panels[R.col]);
+                               width: px(R.width), height: px(R.height)}, rowbox);
     e.id = "mark-" + name;
     e.dataset.mark = name;
     e.title = said.shortLabel ? label + " \u2014 " + said.shortLabel : label;
@@ -2824,6 +2960,11 @@ var TITHES_DROPPED = 0;
 // apart from the two above, because "three without room for icons" on a board whose icons are
 // all there is the one thing these readouts exist to prevent.
 var MERCHANTS_DROPPED = 0;
+// WHAT REPLACED #board's CROP. Counted against the CANVAS the module is dropped into, not
+// against the module: the wheel is centred on the gap between the two cards and reaches past
+// the module's own left edge into the free column, which a player sees as board. What is a
+// fault is ink outside the CANVAS, and that is what this counts.
+var CELLS_OUTSIDE = 0;
 
 
 // HOW TALL AN ICON PLATE CAME OUT, because the acolytes are drawn to match it and the two are
@@ -2918,13 +3059,26 @@ function gridArea(){
   // point of reading it off the column rather than leaving `GEO.tithe` here is that the Tithe is
   // no longer drawn on this board, and a grid lined up with an invisible box is lined up with a
   // coincidence that the next person to delete the rect would silently break.
-  var a = GEO.slots.actionA, t = GEO.controls;
+  // THE AREA IS WHAT THE WHEEL IS SIZED IN, AND IT IS NOT WHAT THE WHEEL IS CENTRED ON. Those
+  // were one thing for three releases and separating them is the whole of this change.
+  //
+  // IT RUNS TO THE BUILDING STACK, which is the rightmost object standing in the row -- the
+  // Tithe box held that line, then the control column, and the stack holds it now. Reading an
+  // object rather than a margin is why the number has never moved; reading one that is DRAWN is
+  // why it is the stack and not GEO.controls, which nothing draws any more.
+  //
+  // CENTRING ON THE AREA WAS TRIED AND UNDONE. Ending the area on the second card would make the
+  // wheel symmetrical about the gap by construction, which is right, and it would also shrink it
+  // from 1174 to 1004 -- and at the opening slider defaults that leaves a duty rectangle 211
+  // wide where two icon plates need 213. A third of a pixel from having no icons at all is not a
+  // place to put a board, so the size stays here and the CENTRE moves instead; see gridCells().
+  var a = GEO.slots.actionA, B = GEO.buildings;
   // The vertical still uses the card's left margin as its gap above: it is the one spacing this
   // board repeats everywhere, and the row gives no vertical number to read.
   var m = a.x;
   var top = (a.y - LIFT) + a.height + m;
   return {x: a.x, y: top,
-          width: (t.x + t.width) - a.x,
+          width: (B.colX - GEO.gap) - a.x,
           height: GEO.canvas.height - top - m};
 }
 
@@ -2951,10 +3105,25 @@ function gridCells(){
   var rw = fit * (GRID.size / 100);
   var rh = rw / 2;
   var bw = 3 * rw + 2 * g, bh = 3 * rh + 2 * g;
-  // CENTRED ON THE WHOLE ARRANGEMENT, displacement included, so the four edge rectangles reach
-  // equally far past the block on every side and the picture is symmetrical in the area whatever
-  // the three sliders say.
-  var ox = w.x + (w.width - (bw + 2 * d)) / 2 + d;
+  // CENTRED ON THE GAP BETWEEN THE TWO CARDS, not in the middle of the area.
+  //
+  // The wheel is a choice between two pictures and the middle column of duties belongs on the
+  // line between them. Centring in the area put it 85px to the right of that line, because the
+  // area reaches past the cards to the last object in the row -- which is the right reader for
+  // how BIG the wheel may be and the wrong one for where its middle is.
+  //
+  // THE WHOLE ARRANGEMENT, displacement included, so the four edge rectangles reach equally far
+  // past the block on every side whatever the three sliders say. That part is unchanged.
+  //
+  // AND IT REACHES PAST THE MODULE, ON PURPOSE. At the opening settings the block's left edge
+  // lands 27px outside the board's own box, in the canvas's free column, which is empty. The
+  // module's rectangle is an internal line; the canvas is what a player sees. #board used to
+  // crop that overhang silently -- see the note on overflow in the stylesheet -- and what
+  // replaces the crop is a count: anything drawn outside the CANVAS is refused and said out
+  // loud, which is the thing the crop was standing in for and never did.
+  var cards = GEO.slots;
+  var mid = ((cards.actionA.x + cards.actionA.width) + cards.actionB.x) / 2;
+  var ox = mid - (bw + 2 * d) / 2 + d;
   // AND THE PLATES COUNT, VERTICALLY. They hang under the bottom row, so the ink this
   // arrangement puts on the board reaches further DOWN than the rectangles do -- 62px further
   // at the opening settings. Centring the rectangles alone left that overhang outside the
@@ -3065,6 +3234,12 @@ function gridCells(){
                 col: col, row: row, hang: hang, centre: (col === 1 && row === 1)});
     }
   }
+  // AND NOTHING IS ALLOWED OUTSIDE THE CANVAS, which is what replaced #board's crop. The module
+  // sits inside a larger canvas with the free column to its left, so a rectangle at a negative
+  // board x is not necessarily off the table -- what matters is where it lands on the canvas the
+  // game is played on. That is checked where the drawing happens, in drawGrid(), and NOT here:
+  // this function is pure arithmetic that three callers run for three different reasons, so a
+  // counter incremented here would be multiplied by however many of them ran.
   return out;
 }
 
@@ -3525,12 +3700,17 @@ function drawGrid(){
   // per duty per slider event -- the same failure the plates had the day they left the cell.
   // AND THE MERCHANTS, for the third time the same lesson has been learned on this line: a
   // marker that is a child of #board is swept by #board or it is not swept at all.
-  var old = board.querySelectorAll(".dcell, .iplate, .tmark, .mmark");
+  // AND THE BUILDING CARDS, for the fourth time this lesson is learned on this line. The stack's
+  // foot is measured off the lowest plate the wheel draws, so it is not something drawn once at
+  // boot: a slider that moves the wheel moves the line the stack ends on, and a stack left where
+  // it was is a stack pinned to where the plates USED to be.
+  var old = board.querySelectorAll(".dcell, .iplate, .tmark, .mmark, .bcard");
   for (var i = 0; i < old.length; i++) old[i].remove();
   GRIDPOS = {};
   PLATES_DROPPED = 0;
   TITHES_DROPPED = 0;
   MERCHANTS_DROPPED = 0;
+  CELLS_OUTSIDE = 0;
   PLATE_H = 0;
   var byFace = ringDuties();
 
@@ -3540,8 +3720,18 @@ function drawGrid(){
   // must all come out the same size or the eight tiles stop reading as one set. So the height is
   // the largest that leaves even the WORST line its minimum air, capped at a mark.
   var LINE = bandFor(plateFor(cellRect(gridCells()[0]).width, 0, 1));
+  // WHAT IS ABOUT TO BE DRAWN OUTSIDE THE CANVAS, counted as it is drawn. #board used to carry
+  // overflow:hidden, which turned a misplaced wheel into a quietly cropped one; the wheel now
+  // overhangs the module's left edge ON PURPOSE, into the canvas's free column, so hiding the
+  // overflow would have cut off ink that is meant to be seen. The check is against the CANVAS
+  // the game is played on rather than the module, with the free column to the left of the board
+  // counted as fair ground, and over the hang under the bottom row as well as the rectangle.
+  var SPARE = (typeof stageBox === "function")
+            ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
   gridCells().forEach(function(c){
     var r = cellRect(c);
+    if (r.x < -SPARE || r.x + r.width > GEO.canvas.width
+        || r.y < 0 || r.y + r.height + c.hang > GEO.canvas.height) CELLS_OUTSIDE++;
     var cell = el("div", "dcell", box(r));
     // THE MIST IS DRAWN TO THE TILE AND NOT TO THE BOX. `.smoke` is object-fit:cover over the
     // element it fills, so its box's SHAPE decides how much of the clip is cropped -- and the
@@ -3888,6 +4078,12 @@ function drawGrid(){
   markStanding();
   markOffers();
   drawFigures();
+  // LAST, BECAUSE THEY MEASURE WHAT THE REST OF THIS FUNCTION JUST DREW. The stack ends on the
+  // lowest duty plate on the board and the control row is centred under the City, and where
+  // either of those is depends on three sliders -- so they are found here rather than being
+  // numbers geometry could hold.
+  drawBuildings();
+  placeControlRow();
 }
 
 // WHERE THIS SEAT'S ACOLYTES STAND, AND WHICH FILM THAT EARNS. ONE SWEEP, TWO CALLERS.
@@ -5239,14 +5435,40 @@ function wireGrid(){
     // wheel -- so the size is the thing to watch while dragging, and it is the one number the
     // board itself cannot show.
     var cs = gridCells(), a = gridArea(), c = cs[0];
-    // AND WHETHER IT STILL FITS. Over 100 on the size slider the block passes the margins and
-    // #board clips it, so the readout says so rather than letting two rectangles quietly lose a
-    // corner -- the same failure the edge slider was changed to avoid.
+    // AND WHETHER IT STILL FITS -- MEASURED EDGE BY EDGE AGAINST WHAT ACTUALLY STOPS IT.
+    //
+    // THIS USED TO BE ONE COMPARISON AGAINST THE AREA, and that was right for exactly as long as
+    // the area was also the line #board cropped at: past the margin meant cut off, on all four
+    // sides, for one reason. Neither half of that is true now. #board does not crop, and the
+    // wheel is centred on the gap between the two duty cards rather than in its own area, so it
+    // sits 27 left of the area at the OPENING SETTINGS. Measured the old way the board reported
+    // itself 55 past the margin and held the tag amber before anybody touched a slider -- a
+    // warning that is always on, which is the same as no warning.
+    //
+    // So each edge is now measured against the thing that really limits it:
+    //   LEFT   the canvas, not the area. The free column the canvas keeps beside the module is
+    //          empty board as far as a player is concerned, and reaching into it is the whole
+    //          point of the centring.
+    //   RIGHT  the area, which ends one gap short of the building stack. There is something
+    //          standing there, so this edge is as hard as it ever was.
+    //   TOP    the duty cards, and NOT the area's own top edge. The area begins one margin
+    //          below the cards and the wheel is allowed to use that air -- it already does, by
+    //          25, at the opening settings, because the bottom is pinned and whatever will not
+    //          fit comes off the top. Measured against the area, that 25 was a standing
+    //          complaint about the board's resting state, and it predates the centring. What is
+    //          not air is the card row itself, so the row's foot is the line.
+    //   BOTTOM the area, whose bottom is one margin off the canvas and where the lowest plate is
+    //          pinned. Ink that leaves the canvas underneath it is drawGrid's count, not this.
     var l = Math.min.apply(null, cs.map(function(k){ return k.x; }));
     var r = Math.max.apply(null, cs.map(function(k){ return k.x + k.width; }));
     var tp = Math.min.apply(null, cs.map(function(k){ return k.y; }));
     var bt = Math.max.apply(null, cs.map(function(k){ return k.y + k.height; }));
-    var over = Math.max(a.x - l, r - (a.x + a.width), a.y - tp, bt - (a.y + a.height));
+    var free = (typeof stageBox === "function")
+             ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+    // READ THE WAY gridArea READS IT, lift and all, so the two cannot disagree about where the
+    // row above ends.
+    var foot = (GEO.slots.actionA.y - LIFT) + GEO.slots.actionA.height;
+    var over = Math.max(-free - l, r - (a.x + a.width), foot - tp, bt - (a.y + a.height));
     // AND WHAT THE NINE COME TO, which is the number the eye cannot get off the page. The size
     // of one rectangle says what the sliders cost; the arrangement's own width and height say
     // whether the thing is the shape the board wants, and the two are not a fixed multiple of
@@ -5265,15 +5487,16 @@ function wireGrid(){
     // quietly without icons is indistinguishable from three duties that have none.
     tag.textContent = Math.round(c.width) + " × " + Math.round(c.height)
                     + "  ·  wheel " + Math.round(r - l) + " × " + Math.round(bt - tp)
-                    + (over > 0.5 ? "  past the margin by " + Math.round(over) : "")
+                    + (over > 0.5 ? "  past its limit by " + Math.round(over) : "")
                     + (PLATES_DROPPED ? "  ·  " + PLATES_DROPPED + " without room for icons"
                                       : "")
                     + (TITHES_DROPPED ? "  ·  " + TITHES_DROPPED + " without room for a resource"
                                       : "")
                     + (MERCHANTS_DROPPED ? "  ·  " + MERCHANTS_DROPPED
-                                           + " without room for the merchant" : "");
-    tag.style.color = (over > 0.5 || PLATES_DROPPED || TITHES_DROPPED || MERCHANTS_DROPPED)
-                    ? "#d08c6a" : "";
+                                           + " without room for the merchant" : "")
+                    + (CELLS_OUTSIDE ? "  ·  " + CELLS_OUTSIDE + " drawn outside the canvas"
+                                     : "");
+    tag.style.color = (over > 0.5 || PLATES_DROPPED || TITHES_DROPPED || MERCHANTS_DROPPED || CELLS_OUTSIDE) ? "#d08c6a" : "";
   }
   rg.addEventListener("input", apply);
   rd.addEventListener("input", apply);
@@ -6460,7 +6683,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks();
+  drawStatus(); drawArt(); drawFrame(); drawMarks(); drawRound();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go
