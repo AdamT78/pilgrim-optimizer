@@ -248,6 +248,17 @@ def _board_rule(text: str) -> str:
 
 
 @functools.lru_cache(maxsize=None)
+def _building_rows():
+    """The stack as the generator hands it to the page, read through the generator itself.
+
+    NOT THE RECORDING AND NOT THE CATALOGUE. A guard that read either would be asking about a
+    file; what the page draws is what building_stack() made of the two of them, including the
+    filter that drops buildings the market never dealt.
+    """
+    return tuple(_load("generate_action_board_v2").building_stack()["rows"])
+
+
+@functools.lru_cache(maxsize=None)
 def _canvas_check():
     """The tool that owns the list of canvases the module has to fit inside."""
     return _load("generate_canvas_check", where=TOOL.parent / "canvas_check")
@@ -7066,6 +7077,172 @@ def test_a_plate_that_would_not_fit_is_counted_and_said(tmpl):
         "printed in the same grey as the numbers that are fine: %s" % terms)
     assert "over > 0.5" in terms, (
         "the readout no longer colours itself when the arrangement passes the margin: %s" % terms)
+
+
+@needs_node
+def test_in_effect_is_ownership_or_a_hire_and_nothing_else(tmpl):
+    """THE ONE RULE THAT SAYS WHOSE OPTIONS A BUILDING WIDENS, ASKED SEVEN WAYS.
+
+    In effect means the viewing player's choices are wider because of this building: they own
+    it, or they hired it this turn. It is the one thing a card carries that is about the PLAYER
+    rather than about the building, which is why none of the four existing channels could say it
+    -- the name's colour is liveness, the left edge is ownership by whoever, the frame is
+    selection and the round is arrival.
+
+    THE THREE NEAR MISSES ARE THE POINT. Owned by somebody else is not it. Hired by somebody
+    else is not it. And a donated building is not it either, provisionally -- the rule is one
+    named constant so that changing the answer is changing one line. Each of those is a rule
+    that a plausible one-line predicate gets wrong.
+
+    Falsify: drop the seat comparison and light every owned building; drop the hire clause; or
+    read the donated answer from anywhere but BUILDING_DONATED_IN_EFFECT.
+    """
+    src = _code(_function(tmpl, "inEffectFor"))
+    assert "BUILDING_DONATED_IN_EFFECT" in src, (
+        "the donated answer is written into the predicate instead of being the one named "
+        "constant it is meant to be:\n%s" % src)
+    assert "hiredBy" in src, "the predicate has no hire clause, so it is half the rule"
+
+    answers = _node("\n".join([
+        'var GEO = {players: [{id: "p1"}, {id: "p2"}, {id: "p3"}, {id: "p4"}]};',
+        "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
+        _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "inEffectFor"),
+        "function b(o){ return {owner: o.owner === undefined ? null : o.owner,",
+        "                      hiredBy: o.hiredBy === undefined ? null : o.hiredBy,",
+        "                      donated: !!o.donated}; }",
+    ]), "({"
+        " ownedByViewer: inEffectFor(b({owner: 1}), 'p2'),"
+        " ownedByOther: inEffectFor(b({owner: 0}), 'p2'),"
+        " hiredByViewer: inEffectFor(b({hiredBy: 1}), 'p2'),"
+        " hiredByOther: inEffectFor(b({hiredBy: 0}), 'p2'),"
+        " donatedAndOwned: inEffectFor(b({owner: 1, donated: true}), 'p2'),"
+        " donatedAndHired: inEffectFor(b({owner: 1, hiredBy: 1, donated: true}), 'p2'),"
+        " market: inEffectFor(b({}), 'p2'),"
+        " noSuchSeat: inEffectFor(b({owner: 1}), 'p9'),"
+        " nothing: inEffectFor(null, 'p2')"
+        "})")
+
+    donated = _decl(tmpl, "BUILDING_DONATED_IN_EFFECT") == "true"
+    want = {"ownedByViewer": True, "ownedByOther": False,
+            "hiredByViewer": True, "hiredByOther": False,
+            "donatedAndOwned": donated, "donatedAndHired": donated,
+            "market": False, "noSuchSeat": False, "nothing": False}
+    assert answers == want, "the rule answers %s and should answer %s" % (answers, want)
+
+
+@needs_node
+def test_every_card_enters_the_iron_on_a_frame_of_its_own(tmpl):
+    """TWELVE CARDS ON ONE FRAME WOULD BE ONE OBJECT, NOT TWELVE.
+
+    The sheet is a single eight-second loop shared by every lit card, so the only thing keeping
+    them from pulsing together is where each one enters it. The offset is a hash of the building
+    id -- stable for a building, and with something to say about a building a scenario deals
+    that this stack has never seen -- which means it COLLIDES, and twelve into 192 collide about
+    a third of the time. The first stack built here did: dormitory and pulpit both landed on 32.
+
+    SO THE COLLISION IS RESOLVED, AND BY A COPRIME STRIDE. Stepping by one would separate two
+    cards by a twenty-fourth of a second, which is not separation. 79 shares no factor with 192,
+    so the walk reaches every slot before repeating one.
+
+    Falsify: return the bare hash; step by 1; or seed the hash with something other than the id.
+    """
+    frames = int(_decl(tmpl, "ORBIT_FRAMES"))
+    stride = int(_decl(tmpl, "ORBIT_STRIDE"))
+    import math
+    assert math.gcd(stride, frames) == 1, (
+        "a stride of %d shares a factor with %d frames, so the walk revisits slots it has "
+        "already refused and a collision can go unresolved" % (stride, frames))
+    # AND BIG ENOUGH TO BE A SEPARATION RATHER THAN A DIFFERENT NUMBER. A stride of 1 is coprime
+    # with anything and resolves a collision arithmetically: the two cards end a twenty-fourth
+    # of a second apart, which is two cards in unison with a tidier data structure. A quarter of
+    # the loop is the least that reads as a different moment.
+    assert stride >= frames // 4, (
+        "a stride of %d moves a collided card %g s away in an %s s loop, which is not far "
+        "enough to see" % (stride, stride / 24.0, _decl(tmpl, "ORBIT_SECONDS")))
+
+    ids = [row["id"] for row in _building_rows()]
+    assert len(ids) >= 8, "too few buildings in the recording to say anything about spread"
+
+    out = _node("\n".join([
+        "var BUILDINGS = {rows: %s};" % json.dumps([{"id": i} for i in ids]),
+        "var ORBIT_FRAMES = %d;" % frames,
+        "var ORBIT_STRIDE = %d;" % stride,
+        "var ORBIT_PHASES = null;",
+        _function(tmpl, "orbitHash"),
+        _function(tmpl, "orbitPhases"),
+        _function(tmpl, "orbitPhase"),
+    ]), "({phases: %s.map(orbitPhase), again: %s.map(orbitPhase),"
+        "  stranger: orbitPhase('a_building_no_stack_holds'),"
+        "  strangerHash: orbitHash('a_building_no_stack_holds')})"
+        % (json.dumps(ids), json.dumps(ids)))
+
+    phases = out["phases"]
+    assert out["again"] == phases, (
+        "asking twice gives two answers, so a card's phase is not stable within one page")
+    assert len(set(phases)) == len(phases), (
+        "two buildings share a starting frame, so they pulse in step: %s"
+        % sorted(p for p in phases if phases.count(p) > 1))
+    assert all(0 <= p < frames for p in phases), (
+        "a phase is outside the sheet's %d frames: %s" % (frames, phases))
+    # AND A BUILDING THE STACK DOES NOT HOLD FALLS BACK TO ITS OWN HASH, not to zero. Zero is
+    # the one value every other card is being kept away from, so falling back to it is falling
+    # back onto whichever card happens to be sitting there.
+    assert 0 <= out["stranger"] < frames, (
+        "a building the stack does not hold gets no usable phase")
+    assert out["stranger"] == out["strangerHash"], (
+        "a building outside the stack is given %d rather than its own hash of %d"
+        % (out["stranger"], out["strangerHash"]))
+
+
+def test_the_iron_is_loaded_after_the_card_it_dresses(tmpl):
+    """SPECIFICITY WOULD CARRY IT, AND ORDER IS WHAT WAS ASKED FOR.
+
+    `.bcard.is-in-effect` is two classes against `.bcard`'s one, so it would win from anywhere
+    in this stylesheet. The pack it comes from says to load it after the existing card styles,
+    and a rule that holds only because of specificity is a rule that breaks the first time
+    somebody writes a second two-class selector for a card.
+
+    AND IT IS SUBSTITUTED, NOT LINKED. This page is one file. A `<link>` would point at a
+    stylesheet nobody ships.
+
+    Falsify: move the token above .bcard, or link the stylesheet instead of inlining it.
+    """
+    i = tmpl.index(".bcard{")
+    j = tmpl.index("__ORBIT_CSS__")
+    assert j > i, "the in-effect stylesheet is substituted before the card rules it follows"
+    assert "<link" not in tmpl or "pilgrim-iron-orbit" not in tmpl.split("<link")[1][:200], (
+        "the stylesheet is linked rather than inlined, and this page ships nothing beside it")
+    assert tmpl.count("__ORBIT_CSS__") == 1, "the stylesheet is substituted more than once"
+
+
+def test_the_iron_sheet_is_the_shape_of_the_card_it_is_drawn_on(geo):
+    """A FRAME AND A CARD MUST BE THE SAME SHAPE OR THE IRON IS STRETCHED INTO IT.
+
+    The keyframes position frames as twelfths and sixteenths of the card's own box, so nothing
+    enforces the sheet's aspect at runtime -- a mismatch does not fail, it just looks wrong, and
+    looking wrong is what gets lived with. The generator says so in a build note; this is the
+    hard gate at the shipped numbers.
+
+    Falsify: change BUILDINGS_COL_W or BUILDINGS_ROW_H without re-rendering the sheet.
+    """
+    gen = _load("generate_action_board_v2")
+    if not gen.ORBIT_SHEET.is_file():
+        pytest.skip("no iron sheet in the tree")
+    from PIL import Image
+    with Image.open(gen.ORBIT_SHEET) as im:
+        sw, sh = im.size
+    assert sw % gen.ORBIT_COLS == 0 and sh % gen.ORBIT_ROWS == 0, (
+        "the sheet is %d x %d, which does not divide into %d x %d whole frames"
+        % (sw, sh, gen.ORBIT_COLS, gen.ORBIT_ROWS))
+    fw, fh = sw // gen.ORBIT_COLS, sh // gen.ORBIT_ROWS
+    card_w, card_h = geo.BUILDINGS_COL_W, geo.BUILDINGS_ROW_H
+    assert abs(fw / fh - card_w / card_h) < 1e-6, (
+        "a frame is %d x %d and a card is %d x %d, so the iron is stretched to fit"
+        % (fw, fh, card_w, card_h))
+    assert fw % card_w == 0 and fh % card_h == 0, (
+        "a frame is %d x %d against a %d x %d card, which is not a whole multiple -- the sheet "
+        "is meant to be the card at an integer density" % (fw, fh, card_w, card_h))
 
 
 @needs_node

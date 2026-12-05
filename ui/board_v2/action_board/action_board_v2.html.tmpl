@@ -816,6 +816,15 @@ body.measuring #canvaskeys{display:block}
    the tracking was carrying no meaning at this size, and it was the only thing between the
    longest name and the room it has. */
 .bcard .nm{letter-spacing:normal}
+/* AND THE IRON GOES HERE, AFTER THE CARD, WHICH IS THE WHOLE OF ITS PLACEMENT RULE.
+   `.bcard.is-in-effect` is two classes against `.bcard`'s one, so it would win from anywhere in
+   this sheet -- but the pack it comes from says to load it after the existing card styles, and
+   a rule that depends on specificity rather than on order is a rule that breaks the first time
+   somebody writes `.bcard.sel` and wonders why the iron went.
+   IT IS SUBSTITUTED WHOLE AND UNEDITED, keyframes and all, with its one url replaced by the
+   inlined sheet; see bundled_orbit() in the generator for why the pair travels together and why
+   nothing here is reformatted. It is 1.7 MB of the page, which is most of the page. */
+__ORBIT_CSS__
 /* THE CONTROL ROW IS GROUND. It positions five marks and paints nothing itself -- see the note
    in drawMarks() for why the panel went. `.bframe` is the same kind of nothing: the buildings
    frame is an `.art` so that its outline and its title are the duty cards' own, and this is the
@@ -2494,6 +2503,166 @@ function drawFrame(){
   nm.textContent = "Buildings";
 }
 
+// WHETHER A DONATED BUILDING IS IN EFFECT FOR THE PLAYER WHOSE BOARD IT IS STILL ON.
+//
+// PROVISIONAL, AND IN ONE PLACE BECAUSE OF IT. A donated building stays on its owner's board
+// and still fills a slot; whether its effect is still theirs is undecided -- see
+// ui/board_v2/docs/buildings_brief.md section 13. The study the iron came from leaves them
+// unlit, so that is what this says, and changing the answer is changing this one line rather
+// than finding every place the question is asked.
+var BUILDING_DONATED_IN_EFFECT = false;
+
+// WHICH CHAIR A PLAYER ID IS SITTING IN.
+//
+// TWO NAMES FOR ONE SEAT, AND THEY MEET HERE. The recording counts seats -- `owner` is an index
+// into state.players -- and the board names them, because the picker, the swatches and
+// standsOn() all speak ids. Neither is wrong and neither can be changed without the other
+// breaking, so the conversion is one function instead of an index arithmetic repeated wherever
+// the two meet.
+function seatIndexOf(id){
+  for (var i = 0; i < GEO.players.length; i++) if (GEO.players[i].id === id) return i;
+  return -1;
+}
+
+// IS THIS BUILDING IN EFFECT FOR THE SEAT THE BOARD IS SHOWING.
+//
+// THE ONE PLACE THAT ANSWERS IT, and the one place that has to be changed when any part of the
+// answer changes. In effect means the player's options are wider because of this building: they
+// own it, or they hired it this turn. It does NOT mean they have used it, and using it does not
+// end it -- that is a separate fact the card does not carry.
+//
+// NOT SELECTION EITHER. Selecting a card puts the building in the frame to be read; it grants
+// nothing, and a player may read a building that arrives in fifteen rounds. The two states are
+// drawn by different things for that reason -- the frame's colour for selection, the iron for
+// access -- and a card can be in both at once.
+//
+// THE HIRE HALF READS A FIELD THAT IS ALWAYS NULL TODAY, deliberately. See building_stack() in
+// the generator: the engine folds a hire into the turn's used set, so "hired by X this turn" is
+// not recoverable from it. The rule is written whole so that the day the recorder can answer,
+// nothing here changes.
+function inEffectFor(b, seatId){
+  if (!b) return false;
+  if (b.donated) return BUILDING_DONATED_IN_EFFECT;
+  var seat = seatIndexOf(seatId);
+  if (seat < 0) return false;
+  if (b.owner !== null && b.owner !== undefined && b.owner === seat) return true;
+  return b.hiredBy !== null && b.hiredBy !== undefined && b.hiredBy === seat;
+}
+
+// HOW LONG THE IRON TAKES TO COME ROUND, and at how many frames. Both are the sheet's, named
+// here because the page divides by them; see bundled_orbit() and the pack's README.
+//
+// ONE PER LINE, which is not style. The guards in tests/action_board read a constant by
+// matching `var NAME = ...;` at the start of a line, so a pair sharing a statement is a pair
+// neither of them can check.
+var ORBIT_SECONDS = 8;
+var ORBIT_FRAMES = 192;
+
+// WHEN THE PAGE STARTED, so a card rebuilt in the middle of the loop comes back where it was.
+var ORBIT_T0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
+
+// WHICH FRAME A BUILDING WOULD ENTER THE LOOP ON, BEFORE ANY OTHER CARD IS CONSIDERED.
+//
+// SPREAD, STABLE, AND NOT WRITTEN DOWN. Twelve cards all starting on frame zero would flash in
+// unison, which reads as one object rather than twelve. The offset has to be the same every
+// time the same building is drawn, so it is a hash of the id: a table of twelve numbers would
+// be a second place for the stack's contents to live, and it would have nothing to say about a
+// building a different scenario deals.
+function orbitHash(id){
+  var h = 2166136261, str = String(id || "");
+  for (var i = 0; i < str.length; i++){
+    h ^= str.charCodeAt(i);
+    h = (h * 16777619) >>> 0;
+  }
+  return h % ORBIT_FRAMES;
+}
+
+// HOW FAR A CARD IS MOVED WHEN ITS FRAME IS ALREADY TAKEN.
+//
+// COPRIME WITH THE LOOP, which is the whole of why it is 79 and not 1. Stepping by one would
+// resolve the collision arithmetically and not visually: two cards a twenty-fourth of a second
+// apart are two cards in unison. 79 shares no factor with 192, so repeated steps walk every
+// slot before repeating one, and the first free slot is most of a cycle away.
+var ORBIT_STRIDE = 79;
+
+// THE STACK'S PHASES, WORKED OUT ONCE AND IN ITS OWN ORDER.
+//
+// BECAUSE A HASH COLLIDES AND A COLLISION IS THE FAILURE THIS IS FOR. Twelve cards into 192
+// slots collide about a third of the time, and the first stack built here did: dormitory and
+// pulpit both landed on 32. Everything else about the effect was right and two of the twelve
+// pulsed together.
+//
+// RESOLVED IN THE STACK'S ORDER RATHER THAN THE DRAWING'S, so the answer does not depend on
+// which cards happen to be lit -- that changes with the seat and with every hire, and a phase
+// that moved when somebody else bought a building would be a card jumping for no reason the
+// player can see. The stack is sorted by arrival and does not change during a game.
+var ORBIT_PHASES = null;
+function orbitPhases(){
+  if (ORBIT_PHASES) return ORBIT_PHASES;
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], taken = {}, out = {};
+  for (var i = 0; i < rows.length; i++){
+    var f = orbitHash(rows[i].id), tries = 0;
+    while (taken[f] && tries++ < ORBIT_FRAMES) f = (f + ORBIT_STRIDE) % ORBIT_FRAMES;
+    taken[f] = 1;
+    out[rows[i].id] = f;
+  }
+  ORBIT_PHASES = out;
+  return out;
+}
+
+// AND THE ONE A CARD ACTUALLY USES. A building outside the stack -- which the page has no way
+// to draw today, and might -- falls back to its own hash rather than to zero, because zero is
+// the one value every other card is being kept away from.
+function orbitPhase(id){
+  var m = orbitPhases();
+  return Object.prototype.hasOwnProperty.call(m, id) ? m[id] : orbitHash(id);
+}
+
+// THE DELAY THAT PUTS A CARD THERE, AND KEEPS IT THERE ACROSS A REBUILD.
+//
+// A NEGATIVE DELAY STARTS AN ANIMATION PART-WAY IN, which is how the sheet's README asks for the
+// phase: -frame/24 seconds. On its own that is only right ONCE. drawGrid sweeps the cards and
+// builds them again on every slider event, and each new element starts its animation from
+// scratch -- so twelve cards would jump back to their own starting frames together, which is
+// the unison the phases exist to avoid, arriving every time anybody touches the board.
+//
+// SO THE ELAPSED TIME IS PAID IN TOO. The card enters at its own offset PLUS however long the
+// page has been open, which is where it would have been had it never been swept. Modulo the
+// loop, so the number stays small.
+function orbitDelay(id){
+  var now = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
+  var elapsed = (now - ORBIT_T0) / 1000;
+  var phase = orbitPhase(id) / (ORBIT_FRAMES / ORBIT_SECONDS);
+  var at = (elapsed + phase) % ORBIT_SECONDS;
+  return "-" + at.toFixed(6) + "s";
+}
+
+// PUT THE IRON ON THE CARDS THAT HAVE IT, AND TAKE IT OFF THE ONES THAT DO NOT.
+//
+// SEPARATE FROM drawBuildings BECAUSE THE TWO CHANGE AT DIFFERENT TIMES. The cards are rebuilt
+// when the wheel is rebuilt; whether a building is in effect changes when the seat picker moves,
+// which does not rebuild anything -- render() runs instead. Written inside drawBuildings this
+// would be correct until somebody changed seats, at which point the board would be showing one
+// player's board with another player's iron on it.
+//
+// IT WALKS THE CARDS THAT ARE THERE rather than the rows, so it costs nothing on a board with no
+// stack and cannot leave a class on an element the sweep has taken.
+function paintBuildingsInEffect(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
+  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
+  var cards = board.querySelectorAll(".bcard");
+  for (var k = 0; k < cards.length; k++){
+    var card = cards[k], id = card.dataset.building;
+    var on = inEffectFor(by[id], S.seat);
+    // THE DELAY IS SET ONLY WHEN THE IRON GOES ON. Rewriting it on a card that is already lit
+    // would restart the loop at the phase it is already at -- a jump every time render() runs,
+    // which is every click.
+    if (on && !card.classList.contains("is-in-effect"))
+      card.style.setProperty("--pilgrim-orbit-delay", orbitDelay(id));
+    card.classList.toggle("is-in-effect", on);
+  }
+}
+
 function drawBuildings(){
   var B = GEO.buildings, rows = (BUILDINGS && BUILDINGS.rows) || [];
   if (!rows.length) return;
@@ -2529,6 +2698,9 @@ function drawBuildings(){
       r.textContent = "Round " + b.liveRound;
     }
   });
+  // THE CARDS ARE NEW, SO THEY HAVE NO IRON ON THEM YET. One call, after they all exist,
+  // rather than a branch inside the loop: there is one rule and it is asked in one place.
+  paintBuildingsInEffect();
 }
 
 // WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
@@ -6474,6 +6646,12 @@ function render(){
   // AND THE WHEEL, WHICH WEARS IT SOMEWHERE ELSE NOW. The card below keeps the gold edge it has
   // always had -- nothing pulses down there -- and the tile says the same thing in its frames.
   markChosen();
+  // AND WHICH BUILDINGS ARE IN EFFECT, WHICH IS A FACT ABOUT THE SEAT AND NOT ABOUT THE LAYOUT.
+  // The cards themselves are built by drawGrid, which runs when a rectangle moves; whose board
+  // this is changes in the seat picker, which rebuilds nothing and calls render(). Asked in both
+  // places because the two change independently -- and asked from the state, like everything
+  // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
+  paintBuildingsInEffect();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right

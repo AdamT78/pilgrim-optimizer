@@ -362,12 +362,18 @@ def test_the_resources_are_kept_although_nothing_draws_them_any_more():
     # re-encodes pictures that v1's helpers inlined. It adds nothing to the page that was not
     # already there, which is the property this guard is really about, and it is named here
     # rather than letting the check go vague.
+    # AND A THIRD. `bundled_orbit` inlines the iron sheet an in-effect building card wears, for
+    # the same reason bundled_films inlines the phase loops: v1 has no such thing and no helper
+    # to share, and this page is opened off disk and saved with a button, so a sheet living
+    # beside it would be a second file to carry. It is named here rather than letting the list
+    # go vague -- it is the largest single thing the page carries, 1.7 MB of base64, and a list
+    # that admitted it silently would admit the next one too.
     inlines = sorted(k for k, v in where.items()
                      if any("base64." in ln.split("#")[0] for ln in v))
-    assert inlines == ["bundled_films", "fitted_to_ink"], (
-        "base64 is used in %s; the only things this generator may inline are the phase films and "
-        "the trim of the duty line's own icons, and anything else is the banner path coming back"
-        % ", ".join(inlines))
+    assert inlines == ["bundled_films", "bundled_orbit", "fitted_to_ink"], (
+        "base64 is used in %s; the only things this generator may inline are the phase films, "
+        "the in-effect iron sheet and the trim of the duty line's own icons, and anything else "
+        "is the banner path coming back" % ", ".join(inlines))
     for token in ("__BANNERS__", "__BANNERMETA__", "__BANNERFONT__"):
         assert token not in gen and token not in tmpl, (
             "%s is back in the build, so the page carries banner data again" % token)
