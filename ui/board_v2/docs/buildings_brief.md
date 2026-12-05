@@ -13,8 +13,8 @@ were only found by following them.
 
 **Status.** Most of this file is now in the generator, which is a change from the first version
 and from the second. Built and shipped: the home and the measured card of sections 3 and 4, the
-word frame of section 5 (without its art), half of section 6's choosing — replacing a selection
-works, clearing one does not — the centred wheel of section 9, and the in-effect mark of section 11 — though that last was built differently
+word frame of section 5 (without its art), the one-at-a-time choosing of section 6, the centred
+wheel of section 9, and the in-effect mark of section 11 — though that last was built differently
 from the way this file specifies it, which section 11 now records.
 
 Not built: the building art and its ground, deferred until the art exists; the player boards,
@@ -276,16 +276,17 @@ The cost is worth saying before committing: 24 buildings is three times the eigh
 
 ## 6. Choosing: one at a time — a reversal
 
-**One building is selected at a time.** Pressing another replaces it; pressing the same one clears
-it.
+**One building is selected at a time, and a selection can only be replaced.** Pressing another
+replaces it; pressing the same one does nothing.
 
-**Only the first half of that is built**, and the reason is worth keeping. `pickBuilding` returns
-early when the pressed card is already selected, so pressing it again does nothing. Clearing has
-nowhere to go: `selectedBuilding()` falls back to the newest live building whenever `BUILDING_SEL`
-is null, so the frame always shows something and "cleared" would mean "showing a different
-building" rather than "showing nothing". Either the fallback goes and the frame learns an empty
-state, or this sentence should be rewritten to say that a selection can only be replaced. Nothing
-in the tests holds either behaviour today.
+**The clearing half was dropped by decision**, and the sentence here used to promise it: "pressing
+the same one clears it". The code never did that — `pickBuilding` returns early when the pressed
+card is already selected — and the code is right. Clearing had nowhere to go, because
+`selectedBuilding()` falls back to the newest live building whenever `BUILDING_SEL` is null, so
+the frame always shows something and "cleared" could only have meant "showing a different
+building" rather than "showing nothing". A selection that cannot be taken back costs the player
+nothing here: the frame is a reading surface, not a commitment, and pressing any other card is the
+whole of undo.
 
 The first version of this file said the opposite, in a whole section: selections accumulate, press
 to add, press again to drop, and the confirm pays for the set. That was written from an earlier

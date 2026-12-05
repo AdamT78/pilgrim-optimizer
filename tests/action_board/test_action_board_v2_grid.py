@@ -14351,3 +14351,46 @@ def test_every_cue_the_page_sounds_is_a_cue_the_build_bundles(tmpl, gen):
     assert not unknown, (
         "the page sounds %s and the build bundles %s, so %s resolve%s to nothing"
         % (cues, sorted(gen.CUE_SLOTS), unknown, "" if len(unknown) > 1 else "s"))
+
+
+@needs_node
+def test_pressing_the_card_already_chosen_changes_nothing(tmpl):
+    """A SELECTION CAN ONLY BE REPLACED, WHICH IS A DECISION AND NOT AN OVERSIGHT.
+
+    The brief promised "pressing the same one clears it" and the code never did it. Clearing was
+    dropped rather than built, because it had nowhere to go: `selectedBuilding()` falls back to
+    the newest live building whenever BUILDING_SEL is null, so the frame always shows something
+    and a cleared selection could only have meant "showing a different building". Pressing any
+    other card is the whole of undo.
+
+    THE NO-OP HAS TO BE A REAL NO-OP, not merely a selection that lands on the same value. The
+    early return is what keeps a press off the repaint path: without it, pressing the lit card
+    would call markBuildingSel and drawFrame, and every card in effect would be handed a fresh
+    element to animate -- which is the cost drawBuildings was restructured to avoid.
+
+    Falsify: drop the early return; set BUILDING_SEL to null when the pressed card is already
+    selected; repaint anyway.
+    """
+    out = _node("\n".join([
+        "var BUILDING_SEL = 'guild';",
+        "var painted = 0, framed = 0;",
+        "function markBuildingSel(){ painted++; }",
+        "function drawFrame(){ framed++; }",
+        _function(tmpl, "pickBuilding"),
+    ]), "(function(){"
+        " pickBuilding('guild');"
+        " var same = {sel: BUILDING_SEL, painted: painted, framed: framed};"
+        " pickBuilding('kogge');"
+        " var other = {sel: BUILDING_SEL, painted: painted, framed: framed};"
+        " return {same: same, other: other};"
+        "})()")
+
+    assert out["same"]["sel"] == "guild", (
+        "pressing the chosen card changed the selection to %r; clearing was dropped by decision"
+        % out["same"]["sel"])
+    assert (out["same"]["painted"], out["same"]["framed"]) == (0, 0), (
+        "pressing the chosen card repainted the stack and redrew the frame, so every lit card "
+        "was handed a new element to animate for no change")
+    assert out["other"]["sel"] == "kogge", "pressing another card did not replace the selection"
+    assert (out["other"]["painted"], out["other"]["framed"]) == (1, 1), (
+        "a real change did not repaint exactly once: %s" % (out["other"],))
