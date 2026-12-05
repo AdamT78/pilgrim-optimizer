@@ -56,7 +56,18 @@ class BoardConfig:
 
 @dataclass(frozen=True, slots=True)
 class DutyDefinition:
-    """Config-driven duty behavior placeholder."""
+    """Config-driven duty behaviour placeholder -- and still a placeholder, as of this writing.
+
+    Built from `configs/duties.json`, which the loader requires. Nothing reads it: the only
+    consumer is `GameConfig.duty_for_position()` below, and that is called nowhere in the tree.
+    Rewriting every `effect` in that file changes no legal action in any scenario.
+
+    WHAT ACTUALLY SETS THE WHEEL IS `duty_tiles`, which assigns one of the eight duty categories
+    to each board position and which a generated game fills with all eight. `duty_category_for_
+    position()` reads that, not this. Kept rather than removed because the loader requires
+    `duties_file` and every setup record names it; removing it is a change to the scenario
+    format rather than a tidy-up.
+    """
 
     key: str
     position: int
