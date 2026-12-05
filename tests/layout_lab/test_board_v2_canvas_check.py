@@ -98,8 +98,12 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     #
     # AND NO "mark x" BOXES. The column's four marks were listed here while geometry placed them;
     # it does not, so there is nothing to label and the column itself is the object.
+    # `controls (v2)` IS GONE AND `buildings (v2)` STANDS WHERE IT DID. The marks left that box
+    # for a row under the City, which is placed off a cell three sliders move and is therefore
+    # not a rect geometry can publish; the buildings frame is what occupies the end of the action
+    # row now, and it reaches further -- out to the working column's own right edge.
     for label in ("status", "backdrop", "road", "action art L", "action art R",
-                  "tithe (v1)", "controls (v2)", "city"):
+                  "tithe (v1)", "buildings (v2)", "city"):
         assert ">%s<" % label in page, "no box labelled %r" % label
 
     # THE RIBBON IS ON ONE PITCH, asserted rather than assumed: eight tiles evenly spaced is the
@@ -131,7 +135,7 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     # list of INDICES into the long column's lines. Still no coordinate anywhere, which is what
     # this is actually holding -- the set is exact, so a rect creeping back in still fails.
     marks = G.as_dict()["marks"]
-    assert set(marks) == {"order", "pad", "columns", "rows"}, (
+    assert set(marks) == {"order", "pad", "row"}, (
         "geometry publishes per-mark rects again: %s" % sorted(marks))
     assert marks["order"], "the column has no order to draw in"
 

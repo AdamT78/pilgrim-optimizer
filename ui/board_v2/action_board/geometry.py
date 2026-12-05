@@ -348,6 +348,7 @@ def configure(seal: int) -> None:
     global TILE_W, TILE_H, TILE_INNER_W, TILE_INNER_H, TILE_RADIUS, TILE_IN_SLICE
     global MARK, MARK_AIR, MARKS_W, MARKS_X, ROW_END, ROW_W, CONTROL_BOX
     global ROAD_Y, ROAD_H, ROAD
+    global BUILDINGS_ROW_H, BUILDINGS_MAX_ROWS
     if seal < 1:
         raise SystemExit("a mark of %d px is not a size" % seal)
     SEAL = seal
@@ -372,6 +373,14 @@ def configure(seal: int) -> None:
     ROAD_Y = TILE_Y + TILE_H
     ROAD_H = (RIBBON_Y + RIBBON_H) - ROAD_Y
     ROAD = {"x": ROAD_X, "y": ROAD_Y, "width": ROAD_W, "height": ROAD_H}
+    # AND THE BUILDING CARDS, which are the control box's height on purpose -- a card is a duty
+    # plate so that the stack reads as the board's own furniture. That makes them part of the
+    # mark's chain, and the AST guard found them the first time this ran: a bigger mark would
+    # have grown the plates and left the cards at 62, and the stack's ceiling with them.
+    BUILDINGS_ROW_H = CONTROL_BOX
+    BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (
+        BUILDINGS_ROW_H + BUILDINGS_ROW_GAP
+    )
 
 # EVERY DISC ON THIS BOARD FILLS THIS MUCH OF ITS OWN SQUARE, and the number lives here rather
 # than in a README because it has now been got wrong three times: the three coins, then the three
@@ -579,7 +588,21 @@ REDO_TURN_MARK = "redo_turn"
 # list, and "the gaps are equal, measured by the ink" stops being one sentence.
 #
 # TWO LISTS KEEPS THAT SENTENCE. It is said twice instead of once.
-MARKS_COLUMNS = (("map", "hire", "commit"), (REDO_PHASE_MARK, REDO_TURN_MARK))
+# AND THEN THEY LEFT THE CORNER ALTOGETHER. Two columns in the top right were an arrangement
+# the board had room for while nothing else wanted that corner; the buildings want it, and the
+# question "where do five marks go" turned out to have a better answer than "where they were".
+#
+# ONE ROW, UNDER THE CITY. The City is the one cell on the wheel with dead space beneath it, it
+# is the middle of the board, and a row centred on it reads as the board's own controls rather
+# than as a panel parked at an edge. The order is the turn's: hire and the map are the two that
+# stand apart from a turn, then the two restarts, then the confirm last -- which is where a
+# confirm belongs in a row that is read left to right.
+#
+# AND IT IS A ROW AND NOT A PLATE. A duty plate means a thing with state; these are verbs. The
+# arrangement they had wore a panel because a column of three needed one to read as a group;
+# five on one line, centred under a cell, do not -- and a panel there would read as a thirteenth
+# duty and lie about the hit target, which is the whole plate for a duty and the glyph here.
+MARKS_ROW = ("hire", "map", REDO_TURN_MARK, REDO_PHASE_MARK, "commit")
 
 # WHICH LINES THE SHORT COLUMN STANDS ON, by index into the long one.
 #
@@ -589,12 +612,11 @@ MARKS_COLUMNS = (("map", "hire", "commit"), (REDO_PHASE_MARK, REDO_TURN_MARK))
 # the block would read as two unrelated panels. So the LONG column sets the lines and the short
 # one stands on two of them; the gaps stay equal and stay measured by the ink, in both columns,
 # because they are the same gaps.
-MARKS_ROWS = (0, 1)
 
 # AND THE FLAT ORDER, which is what everything that does not care about columns walks: the
 # generator bundling a cut per mark, the guards, the page's own hover. Derived rather than typed,
 # so a mark added to a column cannot be missed by the half of the code that reads a list.
-MARKS_ORDER = tuple(name for col in MARKS_COLUMNS for name in col)
+MARKS_ORDER = MARKS_ROW
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.
@@ -751,6 +773,68 @@ CONTROLS = {"x": CONTROLS_X, "y": ART_Y + CONTROLS_TOP,
 # is how the label gets quietly pushed out of the box. Nothing is laid out in here any more, so
 # the box's inner size is all that is left of it.
 TITHE_INNER_W, TITHE_INNER_H = inner(TITHE_W, ART_H)         # 152 x 245
+
+# ---- the buildings: a frame in the card row and a column down the side ------------------------
+# WHERE THE TWELVE GO, AND WHY IT IS HERE AND NOT IN THE ACTION ROW. The first design put them
+# in the two duty cards' box on the grounds that Beginning of Turn shows a duty nobody is
+# choosing, so the space is idle. Idle is not the same as sufficient: twelve buildings and their
+# detail do not fit 1004 x 247 without miniature icons, and five mockups failed the same way
+# each time. The constraint that settled it is that the duty wheel must be visible at all times,
+# which leaves the right-hand end of the board and nothing else.
+#
+# NOTHING NEW IS TYPED HERE. The frame begins where the row's last box has always begun -- the
+# same x the Tithe box and the control column were both laid out from -- and ends on the working
+# column's right edge, which is the line every object on this board is measured to. The column
+# under it is one ribbon slice wide, standing where the side column stands, so the duty grid
+# goes on ending at SIDE_X - GAP and does not move because the buildings arrived.
+BUILDINGS_X = TITHE_X                                    # 1048, the row's last box
+BUILDINGS_W = (X0 + WORK_W) - BUILDINGS_X                # 324, out to the working column's edge
+BUILDINGS = {"x": BUILDINGS_X, "y": ART_Y,
+             "width": BUILDINGS_W, "height": ART_H}
+
+# THE COLUMN IS A SLICE, not a width chosen for the longest name. A name is set in the cards'
+# own caption face and this file cannot measure a font, so a width picked to fit "Indulgences"
+# would be a number that is right until the face changes and wrong silently afterwards. One
+# ribbon column is a width the board already keeps, it is wider than the longest name needs at
+# the size below, and it puts the stack's right edge on the same line as the frame's.
+BUILDINGS_COL_W = SIDE_W                                 # 154
+BUILDINGS_COL_X = X0 + WORK_W - BUILDINGS_COL_W          # 1218, which is SIDE_X
+
+# A CARD IS A DUTY PLATE'S HEIGHT. That is the single load-bearing measurement in the stack: it
+# makes a building the same size as a thing the board already asks you to look at, and it is why
+# the column reads as furniture rather than as a list beside a game. CONTROL_BOX is that height
+# -- a mark plus its padding -- and it is taken rather than restated so the two cannot drift.
+BUILDINGS_ROW_H = CONTROL_BOX                            # 62
+BUILDINGS_ROW_GAP = INSET                                # 6, the air the marks keep
+
+# THE NAME IS THE CARDS' CAPTION, ONE SIZE DOWN. Set in the same face, the same weight and the
+# same tracking as DEVOTION and SILVERSMITH, so the frame and the stack read as one system; one
+# size smaller because a card is a quarter of a duty card's height and the caption was sized for
+# the larger of the two. The go-live round under it is smaller again, and is drawn only while a
+# building has not arrived -- a countdown that is present means waiting and absent means live.
+BUILDINGS_NAME_SIZE = CAP_SIZE - 1                       # 13 against the cards' 14
+BUILDINGS_ROUND_SIZE = BUILDINGS_NAME_SIZE - 2           # 11
+BUILDINGS_PAD_X = CAP_PAD_X                              # 10, the caption's own inset
+BUILDINGS_PAD_Y = CAP_PAD_Y                              # 6
+
+# HOW MANY CARDS THE SIDE CAN HOLD, which is a ceiling and not a wish. The stack's foot is pinned
+# at draw time to the lowest duty plate on the board -- a number this file cannot know, because
+# three sliders decide where the wheel sits -- so what is stated here is the room between the
+# frame's foot and the canvas, which is the most the stack can ever have. A game that drew more
+# buildings than this would have to lose the row height or the frame, and a stack that silently
+# dropped the overflow would be the worst of the three.
+#
+# AND IT IS MEASURED FROM THE LIFTED ROW, NOT FROM ART_Y. The page draws the card row at the top
+# of the board rather than where this file puts it -- the duty wheel took the middle, so the two
+# pictures were lifted to sit under the status line -- and the lift is the one number in that
+# arrangement that lives in the template instead of here. It is a subtraction, not a choice:
+# the row's foot is one gap under the status bar's. Stating it here means the stack's ceiling is
+# measured against where the frame is DRAWN, and the template has somewhere to read the lift from
+# instead of recomputing it beside a 16 of its own.
+ART_LIFT = ART_Y - (STATUS["y"] + STATUS["height"] + GAP)    # 186
+ART_Y_LIFTED = ART_Y - ART_LIFT                              # 55, one gap under the status bar
+BUILDINGS_ROOM = CANVAS_H - (ART_Y_LIFTED + ART_H + GAP) - GAP
+BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (BUILDINGS_ROW_H + BUILDINGS_ROW_GAP)
 
 # ---- the acolyte -----------------------------------------------------------------------------
 # ITS SIZE IS DECIDED HERE, ABOVE THE CITY, BECAUSE THE CITY IS MEASURED FROM IT. A pawn in the
@@ -1116,6 +1200,10 @@ def as_dict() -> dict:
                 "ratio": ART_RATIO, "capSize": CAP_SIZE, "capPadX": CAP_PAD_X,
                 "capPadY": CAP_PAD_Y, "capLh": CAP_LH, "capH": CAP_H},
         "slots": art_slots(),
+        # THE BUILDINGS, published as one object so the stack and the frame cannot be laid out
+        # from two different readings of the same edge. `colX`/`colW` are the stack's; the frame
+        # is the rest of the rect. `maxRows` is the ceiling, not a count -- what the stack draws
+        # is whatever the recording holds, and the generator refuses a recording with more.
         # NO `size` HERE. It was published beside the rects and read by nobody -- the rects each
         # carry their own width and height, which is what a drawing needs, so the extra key was a
         # second statement of the same number waiting to disagree with it. That is the fault this
@@ -1124,19 +1212,28 @@ def as_dict() -> dict:
         # THE NAMES AND THE PAD, AND NO RECTS. The per-mark boxes published here were v1's
         # placement; v2 works its own out from the row and the drawings it holds, and a
         # rect nobody reads is a number that goes quietly wrong.
-        "marks": {"order": list(MARKS_ORDER),
-                  "columns": [list(c) for c in MARKS_COLUMNS],
-                  "rows": list(MARKS_ROWS), "pad": CONTROL_PAD},
+        # ONE LIST NOW, NOT THREE. `columns` and `rows` described an arrangement of two columns
+        # standing on shared lines; the marks are a single row under the City and the row IS the
+        # order, so saying it twice would be two lists to keep in step for no second reader.
+        "marks": {"order": list(MARKS_ORDER), "row": list(MARKS_ROW), "pad": CONTROL_PAD},
         "side": {"x": SIDE_X, "width": SIDE_W},
+        # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
+        # not before it -- see the note where this used to say so.
+        "buildings": dict(BUILDINGS, colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
+                          rowH=BUILDINGS_ROW_H, rowGap=BUILDINGS_ROW_GAP,
+                          nameSize=BUILDINGS_NAME_SIZE, roundSize=BUILDINGS_ROUND_SIZE,
+                          padX=BUILDINGS_PAD_X, padY=BUILDINGS_PAD_Y,
+                          maxRows=BUILDINGS_MAX_ROWS, lift=ART_LIFT),
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page
         # one line away from drawing them again.
         "tithe": dict(TITHE, labelSize=TITHE_LABEL_SIZE, labelH=TITHE_LABEL_H,
                       labelTop=TITHE_LABEL_TOP, lh=CAP_LH),
-        # AND THE COLUMN THAT STANDS WHERE IT ENDED. A rect and nothing else: the marks' own size
-        # tracks the icon slider, so how wide the column is drawn and how its three rows are
-        # spaced are the page's to work out inside this box. What is published is the box.
-        "controls": dict(CONTROLS),
+        # NO `controls` RECT ANY MORE. The marks stood in a box at the end of the action row and
+        # do not any longer -- they are a row under the City, placed off a cell the sliders move,
+        # which is not a rect this file can hold. CONTROLS stays declared above because v1 draws
+        # from it; publishing it here would be handing the page a box nothing draws, which is the
+        # exact fault test_every_rect_geometry_publishes_is_on_the_page exists to catch.
         # AND THE COLUMN BESIDE THE WHEEL THAT HOLDS WHAT IS IN HAND. A rect and nothing
         # else: how many are held and how they stack is the page's, worked out with the
         # same figure the nine rectangles stand.
