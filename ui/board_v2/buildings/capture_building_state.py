@@ -33,14 +33,22 @@ WHAT IS RECORDED, and what is deliberately not:
     the board reads that file itself. Wording on this board comes from data and from one place;
     a capture that also carried the names would be a second place for them to drift.
 
-WHAT IT CANNOT RECORD YET, said here because the column HAS wanted it since the in-effect iron
-landed on the cards. "In effect for a player" -- owned by them, or hired by them this turn --
-is only half recoverable from state: ownership is, and the hire is not. `transition.py`
-folds a hire into the turn's used set (`used_buildings | hired_buildings`), so afterwards the
-engine knows a building was used this turn but not that it is working for the player who paid.
-`EFFECT_APPLIES_FOR_REST_OF_TURN` is the nearest thing and it is a reason an ability cannot fire
-again, not a positive set. When the engine gains that state this recorder gains a field for it
-and the page gains a light; until then the column draws ownership and liveness and no more.
+WHAT IT RECORDS NOW THAT IT ONCE COULD NOT, because this paragraph used to say the opposite
+and the engine has since answered it. "In effect for a player" -- owned by them, or hired by
+them this turn -- was half recoverable: ownership was, the hire was not, because the turn folded
+its hires into `used_buildings` and the engine afterwards knew a building had been used without
+knowing somebody had paid to borrow it. `TurnProgress.hired_buildings` now derives that from the
+turn's own BUILDING_HIRED events, so `hired_by` carries a seat and the in-effect iron on the
+cards is driven by the engine rather than by the page's guess.
+
+THE REASON IS ALSO THE TURN'S NOW, NOT JUST THE POSITION'S. This asks
+`building_ability_in_turn()` rather than `building_ability_source()`, so a building whose
+allowance this turn has already spent records ALREADY_USED, and a permitter still working
+records EFFECT_APPLIES_FOR_REST_OF_TURN, instead of both recording the stale "you may hire this"
+that the bare source lookup correctly still reports. The window reasons -- MID_SOW,
+END_OF_TURN_NOT_REACHED, BEGINNING_OF_TURN_PASSED -- are deliberately NOT here: they belong to
+`building_ability_windows()` and describe three turn windows at once, which is a projection this
+column has no way to draw.
 
     python3 ui/board_v2/buildings/capture_building_state.py --scenario kogge_and_cloisters_2p \
         --out ui/board_v2/buildings/recordings/building_state.json
@@ -78,7 +86,7 @@ def _engine() -> Engine:
     sys.path.insert(0, str(ROOT))
     try:
         from pilgrim.io.scenarios import load_scenario
-        from pilgrim.rules.buildings import building_ability_source
+        from pilgrim.rules.buildings import building_ability_in_turn
     except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -86,7 +94,7 @@ def _engine() -> Engine:
             "separate script run when the state changes rather than part of the page build: %s"
             % (sys.version_info[0], sys.version_info[1], bad)
         ) from bad
-    return Engine(load=load_scenario, source=building_ability_source)
+    return Engine(load=load_scenario, source=building_ability_in_turn)
 
 
 def _owner_and_donated(state) -> tuple[dict[str, int], set[str]]:
@@ -118,6 +126,9 @@ def capture(state, config, eng: Engine) -> dict:
     acting = state.active_player
     market = tuple(str(building_id) for building_id in getattr(state, "building_market", ()) or ())
     used = {str(building_id) for building_id in state.turn_progress.used_buildings}
+    # A TURN HAS ONE HIRER, so the set plus the acting seat is the whole of "hired by whom".
+    # A map from building to seat would be a second place for the same fact to go stale.
+    hired = {str(building_id) for building_id in state.turn_progress.hired_buildings}
 
     # The union, for the reason in the docstring: an owned building that has left the market
     # is still on somebody's board and still has to be drawn.
@@ -134,11 +145,10 @@ def capture(state, config, eng: Engine) -> dict:
                 "id": building_id,
                 "live_round": availability.get(building_id),
                 "owner": owner.get(building_id),
-                # ALWAYS NULL, AND RECORDED ANYWAY. See the docstring: "hired by X this turn"
-                # is not recoverable from state, so this is the shape of the answer with no
-                # answer in it. A recorder that left the key out would make the page's rule read
-                # as half a rule; a recorder that invented a value would be worse than both.
-                "hired_by": None,
+                # THE SEAT THAT PAID TO BORROW IT, which is the acting one or nobody: see
+                # `hired` above. This was null in every recording until the engine could derive
+                # the turn's hires, and the page has been reading it the whole time.
+                "hired_by": int(acting) if building_id in hired else None,
                 "donated": building_id in donated,
                 "in_market": building_id in market,
                 "used_this_turn": building_id in used,
@@ -159,6 +169,16 @@ def capture(state, config, eng: Engine) -> dict:
         "season": int(state.timing.season_number),
         "turn_in_round": int(state.timing.turn_in_round),
         "acting_seat": int(acting),
+        # WHAT THE ACTING SEAT CAN ACTUALLY PAY WITH. The frame states a hire's price, and a
+        # price the player cannot meet should not read the same as one they can. The engine
+        # already refuses an unaffordable hire with INSUFFICIENT_RESOURCE, so this is not the
+        # page's licence to decide affordability -- it is what the frame needs to SAY the
+        # arithmetic the engine performed.
+        "acting_resources": {
+            "stone": int(state.player_state(acting).resources.stone),
+            "silver": int(state.player_state(acting).resources.silver),
+            "wheat": int(state.player_state(acting).resources.wheat),
+        },
         "player_count": len(state.players),
         "buildings": rows,
     }
