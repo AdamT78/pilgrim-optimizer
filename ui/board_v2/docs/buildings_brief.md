@@ -456,12 +456,15 @@ any of the above.
 
 ## 11. In effect: the light down the left of a card
 
-**Built.** What it means and how it behaves are settled below and were built as written. How it
-is drawn was open when this section was first set down, and what eventually got drawn departs
-from the three decisions below about colour, placement and motion. Those decisions are kept
-unchanged, and the departure is recorded at the end of the section rather than by quietly editing
-them — the thing worth keeping is not the specification but the distance between it and what
-survived contact with the real page.
+**Built, and the drawing is settled.** What it means and how it behaves are below and were built
+as written. How it is drawn was open when this section was first set down, and the answer that
+arrived — a blackened-iron surface on the whole plate — **supersedes the three decisions below
+about colour, placement and motion**. It was judged on the real board and kept.
+
+Those three decisions are left standing unedited, and what replaced them is recorded at the end
+of the section. The thing worth keeping is not the specification but the distance between it and
+what survived contact with the page; a reader who only finds the winner learns nothing about why
+the other was wanted.
 
 ### What "in effect" means
 
@@ -549,10 +552,10 @@ sprite sheet, `effects/pilgrim-iron-orbit.webp`: 3696 × 1984, 192 frames of 308
 card, 1256 KB inlined, an eight-second loop at 24 fps. Two keyframe tracks run together — one
 varies the card's pose by a fraction of a degree, the other steps the sheet's background position.
 
-### Where the drawing departs from what this section asked for
+### What replaced the three decisions above
 
-Three of the decisions above did not survive, and all three went the same way: towards a material
-rather than a light.
+None of the three survived, and all three went the same way: towards a material rather than a
+light. That was a deliberate choice made by looking at the built page, not a drift.
 
 **It is the whole plate, not a light down the left edge.** `.bcard.is-in-effect` replaces the
 card's background with blackened iron. The light is in the surface rather than beside the card,
@@ -575,7 +578,8 @@ warned about.
 
 The warning still stands even though it was overruled: a standing condition at the edge of vision
 is how a board acquires a distraction, and whether this one has done so can only be told by
-playing with it.
+playing with it. It has been looked at on the real board and kept, so the question is now about
+hours of play rather than about the first impression.
 
 ### The light is load-bearing, because charcoal says two things
 
@@ -695,5 +699,7 @@ a writer. `state_to_record` is the log format, not the scenario format, and the 
 type (`players` is a list in the log and an object keyed by player id in a scenario) and one key
 the reader refuses. The reader has no key the writer lacks.
 
-**Whether the iron's loss of *whose* matters.** Noted above with the drawing: an owned card and a
-hired card look identical while lit, and only the seat bar separates them.
+**Whether the iron's loss of *whose* matters.** Not a question about keeping the iron, which is
+decided, but about what it does not say: an owned card and a hired card look identical while lit,
+and only the seat bar beneath separates them. Worth watching in play, and cheap to answer later
+if it reads as a gap, because the mark is per card already.
