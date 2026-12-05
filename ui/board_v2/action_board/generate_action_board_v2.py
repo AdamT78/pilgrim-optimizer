@@ -1510,11 +1510,16 @@ def sow_labels(found: list) -> None:
 # substitution happens where the catalogue is read rather than in the page -- which keeps the
 # page free of a table of resource names it would otherwise have to keep in step.
 #
-# THE CATALOGUE CARRIES NO TOKENS TODAY, AND THIS STAYS ANYWAY. configs/buildings.json wrote
-# `{silver}` so the play view could draw a coin inline; it writes the word now, by decision, and
-# this substitution has nothing left to do. It is kept because it is the thing that would catch
-# a token coming back: one reaching the frame unconverted would be drawn as `{silver}` on screen,
-# where one reaching it through here stops the build with a sentence naming the file.
+# AND THE CATALOGUE KEEPS ITS TOKENS, WHICH WAS TRIED THE OTHER WAY AND REVERSED. They were
+# taken out on the reasoning that this frame says resources in words and the braces were noise;
+# tests/test_play_view_clicks.py then failed, and the assertion it failed on is the reason to
+# keep them. `{stone}` in a building's text becomes a glyph in the play view's tooltip drawn by
+# the SAME renderer the player board uses for a stone the player is holding, and the test holds
+# the two against each other element for element. The token is not formatting -- it is what
+# couples a building's words to the mark on the board.
+#
+# SO THE TWO SURFACES DISAGREE ON PURPOSE and this function is where they are reconciled: the
+# catalogue carries the token, the play view draws the mark, and this board spells the word.
 #
 # AND THERE IS NO TABLE OF WORDS HERE, which was the first attempt and was wrong. A map from
 # `wheat` to "wheat" is a second place for the board's resource names to live, and this file
