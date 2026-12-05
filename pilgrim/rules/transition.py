@@ -34,6 +34,13 @@ from pilgrim.rules.alms import (
     resolve_give_alms,
 )
 from pilgrim.rules.buildings import (
+    BUILDING_BANK as _BUILDING_BANK,
+    BUILDING_CUSTOMS_HOUSE as _BUILDING_CUSTOMS_HOUSE,
+    BUILDING_SCRIPTORIUM as _BUILDING_SCRIPTORIUM,
+    BUILDING_WAGON_YARD as _BUILDING_WAGON_YARD,
+    HIRED_MODIFIER_BUILDING_IDS as _HIRED_MODIFIER_BUILDING_IDS,
+    ROUTE_BUILDING_CLOISTERS as _ROUTE_BUILDING_CLOISTERS,
+    ROUTE_BUILDING_KOGGE as _ROUTE_BUILDING_KOGGE,
     BuildingAbilitySource,
     BuildingHirePayment,
     BuildingHireTurnContext,
@@ -338,9 +345,6 @@ _CONSTRUCT_PLAN_ROAD = "road"
 _CONSTRUCT_PLAN_EXTRA_ROAD = "road_engineer_extra_road"
 _CONSTRUCT_ROAD_SCAFFOLD_TEXT = "construct road part requires spatial road system"
 _LIBRARY_ABBEY_TARGET = "abbey"
-_ROUTE_BUILDING_KOGGE = "kogge"
-_ROUTE_BUILDING_CLOISTERS = "cloisters"
-_ROUTE_BUILDING_IDS: tuple[str, str] = (_ROUTE_BUILDING_KOGGE, _ROUTE_BUILDING_CLOISTERS)
 _BUILDING_GRAIN_STORE = "grain_store"
 _GRAIN_STORE_BUY_WHEAT = "buy_wheat"
 _GRAIN_STORE_SELL_WHEAT = "sell_wheat"
@@ -352,21 +356,11 @@ _STONE_YARD_BUY_STONE = "buy_stone"
 _STONE_YARD_SELL_STONE = "sell_stone"
 _BUILDING_BREWERY = "brewery"
 _BREWERY_SELL_WHEAT_FOR_SILVER = "sell_wheat_for_silver"
-_BUILDING_BANK = "bank"
 _BANK_REPLACED_RESOURCES: tuple[str, ...] = ("wheat", "stone", "piety")
-_BUILDING_SCRIPTORIUM = "scriptorium"
-_BUILDING_CUSTOMS_HOUSE = "customs_house"
 _BUILDING_GUILD = "guild"
 _BUILDING_PULPIT = "pulpit"
-_BUILDING_WAGON_YARD = "wagon_yard"
 _BUILDING_CONFESSION_BOX = "confession_box"
 _CONFESSION_BOX_TEMPORARY_PIETY_BONUS = 2
-_HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
-    _BUILDING_SCRIPTORIUM,
-    _BUILDING_CUSTOMS_HOUSE,
-    _BUILDING_BANK,
-    _BUILDING_WAGON_YARD,
-)
 _WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS: frozenset[str] = frozenset(
     {
         _BUILDING_PULPIT,

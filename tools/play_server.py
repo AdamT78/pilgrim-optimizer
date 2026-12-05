@@ -80,15 +80,17 @@ from pilgrim.model.actions import (  # noqa: E402
 )
 from pilgrim.rules.buildings import (  # noqa: E402
     BUILDING_ABILITY_REASONS,
+    HIRED_MODIFIER_BUILDING_IDS as _HIRED_MODIFIER_BUILDING_IDS,
+    PERMITTER_BUILDING_IDS as _ENGINE_PERMITTER_BUILDING_IDS,
+    ROUTE_BUILDING_IDS as _ENGINE_ROUTE_BUILDING_IDS,
     BuildingAbilityReason,
+    building_ability_in_turn,
     building_ability_source,
     building_by_id,
     is_building_live,
 )
 from pilgrim.rules.merchant import CORNUCOPIA_COUNTER  # noqa: E402
 from pilgrim.rules.transition import (  # noqa: E402
-    _HIRED_MODIFIER_BUILDING_IDS,
-    _ROUTE_BUILDING_IDS as _ENGINE_ROUTE_BUILDING_IDS,
     turn_step_id,
     apply_action,
     apply_turn_step as apply_engine_turn_step,
@@ -175,9 +177,10 @@ if _ENGINE_ROUTE_BUILDING_IDS != _ROUTE_BUILDING_IDS:
 if _HIRED_MODIFIER_BUILDING_IDS != _REVIEWED_HIRED_MODIFIER_BUILDING_IDS:
     raise RuntimeError("Review permitter tile wording after changing the modifier-building tuple.")
 
-_PERMITTER_BUILDING_IDS = frozenset(
-    (*_ROUTE_BUILDING_IDS, *_HIRED_MODIFIER_BUILDING_IDS)
-) - {_WAGON_YARD_ONE_SHOT_FREE_HIRE_BUILDING_ID}
+# THE SET ITSELF IS THE ENGINE'S NOW. What stays here is the review tripwire: this server
+# writes tile wording that assumes which buildings permit, so a change to the engine's set has
+# to stop the server rather than quietly re-word a tile.
+_PERMITTER_BUILDING_IDS = _ENGINE_PERMITTER_BUILDING_IDS
 _REVIEWED_PERMITTER_BUILDING_IDS = frozenset(
     {"kogge", "cloisters", "scriptorium", "customs_house", "bank"}
 )
@@ -623,59 +626,6 @@ def _building_ability_map_fields(state: Any, config: Any, building: Any) -> dict
     return fields
 
 
-def _used_building_ability_reason(building_id: str) -> BuildingAbilityReason:
-    """Name whether a completed tile is spent or continues to permit its turn effect."""
-    if building_id in _PERMITTER_BUILDING_IDS:
-        return BuildingAbilityReason.EFFECT_APPLIES_FOR_REST_OF_TURN
-    return BuildingAbilityReason.ALREADY_USED
-
-
-def _route_buildings_used_by_committed_sow(state: Any) -> frozenset[str]:
-    """Read completed route effects from the engine event that records their use.
-
-    Route buildings are chosen as fields of a FullTurnAction, rather than as turn steps, so they
-    intentionally do not enter ``used_buildings``. The transition emits this building-bonus event
-    only while applying that action; a browser preview has no corresponding committed event.
-    """
-    return frozenset(
-        building_id
-        for event in state.turn_progress.events
-        if event.event_type is EventType.BUILDING_BONUS
-        and (details := dict(event.details)).get("action") == "sowing"
-        and isinstance(building_id := details.get("building"), str)
-        and building_id in _ROUTE_BUILDING_IDS
-    )
-
-
-def _buildings_with_spent_turn_abilities(state: Any) -> frozenset[str]:
-    """Name buildings whose allowance was spent by either committed turn representation.
-
-    ``used_buildings`` records ordinary committed turn steps.  Route buildings instead travel on
-    a sow action, so their committed ``BUILDING_BONUS`` events are the second source; widening
-    ``used_buildings`` would erase that distinction from the engine state.
-    """
-    return frozenset(
-        state.turn_progress.used_buildings | _route_buildings_used_by_committed_sow(state)
-    )
-
-
-def _building_ability_source_after_turn_use(state: Any, source: Any) -> Any:
-    """Keep a completed building effect unavailable on the page without changing engine lookups.
-
-    The lookup after a hire can report its source unaffordable because the committed step paid its
-    fee, so this cannot rely on `source.usable`. Corpus measurement currently finds no committed
-    step that overwrites a `DONATED`, `NOT_LIVE`, or `NOT_SELECTED` source; that is an observed
-    invariant, not one this function constructs.
-    """
-    if source.building_key not in _buildings_with_spent_turn_abilities(state):
-        return source
-    return dataclasses.replace(
-        source,
-        usable=False,
-        reason=_used_building_ability_reason(source.building_key),
-    )
-
-
 def _route_family_ability_fields(
     source: Any, route_family_building_ids: set[str] | None
 ) -> dict[str, Any]:
@@ -752,14 +702,11 @@ def building_abilities_payload(
         | _route_family_ability_fields(source, route_family_building_ids)
         for building in config.buildings.catalogue
         for source in (
-            _building_ability_source_after_turn_use(
+            building_ability_in_turn(
                 state,
-                building_ability_source(
-                    state,
-                    config,
-                    acting_player=state.active_player,
-                    building_key=building.id,
-                ),
+                config,
+                acting_player=state.active_player,
+                building_key=building.id,
             ),
         )
     ]
@@ -781,14 +728,11 @@ def building_ability_windows_payload(
     available_actions = tuple(legal_actions(state, config) if actions is None else actions)
     paid_bank_payment_on_offer = _paid_bank_payment_on_offer(available_actions)
     sources = tuple(
-        _building_ability_source_after_turn_use(
+        building_ability_in_turn(
             state,
-            building_ability_source(
-                state,
-                config,
-                acting_player=state.active_player,
-                building_key=building.id,
-            ),
+            config,
+            acting_player=state.active_player,
+            building_key=building.id,
         )
         for building in config.buildings.catalogue
     )
