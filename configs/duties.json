@@ -1,4 +1,5 @@
 {
+  "_comment": "PLACEHOLDER. Nothing in the rules reads this file. It parses into GameConfig.duties, whose only consumer is GameConfig.duty_for_position(), which is called nowhere. Rewriting every 'effect' here changes no legal action. THE WHEEL IS SET BY duty_tiles, in the scenario or the setup record, which assigns one of the eight duty categories to each position; a generated game deals all eight. Edit this file and nothing happens -- change duty_tiles instead.",
   "duties": [
     {
       "key": "north_harvest",
