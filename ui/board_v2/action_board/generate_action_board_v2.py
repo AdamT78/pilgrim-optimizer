@@ -146,8 +146,13 @@ BUILDINGS_CATALOGUE = REPO / "configs" / "buildings.json"
 # centred on the middle column whatever it is set to. Negative brings them in, positive pushes
 # them out. It does NOT resize anything -- `gap` already does that, by eating the room the
 # three columns divide -- which is what makes the two worth having separately.
+# `word` IS A SIZE AND NOT A PERCENTAGE, which makes it the odd one here and deliberately so.
+# Every other slider scales something the board decided; this one picks a type size, because
+# the thing being judged is whether small type is readable on the screen in front of you --
+# and that is not a proportion of anything the board knows. None means "whatever geometry
+# says", so the slider is an override and the geometry stays the single source.
 GRID_DEFAULTS = {"gap": 120, "disp": 60, "size": 100, "height": 140, "fig": 100,
-                 "cols": -30, "icon": 105, "merch": 100, "bare": True}
+                 "cols": -30, "icon": 105, "merch": 100, "bare": True, "word": None}
 
 # WHICH DUTY THE MERCHANT STANDS ON WHEN THE PAGE OPENS.
 #
@@ -1497,6 +1502,75 @@ def sow_labels(found: list) -> None:
         rec["label"] = name if seen[name] == 1 else "%s (on %s)" % (name, rec["scenario"])
 
 
+# THE RESOURCE TOKENS THE CATALOGUE WRITES, AND THE WORDS THIS BOARD SAYS INSTEAD.
+#
+# ONE PLACE, AND IT IS THIS ONE. configs/buildings.json is read by the play view, the tooltips
+# and the setup generator as well as by this board, and it writes `{wheat}` because those
+# readers draw a picture for it. The buildings frame has no symbols in it by decision, so the
+# substitution happens where the catalogue is read rather than in the page -- which keeps the
+# page free of a table of resource names it would otherwise have to keep in step.
+#
+# AND THE CATALOGUE KEEPS ITS TOKENS, WHICH WAS TRIED THE OTHER WAY AND REVERSED. They were
+# taken out on the reasoning that this frame says resources in words and the braces were noise;
+# tests/test_play_view_clicks.py then failed, and the assertion it failed on is the reason to
+# keep them. `{stone}` in a building's text becomes a glyph in the play view's tooltip drawn by
+# the SAME renderer the player board uses for a stone the player is holding, and the test holds
+# the two against each other element for element. The token is not formatting -- it is what
+# couples a building's words to the mark on the board.
+#
+# SO THE TWO SURFACES DISAGREE ON PURPOSE and this function is where they are reconciled: the
+# catalogue carries the token, the play view draws the mark, and this board spells the word.
+#
+# AND THERE IS NO TABLE OF WORDS HERE, which was the first attempt and was wrong. A map from
+# `wheat` to "wheat" is a second place for the board's resource names to live, and this file
+# already has a guard against exactly that -- resources are READ on this board, never placed.
+# The token carries its own word between the braces, so taking the braces off is the whole
+# substitution and there is nothing left to keep in step.
+#
+# AN UNKNOWN TOKEN STOPS THE BUILD rather than being stripped to a bare word. The keys come
+# from the wheel's own layout, so a token outside them means the catalogue and this board have
+# come apart about what a resource is -- and a frame that quietly printed the key would hide
+# that until somebody read a card closely.
+
+
+def _in_words(description: str) -> str:
+    """`{wheat}` -> `wheat`. Any other token stops the build."""
+    def word(found):
+        key = found.group(1)
+        if key not in TITHE_KEYS:
+            raise SystemExit(
+                "configs/buildings.json writes {%s} and this board knows %s. Either the "
+                "catalogue has a resource the wheel does not, or the wheel's layout has been "
+                "renamed under it." % (key, ", ".join(TITHE_KEYS)))
+        return key
+    return re.sub(r"\{(\w+)\}", word, description)
+
+
+# WHICH CHAIR THE ENGINE MEANS BY `player_two`.
+#
+# A TRANSLATION AT THE SEAM, AND IT IS IN THE WRONG PLACE ON PURPOSE. The engine names a payee
+# with its own seat key; the board names seats by index, because the picker, the swatches and
+# standsOn() all do. Somebody has to convert, and the three candidates are the recorder, this
+# generator and the page. The RECORDER is the right home -- it is the one script that imports
+# the engine and could ask it rather than parse it -- and putting it there means re-recording
+# every scenario before the frame can name a payee at all. So it sits here, where it is one
+# function with a test, until the recorder next changes for another reason.
+#
+# AN UNEXPECTED SPELLING IS A None AND NOT A GUESS. The page prints the raw key when this
+# returns nothing, which is ugly and visible, where a wrong seat would be neither.
+_SEAT_ORDINALS = ("one", "two", "three", "four")
+
+
+def _payee_seat(payable_to) -> int | None:
+    """`player_two` -> 1. The bank, nothing, or any other shape -> None."""
+    if not isinstance(payable_to, str):
+        return None
+    if not payable_to.startswith("player_"):
+        return None
+    tail = payable_to[len("player_"):]
+    return _SEAT_ORDINALS.index(tail) if tail in _SEAT_ORDINALS else None
+
+
 def building_stack() -> dict:
     """The market timeline as the stack draws it, named from the catalogue and checked for fit.
 
@@ -1540,6 +1614,15 @@ def building_stack() -> dict:
         rows.append({
             "id": row["id"],
             "name": entry["name"],
+            # WHAT IT DOES, IN WORDS AND NOT IN TOKENS. The catalogue writes `{wheat}` because
+            # the play view draws a picture for it; this frame has no symbols in it at all, by
+            # decision -- see the brief's section 5 -- so the tokens are spelled out here, where
+            # the catalogue is already being read, rather than in the page.
+            "text": _in_words(entry["description"]),
+            # AND WHAT IT COSTS TO PUT UP. The level is not carried with it: across all 24 the
+            # stone cost IS the level, so the two are one number and the one in the player's own
+            # units is the one worth drawing.
+            "stone": int(entry["stone_cost"]),
             "level": entry["level"],
             "liveRound": row["live_round"],
             "owner": row["owner"],
@@ -1559,6 +1642,8 @@ def building_stack() -> dict:
             "hireCost": row["hire_cost"],
             "hireResource": row["hire_resource"],
             "payableTo": row["payable_to"],
+            # AND WHICH CHAIR THAT IS, when it is a chair at all; see _payee_seat.
+            "payableToSeat": _payee_seat(row["payable_to"]),
         })
 
     # SORTED BY ARRIVAL, which is the one order that makes the stack readable. The states it

@@ -72,10 +72,15 @@ def _grid_defaults() -> dict:
     m = re.search(r"^GRID_DEFAULTS\s*=\s*(\{.*?\})\s*$", src, re.M | re.S)
     assert m, "the generator no longer declares GRID_DEFAULTS as a literal"
     out = {}
-    for k, v in re.findall(r"\"(\w+)\":\s*(True|False|-?\d+)", m.group(1)):
-        out[k] = {"True": True, "False": False}.get(v, v)
-        if isinstance(out[k], str):
-            out[k] = int(out[k])
+    # AND `None` IS A VALUE HERE, not an absence. The words slider is an OVERRIDE -- unset means
+    # the size geometry publishes, so the geometry stays the single source and the generator
+    # does not keep a second copy of a number it does not own. Read as True and False are, so a
+    # default of None is a default and not a slider this guard cannot see.
+    for k, v in re.findall(r"\"(\w+)\":\s*(True|False|None|-?\d+)", m.group(1)):
+        if v in ("True", "False", "None"):
+            out[k] = {"True": True, "False": False, "None": None}[v]
+        else:
+            out[k] = int(v)
     return out
 
 
@@ -739,7 +744,13 @@ def test_the_sweep_covers_the_sliders_the_page_actually_offers(tmpl):
     # standing in them and the grid is identical at either end of it. Named here rather than
     # left out, so a slider that joins the page has to be accounted for in one place or the
     # other instead of quietly falling outside both.
-    not_swept = {"rFig": "scales the acolytes; no rectangle moves",
+    not_swept = {"rWord": "sets the type size for the words in the buildings region -- the "
+                          "card's round and the frame's three lines -- and no rectangle moves. "
+                          "What it CAN do is push the frame's words past its bottom edge, which "
+                          "is a different failure from anything the sweep measures and has a "
+                          "guard of its own: "
+                          "test_a_word_size_that_would_be_cut_off_is_counted_and_said",
+                 "rFig": "scales the acolytes; no rectangle moves",
                  "rMerch": "scales the merchant on the duty line; no rectangle moves, and "
                            "nothing else on the line is placed from it",
                  "rIcon": "scales the duty marks and the tile's resource; no rectangle and no "
@@ -7077,6 +7088,222 @@ def test_a_plate_that_would_not_fit_is_counted_and_said(tmpl):
         "printed in the same grey as the numbers that are fine: %s" % terms)
     assert "over > 0.5" in terms, (
         "the readout no longer colours itself when the arrangement passes the margin: %s" % terms)
+
+
+def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
+    """FOUR PLACES, ONE NUMBER, AND THE LAB MAY DRAG IT.
+
+    The card's go-live round and the frame's effect, terms and build cost were 11, 12, 11 and
+    11 -- four values that nothing distinguished except that they had been arrived at
+    separately. They are the same kind of thing, small type under a name, and what tells them
+    apart is colour, which already means something here.
+
+    IT IS READ THROUGH A FUNCTION rather than taken from GEO at each site, because it is the one
+    measurement on this board that depends on the SCREEN and not on the board: type that reads
+    on a monitor does not on a laptop, and nothing in geometry.py can know which one somebody is
+    sitting at. Unset means the geometry's own answer, so the slider is an override and not a
+    second source of the number.
+
+    Falsify: give one of the four a size of its own; read GEO.buildings.wordSize directly at a
+    draw site; give GRID.word a number in the generator instead of None.
+    """
+    body = _code(tmpl)
+    # EVERY SITE GOES THROUGH THE ONE READER. A literal size at a draw site is a fifth value
+    # that the slider would not move, which is the failure this collapses four numbers to avoid.
+    # ASKED OF EACH DRAWING BY NAME, not counted. A count passes the moment there are enough
+    # calls somewhere, and the mutation that put the card's round back to a literal 11 left four
+    # of them standing -- so the guard counted its way to a pass while the stack and the frame
+    # drew at two different sizes.
+    assert "buildingWordSize()" in _code(_function(tmpl, "drawBuildings")), (
+        "the card's go-live round does not read the shared size, so the stack and the frame "
+        "can drift apart")
+    frame = _code(_function(tmpl, "drawFrame"))
+    assert frame.count("buildingWordSize()") >= 3, (
+        "the frame's effect, terms and cost do not all read the shared size: %d of 3"
+        % frame.count("buildingWordSize()"))
+    # SCOPED TO THE DRAWING IT IS ABOUT. Asked of the whole template this caught a 15px in a
+    # rule that has nothing to do with buildings -- a guard failing on a part of the page it was
+    # never meant to speak for, which is worse than not asking at all.
+    assert not re.search(r"\d+px/[\d.]+ Georgia", _code(_function(tmpl, "drawBuildings"))), (
+        "the card writes a type size out beside the face instead of reading the shared one")
+    assert "B.roundSize" not in body and "B.textSize" not in body and "B.termsSize" not in body, (
+        "a draw site still reads a per-place size that geometry no longer publishes")
+    assert "wordSize" in _code(_function(tmpl, "buildingWordSize")), (
+        "the reader does not fall back to the geometry, so the slider IS the source")
+    assert _grid_defaults()["word"] is None, (
+        "the generator gives the words slider a number of its own, which is a second copy of a "
+        "size geometry already owns")
+    # AND THE GEOMETRY STILL OWNS ONE, so an unset slider has something to fall back to.
+    assert isinstance(geo.BUILDINGS_WORD_SIZE, int) and geo.BUILDINGS_WORD_SIZE > 0
+
+
+@needs_node
+def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
+    """THE FRAME CROPS, AND A CROP IS WHAT THIS BOARD KEEPS LEARNING NOT TO DO.
+
+    The frame is an `.art`, which is `overflow:hidden`. Drag the words slider up and the longest
+    effect in the catalogue runs past the bottom -- and the bottom is where the terms and the
+    build cost are, so what is lost is the two lines the frame exists to carry. Measured on the
+    built page: at the opening 12 the worst of the twelve reaches 176 of 247; at 15 two are
+    past; at 20 eight are, the worst by 160.
+
+    ALL TWELVE AND NOT THE ONE ON SCREEN. The slider is for choosing one size for the whole
+    stack, so "the building I am looking at fits" is not the question being asked.
+
+    Falsify: count only the selected building; stop counting; drop the term from the readout or
+    from the colour that marks the readout as carrying a fault.
+    """
+    src = _code(_function(tmpl, "measureWordFit"))
+    assert "rows.length" in src and "for (" in src, (
+        "the fit is not measured over the whole stack:\n%s" % src)
+    assert "offsetHeight" in src, (
+        "the text's height is worked out rather than measured, so it is a second opinion about "
+        "what the browser will do with a wrapped line")
+    # AND THE COMPARISON ITSELF IS PINNED, because nothing here can run it. measureWordFit needs
+    # a document to measure in and this lane has no browser, so the arithmetic is held by its
+    # spelling: a threshold moved to any other number counts nothing and says nothing, and the
+    # readout would go quiet exactly when it should speak.
+    assert re.search(r"var over = deep - B\.height;", src), (
+        "the overflow is no longer the drawing's depth against the frame's own height:\n%s" % src)
+    assert re.search(r"if \(over > 0\)\{", src), (
+        "the threshold is not zero, so some amount of cut-off text is being allowed:\n%s" % src)
+    assert "measureWordFit()" in _code(_function(tmpl, "drawFrame")), (
+        "nothing asks the question when the size is spent")
+
+    wire = _code(_function(tmpl, "wireGrid"))
+    assert "WORDS_OVER" in wire, "the readout never mentions the words that would be cut off"
+    m = re.search(r"tag\.style\.color = \((.*?)\)\s*\?", wire)
+    assert m, "the readout no longer colours itself at all"
+    terms = [t.strip() for t in m.group(1).split("||")]
+    assert "WORDS_OVER" in terms, (
+        "the readout does not colour itself when words are cut off, so the count is printed in "
+        "the same grey as the numbers that are fine: %s" % terms)
+    assert "drawFrame()" in wire, (
+        "the slider redraws the stack but not the frame, so the two end up at different sizes")
+
+
+@needs_node
+def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
+    """THE COLOUR ALREADY CARRIES THE STATE, SO THE WORDS MUST NOT REPEAT IT.
+
+    A card's name is ink when the building is live, grey when it has not arrived and red when it
+    has been donated, and the frame's title is the same name in the same three colours. A line
+    under it that also wrote "Donated by Player 2" would be saying it twice, and the second time
+    in the one line that has something else to do.
+
+    So the line answers only what a colour cannot. Donated says NOTHING -- the red has said it.
+    Waiting says the round, which no colour can carry. Live says whose it is and what the hire
+    costs, which is the only thing in this frame that changes from player to player and from
+    turn to turn.
+
+    AND IT READS THE ENGINE'S OWN CLASSIFICATION rather than re-deriving one from owner and
+    donated beside it. `sourceType` is what building_ability_source() concluded.
+
+    Falsify: write the word "donated" into the line; drop the round; derive the terms from
+    `owner` instead of `sourceType`.
+    """
+    src = _code(_function(tmpl, "buildingTerms"))
+    assert "sourceType" in src, (
+        "the terms are worked out from something other than the engine's own answer:\n%s" % src)
+    assert "TITHE.wild" in src, (
+        "the wildcard resource is named in the template instead of being read from the "
+        "generator:\n%s" % src)
+
+    said = _node("\n".join([
+        'var GEO = {players: [{id: "p1", label: "Player 1"}, {id: "p2", label: "Player 2"}]};',
+        'var TITHE = {wild: "cornucopia"};',
+        "var BUILDINGS = {round: 5};",
+        _function(tmpl, "buildingPayee"),
+        _function(tmpl, "buildingTerms"),
+        "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
+        "               o.donated = !!o.donated; return o; }",
+    ]), "({"
+        " donated: buildingTerms(b({donated: true, sourceType: 'own_active'})),"
+        " donatedWaiting: buildingTerms(b({donated: true, liveRound: 9})),"
+        " waiting: buildingTerms(b({liveRound: 9, sourceType: 'unavailable'})),"
+        " own: buildingTerms(b({sourceType: 'own_active'})),"
+        " market: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'wheat',"
+        "                          hireCost: 2, payableTo: 'bank'})),"
+        " wild: buildingTerms(b({sourceType: 'live_market_hire', hireResource: 'cornucopia',"
+        "                        hireCost: 1, payableTo: 'bank'})),"
+        " player: buildingTerms(b({sourceType: 'opponent_active_hire', hireResource: 'wheat',"
+        "                          hireCost: 2, payableTo: 'player_two', payableToSeat: 1})),"
+        " strangePayee: buildingTerms(b({sourceType: 'live_market_hire',"
+        "                                hireResource: 'wheat', hireCost: 2,"
+        "                                payableTo: 'the_abbot', payableToSeat: null})),"
+        " nothing: buildingTerms(null)"
+        "})")
+
+    assert said["donated"] == "", (
+        "a donated building states it in words as well as in the red name: %r"
+        % said["donated"])
+    assert said["donatedWaiting"] == "", (
+        "donated and not yet arrived says something; donated is the stronger of the two and is "
+        "already in the colour: %r" % said["donatedWaiting"])
+    assert said["waiting"] == "Arrives in round 9", (
+        "a building that has not arrived does not name the round, which is the one thing its "
+        "grey cannot carry: %r" % said["waiting"])
+    assert said["own"] == "Yours \u2014 free to use", said["own"]
+    assert said["market"] == "Hire: 2 wheat to the bank", said["market"]
+    assert said["wild"] == "Hire: any 1 resource to the bank", (
+        "the wildcard is named rather than described: %r" % said["wild"])
+    assert said["player"] == "Hire: 2 wheat to Player 2", (
+        "the payee is the engine's seat key rather than the board's own name for that chair: "
+        "%r" % said["player"])
+    # AND A PAYEE THE GENERATOR COULD NOT PLACE IS PRINTED RAW. Ugly on purpose: a wrong name
+    # here is a player paying the wrong person, where an unfamiliar one is a bug report.
+    assert "the_abbot" in said["strangePayee"], (
+        "an unplaceable payee is given a name anyway: %r" % said["strangePayee"])
+    assert said["nothing"] == "", "a frame with no building states terms for it"
+
+
+@needs_node
+def test_the_frame_opens_on_the_most_recently_arrived_building(tmpl):
+    """THE FIRST BUILDING AND THE NEWEST ONE ARE THE SAME SENTENCE.
+
+    The stack is sorted by the round a building arrives, so "the most recently arrived" is
+    simply the lowest live card in it -- and at the opening only one has arrived and it is also
+    the top card. One rule, and no case of its own for the first turn.
+
+    IT IS A FALLBACK AND NOT AN INITIALISATION, which is the part worth guarding. Seeding the
+    selection when the stack was BUILT made the frame right only if it was drawn after the
+    stack, and it is drawn before it -- the board opened on the word "Buildings" with nothing
+    under it while the state said otherwise. Asked as a fallback there is no order to get wrong.
+
+    Falsify: return the first row; return the last row whatever its round; seed BUILDING_SEL in
+    drawBuildings again.
+    """
+    assert "BUILDING_SEL = newestLive()" not in _code(_function(tmpl, "drawBuildings")), (
+        "the stack seeds the selection again, so the frame is right only when it is drawn "
+        "second")
+
+    rows = [{"id": r["id"], "liveRound": r["liveRound"]} for r in _building_rows()]
+    out = _node("\n".join([
+        "var BUILDINGS = {rows: %s, round: 0};" % json.dumps(rows),
+        "var BUILDING_SEL = null;",
+        _function(tmpl, "newestLive"),
+        _function(tmpl, "selectedBuilding"),
+    ]), "(function(){"
+        " var seen = [];"
+        " [0, 2, 3, 10, 99].forEach(function(r){ BUILDINGS.round = r;"
+        "   var s = selectedBuilding(); seen.push(s ? s.id : null); });"
+        " BUILDINGS.round = 10; BUILDING_SEL = 'scriptorium';"
+        " var held = selectedBuilding();"
+        " return {seen: seen, held: held ? held.id : null};"
+        "})()")
+
+    live = lambda r: [x["id"] for x in rows if x["liveRound"] <= r]
+    want = [(live(r) or [None])[-1] for r in (0, 2, 3, 10, 99)]
+    assert out["seen"] == want, (
+        "the frame opens on %s where the lowest live card is %s" % (out["seen"], want))
+    assert out["seen"][0] is None, (
+        "something is selected before any building has arrived")
+    assert out["seen"][1] == rows[0]["id"], (
+        "at the round the first building arrives the frame does not open on it, so the opening "
+        "turn needs a case of its own after all")
+    assert out["held"] == "scriptorium", (
+        "a building the player chose is replaced by the newest arrival, so a press does not "
+        "hold")
 
 
 @needs_node

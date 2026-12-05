@@ -813,9 +813,53 @@ BUILDINGS_ROW_GAP = INSET                                # 6, the air the marks 
 # the larger of the two. The go-live round under it is smaller again, and is drawn only while a
 # building has not arrived -- a countdown that is present means waiting and absent means live.
 BUILDINGS_NAME_SIZE = CAP_SIZE - 1                       # 13 against the cards' 14
-BUILDINGS_ROUND_SIZE = BUILDINGS_NAME_SIZE - 2           # 11
+
+# AND ONE SIZE FOR EVERY OTHER WORD IN THIS REGION, which is a reduction of three numbers to
+# one. The card's go-live round, the frame's effect, its terms and its build cost were 11, 12,
+# 11 and 11 -- four values that nothing distinguished except that they had been arrived at
+# separately. They are the same KIND of thing, small type under a name, and they are now the
+# same size; what tells them apart is colour, which already carries meaning here, rather than a
+# pixel nobody can see.
+#
+# IT IS THE ONE NUMBER THE LAB CAN DRAG, because it is the one that depends on the screen
+# rather than on the board: small type that is right on a large monitor is unreadable on a
+# laptop, and that is a judgement nobody can make from the geometry.
+#
+# SO IT IS CHOSEN AND NOT DERIVED, which makes it the odd number in this block. It began as
+# NAME_SIZE - 1 and was read on a laptop, where it was too small; 14 is what was settled on at
+# the slider. It is also the largest size at which all twelve effects still fit the frame --
+# at 15 two of them are cut off and the readout says so -- so this is the top of its range
+# rather than a point in the middle of one.
+#
+# AND IT IS NOW LARGER THAN THE NAME ABOVE IT, which is worth saying out loud rather than
+# leaving to be noticed. A card's name is 13 and its go-live round is 14. The name still reads
+# as the larger of the two because it is uppercase and tracked, and the round is a dimmer
+# grey -- but the numbers no longer agree with the hierarchy, and if that ever looks wrong the
+# answer is to raise the name rather than to lower this.
+BUILDINGS_WORD_SIZE = 14
 BUILDINGS_PAD_X = CAP_PAD_X                              # 10, the caption's own inset
 BUILDINGS_PAD_Y = CAP_PAD_Y                              # 6
+
+# WHAT THE FRAME HOLDS, IN THREE BLOCKS UNDER ITS NAME.
+#
+# THE WORDS KEEP A COLUMN AND THE PICTURE WILL TAKE THE REST. The frame is 324 wide and the
+# building that will stand in it is drawn roughly square, so the two cannot both be large: the
+# column is sized for the words and the building gets what is left, at the right, running off
+# the frame. There is no picture yet -- what the ground behind it should be is still open -- so
+# these numbers describe the words alone, and they do not move when it arrives.
+#
+# MEASURED, NOT CHOSEN. Every effect string in configs/buildings.json was set in this face at
+# this size and this width: 40 characters at the shortest, 82 at the median, and 142 at the
+# longest, which is Mill. At 150 the longest comes to four lines and the whole column is 72
+# tall, which leaves the two label lines under it and air to spare in a frame of 247.
+BUILDINGS_TEXT_W = 150
+BUILDINGS_TEXT_LH = 1.5
+BUILDINGS_TERMS_W = BUILDINGS_TEXT_W + 10                # 160, a label may run a little wider
+BUILDINGS_COST_W = BUILDINGS_TEXT_W + 30                 # 180
+# THE AIR BETWEEN THE BLOCKS, taken from the two spacings this board already repeats.
+BUILDINGS_TEXT_TOP = CAP_H + INSET - 1                   # 34, a line of air under the caption
+BUILDINGS_BLOCK_GAP = INSET + 6                          # 12, the effect to the terms
+BUILDINGS_LINE_GAP = INSET + 2                           # 8, the terms to the cost
 
 # HOW MANY CARDS THE SIDE CAN HOLD, which is a ceiling and not a wish. The stack's foot is pinned
 # at draw time to the lowest duty plate on the board -- a number this file cannot know, because
@@ -1221,9 +1265,13 @@ def as_dict() -> dict:
         # not before it -- see the note where this used to say so.
         "buildings": dict(BUILDINGS, colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
                           rowH=BUILDINGS_ROW_H, rowGap=BUILDINGS_ROW_GAP,
-                          nameSize=BUILDINGS_NAME_SIZE, roundSize=BUILDINGS_ROUND_SIZE,
+                          nameSize=BUILDINGS_NAME_SIZE, wordSize=BUILDINGS_WORD_SIZE,
                           padX=BUILDINGS_PAD_X, padY=BUILDINGS_PAD_Y,
-                          maxRows=BUILDINGS_MAX_ROWS, lift=ART_LIFT),
+                          maxRows=BUILDINGS_MAX_ROWS, lift=ART_LIFT,
+                          textW=BUILDINGS_TEXT_W, textLh=BUILDINGS_TEXT_LH,
+                          termsW=BUILDINGS_TERMS_W, costW=BUILDINGS_COST_W,
+                          textTop=BUILDINGS_TEXT_TOP, blockGap=BUILDINGS_BLOCK_GAP,
+                          lineGap=BUILDINGS_LINE_GAP),
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page
         # one line away from drawing them again.
