@@ -89,6 +89,10 @@ from pilgrim.rules.buildings import (  # noqa: E402
     building_by_id,
     is_building_live,
 )
+from pilgrim.rules.building_windows import (  # noqa: E402
+    BUILDING_ABILITY_WINDOW_NAMES,
+    building_ability_windows,
+)
 from pilgrim.rules.merchant import CORNUCOPIA_COUNTER  # noqa: E402
 from pilgrim.rules.transition import (  # noqa: E402
     turn_step_id,
@@ -719,86 +723,20 @@ def building_ability_windows_payload(
     route_family_building_ids: set[str] | None = None,
     actions: tuple[Any, ...] | list[Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Describe the building availability the page may reveal at each server-named turn window.
+    """Dress the engine's three turn windows for the page.
 
-    The sow itself is held in browser preview state until Confirm. Its availability therefore has
-    to travel alongside the candidate phases: a browser that inferred the restriction from its
-    local cursor would be holding a second copy of the turn rule.
+    THE PROJECTION ITSELF IS THE ENGINE'S. Which buildings each window offers, and the reason a
+    building is closed in one window and open in another, used to be worked out here; it is now
+    `building_ability_windows()`, so a board can ask for the same answer without a server script.
+    What is left here is presentation: the affordance a paid bank payment changes, the map-only
+    fields, and the route family's own wording.
     """
     available_actions = tuple(legal_actions(state, config) if actions is None else actions)
     paid_bank_payment_on_offer = _paid_bank_payment_on_offer(available_actions)
-    sources = tuple(
-        building_ability_in_turn(
-            state,
-            config,
-            acting_player=state.active_player,
-            building_key=building.id,
-        )
-        for building in config.buildings.catalogue
-    )
-    static_reasons = {
-        BuildingAbilityReason.NOT_LIVE,
-        BuildingAbilityReason.NOT_SELECTED,
-        BuildingAbilityReason.DONATED,
-    }
-    sow_sources = tuple(
-        source
-        # A permitter is not an activation to fire at one instant. Its effect is already live
-        # across this turn, including the sow where it can alter an action's payment.
-        if source.reason in static_reasons or source.building_key in _PERMITTER_BUILDING_IDS
-        else dataclasses.replace(
-            source,
-            usable=False,
-            reason=BuildingAbilityReason.MID_SOW,
-        )
-        for source in sources
-    )
 
-    window_states = {
-        "beginning": dataclasses.replace(
-            state,
-            turn_progress=dataclasses.replace(state.turn_progress, resolution_committed=False),
-        ),
-        "end": dataclasses.replace(
-            state,
-            turn_progress=dataclasses.replace(state.turn_progress, resolution_committed=True),
-        ),
-    }
-    window_reasons = {
-        "beginning": BuildingAbilityReason.END_OF_TURN_NOT_REACHED,
-        "end": BuildingAbilityReason.BEGINNING_OF_TURN_PASSED,
-    }
-    offered_by_window = {
-        window_name: {
-            step.building_id for step in turn_steps(window_state, config)
-        }
-        for window_name, window_state in window_states.items()
-    }
-    opposite_window = {"beginning": "end", "end": "beginning"}
-
-    def entries_for_window(window_name: str) -> tuple[Any, ...]:
-        """Project sources onto one engine-enumerated turn window."""
-        entries = []
-        for source in sources:
-            if source.building_key in offered_by_window[window_name]:
-                # Some legacy step enumerators know a free activation that the generic source
-                # lookup cannot price. The enumerated step is the authority for this window.
-                entries.append(dataclasses.replace(source, usable=True, reason=None))
-            elif source.building_key in offered_by_window[opposite_window[window_name]]:
-                entries.append(
-                    dataclasses.replace(
-                        source,
-                        usable=False,
-                        reason=window_reasons[window_name],
-                    )
-                )
-            else:
-                entries.append(source)
-        return tuple(entries)
-
-    def window(*, offered: bool, entries: tuple[Any, ...]) -> dict[str, Any]:
+    def window(engine_window: Any) -> dict[str, Any]:
         return {
-            "turn_steps_offered": offered,
+            "turn_steps_offered": engine_window.turn_steps_offered,
             "abilities": [
                 _building_ability_source_payload(
                     source,
@@ -810,15 +748,12 @@ def building_ability_windows_payload(
                     building_by_id(config.buildings, source.building_key),
                 )
                 | _route_family_ability_fields(source, route_family_building_ids)
-                for source in entries
+                for source in engine_window.abilities
             ],
         }
 
-    return {
-        "beginning": window(offered=True, entries=entries_for_window("beginning")),
-        "sow": window(offered=False, entries=sow_sources),
-        "end": window(offered=True, entries=entries_for_window("end")),
-    }
+    windows = building_ability_windows(state, config, acting_player=state.active_player)
+    return {name: window(windows[name]) for name in BUILDING_ABILITY_WINDOW_NAMES}
 
 
 def _turn_step_ability_payload(state: Any, config: Any, step: Any, result: Any) -> dict[str, Any]:
