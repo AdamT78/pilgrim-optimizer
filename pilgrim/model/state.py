@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from pilgrim.model.buildings import PlayerBoardSlots
 from pilgrim.model.dummy import DummyAcolyteGroups
 from pilgrim.model.duties import DEFAULT_TAXATION_BOARD_POSITION, DUTY_POSITIONS
-from pilgrim.model.enums import PlayerId, TurnPhase
+from pilgrim.model.enums import EventType, PlayerId, TurnPhase
 from pilgrim.model.events import GameEvent
 from pilgrim.model.resources import Resources
 from pilgrim.model.special_activities import SpecialActivities
@@ -63,6 +63,45 @@ class TurnProgress:
             object.__setattr__(self, "used_buildings", frozenset(self.used_buildings))
         if not isinstance(self.events, tuple):
             object.__setattr__(self, "events", tuple(self.events))
+
+    @property
+    def hired_buildings(self) -> frozenset[str]:
+        """Which buildings were HIRED during this turn, which `used_buildings` cannot say.
+
+        TWO QUESTIONS, NOT ONE. `used_buildings` answers "may this be used again" and has to
+        take the hires it is given: a building used through a turn step must not be usable
+        twice. This answers something else -- whose options are wider because of this building
+        -- which is what a board has to know to draw a player's own turn, and what the engine
+        could not say at all before. It is the second half of "in effect": a player's options
+        are widened by what they own, and by what they have hired this turn.
+
+        DERIVED AND NOT STORED, WHICH WAS LEARNED THE EXPENSIVE WAY. The first attempt was a
+        field beside `used_buildings`, set where the full-turn transition folds its route and
+        bank hires into the used set. It passed for those two and was empty for an allocation
+        hire of Chapter House -- because `used_buildings` is written at seven places, hire
+        events are built at a dozen, and the two sets do not line up. A stored field would have
+        had to be maintained at every one of them, and the next hire path added would have been
+        the one that forgot.
+
+        WHAT EVERY HIRE DOES HAVE IN COMMON IS THE EVENT. Each goes through one of two builders
+        and emits BUILDING_HIRED carrying `building_id`, and those events are in this turn's own
+        record -- measured, not assumed. So the set is read off them, which makes it correct for
+        hire paths that do not exist yet.
+
+        AND IT EMPTIES WITH THE TURN FOR FREE, because the turn boundary builds a fresh
+        TurnProgress rather than clearing one, and the events go with it.
+
+        IT IS NOT A SUBSET OF `used_buildings`. An allocation hire records the hire and does not
+        mark the building used, so the two sets overlap rather than nest. Whether that is right
+        is a rules question about hiring the same building twice in one turn, and it is not
+        decided here.
+        """
+        return frozenset(
+            str(details["building_id"])
+            for details in (dict(event.details) for event in self.events
+                            if event.event_type is EventType.BUILDING_HIRED)
+            if details.get("building_id")
+        )
 
 
 @dataclass(frozen=True, slots=True)
