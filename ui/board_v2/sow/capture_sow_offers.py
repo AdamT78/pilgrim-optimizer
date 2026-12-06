@@ -135,7 +135,9 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "view", "FullTurnAction", "RelocationStep", "EndTurnAction",
-                 "legal_actions", "turn_steps", "apply_turn_step", "apply_action")
+                 "legal_actions", "turn_steps", "apply_turn_step", "apply_action",
+                 "cloisters_candidates", "kogge_cloisters_candidates", "valid_omissions",
+                 "after_omission")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -153,6 +155,12 @@ def _engine():
             EndTurnAction,
             FullTurnAction,
         )
+        from pilgrim.rules.sow_routes import (
+            cloisters_actual_placements_after_omission,
+            cloisters_candidate_placements,
+            kogge_cloisters_candidate_placements,
+            valid_cloisters_omissions,
+        )
         from pilgrim.rules.transition import (
             apply_action,
             apply_turn_step,
@@ -169,7 +177,11 @@ def _engine():
     return Engine(load=load_scenario, view=view_payload, FullTurnAction=FullTurnAction,
                   RelocationStep=BuildingRelocationStep, legal_actions=legal_actions,
                   turn_steps=turn_steps, apply_turn_step=apply_turn_step,
-                  apply_action=apply_action, EndTurnAction=EndTurnAction)
+                  apply_action=apply_action, EndTurnAction=EndTurnAction,
+                  cloisters_candidates=cloisters_candidate_placements,
+                  kogge_cloisters_candidates=kogge_cloisters_candidate_placements,
+                  valid_omissions=valid_cloisters_omissions,
+                  after_omission=cloisters_actual_placements_after_omission)
 
 
 def _moved(before, after):
@@ -356,6 +368,62 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         nodes[nid] = node
         return nid
 
+    def sown_paths(action):
+        """Every candidate path whose placements this action could have walked.
+
+        A CLOISTERS SOW IS SOWN ONE TILE FURTHER THAN IT KEEPS. The engine builds a candidate
+        route of N+1 placements and drops one of them, so the tiles the player touches are the
+        candidate and the tiles that end up occupied are the candidate less the dropped one.
+        The action carries the route it KEPT, under `route`, and the location it dropped, under
+        `sow_route_omitted_location` -- and nothing in between, because the engine has no reason
+        to remember the order it asked in.
+
+        SO THE CANDIDATE IS RECOVERED BY ASKING THE ENGINE THE SAME QUESTION AGAIN, over its own
+        enumeration, rather than by this file re-deriving a path. For each candidate the engine
+        would offer from this origin, and each omission it calls valid there, the pair that leaves
+        exactly this action's route IS a path that could have produced it.
+
+        AND THERE MAY BE SEVERAL, which is not a problem to resolve but a fact to record: two
+        candidate paths can drop to the same kept route, and a player walking either one has
+        sown the same turn. Every one of them is returned, so every one of them leads to the
+        action in the tree.
+
+        A PLAIN SOW HAS NO CANDIDATE AND IS ITS OWN PATH. `route` is what was walked, which is
+        what every recording before Cloisters meant by a route.
+        """
+        if action.sow_route_omitted_location is None:
+            return (action.route,)
+        uses = {action.sow_route_building_id, action.sow_route_secondary_building_id}
+        # ONE GENERATOR PER REACH, because the Kogge changes which tiles are adjacent and so
+        # changes which candidates exist at all. Asked by what the sow USES, which is the same
+        # test the recording is filtered by -- a Cloisters sow on a board that holds a Kogge is
+        # still a Cloisters sow, and gets the plain graph.
+        candidates = (eng.kogge_cloisters_candidates if "kogge" in uses
+                      else eng.cloisters_candidates)
+        want = action.sow_route_omitted_location
+        found = []
+        for candidate in candidates(origin=action.origin, picked_up=len(action.route),
+                                    board=config.board):
+            for index, location in eng.valid_omissions(origin=action.origin,
+                                                       candidate_placements=candidate,
+                                                       board=config.board):
+                if location != want:
+                    continue
+                if eng.after_omission(candidate, omitted_index=index) != action.route:
+                    continue
+                if candidate not in found:
+                    found.append(candidate)
+        if not found:
+            # AND SILENCE HERE WOULD BE THE WORST OUTCOME. A sow whose candidate cannot be
+            # recovered would record as a plain one, which draws a legal turn as though the
+            # building were not in play -- so it stops the recorder instead.
+            raise SystemExit(
+                "no candidate route the engine offers from %d drops %d and leaves %r, so the "
+                "path the player would have walked cannot be recovered -- the recorder will not "
+                "write this sow as though it were a plain one"
+                % (action.origin, want, action.route))
+        return tuple(sorted(found))
+
     def sow_tree(st, stage):
         """Record the whole sow of one state under `stage`, and say how much of it that was.
 
@@ -428,10 +496,20 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
                 for v in lit:
                     walk(v, ())
                 return
-            live = [a for a in actions
-                    if a.origin == origin and a.route[: len(prefix)] == prefix
-                    and (omitted is None or a.sow_route_omitted_location == omitted)]
-            ahead = sorted({a.route[len(prefix)] for a in live if len(a.route) > len(prefix)})
+            # THE PREFIX IS THE PATH WALKED, NOT THE PLACEMENTS KEPT. Under Cloisters those
+            # differ by one tile, and walking the kept route was what let the board offer a jump
+            # no plain sow could make: from `west` it lit `north`, two tiles away, and only named
+            # the tile it had hopped once the sow was over. Walking the candidate instead asks in
+            # the order the turn happens -- sow, then step one further, then take one back.
+            reaching = [(a, path) for a in actions if a.origin == origin
+                        for path in sown_paths(a)
+                        if path[: len(prefix)] == prefix
+                        and (omitted is None or a.sow_route_omitted_location == omitted)]
+            ahead = sorted({path[len(prefix)] for _, path in reaching
+                            if len(path) > len(prefix)})
+            # AND WHAT IS LIVE HERE IS WHAT STOPS HERE. An action still walking is a question
+            # further down and not an answer at this node.
+            live = [a for a, path in reaching if len(path) == len(prefix)]
             if ahead:
                 nodes[here] = {"decision": "route", "lit": ahead,
                                "next": {str(v): node_id(origin, prefix + (v,), omitted)
@@ -439,15 +517,22 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
                 for v in ahead:
                     walk(origin, prefix + (v,), omitted)
                 return
-            # THE ROUTE IS WALKED AND THE SKIP IS STILL UNSAID. Under Cloisters the engine
-            # carries the stepped-over tile on the action, so the distinct values the matching
-            # turns name ARE the offer -- the same projection as the other three, and no rule
-            # about skipping.
+            # THE PATH IS WALKED AND ONE ACOLYTE HAS TO COME BACK. The candidate is N+1
+            # placements and the turn keeps N of them, so with the whole path walked the question
+            # left is which of the tiles standing under an acolyte gives one up. The engine
+            # carries that tile on the action, so the distinct values the matching turns name ARE
+            # the offer -- the same projection as the other three, and no rule written here.
             #
-            # IT IS NEVER A TILE THAT RECEIVED ANYBODY. The route here is the ACTUAL one; the
-            # skip is the placement that was dropped from a candidate one step longer. Mostly it
-            # is forced by the route already walked -- 34 of 37 in cloisters_loop_2p -- and a
-            # page can take a lit set of one without asking.
+            # AND IT IS ALWAYS A TILE THAT RECEIVED SOMEBODY, which is the whole of what changed
+            # when this moved off the kept route and onto the candidate. It used to be the tile
+            # the sow HOPPED -- a tile nobody stood on, named after the fact -- and the question
+            # read as bookkeeping about a route already settled. Now the acolyte is on the board
+            # when the question is asked and the answer takes one off, which is the move the
+            # player is actually making.
+            #
+            # THE EXTRA TILE IS AMONG THEM. Giving up the one just placed leaves the plain sow,
+            # which is the same turn the confirm reaches -- the engine offers it both ways and
+            # neither is this file's to withhold.
             if omitted is None:
                 omits = sorted({a.sow_route_omitted_location for a in live
                                 if a.sow_route_omitted_location is not None})

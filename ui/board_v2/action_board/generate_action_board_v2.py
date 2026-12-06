@@ -1334,18 +1334,27 @@ def merge_into(rec: dict, base: dict, label: str) -> tuple:
             continue
         if mine["decision"] != node["decision"]:
             # ONE MISMATCH IS NOT A DISAGREEMENT BUT AN OFFER, and it is the whole of what
-            # Cloisters does to the shape of a sow. Kogge only ever adds ROUTES, so its tree and
-            # the plain one ask the same question at every shared node. Cloisters adds a
-            # QUESTION: where the smaller sow is finished, a sow that stepped a tile over is
-            # asked which tile that was. Both are the engine's own answers about one path, so
-            # asking only the question takes away a legal way to have sown.
+            # Cloisters does to the shape of a sow. Kogge only ever adds ROUTES on the shared
+            # part of the tree, so its tree and the plain one ask the same question at every node
+            # they share. Cloisters adds a STEP: where the smaller sow is finished and the hand
+            # is empty, a Cloisters sow goes one tile further and then takes one acolyte back.
+            # Both are the engine's own answers about one path, so asking only the longer one
+            # takes away a legal way to have sown.
+            #
+            # IT USED TO BE A QUESTION RATHER THAN A STEP, when the tree was keyed on the route
+            # the sow KEPT: the extra tile was never walked, only named afterwards, so the node
+            # where the plain sow finished asked `omit`. Keyed on the candidate it asks `route`,
+            # because the extra tile is now a placement the player makes. Both spellings are
+            # folded the same way and both are still met -- a plain sow with more acolytes can
+            # still run out at a node where a Cloisters one is choosing what to give up.
             #
             # SO THE NODE KEEPS THE QUESTION AND GAINS A WAY TO DECLINE IT: `skip`, which is the
             # key a relocation already carries for exactly this and which `refusable()` already
             # reads. The smaller sow's leaf is kept beside it under an id saying nothing was
             # omitted, because the two cannot share one -- an id IS the decisions taken to reach
             # it, and these are two different answers at the same point.
-            if {node["decision"], mine["decision"]} == {"selected_duty", "omit"}:
+            pair = {node["decision"], mine["decision"]}
+            if "selected_duty" in pair and pair & {"omit", "route"}:
                 # IT GOES BOTH WAYS, because the fold is a union and a union has no order. At
                 # `7/0` the plain sow is finished and the combined one asks which tile was
                 # stepped over; at `0/1/2` the Cloisters sow asks and the tree it is being
@@ -1358,8 +1367,8 @@ def merge_into(rec: dict, base: dict, label: str) -> tuple:
                 # finished sow moves beside it under an id saying nothing was omitted, with
                 # `skip` pointing at it. The question is kept and made declinable either way,
                 # which is the whole of the rule: using the extra step is never obligatory.
-                question = node if node["decision"] == "omit" else mine
-                finished = mine if node["decision"] == "omit" else node
+                question = node if node["decision"] != "selected_duty" else mine
+                finished = mine if node["decision"] != "selected_duty" else node
                 done = "%s|none" % nid
                 there = rec["nodes"].get(done)
                 if there is None:
