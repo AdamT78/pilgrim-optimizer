@@ -107,7 +107,7 @@ contains no ring arithmetic at all.
 | *(nothing on the wheel)* | the pointer is on this tile — the light is the whole of the answer, since the status line stopped describing what is under the pointer | `lightFace` | `test_hover_left_the_wheel_and_the_card_kept_it` |
 | an icon at brightness 1.12 | this is the action or resource you picked | `render` | `test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state` |
 | the two cards in charcoal | none of your Acolytes stand on this duty, so you are looking at it and cannot take it | `standsOn`, `.art.locked` | `test_a_duty_you_cannot_take_can_still_be_looked_at`, `test_the_card_holds_three_pictures_and_shows_one_of_them` |
-| figures on a line beside the City, under "in hand" | these are the people you are holding | `drawHand` | `test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city`, `test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise` |
+| figures on a line in the building frame, titled "In Hand" | these are the people you are holding | `drawHandHeld` | `test_the_hand_stands_in_the_building_frame_and_the_column_is_gone`, `test_what_is_held_is_scaled_from_the_boards_figure_and_the_size_is_frozen`, `test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise` |
 
 Three properties of that set are worth stating because they are easy to break one at a time:
 

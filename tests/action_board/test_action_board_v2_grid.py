@@ -8412,13 +8412,16 @@ def test_a_pile_deeper_than_its_rectangle_is_counted_rather_than_drawn(tmpl):
     swept = [part.strip() for part in (m.group(1) if m else "").split(",")]
     assert ".fig" in swept and ".ftag" in swept, (
         "the tags are not swept with the figures, so a stale count survives a rebuild: %s" % swept)
-    # AND THE HAND'S LINE GOES WITH THEM. It is drawn by this pass and taken away by nothing
-    # else, so a sweep that misses it leaves one behind on every redraw -- which is the stale
-    # tag's bug again, in a part of the board where it would read as a shelf with nothing on it.
+    # AND THE HAND'S OWN PARTS ARE NOT SWEPT HERE ANY MORE, because they are not drawn here.
+    # `.hline` and `.hcap` belonged to this pass while the hand stood in the column beside the
+    # wheel; they are the frame's now, and the frame is rebuilt whole on every call rather than
+    # swept. Sweeping them from the board would be this pass reaching into a box it does not own
+    # -- harmless today, because the frame redraws immediately afterwards, and exactly the kind
+    # of ordering that stops being harmless the first time it does not.
     for part in (".hline", ".hcap"):
-        assert part in swept, (
-            "%s is drawn by this pass and taken away by nothing else, so a sweep that misses it "
-            "leaves one behind on every redraw: %s" % (part, swept))
+        assert part not in swept, (
+            "%s is swept with the board's figures, but it is drawn inside the building frame "
+            "and the frame rebuilds itself: %s" % (part, swept))
 
     # AND THE RULE IS NOT WRITTEN TWICE. `fits` is asked of the rectangle once per cell, not
     # once per seat -- four seats asking separately is four chances for them to disagree.
@@ -10597,82 +10600,155 @@ def test_the_pulse_keeps_its_meaning_when_the_motion_is_turned_off(tmpl):
 # =================================================================================================
 
 
-def test_the_hand_is_a_column_beside_the_board_and_takes_its_rows_from_the_city(geo, tmpl):
-    """IT IS NOT A PLACE, SO IT IS NOT IN THE WHEEL -- AND ONLY HALF OF IT IS GEOMETRY'S.
+def test_the_hand_stands_in_the_building_frame_and_the_column_is_gone(geo, tmpl):
+    """TWO THINGS WERE DRAWING IN ONE COLUMN, AND ONE OF THEM HAS MOVED OUT.
 
-    Every rectangle in the wheel is somewhere an acolyte can be sown to and stand. A hand is the
-    one group of people in none of them, so it sits outside the wheel entirely, in the side
-    column -- which was already empty: the City panel stood there while the City was a panel.
+    The hand was put in the side column when that column held nothing: the City panel had gone
+    into the middle of the wheel and the space was free. The building stack moved into the SAME
+    column afterwards -- BUILDINGS_COL_X is SIDE_X and BUILDINGS_COL_W is SIDE_W -- and from
+    then on a full hand was drawn over the cards. Measured on a twelve-card market with four in
+    hand: the figures covered Indulgences by 50 and Library by 34, and the words sat across a
+    card's name.
 
-    BUT WHERE IT SITS DOWN THE PAGE IS THE CITY'S, NOT THIS MODULE'S. The held figures stand on
-    the same line the City's do, so the two read as one row of people in two states. The first
-    version worked that out here, against the v1 wheel's rect -- and v2's grid is somewhere
-    else, so the hand sat well below the City it was meant to be level with. The cell knows
-    where it ended up after four sliders have moved it; the page asks it.
+    SO THE HELD FIGURES STAND IN THE BUILDING FRAME, which is 324 wide against the column's 154
+    and free at exactly the moment the hand is full -- hiring is refused while you are holding
+    people, so the one thing the frame has to say about a card is the one thing you cannot act
+    on. Two claims on one box that never want it at the same time.
 
-    AND THE DEPTH COMES FREE WITH THAT. A hand holds what was lifted off one tile, the City
-    holds more than any other rectangle, and being the City's own height means the hand tags its
-    overflow exactly when the City would -- with no second number to drift.
+    AND NOTHING IS PUBLISHED FOR THE OLD HOME. A rectangle nobody draws into is a second home
+    for the hand waiting to be found and used, which is how the collision happened the first
+    time.
 
-    Falsify: publish a y or a height here; draw the hand anywhere but the City's rows; let the
-    column overlap the wheel.
+    Falsify: publish a `hand` rect from geometry again; keep a drawHand(); size the frame's hand
+    from anything but the frame's own box.
     """
     d = geo.as_dict()
-    hand, side, wheel = d["hand"], d["side"], d["wheel"]
+    assert "hand" not in d, (
+        "geometry still publishes a column for the hand, which nothing draws into: %s"
+        % sorted(d))
+    assert "\nHAND = " not in (TOOL / "geometry.py").read_text(encoding="utf-8"), (
+        "the HAND constant is still in geometry.py, so the column can be drawn into again "
+        "without anybody deciding to")
+    assert "function drawHand(" not in tmpl, (
+        "drawHand() is still in the page, so there are two places a hand can be drawn")
 
-    assert (hand["x"], hand["width"]) == (side["x"], side["width"]), (
-        "the hand has left the column the board reserves for it: %s against %s" % (hand, side))
-    assert hand["x"] >= wheel["x"] + wheel["width"], (
-        "the hand overlaps the wheel, so what you are holding is drawn on top of the places you "
-        "are not holding it in: hand starts %s, wheel ends %s"
-        % (hand["x"], wheel["x"] + wheel["width"]))
-    assert set(hand) == {"x", "width"}, (
-        "geometry is publishing a vertical for the hand again, which is the number that was "
-        "wrong: it belongs to the City's cell and is only known once the sliders have run: %s"
-        % sorted(hand))
-
-    draw = _code(_function(tmpl, "drawHand"))
-    assert "GRIDPOS.city" in draw, (
-        "the hand no longer stands on the City's line, so the held people and the City's people "
-        "are drawn at two different heights: %s" % draw)
-    assert re.search(r"y:\s*city\.y\s*,", draw) and re.search(r"height:\s*city\.height\b", draw), (
-        "the hand's rows are offset from the City's rather than taken from them -- and an offset "
-        "reads as the two being level until somebody moves a slider: %s" % draw)
+    # AND THE FRAME'S OWN BOX IS WHAT IT IS LAID OUT IN, not a number of its own.
+    held = _code(_function(tmpl, "drawHandHeld"))
+    assert "f.width" in held and "f.height" in held, (
+        "the held figures are placed against something other than the frame's own box, so they "
+        "stop following it the first time the frame is resized:\n%s" % held)
+    assert "B.padX" in held, (
+        "the hand keeps an inset of its own instead of the frame's, so the figures and the "
+        "building's words would start from two different margins")
+    assert "SIDE_X" not in held and "GEO.hand" not in held, (
+        "the hand is still reaching for the old column")
 
 
-def test_what_is_held_is_drawn_at_the_boards_own_figure(tmpl):
-    """FOUR IN HAND AND FOUR ON A TILE ARE THE SAME FOUR PEOPLE.
+def test_what_is_held_is_scaled_from_the_boards_figure_and_the_size_is_frozen(tmpl):
+    """THE HELD PEOPLE ARE THE BOARD'S PEOPLE, DRAWN BIGGER -- WHICH IS A TRADE, NOT AN ACCIDENT.
 
-    That is the whole reason the hand is drawn as figures rather than as a number, and it holds
-    only while the two are literally the same drawing at the same size with the same stack. The
-    moment the hand sizes its own people it becomes a picture of some other acolytes.
+    The column drew them at exactly the board's size so four in hand and four on a tile read as
+    the same four people. The frame is 324 wide against that column's 154, and the figures grow
+    into it: what is bought is a hand you can count at a glance, what is sold is that reading.
+    It is written down here because a rule given up quietly comes back as a bug report.
 
-    SO THE SIZE IS PUBLISHED BY THE PASS THAT WORKS IT OUT, and read. drawFigures derives the
-    figure from the plate's height and the row's width against four sliders; a second derivation
-    in the hand is a second thing to keep in step, and it would come apart silently -- both
-    drawings would look fine on their own.
+    SO THE SIZE IS STILL THE BOARD'S, SCALED. drawFigures derives the figure from the plate's
+    height and the row's width against four sliders and publishes it; the frame multiplies that
+    one number. A second derivation would be a second thing to keep in step, and it would come
+    apart silently -- both drawings would look right on their own.
 
-    AND THE HAND IS DRAWN FROM INSIDE THAT PASS, which is the only place the size is known to be
-    current. Called from render() instead it would be one ordering to get right on every future
-    path that redraws people.
+    AND IT IS DRAWN FROM INSIDE THAT PASS, the only place the size is known to be current.
 
-    Falsify: compute a width or a height inside drawHand; stop publishing FIGSIZE; call drawHand
-    from somewhere other than the figure pass.
+    AND THE SCALE IS FROZEN WHEN THE HAND IS LIFTED. Fitted to the live count it would grow the
+    survivors on every placement -- four at 1.48 becoming three at 1.7 -- a resize on each click
+    of the one gesture where the eye is on the board. Chosen once, held, and cleared by the
+    frame that draws no hand at all.
+
+    Falsify: derive a figure size inside the frame; stop publishing FIGSIZE; draw the hand from
+    render(); recompute the scale on every call; forget to clear it when the hand empties.
     """
     figures = _code(_function(tmpl, "drawFigures"))
     assert "FIGSIZE = {" in figures, (
         "the figure pass no longer publishes the size it landed on, so anything else that draws "
         "a person has to work it out again")
-    assert "drawHand();" in figures, (
-        "the hand is no longer drawn by the pass that sizes the figures, so it can be drawn at a "
-        "size that is one redraw out of date")
+    assert "drawFrame();" in figures, (
+        "the hand is no longer drawn by the pass that sizes the figures, so it can be drawn at "
+        "a size that is one redraw out of date")
 
-    hand = _code(_function(tmpl, "drawHand"))
-    assert "FIGSIZE" in hand, "the hand no longer draws at the board's figure size"
+    held = _code(_function(tmpl, "drawHandHeld"))
+    sizing = _code(_function(tmpl, "handRowAt"))
+    assert "FIGSIZE.fw" in sizing and "FIGSIZE.fh" in sizing, (
+        "the hand no longer scales off the board's figure:\n%s" % sizing)
     for sized in ("PLATE_H", "HOOD.h", "GRID.fig", "figRight"):
-        assert sized not in hand, (
-            "the hand works out its own figure from %s instead of using the board's: a hand and "
-            "a tile would stop drawing the same people" % sized)
+        assert sized not in held + sizing, (
+            "the hand works out its own figure from %s instead of scaling the board's: a hand "
+            "and a tile would stop drawing the same people" % sized)
+    # AND THE WIDTH IT SPENDS IS NEVER MORE THAN THE FIT ALLOWED. Rounding each figure up spends
+    # width the scale was not given -- five at 60.8 became five at 61, 305 across 304, and a hand
+    # that fitted exactly overflowed by one.
+    assert "Math.floor(FIGSIZE.fw" in sizing, (
+        "the figure width is not floored, so a row fitted to the frame can still overflow it "
+        "by a pixel per acolyte:\n%s" % sizing)
+
+    # THE FREEZE, READ AS CODE: computed only when there is no size yet, and cleared in the one
+    # branch that draws a frame with no hand in it.
+    assert "handRowAt(HAND_SCALE," in held, (
+        "the row is laid out from a freshly fitted size rather than the frozen one, so the "
+        "figures resize as the hand empties:\n%s" % held)
+    assert re.search(r"if \(HAND_SCALE === null\)", held), (
+        "the scale is worked out on every draw, so the figures resize as the hand empties:\n%s"
+        % held)
+    frame = _code(_function(tmpl, "drawFrame"))
+    assert "HAND_SCALE = null;" in frame, (
+        "nothing clears the frozen size, so the next hand is drawn at the last one's scale:\n%s"
+        % frame)
+
+    # AND THE RULE ITSELF, ASKED OF THE RUNNING CODE ACROSS EVERY HAND A SOW CAN HOLD.
+    out = _node("\n".join([
+        "var FIGSIZE = {fw: 52, fh: 62};",
+        "var HAND_SCALE_MAX = %s;" % _decl(tmpl, "HAND_SCALE_MAX"),
+        "var HAND_SCALE_MIN = %s;" % _decl(tmpl, "HAND_SCALE_MIN"),
+        _function(tmpl, "handRow"),
+        _function(tmpl, "handRowAt"),
+        # THE FRAME'S OWN WIDTH LESS ITS OWN INSET, which is what drawHandHeld hands it.
+        "var USABLE = 324 - 2 * 10;",
+        "function fit(n){ return handRow(n, USABLE); }",
+    ]), "({one: fit(1), two: fit(2), three: fit(3), four: fit(4), five: fit(5),"
+        "  six: fit(6), nine: fit(9)})")
+
+    top = float(_decl(tmpl, "HAND_SCALE_MAX"))
+    floor = float(_decl(tmpl, "HAND_SCALE_MIN"))
+    assert floor == 1, (
+        "the floor is %s rather than the board's own figure size, so a crowded hand is drawn "
+        "smaller than the same people standing on a tile" % floor)
+    assert top > floor, "the ceiling is not above the floor"
+
+    # A SMALL HAND IS DRAWN AT THE CEILING, not at whatever would fill the frame -- one acolyte
+    # stretched across 304 would be a portrait rather than one of the people on the board.
+    for key in ("one", "two", "three"):
+        assert out[key]["scale"] == top, (
+            "%s acolytes are drawn at %s instead of the ceiling %s"
+            % (key, out[key]["scale"], top))
+        assert out[key]["more"] == 0
+
+    # AND A BIGGER ONE SHRINKS TO STAND IN ONE ROW, rather than overflowing while there is still
+    # room to be had. Four is an ordinary fistful -- it must not need a tag.
+    assert floor < out["four"]["scale"] < top, (
+        "four in hand are drawn at %s, which is not between the floor and the ceiling"
+        % out["four"]["scale"])
+    assert out["four"]["more"] == 0, "an ordinary fistful of four already overflows"
+    assert out["five"]["more"] == 0, "five overflow while the row could still have shrunk"
+    assert out["five"]["scale"] < out["four"]["scale"] < out["three"]["scale"], (
+        "the row does not shrink as the hand grows")
+
+    # AND THE FLOOR IS WHERE SHRINKING STOPS AND COUNTING STARTS.
+    for key in ("six", "nine"):
+        assert out[key]["scale"] == floor, (
+            "%s acolytes are drawn below the board's own figure size" % key)
+        assert out[key]["more"] > 0, "%s in hand neither fit nor are counted" % key
+    assert out["nine"]["shown"] + out["nine"]["more"] == 9, (
+        "the overflow count and the figures drawn do not add up to the hand: %s"
+        % out["nine"])
 
 
 def test_the_hand_is_not_a_tenth_rectangle(tmpl):
@@ -10690,7 +10766,7 @@ def test_the_hand_is_not_a_tenth_rectangle(tmpl):
     Falsify: draw the hand as a `.dcell`; give `.hline` a border; register the hand in GRIDPOS or
     add it to the pass over the nine.
     """
-    hand = _code(_function(tmpl, "drawHand"))
+    hand = _code(_function(tmpl, "drawHandHeld"))
     assert "dcell" not in hand, (
         "the hand is drawn as one of the board's rectangles, which makes it a tenth place to sow "
         "to: %s" % hand)
@@ -10715,6 +10791,15 @@ def test_the_hand_is_not_a_tenth_rectangle(tmpl):
         "first half of a tenth place to sow to")
     assert "border" not in hand, (
         "the hand is drawing an edge of some kind around its people: %s" % hand)
+
+    # AND THE FRAME IT NOW STANDS IN IS NOT THAT ENCLOSURE EITHER, which is worth saying out
+    # loud because the frame plainly has an edge. That edge is the inspector's and was on the
+    # board before the hand moved in: it says "here is the thing you are looking at", not "here
+    # is somewhere to put people". The test is that the hand adds NOTHING to it -- no rectangle
+    # of its own inside it, and no registering of the frame among the places.
+    assert "GRIDPOS.buildings" not in tmpl and 'CELLS.push("buildings")' not in tmpl, (
+        "the building frame has been registered among the nine rectangles, so every pass over "
+        "the places an acolyte may stand now walks the box they are drawn in while held")
 
 
 def test_lifting_and_putting_down_move_people_and_never_make_them(tmpl):
@@ -10833,15 +10918,48 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
     Falsify: drop the phase check; draw the hand in Action Selection; leave the returning acolyte
     undrawn between the lift and the landing; type the phase as a literal; stop publishing it.
     """
-    hand = _code(_function(tmpl, "drawHand"))
+    hand = _code(_function(tmpl, "handShowing"))
     assert "S.phase !== GEO.sowPhase" in hand, (
         "the hand is drawn whatever the board is being asked: %s" % hand)
     assert "WALK.rel === null" in hand, (
         "an acolyte on their way home is drawn nowhere at all: %s" % hand)
+    assert "S.hand.length" in hand, (
+        "nothing asks whether anybody is actually being held: %s" % hand)
     assert geo.as_dict().get("sowPhase") == "sow", (
         "geometry no longer names the sowing phase, so the page has to type it")
-    assert '"sow"' not in _code(_function(tmpl, "drawHand")) + _code(_function(tmpl, "sowClick")), (
+    assert '"sow"' not in hand + _code(_function(tmpl, "sowClick")), (
         "the phase is typed into the page as a literal beside the name geometry publishes")
+
+    # AND IT IS ONE QUESTION ASKED IN ONE PLACE, which is the point of its being a function at
+    # all. The frame decides what to draw by asking it; a second copy of these three tests
+    # inside the drawing would be a second thing to keep in step with the first.
+    frame = _code(_function(tmpl, "drawFrame"))
+    assert "handShowing()" in frame, (
+        "the frame works out for itself whether a hand is showing: %s" % frame)
+    held = _code(_function(tmpl, "drawHandHeld"))
+    assert "S.phase" not in held and "WALK.rel" not in held, (
+        "the drawing asks the showing question over again, so the two can disagree about "
+        "whether there is a hand at all:\n%s" % held)
+
+    # AND THE RUNNING ANSWER, over the states that surround a sow.
+    out = _node("\n".join([
+        'var GEO = {sowPhase: "sow"};',
+        "var FIGSIZE = {fw: 52, fh: 62};",
+        "var S = {phase: \"sow\", hand: []};",
+        "var WALK = {rel: null};",
+        _function(tmpl, "handShowing"),
+        "function ask(phase, held, rel){"
+        "  S.phase = phase; S.hand = new Array(held).fill('p1'); WALK.rel = rel;"
+        "  return handShowing(); }",
+    ]), "({sowingHolding: ask('sow', 2, null),"
+        "  sowingEmpty: ask('sow', 0, null),"
+        "  actingHolding: ask('action', 2, null),"
+        "  returningMidBeat: ask('ready', 1, 2),"
+        "  returningEmpty: ask('ready', 0, 2),"
+        "  readyIdle: ask('ready', 0, null)})")
+    assert out == {"sowingHolding": True, "sowingEmpty": False, "actingHolding": False,
+                   "returningMidBeat": True, "returningEmpty": False, "readyIdle": False}, (
+        "the hand shows in the wrong states: %s" % out)
 
 
 # =================================================================================================
@@ -14619,7 +14737,7 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
     out = _node("\n".join([
         'var GEO = {players: [{id: "p1"}, {id: "p2"}],'
         '           readyPhase: "ready", endTurnPhase: "endturn"};',
-        'var S = {seat: "p1", phase: "ready"};',
+        'var S = {seat: "p1", phase: "ready", hand: []};',
         'var BUILDINGS = {round: 8,'
         '                 startOfTurn: ["dormitory"], endOfTurn: ["library"], rows: ['
         '  {id: "guild", name: "Guild", liveRound: 4, owner: 1, hiredBy: null,'
@@ -14684,6 +14802,12 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
         " S.phase = 'ready'; out.askedInWindow = askHire(); HIRE_ASKED = null;"
         " S.phase = 'sow';   out.askedPastWindow = askHire(); HIRE_ASKED = null;"
         " S.phase = 'ready';"
+        # AND A HAND IN THE AIR REFUSES A CARD THAT NOTHING ELSE WOULD. Guild is an opponent's
+        # live building with no window of its own -- the one row every other check waves through
+        # -- so holding is the only thing that changes between these two.
+        " BUILDING_SEL = 'guild';"
+        " S.hand = ['p1', 'p1']; out.askedWhileHolding = askHire(); HIRE_ASKED = null;"
+        " S.hand = [];           out.askedHandEmpty = askHire(); HIRE_ASKED = null;"
         " return out;"
         "})()")
 
@@ -14710,6 +14834,12 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
     assert out["askedInWindow"] is True, (
         "a live unowned start-of-turn building could not be hired inside its own window, so the "
         "window check is refusing more than the window")
+    assert out["askedWhileHolding"] is False, (
+        "a hire was offered with acolytes in hand. A hand is lifted and put down inside one "
+        "sow, and the sow is not a moment you may step out of to take a building into service")
+    assert out["askedHandEmpty"] is True, (
+        "the same card is refused once the hand is empty, so the holding test is refusing more "
+        "than holding")
     assert out["askedPastWindow"] is False, (
         "Dormitory was offered as a hire after the acolytes were up. A window closes on a hire "
         "exactly as it closes on an owner -- the same rule the Wagon Yard's free hire obeys -- "
