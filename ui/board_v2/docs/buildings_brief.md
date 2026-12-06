@@ -696,6 +696,19 @@ narrows, the way choosing a duty narrows, and redo phase backs out of it. That i
 provisionality the sow already has, and the player's mental model — *I hired Kogge, so I can do
 more* — is exactly what the rules say happens.
 
+**HIRING IS EXPLICIT, AND THAT IS THE POINT OF THE PRESS.** Until the player hires Kogge its
+routes do not exist for them: the sow draws the plain ones only. In
+`kogge_hire_opponent_city_to_west_001` the plain sow offers routes `(1,)` and `(5,)` and hiring
+Kogge offers `(3,)` and `(7,)` — disjoint, so the press reveals two routes that were not there a
+moment before. A board that instead let a player pick a Kogge route and charged them for it
+afterwards would be hiring on their behalf, which is the rule above about opting in, broken from
+the other direction.
+
+**And nothing is spent by looking.** The hire is provisional until Confirm, so a player may hire
+Kogge, read the two routes it opens, decide against them and un-hire. "Decide to pay before you
+see what it buys" is therefore not the cost it sounds like, and it is why explicit hiring needs no
+preview mechanism bolted on beside it.
+
 **And the scale is not a problem.** Across 160 scenarios the median position offers five legal
 actions and the worst found offers 715; thinned to the fields a menu filters on, that worst case
 is 85 KB of JSON, against the 1256 KB sprite sheet this board already inlines. There is no need
@@ -727,6 +740,62 @@ own allocation code hit this first and solved it with a canonical vector, its do
 about one decision offering "eight hundred and fifty-eight ways of doing sixty-four things". That
 projection is where this board's bugs will live. It is presentation work, so getting it wrong
 looks wrong, which is a great deal better than being quietly wrong about a rule.
+
+### When hiring is offered: four moments, two of which the engine can see
+
+A turn has four moments where hiring matters, and they do not correspond to four phases. Two of
+them are the opening and closing of phases that already exist:
+
+```
+SOW phase    (start) BEGINNING OF TURN -- before the acolytes are picked up.
+                     Route buildings, Dormitory, Inquisition.
+             acolytes picked up, the sow is drawn -- NO hiring
+ACTION       a duty action is selected, or a tithe taken
+             (end)   END OF TURN -- the line reads "Confirm end of turn".
+                     Library acts here: press a duty tile for its target, or hire it first.
+             confirm
+```
+
+A third moment sits between the sow and the duty action, for the buildings that alter a duty's
+effect. It is there out of convenience rather than necessity — everything available in it was
+available earlier — and it exists because a player who did not see a line before the sow should
+not have to redo the turn to take it.
+
+**The engine can see one of these boundaries and not the others.** `TurnProgress` carries three
+fields — `used_buildings`, `events`, `resolution_committed` — and the last is the only mid-turn
+state there is. It cannot be otherwise: a sow and its duty are chosen in ONE atomic action,
+carrying `origin`, `route`, `selected_duty` and `resolution` together, held in browser preview
+until Confirm. So from the engine's side:
+
+| the moment | what the engine calls it |
+| --- | --- |
+| before the acolytes are picked up | resolution not committed |
+| during the sow | resolution not committed |
+| after the sow, before the duty action | resolution not committed |
+| after the duty action, before confirm | **resolution committed** — the `end` window |
+
+**End of turn maps exactly, and needs nothing.** Selecting a duty action or taking a tithe commits
+the resolution, which is the engine's `end`. Library is offered only there and nowhere else, as a
+`BuildingRelocationStep` carrying a target position — nine of them in
+`library_active_city_to_duty_001`, one per destination. So "press a duty tile for the effect" is
+the shape the engine already has, and it is the same shape as Dormitory's two acolyte positions.
+
+**The beginning-of-turn boundary is this board's convention, not a rule the engine keeps.** The
+engine goes on offering Dormitory and Inquisition through the whole preview, because from where it
+stands nothing has happened yet. When the column stops offering them once the acolytes are up, it
+is sequencing the player's construction of a single action, not refusing an illegal turn.
+
+**That distinction is worth labelling, because it looks like the thing this board is not allowed
+to do.** Elsewhere a rule enforced here and not in the engine is a second copy of the rules, and
+section 5's frame bug is what that costs. This is not that: the turn remains exactly as legal, the
+player is assembling one atomic action, and redo phase returns them to the top. It is an ordering
+convention for a construction, and nobody should later "fix" the engine to match it.
+
+The alternative was considered and rejected. Making it a real rule means the engine gaining state
+for "the acolytes are up", which means modelling a turn as a sequence instead of an atomic action
+— a large change, and against the grain of the atomicity the search depends on. It would only be
+worth it if a turn that sows and THEN returns an acolyte is genuinely illegal, rather than merely
+an odd order in which to decide things. That is a rules question and has not been asked.
 
 ### What the status line carries
 
