@@ -565,7 +565,9 @@ def tile_x(i: int) -> int:
 # restarts the whole turn is a different control with a different copy of the board behind it,
 # and the day it is drawn the two have to be told apart in a filename, in duty_text.json and in
 # this tuple -- by which time `redo` would be one of them and nobody would remember which.
-REDO_PHASE_MARK = "redo_phase"
+# THE GLYPH THE SINGLE UNDO WEARS. There were two cuts, a plain arrow for the turn and an
+# arrow with a swirl round it for the phase; with one control left it keeps the swirled one.
+REDO_ICON = "redo_phase"
 # AND THE COLUMN, IN THE ORDER IT IS DRAWN.
 #
 # THERE WERE TWO OF THESE FOR AS LONG AS THERE WERE TWO BOARDS. v1 stacked its marks from the
@@ -602,7 +604,13 @@ REDO_TURN_MARK = "redo_turn"
 # arrangement they had wore a panel because a column of three needed one to read as a group;
 # five on one line, centred under a cell, do not -- and a panel there would read as a thirteenth
 # duty and lie about the hit target, which is the whole plate for a duty and the glyph here.
-MARKS_ROW = ("hire", "map", REDO_TURN_MARK, REDO_PHASE_MARK, "commit")
+# IT WAS FIVE AND IT IS THREE. Hiring left this row for the building frame, where the card
+# being hired is the one on screen and its price is printed two lines above the press -- a mark
+# here had to answer "which card?" and the frame answers it by construction. And the second
+# restart went with the phase it restarted: with two phases and one of them crossed by the last
+# acolyte landing rather than by a press, "again from the top of this phase" and "again from the
+# top of this turn" had stopped being different enough to be two controls.
+MARKS_ROW = ("map", REDO_TURN_MARK, "commit")
 
 # WHICH LINES THE SHORT COLUMN STANDS ON, by index into the long one.
 #
@@ -617,6 +625,23 @@ MARKS_ROW = ("hire", "map", REDO_TURN_MARK, REDO_PHASE_MARK, "commit")
 # generator bundling a cut per mark, the guards, the page's own hover. Derived rather than typed,
 # so a mark added to a column cannot be missed by the half of the code that reads a list.
 MARKS_ORDER = MARKS_ROW
+
+# WHICH MARK WEARS WHICH CUT, WHERE THE TWO DIFFER. One entry, and it is the single undo: there
+# were two arrows filed, a plain one for the turn and one with a swirl round it for the phase,
+# and the control that is left keeps the swirled one.
+MARK_ICON = {REDO_TURN_MARK: REDO_ICON}
+
+# AND EVERY CUT THE BOARD NEEDS FILED, WHICH IS NO LONGER ONE PER MARK. Hiring is pressed in the
+# building frame rather than in the row, so its cut is still wanted with no mark to hang it on;
+# and the undo wears a cut named after a mark that has gone. Asked here so board_assets has one
+# list to walk rather than a rule of its own about which names are marks.
+ICON_KEYS = tuple(dict.fromkeys([MARK_ICON.get(m, m) for m in MARKS_ORDER] + ["hire"]))
+
+# AND EVERY CONTROL THE BOARD HAS WORDS FOR, which is a third list and not a fourth copy. A mark
+# is titled by its own name even where it wears another's cut, and the frame's press is titled
+# though it is in no row -- so the wording covers the marks AND the cuts, and duty_text.json is
+# held to having a name for each.
+CONTROL_NAMES = tuple(dict.fromkeys(tuple(MARKS_ORDER) + ICON_KEYS))
 
 # A MARK HERE IS A TILE'S MARK, FULL STOP. It was SEAL less the frame, back when a tile's mark
 # wore one and a control did not, so that the same emblem came out the same size in both places.
@@ -1088,63 +1113,43 @@ def face_of(clock: int) -> str:
 # turn is walked rather than drifted through. A phase is a heading, a line saying what is being
 # asked, and -- since the board stopped moving on by itself -- a sentence for the press that
 # leaves it. Three tables for one idea is how two of them end up disagreeing, so they are one.
+# A TURN IS TWO PHASES AND THREE FACTS, AND IT USED TO BE FOUR PHASES.
+#
+# THE FOUR WERE A STAND-IN FOR THE THREE. "Beginning of Turn" was never a phase a player sits
+# in -- it is the turn before anybody has been picked up, which happens inside Sowing. "End of
+# Turn" is not one either -- it is the turn after a duty action or a tithe has been chosen,
+# which happens inside Action. Each was a whole screen, with its own confirm to press, standing
+# for a moment that is really a fact about the turn so far.
+#
+# AND THE FACTS ARE WHAT THE WINDOWS WANTED ALL ALONG. Dormitory and Inquisition close on
+# LIFTED, Kogge and Cloisters close on SOWN, everything else closes on CHOSEN and Library opens
+# there. Three windows, three facts, one each -- which is why windowPassed never quite fitted the
+# four phases it was written against and needed a list for each.
+#
+# THE ENGINE AGREES AND ALWAYS DID. It has no phases at all: `resolution_committed` is one flag,
+# and turn_steps offers a start-of-turn relocation while it is false and an end-of-turn one once
+# it is true. Two sides of one fact, drawn here as four rooms.
 PHASES = (
-    # AND THIS ONE SAYS WHAT THE PHASE IS FOR RATHER THAN WHAT THE NEXT ONE IS. It read "Pick up
-    # Acolytes or Hire Buildings" from before there were four phases, when the beginning of a turn
-    # and the sow were one place and picking people up was the thing you did there. Picking them
-    # up is Sowing's now, and this phase is where a building is taken into service or used --
-    # Dormitory bringing one home is the only use the board can draw yet, and the line has to be
-    # true of the phase for the scenarios that offer nothing here as well.
-    ("ready",  "Beginning of Turn", "Hire and/or use Buildings",
-     "Confirm \u2014 begin the Sowing"),
-    # AND THIS ONE NAMES BOTH HALVES OF THE PHASE. "Choose the next Duty" was written when the
-    # line was also the hover's, so it described the step you were on rather than the phase you
-    # were in -- and it is only true once the people are already in hand. Picking them up is the
-    # first thing that happens here and the thing a player arriving in this phase has to do;
-    # the walk's own questions still answer over the top of this while one is being asked.
-    ("sow",    "Sowing",            "Pick up Acolytes and Sow",
-     "Confirm \u2014 the sow is done"),
-    # AND IT NAMES THE CONDITION, because the condition is the whole of this phase. Both moves
-    # available here need an Acolyte standing on a duty tile: the actions you may take are the
-    # ones your own figures are on, and the Tithe is drawn from the same tiles. The line used to
-    # read "Select a Duty Action or take Tithe", which is true of the choice and silent about
-    # what makes a duty choosable -- so a player looking at seven tiles they cannot press had
-    # nothing at the top of the board telling them why.
-    ("action", "Action Selection",
-     "Select a Duty Action where your Acolytes stand, or take a Tithe",
-     "Confirm \u2014 take this and end the turn"),
-    # AND THE OTHER END OF THE TURN, which the board had no name for until a building wanted it.
-    # Library moves one Acolyte out of the City once the turn is resolved, and the engine agrees
-    # that is where it belongs: turn_steps offers a start-of-turn relocation while
-    # `resolution_committed` is false and an end-of-turn one once it is true, so these two phases
-    # are the two sides of that one flag.
+    # SOWING OPENS THE TURN, and the things that used to belong to "Beginning of Turn" happen
+    # here, before the first acolyte leaves a tile: a start-of-turn return, and hiring.
     #
-    # THE LINE NAMES ONE HALF OF THE RULE. Library may also send somebody back to the Abbey, and
-    # the Abbey is a pool on the player board that this board does not draw -- so the move is
-    # recorded, not offered, and the line says what you can actually do here rather than
-    # promising a target with nowhere to land.
-    # AND THIS ONE SAYS THE THING THAT IS ALWAYS TRUE HERE. It read "Send an Acolyte from the
-    # City to a Duty action", which is Library's move -- and when that move is actually offered
-    # the walk's own question says so in better words ("One Acolyte may go out from the City --
-    # or confirm to leave them there"), over the top of this. So the phase's own line was read
-    # only when there was nothing to send, where it described a move that was not available.
-    # Confirming is what there is to do at the end of a turn.
-    ("endturn", "End of Turn",      "Confirm end of turn",
+    # AND ITS LINE NAMES BOTH HALVES, CONDITIONALLY. With nothing hireable it says only what is
+    # left to do -- offering a hire that cannot be made is the board promising something it will
+    # refuse, which is the bug the windows were written to stop.
+    ("sow",    "Sowing",
+     "Pick up Acolytes and Sow",
+     ""),
+    # AND ACTION CLOSES IT. There is no confirm out of Sowing: the last acolyte landing is what
+    # crosses the board, because a press that can only mean "yes I have finished" at a moment the
+    # board can already see is a press for nothing.
+    ("action", "Action",
+     "Select a Duty Action where your Acolytes stand, or take a Tithe",
      "Confirm \u2014 end the turn"),
 )
-LIVE_PHASE = "action"          # the other three are placeholders and the page says so
+LIVE_PHASE = "action"
 # AND THE ONE THE HAND BELONGS TO, named here rather than typed into the page. The board asks
-# "am I sowing" in three places now, and three copies of the string "sow" is two too many.
+# "am I sowing" in several places, and copies of the string "sow" are copies to get wrong.
 SOW_PHASE = "sow"
-# AND THE ONE BEFORE IT, WHICH STOPPED BEING A LABEL. Its line says what happens there -- "Hire
-# and/or use Buildings" -- and a building that returns an Acolyte from a Duty action to the City
-# at the START of a turn is the first thing the board can really do in it. Named for the same reason as the other two: the page now asks "is this the phase before
-# the sow" in more than one place.
-READY_PHASE = "ready"
-# AND THE ONE AFTER THE ACTION, named for exactly the reason the other two are: the page asks "is
-# this the phase after the turn" wherever an end-of-turn question is drawn, and a typed string in
-# each of those places is a typo waiting to be silent.
-END_TURN_PHASE = "endturn"
 
 # THE BOARD'S OWN STATUS WORDING, which is the phases above and the refusals below.
 #
@@ -1172,15 +1177,22 @@ LINES = {
     # HERE AND NOT TYPED INTO THE PAGE, for the reason every other word on this board is: the
     # page draws, this file and the configs say what the drawing is called.
     "inHand": "In Hand",
-    # AND WHEN A PHASE IS REACHABLE BUT ITS QUESTION IS NOT YET. The chips move the board to any
-    # phase, which is what a lab wants; the end of a turn is the first phase whose question lives
-    # somewhere the chip cannot take you -- past a whole sow and a confirmed action. Pressing it
-    # early showed the phase's own line and nothing lit, with the sow's question still on the
-    # status line, so the heading said one thing and the board said another.
+    # THE SOW'S OPENING LINE, IN TWO FORMS. Hiring belongs to the start of a turn now that
+    # "Beginning of Turn" is not a room of its own, so the line offers it -- but only when the
+    # stack actually holds something this player may take. Offering a hire that will be refused
+    # is the board promising what it cannot do, which is the whole fault the windows were
+    # written against.
+    "sowOpen": "Pick up Acolytes and Sow",
+    "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
+    # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
+    # chosen; what is left is the confirm, and whatever Library can still do for you.
     #
-    # A CLAUSE, NOT A REPLACEMENT, the way `noAcolytes` is: the phase's line still says what this
-    # phase is for, and this says why it is not being asked this second.
-    "endTurnNotYet": "asked once a turn is confirmed",
+    # THREE AND NOT TWO, because "or hire Library" is wrong for a player who already owns it --
+    # there is nothing to buy, and the board would be offering a purchase it would refuse. What
+    # they get is the move itself.
+    "endTurn": "Confirm End of Turn",
+    "endTurnHireLibrary": "Confirm End of Turn, or hire Library",
+    "endTurnUseLibrary": "Confirm End of Turn, or send one out from the City",
     # AND WHEN A TURN HAS BEEN CONFIRMED AND THE ENGINE STILL OFFERS NOTHING, which is a real
     # answer and not a failure. The board used to confirm the turn and do nothing visible at all:
     # no phase change, no tiles, no sentence. "Correct and silent" is indistinguishable from
@@ -1198,11 +1210,6 @@ LINES = {
     # Rather than explain that, the board shows one of the questions the recording holds and
     # says which turn it belongs to.
     "endTurnShown": "shown for",
-    # AND WHEN A RECORDED SOW HAS RUN OUT. The phase's own line asks you to choose the next duty,
-    # which is the right thing to say while there is one to choose and a stale instruction once
-    # the hand is empty and the walk has ended. Said instead of the phase line rather than
-    # appended to it, because the two would contradict each other.
-    "sowFinished": "The sow is done \u2014 confirm to choose an action",
 }
 
 
@@ -1275,11 +1282,22 @@ def as_dict() -> dict:
         # ONE LIST NOW, NOT THREE. `columns` and `rows` described an arrangement of two columns
         # standing on shared lines; the marks are a single row under the City and the row IS the
         # order, so saying it twice would be two lists to keep in step for no second reader.
-        "marks": {"order": list(MARKS_ORDER), "row": list(MARKS_ROW), "pad": CONTROL_PAD},
+        "marks": {"order": list(MARKS_ORDER), "row": list(MARKS_ROW), "pad": CONTROL_PAD,
+                  "icon": dict(MARK_ICON)},
         "side": {"x": SIDE_X, "width": SIDE_W},
         # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
         # not before it -- see the note where this used to say so.
-        "buildings": dict(BUILDINGS, colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
+        # AND WHERE THE HIRE PRESS STANDS IN THE FRAME, which is a mark like any other and so
+        # is MARK rather than a size of its own -- one lever still moves every control on the
+        # board. It sits in the bottom-right corner, inset by the frame's own padding: the
+        # effect, the terms and the build cost all run from the left against textW/termsW/costW
+        # and none of them reaches the right-hand third, which is kept for a building's picture.
+        #
+        # IN THE FRAME AND NOT IN THE MARK ROW, WHICH IS THE POINT. A mark in the row had to
+        # answer "which card?" and the player has a column of twelve; the frame shows one card,
+        # with what it does and what it costs printed above the press.
+        "buildings": dict(BUILDINGS, hire=MARK,
+                          colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
                           rowH=BUILDINGS_ROW_H, rowGap=BUILDINGS_ROW_GAP,
                           nameSize=BUILDINGS_NAME_SIZE, wordSize=BUILDINGS_WORD_SIZE,
                           padX=BUILDINGS_PAD_X, padY=BUILDINGS_PAD_Y,
@@ -1319,8 +1337,6 @@ def as_dict() -> dict:
                    for k, lbl, line, done in PHASES],
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
-        "readyPhase": READY_PHASE,
-        "endTurnPhase": END_TURN_PHASE,
         "lines": dict(LINES),
     }
 

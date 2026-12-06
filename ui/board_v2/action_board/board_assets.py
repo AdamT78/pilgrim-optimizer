@@ -234,13 +234,18 @@ def duty_text() -> dict:
 
 
 def control_text() -> dict:
-    """What the three marks in the controls column are called. The same file owns this too.
+    """What every control the board presses is called. The same file owns this too.
 
     THE PAGE HAD THEM TYPED INTO IT -- a `labels` object in drawMarks(), "Show Map", "Hire
     Building", "Confirm" -- which was the exact fault duty_text.json exists to end, written out
-    again for a new object. The icon lab needed the same three strings for its card titles the
-    moment the masters were filed, and two copies would have disagreed the first time a mark was
+    again for a new object. The icon lab needed the same strings for its card titles the moment
+    the masters were filed, and two copies would have disagreed the first time a control was
     renamed. They are in duty_text.json's `controls` block now and both readers read it.
+
+    AND IT IS NOT ONE PER MARK ANY MORE. Hiring is pressed in the building frame rather than in
+    the control row, so its wording is still wanted with no mark to hang it on -- the frame
+    reads it for the press's title exactly as the row reads a mark's. ICON_KEYS is the list of
+    controls the board draws, marks and otherwise, and geometry.py owns it.
 
     REFUSES RATHER THAN FALLING BACK. A mark whose name is missing would draw with no title and
     nothing would say so -- the emblem is the same either way, so the loss is invisible on the
@@ -249,12 +254,12 @@ def control_text() -> dict:
     if not TEXT_FILE.is_file():
         raise SystemExit("duty_text.json is not at %s -- the board has nothing to print" % TEXT_FILE)
     d = json.loads(TEXT_FILE.read_text(encoding="utf-8")).get("controls", {})
-    missing = [k for k in G.MARKS_ORDER if not (d.get(k) or {}).get("name")]
+    missing = [k for k in G.CONTROL_NAMES if not (d.get(k) or {}).get("name")]
     if missing:
         raise SystemExit("duty_text.json's controls block has no name for %s"
                          % ", ".join(missing))
     return {k: {"name": d[k]["name"], "shortLabel": d[k].get("shortLabel", "")}
-            for k in G.MARKS_ORDER}
+            for k in G.CONTROL_NAMES}
 
 
 def slot_of(rel: str, entry: dict) -> str | None:
@@ -495,7 +500,10 @@ def bundled_controls() -> tuple[dict, list]:
     # bundling by the shorter one left the fourth cut on disk with the column drawing
     # Allocation's mark over it -- a picture that exists and is not used being the harder of the
     # two faults to see.
-    for key in G.MARKS_ORDER:
+    # EVERY CUT THE BOARD NEEDS, NOT ONE PER MARK. Hiring is pressed in the building frame now
+    # and has no mark to hang its cut on; the single undo wears a cut named after a mark that
+    # has gone. geometry.py owns that list so this does not keep a second rule about it.
+    for key in G.ICON_KEYS:
         found = sorted(f for f in CONTROL_DIR.glob("control_%s_icon_v*" % key)
                        if f.is_file() and f.suffix.lower() in want)
         if not found:

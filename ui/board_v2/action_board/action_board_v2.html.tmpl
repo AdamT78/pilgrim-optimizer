@@ -230,18 +230,9 @@ body.full{background:#000}
    AND NOTHING HERE IS PRESSABLE. The phase is crossed by the confirm and by nothing else, which
    is why these are marks on a track rather than buttons: a dot that fills, not a thing to aim
    at. */
-#phasetrack{position:absolute;left:28px;top:10px;height:29px;display:none;align-items:center;
-  gap:13px;white-space:nowrap}
 .ph{display:inline-flex;align-items:center;gap:8px;font:400 15px/1.2 Georgia,serif;color:#968e7c}
 .ph.done{color:#5c564a}
 .ph.now{font-weight:700;color:#f0e6cd}
-.phdot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;border:1px solid #5c564a}
-.ph.done .phdot{border-color:#3c372e}
-/* THE CURRENT MARKER IS FILLED, and what it is filled WITH is set on the element: the seat
-   whose round it is. This rule is the shape and the fallback for a board with no seat yet. */
-.ph.now .phdot{background:var(--line);border-color:var(--line);
-  box-shadow:0 0 0 4px rgba(201,178,122,.18)}
-.phsep{color:#3c372e;font:15px/1.2 Georgia,serif}
 #free{position:absolute;left:0;top:0;display:none;place-content:center;text-align:center;
   background:repeating-linear-gradient(45deg,#0d0f12 0 10px,#101319 10px 20px);
   border-right:1px dashed #3a4a55;color:#8da2b0;font:12px/1.7 ui-sans-serif,sans-serif}
@@ -587,6 +578,11 @@ body.measuring #canvaskeys{display:block}
   color:var(--ink);font:700 15px/1 ui-monospace,monospace;
   filter:brightness(.88);transition:filter .12s ease}
 .mark:hover{filter:brightness(1.12)}
+/* AND THE HIRE PRESS TAKES CLICKS INSIDE A FRAME THAT DOES NOT. The frame is an `.art`, which
+   is pointer-events:none so a card being READ never swallows a press meant for the board
+   behind it -- and a child inherits that, so the press drew correctly and could not be
+   clicked. Found by hit-testing its own centre and landing on the board. */
+.hirepress{pointer-events:auto}
 /* THE GROUND UNDER THE CONTROLS, AND IT IS THE DUTY FRAME'S.
    Each mark used to carry its own, drawn as a ::before at a negative inset. At the box's own 65
    that ground would be 77 tall against a 71 line pitch and three of them would overlap, so the
@@ -1050,7 +1046,7 @@ __FIGURE_VARS__
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button></div>
   </details>
 </aside>
-<div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=phasetrack></div><div id=board></div></div></div></div>
+<div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
 <div id=canvaskeys></div>
 </div>
 
@@ -1764,7 +1760,21 @@ var S = {
   // AND EVERY RECORDING ALREADY DID THIS. startRecordedSow() forces the beginning of a turn and
   // says why: "that is where a turn starts". The page's own opening was the one thing that
   // disagreed with a rule the board already stated.
-  phase: GEO.readyPhase,
+  phase: GEO.sowPhase,
+  // WHETHER THE ACOLYTES HAVE BEEN PICKED UP FOR THE SOW, which is the fact "Beginning of Turn"
+  // used to be a whole phase for.
+  //
+  // FOR THE SOW, AND NOT FOR A RETURN. A Dormitory return lifts somebody too, and it happens
+  // BEFORE the sow -- its own window would shut on its own use if any lift counted. The rule is
+  // the one that was given: the window passed the second acolytes were picked up TO SOW.
+  //
+  // AND IT CANNOT BE DERIVED FROM AN EMPTY HAND, which is the trap: a hand is empty before the
+  // first lift and again after the last landing, and those two are opposite ends of a turn.
+  lifted: false,
+  // AND WHETHER THE CHOICE HAS BEEN CONFIRMED AND THE TURN RESOLVED, which is the fact "End of
+  // Turn" used to be a whole phase for. Action holds two presses: one that takes the duty action
+  // or the Tithe, and one that ends the turn with whatever Library has left to offer in between.
+  resolved: false,
   duty: GEO.duties[0].slug,
   slot: null,                       // the chosen action, or TITHE_SLOT; set below, not here
   // THE OTHER HALF OF A TITHE. `slot` says you are taking one; this says which resource, and the
@@ -1917,14 +1927,41 @@ var hoveredDuty = null;
 function titheName(key){
   return (TITHE.names && TITHE.names[key]) || key;
 }
+// IS THERE ANYTHING IN THE STACK THIS PLAYER COULD TAKE RIGHT NOW.
+//
+// ASKED OF THE SAME PREDICATE THE PRESS OBEYS, so the line and the control cannot disagree.
+// Offering a hire the board would refuse is the fault every window in this file exists to stop,
+// and a line is an offer like any other.
+function anythingHireable(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], i;
+  for (i = 0; i < rows.length; i++) if (hireableNow(rows[i])) return true;
+  return false;
+}
+
+// AND WHAT IS LEFT TO SAY ONCE THE TURN IS RESOLVED, IN THREE FORMS.
+//
+// THREE AND NOT TWO, because "or hire Library" is wrong for a player who already holds it --
+// there is nothing to buy and the board would be offering a purchase it would refuse. They get
+// the move itself. And a Library that is donated, absent, or not theirs to take leaves the
+// confirm on its own rather than naming a card that can do nothing.
+function endTurnLine(){
+  // AND WHEN THE ENGINE OFFERS NOTHING, THE LINE SAYS WHY. A confirmed turn that leaves the
+  // board exactly as it was cannot be told apart from a press that never registered -- it was
+  // reported as the confirm being broken, fairly. `why` is read when the turn is resolved and
+  // carries the engine's own reason: a Tithe leaves your acolyte standing, so nobody came home
+  // to send out again.
+  //
+  // IT USED TO HANG OFF THE END-OF-TURN PHASE'S OWN LINE, as a clause added in phaseLine. That
+  // phase has gone; the reason has not, so it moved to the sentence that replaced it.
+  if (WALK.at === null && WALK.why) return GEO.lines.endTurn + " \u2014 " + WALK.why;
+  var ends = (BUILDINGS && BUILDINGS.endOfTurn) || [], lib = ends.length ? buildingById(ends[0]) : null;
+  if (!lib) return GEO.lines.endTurn;
+  if (inEffectFor(lib, S.seat) === true) return GEO.lines.endTurnUseLibrary;
+  if (hireableNow(lib)) return GEO.lines.endTurnHireLibrary;
+  return GEO.lines.endTurn;
+}
+
 function phaseLine(){
-  // A HIRE WAITING ON THE CONFIRM ANSWERS BEFORE ANYTHING ELSE, because it is a question put to
-  // the player and everything below describes a position. A line that went on narrating the
-  // phase while a press was waiting would be answering a question nobody asked.
-  if (HIRE_ASKED !== null){
-    var waiting = buildingById(HIRE_ASKED);
-    if (waiting) return "Confirm hire " + waiting.name;
-  }
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
   // It used to answer whenever one was running, which was right while every question a recording
@@ -1953,16 +1990,25 @@ function phaseLine(){
   // above now follows. Ungated it spoke in every phase: confirm a Tithe and the board moved to
   // the end of the turn still saying "Confirm to take Wheat" -- a line about a choice already
   // made, sitting under a heading about the next question.
-  if (S.slot === TITHE_SLOT && S.phase === GEO.livePhase){
+  // AND ONLY WHILE THE CHOICE IS STILL OPEN. Once the turn is resolved the Tithe has been
+  // taken, and "Confirm to take Wheat" would be an instruction for something already done --
+  // the same fault the gate above it was added for, in the one state the phases used to hide
+  // by being a different room.
+  if (S.slot === TITHE_SLOT && S.phase === GEO.livePhase && !S.resolved){
     if (!S.tithe) return "Choose a tithe resource";
     return "Confirm to take " + titheName(S.tithe);
   }
-  // AND A SOW THAT HAS RUN OUT SAYS SO. "Choose the next Duty" is right while there is one to
-  // choose; once a recorded walk has ended it is an instruction for a question nobody is asking.
-  // Asked of the WALK and not of the hand, because an empty hand is also what a sow looks like
-  // before it starts -- WALK.leaf is only set once one has finished.
-  if (S.phase === GEO.sowPhase && WALK.at === null && WALK.leaf !== null)
-    return GEO.lines.sowFinished || "";
+  // THE TURN OPENS ON THE SOW AND SAYS WHAT ELSE MAY BE DONE HERE. Hiring belongs to the start
+  // of a turn now that the start of a turn is not a room of its own -- and the offer is made
+  // only when the stack is actually holding something this player may take.
+  if (S.phase === GEO.sowPhase && !S.lifted)
+    return anythingHireable() ? GEO.lines.sowOpenHire : GEO.lines.sowOpen;
+  // AND ONCE THE TURN IS RESOLVED, WHAT IS LEFT IS THE CONFIRM AND WHATEVER LIBRARY CAN DO.
+  //
+  // THE LINE THAT USED TO BE HERE DESCRIBED A PRESS THAT HAS GONE. "The sow is done -- confirm
+  // to choose an action" was an instruction to cross a boundary the last acolyte now crosses by
+  // landing, so it was telling a player to do something nobody has to do.
+  if (S.phase === GEO.livePhase && S.resolved) return endTurnLine();
   for (var i = 0; i < GEO.phases.length; i++){
     if (GEO.phases[i].key !== S.phase) continue;
     var line = GEO.phases[i].line;
@@ -1977,9 +2023,6 @@ function phaseLine(){
     // AND NOTHING IS ADDED ONCE THE MOVE IS OVER. "Asked once a turn is confirmed" is true
     // before anything has happened and false the moment somebody has been sent out; the phase's
     // own line is the whole of what is left to say.
-    if (S.phase === GEO.endTurnPhase && phaseAsks(S.phase)
-        && endTurnAsk() === null && WALK.shown !== "done")
-      line += " \u2014 " + (WALK.why || GEO.lines.endTurnNotYet || "");
     return line;
   }
   return "";
@@ -2352,7 +2395,7 @@ function lifted(o){
 // between the drawings, and `object-fit` has nothing left to letterbox. It is what the Take
 // Tithe line already does with its three resources, for the same reason.
 function inkRect(name, size){
-  var key = IMAGES["control:" + name] ? "control:" + name : "seal:allocation:actionA";
+  var key = IMAGES[markIcon(name)] ? markIcon(name) : "seal:allocation:actionA";
   var shape = SHAPES[key] || 1;                       // the ink's width over its height
   // AND A DRAWING MAY BE TOLD TO SIT SMALLER THAN ITS SLOT, which is the one thing here that is
   // a judgement rather than a measurement -- see OPTICAL. It scales the rectangle, so the column
@@ -2361,6 +2404,11 @@ function inkRect(name, size){
   return shape >= 1 ? {width: fit, height: fit / shape}
                     : {width: fit * shape, height: fit};
 }
+
+// WHICH CUT A MARK WEARS, which is usually its own name and for the single undo is not: it
+// keeps the swirled arrow that was the phase restart's. geometry.py owns the exception so the
+// three places that draw or measure a mark cannot disagree about it.
+function markIcon(name){ return "control:" + (((GEO.marks.icon || {})[name]) || name); }
 
 function controlRow(size){
   // THE FIVE MARKS ON ONE LINE, MEASURED BY THE INK AND NOT BY THE BOXES.
@@ -2457,7 +2505,6 @@ var COMMIT = "commit";
 // MARKS_ORDER owns the name, with a guard holding this to it. THE PHASE, SAID IN THE NAME:
 // a mark that restarts the whole turn would be another control, and the two cannot both be
 // "the restart".
-var REDO_PHASE = "redo_phase";
 var REDO_TURN = "redo_turn";
 
 // =================================================================================================
@@ -2695,9 +2742,61 @@ function drawFrame(){
   var cost = el("div", "bcost", {left: px(B.padX), top: px(y), width: px(B.costW),
                                  fontSize: px(buildingWordSize())}, e);
   cost.textContent = "Build: " + b.stone + " stone";
+  drawHirePress(e, f, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE. Asked here because this is
   // where the size is spent, and answered for all of them rather than for this one.
   measureWordFit();
+}
+
+// THE HIRE PRESS, IN THE FRAME WITH THE CARD IT HIRES.
+//
+// IT IS DRAWN ONLY WHEN THE CARD CAN BE HIRED, which is the second thing this move buys. A mark
+// in the control row was always there and did nothing on a card that could not be taken -- no
+// line, no sound, no reason -- and that silence was recorded as deliberate and temporary. A
+// press that is simply absent says the same thing better and says it before you reach for it.
+//
+// AND IT TAKES THE HIRE ON ONE PRESS. The board's grammar is select-then-confirm, and a hire
+// used to ask twice because the mark had to answer "which card?": the confirm was where you
+// checked the board meant the same card you did. In the frame the thing you click IS the card
+// you are reading, so the second press stopped paying for itself. Redo turn is the way back.
+function drawHirePress(e, f, b){
+  if (!hireableNow(b)) return;
+  var B = GEO.buildings, side = B.hire;
+  var press = el("div", "mark hirepress",
+                 {left: px(f.width - B.padX - side), top: px(f.height - B.padY - side),
+                  width: px(side), height: px(side)}, e);
+  press.dataset.mark = "hire";
+  press.dataset.hoverMark = "hire";
+  var said = CONTROLS.hire || {};
+  press.title = said.name || "Hire Building";
+  var src = IMAGES["control:hire"];
+  if (src){
+    var im = document.createElement("img");
+    im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
+    press.appendChild(im);
+  }
+  press.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    sfxWake(); sfx("select");
+    takeHireOf(b.id);
+  });
+}
+
+// AND TAKING ONE, WHICH IS THE WHOLE TRANSACTION NOW. askHire/takeHire were a pair because the
+// question and the answer were two presses; one press is one function, and the remembered
+// previous value is still kept so redo turn can put it back.
+function takeHireOf(id){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], i;
+  for (i = 0; i < rows.length; i++){
+    if (rows[i].id !== id) continue;
+    if (!(rows[i].id in HIRED)) HIRED[rows[i].id] = rows[i].hiredBy;
+    rows[i].hiredBy = seatIndexOf(S.seat);
+  }
+  markBuildingSel();
+  paintBuildingsInEffect();
+  drawFrame();
+  setStatus();
+  return true;
 }
 
 // WHAT COLOUR A BUILDING'S NAME IS, asked in the one place both the card and the frame read.
@@ -2719,25 +2818,27 @@ function windowPassed(b){
   if (!b) return false;
   var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [],
       routes = BUILDINGS.routes || [];
-  if (S.phase === GEO.endTurnPhase) return ends.indexOf(b.id) < 0;
-  if (S.phase === GEO.readyPhase) return false;
-  if (starts.indexOf(b.id) >= 0) return true;
-  // AND THE SOW IS THE THIRD MOMENT, WHICH NOTHING PRINTS ON A CARD.
+  // ONCE A DUTY ACTION OR A TITHE IS CHOSEN THE TURN IS OVER BUT FOR THE CONFIRM, and Library is
+  // the only card with anything left to say. Everything else has had its moment, the ones with
+  // no window of their own included.
+  if (committable()) return ends.indexOf(b.id) < 0;
+  // AND BELOW THIS LINE EACH WINDOW ASKS ITS OWN FACT, which is the whole of the rule.
   //
-  // THE OTHER TWO WERE WRITTEN FIRST BECAUSE THEY ARE WRITTEN DOWN. "At the start of a player's
-  // turn" is on Dormitory and Inquisition and "at the end" is on Library, so both lists had a
-  // card to copy from. Kogge and Cloisters say only what they do -- shape where acolytes may go
-  // while they are being placed -- and leave WHEN to the reader, who knows it because an
-  // acolyte already put down cannot be routed again.
+  // IT WAS A LADDER OF PHASES AND THE LADDER HID A BRANCH. Written as "in Action, is this a
+  // route building", the test answered for EVERY card in Action and the start-of-turn line
+  // below it was never reached -- so Dormitory came back live after the sow. One class, one
+  // fact, and nothing answering on another's behalf.
   //
-  // SO IT CLOSES WITH THE SOW AND NOT WITH THE TURN. With two lists these stayed live through
-  // the action phase and went grey only at the end, which told a player that a route decision
-  // was still theirs to make long after the last acolyte had landed.
-  //
-  // THE ENGINE SAYS THE SAME THING FROM THE OTHER SIDE: route_buildings_used_by_committed_sow
-  // is the third term of the spent union, so a committed sow ends these abilities there too.
-  if (S.phase === GEO.sowPhase) return false;
-  return routes.indexOf(b.id) >= 0;
+  // LIBRARY'S MOMENT HAS NOT COME YET, WHICH THIS GREY ALSO MEANS. The colour says NOT
+  // AVAILABLE TO YOU; before a choice is made Library can do nothing, and saying otherwise
+  // would be the board offering an ability the engine would refuse.
+  if (ends.indexOf(b.id) >= 0) return true;
+  // THE START OF THE TURN ENDED WITH THE FIRST LIFT, not with a press.
+  if (starts.indexOf(b.id) >= 0) return S.lifted;
+  // AND THE SOW ENDED WHEN THE BOARD BEGAN CHOOSING AN ACTION, which is the last acolyte
+  // landing, because that landing is what crosses it.
+  if (routes.indexOf(b.id) >= 0) return S.phase === GEO.livePhase;
+  return false;
 }
 
 // AND A SECOND CAUSE FOR THE GREY, WHICH SECTION 4 SAW COMING. The name's colour was liveness:
@@ -3174,7 +3275,6 @@ function orbitDelay(id){
 //
 // ONE PER LINE, because the guards read a constant by matching `var NAME = ...` at the start of
 // a line.
-var HIRE_ASKED = null;
 var HIRED = {};
 
 // WHETHER A HIRE IS EVEN A QUESTION FOR THIS CARD.
@@ -3213,34 +3313,6 @@ function hireableNow(b){
   return !inEffectFor(b, S.seat);
 }
 
-// ASK FOR THE SELECTED CARD. Nothing happens when the card cannot be hired -- no line, no sound,
-// no cue. That silence is deliberate and temporary: saying WHY it cannot wants the states of
-// section 13 drawn first, and a wrong answer there is worse than none.
-function askHire(){
-  var b = selectedBuilding();
-  if (!hireableNow(b)) return false;
-  HIRE_ASKED = b.id;
-  setStatus();
-  return true;
-}
-
-// AND TAKE IT, which is the confirm's press rather than this one's.
-function takeHire(){
-  if (HIRE_ASKED === null) return false;
-  var rows = (BUILDINGS && BUILDINGS.rows) || [];
-  for (var i = 0; i < rows.length; i++){
-    if (rows[i].id !== HIRE_ASKED) continue;
-    if (!(rows[i].id in HIRED)) HIRED[rows[i].id] = rows[i].hiredBy;
-    rows[i].hiredBy = seatIndexOf(S.seat);
-  }
-  HIRE_ASKED = null;
-  markBuildingSel();
-  paintBuildingsInEffect();
-  drawFrame();
-  setStatus();
-  return true;
-}
-
 // PUTTING THE TURN BACK PUTS THE HIRES BACK. Nothing was spent, so there is nothing to refund:
 // the rows carried a recorded value before the player touched them and they carry it again.
 function clearHires(){
@@ -3248,7 +3320,6 @@ function clearHires(){
   for (var i = 0; i < rows.length; i++)
     if (rows[i].id in HIRED) rows[i].hiredBy = HIRED[rows[i].id];
   HIRED = {};
-  HIRE_ASKED = null;
 }
 
 // AND WHAT THE NAMES ARE WRITTEN IN, ASKED EVERY RENDER FOR THE SAME REASON THE IRON IS.
@@ -3390,7 +3461,7 @@ function drawMarks(){
   M.order.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
-    var src = IMAGES["control:" + name] || placeholder;
+    var src = IMAGES[markIcon(name)] || placeholder;
     // ORDER IS GEOMETRY'S, POSITION IS THE BOX'S. M.order says which mark is first; which LINE
     // that is comes from the Take Tithe box, so the two columns stay level.
     var R = C.rects[name];
@@ -3409,7 +3480,7 @@ function drawMarks(){
     // is a second look; the status line is one line in a fixed place and the name is what it is
     // for. Reading the same source means they cannot disagree about what the mark is called.
     e.dataset.hoverMark = name;
-    e.classList.toggle("stand-in", !IMAGES["control:" + name]);
+    e.classList.toggle("stand-in", !IMAGES[markIcon(name)]);
     if (src){ var im = document.createElement("img"); im.src = src;
               im.alt = label; e.appendChild(im); }
     else e.textContent = label.slice(0, 1).toUpperCase();
@@ -3421,12 +3492,11 @@ function drawMarks(){
     // was standing in until the mark was given its real job; asking the question that follows a
     // resolved turn is the first piece of that job to exist. Everything else about committing --
     // scoring it, handing the seat on -- still does not, so the cue stays.
-    // AND A HIRE WAITING IS WHAT THIS PRESS IS FOR, before it is for the phase. The mark is the
-    // board's one commit and it answers whatever is waiting on it; a second confirm beside it
-    // would make "which confirm" a question the player has to ask on every press.
+    // AND IT ANSWERS THE PHASE AND NOTHING ELSE NOW. A hire used to wait on this press, from
+    // the days when the hire mark could only ASK -- it had no way to say which card it meant.
+    // The press in the frame takes the hire itself, so this one is the boundary's again.
     if (name === COMMIT) e.addEventListener("click", function(){
       sfxWake(); sfx("confirm");
-      if (takeHire()) return;
       advancePhase();
     });
     // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
@@ -3438,17 +3508,13 @@ function drawMarks(){
     // place -- and none of them is the sound of putting a board back. select is the press of a
     // control that is not the confirm, which is what this is; a restart of its own is a cue to
     // record rather than a line to write here.
-    // THE HIRE MARK ASKS; THE CONFIRM TAKES. Pressing this on a card that cannot be hired does
-    // nothing at all -- see askHire for why the silence is deliberate -- and `select` is the
-    // sound of a control that is not the confirm, which is what this is.
-    if (name === "hire") e.addEventListener("click", function(){
-      sfxWake();
-      if (askHire()) sfx("select");
-    });
-    if (name === REDO_PHASE) e.addEventListener("click", function(){
-      sfxWake(); sfx("select");
-      restartPhase();
-    });
+    // HIRING IS NOT PRESSED HERE ANY MORE. Its mark asked "which card?" and the player had a
+    // column of twelve; the press lives in the building frame now, where the card being hired
+    // is the one on screen with its price printed two lines above the button.
+    //
+    // AND NEITHER IS THE SECOND RESTART. With two phases, one of them crossed by the last
+    // acolyte landing rather than by a press, "again from the top of this phase" and "again
+    // from the top of this turn" stopped being different enough to be two controls.
     if (name === REDO_TURN) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
       // THE HIRES GO BACK WITH THE TURN. They were never paid for -- nothing is refunded, the
@@ -3518,10 +3584,42 @@ function confirmable(){
   // would leave the question asked and unanswerable. The second hiring moment is the action
   // phase, where the mark is hidden until a slot is chosen -- so without this clause the line
   // would read "Confirm hire Mill" beside no confirm at all.
-  if (HIRE_ASKED !== null) return true;
-  if (S.phase === GEO.readyPhase || S.phase === GEO.endTurnPhase) return true;
-  if (S.phase === GEO.sowPhase) return sowDone();
+  // SOWING HAS NO CONFIRM OF ITS OWN ANY MORE. The last acolyte landing is what crosses the
+  // board -- a press that can only mean "yes, I have finished" at a moment the board can already
+  // see is a press for nothing.
+  //
+  // EXCEPT WHERE A QUESTION IS STILL OPEN AND MAY BE DECLINED, which is the one thing the
+  // landing cannot say for you. A skip the engine offers is optional, and refusing it is a move
+  // rather than an absence -- so the confirm comes back for exactly as long as there is
+  // something to refuse, and for nothing else. Measured: a Cloisters sow asks its skip with the
+  // hand already empty, so a board that crossed on the landing alone would walk past it.
+  if (S.phase === GEO.sowPhase){
+    if (sowRefusable()) return true;
+    // AND WITH NO RECORDING DRIVING, THE PRESS STAYS, because the board cannot tell a sow that
+    // is over from one that has not begun -- which is the trap sowDone() has always named and
+    // could not escape. A walk knows when it has run out and crosses on the last landing; a
+    // hand-worked sow has nothing that knows, so it keeps the control it always had.
+    //
+    // AND NOT WHILE SOMEBODY IS IN THE AIR, which is the other half of what sowDone() said.
+    if (WALK.at === null) return !S.hand.length;
+    return false;
+  }
+  // AND ONCE THE TURN IS RESOLVED THE PRESS IS ALWAYS THERE. What is left is ending the turn,
+  // which needs nothing chosen -- and Library's offer, if there is one, is an offer rather than
+  // something to wait for.
+  if (S.resolved) return true;
   return committable();
+}
+
+// WHETHER THE WALK IS SITTING ON A QUESTION THIS PHASE MAY DECLINE.
+//
+// ASKED OF THE NODE AND NOT OF THE BUILDING. "Is this a Cloisters sow" would be the page
+// learning a rule it is not allowed to know; `refusable` is the recording's own word for a
+// question with a way past it, and whatever shape the skip takes next it will still be that.
+function sowRefusable(){
+  if (WALK.at === null) return false;
+  var n = sowNode();
+  return askedIn(n) === S.phase && refusable(n);
 }
 
 // WHETHER THERE IS A CHOICE TO COMMIT, named once because two things ask it now.
@@ -3608,18 +3706,6 @@ function endTurnWhyNot(){
 // already down its branch; press it without and this takes the one the recording kept for
 // exactly that, which is the engine's own: legal_actions on the state with nothing committed
 // still offers whole turns.
-function beginSowing(){
-  // ONE IMPLEMENTATION OF REFUSING, called from the two places a refusal can happen. It moves
-  // the phase itself, because where a refusal leaves you is part of what refusing means; when
-  // there was nothing to refuse -- the return already answered, or a recording that never asked
-  // one -- the phase still has to move, and that is the other line.
-  if (!declineReturn()){
-    S.phase = GEO.sowPhase;
-    offersFrom(sowNode());
-  }
-  sowDraw();
-  return true;
-}
 
 // AND LEAVING THE END OF ONE, which is where a turn stops being this turn.
 //
@@ -3627,7 +3713,11 @@ function beginSowing(){
 // move the engine offers -- it is the EndTurnAction the recording carries as `decline` -- so the
 // walk takes that branch rather than being abandoned halfway through a question.
 function endTurn(){
-  if (!declineReturn()) S.phase = GEO.readyPhase;
+  if (!declineReturn()) S.phase = GEO.sowPhase;
+  // AND THE NEXT TURN HAS NEITHER FACT YET. Left standing, the board would open the next turn
+  // believing its acolytes were already up and its action already taken.
+  S.lifted = false;
+  S.resolved = false;
   // EVERYTHING DOWN, THE LEAF INCLUDED, because the next turn's sow has not happened. Left set,
   // Sowing would open on the next turn saying its sow was already done.
   setWalk();
@@ -3644,18 +3734,46 @@ function endTurn(){
 // nobody can be offered a second attempt at.
 function advancePhase(){
   if (!confirmable()) return false;
-  if (S.phase === GEO.readyPhase) return beginSowing();
   if (S.phase === GEO.sowPhase){
-    // AND A SKIP LEFT UNNAMED IS DECLINED ON THE WAY OUT, rather than the walk being abandoned
-    // mid-question. Confirming at an optional skip means "the sow ended the plain way", and that
-    // leaf is what the rest of the turn is looked up against.
-    declineSkip();
-    S.phase = GEO.livePhase;
+    // THE ONLY REASON THE MARK IS THERE IN SOWING: a question that may be refused is REFUSED,
+    // rather than the walk being abandoned mid-question. Two shapes of question, and refusing
+    // either is a move the engine offers -- a return nobody comes home from, a skip where the
+    // sow stepped over nothing -- so the leaf that answer lands on is what the rest of the turn
+    // is looked up against.
+    if (!declineReturn()) declineSkip();
+    // AND IT CROSSES ONLY IF THAT WAS THE LAST THING. Refusing a return leaves a whole sow still
+    // to walk; refusing a skip usually ends one.
+    if (sowFinishedItself()) return crossToAction();
     sowDraw();
     return true;
   }
-  if (S.phase === GEO.livePhase) return commitTurn();
-  return endTurn();
+  // AND ACTION HOLDS BOTH ENDS OF WHAT USED TO BE TWO PHASES. The first press takes the duty
+  // action or the Tithe and resolves the turn -- which is what puts the acting acolyte back in
+  // the City and so what gives Library anybody to send out. The second ends the turn.
+  return S.resolved ? endTurn() : commitTurn();
+}
+
+// AND THE BOARD CROSSES INTO ACTION, from a press at an optional question or -- far more often
+// -- from the last acolyte landing. One function because it is one boundary: two callers each
+// remembering their own half of it is how the two come to disagree.
+function crossToAction(){
+  S.phase = GEO.livePhase;
+  sowDraw();
+  return true;
+}
+
+// WHETHER THE SOW HAS FINISHED ITSELF, asked after every step that could have been the last.
+//
+// THREE CONDITIONS AND EACH ONE EARNS ITS PLACE. The hand must be empty, or people are still in
+// the air. Somebody must have been picked up, or a board that has not started reads exactly like
+// one that is over -- which is the trap sowDone() has always carried and could not escape while
+// an empty hand was the whole of the question. And nothing may be left to decline, or the
+// crossing would answer an optional question by walking past it.
+function sowFinishedItself(){
+  if (S.phase !== GEO.sowPhase) return false;
+  if (!S.lifted || S.hand.length) return false;
+  if (sowRefusable()) return false;
+  return sowDone();
 }
 
 // AND PRESSING THE COMMIT ENDS THE TURN, whether or not there is a question in it.
@@ -3686,7 +3804,7 @@ function commitTurn(){
     // THE TURN IS OVER AND THE ENGINE OFFERS NOTHING. There is no row to apply -- only the turns
     // that ask have one recorded -- and none is needed: a Tithe moves nobody home, so the board
     // after the sow already IS the board after the turn.
-    S.phase = GEO.endTurnPhase;
+    S.resolved = true;
     offersFrom(null);
     sowDraw();
     return true;
@@ -3703,7 +3821,7 @@ function commitTurn(){
   // what an action does is written here; there is one number per position and the figures follow
   // it.
   if (node.after) seatRowTo(node.after);
-  S.phase = GEO.endTurnPhase;
+  S.resolved = true;
   offersFrom(node);
   // AND THE BOARD IS REDRAWN THE WAY THE WALK REDRAWS IT, which is all of it at once.
   //
@@ -5636,7 +5754,6 @@ function startRecordedSow(){
   // which is usually the phase already on screen, so the copy would otherwise survive as the
   // last turn's -- and the restart would put THAT board back over this recording.
   sowStopRun();
-  PHASE_OPENED = null;
   // AND THE TURN'S COPY, for the same reason one line up and one more besides: a recording
   // loads into the beginning of a turn, which is usually the phase already on screen, so entry
   // into the first phase would not be noticed and the copy would survive as the board this
@@ -5672,7 +5789,9 @@ function startRecordedSow(){
   // A SOW ROOT UNDER "BEGINNING OF TURN" IS NOT A MISMATCH. Nothing is lit there -- an origin
   // node never lights anything, the mist already marks where the acolytes stand -- so the board
   // is not showing sow tiles under the wrong heading; it is waiting to be told to begin.
-  S.phase = GEO.readyPhase;
+  S.phase = GEO.sowPhase;
+  S.lifted = false;
+  S.resolved = false;
   offersFrom(sowNode());
   sowDraw();
 }
@@ -5695,7 +5814,6 @@ function sowDraw(){
   // started, and where a turn does; see armPhase and armTurn for why they live here and not in
   // the four transitions.
   armTurn();
-  armPhase();
   reconcile();
   drawPhases();
   render();
@@ -5717,6 +5835,9 @@ function sowStep(slug){
   if (pos < 0 || n.lit.indexOf(pos) < 0) return null;
   if (n.decision === "origin"){
     if (!liftFrom(slug)) return null;
+    // AND THIS IS THE MOMENT THE START OF THE TURN ENDS. Not the relocation's lift below, which
+    // happens before the sow and would otherwise shut its own window.
+    S.lifted = true;
   } else if (n.decision === "route"){
     if (!dropAt(slug)) return null;
   } else if (n.decision === "omit"){
@@ -5842,7 +5963,6 @@ function restoreOpening(){ return restoreTurn(OPENING); }
 // reset both land at the beginning of a turn, which is frequently the phase already on screen,
 // so the phase alone cannot notice them. Null means there is no copy, and the next draw takes
 // one of whatever the board has become.
-var PHASE_OPENED = null;
 
 // AND THE TURN'S OWN COPY, WHICH IS NOT THE PAGE'S.
 //
@@ -5867,14 +5987,27 @@ var TURN_OPENED = null;
 // AND THE PHASE THE LAST DRAW SAW, which is how entry into the first one is noticed at
 // all. It is not part of the turn and is never restored: it is a fact about the page.
 var PHASE_SEEN = null;
+// AND PUTTING THE WHOLE TURN BACK, which is the one restart there is now.
+//
+// IT USED TO HAVE A SIBLING. A phase restart stood beside it while a turn was four rooms; with
+// two phases, one of them crossed by the last acolyte landing rather than by a press, "again
+// from the top of this phase" and "again from the top of this turn" stopped being different
+// enough to be two controls -- and the copy the phase one fed went with it.
+function restartTurn(){
+  // NOTHING TO GO BACK TO IS NOT A FAILURE. Before the first draw there is no copy; the mark
+  // does nothing rather than putting the board somewhere nobody has been.
+  if (!TURN_OPENED) return false;
+  sowStopRun();
+  if (!restoreTurn(TURN_OPENED)) return false;
+  drawGrid();
+  sowDraw();
+  return true;
+}
+
 function armTurn(){
-  if (S.phase === GEO.readyPhase && (TURN_OPENED === null || PHASE_SEEN !== GEO.readyPhase))
+  if (S.phase === GEO.sowPhase && (TURN_OPENED === null || PHASE_SEEN !== GEO.sowPhase))
     TURN_OPENED = snapTurn();
   PHASE_SEEN = S.phase;
-}
-function armPhase(){
-  if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase)
-    PHASE_OPENED = {phase: S.phase, at: snapTurn()};
 }
 // AND THE PRESS THAT SPENDS IT. The run is stopped first, for the reason the reset stops it: a
 // tick landing after the board has been put back would walk an acolyte across the state it was
@@ -5893,29 +6026,6 @@ function armPhase(){
 // THE NINE RECTANGLES ARE REBUILT, because one of the things being put back is built INTO a cell
 // rather than drawn over it -- the Merchant's wagon is a child of the tile it stands on, so
 // restoring S.merchant without a rebuild puts the state back and leaves the wagon where it
-// walked to. The reset learned that the same way.
-function restartTurn(){
-  // NOTHING TO GO BACK TO IS NOT A FAILURE. Before the first draw there is no copy; the mark
-  // does nothing rather than putting the board somewhere nobody has been.
-  if (!TURN_OPENED) return false;
-  sowStopRun();
-  if (!restoreTurn(TURN_OPENED)) return false;
-  // THE PHASE'S COPY GOES TOO, because it is a copy of a phase inside the turn being thrown
-  // away -- left standing, the phase restart would offer to put back a board that no longer
-  // exists. The restored state is the beginning of a turn, so the next draw arms a fresh one.
-  PHASE_OPENED = null;
-  drawGrid();
-  sowDraw();
-  return true;
-}
-
-function restartPhase(){
-  if (!PHASE_OPENED || PHASE_OPENED.phase !== S.phase) return false;
-  sowStopRun();
-  if (!restoreTurn(PHASE_OPENED.at)) return false;
-  sowDraw();
-  return true;
-}
 
 // ONE ANSWER, TWO BEATS, AND NO RULE ABOUT EITHER.
 //
@@ -6000,12 +6110,6 @@ function refusable(node){
 // AND WHICH CHIP REFUSES IT, derived from the phase table rather than written down twice.
 // Declining means "I am done with this phase", so the gesture is the phase after it -- Sowing
 // for a return, and, at the end of a turn, the beginning of the next one.
-function phaseAfter(key){
-  var i, ps = GEO.phases;
-  for (i = 0; i < ps.length; i++)
-    if (ps[i].key === key) return ps[(i + 1) % ps.length].key;
-  return null;
-}
 // WHICH PHASE A QUESTION IS ASKED IN, for every question a recording has.
 //
 // It was only ever asked of a relocation, because the sow's three decisions and the sow phase
@@ -6041,23 +6145,29 @@ function sowAsksHere(){
   return WALK.leaf === null && S.phase === GEO.sowPhase;
 }
 
+// WHICH PHASE A QUESTION BELONGS TO, now that there are two.
+//
+// A START-OF-TURN RETURN IS ASKED IN SOWING, before anybody has been picked up -- which is where
+// the beginning of a turn actually is. An end-of-turn move is asked in Action, after a duty or a
+// Tithe has been chosen, which is where the end of one actually is. The two phases that used to
+// hold them were the same two moments with a press in front of each.
 function askedIn(node){
   if (node.decision === "relocation")
-    return node.when === "end_turn" ? GEO.endTurnPhase : GEO.readyPhase;
+    return node.when === "end_turn" ? GEO.livePhase : GEO.sowPhase;
   return GEO.sowPhase;
 }
 function declineReturn(){
   var n = sowNode();
   if (WALK.at === null || WALK.rel !== null) return false;
   if (n.decision !== "relocation" || !refusable(n)) return false;
-  // WHERE REFUSING LEAVES YOU is the phase after the one that asked, which is the same answer
-  // the confirm wants: Sowing after a return, the beginning of the next turn after an
-  // end-of-turn move. Read off the phase order rather than written down twice.
+  // WHERE REFUSING LEAVES YOU IS WHERE THE QUESTION WAS ASKED, now that the two moments live
+  // inside the phases they belong to. Refusing a start-of-turn return leaves you in Sowing with
+  // a sow still to walk; refusing an end-of-turn move ends the turn, which puts the board back
+  // in Sowing for the next one. Both are the sow phase, by two different routes.
   //
-  // IT USED TO TAKE THE CHIP THAT WAS PRESSED and check it matched, because pressing the next
-  // phase WAS how you declined. The confirm does that now, from beginSowing and endTurn, so
-  // there is nothing to match against and the parameter went with the gesture.
-  var moveTo = phaseAfter(askedIn(n));
+  // IT WAS `phaseAfter(askedIn(n))` WHILE EACH MOMENT HAD A ROOM OF ITS OWN, and under two
+  // phases that reads Action for a return -- refusing to bring somebody home would have skipped
+  // the sow entirely.
   sowStopRun();
   if (n.when === "end_turn"){
     // NOBODY GOES OUT, AND THE TURN IS WHAT ENDS. There is no branch to continue into:
@@ -6068,11 +6178,7 @@ function declineReturn(){
   } else {
     WALK.at = n.skip;
   }
-  // AND THE BOARD GOES WHERE THE PRESS SAID, at either end, which is the phase after the
-  // question -- Sowing for a return, the beginning of the next turn for an end-of-turn move.
-  // It was the sow phase typed in here, which was right while a return was the only thing that
-  // could be declined and left the chips saying "End of Turn" after the turn had ended.
-  S.phase = moveTo;
+  S.phase = GEO.sowPhase;
   offersFrom(sowNode());
   return true;
 }
@@ -6164,6 +6270,7 @@ function sowRunOn(){
     var spin = 0, step;
     while ((step = forcedStep()) >= 0 && spin++ < 64) sowStep(sowSlug(step));
     sfx("place"); sowDraw();
+    if (sowFinishedItself()) crossToAction();
     return;
   }
   var mine = ++SOWTOKEN;
@@ -6175,6 +6282,13 @@ function sowRunOn(){
     if (!sowStep(sowSlug(pos))) return;
     sfx("place");
     sowDraw();
+    // AND THE RUN CROSSES THE BOARD TOO, because the last acolyte down is very often ITS
+    // placement rather than yours. A forced step is one the recording leaves no choice about,
+    // so the run takes it for you -- and on a sow whose final route step is forced, the hand
+    // emptied here while the crossing sat in sowClick and nothing moved. Reported from the
+    // board as "the turn does not auto-progress", and the trace showed the last `sowStep` was
+    // the tick's, not a click's.
+    if (sowFinishedItself()) return crossToAction();
     if (forcedStep() >= 0) SOWRUN = setTimeout(tick, SOW_STEP_MS);
   };
   SOWRUN = setTimeout(tick, SOW_STEP_MS);
@@ -6195,12 +6309,29 @@ function sowClick(slug){
     sfxWake(); sfx(landed(took) ? "place" : gathered(took) ? "lift" : "select");
     sowDraw();
     sowRunOn();
+    // AND THE LAST ACOLYTE LANDING IS WHAT ENDS THE SOW, rather than a press afterwards saying
+    // so. Asked after the redraw and after the run has been set going, so a sow finishing
+    // itself crosses from the same place a hand-worked one does.
+    if (sowFinishedItself()) crossToAction();
     return true;
   }
   // ASKED BEFORE THE MOVE, because the move is what changes the answer.
   var holding = S.hand.length > 0;
-  var did = holding ? (S.offers[slug] ? dropAt(slug) : false) : liftFrom(slug);
+  // AND A HAND-WORKED SOW MAY PUT PEOPLE DOWN ANYWHERE, which it could not do at all before.
+  //
+  // THE DROP WAS GATED ON S.offers AND COULD NEVER FIRE. This branch only runs when no walk is
+  // running, and S.offers is filled from a walk's node and cleared when there is none -- so the
+  // gate was always empty here and the by-hand sow could LIFT but never land. Lifting then left
+  // a full hand with nowhere to go and no confirm, because a hand in the air is not a finished
+  // sow: the only way out of the turn was reset. Reported from the board, as "the turn does not
+  // move on", and it had been true since the gate was written.
+  //
+  // ANYWHERE IS THE HONEST ANSWER HERE, NOT A RULE THIS FILE INVENTS. With no recording the page
+  // knows nothing about where a sow may go -- that is the whole arrangement -- so it does not
+  // get to refuse a tile either. The engine's answers come back the moment a recording does.
+  var did = holding ? dropAt(slug) : liftFrom(slug);
   if (!did) return false;
+  if (!holding) S.lifted = true;
   // AND THE SAME CUE FOR THE SAME EVENT, however it was reached. A placement that was silent
   // when you clicked it and audible when the board took it would read as a bug in one of the
   // two.
@@ -6211,6 +6342,10 @@ function sowClick(slug){
   // THE SAME REDRAW THE WALK USES. Picking somebody up changes the mist now, so the two paths
   // cannot redraw different subsets of the board and stay in step.
   sowDraw();
+  // AND THE LAST ONE DOWN CROSSES THE BOARD HERE TOO, by the same rule the walk crosses by.
+  // This line was written, found unreachable while the drop above could never fire, and taken
+  // out; fixing the drop is what gives it something to do.
+  if (sowFinishedItself()) crossToAction();
   return true;
 }
 
@@ -6511,7 +6646,6 @@ function wireGrid(){
     restoreOpening();
     // AND THE PHASE'S COPY, for the reason loading a recording drops it: the opening is usually
     // the same phase that was on screen, so nothing else would notice the board had changed.
-    PHASE_OPENED = null;
     // AND THE TURN'S, which is the same argument again. The reset goes further back than the
     // turn restart does, so a turn copy left standing would be older than the board under it.
     TURN_OPENED = null;
@@ -7412,52 +7546,6 @@ function render(){
 function note(t){ document.getElementById("note").textContent = t || ""; }
 
 // =================================================================================================
-// WHERE YOU ARE IN THE TURN, ON THE BOARD RATHER THAN IN THE BAR.
-//
-// IT NEEDS ROOM AND SAYS SO BY NOT DRAWING. The track lives in the canvas's spare width, which
-// is the canvas less the board module; at the game's 2039 that is 639 and plenty, and a canvas
-// with nothing to spare gets no track rather than a row of names overlapping the board.
-//
-// THE SAME THREE STATES THE CHIPS HAD, in the board's own vocabulary: behind you, here, still
-// to come. The dot is what moves, because a track is read by where the marker is.
-function drawTrack(){
-  var el = document.getElementById("phasetrack");
-  if (!el) return;
-  var room = stageBox().w - GEO.canvas.width - 56;
-  if (room < 520){ el.style.display = "none"; return; }
-  el.style.display = "flex";
-  var at = -1, i;
-  for (i = 0; i < GEO.phases.length; i++) if (GEO.phases[i].key === S.phase) at = i;
-  el.textContent = "";
-  GEO.phases.forEach(function(p, n){
-    if (n){
-      var sep = document.createElement("span");
-      sep.className = "phsep";
-      sep.textContent = "\u203a";
-      el.appendChild(sep);
-    }
-    var one = document.createElement("span");
-    one.className = "ph" + (at >= 0 && n < at ? " done" : n === at ? " now" : "");
-    var dot = document.createElement("span");
-    dot.className = "phdot";
-    // THE MARKER IS THE PLAYER'S, so it is filled and haloed in their own colour. The gold it
-    // used to wear is this board's word for "you may choose this", and a phase is not something
-    // you choose -- it is crossed by the confirm and by nothing else, which is why this is a
-    // mark and not a button. Whose round it is says more, and says it in a colour the player
-    // already reads off their own figures.
-    if (n === at){
-      var ink = colourOf(whoseRound());
-      dot.style.background = ink;
-      dot.style.borderColor = ink;
-      dot.style.boxShadow = "0 0 0 4px " + ink + "2e";
-    }
-    var lab = document.createElement("span");
-    lab.textContent = p.label;
-    one.appendChild(dot);
-    one.appendChild(lab);
-    el.appendChild(one);
-  });
-}
 
 function drawPhases(){
   // THE BOARD KNOWS WHICH QUESTION IS BEING ASKED, in one place, set wherever the phase is
@@ -7474,10 +7562,6 @@ function drawPhases(){
   // that used to sit at the end then walked holder.children against GEO.phases[i], which is
   // shorter, threw on the undefined, and took note() and setStatus() down with it -- so the
   // phase line silently stopped updating as well. One clear fixes both.
-  // AND THE BOARD'S OWN TRACK IS PAINTED HERE TOO. Both say which phase it is, so both are
-  // drawn where that is decided -- a second call site is how one of them comes to be a phase
-  // behind the other.
-  drawTrack();
   holder.textContent = "";
   GEO.phases.forEach(function(p){
     var b = document.createElement("button");
@@ -7499,11 +7583,12 @@ function drawPhases(){
 // has a real question in it and the board was calling itself empty there. The honest answer is
 // not a list of phases but a question about the recording -- which is also why it changes when
 // you pick a different one from the dropdown.
+// WHETHER A PHASE HAS ANYTHING BEHIND IT. Both of them always do: a sow is asked in Sowing and
+// an action in Action, whatever recording is loaded. The two phases that could be empty -- a
+// Beginning of Turn with no start-of-turn building, an End of Turn with no Library -- were the
+// two that have gone, which is most of why they had to go.
 function phaseAsks(key){
-  if (key === GEO.livePhase || key === GEO.sowPhase) return true;
-  if (key === GEO.readyPhase) return !!SOW.start_turn_building;
-  if (key === GEO.endTurnPhase) return !!SOW.end_turn_building;
-  return false;
+  return key === GEO.livePhase || key === GEO.sowPhase;
 }
 
 // THE VALLEY GOES IN FIRST, FULL STOP. These are `#board > *` with no z-index, so the order
@@ -7534,7 +7619,6 @@ function draw(){
   // moment as the opening and before anything is drawn from them, which is the rule the line
   // above states.
   armTurn();
-  armPhase();
   drawGrid(); render(); wireGrid();
 }
 
@@ -7607,9 +7691,6 @@ function drawCanvas(){
       + "</b> \u00b7 " + pct + "%</div>"
       + (over > 0 ? '<div style="color:#e08a6a">the module overruns by ' + over + "</div>" : "");
   }
-  // AND THE TRACK IS REPAINTED, because whether it fits is a question about the canvas and the
-  // canvas has just changed.
-  drawTrack();
   fit();
 }
 

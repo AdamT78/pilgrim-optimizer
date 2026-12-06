@@ -2826,7 +2826,11 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
     m = re.search(r"var src = ([^;]+);", body)
     assert m, "drawMarks() no longer decides a src in one place"
     chooses = m.group(1)
-    assert 'IMAGES["control:" + name]' in chooses, (
+    # THROUGH markIcon, WHICH IS WHERE THE ONE EXCEPTION LIVES. A mark wears the cut named after
+    # it, except the single undo, which keeps the swirled arrow filed for the phase restart that
+    # has gone. The lookup is still IMAGES-or-placeholder; what it is keyed on is asked in one
+    # place rather than spelled at each of the three that need it.
+    assert "IMAGES[markIcon(name)]" in chooses, (
         "a control does not draw its own art -- src is %r" % chooses)
     assert "placeholder" in chooses, (
         "a control with no cut yet would draw nothing at all -- src is %r" % chooses)
@@ -2837,10 +2841,19 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
     # EVERY MARK THE COLUMN DRAWS. A cut on disk that nothing bundles is the harder fault to
     # see: the column draws a placeholder over it and looks finished.
     images, notes = gen.bundled_controls()
+    # EVERY CUT THE BOARD NEEDS, WHICH IS NO LONGER ONE PER MARK. Hiring is pressed in the
+    # building frame and has no mark in the row to hang its cut on; the single undo wears a cut
+    # named after the phase restart, which has gone. geometry.py owns that list, so this asks it
+    # rather than keeping a rule of its own about which names are marks.
+    for key in geo.ICON_KEYS:
+        assert "control:%s" % key in images, (
+            "the generator bundles no art for the %s cut: %s" % (key, notes))
+    # AND EVERY MARK IN THE ROW HAS ONE TO WEAR, through the mapping where the two differ.
     for name in geo.MARKS_ORDER:
-        assert "control:%s" % name in images, (
-            "the generator bundles no art for the %s mark: %s" % (name, notes))
-        assert images["control:%s" % name].startswith("data:image/png;base64,"), name
+        assert "control:%s" % geo.MARK_ICON.get(name, name) in images, (
+            "the %s mark has no cut to wear: %s" % (name, notes))
+        assert images["control:%s" % geo.MARK_ICON.get(name, name)].startswith(
+            "data:image/png;base64,"), name
     assert len(set(images.values())) == len(images), (
         "two controls are bundled with the same bytes, so one of them is the other's picture")
 
@@ -2862,11 +2875,21 @@ def test_each_control_draws_its_own_mark_and_says_so_when_it_cannot(geo, gen):
         assert typed not in drawn, (
             "%s is typed into the template again, so it can differ from duty_text.json" % typed)
     said = gen.control_text()
-    # THE ORDER IS THE ROW'S, READ LEFT TO RIGHT: the two that stand apart from a turn, then
-    # the two that take one back, then the confirm. A confirm belongs at the end of a row that
-    # is read the way a sentence is, which is an argument two columns could not make.
+    # THE ORDER IS THE ROW'S, READ LEFT TO RIGHT: the one that stands apart from a turn, then
+    # the one that takes a turn back, then the confirm. A confirm belongs at the end of a row
+    # read the way a sentence is.
+    #
+    # AND IT IS THREE. Hiring left for the building frame, where the card being hired is the one
+    # on screen -- a mark here had to answer "which card?" and the frame answers it by being the
+    # card. The phase restart left with the phase: with two phases, one of them crossed by the
+    # last acolyte landing rather than by a press, "again from the top of this phase" and "again
+    # from the top of this turn" stopped being two different things.
     assert [said[k]["name"] for k in geo.MARKS_ORDER] == [
-        "Hire a building", "Show Map", "Start the turn again", "Start again", "Confirm"]
+        "Show Map", "Start the turn again", "Confirm"]
+    # AND THE WORDING FOR THE PRESS THAT LEFT THE ROW IS STILL THE SAME FILE'S, because the
+    # frame reads it for the press's title exactly as the row did for a mark's.
+    assert said["hire"]["name"] == "Hire a building", (
+        "the frame's press has no wording in duty_text.json to read: %s" % sorted(said))
 
 
 def test_an_unrecorded_control_is_left_out_and_named(gen, tmp_path, monkeypatch):

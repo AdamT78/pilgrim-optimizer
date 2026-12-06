@@ -135,8 +135,14 @@ def test_the_module_is_the_boards_module_and_every_object_is_drawn(cc, page):
     # list of INDICES into the long column's lines. Still no coordinate anywhere, which is what
     # this is actually holding -- the set is exact, so a rect creeping back in still fails.
     marks = G.as_dict()["marks"]
-    assert set(marks) == {"order", "pad", "row"}, (
+    # `icon` JOINED THEM AND IS THE SAME KIND OF THING: a name-to-name map saying which cut a
+    # mark wears where the two differ, which is one entry -- the single undo keeps the swirled
+    # arrow filed for the phase restart that has gone. Still no coordinate anywhere, which is
+    # what this is actually holding, and the set is exact so a rect creeping back in still fails.
+    assert set(marks) == {"order", "pad", "row", "icon"}, (
         "geometry publishes per-mark rects again: %s" % sorted(marks))
+    assert all(isinstance(v, str) for v in marks["icon"].values()), (
+        "the icon map holds something other than a cut's name: %s" % marks["icon"])
     assert marks["order"], "the column has no order to draw in"
 
     # The one real drawing, at geometry's own rect.

@@ -443,7 +443,7 @@ transition ends in a redraw because nothing appears otherwise, so a new way into
 forget it, which is the mistake this file has made twice before. It is cleared outright where the
 board is *replaced* rather than moved on: loading a recording and pressing reset both land at the
 beginning of a turn, frequently the phase already on screen, so the phase alone cannot notice them
-(`test_the_restart_puts_the_phase_back_where_it_opened`, which loads one recording over another to
+(`test_the_one_restart_is_always_there_and_wears_geometrys_own_name`, which loads one recording over another to
 check exactly that, and drives all four phases of every recording). The mark is never hidden, unlike
 the confirm: restarting a phase nobody has touched costs nothing, and a control that came and went
 would be a second thing to read in a column whose job is to be read at a glance.
@@ -452,7 +452,7 @@ would be a second thing to read in a column whose job is to be read at a glance.
 already down its branch; press it having taken nothing and it takes the branch the recording kept
 for exactly that. So the phase chips went back to being navigation: pressing *Sowing* used to BE
 declining, which made one control half a way of moving around the board and half an answer
-(`test_a_turn_is_four_phases_and_the_confirm_crosses_every_boundary`).
+(`test_a_turn_is_two_phases_and_the_last_acolyte_crosses_the_first_boundary`).
 
 **Whose click it is asks where the question belongs, not whether a walk is running.** "A running
 walk owns the board" was safe for as long as the walk put the board in the phase its question was
