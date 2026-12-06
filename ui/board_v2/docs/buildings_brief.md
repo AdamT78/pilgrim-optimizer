@@ -664,16 +664,75 @@ not hire Kogge and then take a route — choosing a route that only exists becau
 reachable IS the hire, and the engine prices it on the action. Ten of the seventeen hireable
 buildings work that way.
 
-**So the hire mark has no job left.** Section 8 already deleted its first one, the view switch,
-because the column is always visible. This removes the obvious replacement: a Hire button would
-be pressable for eight buildings and meaningless for the other nine. What the mark becomes, or
-whether it goes, is in section 13.
+**This was first read as "the hire mark has no job", and that was wrong.** The reasoning slid
+from *hiring is an attribute of the action* — true, and a fact about how the engine encodes a
+turn — to *hiring is not a gesture*, which is a claim about the player and does not follow. A
+person deciding to hire Kogge is plainly making a decision, and making it before they choose a
+route. The encoding does not get to set the order a player decides things in. It only requires
+that at Confirm, every decision has resolved into one action.
 
-### What the transaction stage is, then
+### The hire mark is a filter, and that is the whole transaction stage
 
-The board already has the grammar: select, then confirm, with the commit mark appearing the
-moment something is chosen, and redo turn and redo phase beside it. The sow is held in browser
-preview until Confirm. So nothing new is needed except that **the status line carries what the
+`legal_actions` returns complete, terminal, fully-specified turns, because that is what a search
+wants to enumerate. An interface wants the opposite: the interior nodes of the same tree,
+disclosed one at a time. Those are two shapes over one set of rules, and the tree is recovered by
+filtering the list. Measured on `kogge_cloisters_hire_both_opponent_001`:
+
+```
+343 actions        press Hire -> the position names Kogge and Cloisters
+-> 293   hire Kogge           8 duties still open, Cloisters still available
+-> 264   and Cloisters        28 distinct routes still open
+->  17   pick Produce Wheat   10 routes
+->   1   pick a route         Confirm
+```
+
+Nothing is invented at any step. **A choice is offerable exactly when the filtered set is
+non-empty**, so a player can never be walked into a position the engine would refuse, and the
+filter is set intersection, so it works in whatever order the choices are made — building first,
+or duty first, as the player prefers.
+
+So the mark keeps the verb it looks like it has. Pressing Hire does not commit anything: it
+narrows, the way choosing a duty narrows, and redo phase backs out of it. That is the
+provisionality the sow already has, and the player's mental model — *I hired Kogge, so I can do
+more* — is exactly what the rules say happens.
+
+**And the scale is not a problem.** Across 160 scenarios the median position offers five legal
+actions and the worst found offers 715; thinned to the fields a menu filters on, that worst case
+is 85 KB of JSON, against the 1256 KB sprite sheet this board already inlines. There is no need
+for an engine that answers partial choices, because filtering answers them for nothing.
+
+### What the engine decides, and what this board decides
+
+The engine is the only thing that decides what is legal and what it costs. That is not a
+preference, it is the bug in section 5's frame written as a rule: the terms line computed
+availability from `sourceType` when the engine had already concluded it, and was wrong for 42
+rows of the corpus.
+
+The engine does NOT decide the order or the grouping of the choices. The flat list is a search
+artefact, and factoring it into Hire, then duty, then route, is presentation. One sentence keeps
+both honest: **every path this board offers is backed by at least one real action, and Confirm
+submits a real action.** Under that rule the board may present any tree it likes and still cannot
+invent legality.
+
+The arrangement to avoid is the mirror image — the board CONSTRUCTING an action from its own
+model and asking the engine to validate it. It sounds equivalent and is not: a board that can
+construct has opinions about what is constructible, and those opinions are a second copy of the
+rules. Filtering holds no opinions.
+
+Two costs come with this and should be expected rather than discovered. The board can only make
+distinctions the engine makes, so the declined skip below is in the data whether or not it is
+wanted as a choice. And because the enumeration is built for completeness rather than legibility,
+groups of actions a player would call one decision have to be projected into one — the engine's
+own allocation code hit this first and solved it with a canonical vector, its docstring being
+about one decision offering "eight hundred and fifty-eight ways of doing sixty-four things". That
+projection is where this board's bugs will live. It is presentation work, so getting it wrong
+looks wrong, which is a great deal better than being quietly wrong about a rule.
+
+### What the status line carries
+
+The board already has the rest of the grammar: select, then confirm, with the commit mark
+appearing the moment something is chosen, and redo turn and redo phase beside it. The sow is held
+in browser preview until Confirm. So what is missing is that **the status line carries what the
 pending choice costs, and Confirm commits it**.
 
 Four things the line has to be able to say, each found by asking the engine rather than by
@@ -804,11 +863,15 @@ hired-and-donated cases to that one constant.
 
 **The special cases around owned buildings**, which section 10 defers.
 
-**What the hire mark becomes, or whether it goes.** Section 12 takes its second job away: hiring
-is a gesture for only eight of the seventeen hireable buildings, and an attribute of another
-choice for the rest. Either it means "take a building's own step" — which is honest but narrow,
-and is not what the glyph says — or the row drops to four marks. The art is still being drawn, so
-this is worth settling before it is finished.
+**~~What the hire mark becomes, or whether it goes.~~** Answered in section 12, after the first
+answer there was wrong: it is a filter over the legal actions, and pressing it narrows rather
+than commits. What stays open is narrower and is a drawing question — the glyph has to read as
+*narrow what I may do* rather than *buy something*, and those are not the same picture.
+
+**How the choices are grouped once the filter runs.** Seventeen actions can remain after three
+choices, differing in ways a player would call one decision. The engine groups nothing; the
+projection is this board's, and section 12 says it is where the bugs will live. No rule for it
+has been written.
 
 **How a declined skip is presented.** Section 12's last paragraph: for an owned route building the
 same route reaches the same state whether the building is named or not, at no cost, but naming it
