@@ -2577,10 +2577,32 @@ var HAND_SCALE = null;
 // they were there. FIGSIZE is the board's own figure size and is null until people have been
 // drawn; a relocation lifts one acolyte outside the sow, and drawing nobody between the two
 // beats of that move is exactly the vanishing this box exists to prevent.
+//
+// AND AN EMPTY HAND IS STILL A HAND WHILE THE SOW IS STILL ASKING. Holding somebody used to be
+// the whole test, which was the same thing as "the sow is running" until Cloisters: there the
+// hand empties a tile early, and the frame flipped to the building stack while the board was
+// still asking whether to step one further and who would pay for it. Reported from the board as
+// the frame switching "as the sow phase is not complete when cloister is utilized".
+//
+// ASKED OF THE WALK AND NOT OF THE HAND, because that is the thing that knows. A question still
+// open in Sowing keeps the box; a sow by hand has no such question and gives the box back when
+// the last acolyte goes down, exactly as before.
+//
+// AND `selected_duty` IS NOT ONE OF THE SOW'S QUESTIONS, which askedIn cannot say: it answers
+// Sowing for everything that is not an end-of-turn return, because the walk HANDS THE BOARD BACK
+// when it reaches that node rather than waiting to be told which phase it belongs to. So it is
+// named here. In a game the phase has already turned by then and the test above catches it; this
+// is the one that holds when the phase has not moved yet.
+//
+// AND NOT BEFORE THE SOW HAS BEGUN. `S.lifted` is the turn's own record that somebody has been
+// picked up: without it a loaded recording would open on an empty hand instead of the stack,
+// which is the frame saying a sow is under way before anyone has touched the board.
 function handShowing(){
   if (!FIGSIZE) return false;
   if (S.phase !== GEO.sowPhase && WALK.rel === null) return false;
-  return S.hand.length > 0;
+  if (S.hand.length) return true;
+  if (!S.lifted || WALK.at === null) return false;
+  return sowNode().decision !== "selected_duty" && askedIn(sowNode()) === GEO.sowPhase;
 }
 
 // THE HELD ACOLYTES, STANDING IN THE FRAME.
@@ -3558,7 +3580,12 @@ function sowDone(){
 // own leaf. So the answer is read, never worked out.
 function declinableSkip(){
   var n = sowNode();
-  return n.decision === "omit" && refusable(n);
+  // EITHER OF THE SOW'S TWO TILE QUESTIONS CAN CARRY A WAY PAST. Keyed on the candidate, the
+  // declinable one is the `route` step onto the extra tile -- confirming there is the sow you
+  // already have. It used to be only `omit`, from when the tree was keyed on the route the sow
+  // kept and the extra tile was named rather than walked; a fold can still land a skip on an
+  // `omit`, so both are read and neither is assumed.
+  return (n.decision === "route" || n.decision === "omit") && refusable(n);
 }
 
 // AND CONFIRMING TAKES THE SOW THE PLAIN WAY. It ends at the leaf `skip` names -- a real
@@ -5588,6 +5615,30 @@ function dropAt(slug){
   (S.occupancy[slug] || (S.occupancy[slug] = [])).push(who);
   return true;
 }
+// AND ONE GOES DOWN WITH AN EMPTY HAND, which happens once in a Cloisters sow and nowhere else.
+// The candidate route is one placement longer than the fistful, so the last tile is stepped onto
+// with nobody left to put there. The acolyte who appears is the one the next click takes back off
+// the path, so the board shows one person too many between those two clicks -- which is the truth
+// of the move and not a glitch: you have gone a tile further than you can afford and have not yet
+// said who paid for it.
+function placeExtra(slug){
+  (S.occupancy[slug] || (S.occupancy[slug] = [])).push(S.seat);
+  return true;
+}
+// AND ONE COMES BACK OFF, which is the other half of the same move. A removal and not a lift:
+// nobody is holding anybody afterwards, so it does not touch the hand.
+//
+// THE TOP ONE GOES, which the player told us: "if multiple acolytes were placed on a duty tile
+// player selects to pick up from, the top most is removed." They are identical and one seat's, so
+// which one leaves changes nothing about the turn -- but the figure drawn on top is the one the
+// eye is on, and any other leaving would read as the wrong acolyte vanishing.
+function takeBackFrom(slug){
+  var here = S.occupancy[slug] || [], i;
+  for (i = here.length - 1; i >= 0; i--){
+    if (here[i] === S.seat){ here.splice(i, 1); return true; }
+  }
+  return false;
+}
 
 // THE SOWING GESTURE, WHICH IS ONE CLICK WITH TWO MEANINGS AND NO THIRD.
 //
@@ -5689,11 +5740,16 @@ function placeName(pos){
 var SOW_ASKS = {
   origin: "Pick up your Acolytes \u2014 the mist is where they stand",
   route: "Put one down where the sow may continue",
-  omit: "Which tile did the sow step over?",
+  omit: "Pick up one of your Acolytes",
   // AND THE SAME QUESTION WHERE THE SOW IS ALREADY FINISHED. The grammar is the relocation's
   // below, because it is the same shape of thing: an offer, with the confirm as the way to
   // decline it. A line that read like the compulsory one would make the confirm a secret.
-  omit_optional: "Name the tile the sow stepped over \u2014 or confirm, the sow is complete",
+  omit_optional: "Pick up one of your Acolytes \u2014 or confirm, the sow is complete",
+  // AND THE STEP ONTO THE EXTRA TILE IS THE OTHER OFFER, which is where a Cloisters sow is
+  // actually decided: the hand is empty, the sow you have is finished, and going one tile further
+  // costs one of the acolytes already standing. Named after the building because that is the only
+  // thing the player can act on -- the alternative is the sow they already have.
+  route_optional: "Use Cloisters, or confirm the sow",
   relocation: "One Acolyte may come home \u2014 or confirm to leave them where they are",
   // AND THE SAME QUESTION ASKED AT THE OTHER END OF THE TURN. Library sends one OUT of the City
   // once the turn is resolved, so the sentence is the mirror of the one above -- and the way to
@@ -5738,7 +5794,7 @@ function sowLine(){
   }
   // AND AN OPTIONAL SKIP SAYS SO, because the confirm is offered there and a question that
   // reads as compulsory beside an enabled confirm is the board contradicting itself.
-  if (declinableSkip()) return SOW_ASKS.omit_optional;
+  if (declinableSkip()) return d === "route" ? SOW_ASKS.route_optional : SOW_ASKS.omit_optional;
   return SOW_ASKS[d] || ("the recording is asking for " + d);
 }
 
@@ -5839,13 +5895,20 @@ function sowStep(slug){
     // happens before the sow and would otherwise shut its own window.
     S.lifted = true;
   } else if (n.decision === "route"){
-    if (!dropAt(slug)) return null;
+    // AND THE LAST STEP OF A CLOISTERS SOW IS TAKEN WITH NOTHING IN HAND. The candidate is one
+    // placement longer than the fistful, so the recording offers a tile after the hand is empty
+    // and somebody has to appear there. Which hand it came out of is the next question.
+    if (!(S.hand.length ? dropAt(slug) : placeExtra(slug))) return null;
   } else if (n.decision === "omit"){
-    // NOBODY MOVES. The route walked was already the ACTUAL one; the skip is the placement
-    // dropped from a candidate one step longer, so the stepped-over tile never received
-    // anybody and answering this changes nothing on the board. It is asked because the
-    // engine asks it -- it reaches the event log as the tile that was skipped -- and a
-    // page that answered for you would be deciding a rule, even a consequence-free one.
+    // AND SOMEBODY LEAVES THE BOARD HERE, which is the half of Cloisters that pays for the other
+    // half. The candidate placed one acolyte more than the player picked up; this is the player
+    // saying which tile gives one back, and the top-most figure on it is the one that goes.
+    //
+    // IT USED TO MOVE NOBODY AT ALL, when the tree was keyed on the route the sow KEPT: the
+    // stepped-over tile had never received anybody, so the answer was bookkeeping about a route
+    // already settled. Keyed on the candidate the acolyte is standing there when the question is
+    // asked, and the answer takes them off -- which is the move the player is actually making.
+    if (!takeBackFrom(slug)) return null;
   } else {
     return null;
   }
@@ -5858,15 +5921,12 @@ function sowStep(slug){
   //
   // AND ONLY THE SKIP. A forced route step is not taken for you: that is the step where the
   // hand visibly empties, which is most of what there is to watch.
-  var spin = 0;
-  // AND A SKIP THAT MAY BE DECLINED IS NEVER FORCED, however few tiles it offers. One answer
-  // plus declining is two answers, so taking the one would be choosing for the player -- the
-  // same mistake as the sow that walked itself into the City, in the one place left that could
-  // still make it.
-  while (sowNode().decision === "omit" && sowNode().lit.length === 1
-         && !refusable(sowNode()) && spin++ < 16){
-    WALK.at = sowNode().next[String(sowNode().lit[0])];
-  }
+  // AND A LONE SKIP IS NOT TAKEN FOR YOU EITHER, WHICH IT USED TO BE. While the answer moved
+  // nobody it was fair to take: 34 of the 37 in cloisters_loop_2p were settled by the route
+  // already walked, and a question with one answer was a click that taught nothing. Keyed on the
+  // candidate the answer LIFTS AN ACOLYTE OFF THE BOARD, so taking it would be the board
+  // emptying a tile on its own -- and the player asked for the opposite: "all duty tiles where
+  // acolytes were placed during sow should pulsate ... when player does, auto progress".
   // AND THE WALK IS OVER THE MOMENT THE HAND IS.
   //
   // The recording's last decision is which duty to resolve. That is Action Selection's whole
@@ -6199,11 +6259,16 @@ function landed(took){ return took === "route" || took === "relocated"; }
 // of a Dormitory return calls the same liftFrom -- and it is NOT a lift here. The sound is for
 // the gesture the player recognises: a misted tile pressed, a fistful into the hand, the tile
 // emptied. A relocation moves one named acolyte as the answer to a question the board asked,
-// which is a choice being made and keeps the choosing sound. `omit` moves nobody at all.
+// which is a choice being made and keeps the choosing sound.
+//
+// AND `omit` IS A LIFT NOW, which it was not when this was written: it named a tile the sow had
+// stepped over and moved nobody. Keyed on the candidate it takes an acolyte off the board, and
+// the gesture the player recognises is the one they were asked for -- "pick up one of your
+// Acolytes" -- so it makes the lifting noise and not the choosing one.
 //
 // SO THE SOW HAS THREE SOUNDS AND THEY MEAN LIFT, LAND, AND CHOOSE. Before this, lifting a
 // fistful and choosing a duty action made exactly the same noise.
-function gathered(took){ return took === "origin"; }
+function gathered(took){ return took === "origin" || took === "omit"; }
 
 // HALF A SECOND BETWEEN ACOLYTES, which is the whole reason the automatic steps are paced
 // rather than resolved at once. Eight placements in one frame is one noise and one redraw; at
@@ -6250,6 +6315,11 @@ function forcedStep(){
     return where && typeof where.to === "number" ? where.to : -1;
   }
   if (n.decision !== "route" || n.lit.length !== 1) return -1;
+  // AND A STEP WITH A WAY PAST IT IS NOT FORCED, however lonely. The step onto Cloisters' extra
+  // tile is often the only one offered, and taking it would be the board using the building for
+  // you -- and then taking an acolyte off the path to pay for it. One answer plus declining is
+  // two answers.
+  if (refusable(n)) return -1;
   return n.lit[0];
 }
 function lessMotion(){

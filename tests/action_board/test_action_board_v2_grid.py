@@ -2246,13 +2246,20 @@ def test_a_building_only_ever_adds_and_the_plain_routes_are_folded_in(gen):
                     % (gen.sow_label(rec), nid, gen.spell_reach(smaller)))
                 if mine["decision"] != node["decision"]:
                     # THE ONE MISMATCH THAT IS AN OFFER RATHER THAN A DISAGREEMENT. Kogge only adds
-                    # routes, so its tree asks the same question at every shared node; Cloisters adds
-                    # a QUESTION -- which tile did you step over -- where the plain sow is already
-                    # finished. Both are the engine's answers about one path, so the question keeps
-                    # its tiles and gains `skip`, pointing at the plain leaf kept beside it. Without
-                    # that the question is compulsory, and a sow that must use the building is the
+                    # routes on the shared part of the tree, so it asks the same question at every
+                    # node the two share; Cloisters adds a STEP -- one tile further, paid for by an
+                    # acolyte already standing -- where the plain sow is already finished. Both are
+                    # the engine's answers about one path, so the longer one keeps its tiles and
+                    # gains `skip`, pointing at the plain leaf kept beside it. Without that the
+                    # extra step is compulsory, and a sow that must use the building is the
                     # auto-completed sow wearing a different hat.
-                    assert (node["decision"], mine["decision"]) == ("selected_duty", "omit"), (
+                    #
+                    # EITHER SPELLING, because the tree is keyed on the candidate route now: the
+                    # extra tile is walked, so the node asks `route`. Keyed on the route the sow
+                    # KEPT it asked `omit`, which a fold can still land on -- a plain sow with more
+                    # acolytes can run out where a Cloisters one is choosing what to give up.
+                    assert (node["decision"] == "selected_duty"
+                            and mine["decision"] in ("omit", "route")), (
                         "%s asks %r in the %s sow of %s and %r in the %s one"
                         % (nid, node["decision"], gen.spell_reach(smaller), rec["scenario"],
                            mine["decision"], gen.sow_label(rec)))
@@ -2554,7 +2561,9 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
                                       "livePhase": geo.LIVE_PHASE, "lines": {}}),
         'var S = {seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-        "function liftFrom(){ return true; } function dropAt(){ return true; }",
+        "function liftFrom(){ return true; } function dropAt(){ return true; }"
+        " function placeExtra(){ return true; }"
+        " function takeBackFrom(){ return true; }",
         "function relocStep(){ return null; } function placeName(){ return \"somewhere\"; }",
         "function sowStopRun(){} function setWalk(w){ WALK = w; } function sowDraw(){}",
         # THE OTHER BOUNDARY IS STUBBED AND THE SOW'S IS THE PAGE'S OWN, because the gesture
@@ -2585,11 +2594,11 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         # ---- a skip with no way out is the question it always was
         'WALK = {at: "shut", rel: null, leaf: null, shown: null, why: ""};',
         "out.compulsory = {done: sowDone(), says: sowLine(), declinable: declinableSkip()};",
-        # ---- AND THE AUTO-ANSWER: one tile and no way out is taken on the way through...
+        # ---- AND NOTHING IS ANSWERED ON THE WAY THROUGH: one tile and no way out still stops
         'WALK = {at: "", rel: null, leaf: null, shown: null, why: ""};',
         'sowStep(sowSlug(2));',
         "out.forced = {at: WALK.at, leaf: WALK.leaf};",
-        # ---- ...and one tile WITH a way out is not
+        # ---- and one tile WITH a way out does not even tempt it
         'WALK = {at: "", rel: null, leaf: null, shown: null, why: ""};',
         'sowStep(sowSlug(1));',
         "out.spared = {at: WALK.at, leaf: WALK.leaf};",
@@ -2631,9 +2640,10 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         "a skip with no plain leaf behind it may be walked away from, so a question the engine "
         "does require is skippable: %s" % got["compulsory"])
 
-    assert got["forced"]["leaf"] == "took", (
-        "a forced skip is no longer answered on the way through, so the walk stops on a question "
-        "with one answer: %s" % got["forced"])
+    assert got["forced"] == {"at": "shut", "leaf": None}, (
+        "a skip with one answer was taken on the way through -- which it used to be, while the "
+        "answer moved nobody. Keyed on the candidate it LIFTS AN ACOLYTE OFF THE BOARD, so taking "
+        "it empties a tile the player never pressed: %s" % got["forced"])
     assert got["spared"]["at"] == "open" and got["spared"]["leaf"] is None, (
         "a skip that may be declined was answered for the player because it offered one tile -- "
         "one tile plus declining is two answers: %s" % got["spared"])
@@ -10781,6 +10791,7 @@ def test_lifting_and_putting_down_move_people_and_never_make_them(tmpl):
         '         occupancy: {alpha: ["p1", "p2", "p1", "p1"], beta: ["p3"], gamma: ["p2"]}};',
         _function(tmpl, "liftFrom"),
         _function(tmpl, "dropAt"),
+        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
     ])
     got = _node(prelude, """(function(){
       var before = S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length;
@@ -11094,9 +11105,11 @@ def test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest(tmpl, gen, geo
         _function(tmpl, "offersFrom"),
         _function(tmpl, "liftFrom"),
         _function(tmpl, "dropAt"),
+        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
         _function(tmpl, "landed"), _function(tmpl, "gathered"),
         _function(tmpl, "startRecordedSow"),
         _function(tmpl, "relocStep"),
+        _function(tmpl, "refusable"),
         _function(tmpl, "forcedStep"),
         _function(tmpl, "sowStep"),
         _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
@@ -11252,26 +11265,39 @@ def test_answering_the_skip_moves_nobody(tmpl):
             "the board: %s" % (moves, branch))
 
 
-def test_a_forced_skip_is_taken_and_a_forced_step_is_not(tmpl):
-    """A QUESTION WITH ONE ANSWER IS A CLICK THAT TEACHES NOTHING.
+def test_nothing_in_a_sow_is_answered_for_the_player(tmpl):
+    """NO STEP AND NO SKIP IS TAKEN ON THE PLAYER'S BEHALF, because every one of them moves an
+    acolyte now.
 
-    Mostly the route already settles what was stepped over -- 34 of the 37 `omit` nodes in
-    cloisters_loop_2p -- and asking anyway would put a pulse on a tile nobody is choosing
-    between. So a lit set of one is taken on the way through.
+    A LONE SKIP USED TO BE TAKEN, and fairly: while the tree was keyed on the route the sow KEPT,
+    the answer named a tile that had been stepped over and moved nobody at all -- 34 of the 37
+    `omit` nodes in cloisters_loop_2p were settled by the route already walked, so asking put a
+    pulse on a tile nobody was choosing between. Keyed on the candidate the acolyte is STANDING on
+    the tile when the question is asked and the answer takes them off, so taking it would empty a
+    tile the player never pressed.
 
-    AND ONLY THE SKIP. A forced route step is NOT taken for you. Six of the nine shapes have one
-    successor, so auto-advancing those would walk most of a sow by itself -- and those are the
-    steps where the hand visibly empties, which is most of what there is to watch.
+    AND A FORCED ROUTE STEP WAS NEVER TAKEN. Six of the nine shapes have one successor, so
+    auto-advancing those would walk most of a sow by itself -- and those are the steps where the
+    hand visibly empties, which is most of what there is to watch.
 
-    Falsify: take a forced route step automatically; ask a skip that has one answer.
+    THE AUTOMATIC WALK IS A SEPARATE THING and still runs: forcedStep names what it may take, and
+    a node with a way past it is never one of those. Driven over every recording by
+    test_what_is_forced_is_decided_without_a_clock; what is asserted here is that sowStep itself
+    answers nothing, which is a claim about absence and so has to be read off the source.
+
+    Falsify: take a forced route step automatically; answer a skip that has one answer; let the
+    automatic walk step onto Cloisters' extra tile.
     """
     step = _code(_function(tmpl, "sowStep"))
-    assert 'sowNode().decision === "omit" && sowNode().lit.length === 1' in step, (
-        "a skip with one answer is still asked: %s" % step)
-    assert "while" in step and "spin" in step, (
-        "the forced skip is taken once rather than until there is a question: %s" % step)
+    assert 'sowNode().decision === "omit" && sowNode().lit.length === 1' not in step, (
+        "a skip with one answer is answered for the player, so an acolyte is lifted off a tile "
+        "nobody pressed: %s" % step)
     assert 'decision === "route" && sowNode().lit.length === 1' not in step, (
         "a forced route step is taken for you, so the hand empties without being watched")
+    forced = _code(_function(tmpl, "forcedStep"))
+    assert "refusable(n)" in forced, (
+        "the automatic walk does not ask whether a step may be declined, so it steps onto "
+        "Cloisters' extra tile and charges an acolyte for it: %s" % forced)
 
 
 def test_the_films_are_down_for_the_whole_sow_and_not_just_a_full_hand(tmpl):
@@ -11396,6 +11422,7 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
             _function(tmpl, "offersFrom"),
             _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"),
             _function(tmpl, "refusable"),
@@ -11403,6 +11430,7 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
             _function(tmpl, "declineReturn"),
             _function(tmpl, "declinableSkip"),
             _function(tmpl, "declineSkip"),
+            _function(tmpl, "refusable"),
             _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"),
             """
@@ -11444,17 +11472,22 @@ def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
                 // with the walk already past it -- and when the skip was the last thing left,
                 // with the walk already finished. Asked before anything else, because "the
                 // walk is over" is one of the shapes "already past it" takes.
+                // NOTHING IS ANSWERED FOR THE PLAYER ANY MORE, so being out of step is always a
+                // disagreement. A lone skip used to be taken on the way through and a path naming
+                // that answer arrived with the walk already past it; now the answer lifts an
+                // acolyte off the board, so it waits to be pressed like everything else.
                 if (sowNode().decision !== step.d){
-                  if (step.d !== "omit") return {steps: p.steps, outOfStepAt: i,
-                                                 expected: step.d, asking: sowNode().decision};
-                  autoed++;
-                  continue;
+                  return {steps: p.steps, outOfStepAt: i,
+                          expected: step.d, asking: sowNode().decision};
                 }
                 // AND A SKIP THAT MAY BE DECLINED IS DECLINED WITH THE CONFIRM, not with a
                 // tile -- there is no tile for "I stepped over nothing", and the sow ends where
                 // the plain one does. Walked as its own branch for the same reason a declined
                 // return is: the board it leads to is one no other path reaches.
-                if (step.d === "omit" && step.v === null){
+                // EITHER OF THE TWO TILE QUESTIONS CAN BE THE ONE WITH A WAY OUT. Keyed on the
+                // candidate it is the `route` step onto Cloisters' extra tile; keyed on the route
+                // the sow kept it was the `omit`, which a fold can still land a skip on.
+                if ((step.d === "omit" || step.d === "route") && step.v === null){
                   if (!declineSkip()) return {steps: p.steps, failedAt: i, declining: true};
                   // AND IT IS NOT THE SAME DECLINING AS A RETURN'S, which is why it has a flag of
                   // its own. Refusing a return MOVES THE PHASE -- where a refusal leaves you is
@@ -11850,11 +11883,13 @@ def test_the_end_of_turn_move_is_two_beats_that_conserve_everybody(tmpl, gen):
             _function(tmpl, "offersFrom"),
             _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"),
             _function(tmpl, "refusable"),
             _function(tmpl, "askedIn"),
             _function(tmpl, "declineReturn"),
+            _function(tmpl, "refusable"),
             _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"),
             _function(tmpl, "seatRowTo"),
@@ -12103,6 +12138,7 @@ def test_a_confirmed_turn_that_asks_nothing_still_says_what_happened(tmpl, gen):
             _function(tmpl, "placeName"), _function(tmpl, "refusable"),
             _function(tmpl, "askedIn"), _function(tmpl, "offersFrom"),
             _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "seatRowTo"),
             _function(tmpl, "committable"), _function(tmpl, "endTurnAsk"),
             _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
@@ -12360,6 +12396,7 @@ def test_a_turn_is_two_phases_and_the_last_acolyte_crosses_the_first_boundary(tm
             _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
             _function(tmpl, "offersFrom"),
             _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "declineReturn"),
             _function(tmpl, "seatRowTo"), _function(tmpl, "committable"),
@@ -12517,6 +12554,7 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             _function(tmpl, "refusable"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
             _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
@@ -12849,9 +12887,13 @@ def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):
             _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
             _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
+            _function(tmpl, "refusable"),
             _function(tmpl, "forcedStep"), _function(tmpl, "sowStep"),
-            _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
+            _function(tmpl, "sowRefusable"),
+            _function(tmpl, "declinableSkip"), _function(tmpl, "sowDone"),
+            _function(tmpl, "sowFinishedItself"),
             _function(tmpl, "crossToAction"),
             _function(tmpl, "sowClick"), _function(tmpl, "standsOn"),
             _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
@@ -13178,6 +13220,7 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
             "var SOW = %s;" % json.dumps(rec),
             'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
             _function(tmpl, "sowNode"),
+            _function(tmpl, "refusable"),
             _function(tmpl, "forcedStep"),
             """
             function answers(){
@@ -13185,7 +13228,8 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
               Object.keys(SOW.nodes).forEach(function(id){
                 WALK.at = id;
                 var n = SOW.nodes[id];
-                out[id] = {decision: n.decision, lit: n.lit.length, forced: forcedStep()};
+                out[id] = {decision: n.decision, lit: n.lit.length, forced: forcedStep(),
+                           refusable: refusable(n)};
                 // AND A RETURN IS ASKED TWICE, because one node holds both of its beats: with
                 // nobody in the air it is your question, and with somebody in it the landing
                 // is the engine's.
@@ -13208,10 +13252,14 @@ def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
         assert got.pop("__none") == -1, (
             "%s: something is forced when no walk is running at all" % label)
         for nid, a in got.items():
-            want = a["lit"] == 1 and a["decision"] == "route"
+            # AND A STEP WITH A WAY PAST IT IS NOT FORCED, however lonely. The step onto
+            # Cloisters' extra tile is usually the only one offered, and taking it would be the
+            # board using the building for you -- and then charging an acolyte for it.
+            want = a["lit"] == 1 and a["decision"] == "route" and not a["refusable"]
             assert (a["forced"] >= 0) == want, (
-                "%s node %r asks %r with %d on offer, and the page %s take it for you"
+                "%s node %r asks %r with %d on offer%s, and the page %s take it for you"
                 % (label, nid, a["decision"], a["lit"],
+                   " and a way past it" if a["refusable"] else "",
                    "would" if a["forced"] >= 0 else "would not"))
             for air in a.get("inAir", []):
                 assert air["forced"] == air["to"], (
@@ -13499,14 +13547,19 @@ def test_picking_acolytes_up_has_its_own_cue_and_only_that_gesture_does(tmpl):
     sound different depending on whether you clicked it or a recorded walk took it for you. The
     by-hand branch lifts when you are not holding anybody; the recorded branch lifts on `origin`.
 
+    AND `omit` IS THE OTHER ONE, which it was not while the tree was keyed on the route the sow
+    kept: the answer named a tile the sow had stepped over and moved nobody, so it was a decision
+    and sounded like one. Keyed on the candidate it takes an acolyte off the board -- the player is
+    asked to pick one up -- so it makes the lifting noise.
+
     AND NOTHING ELSE. A relocation lifts somebody too -- the first beat of a Dormitory return
     calls the same liftFrom -- and it deliberately keeps the choosing sound: it moves one named
     acolyte as the answer to a question the board asked, which is a choice being made, not a
-    fistful being picked up. `omit` moves nobody at all. Driven over all five gestures rather
-    than read off the source, because a list in a comment can be right while the code is not.
+    fistful being picked up. Driven over all five gestures rather than read off the source,
+    because a list in a comment can be right while the code is not.
 
-    Falsify: give the lift cue to a relocation or to omit; leave either way of lifting on
-    `select`; let `lift` fall out of the cue set; price it at nothing.
+    Falsify: give the lift cue to a relocation; take it away from omit; leave either way of
+    lifting on `select`; let `lift` fall out of the cue set; price it at nothing.
     """
     clicks = _code(_function(tmpl, "sowClick"))
     assert 'sfx(holding ? "place" : "lift")' in clicks, (
@@ -13517,7 +13570,7 @@ def test_picking_acolytes_up_has_its_own_cue_and_only_that_gesture_does(tmpl):
     if shutil.which("node") is not None:
         got = _node(_function(tmpl, "gathered"),
                     '["origin", "route", "omit", "relocation", "relocated"].map(gathered)')
-        assert got == [True, False, False, False, False], (
+        assert got == [True, False, True, False, False], (
             "the gestures that take acolytes off the board are not the ones that sound like "
             "it: %s" % got)
 
@@ -13654,8 +13707,10 @@ def test_a_return_is_one_answer_the_board_draws_as_two_beats(tmpl, gen, geo):
             _function(tmpl, "offersFrom"),
             _function(tmpl, "liftFrom"),
             _function(tmpl, "dropAt"),
+            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
             _function(tmpl, "startRecordedSow"),
             _function(tmpl, "relocStep"),
+            _function(tmpl, "refusable"),
             _function(tmpl, "forcedStep"),
             _function(tmpl, "sowStep"),
             """
@@ -14856,3 +14911,304 @@ def test_the_names_are_re_inked_every_render_and_not_only_when_built(tmpl):
         "the repaint lives only where the layout is rebuilt")
 
 
+
+
+def test_a_cloisters_omit_names_a_tile_the_sow_stood_on(gen):
+    """THE TILES OFFERED AT A SKIP ARE TILES THE WALK PUT SOMEBODY ON, and that is the whole of
+    what re-keying the tree on the candidate route did.
+
+    THE RECORDING USED TO BE KEYED ON THE ROUTE THE SOW KEPT. The extra tile was never walked --
+    it was named afterwards, as the tile the sow had stepped OVER -- so the question's tiles were
+    DISJOINT from the route that reached it, and the board let you click a tile no plain sow could
+    reach and then asked which one you had hopped. From `west` it offered `north`, two tiles away.
+
+    KEYED ON THE CANDIDATE, the path walked is the N+1 placements the engine considered and the
+    skip asks which of THEM gives an acolyte back. So every tile a skip offers is a tile somewhere
+    on the way to it, which is what the player asked for: "all duty tiles where acolytes were
+    placed during sow should pulsate".
+
+    ASKED OF THE RECORDINGS ON DISK, over every Cloisters path in each of them, because this is a
+    property of the capture and not of the page.
+
+    Falsify: key the tree on `a.route` again; drop the extra tile from the walk; let a skip offer
+    a tile the walk never reached.
+    """
+    looked = 0
+    for rec in gen.sow_offers():
+        if "cloisters" not in gen.buildings_of(rec):
+            continue
+        nodes = rec["nodes"]
+
+        def walked(nid):
+            """The placements the walk made to reach this node, read off the node's own id.
+
+            An id IS the decisions taken to reach it: a stage, then the origin and each placement
+            joined by `/`, then any omission after a bar. The origin is where the acolytes were
+            LIFTED from rather than put down, so it is not a placement and is dropped.
+            """
+            base = nid.split("|")[0]
+            steps = [s for s in base.split("/") if s.lstrip("-").isdigit()]
+            return set(int(s) for s in steps[1:])
+
+        for nid, node in nodes.items():
+            if node["decision"] != "omit":
+                continue
+            looked += 1
+            stood = walked(nid)
+            assert stood, (
+                "%s of %s asks which tile gives an acolyte back before the walk has placed "
+                "anybody" % (nid, gen.sow_label(rec)))
+            assert set(node["lit"]) <= stood, (
+                "%s of %s offers %s, and the walk to it only ever stood on %s -- so the skip "
+                "names a tile nobody is standing on, which is the tree keyed on the route the sow "
+                "KEPT rather than on the candidate it walked"
+                % (nid, gen.sow_label(rec), sorted(set(node["lit"]) - stood), sorted(stood)))
+    assert looked, "no Cloisters recording asks a skip at all, so this guard proved nothing"
+
+
+def test_the_extra_tile_is_stepped_onto_with_an_empty_hand_and_paid_for_afterwards(tmpl, geo):
+    """CLOISTERS SOWS ONE TILE FURTHER THAN THE FISTFUL REACHES, AND AN ACOLYTE ALREADY DOWN PAYS.
+
+    The player described the gesture: "If player clicks any of these extra duty tiles ... an
+    acolyte is placed there, despite having 0 in hand - this acolyte is coming from a duty tile
+    that was placed at north, north east or east." So the board holds one person too many between
+    those two clicks, and the second click says who paid.
+
+    THREE THINGS HAVE TO AGREE and are driven together here, because any two of them agreeing is
+    the shape this board's bugs come in: the step is TAKEN with nothing in hand, somebody APPEARS
+    on the tile, and the line SAYS the building is what the click uses. A step that works and
+    reads as an ordinary placement is the bug where the player cannot tell what the extra tile is.
+
+    AND THE HAND IS NOT INVOLVED IN THE PAYMENT. Taking the acolyte back is a removal, not a lift:
+    a board that put them in the hand would leave the sow holding somebody with nowhere to go,
+    which is the shape of the stranded turn reported as the sow not auto-progressing.
+
+    Falsify: refuse a route step with an empty hand; leave the tile empty; let the extra step read
+    like an ordinary one; put the returned acolyte in the hand.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    leaf = {"decision": "selected_duty", "lit": [1], "next": {}}
+    rec = {"root": "", "positions": ["city", "north", "north_east", "east", "south_east",
+                                     "south", "south_west", "west", "north_west"],
+           "nodes": {
+               "": {"decision": "origin", "lit": [7], "next": {"7": "7"}},
+               # THE PLAIN SOW'S OWN LAST PLACEMENT, which empties the hand.
+               "7": {"decision": "route", "lit": [8], "next": {"8": "7/8"}},
+               # AND THE STEP CLOISTERS ADDS, declinable because the sow is already finished here.
+               "7/8": {"decision": "route", "lit": [1], "next": {"1": "7/8/1"},
+                       "skip": "plain"},
+               # AND THE TILE THAT GIVES ONE BACK, which is one of the two just stood on.
+               "7/8/1": {"decision": "omit", "lit": [1, 8],
+                         "next": {"1": "7/8/1|1", "8": "7/8/1|8"}},
+               "7/8/1|1": leaf, "7/8/1|8": leaf, "plain": leaf,
+           }}
+    prelude = "\n".join([
+        "var GEO = %s;" % json.dumps(geo.as_dict()),
+        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+        "var SOW = %s;" % json.dumps(rec),
+        # THE TILES ARE NAMED BY THE BOARD AND NOT BY THE COMPASS. A ring position is a DUTY
+        # slug on the page -- 7 is whichever duty sits at `west` in this layout -- so the stack is
+        # built through sowSlug below rather than spelled out here and silently missing.
+        'var S = {seat: 0, hand: [], occupancy: {}, offers: {},'
+        ' phase: GEO.sowPhase, lifted: false, resolved: false};',
+        'var WALK = {at: "", rel: null, leaf: null, shown: null, why: ""};',
+        "function sowDraw(){} function sowStopRun(){} function sfx(){} function sfxWake(){}",
+        "function relocStep(){ return null; } function placeName(){ return \"somewhere\"; }",
+        "function committable(){ return false; }",
+        "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+        _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+        _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
+        _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
+        _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        """
+        function at(pos){
+          return (S.occupancy[sowSlug(pos)] || [])
+                   .filter(function(v){ return v === S.seat; }).length;
+        }
+        function mine(){ return {p7: at(7), p8: at(8), p1: at(1)}; }
+        function run(){
+          var out = {};
+          S.occupancy[sowSlug(7)] = [S.seat];
+          S.occupancy[sowSlug(8)] = [];
+          S.occupancy[sowSlug(1)] = [];
+          sowStep(sowSlug(7));                      // lift the fistful
+          sowStep(sowSlug(8));                      // the plain sow's last placement
+          out.beforeExtra = {hand: S.hand.length, on: mine(), says: sowLine(),
+                             asking: sowNode().decision, declinable: declinableSkip()};
+          out.tookExtra = !!sowStep(sowSlug(1));    // the extra tile, with nothing in hand
+          out.afterExtra = {hand: S.hand.length, on: mine(), asking: sowNode().decision,
+                            offered: (sowNode().lit || []).slice()};
+          out.paid = !!sowStep(sowSlug(8));         // and north_west gives one back
+          out.afterPaid = {hand: S.hand.length, on: mine(), at: WALK.at};
+          return out;
+        }
+        """,
+    ])
+    got = _node(prelude, "run()")
+
+    assert got["beforeExtra"]["hand"] == 0, (
+        "the hand is not empty where Cloisters is offered, so the step under test is an ordinary "
+        "placement: %s" % got["beforeExtra"])
+    assert got["beforeExtra"]["declinable"] is True, (
+        "the extra step cannot be declined, so using the building is compulsory: %s"
+        % got["beforeExtra"])
+    assert "Cloisters" in got["beforeExtra"]["says"], (
+        "the line does not name the building the click would use: %r"
+        % got["beforeExtra"]["says"])
+    assert "confirm" in got["beforeExtra"]["says"], (
+        "the line does not offer the sow the player already has: %r"
+        % got["beforeExtra"]["says"])
+
+    assert got["tookExtra"] is True, (
+        "the step onto the extra tile was refused with an empty hand, so Cloisters cannot be "
+        "used at all: %s" % got)
+    assert got["afterExtra"]["on"]["p1"] == 1, (
+        "nobody appears on the extra tile, so the board shows a sow one tile shorter than the "
+        "one being walked: %s" % got["afterExtra"])
+    assert got["afterExtra"]["hand"] == 0, (
+        "the extra placement came out of the hand, which was empty: %s" % got["afterExtra"])
+
+    assert got["paid"] is True, "the tile offered at the skip would not give an acolyte back"
+    assert got["afterPaid"]["on"] == {"p7": 0, "p8": 0, "p1": 1}, (
+        "paying for the extra tile left the wrong board: %s" % got["afterPaid"]["on"])
+    assert got["afterPaid"]["hand"] == 0, (
+        "the acolyte taken back off the path went into the hand, so the sow is holding somebody "
+        "with nowhere to put them: %s" % got["afterPaid"])
+
+
+def test_the_top_most_acolyte_is_the_one_that_comes_back(tmpl):
+    """WHERE A TILE HOLDS SEVERAL, THE TOP ONE GOES.
+
+    The player said so: "if multiple acolytes were placed on a duty tile player selects to pick up
+    from, the top most is removed." They are one seat's and identical, so which one leaves changes
+    nothing about the turn -- but the figure drawn on top is the one the eye is on, and any other
+    vanishing reads as the wrong acolyte being taken.
+
+    DRIVEN WITH ANOTHER SEAT IN THE STACK, because "the last one" and "the last one of MINE" are
+    different answers and only a mixed tile tells them apart.
+
+    Falsify: take the bottom-most; take the last figure whoever it belongs to; take them all.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    prelude = "\n".join([
+        'var S = {seat: 0, hand: [], occupancy: {north: [0, 1, 0], south: [1], east: []}};',
+        _function(tmpl, "takeBackFrom"),
+        """
+        function run(){
+          var out = {};
+          out.took = !!takeBackFrom("north");
+          out.north = S.occupancy.north.slice();
+          out.hand = S.hand.length;
+          out.notMine = !!takeBackFrom("south");
+          out.south = S.occupancy.south.slice();
+          out.empty = !!takeBackFrom("east");
+          return out;
+        }
+        """,
+    ])
+    got = _node(prelude, "run()")
+    assert got["took"] is True, "nobody came back off a tile this seat is standing on"
+    assert got["north"] == [0, 1], (
+        "the acolyte taken back is not the top-most of this seat's: north reads %s, and taking "
+        "the bottom one would leave [1, 0]" % got["north"])
+    assert got["hand"] == 0, (
+        "taking one back off the path put them in the hand, which is a lift and not a removal")
+    assert got["notMine"] is False and got["south"] == [1], (
+        "another seat's acolyte was taken off the board: south reads %s" % got["south"])
+    assert got["empty"] is False, "an empty tile gave somebody back"
+
+
+def test_the_frame_keeps_the_hand_until_the_sow_stops_asking(tmpl, geo):
+    """AN EMPTY HAND IS STILL A HAND WHILE THE SOW IS STILL ASKING.
+
+    HOLDING SOMEBODY WAS THE WHOLE TEST, and it was the same thing as "a sow is under way" until
+    Cloisters. There the hand empties one tile early -- the extra placement is made with nothing in
+    it -- so the frame handed the box back to the building stack while the board was still asking
+    whether to step one further and which tile would pay. Reported from the board: the frame
+    "should still show hand (i.e., empty) and not switch to buildings as the sow phase is not
+    complete when cloister is utilized".
+
+    ASKED OF THE WALK, which is the thing that knows. A sow by hand has no open question and still
+    gives the box back when the last acolyte goes down, which is the behaviour this must not undo.
+
+    AND NOT BEFORE THE SOW BEGINS, or a loaded recording opens on an empty hand instead of the
+    stack -- the frame claiming a sow that nobody has started.
+
+    Falsify: go back to the hand count alone; keep the box while Action is asking; keep it after
+    the walk ends; show it before anybody is lifted; show it in Action.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    rec = {"root": "", "positions": ["city", "north", "north_east", "east", "south_east",
+                                     "south", "south_west", "west", "north_west"],
+           "nodes": {
+               "": {"decision": "origin", "lit": [7], "next": {"7": "7"}},
+               # THE STEP CLOISTERS ADDS, which is asked with the hand already empty.
+               "7": {"decision": "route", "lit": [1], "next": {"1": "7/1"}, "skip": "plain"},
+               # AND ACTION SELECTION'S OWN QUESTION, which belongs to the other phase.
+               "7/1": {"decision": "selected_duty", "lit": [1], "next": {}},
+               "plain": {"decision": "selected_duty", "lit": [1], "next": {}},
+           }}
+    prelude = "\n".join([
+        "var GEO = %s;" % json.dumps(geo.as_dict()),
+        "var SOW = %s;" % json.dumps(rec),
+        "var FIGSIZE = {fw: 10, fh: 20};",
+        'var S = {seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase,'
+        ' lifted: false};',
+        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
+        _function(tmpl, "sowNode"), _function(tmpl, "askedIn"),
+        _function(tmpl, "handShowing"),
+        """
+        function at(where, hand, lifted, phase, rel){
+          WALK.at = where; WALK.rel = rel === undefined ? null : rel;
+          S.hand = []; while (S.hand.length < hand) S.hand.push(S.seat);
+          S.lifted = lifted; S.phase = phase;
+          return handShowing();
+        }
+        function run(){
+          return {
+            // nothing lifted yet, the recording merely loaded
+            loaded:      at("", 0, false, GEO.sowPhase),
+            // a fistful in hand, which always showed
+            holding:     at("", 2, true,  GEO.sowPhase),
+            // the hand empty and Cloisters' extra step still on the table
+            asking:      at("7", 0, true,  GEO.sowPhase),
+            // the walk has moved on to Action Selection's own question
+            handedBack:  at("7/1", 0, true, GEO.sowPhase),
+            // and a sow by hand, which has no open question at all
+            byHand:      at(null, 0, true, GEO.sowPhase),
+            // and nothing of this applies once the phase has turned
+            inAction:    at("7", 0, true, GEO.livePhase),
+            // except a relocation, which lifts one acolyte outside the sow
+            relocating:  at("7", 1, true, GEO.livePhase, 3),
+            noFigures:   (function(){ var was = FIGSIZE; FIGSIZE = null;
+                                      var got = at("7", 2, true, GEO.sowPhase);
+                                      FIGSIZE = was; return got; })()
+          };
+        }
+        """,
+    ])
+    got = _node(prelude, "run()")
+
+    assert got["holding"] is True, "a fistful in hand does not take the frame: %s" % got
+    assert got["asking"] is True, (
+        "the frame gave the box back to the building stack while the sow was still asking -- "
+        "which is Cloisters' extra step, taken with an empty hand: %s" % got)
+    assert got["loaded"] is False, (
+        "the frame shows an empty hand before anybody has been picked up, so a loaded recording "
+        "opens claiming a sow nobody has started: %s" % got)
+    assert got["handedBack"] is False, (
+        "the frame still shows a hand once the question belongs to Action Selection: %s" % got)
+    assert got["byHand"] is False, (
+        "a sow by hand never gives the box back, so the building stack cannot be reached without "
+        "a recording: %s" % got)
+    assert got["inAction"] is False, "the hand takes the frame in Action: %s" % got
+    assert got["relocating"] is True, (
+        "the acolyte lifted by a relocation is not drawn, which is the vanishing the frame exists "
+        "to prevent: %s" % got)
+    assert got["noFigures"] is False, (
+        "the frame draws a hand before the board has a figure size to draw it at: %s" % got)
