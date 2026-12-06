@@ -642,6 +642,122 @@ elements at paint time, which in the generator means they are siblings of the ca
 rather than copies of their CSS — the mock has to carry computed values across by hand and that
 is the one piece of it that should not survive into the build.
 
+### Hiring is four mechanisms, and in three of them it is not a gesture
+
+This was written assuming the transaction stage would need a verb — press Hire, choose a
+building, pay. Driving the engine says otherwise. Every building that can be hired reaches a turn
+in exactly one of four ways, and they partition the catalogue cleanly:
+
+| how it reaches a turn | the field | buildings |
+| --- | --- | --- |
+| its own turn step | `BuildingActivationStep`, `BuildingRelocationStep` | brewery, customs_house, dormitory, grain_store, guild, indulgences, inquisition, wagon_yard |
+| a field on the duty action | `hired_building_id` | chapel, chapter_house, infirmary, mill, mint, quarry, well |
+| a field on the sow | `sow_route_building_id`, and a secondary | cloisters, kogge |
+| a field on the taxation | `taxation_majority_building_id` | customs_house |
+
+Four of the catalogue — pulpit, reliquary, scriptorium, stone_yard — appear in none of them and
+are not hireable at all today.
+
+**Only the first of the four is something a player DOES.** In the other three the hire is an
+attribute of a choice already being made: which route, which duty action, which taxation. You do
+not hire Kogge and then take a route — choosing a route that only exists because Kogge is
+reachable IS the hire, and the engine prices it on the action. Ten of the seventeen hireable
+buildings work that way.
+
+**So the hire mark has no job left.** Section 8 already deleted its first one, the view switch,
+because the column is always visible. This removes the obvious replacement: a Hire button would
+be pressable for eight buildings and meaningless for the other nine. What the mark becomes, or
+whether it goes, is in section 13.
+
+### What the transaction stage is, then
+
+The board already has the grammar: select, then confirm, with the commit mark appearing the
+moment something is chosen, and redo turn and redo phase beside it. The sow is held in browser
+preview until Confirm. So nothing new is needed except that **the status line carries what the
+pending choice costs, and Confirm commits it**.
+
+Four things the line has to be able to say, each found by asking the engine rather than by
+guessing:
+
+**It must be plural.** In `kogge_cloisters_hire_both_opponent_001`, 264 of 343 legal actions hire
+TWO route buildings in one sow — Kogge and Cloisters, one wheat each. A line that can only say
+"pay 1" cannot describe most of that position.
+
+**It must name the buildings, not just the price.** The line is the only place a player learns
+that Kogge and Cloisters are *why* that route is on offer. Section 11 argued the in-effect cards
+answer "why do I have that route?"; this is where the answer is actually delivered.
+
+**It must speak when nothing is owed.** The four payment shapes are both hired from a player, both
+from the market, one owned and one hired, and both owned — and the last costs nothing. If the line
+appears only when there is a bill, a player using an owned Kogge gets no sign that Kogge is what
+opened the route, which is the same silence the card has.
+
+**It must read the engine's resource, not the merchant's.** Measured across the corpus, the hire
+resource equals what the merchant stands on in 98 of 98 offers, with no exceptions — so deriving
+it from the merchant would work today. It should still be read from the recording's
+`hire_resource`, because the equality is a fact about the current rules rather than a contract,
+and a second place for a rule is what the permitter work was spent removing.
+
+And Confirm's own enabled state comes from the engine. Whether a two-hire sow is affordable is not
+a subtraction for the page to do: the engine answers it by offering the action or not.
+`acting_resources` is in the recording so the line can SAY the arithmetic, not perform it. The
+frame already made this mistake once — it offered hires the engine refused for 42 rows of the
+corpus, because it read `sourceType` and never `usable`.
+
+### Every spend is opted into, and no bad play is prevented
+
+**The board never selects a paying variant on a player's behalf, and never refuses one either.**
+Those are two halves of one rule and the second is as important as the first: it is not this
+board's business to stop a player making a poor trade.
+
+That turned out to be cheaper to honour than feared, because **hiring almost always changes what
+the action does**. Comparing whole engine states rather than purses, the actions on offer are
+genuinely different plays rather than one play at two prices, so there is no hidden variant for
+the board to silently prefer.
+
+**With exactly one exception, and it is worth knowing by name.** In
+`bank_active_give_alms_hire_mill_market_wheat3_001` the acting player holds one silver and two
+wheat, and `give_alms_paid` reaches an identical full state whether Mill is hired or not: Mill
+waives the wheat an Alms Duty expends, and hiring Mill costs a wheat, so at that holding the
+waiver and the fee cancel exactly. **The player pays a wheat to save a wheat.** One case in sixty
+scenarios, legal, not a bug, and exactly the trap the rule above protects against — the defence is
+that the line names the price before Confirm, and nothing else.
+
+Two earlier candidates for the same claim did not survive checking, and are recorded because the
+mistake is easy to repeat: Produce Wheat with Well against taking the Tithe, and a Cloisters route
+against the same route declined, both tie on resources and differ elsewhere in the state. **A
+"same outcome" test that compares purses and not acolytes will manufacture ties that are not
+there.**
+
+### The Bank is a currency, and it is the one real choice between two prices
+
+`bank_payment_building_id` is not another hire. It is a substitution that names the hire it
+covers, through `bank_payment_hired_building_id`, and the only thing it changes is which coin
+leaves the player's hand:
+
+```
+holds stone 0 / silver 2 / wheat 2, owns the Bank
+  hire Infirmary for 1 wheat                        -> silver 2 / wheat 1
+  hire Infirmary, Bank swaps the wheat for 1 silver -> silver 1 / wheat 2
+```
+
+Same allocation, same hire, same outcome. **This is the only mechanism on the board that offers
+one action at two prices**, and the board cannot choose well between them, because whether wheat
+or silver is dearer depends entirely on what the player intends next. So it is not folded into the
+price as "1 silver (via Bank)" — that would hide a decision. It reads as a second clause the
+player opts into, after the hire has stated its own cost.
+
+### One free choice that still changes what is drawn
+
+For an OWNED route building the skip may be declined: the same route reaches the same state with
+or without naming Cloisters, and it costs nothing either way. But taking it emits the committed
+`BUILDING_BONUS`, which marks Cloisters spent for the turn — so its card goes charcoal and reads
+as in effect, and declining leaves it looking untouched.
+
+The two paths therefore differ in the only respect the board can see, and in nothing a player
+would feel this turn. It is a real choice with no mechanical consequence, which is an awkward
+thing to put in a status line. Left open in section 13 rather than answered here.
+
 ---
 
 ## 13. Still open
@@ -687,6 +803,23 @@ false, so the light does not reach it, and the grid tests pin both the owned-and
 hired-and-donated cases to that one constant.
 
 **The special cases around owned buildings**, which section 10 defers.
+
+**What the hire mark becomes, or whether it goes.** Section 12 takes its second job away: hiring
+is a gesture for only eight of the seventeen hireable buildings, and an attribute of another
+choice for the rest. Either it means "take a building's own step" — which is honest but narrow,
+and is not what the glyph says — or the row drops to four marks. The art is still being drawn, so
+this is worth settling before it is finished.
+
+**How a declined skip is presented.** Section 12's last paragraph: for an owned route building the
+same route reaches the same state whether the building is named or not, at no cost, but naming it
+marks the card spent. A choice that changes only what is drawn is not obviously a choice to put
+in words.
+
+**Whether one sow can hire from two different payees.** Not found in the corpus: in every
+two-route sow both hires go to the same place, because the scenarios put both buildings in one
+opponent's hands or both in the market. A position with Kogge on a player's board and Cloisters in
+the market should produce one wheat to a player and one to the bank. The status line should
+tolerate it rather than assume the single payee, and a scenario to settle it would be cheap.
 
 **Five of the nine playtest scenarios model positions the rules forbid.** `cloisters_loop_2p`,
 `cloisters_reach_2p`, `conversions_2p`, `kogge_2p` and `kogge_and_cloisters_2p` each put a
