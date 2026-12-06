@@ -1008,7 +1008,18 @@ WHEEL_Y = CANVAS_H - GAP - WHEEL_H               # 562
 # AND THE DEPTH COMES FREE WITH THEM. A hand holds what was lifted off one tile and the City
 # holds more than any other rectangle; being the City's own height means the hand tags its
 # overflow at exactly the moment the City would, with no number written down twice to drift.
-HAND = {"x": SIDE_X, "width": SIDE_W}
+# THE HAND HAS LEFT THIS COLUMN, AND THE COLUMN IS WHY.
+#
+# It was put here when the side column held nothing -- the City panel had moved into the middle
+# of the wheel and the space was free. The building stack moved into the SAME column afterwards
+# (BUILDINGS_COL_X is SIDE_X and BUILDINGS_COL_W is SIDE_W), and two things were drawing in one
+# place: measured on a twelve-card market with four in hand, the figures covered Indulgences by
+# 50 and Library by 34, with "in hand" printed across a card's name.
+#
+# THE HELD FIGURES STAND IN THE BUILDING FRAME NOW, which is 324 wide against this column's 154
+# and is free exactly when the hand is full, because hiring is refused while you are holding
+# people. Nothing is published here any more: a rectangle nobody draws into is a second home for
+# the hand waiting to be found and used.
 
 # AND THE SLACK FALLS ABOVE IT, between the cards and the wheel. The wheel can no longer absorb
 # every pixel the layout frees, so what it cannot use lands here -- which is the one place on
@@ -1156,6 +1167,11 @@ END_TURN_PHASE = "endturn"
 # piece the hover carried that is neither an instruction nor a name -- WHY a tile cannot be
 # pressed -- has no home on the board today, and belongs beside the tile rather than above it.
 LINES = {
+    # WHAT THE BUILDING FRAME IS TITLED WHILE IT IS HOLDING PEOPLE INSTEAD OF SHOWING A CARD.
+    #
+    # HERE AND NOT TYPED INTO THE PAGE, for the reason every other word on this board is: the
+    # page draws, this file and the configs say what the drawing is called.
+    "inHand": "In Hand",
     # AND WHEN A PHASE IS REACHABLE BUT ITS QUESTION IS NOT YET. The chips move the board to any
     # phase, which is what a lab wants; the end of a turn is the first phase whose question lives
     # somewhere the chip cannot take you -- past a whole sow and a confirmed action. Pressing it
@@ -1282,10 +1298,6 @@ def as_dict() -> dict:
         # which is not a rect this file can hold. CONTROLS stays declared above because v1 draws
         # from it; publishing it here would be handing the page a box nothing draws, which is the
         # exact fault test_every_rect_geometry_publishes_is_on_the_page exists to catch.
-        # AND THE COLUMN BESIDE THE WHEEL THAT HOLDS WHAT IS IN HAND. A rect and nothing
-        # else: how many are held and how they stack is the page's, worked out with the
-        # same figure the nine rectangles stand.
-        "hand": dict(HAND),
         "city": dict(CITY, labelSize=CITY_LABEL_SIZE, labelH=CITY_LABEL_H, labelTop=INSET,
                      lh=LABEL_LH, figures=city_figures()),
         "wheel": {"x": WHEEL_X, "y": WHEEL_Y, "width": WHEEL_W, "height": WHEEL_H,

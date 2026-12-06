@@ -944,6 +944,13 @@ __ORBIT_CSS__
    hand is standing. */
 .hcap{position:absolute;pointer-events:none;color:var(--dim);font-size:11px;
   letter-spacing:.06em;text-align:center}
+/* AND HOW MANY ARE NOT DRAWN, BESIDE THE ROW RATHER THAN ON IT. The pile's own `.ftag` is a
+   chip standing where a figure would -- which works upwards, where the hidden ones are behind
+   the ones you can see. A row laid out sideways has no such place: a chip at the end of it
+   reads as one more acolyte, a wider one, which is the single thing it must not say. So the
+   overflow is a numeral in the rule's own gold, standing clear of the line. */
+.hmore{position:absolute;pointer-events:none;color:var(--line);font-family:Georgia,serif;
+  font-weight:600;display:flex;align-items:flex-end;justify-content:center}
 /* AND WHAT STANDS WHERE THE LAST ACOLYTE WOULD HAVE, when a pile is deeper than its rectangle.
    A chip in the seat's own colour, on the row that figure stood on, saying how many of that
    player's acolytes are not drawn -- see drawFigures for why it replaces the figure instead of
@@ -2508,6 +2515,103 @@ function placeControlRow(){
 // `.art`, so its outline, its ground and its title are the cards' own and cannot drift from
 // them; it carries `.bframe` as well, which does nothing but refuse the hover a duty card
 // answers, because this one is not a choice.
+// HOW BIG THE HELD ACOLYTES ARE DRAWN, FIXED WHEN THE HAND IS LIFTED.
+//
+// IT IS FROZEN AND THAT IS THE WHOLE POINT. The size is chosen to fit the hand across the frame,
+// so a count that fell as you put people down would grow the survivors on every placement --
+// four lifted at 1.48 becoming three at 1.7 becoming two at 1.7 -- a resize on every click, in
+// the one gesture where your eye is on the board and not on this box. Chosen once, held until
+// the hand is empty, and cleared there.
+var HAND_SCALE = null;
+
+// WHETHER THE FRAME IS SHOWING A HAND RATHER THAN A BUILDING.
+//
+// THE SAME THREE TESTS THE COLUMN USED TO MAKE, because they are the right three and not because
+// they were there. FIGSIZE is the board's own figure size and is null until people have been
+// drawn; a relocation lifts one acolyte outside the sow, and drawing nobody between the two
+// beats of that move is exactly the vanishing this box exists to prevent.
+function handShowing(){
+  if (!FIGSIZE) return false;
+  if (S.phase !== GEO.sowPhase && WALK.rel === null) return false;
+  return S.hand.length > 0;
+}
+
+// THE HELD ACOLYTES, STANDING IN THE FRAME.
+//
+// THE FRAME AND NOT THE COLUMN BESIDE THE WHEEL, WHICH IS WHERE THEY USED TO STAND. That column
+// is `SIDE_X` wide and so is the building stack, because they are the same column -- the hand
+// was put there when nothing else was drawn in it, and the stack moved in afterwards. Measured
+// on a twelve-card market with four in hand, the figures covered Indulgences by 50 and Library
+// by 34, and the words "in hand" sat across a card's name.
+//
+// AND THE FRAME IS FREE EXACTLY WHEN THE HAND NEEDS IT. Hiring is refused while you are holding
+// acolytes, so the one thing the frame has to say about a selected card -- here is what it does
+// and what it would cost you -- is the one thing that cannot be acted on. Two claims on one box,
+// and they never want it at the same moment.
+//
+// THIS DROPS A RULE THE COLUMN KEPT, AND SAYS SO. The hand used to draw at exactly the board's
+// own figure size, so four in hand and four on a tile read as the same four people. The frame is
+// 324 wide against the column's 154 and the figures grow to use it, which trades that reading
+// for a hand you can count at a glance. It is a deliberate exchange, not an oversight.
+// HOW A HAND OF n STANDS ACROSS `usable`: the size, how many are drawn, and how many are only
+// counted. Its own function so that the one place the rule is written is the place a guard can
+// ask, rather than a second copy of the arithmetic living in a test.
+//
+// FLOOR AND NOT ROUND, WHICH A TEST FOUND AND NOT A READER. The scale is chosen so n figures
+// come to exactly `usable`; rounding each one UP then spends more width than the scale was
+// given, so five at 60.8 became five at 61, which is 305 across 304 -- and a hand that fits
+// perfectly overflowed by one. Flooring spends no more than the fit allows.
+function handRow(n, usable){
+  // THE BIGGEST SIZE THE WHOLE HAND STANDS IN ONE ROW AT, AND NO BIGGER THAN HAND_SCALE_MAX.
+  // Below HAND_SCALE_MIN the figures stop being the drawing and start being a texture, so the
+  // row stops shrinking there and the ones that no longer fit are counted instead.
+  var scale = Math.min(HAND_SCALE_MAX, usable / (n * FIGSIZE.fw));
+  if (scale < HAND_SCALE_MIN) scale = HAND_SCALE_MIN;
+  return handRowAt(scale, n, usable);
+}
+
+// AND THE SAME ROW AT A SIZE ALREADY CHOSEN, which is what a frozen hand asks for on every draw
+// after the first: the count falls as people are put down, the size does not move.
+function handRowAt(scale, n, usable){
+  var fw = Math.floor(FIGSIZE.fw * scale), fh = Math.floor(FIGSIZE.fh * scale);
+  var fits = Math.max(1, Math.floor(usable / fw));
+  var more = n > fits ? n - fits + 1 : 0;
+  return {scale: scale, fw: fw, fh: fh, fits: fits,
+          shown: more ? fits - 1 : n, more: more};
+}
+
+function drawHandHeld(e, f){
+  var B = GEO.buildings, n = S.hand.length;
+  var usable = f.width - 2 * B.padX;
+  if (HAND_SCALE === null) HAND_SCALE = handRow(n, usable).scale;
+  var row = handRowAt(HAND_SCALE, n, usable);
+  var fw = row.fw, fh = row.fh, shown = row.shown, more = row.more;
+  var cells = shown + (more ? 1 : 0);
+  var x = Math.round((f.width - cells * fw) / 2);
+  // A FIXED LINE, WHICH IS NOT WHERE THE FIRST DRAFT PUT IT. Placing the floor relative to the
+  // figures' height sank it as they shrank, so the ground moved under a hand that was only
+  // getting bigger. The line is the frame's and the figures stand on it.
+  var foot = Math.round(f.height * HAND_FOOT);
+  el("div", "hline", {left: px(B.padX), top: px(foot), width: px(usable),
+                      height: px(CELL_BORDER)}, e);
+  var swatch = swatchFor(S.hand[n - 1]);
+  for (var i = 0; i < shown; i++){
+    var fig = el("div", "fig", {left: px(x + i * fw), top: px(foot - fh),
+                                width: px(fw), height: px(fh)}, e);
+    fig.innerHTML = hoodSvg(swatchFor(S.hand[i]) || swatch, fw);
+  }
+  if (!more) return;
+  var tag = el("div", "hmore", {left: px(x + shown * fw), top: px(foot - fh),
+                                width: px(fw), height: px(fh),
+                                fontSize: px(Math.round(fh * HAND_MORE_SIZE))}, e);
+  tag.textContent = "+" + more;
+  // AND THE COUNT IN WORDS ONLY WHEN THE ROW NO LONGER CARRIES IT. A complete row is already the
+  // number; printing it underneath would be telling you what you can see.
+  var cap = el("div", "hcap", {left: px(B.padX), top: px(foot + CELL_BORDER + PLATE_DROP),
+                               width: px(usable)}, e);
+  cap.textContent = n + " in hand";
+}
+
 function drawFrame(){
   var B = GEO.buildings;
   var f = lifted(GEO.buildings);
@@ -2526,6 +2630,20 @@ function drawFrame(){
   var nm = el("div", "nm", {fontSize: px(GEO.art.capSize),
                             lineHeight: String(GEO.art.capLh),
                             padding: GEO.art.capPadY + "px " + GEO.art.capPadX + "px"}, e);
+  // AND THE HAND TAKES THE BOX WHILE THERE IS ONE, ahead of the card and its words.
+  //
+  // THE TITLE GOES WITH IT, because a box of acolytes under a building's name would be the two
+  // things disagreeing about what you are looking at. It keeps the cards' own caption element
+  // and its ink, so the frame, DEVOTION and SILVERSMITH stay a row of three.
+  if (handShowing()){
+    nm.textContent = GEO.lines.inHand || "In Hand";
+    nm.style.color = BUILDING_LIVE;
+    drawHandHeld(e, f);
+    return;
+  }
+  // AND AN EMPTY HAND FORGETS THE SIZE IT WAS DRAWN AT, which is the one place that can say so:
+  // every path that puts the last acolyte down ends in a frame without one.
+  HAND_SCALE = null;
   if (!b){
     // THE FRAME IS NEVER EMPTY IN A GAME, and this is not a state a game reaches: the stack
     // opens on its newest live building. It is what the page shows when there are no buildings
@@ -2926,6 +3044,25 @@ function inEffectFor(b, seatId){
 // ONE PER LINE, which is not style. The guards in tests/action_board read a constant by
 // matching `var NAME = ...;` at the start of a line, so a pair sharing a statement is a pair
 // neither of them can check.
+// HOW BIG A HELD ACOLYTE MAY BE DRAWN, AS A MULTIPLE OF THE BOARD'S OWN FIGURE.
+//
+// A CEILING AND A FLOOR, BECAUSE THE SIZE IS FITTED AND A FIT ALONE HAS NEITHER. One acolyte
+// across 304 of frame would be drawn five times life size and read as a portrait; nine would be
+// drawn at a third and read as a pattern. 1.7 is where a single figure still looks like one of
+// the people on the board, and 1.0 is the board's own size, below which the row stops shrinking
+// and starts counting instead.
+//
+// ONE PER LINE, which is not style: the guards read a constant by matching `var NAME = ...;` at
+// the start of a line, so a pair sharing a statement is a pair neither of them can check.
+var HAND_SCALE_MAX = 1.7;
+var HAND_SCALE_MIN = 1;
+// WHERE THE FLOOR THEY STAND ON SITS, down the frame. Low enough that the title clears the
+// tallest row, high enough that the group reads as standing IN the box rather than at the foot
+// of it -- the first draft hung them off the bottom edge and left two thirds of the frame empty.
+var HAND_FOOT = 0.66;
+// AND HOW BIG THE OVERFLOW NUMERAL IS BESIDE THEM, against the figure it stands in place of.
+var HAND_MORE_SIZE = 0.34;
+
 var ORBIT_SECONDS = 8;
 var ORBIT_FRAMES = 192;
 
@@ -3065,6 +3202,14 @@ function hireableNow(b){
   // a card nobody may use would come back as one you MAY hire. The two questions are different
   // questions that happen to share a term, so each asks the window itself.
   if (windowPassed(b)) return false;
+  // AND NOT WHILE YOU ARE HOLDING PEOPLE. A hand is lifted and put down inside one sow, and the
+  // sow is not a moment you may step out of to take a building into service -- so hiring is
+  // refused from the first acolyte picked up until the last one lands.
+  //
+  // S.hand AND NOT THE PHASE, which is the same test sowDone() makes for the same reason: the
+  // sow phase covers before the lift and after the last placement as well, and neither of those
+  // is a hand in the air.
+  if (S.hand.length) return false;
   return !inEffectFor(b, S.seat);
 }
 
@@ -5080,7 +5225,10 @@ function drawFigures(){
   // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
   // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
   // count of a pile that is no longer there, which is worse than no count at all.
-  var old = board.querySelectorAll(".fig, .ftag, .hline, .hcap");
+  // THE BOARD'S OWN FIGURES AND NOTHING ELSE. `.hline` and `.hcap` were swept here while the
+  // hand stood in the column beside the wheel; they are the frame's now, and the frame is
+  // rebuilt whole rather than swept.
+  var old = board.querySelectorAll(".fig, .ftag");
   for (var i = 0; i < old.length; i++) old[i].remove();
 
   // ONE FIGURE SIZE FOR THE WHOLE BOARD, not one per rectangle. Sizing each cell to its own
@@ -5271,11 +5419,15 @@ function drawFigures(){
     });
   });
   // AND WHAT IS IN HAND, DRAWN LAST AND FROM HERE RATHER THAN BESIDE HERE. The held figures are
-  // the same drawing at the same size as the ones on the board -- that is the whole point of
-  // them -- so they have to be drawn after the size is known, and the only place that is true
-  // is the end of this function. Calling it from render() instead would be one ordering to get
-  // wrong on every future path that redraws people.
-  drawHand();
+  // drawn FROM the board's own figure size -- scaled off it, no longer equal to it -- so they
+  // still have to be drawn after that size is known, and the only place that is true is the end
+  // of this function. Calling it from render() instead would be one ordering to get wrong on
+  // every future path that redraws people.
+  //
+  // AND IT IS THE FRAME THAT DRAWS THEM NOW. The frame is rebuilt whole on every call, so a hand
+  // painted into it from anywhere else would be wiped by the next render; asking the frame to
+  // redraw is the only way the two cannot get out of step.
+  drawFrame();
 }
 
 // WHICH SWATCH A PLAYER WEARS. The occupancy and the hand hold player ids -- p1..p4 -- and the
@@ -5287,73 +5439,6 @@ function swatchFor(who){
   return null;
 }
 
-// WHAT YOU ARE HOLDING, STANDING IN THE COLUMN BESIDE THE WHEEL.
-//
-// NOT A RECTANGLE, ON PURPOSE. Every rectangle on this board is a PLACE -- somewhere an acolyte
-// can be sown to and stand -- and a hand is the one thing that is not. So the held figures stand
-// on a line and nothing is drawn round them; giving the hand an edge and a ground would make it
-// the tenth tile, which is the single thing this drawing must not say.
-//
-// THE SAME FIGURE AND THE SAME STACK AS A TILE'S, down to the one-sided jog. Four acolytes in
-// hand and four on a tile have to read as the same four people in two different states, and the
-// instant the hand draws them at a size of its own that stops being true.
-//
-// AND THE SAME OVERFLOW RULE, which is why the box is as deep as the City's. See GEO.hand.
-function drawHand(){
-  // AND WHILE SOMEBODY IS COMING HOME, WHICH IS A PHASE EARLIER. A start-of-turn return lifts
-  // one acolyte in Beginning of Turn and puts them down in the City, and the whole reason it is drawn
-  // as two beats is that the hand is where a figure in transit lives. Gated on the sow phase
-  // alone, that acolyte was drawn NOWHERE between the two clicks: gone from the tile, not yet
-  // in the City, and not in the hand either -- a figure that vanishes and reappears, which is
-  // exactly the motion the two beats exist to avoid.
-  if (!FIGSIZE) return;
-  if (S.phase !== GEO.sowPhase && WALK.rel === null) return;
-  var n = S.hand.length;
-  if (!n) return;
-  // THE CITY'S OWN ROWS, TAKEN AT DRAW TIME. Lining the hand up with the middle of the wheel
-  // was arithmetic in geometry.py against the v1 wheel's rect, and v2's grid is not where that
-  // is -- the held people sat well below the City they were supposed to be level with. The
-  // cell knows where it ended up; ask it.
-  var city = GRIDPOS.city;
-  if (!city) return;
-  var r = {x: GEO.hand.x, y: city.y, width: GEO.hand.width, height: city.height};
-  var f = FIGSIZE;
-  var fits = pileFits(r, f.fh);
-  var tag = n > fits ? n - fits + 1 : 0;
-  var shown = tag ? fits - 1 : n;
-  // FEET FLUSH TO THE INNER BOTTOM EDGE, the rule a rectangle's row keeps -- which is why this
-  // lands on the City's line rather than near it.
-  var foot = r.y + r.height - CELL_BORDER;
-  var x = r.x + (r.width - f.fw) / 2;
-  var seat = swatchFor(S.hand[n - 1]);
-  // NOTHING IS DRAWN AROUND THEM. A pen was tried here -- two sides and a floor, open at the
-  // top -- and taken back out: on a board where every rectangle is a place an acolyte can be
-  // sown to, even three sides of one is the beginning of a tenth. What the hand gets is the
-  // line its people stand on, which is what every other group of figures on this board has,
-  // and the words underneath saying which group it is.
-  el("div", "hline", {left: px(r.x), top: px(foot), width: px(r.width), height: px(CELL_BORDER)});
-  // AND IT SAYS WHAT IT IS, BELOW THE LINE, where a duty tile keeps its plate of icons. The top
-  // is where a pile that deep would be standing.
-  var cap = el("div", "hcap", {left: px(r.x), top: px(foot + CELL_BORDER + PLATE_DROP),
-                               width: px(r.width)});
-  cap.textContent = "in hand";
-  if (tag){
-    var tside = (shown % 2) ? f.lean : 0;
-    var tg = el("div", "ftag htag",
-                {left: px(x + tside), top: px(foot - f.fh - shown * f.step),
-                 width: px(f.fw), height: px(f.fh * HOOD.step),
-                 background: HOOD.swatch[seat] || "#8fae6a",
-                 fontSize: px(Math.max(8, f.fh * HOOD.step * 0.62))});
-    tg.textContent = "+" + tag;
-  }
-  for (var i = 0; i < shown; i++){
-    var up = shown - 1 - i;
-    var side = (up % 2) ? f.lean : 0;
-    var e = el("div", "fig hfig", {left: px(x + side), top: px(foot - f.fh - up * f.step),
-                                   width: px(f.fw), height: px(f.fh)});
-    e.innerHTML = hoodSvg(swatchFor(S.hand[i]) || seat, f.fw);
-  }
-}
 
 // PICKING UP AND PUTTING DOWN, AND NEITHER OF THEM IS A RULE.
 //
