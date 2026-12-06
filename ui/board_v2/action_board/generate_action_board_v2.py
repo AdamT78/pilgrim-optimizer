@@ -1626,14 +1626,12 @@ def building_stack() -> dict:
             "level": entry["level"],
             "liveRound": row["live_round"],
             "owner": row["owner"],
-            # WHO HIRED IT THIS TURN, WHICH IS ALWAYS NOBODY TODAY, and the field is here
-            # anyway. `in effect` is owned OR hired-this-turn, and the second half is not
-            # recoverable from engine state: transition.py folds a hire into the turn's used
-            # set, so afterwards the engine knows a building was USED this turn and not that it
-            # is working for the player who paid. See ui/board_v2/docs/buildings_brief.md
-            # section 12. Carrying the field as a recorded null rather than leaving it out
-            # means the page reads data for both halves of the rule instead of one half of it
-            # and a hole, and the day the recorder can answer, this line is where it arrives.
+            # WHO HIRED IT THIS TURN, which is a seat now and was null in every recording
+            # until the engine could derive it. `in effect` is owned OR hired-this-turn, and the
+            # second half used to be unrecoverable: a turn folded its hires into `used_buildings`
+            # and the engine afterwards knew a building had been USED without knowing somebody
+            # had paid to borrow it. `TurnProgress.hired_buildings` reads the turn's own
+            # BUILDING_HIRED events, so this line now carries the answer it was left here for.
             "hiredBy": row.get("hired_by"),
             "donated": bool(row["donated"]),
             "usable": bool(row["usable"]),

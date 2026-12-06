@@ -2553,8 +2553,15 @@ function drawFrame(){
   if (terms){
     var t = el("div", "bterms", {left: px(B.padX), top: px(y), width: px(B.termsW),
                                  fontSize: px(buildingWordSize()),
-                                 color: b.liveRound > BUILDINGS.round ? BUILDING_WAITING
-                                                                      : "var(--line)"}, e);
+                                 // GOLD MEANS "YOU MAY CHOOSE THIS" EVERYWHERE ON THIS BOARD,
+                                 // so a line the engine will refuse must not wear it. The
+                                 // remaining case this carries on its own is
+                                 // INSUFFICIENT_RESOURCE, where the price is still the truth
+                                 // and worth printing -- the colour is what says it cannot be
+                                 // paid, and `acting_resources` is in the recording for the
+                                 // day the line wants to say by how much.
+                                 color: (b.usable && b.liveRound <= BUILDINGS.round)
+                                        ? "var(--line)" : BUILDING_WAITING}, e);
     t.textContent = terms;
     y += t.offsetHeight + B.lineGap;
   }
@@ -2741,10 +2748,34 @@ function markBuildingSel(){
 // THE ENGINE'S OWN CLASSIFICATION DECIDES IT, not a chain of guesses about owner and donated.
 // `sourceType` is what building_ability_source() concluded for the acting player, so the board
 // draws the engine's answer rather than re-deriving one beside it.
+// THE REASONS THE TERMS LINE HAS TO ANSWER TO, spelled as the engine spells them. These are
+// `BuildingAbilityReason` values, and tests/test_building_frame_reasons.py pins them against the
+// enum from the engine's own lane -- this lane cannot import the engine, so the drift has to be
+// caught from the other side.
+//
+// ONE PER LINE, which is not style: the guards read a constant by matching `var NAME = ...` at
+// the start of a line.
+var BUILDING_REASON_USED = "already_used";
+var BUILDING_REASON_IN_EFFECT = "effect_applies_for_rest_of_turn";
+var BUILDING_REASON_NO_MERCHANT_RESOURCE = "merchant_resource_none";
+
 function buildingTerms(b){
   if (!b) return "";
   if (b.donated) return "";
   if (b.liveRound > BUILDINGS.round) return "Arrives in round " + b.liveRound;
+  // WHAT THE TURN HAS ALREADY DONE WITH IT COMES BEFORE WHAT IT WOULD COST, because a price is
+  // an offer and these are not offers -- the engine refuses the hire in every one of them. This
+  // line used to fall straight through to the hire and tell a player to pay for a building they
+  // had already paid for this turn; measured across the corpus it misreported 42 rows.
+  //
+  // THE WORDING IS THE GAME'S OWN, shortened to this frame's register. The play view says
+  // "In effect for the rest of this turn.", "Cannot be used: already used this turn." and
+  // "Cannot be hired: the Merchant names no hire resource."; docs/guides/what_the_game_says.md
+  // is where those live, and no new sentence is invented here.
+  if (b.reason === BUILDING_REASON_IN_EFFECT) return "In effect for the rest of this turn";
+  if (b.reason === BUILDING_REASON_USED) return "Used this turn";
+  if (b.reason === BUILDING_REASON_NO_MERCHANT_RESOURCE)
+    return "The Merchant names no hire resource";
   if (b.sourceType === "own_active") return "Yours \u2014 free to use";
   if (b.hireResource){
     // THE WILDCARD IS NAMED FOR WHAT IT DOES, and WHICH resource is the wildcard is asked of

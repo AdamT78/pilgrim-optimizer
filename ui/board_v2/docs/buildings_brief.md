@@ -620,13 +620,18 @@ frame, and the phase rule about when a selection means anything. Nothing hireabl
 same order the placement cue was built in — named, carried, and silent for a while before it had
 anything behind it.
 
-**One state the board cannot see at all today.** `building_ability_source` never returns
-`EFFECT_APPLIES_FOR_REST_OF_TURN`; `_used_building_ability_reason` in `tools/play_server.py`
-derives it by consulting its own list of permitters. `capture_building_state.py` reads the engine
-function only, so section 11's distinction is invisible to this board until either the engine
-takes the rule over or the capture tool derives it the same way — and the second would put a rule
-in a second place, which is exactly what the capture tool was written to avoid. The first looks
-right; it is an engine change and is not this board's to make.
+**~~One state the board cannot see at all today.~~** It can now, and the fix was the one this
+paragraph predicted. It used to read: `building_ability_source` never returns
+`EFFECT_APPLIES_FOR_REST_OF_TURN`, `tools/play_server.py` derives it from its own list of
+permitters, and the capture tool reads the engine only — so the distinction was invisible here
+until either the engine took the rule over or the capture tool derived it a second time. It
+called the second option a rule in two places and the first one right, while noting it was an
+engine change and not this board's to make.
+
+The engine change was made. `PERMITTER_BUILDING_IDS` and `building_ability_in_turn()` live in
+`pilgrim/rules/buildings.py`, the capture tool asks that instead of the bare position lookup, and
+the board sees the state. Worth keeping as written, because the reasoning picked the right one of
+two options before either had been tried.
 
 Three things it needs from the start. The names and the effect text come from
 `configs/buildings.json`, the way every other piece of wording on this board comes from data and
@@ -636,6 +641,181 @@ than from geometry. And the frame and the column both take their type and their 
 elements at paint time, which in the generator means they are siblings of the cards and the plates
 rather than copies of their CSS — the mock has to carry computed values across by hand and that
 is the one piece of it that should not survive into the build.
+
+### Hiring is four mechanisms, and in three of them it is not a gesture
+
+This was written assuming the transaction stage would need a verb — press Hire, choose a
+building, pay. Driving the engine says otherwise. Every building that can be hired reaches a turn
+in exactly one of four ways, and they partition the catalogue cleanly:
+
+| how it reaches a turn | the field | buildings |
+| --- | --- | --- |
+| its own turn step | `BuildingActivationStep`, `BuildingRelocationStep` | brewery, customs_house, dormitory, grain_store, guild, indulgences, inquisition, wagon_yard |
+| a field on the duty action | `hired_building_id` | chapel, chapter_house, infirmary, mill, mint, quarry, well |
+| a field on the sow | `sow_route_building_id`, and a secondary | cloisters, kogge |
+| a field on the taxation | `taxation_majority_building_id` | customs_house |
+
+Four of the catalogue — pulpit, reliquary, scriptorium, stone_yard — appear in none of them and
+are not hireable at all today.
+
+**Only the first of the four is something a player DOES.** In the other three the hire is an
+attribute of a choice already being made: which route, which duty action, which taxation. You do
+not hire Kogge and then take a route — choosing a route that only exists because Kogge is
+reachable IS the hire, and the engine prices it on the action. Ten of the seventeen hireable
+buildings work that way.
+
+**This was first read as "the hire mark has no job", and that was wrong.** The reasoning slid
+from *hiring is an attribute of the action* — true, and a fact about how the engine encodes a
+turn — to *hiring is not a gesture*, which is a claim about the player and does not follow. A
+person deciding to hire Kogge is plainly making a decision, and making it before they choose a
+route. The encoding does not get to set the order a player decides things in. It only requires
+that at Confirm, every decision has resolved into one action.
+
+### The hire mark is a filter, and that is the whole transaction stage
+
+`legal_actions` returns complete, terminal, fully-specified turns, because that is what a search
+wants to enumerate. An interface wants the opposite: the interior nodes of the same tree,
+disclosed one at a time. Those are two shapes over one set of rules, and the tree is recovered by
+filtering the list. Measured on `kogge_cloisters_hire_both_opponent_001`:
+
+```
+343 actions        press Hire -> the position names Kogge and Cloisters
+-> 293   hire Kogge           8 duties still open, Cloisters still available
+-> 264   and Cloisters        28 distinct routes still open
+->  17   pick Produce Wheat   10 routes
+->   1   pick a route         Confirm
+```
+
+Nothing is invented at any step. **A choice is offerable exactly when the filtered set is
+non-empty**, so a player can never be walked into a position the engine would refuse, and the
+filter is set intersection, so it works in whatever order the choices are made — building first,
+or duty first, as the player prefers.
+
+So the mark keeps the verb it looks like it has. Pressing Hire does not commit anything: it
+narrows, the way choosing a duty narrows, and redo phase backs out of it. That is the
+provisionality the sow already has, and the player's mental model — *I hired Kogge, so I can do
+more* — is exactly what the rules say happens.
+
+**And the scale is not a problem.** Across 160 scenarios the median position offers five legal
+actions and the worst found offers 715; thinned to the fields a menu filters on, that worst case
+is 85 KB of JSON, against the 1256 KB sprite sheet this board already inlines. There is no need
+for an engine that answers partial choices, because filtering answers them for nothing.
+
+### What the engine decides, and what this board decides
+
+The engine is the only thing that decides what is legal and what it costs. That is not a
+preference, it is the bug in section 5's frame written as a rule: the terms line computed
+availability from `sourceType` when the engine had already concluded it, and was wrong for 42
+rows of the corpus.
+
+The engine does NOT decide the order or the grouping of the choices. The flat list is a search
+artefact, and factoring it into Hire, then duty, then route, is presentation. One sentence keeps
+both honest: **every path this board offers is backed by at least one real action, and Confirm
+submits a real action.** Under that rule the board may present any tree it likes and still cannot
+invent legality.
+
+The arrangement to avoid is the mirror image — the board CONSTRUCTING an action from its own
+model and asking the engine to validate it. It sounds equivalent and is not: a board that can
+construct has opinions about what is constructible, and those opinions are a second copy of the
+rules. Filtering holds no opinions.
+
+Two costs come with this and should be expected rather than discovered. The board can only make
+distinctions the engine makes, so the declined skip below is in the data whether or not it is
+wanted as a choice. And because the enumeration is built for completeness rather than legibility,
+groups of actions a player would call one decision have to be projected into one — the engine's
+own allocation code hit this first and solved it with a canonical vector, its docstring being
+about one decision offering "eight hundred and fifty-eight ways of doing sixty-four things". That
+projection is where this board's bugs will live. It is presentation work, so getting it wrong
+looks wrong, which is a great deal better than being quietly wrong about a rule.
+
+### What the status line carries
+
+The board already has the rest of the grammar: select, then confirm, with the commit mark
+appearing the moment something is chosen, and redo turn and redo phase beside it. The sow is held
+in browser preview until Confirm. So what is missing is that **the status line carries what the
+pending choice costs, and Confirm commits it**.
+
+Four things the line has to be able to say, each found by asking the engine rather than by
+guessing:
+
+**It must be plural.** In `kogge_cloisters_hire_both_opponent_001`, 264 of 343 legal actions hire
+TWO route buildings in one sow — Kogge and Cloisters, one wheat each. A line that can only say
+"pay 1" cannot describe most of that position.
+
+**It must name the buildings, not just the price.** The line is the only place a player learns
+that Kogge and Cloisters are *why* that route is on offer. Section 11 argued the in-effect cards
+answer "why do I have that route?"; this is where the answer is actually delivered.
+
+**It must speak when nothing is owed.** The four payment shapes are both hired from a player, both
+from the market, one owned and one hired, and both owned — and the last costs nothing. If the line
+appears only when there is a bill, a player using an owned Kogge gets no sign that Kogge is what
+opened the route, which is the same silence the card has.
+
+**It must read the engine's resource, not the merchant's.** Measured across the corpus, the hire
+resource equals what the merchant stands on in 98 of 98 offers, with no exceptions — so deriving
+it from the merchant would work today. It should still be read from the recording's
+`hire_resource`, because the equality is a fact about the current rules rather than a contract,
+and a second place for a rule is what the permitter work was spent removing.
+
+And Confirm's own enabled state comes from the engine. Whether a two-hire sow is affordable is not
+a subtraction for the page to do: the engine answers it by offering the action or not.
+`acting_resources` is in the recording so the line can SAY the arithmetic, not perform it. The
+frame already made this mistake once — it offered hires the engine refused for 42 rows of the
+corpus, because it read `sourceType` and never `usable`.
+
+### Every spend is opted into, and no bad play is prevented
+
+**The board never selects a paying variant on a player's behalf, and never refuses one either.**
+Those are two halves of one rule and the second is as important as the first: it is not this
+board's business to stop a player making a poor trade.
+
+That turned out to be cheaper to honour than feared, because **hiring almost always changes what
+the action does**. Comparing whole engine states rather than purses, the actions on offer are
+genuinely different plays rather than one play at two prices, so there is no hidden variant for
+the board to silently prefer.
+
+**With exactly one exception, and it is worth knowing by name.** In
+`bank_active_give_alms_hire_mill_market_wheat3_001` the acting player holds one silver and two
+wheat, and `give_alms_paid` reaches an identical full state whether Mill is hired or not: Mill
+waives the wheat an Alms Duty expends, and hiring Mill costs a wheat, so at that holding the
+waiver and the fee cancel exactly. **The player pays a wheat to save a wheat.** One case in sixty
+scenarios, legal, not a bug, and exactly the trap the rule above protects against — the defence is
+that the line names the price before Confirm, and nothing else.
+
+Two earlier candidates for the same claim did not survive checking, and are recorded because the
+mistake is easy to repeat: Produce Wheat with Well against taking the Tithe, and a Cloisters route
+against the same route declined, both tie on resources and differ elsewhere in the state. **A
+"same outcome" test that compares purses and not acolytes will manufacture ties that are not
+there.**
+
+### The Bank is a currency, and it is the one real choice between two prices
+
+`bank_payment_building_id` is not another hire. It is a substitution that names the hire it
+covers, through `bank_payment_hired_building_id`, and the only thing it changes is which coin
+leaves the player's hand:
+
+```
+holds stone 0 / silver 2 / wheat 2, owns the Bank
+  hire Infirmary for 1 wheat                        -> silver 2 / wheat 1
+  hire Infirmary, Bank swaps the wheat for 1 silver -> silver 1 / wheat 2
+```
+
+Same allocation, same hire, same outcome. **This is the only mechanism on the board that offers
+one action at two prices**, and the board cannot choose well between them, because whether wheat
+or silver is dearer depends entirely on what the player intends next. So it is not folded into the
+price as "1 silver (via Bank)" — that would hide a decision. It reads as a second clause the
+player opts into, after the hire has stated its own cost.
+
+### One free choice that still changes what is drawn
+
+For an OWNED route building the skip may be declined: the same route reaches the same state with
+or without naming Cloisters, and it costs nothing either way. But taking it emits the committed
+`BUILDING_BONUS`, which marks Cloisters spent for the turn — so its card goes charcoal and reads
+as in effect, and declining leaves it looking untouched.
+
+The two paths therefore differ in the only respect the board can see, and in nothing a player
+would feel this turn. It is a real choice with no mechanical consequence, which is an awkward
+thing to put in a status line. Left open in section 13 rather than answered here.
 
 ---
 
@@ -682,6 +862,27 @@ false, so the light does not reach it, and the grid tests pin both the owned-and
 hired-and-donated cases to that one constant.
 
 **The special cases around owned buildings**, which section 10 defers.
+
+**~~What the hire mark becomes, or whether it goes.~~** Answered in section 12, after the first
+answer there was wrong: it is a filter over the legal actions, and pressing it narrows rather
+than commits. What stays open is narrower and is a drawing question — the glyph has to read as
+*narrow what I may do* rather than *buy something*, and those are not the same picture.
+
+**How the choices are grouped once the filter runs.** Seventeen actions can remain after three
+choices, differing in ways a player would call one decision. The engine groups nothing; the
+projection is this board's, and section 12 says it is where the bugs will live. No rule for it
+has been written.
+
+**How a declined skip is presented.** Section 12's last paragraph: for an owned route building the
+same route reaches the same state whether the building is named or not, at no cost, but naming it
+marks the card spent. A choice that changes only what is drawn is not obviously a choice to put
+in words.
+
+**Whether one sow can hire from two different payees.** Not found in the corpus: in every
+two-route sow both hires go to the same place, because the scenarios put both buildings in one
+opponent's hands or both in the market. A position with Kogge on a player's board and Cloisters in
+the market should produce one wheat to a player and one to the bank. The status line should
+tolerate it rather than assume the single payee, and a scenario to settle it would be cheap.
 
 **Five of the nine playtest scenarios model positions the rules forbid.** `cloisters_loop_2p`,
 `cloisters_reach_2p`, `conversions_2p`, `kogge_2p` and `kogge_and_cloisters_2p` each put a
