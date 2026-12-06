@@ -7213,6 +7213,14 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         'var GEO = {players: [{id: "p1", label: "Player 1"}, {id: "p2", label: "Player 2"}]};',
         'var TITHE = {wild: "cornucopia"};',
         "var BUILDINGS = {round: 5};",
+        # THE LINE ANSWERS TO THREE ENGINE REASONS BY NAME, so the harness has to carry them or
+        # the first branch throws. Read from the template rather than spelt here, which is how
+        # the rest of this file reads a constant: a renamed value fails loudly instead of
+        # silently testing a copy.
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
         _function(tmpl, "buildingPayee"),
         _function(tmpl, "buildingTerms"),
         "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
@@ -14394,3 +14402,93 @@ def test_pressing_the_card_already_chosen_changes_nothing(tmpl):
     assert out["other"]["sel"] == "kogge", "pressing another card did not replace the selection"
     assert (out["other"]["painted"], out["other"]["framed"]) == (1, 1), (
         "a real change did not repaint exactly once: %s" % (out["other"],))
+
+
+@needs_node
+def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
+    """A PRICE IS AN OFFER, AND AN UNUSABLE BUILDING IS NOT OFFERING ANYTHING.
+
+    The line used to branch on donated, arrival, ownership and a hire resource, and never once
+    on `usable` or `reason`. So a building already hired this turn still read "Hire: 1 silver to
+    Player 2", and one already used still read "Yours - free to use". Swept across the scenario
+    corpus that was 42 rows telling a player to take an action the engine would refuse.
+
+    THE THREE NAMED REASONS SAY WHAT IS TRUE INSTEAD. The fourth refusal this can carry,
+    INSUFFICIENT_RESOURCE, keeps its price on purpose -- the price is still the truth and the
+    player's purse is what fails -- and loses its gold instead, which is tested below it.
+
+    Falsify: drop any of the three branches; put them after the hire branch, where the hire wins;
+    answer `usable` instead of the reason, which would silence the unaffordable price too.
+    """
+    answers = _node("\n".join([
+        'var BUILDINGS = {round: 8};',
+        'var TITHE = {wild: "cornucopia"};',
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        'function buildingPayee(b){ return "to the bank"; }',
+        _function(tmpl, "buildingTerms"),
+        "function row(o){ return {donated: !!o.donated, liveRound: o.liveRound || 4,"
+        "   reason: o.reason === undefined ? null : o.reason,"
+        "   sourceType: o.sourceType || 'unavailable', usable: !!o.usable,"
+        "   hireResource: o.hireResource === undefined ? null : o.hireResource,"
+        "   hireCost: o.hireCost === undefined ? 1 : o.hireCost}; }",
+    ]), "({"
+        " usedHire: buildingTerms(row({reason: 'already_used', sourceType: 'live_market_hire',"
+        "                              hireResource: 'silver'})),"
+        " usedOwn: buildingTerms(row({reason: 'already_used', sourceType: 'own_active'})),"
+        " permitter: buildingTerms(row({reason: 'effect_applies_for_rest_of_turn',"
+        "                               hireResource: 'wheat'})),"
+        " noMerchant: buildingTerms(row({reason: 'merchant_resource_none'})),"
+        " poor: buildingTerms(row({reason: 'insufficient_resource', hireResource: 'wheat'})),"
+        " freeOwn: buildingTerms(row({sourceType: 'own_active', usable: true})),"
+        " offered: buildingTerms(row({sourceType: 'live_market_hire', usable: true,"
+        "                             hireResource: 'wheat'}))"
+        "})")
+
+    assert "Hire" not in answers["usedHire"], (
+        "a building already hired this turn still offers a hire: %r" % answers["usedHire"])
+    assert "free to use" not in answers["usedOwn"], (
+        "a building already used still calls itself free to use: %r" % answers["usedOwn"])
+    assert "Hire" not in answers["permitter"], (
+        "a permitter in effect still offers a hire: %r" % answers["permitter"])
+    # SAYING NOTHING IS ITS OWN BUG, which is why this asks for the sentence rather than for
+    # the absence of a price. With no branch, this row carries no hire resource and falls
+    # through to the empty string -- so a live building the player cannot hire would show a
+    # blank where its terms belong, and the frame would look like it had forgotten the card.
+    assert "Hire" not in answers["noMerchant"], (
+        "a hire with no merchant resource still offers a price: %r" % answers["noMerchant"])
+    assert "Merchant" in answers["noMerchant"], (
+        "a live building that cannot be hired because the Merchant names no resource says %r, "
+        "which leaves the terms line blank" % answers["noMerchant"])
+
+    # AND THE TWO THAT ARE REAL OFFERS STILL READ AS OFFERS, so the fix cannot have been
+    # "say nothing whenever anything is set".
+    assert answers["freeOwn"].startswith("Yours")
+    assert answers["offered"].startswith("Hire:")
+    # THE UNAFFORDABLE ONE KEEPS ITS PRICE. Its refusal is carried by colour, not by silence.
+    assert answers["poor"].startswith("Hire:"), (
+        "an unaffordable hire stopped naming its price, so the player cannot see what they are "
+        "short of: %r" % answers["poor"])
+
+
+@needs_node
+def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
+    """GOLD MEANS "YOU MAY CHOOSE THIS" EVERYWHERE ON THIS BOARD, which is the argument that kept
+    it off the phase marker and off a card that has not arrived. A terms line the engine will
+    refuse must not wear it.
+
+    Falsify: paint every arrived line gold; key the colour on the arrival round alone, which is
+    what it used to do; key it on `reason` being null, which misses the unaffordable hire.
+    """
+    paint = _code(_function(tmpl, "drawFrame"))
+    assert "b.usable" in paint, (
+        "the frame paints its terms line without consulting `usable`, so a refusal can still "
+        "arrive in the colour that means you may take it")
+    match = re.search(r"color:\s*\(([^)]*)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint)
+    assert match, "the gold branch of the terms colour is no longer a condition this can read"
+    condition = match.group(1)
+    assert "usable" in condition and "liveRound" in condition, (
+        "the gold condition is %r, which does not weigh both whether it has arrived and whether "
+        "the engine would allow it" % condition)
