@@ -74,7 +74,7 @@ SCENARIOS = ROOT / "scenarios" / "playtest"
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "source", "start_of_turn", "end_of_turn")
+    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -88,6 +88,7 @@ def _engine() -> Engine:
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.rules.buildings import (
             END_OF_TURN_BUILDING_IDS,
+            ROUTE_BUILDING_IDS,
             START_OF_TURN_BUILDING_IDS,
             building_ability_in_turn,
         )
@@ -103,6 +104,7 @@ def _engine() -> Engine:
         source=building_ability_in_turn,
         start_of_turn=frozenset(START_OF_TURN_BUILDING_IDS),
         end_of_turn=frozenset(END_OF_TURN_BUILDING_IDS),
+        route=frozenset(ROUTE_BUILDING_IDS),
     )
 
 
@@ -198,6 +200,15 @@ def capture(state, config, eng: Engine) -> dict:
         # ui/board_v2/docs/buildings_brief.md section 12.
         "start_of_turn_buildings": sorted(eng.start_of_turn),
         "end_of_turn_buildings": sorted(eng.end_of_turn),
+        # AND THE THIRD MOMENT, WHICH IS THE SOW ITSELF. Kogge and Cloisters shape where
+        # acolytes may go while they are being placed, so their window opens with the turn and
+        # shuts when the sow does -- the engine says the same thing from the other side, by
+        # counting a committed sow's route buildings among the turn's spent abilities.
+        #
+        # ROUTE_BUILDING_IDS AND NOT PERMITTER_BUILDING_IDS. The permitters include Customs
+        # House, Scriptorium and the Bank, which are not about the sow at all; the two that are
+        # is exactly what the engine's route set holds.
+        "route_buildings": sorted(eng.route),
         "player_count": len(state.players),
         "buildings": rows,
     }

@@ -7323,55 +7323,129 @@ def test_the_frame_opens_on_the_most_recently_arrived_building(tmpl):
 
 
 @needs_node
-def test_in_effect_is_ownership_or_a_hire_and_nothing_else(tmpl):
-    """THE ONE RULE THAT SAYS WHOSE OPTIONS A BUILDING WIDENS, ASKED SEVEN WAYS.
+def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
+    """THE ONE RULE THAT SAYS WHOSE OPTIONS A BUILDING WIDENS, ASKED FOURTEEN WAYS.
 
-    In effect means the viewing player's choices are wider because of this building: they own
-    it, or they hired it this turn. It is the one thing a card carries that is about the PLAYER
-    rather than about the building, which is why none of the four existing channels could say it
-    -- the name's colour is liveness, the left edge is ownership by whoever, the frame is
-    selection and the round is arrival.
+    In effect means the viewing player's choices are wider because of this building: they own it
+    or they hired it this turn, AND its moment has not gone. It is the one thing a card carries
+    that is about the PLAYER rather than about the building, which is why none of the four
+    existing channels could say it -- the name's colour is liveness, the left edge is ownership
+    by whoever, the frame is selection and the round is arrival.
 
-    THE THREE NEAR MISSES ARE THE POINT. Owned by somebody else is not it. Hired by somebody
-    else is not it. And a donated building is not it either, provisionally -- the rule is one
-    named constant so that changing the answer is changing one line. Each of those is a rule
-    that a plausible one-line predicate gets wrong.
+    THE WINDOW WAS THE HALF THIS RULE WAS MISSING, AND OWNING ONE IS NOT AN EXEMPTION. The rule
+    read ownership-or-hire and stopped, so after the acolytes were up an owned Dormitory kept its
+    iron turning beside a name that had already gone grey -- one card making two opposite claims,
+    and the lit one promising an ability the engine would refuse. A window is a rule about WHEN,
+    and it closes on the owner exactly as it closes on a hirer.
 
-    Falsify: drop the seat comparison and light every owned building; drop the hire clause; or
-    read the donated answer from anywhere but BUILDING_DONATED_IN_EFFECT.
+    THE THREE NEAR MISSES ARE STILL THE POINT. Owned by somebody else is not it. Hired by
+    somebody else is not it. And a donated building is not it either, provisionally -- the rule
+    is one named constant so that changing the answer is changing one line. Each of those is a
+    rule that a plausible one-line predicate gets wrong.
+
+    DONATED OUTRANKS THE WINDOW, which is the same order the name's ink keeps: gone for good
+    beats gone for now, and a red card does not turn grey for a passing reason.
+
+    Falsify: drop the seat comparison and light every owned building; drop the hire clause; read
+    the donated answer from anywhere but BUILDING_DONATED_IN_EFFECT; or drop the window check and
+    let an owned Dormitory stay lit through the sow.
     """
     src = _code(_function(tmpl, "inEffectFor"))
+    assert "windowPassed" in src, (
+        "the predicate never asks the window, so an owned start-of-turn building stays in "
+        "effect after its moment has gone:\n%s" % src)
     assert "BUILDING_DONATED_IN_EFFECT" in src, (
         "the donated answer is written into the predicate instead of being the one named "
         "constant it is meant to be:\n%s" % src)
     assert "hiredBy" in src, "the predicate has no hire clause, so it is half the rule"
 
     answers = _node("\n".join([
-        'var GEO = {players: [{id: "p1"}, {id: "p2"}, {id: "p3"}, {id: "p4"}]};',
+        'var GEO = {players: [{id: "p1"}, {id: "p2"}, {id: "p3"}, {id: "p4"}],',
+        '           readyPhase: "ready", sowPhase: "sow", endTurnPhase: "endturn"};',
+        'var S = {phase: "ready"};',
+        'var BUILDINGS = {startOfTurn: ["dormitory"], endOfTurn: ["library"],',
+        '                 routes: ["cloisters"]};',
         "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
         _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "windowPassed"),
         _function(tmpl, "inEffectFor"),
-        "function b(o){ return {owner: o.owner === undefined ? null : o.owner,",
+        "function b(o){ return {id: o.id || 'guild',",
+        "                      owner: o.owner === undefined ? null : o.owner,",
         "                      hiredBy: o.hiredBy === undefined ? null : o.hiredBy,",
         "                      donated: !!o.donated}; }",
-    ]), "({"
-        " ownedByViewer: inEffectFor(b({owner: 1}), 'p2'),"
-        " ownedByOther: inEffectFor(b({owner: 0}), 'p2'),"
-        " hiredByViewer: inEffectFor(b({hiredBy: 1}), 'p2'),"
-        " hiredByOther: inEffectFor(b({hiredBy: 0}), 'p2'),"
-        " donatedAndOwned: inEffectFor(b({owner: 1, donated: true}), 'p2'),"
-        " donatedAndHired: inEffectFor(b({owner: 1, hiredBy: 1, donated: true}), 'p2'),"
-        " market: inEffectFor(b({}), 'p2'),"
-        " noSuchSeat: inEffectFor(b({owner: 1}), 'p9'),"
-        " nothing: inEffectFor(null, 'p2')"
-        "})")
+        "function ask(phase){ S.phase = phase; return {",
+        "  ownedByViewer: inEffectFor(b({owner: 1}), 'p2'),",
+        "  ownedByOther: inEffectFor(b({owner: 0}), 'p2'),",
+        "  hiredByViewer: inEffectFor(b({hiredBy: 1}), 'p2'),",
+        "  hiredByOther: inEffectFor(b({hiredBy: 0}), 'p2'),",
+        "  donatedAndOwned: inEffectFor(b({owner: 1, donated: true}), 'p2'),",
+        "  donatedAndHired: inEffectFor(b({owner: 1, hiredBy: 1, donated: true}), 'p2'),",
+        "  market: inEffectFor(b({}), 'p2'),",
+        "  noSuchSeat: inEffectFor(b({owner: 1}), 'p9'),",
+        "  nothing: inEffectFor(null, 'p2'),",
+        "  ownedWindowBuilding: inEffectFor(b({id: 'dormitory', owner: 1}), 'p2'),",
+        "  hiredWindowBuilding: inEffectFor(b({id: 'dormitory', hiredBy: 1}), 'p2'),",
+        "  ownedLibrary: inEffectFor(b({id: 'library', owner: 1}), 'p2'),",
+        "  ownedRoute: inEffectFor(b({id: 'cloisters', owner: 1}), 'p2'),",
+        "  hiredRoute: inEffectFor(b({id: 'cloisters', hiredBy: 1}), 'p2'),",
+        "  donatedWindowBuilding:",
+        "    inEffectFor(b({id: 'dormitory', owner: 1, donated: true}), 'p2')",
+        "}; }",
+    ]), "({ready: ask('ready'), sow: ask('sow'), action: ask('action'),"
+        "  endturn: ask('endturn')})")
 
     donated = _decl(tmpl, "BUILDING_DONATED_IN_EFFECT") == "true"
-    want = {"ownedByViewer": True, "ownedByOther": False,
-            "hiredByViewer": True, "hiredByOther": False,
-            "donatedAndOwned": donated, "donatedAndHired": donated,
-            "market": False, "noSuchSeat": False, "nothing": False}
-    assert answers == want, "the rule answers %s and should answer %s" % (answers, want)
+    # THE HALF THAT NO PHASE CHANGES: whose building it is. Somebody else's is never in effect
+    # for you, an unowned one is nobody's, and a seat nobody holds answers for no one.
+    for phase in ("ready", "sow", "action", "endturn"):
+        got = answers[phase]
+        assert got["ownedByOther"] is False, "%s: somebody else's building is in effect" % phase
+        assert got["hiredByOther"] is False, "%s: somebody else's hire is in effect" % phase
+        assert got["market"] is False and got["nothing"] is False
+        assert got["noSuchSeat"] is False, "%s: a seat nobody holds is in effect" % phase
+        assert got["donatedAndOwned"] is donated and got["donatedAndHired"] is donated
+        # AND DONATED OUTRANKS THE WINDOW IN EVERY PHASE, red over grey: gone for good beats
+        # gone for now, which is the order the name's ink already keeps.
+        assert got["donatedWindowBuilding"] is donated, (
+            "%s: a donated building answers the window instead of its own permanent fact"
+            % phase)
+
+    # AND THE HALF THAT EVERY PHASE CHANGES, for a card that IS yours. Three buildings, three
+    # windows: Guild has none and runs until the resolution, Dormitory's is the start of the
+    # turn, Library's is the end. Each is asked as an owner's card AND as a hire, because the
+    # whole point of the fix is that those two are not treated differently.
+    want = {"ready":   {"guild": True,  "dormitory": True,  "library": True,
+                        "cloisters": True},
+            "sow":     {"guild": True,  "dormitory": False, "library": True,
+                        "cloisters": True},
+            "action":  {"guild": True,  "dormitory": False, "library": True,
+                        "cloisters": False},
+            "endturn": {"guild": False, "dormitory": False, "library": True,
+                        "cloisters": False}}
+    for phase, row in want.items():
+        assert answers[phase]["ownedByViewer"] is row["guild"], (
+            "%s: a building with no window answers %s and should answer %s"
+            % (phase, answers[phase]["ownedByViewer"], row["guild"]))
+        assert answers[phase]["hiredByViewer"] is row["guild"]
+        assert answers[phase]["ownedWindowBuilding"] is row["dormitory"], (
+            "%s: an OWNED Dormitory answers %s and should answer %s -- owning one is not an "
+            "exemption from its window, and a lit card whose moment has gone promises an "
+            "ability the engine would refuse"
+            % (phase, answers[phase]["ownedWindowBuilding"], row["dormitory"]))
+        assert answers[phase]["hiredWindowBuilding"] is row["dormitory"], (
+            "%s: a HIRED Dormitory answers %s and should answer %s"
+            % (phase, answers[phase]["hiredWindowBuilding"], row["dormitory"]))
+        assert answers[phase]["ownedLibrary"] is row["library"], (
+            "%s: Library answers %s and should answer %s -- its moment is the end of a turn "
+            "and it is the one card still live there"
+            % (phase, answers[phase]["ownedLibrary"], row["library"]))
+        # AND THE SOW'S OWN PAIR, whose moment no card prints: live while acolytes are being
+        # put down, finished the moment the last one lands.
+        assert answers[phase]["ownedRoute"] is row["cloisters"], (
+            "%s: an OWNED Cloisters answers %s and should answer %s -- a route building shapes "
+            "where acolytes may GO, so it is spent when the sow is and not when the turn is"
+            % (phase, answers[phase]["ownedRoute"], row["cloisters"]))
+        assert answers[phase]["hiredRoute"] is row["cloisters"]
 
 
 @needs_node
@@ -14543,10 +14617,16 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
     unusable or already-in-effect card be asked for.
     """
     out = _node("\n".join([
-        'var GEO = {players: [{id: "p1"}, {id: "p2"}]};',
-        'var S = {seat: "p1"};',
-        'var BUILDINGS = {round: 8, rows: ['
+        'var GEO = {players: [{id: "p1"}, {id: "p2"}],'
+        '           readyPhase: "ready", endTurnPhase: "endturn"};',
+        'var S = {seat: "p1", phase: "ready"};',
+        'var BUILDINGS = {round: 8,'
+        '                 startOfTurn: ["dormitory"], endOfTurn: ["library"], rows: ['
         '  {id: "guild", name: "Guild", liveRound: 4, owner: 1, hiredBy: null,'
+        '   donated: false, usable: true},'
+        # A WINDOW BUILDING NOBODY OWNS, which is the one row that tells the window check apart
+        # from every other refusal: live, usable, unowned, and hireable or not purely by WHEN.
+        '  {id: "dormitory", name: "Dormitory", liveRound: 4, owner: null, hiredBy: null,'
         '   donated: false, usable: true},'
         '  {id: "kogge", name: "Kogge", liveRound: 4, owner: 0, hiredBy: null,'
         '   donated: false, usable: true},'
@@ -14565,6 +14645,7 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
         "var HIRED = %s;" % _decl(tmpl, "HIRED"),
         "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
         _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "windowPassed"),
         _function(tmpl, "inEffectFor"),
         "function setStatus(){}",
         "function markBuildingSel(){}",
@@ -14596,6 +14677,13 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
         " BUILDING_SEL = 'mint';  out.askedDonated = askHire();"
         " BUILDING_SEL = 'bank';  out.askedRefused = askHire();"
         " out.askedNothing = (BUILDING_SEL = 'nope', askHire());"
+        # AND THE SAME CARD EITHER SIDE OF ITS WINDOW, which is the one refusal that is about
+        # WHEN rather than about the card. Dormitory here is live, usable and owned by nobody,
+        # so the only thing that changes between these two is the phase.
+        " BUILDING_SEL = 'dormitory';"
+        " S.phase = 'ready'; out.askedInWindow = askHire(); HIRE_ASKED = null;"
+        " S.phase = 'sow';   out.askedPastWindow = askHire(); HIRE_ASKED = null;"
+        " S.phase = 'ready';"
         " return out;"
         "})()")
 
@@ -14617,6 +14705,15 @@ def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
         "a building the engine marks unusable was offered as a hire, so the column would ask for "
         "something the engine will not grant")
     assert out["askedNothing"] is False, "a hire was asked for with nothing selected"
+
+    # AND THE WINDOW REFUSES A CARD THAT EVERY OTHER CHECK WOULD WAVE THROUGH.
+    assert out["askedInWindow"] is True, (
+        "a live unowned start-of-turn building could not be hired inside its own window, so the "
+        "window check is refusing more than the window")
+    assert out["askedPastWindow"] is False, (
+        "Dormitory was offered as a hire after the acolytes were up. A window closes on a hire "
+        "exactly as it closes on an owner -- the same rule the Wagon Yard's free hire obeys -- "
+        "and the card beside the press has already gone grey saying so")
 
 
 @needs_node
@@ -14674,10 +14771,10 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
     resolution.
     """
     out = _node("\n".join([
-        'var GEO = {readyPhase: "ready", endTurnPhase: "endturn"};',
+        'var GEO = {readyPhase: "ready", sowPhase: "sow", endTurnPhase: "endturn"};',
         'var S = {phase: "ready"};',
         'var BUILDINGS = {round: 8, startOfTurn: ["dormitory", "inquisition"],'
-        '                 endOfTurn: ["library"]};',
+        '                 endOfTurn: ["library"], routes: ["cloisters", "kogge"]};',
         "var BUILDING_LIVE = %s;" % _decl(tmpl, "BUILDING_LIVE"),
         "var BUILDING_WAITING = %s;" % _decl(tmpl, "BUILDING_WAITING"),
         "var BUILDING_DONATED = %s;" % _decl(tmpl, "BUILDING_DONATED"),
@@ -14692,7 +14789,9 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
         "   out[ph] = {dormitory: buildingInk(b('dormitory')),"
         "              guild: buildingInk(b('guild')),"
         "              library: buildingInk(b('library')),"
+        "              cloisters: buildingInk(b('cloisters')),"
         "              donated: buildingInk(b('dormitory', {donated: true})),"
+        "              donatedRoute: buildingInk(b('cloisters', {donated: true})),"
         "              waiting: buildingInk(b('guild', {live: 9}))};"
         " });"
         " return out;"
@@ -14713,15 +14812,27 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
         assert out[phase]["guild"] == ink, "%s greys a building with no window" % phase
         assert out[phase]["library"] == ink, "%s greys Library before its moment" % phase
 
+    # AND THE SOW IS ITS OWN MOMENT, WHICH NO CARD PRINTS. Kogge and Cloisters shape where
+    # acolytes may go while they are being put down, so they are live for the sow and finished
+    # the moment it is -- not at the end of the turn, which is where two lists left them.
+    assert out["sow"]["cloisters"] == ink, (
+        "a route building is grey during the sow, which is the one moment it is for")
+    assert out["action"]["cloisters"] == grey, (
+        "a route building is still ink after the sow, so the board offers a route decision "
+        "over a board where every acolyte has already landed")
+    assert out["endturn"]["cloisters"] == grey
+
     # AND AT THE END only the end-of-turn building is left.
     assert out["endturn"]["library"] == ink, "Library is grey at the end of a turn, which is its moment"
     assert out["endturn"]["guild"] == grey, "a building with no end-of-turn ability stayed ink"
     assert out["endturn"]["dormitory"] == grey
 
-    # RED OUTRANKS GREY IN EVERY PHASE.
+    # RED OUTRANKS GREY IN EVERY PHASE, for all three windows.
     for phase in ("ready", "sow", "action", "endturn"):
         assert out[phase]["donated"] == red, (
             "%s greys a donated building, replacing a permanent fact with a passing one" % phase)
+        assert out[phase]["donatedRoute"] == red, (
+            "%s greys a donated route building once the sow is over" % phase)
         assert out[phase]["waiting"] == grey
 
 

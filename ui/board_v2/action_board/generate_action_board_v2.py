@@ -1658,13 +1658,20 @@ def building_stack() -> dict:
 
     return {"scenario": rec["scenario"], "round": rec["round"], "season": rec["season"],
             "actingSeat": rec["acting_seat"], "rows": rows,
-            # THE TWO MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to the
-            # start or the end of a turn stops being eligible when that moment passes, and the
-            # page has to grey it -- but which buildings those are is the engine's to say. An
-            # older recording has neither key, so both default to empty and nothing greys, which
-            # is the behaviour this board had before the fields existed.
+            # THE THREE MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to
+            # one moment of a turn stops being eligible when that moment passes, and the page
+            # has to grey it -- but which buildings those are is the engine's to say. An older
+            # recording has none of these keys, so each defaults to empty and nothing greys,
+            # which is the behaviour this board had before the fields existed.
+            #
+            # IT WAS TWO AND THAT WAS NOT ENOUGH. The start and the end of a turn were written
+            # first because they are printed on the cards; the sow was missed because nothing
+            # prints it. Kogge and Cloisters shape where acolytes may GO, so their moment ends
+            # when the last one is put down -- and with only two lists they stayed live through
+            # the action phase, offering a route decision that was already over.
             "startOfTurn": rec.get("start_of_turn_buildings") or [],
-            "endOfTurn": rec.get("end_of_turn_buildings") or []}
+            "endOfTurn": rec.get("end_of_turn_buildings") or [],
+            "routes": rec.get("route_buildings") or []}
 
 
 def sow_offers() -> list:

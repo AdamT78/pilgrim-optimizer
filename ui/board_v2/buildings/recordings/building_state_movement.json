@@ -16,6 +16,10 @@
   "end_of_turn_buildings": [
     "library"
   ],
+  "route_buildings": [
+    "cloisters",
+    "kogge"
+  ],
   "player_count": 2,
   "buildings": [
     {

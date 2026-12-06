@@ -2599,10 +2599,27 @@ function drawFrame(){
 // everything after it is not. The end of a turn is its own phase.
 function windowPassed(b){
   if (!b) return false;
-  var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [];
+  var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [],
+      routes = BUILDINGS.routes || [];
   if (S.phase === GEO.endTurnPhase) return ends.indexOf(b.id) < 0;
   if (S.phase === GEO.readyPhase) return false;
-  return starts.indexOf(b.id) >= 0;
+  if (starts.indexOf(b.id) >= 0) return true;
+  // AND THE SOW IS THE THIRD MOMENT, WHICH NOTHING PRINTS ON A CARD.
+  //
+  // THE OTHER TWO WERE WRITTEN FIRST BECAUSE THEY ARE WRITTEN DOWN. "At the start of a player's
+  // turn" is on Dormitory and Inquisition and "at the end" is on Library, so both lists had a
+  // card to copy from. Kogge and Cloisters say only what they do -- shape where acolytes may go
+  // while they are being placed -- and leave WHEN to the reader, who knows it because an
+  // acolyte already put down cannot be routed again.
+  //
+  // SO IT CLOSES WITH THE SOW AND NOT WITH THE TURN. With two lists these stayed live through
+  // the action phase and went grey only at the end, which told a player that a route decision
+  // was still theirs to make long after the last acolyte had landed.
+  //
+  // THE ENGINE SAYS THE SAME THING FROM THE OTHER SIDE: route_buildings_used_by_committed_sow
+  // is the third term of the spent union, so a committed sow ends these abilities there too.
+  if (S.phase === GEO.sowPhase) return false;
+  return routes.indexOf(b.id) >= 0;
 }
 
 // AND A SECOND CAUSE FOR THE GREY, WHICH SECTION 4 SAW COMING. The name's colour was liveness:
@@ -2885,6 +2902,18 @@ function seatIndexOf(id){
 function inEffectFor(b, seatId){
   if (!b) return false;
   if (b.donated) return BUILDING_DONATED_IN_EFFECT;
+  // AND A WINDOW THAT HAS CLOSED ENDS IT FOR EVERYBODY, THE OWNER INCLUDED.
+  //
+  // OWNING ONE IS NOT AN EXEMPTION. The window is a rule about WHEN the ability may be taken,
+  // and START_OF_TURN_BUILDING_IDS says so for Dormitory and Inquisition the same way it says
+  // it for a hire -- which is the rule already written into hireableNow's sibling in the
+  // engine. An owner reading a lit card after the sow would be reading a promise the engine
+  // would refuse, and the name beside it has already gone grey saying the opposite.
+  //
+  // IT SITS UNDER `donated` AND OVER EVERYTHING ELSE, because a donated building is gone for
+  // good and says so in its own colour; a closed window is this turn's fact and outranks only
+  // the two ways a card can be yours.
+  if (windowPassed(b)) return false;
   var seat = seatIndexOf(seatId);
   if (seat < 0) return false;
   if (b.owner !== null && b.owner !== undefined && b.owner === seat) return true;
@@ -3029,6 +3058,13 @@ function hireableNow(b){
   if (!b || b.donated) return false;
   if (b.liveRound > BUILDINGS.round) return false;
   if (!b.usable) return false;
+  // AND THE WINDOW IS ASKED HERE TOO, RATHER THAN LEFT TO inEffectFor.
+  //
+  // IT HAS TO BE BOTH, AND THAT IS NOT BELT AND BRACES. The last line reads inEffectFor to mean
+  // "already yours, so there is nothing to buy" -- and once a closed window makes that false,
+  // a card nobody may use would come back as one you MAY hire. The two questions are different
+  // questions that happen to share a term, so each asks the window itself.
+  if (windowPassed(b)) return false;
   return !inEffectFor(b, S.seat);
 }
 
