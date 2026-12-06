@@ -54,6 +54,20 @@ HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
     BUILDING_WAGON_YARD,
 )
 
+# WHOSE EFFECT BELONGS TO A MOMENT RATHER THAN TO THE WHOLE TURN.
+#
+# Dormitory and Inquisition act "at the start of a player's turn" and the window closes the
+# instant the acolytes are picked up for the sow; Library acts "at the end of a player's turn",
+# after a duty action is selected or a tithe taken. The cards say so and these are the rule.
+#
+# THE ENGINE CANNOT BREAK THESE AND SO DOES NOT GUARD THEM BEYOND `resolution_committed`. A turn
+# is atomic -- the step, then the whole turn -- so there is no engine state where the acolytes are
+# up and the turn is unresolved. A PREVIEW has that state, which is why these sets are exported:
+# the board invents the middle of a turn and is therefore the only place the rule can be broken.
+# See ui/board_v2/docs/buildings_brief.md section 12.
+START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
+END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
+
 # A PERMITTER'S EFFECT IS A PERMISSION, NOT AN ACT. Using one does not spend it: it widens what
 # the rest of the turn may do, so a second look must find it still in effect rather than already
 # used. That is the whole difference between the two reasons this file can now give.

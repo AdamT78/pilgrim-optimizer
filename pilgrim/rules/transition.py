@@ -34,6 +34,7 @@ from pilgrim.rules.alms import (
     resolve_give_alms,
 )
 from pilgrim.rules.buildings import (
+    START_OF_TURN_BUILDING_IDS,
     BUILDING_BANK as _BUILDING_BANK,
     BUILDING_CUSTOMS_HOUSE as _BUILDING_CUSTOMS_HOUSE,
     BUILDING_SCRIPTORIUM as _BUILDING_SCRIPTORIUM,
@@ -848,7 +849,7 @@ def _apply_building_relocation_step(
         )
     if step.building_id in state.turn_progress.used_buildings:
         raise TransitionValidationError(f"Building already used this turn: {step.building_id}.")
-    if step.building_id not in {"dormitory", "inquisition"}:
+    if step.building_id not in START_OF_TURN_BUILDING_IDS:
         raise TransitionValidationError(
             f"Unsupported building relocation step: {step.building_id}."
         )

@@ -74,7 +74,7 @@ SCENARIOS = ROOT / "scenarios" / "playtest"
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "source")
+    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -86,7 +86,12 @@ def _engine() -> Engine:
     sys.path.insert(0, str(ROOT))
     try:
         from pilgrim.io.scenarios import load_scenario
-        from pilgrim.rules.buildings import building_ability_in_turn
+        from pilgrim.rules.buildings import (
+            END_OF_TURN_BUILDING_IDS,
+            ROUTE_BUILDING_IDS,
+            START_OF_TURN_BUILDING_IDS,
+            building_ability_in_turn,
+        )
     except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -94,7 +99,13 @@ def _engine() -> Engine:
             "separate script run when the state changes rather than part of the page build: %s"
             % (sys.version_info[0], sys.version_info[1], bad)
         ) from bad
-    return Engine(load=load_scenario, source=building_ability_in_turn)
+    return Engine(
+        load=load_scenario,
+        source=building_ability_in_turn,
+        start_of_turn=frozenset(START_OF_TURN_BUILDING_IDS),
+        end_of_turn=frozenset(END_OF_TURN_BUILDING_IDS),
+        route=frozenset(ROUTE_BUILDING_IDS),
+    )
 
 
 def _owner_and_donated(state) -> tuple[dict[str, int], set[str]]:
@@ -179,6 +190,25 @@ def capture(state, config, eng: Engine) -> dict:
             "silver": int(state.player_state(acting).resources.silver),
             "wheat": int(state.player_state(acting).resources.wheat),
         },
+        # WHICH BUILDINGS BELONG TO A MOMENT RATHER THAN TO THE WHOLE TURN, from the engine's
+        # own sets rather than a list typed here. Dormitory and Inquisition act at the start of
+        # a turn and their window shuts when the acolytes are picked up; Library acts at the end.
+        #
+        # THE PAGE CANNOT DERIVE THESE AND MUST NOT GUESS THEM. The engine has no state for "the
+        # acolytes are up" -- a turn is atomic -- so the only place that moment exists is the
+        # board's own preview, which is exactly why the lists have to travel to it. See
+        # ui/board_v2/docs/buildings_brief.md section 12.
+        "start_of_turn_buildings": sorted(eng.start_of_turn),
+        "end_of_turn_buildings": sorted(eng.end_of_turn),
+        # AND THE THIRD MOMENT, WHICH IS THE SOW ITSELF. Kogge and Cloisters shape where
+        # acolytes may go while they are being placed, so their window opens with the turn and
+        # shuts when the sow does -- the engine says the same thing from the other side, by
+        # counting a committed sow's route buildings among the turn's spent abilities.
+        #
+        # ROUTE_BUILDING_IDS AND NOT PERMITTER_BUILDING_IDS. The permitters include Customs
+        # House, Scriptorium and the Bank, which are not about the sow at all; the two that are
+        # is exactly what the engine's route set holds.
+        "route_buildings": sorted(eng.route),
         "player_count": len(state.players),
         "buildings": rows,
     }

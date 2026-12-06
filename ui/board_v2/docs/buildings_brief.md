@@ -696,6 +696,19 @@ narrows, the way choosing a duty narrows, and redo phase backs out of it. That i
 provisionality the sow already has, and the player's mental model — *I hired Kogge, so I can do
 more* — is exactly what the rules say happens.
 
+**HIRING IS EXPLICIT, AND THAT IS THE POINT OF THE PRESS.** Until the player hires Kogge its
+routes do not exist for them: the sow draws the plain ones only. In
+`kogge_hire_opponent_city_to_west_001` the plain sow offers routes `(1,)` and `(5,)` and hiring
+Kogge offers `(3,)` and `(7,)` — disjoint, so the press reveals two routes that were not there a
+moment before. A board that instead let a player pick a Kogge route and charged them for it
+afterwards would be hiring on their behalf, which is the rule above about opting in, broken from
+the other direction.
+
+**And nothing is spent by looking.** The hire is provisional until Confirm, so a player may hire
+Kogge, read the two routes it opens, decide against them and un-hire. "Decide to pay before you
+see what it buys" is therefore not the cost it sounds like, and it is why explicit hiring needs no
+preview mechanism bolted on beside it.
+
 **And the scale is not a problem.** Across 160 scenarios the median position offers five legal
 actions and the worst found offers 715; thinned to the fields a menu filters on, that worst case
 is 85 KB of JSON, against the 1256 KB sprite sheet this board already inlines. There is no need
@@ -727,6 +740,83 @@ own allocation code hit this first and solved it with a canonical vector, its do
 about one decision offering "eight hundred and fifty-eight ways of doing sixty-four things". That
 projection is where this board's bugs will live. It is presentation work, so getting it wrong
 looks wrong, which is a great deal better than being quietly wrong about a rule.
+
+### When hiring is offered: four moments, two of which the engine can see
+
+A turn has four moments where hiring matters, and they do not correspond to four phases. Two of
+them are the opening and closing of phases that already exist:
+
+```
+SOW phase    (start) BEGINNING OF TURN -- before the acolytes are picked up.
+                     Route buildings, Dormitory, Inquisition.
+             acolytes picked up, the sow is drawn -- NO hiring
+ACTION       a duty action is selected, or a tithe taken
+             (end)   END OF TURN -- the line reads "Confirm end of turn".
+                     Library acts here: press a duty tile for its target, or hire it first.
+             confirm
+```
+
+A third moment sits between the sow and the duty action, for the buildings that alter a duty's
+effect. It is there out of convenience rather than necessity — everything available in it was
+available earlier — and it exists because a player who did not see a line before the sow should
+not have to redo the turn to take it.
+
+**The engine can see one of these boundaries and not the others.** `TurnProgress` carries three
+fields — `used_buildings`, `events`, `resolution_committed` — and the last is the only mid-turn
+state there is. It cannot be otherwise: a sow and its duty are chosen in ONE atomic action,
+carrying `origin`, `route`, `selected_duty` and `resolution` together, held in browser preview
+until Confirm. So from the engine's side:
+
+| the moment | what the engine calls it |
+| --- | --- |
+| before the acolytes are picked up | resolution not committed |
+| during the sow | resolution not committed |
+| after the sow, before the duty action | resolution not committed |
+| after the duty action, before confirm | **resolution committed** — the `end` window |
+
+**End of turn maps exactly, and needs nothing.** Selecting a duty action or taking a tithe commits
+the resolution, which is the engine's `end`. Library is offered only there and nowhere else, as a
+`BuildingRelocationStep` carrying a target position — nine of them in
+`library_active_city_to_duty_001`, one per destination. So "press a duty tile for the effect" is
+the shape the engine already has, and it is the same shape as Dormitory's two acolyte positions.
+
+**The beginning-of-turn boundary is a RULE, and the board is the only place it can be broken.**
+Dormitory does nothing once the acolytes have been picked up for the sow: the window for that
+effect closed at that moment. So "draft a sow, then return an acolyte" is not a clumsy order, it
+is not a play.
+
+**The engine cannot break it, because it cannot reach the state.** A turn is atomic — the step
+first, through `apply_turn_step`, then the whole turn through `apply_action` — so there is no
+moment in engine terms where the acolytes are up and the turn is unresolved. `resolution_committed`
+looks like a loose gate and is not, because the only states it is ever asked about are *before the
+turn* and *after it*.
+
+**The board invents that middle state, so the board has to keep the rule there.** A preview exists
+precisely so a player can see a sow before committing it, and the instant it exists there is a
+position the engine has no opinion about — acolytes up, nothing applied. Offering Dormitory in it
+would offer a play that does not exist.
+
+This is NOT the second-copy-of-the-rules problem that section 5's frame bug is the cost of. That
+bug was this board deciding something the engine had already decided and getting it wrong. Here
+the engine has decided nothing, because the question cannot be put to it. The board is not holding
+a duplicate; it is holding the only copy, for the one state that is its own invention.
+
+**What goes wrong if it does not.** Measured on `dormitory_2p`: a player drafts origin 2, route
+`(3,)`, duty 3, Produce Wheat — one of 46 legal turns — and then returns the acolyte at position
+2. Their draft is not refused, it is absent: 46 turns become 30, the origins fall from `{0, 2, 4}`
+to `{0, 4}`, and origin 2 is gone because the sow picks acolytes UP from a duty tile and that one
+has walked back to the City. Only 2 of the 46 survive. So a board that allows this is not merely
+permitting a poor play, it is deleting the player's work to do it.
+
+And it generalises past Dormitory. Inquisition moves an acolyte from the City to a Duty, which
+ADDS origins rather than removing them, and Library does the same at the other end of the turn.
+The rule is not that Dormitory is special: a step that moves acolytes and a sow that picks
+acolytes up cannot be interleaved without one invalidating the other.
+
+**So hiring and taking a step are different gestures and should not feel alike.** A hire narrows
+the set of legal actions and is taken back by un-hiring. A step changes the engine state and
+replaces the set, so backing out of one is redo phase. The filter model covers both — re-derive
+from the new state — but the board should not let them wear the same clothes.
 
 ### What the status line carries
 

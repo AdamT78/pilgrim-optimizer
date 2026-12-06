@@ -1911,6 +1911,13 @@ function titheName(key){
   return (TITHE.names && TITHE.names[key]) || key;
 }
 function phaseLine(){
+  // A HIRE WAITING ON THE CONFIRM ANSWERS BEFORE ANYTHING ELSE, because it is a question put to
+  // the player and everything below describes a position. A line that went on narrating the
+  // phase while a press was waiting would be answering a question nobody asked.
+  if (HIRE_ASKED !== null){
+    var waiting = buildingById(HIRE_ASKED);
+    if (waiting) return "Confirm hire " + waiting.name;
+  }
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
   // It used to answer whenever one was running, which was right while every question a recording
@@ -2577,9 +2584,60 @@ function drawFrame(){
 
 // WHAT COLOUR A BUILDING'S NAME IS, asked in the one place both the card and the frame read.
 // Liveness, and donation over it -- the same order drawBuildings has always used.
+// WHETHER THIS BUILDING'S MOMENT HAS GONE.
+//
+// Dormitory and Inquisition act at the start of a turn and their window shuts the instant the
+// acolytes are picked up; Library acts at the end, once a duty action is selected or a tithe
+// taken. Everything else is available through the turn until the resolution, and nothing at all
+// is available after it but Library.
+//
+// THE SETS COME FROM THE ENGINE THROUGH THE RECORDING, not from a list typed here. The engine
+// cannot answer this itself -- a turn is atomic, so it has no state for "the acolytes are up"
+// -- which is exactly why the lists travel to the one place that does: this preview.
+//
+// PHASES, BECAUSE THAT IS THE MOMENT THIS BOARD HAS. `ready` is before the acolytes are up;
+// everything after it is not. The end of a turn is its own phase.
+function windowPassed(b){
+  if (!b) return false;
+  var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [],
+      routes = BUILDINGS.routes || [];
+  if (S.phase === GEO.endTurnPhase) return ends.indexOf(b.id) < 0;
+  if (S.phase === GEO.readyPhase) return false;
+  if (starts.indexOf(b.id) >= 0) return true;
+  // AND THE SOW IS THE THIRD MOMENT, WHICH NOTHING PRINTS ON A CARD.
+  //
+  // THE OTHER TWO WERE WRITTEN FIRST BECAUSE THEY ARE WRITTEN DOWN. "At the start of a player's
+  // turn" is on Dormitory and Inquisition and "at the end" is on Library, so both lists had a
+  // card to copy from. Kogge and Cloisters say only what they do -- shape where acolytes may go
+  // while they are being placed -- and leave WHEN to the reader, who knows it because an
+  // acolyte already put down cannot be routed again.
+  //
+  // SO IT CLOSES WITH THE SOW AND NOT WITH THE TURN. With two lists these stayed live through
+  // the action phase and went grey only at the end, which told a player that a route decision
+  // was still theirs to make long after the last acolyte had landed.
+  //
+  // THE ENGINE SAYS THE SAME THING FROM THE OTHER SIDE: route_buildings_used_by_committed_sow
+  // is the third term of the spent union, so a committed sow ends these abilities there too.
+  if (S.phase === GEO.sowPhase) return false;
+  return routes.indexOf(b.id) >= 0;
+}
+
+// AND A SECOND CAUSE FOR THE GREY, WHICH SECTION 4 SAW COMING. The name's colour was liveness:
+// ink for live, #8a8a8a for not yet arrived, red for donated. It now also carries "no longer",
+// so the grey means NOT AVAILABLE TO YOU at either end of a turn rather than only "not yet".
+//
+// THAT IS SAFE HERE BECAUSE THE COUNTDOWN WAS ALREADY GATED ON THE ROUND. An earlier draft of
+// the brief gated the arrival line on the colour, and section 4 changed it on the grounds that
+// the colour would acquire other causes. This is one of them, arriving exactly as predicted --
+// so the card that has not arrived still counts down and the card whose moment has gone does
+// not, with no second rule about which is which.
+//
+// RED OUTRANKS IT. A donated building is gone for good and says so in its own colour; greying
+// it would replace a permanent fact with a passing one.
 function buildingInk(b){
   return b.donated ? BUILDING_DONATED
        : (b.liveRound > BUILDINGS.round) ? BUILDING_WAITING
+       : windowPassed(b) ? BUILDING_WAITING
        : BUILDING_LIVE;
 }
 
@@ -2844,6 +2902,18 @@ function seatIndexOf(id){
 function inEffectFor(b, seatId){
   if (!b) return false;
   if (b.donated) return BUILDING_DONATED_IN_EFFECT;
+  // AND A WINDOW THAT HAS CLOSED ENDS IT FOR EVERYBODY, THE OWNER INCLUDED.
+  //
+  // OWNING ONE IS NOT AN EXEMPTION. The window is a rule about WHEN the ability may be taken,
+  // and START_OF_TURN_BUILDING_IDS says so for Dormitory and Inquisition the same way it says
+  // it for a hire -- which is the rule already written into hireableNow's sibling in the
+  // engine. An owner reading a lit card after the sow would be reading a promise the engine
+  // would refuse, and the name beside it has already gone grey saying the opposite.
+  //
+  // IT SITS UNDER `donated` AND OVER EVERYTHING ELSE, because a donated building is gone for
+  // good and says so in its own colour; a closed window is this turn's fact and outranks only
+  // the two ways a card can be yours.
+  if (windowPassed(b)) return false;
   var seat = seatIndexOf(seatId);
   if (seat < 0) return false;
   if (b.owner !== null && b.owner !== undefined && b.owner === seat) return true;
@@ -2948,6 +3018,117 @@ function orbitDelay(id){
 //
 // IT WALKS THE CARDS THAT ARE THERE rather than the rows, so it costs nothing on a board with no
 // stack and cannot leave a class on an element the sweep has taken.
+// A HIRE THE PLAYER HAS ASKED FOR AND NOT YET CONFIRMED, and the ones they have.
+//
+// THE GRAMMAR IS THE BOARD'S OWN AND NOT A NEW ONE: select a card, press Hire, read the line,
+// press the confirm. The three controls beside it already work that way, and a hire that
+// committed on its own press would be the only thing on this board that does.
+//
+// HIRED REMEMBERS WHAT IT OVERWROTE, which is what makes redo turn free. A committed hire writes
+// the viewer's seat into the row's `hiredBy` -- the field the recorder fills and `inEffectFor`
+// already reads -- so the iron lights through the rule that was already there rather than
+// through a second one. Putting the turn back means putting those values back.
+//
+// ASKED, AND NOT THE OTHER OBVIOUS WORD FOR IT, which is not a preference. That word is one of
+// the strings test_the_v2_board_has_no_way_to_write_into_the_repository forbids ANYWHERE on this
+// page -- it belonged to the picture-replacement affordance removed at the board owner's request
+// -- and because the guard is a plain substring check, a name merely containing it trips it, and
+// so does a comment explaining that it does.
+//
+// ONE PER LINE, because the guards read a constant by matching `var NAME = ...` at the start of
+// a line.
+var HIRE_ASKED = null;
+var HIRED = {};
+
+// WHETHER A HIRE IS EVEN A QUESTION FOR THIS CARD.
+//
+// Live, not given away, and something the engine says may be used -- and not already working for
+// the viewer, because a building you own needs no hire and one you have hired needs no second.
+// Payment is NOT weighed here: what a hire costs is the status line's business and the engine
+// refuses what cannot be paid for.
+// ONE ROW BY ITS ID. Written once rather than at each of the three places that walk the rows
+// looking for one, which is how the second spelling of a lookup gets a different fallback.
+function buildingById(id){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];
+  return null;
+}
+
+function hireableNow(b){
+  if (!b || b.donated) return false;
+  if (b.liveRound > BUILDINGS.round) return false;
+  if (!b.usable) return false;
+  // AND THE WINDOW IS ASKED HERE TOO, RATHER THAN LEFT TO inEffectFor.
+  //
+  // IT HAS TO BE BOTH, AND THAT IS NOT BELT AND BRACES. The last line reads inEffectFor to mean
+  // "already yours, so there is nothing to buy" -- and once a closed window makes that false,
+  // a card nobody may use would come back as one you MAY hire. The two questions are different
+  // questions that happen to share a term, so each asks the window itself.
+  if (windowPassed(b)) return false;
+  return !inEffectFor(b, S.seat);
+}
+
+// ASK FOR THE SELECTED CARD. Nothing happens when the card cannot be hired -- no line, no sound,
+// no cue. That silence is deliberate and temporary: saying WHY it cannot wants the states of
+// section 13 drawn first, and a wrong answer there is worse than none.
+function askHire(){
+  var b = selectedBuilding();
+  if (!hireableNow(b)) return false;
+  HIRE_ASKED = b.id;
+  setStatus();
+  return true;
+}
+
+// AND TAKE IT, which is the confirm's press rather than this one's.
+function takeHire(){
+  if (HIRE_ASKED === null) return false;
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++){
+    if (rows[i].id !== HIRE_ASKED) continue;
+    if (!(rows[i].id in HIRED)) HIRED[rows[i].id] = rows[i].hiredBy;
+    rows[i].hiredBy = seatIndexOf(S.seat);
+  }
+  HIRE_ASKED = null;
+  markBuildingSel();
+  paintBuildingsInEffect();
+  drawFrame();
+  setStatus();
+  return true;
+}
+
+// PUTTING THE TURN BACK PUTS THE HIRES BACK. Nothing was spent, so there is nothing to refund:
+// the rows carried a recorded value before the player touched them and they carry it again.
+function clearHires(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++)
+    if (rows[i].id in HIRED) rows[i].hiredBy = HIRED[rows[i].id];
+  HIRED = {};
+  HIRE_ASKED = null;
+}
+
+// AND WHAT THE NAMES ARE WRITTEN IN, ASKED EVERY RENDER FOR THE SAME REASON THE IRON IS.
+//
+// drawBuildings sets the ink when it BUILDS a card, and drawGrid builds cards only when a
+// rectangle moves. The phase changes without moving anything, so a window closing would have
+// left every name the colour it was built in -- which is how this was found: the sets arrived
+// in the recording, buildingInk was right, its guard passed, and the board stayed cream in
+// every phase because nothing asked it again.
+//
+// THE BORDER TOO, because a chosen card wears its own ink and would otherwise disagree with the
+// name inside it. markBuildingSel already answers that from buildingInk, so it is called rather
+// than its rule being written twice.
+function paintBuildingNames(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
+  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
+  var names = board.querySelectorAll(".bcard .nm");
+  for (var k = 0; k < names.length; k++){
+    var card = names[k].closest(".bcard");
+    var b = card && by[card.dataset.building];
+    if (b) names[k].style.color = buildingInk(b);
+  }
+  markBuildingSel();
+}
+
 function paintBuildingsInEffect(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
   for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
@@ -3095,8 +3276,12 @@ function drawMarks(){
     // was standing in until the mark was given its real job; asking the question that follows a
     // resolved turn is the first piece of that job to exist. Everything else about committing --
     // scoring it, handing the seat on -- still does not, so the cue stays.
+    // AND A HIRE WAITING IS WHAT THIS PRESS IS FOR, before it is for the phase. The mark is the
+    // board's one commit and it answers whatever is waiting on it; a second confirm beside it
+    // would make "which confirm" a question the player has to ask on every press.
     if (name === COMMIT) e.addEventListener("click", function(){
       sfxWake(); sfx("confirm");
+      if (takeHire()) return;
       advancePhase();
     });
     // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
@@ -3108,13 +3293,28 @@ function drawMarks(){
     // place -- and none of them is the sound of putting a board back. select is the press of a
     // control that is not the confirm, which is what this is; a restart of its own is a cue to
     // record rather than a line to write here.
+    // THE HIRE MARK ASKS; THE CONFIRM TAKES. Pressing this on a card that cannot be hired does
+    // nothing at all -- see askHire for why the silence is deliberate -- and `select` is the
+    // sound of a control that is not the confirm, which is what this is.
+    if (name === "hire") e.addEventListener("click", function(){
+      sfxWake();
+      if (askHire()) sfx("select");
+    });
     if (name === REDO_PHASE) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
       restartPhase();
     });
     if (name === REDO_TURN) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
+      // THE HIRES GO BACK WITH THE TURN. They were never paid for -- nothing is refunded, the
+      // rows simply carry their recorded values again -- and a redo that left a card lit would
+      // be the board remembering a decision the player has just taken back.
+      clearHires();
       restartTurn();
+      markBuildingSel();
+      paintBuildingsInEffect();
+      drawFrame();
+      setStatus();
     });
   });
 }
@@ -3168,6 +3368,12 @@ function declineSkip(){
 // true of sending somebody out. The two in the middle have something to finish: a sow to walk,
 // and an action or a Tithe to pick.
 function confirmable(){
+  // A HIRE WAITING IS A THING TO CONFIRM, and this is the condition the comment above was
+  // written about: the commit DOES something for a waiting hire, so a phase that hides the mark
+  // would leave the question asked and unanswerable. The second hiring moment is the action
+  // phase, where the mark is hidden until a slot is chosen -- so without this clause the line
+  // would read "Confirm hire Mill" beside no confirm at all.
+  if (HIRE_ASKED !== null) return true;
   if (S.phase === GEO.readyPhase || S.phase === GEO.endTurnPhase) return true;
   if (S.phase === GEO.sowPhase) return sowDone();
   return committable();
@@ -6992,6 +7198,9 @@ function render(){
   // places because the two change independently -- and asked from the state, like everything
   // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
   paintBuildingsInEffect();
+  // AND WHETHER EACH NAME IS STILL THE COLOUR IT WAS BUILT IN. A window shuts without moving a
+  // rectangle, so the stack is not rebuilt and the ink has to be asked for again.
+  paintBuildingNames();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
