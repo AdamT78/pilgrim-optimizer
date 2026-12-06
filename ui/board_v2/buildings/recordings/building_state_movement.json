@@ -9,6 +9,13 @@
     "silver": 9,
     "wheat": 4
   },
+  "start_of_turn_buildings": [
+    "dormitory",
+    "inquisition"
+  ],
+  "end_of_turn_buildings": [
+    "library"
+  ],
   "player_count": 2,
   "buildings": [
     {

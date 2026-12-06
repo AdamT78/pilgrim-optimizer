@@ -1657,7 +1657,14 @@ def building_stack() -> dict:
             "the frame has to give." % (BUILDINGS_REC.name, len(rows), G.BUILDINGS_MAX_ROWS))
 
     return {"scenario": rec["scenario"], "round": rec["round"], "season": rec["season"],
-            "actingSeat": rec["acting_seat"], "rows": rows}
+            "actingSeat": rec["acting_seat"], "rows": rows,
+            # THE TWO MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to the
+            # start or the end of a turn stops being eligible when that moment passes, and the
+            # page has to grey it -- but which buildings those are is the engine's to say. An
+            # older recording has neither key, so both default to empty and nothing greys, which
+            # is the behaviour this board had before the fields existed.
+            "startOfTurn": rec.get("start_of_turn_buildings") or [],
+            "endOfTurn": rec.get("end_of_turn_buildings") or []}
 
 
 def sow_offers() -> list:

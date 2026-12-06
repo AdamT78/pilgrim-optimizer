@@ -14640,3 +14640,105 @@ def test_the_line_asks_for_the_confirm_by_name(tmpl):
         "the line asks for a confirm without naming the building: %r" % line["asking"])
     assert "Confirm" in line["asking"]
     assert line["before"] != line["asking"], "the line says the same thing with a hire waiting"
+
+
+@needs_node
+def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
+    """THE NAME'S COLOUR GAINS A SECOND CAUSE, AND SECTION 4 SAW IT COMING.
+
+    The colour was liveness: ink for live, grey for not yet arrived, red for donated. A building
+    whose window has passed is not available either, so it takes the same grey -- which makes the
+    grey mean NOT AVAILABLE TO YOU at either end of a turn rather than only "not yet".
+
+    THAT IS ONLY SAFE BECAUSE THE COUNTDOWN WAS RE-GATED ON THE ROUND. An earlier draft gated the
+    arrival line on the colour; section 4 changed it on the grounds that the colour would acquire
+    other causes. This is one, arriving as predicted, and the gating is what keeps a card whose
+    moment has gone from advertising a round that has already passed.
+
+    RED OUTRANKS GREY, because a donated building is gone for good and a passed window is not.
+
+    Falsify: grey a donated card; grey in the ready phase; grey Library at the end of a turn;
+    grey a start-of-turn building before the acolytes are up; leave everything ink after the
+    resolution.
+    """
+    out = _node("\n".join([
+        'var GEO = {readyPhase: "ready", endTurnPhase: "endturn"};',
+        'var S = {phase: "ready"};',
+        'var BUILDINGS = {round: 8, startOfTurn: ["dormitory", "inquisition"],'
+        '                 endOfTurn: ["library"]};',
+        "var BUILDING_LIVE = %s;" % _decl(tmpl, "BUILDING_LIVE"),
+        "var BUILDING_WAITING = %s;" % _decl(tmpl, "BUILDING_WAITING"),
+        "var BUILDING_DONATED = %s;" % _decl(tmpl, "BUILDING_DONATED"),
+        _function(tmpl, "windowPassed"),
+        _function(tmpl, "buildingInk"),
+        "function b(id, o){ o = o || {}; return {id: id, liveRound: o.live || 4,"
+        "   donated: !!o.donated}; }",
+    ]), "(function(){"
+        " var out = {};"
+        " ['ready', 'sow', 'action', 'endturn'].forEach(function(ph){"
+        "   S.phase = ph;"
+        "   out[ph] = {dormitory: buildingInk(b('dormitory')),"
+        "              guild: buildingInk(b('guild')),"
+        "              library: buildingInk(b('library')),"
+        "              donated: buildingInk(b('dormitory', {donated: true})),"
+        "              waiting: buildingInk(b('guild', {live: 9}))};"
+        " });"
+        " return out;"
+        "})()")
+
+    ink, grey, red = out["ready"]["guild"], out["ready"]["waiting"], out["ready"]["donated"]
+    assert ink != grey and grey != red and ink != red, "the three inks are not three colours"
+
+    # BEFORE THE ACOLYTES ARE UP, nothing has passed.
+    assert out["ready"]["dormitory"] == ink, "a start-of-turn building is grey before its moment"
+    assert out["ready"]["library"] == ink
+    assert out["ready"]["guild"] == ink
+
+    # ONCE THEY ARE, the start-of-turn pair has gone and the rest has not.
+    for phase in ("sow", "action"):
+        assert out[phase]["dormitory"] == grey, (
+            "%s leaves a start-of-turn building ink after the acolytes are up" % phase)
+        assert out[phase]["guild"] == ink, "%s greys a building with no window" % phase
+        assert out[phase]["library"] == ink, "%s greys Library before its moment" % phase
+
+    # AND AT THE END only the end-of-turn building is left.
+    assert out["endturn"]["library"] == ink, "Library is grey at the end of a turn, which is its moment"
+    assert out["endturn"]["guild"] == grey, "a building with no end-of-turn ability stayed ink"
+    assert out["endturn"]["dormitory"] == grey
+
+    # RED OUTRANKS GREY IN EVERY PHASE.
+    for phase in ("ready", "sow", "action", "endturn"):
+        assert out[phase]["donated"] == red, (
+            "%s greys a donated building, replacing a permanent fact with a passing one" % phase)
+        assert out[phase]["waiting"] == grey
+
+
+def test_the_names_are_re_inked_every_render_and_not_only_when_built(tmpl):
+    """A RULE NOBODY ASKS AGAIN IS A RULE THAT DOES NOT RUN, and this one was exactly that.
+
+    `buildingInk` was taught that a window can close, its own guard passed, the sets arrived in
+    the recording -- and the board stayed cream in every phase. `drawBuildings` sets a name's
+    colour when it BUILDS the card, and `drawGrid` builds cards only when a rectangle moves. A
+    phase closing a window moves nothing, so nothing was rebuilt and nothing re-inked.
+
+    THE FIX IS THE SHAPE THE IRON ALREADY HAS. `paintBuildingsInEffect` exists because whose
+    board this is changes without the layout changing; the ink changes the same way, so it is
+    repainted beside it from the same place.
+
+    This is a wiring test on purpose: the colour rule has a guard of its own above, and that
+    guard passed throughout the bug.
+
+    Falsify: drop the call from render(); set the ink only in drawBuildings; repaint from
+    drawGrid, which the phase does not run.
+    """
+    assert "function paintBuildingNames" in tmpl, (
+        "there is no per-render repaint for the names, so an ink rule can only take effect when "
+        "a rectangle happens to move")
+    rendered = _code(_function(tmpl, "render"))
+    assert "paintBuildingNames()" in rendered, (
+        "render() does not re-ink the names, so a window closing leaves every card the colour it "
+        "was built in:\n%s" % rendered)
+    # AND IT IS NOT ONLY IN drawGrid, which is the place that cannot answer a phase change.
+    grid = _code(_function(tmpl, "drawGrid"))
+    assert "paintBuildingNames()" not in grid or "paintBuildingNames()" in rendered, (
+        "the repaint lives only where the layout is rebuilt")

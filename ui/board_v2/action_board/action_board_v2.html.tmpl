@@ -2584,9 +2584,43 @@ function drawFrame(){
 
 // WHAT COLOUR A BUILDING'S NAME IS, asked in the one place both the card and the frame read.
 // Liveness, and donation over it -- the same order drawBuildings has always used.
+// WHETHER THIS BUILDING'S MOMENT HAS GONE.
+//
+// Dormitory and Inquisition act at the start of a turn and their window shuts the instant the
+// acolytes are picked up; Library acts at the end, once a duty action is selected or a tithe
+// taken. Everything else is available through the turn until the resolution, and nothing at all
+// is available after it but Library.
+//
+// THE SETS COME FROM THE ENGINE THROUGH THE RECORDING, not from a list typed here. The engine
+// cannot answer this itself -- a turn is atomic, so it has no state for "the acolytes are up"
+// -- which is exactly why the lists travel to the one place that does: this preview.
+//
+// PHASES, BECAUSE THAT IS THE MOMENT THIS BOARD HAS. `ready` is before the acolytes are up;
+// everything after it is not. The end of a turn is its own phase.
+function windowPassed(b){
+  if (!b) return false;
+  var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [];
+  if (S.phase === GEO.endTurnPhase) return ends.indexOf(b.id) < 0;
+  if (S.phase === GEO.readyPhase) return false;
+  return starts.indexOf(b.id) >= 0;
+}
+
+// AND A SECOND CAUSE FOR THE GREY, WHICH SECTION 4 SAW COMING. The name's colour was liveness:
+// ink for live, #8a8a8a for not yet arrived, red for donated. It now also carries "no longer",
+// so the grey means NOT AVAILABLE TO YOU at either end of a turn rather than only "not yet".
+//
+// THAT IS SAFE HERE BECAUSE THE COUNTDOWN WAS ALREADY GATED ON THE ROUND. An earlier draft of
+// the brief gated the arrival line on the colour, and section 4 changed it on the grounds that
+// the colour would acquire other causes. This is one of them, arriving exactly as predicted --
+// so the card that has not arrived still counts down and the card whose moment has gone does
+// not, with no second rule about which is which.
+//
+// RED OUTRANKS IT. A donated building is gone for good and says so in its own colour; greying
+// it would replace a permanent fact with a passing one.
 function buildingInk(b){
   return b.donated ? BUILDING_DONATED
        : (b.liveRound > BUILDINGS.round) ? BUILDING_WAITING
+       : windowPassed(b) ? BUILDING_WAITING
        : BUILDING_LIVE;
 }
 
@@ -3034,6 +3068,29 @@ function clearHires(){
     if (rows[i].id in HIRED) rows[i].hiredBy = HIRED[rows[i].id];
   HIRED = {};
   HIRE_ASKED = null;
+}
+
+// AND WHAT THE NAMES ARE WRITTEN IN, ASKED EVERY RENDER FOR THE SAME REASON THE IRON IS.
+//
+// drawBuildings sets the ink when it BUILDS a card, and drawGrid builds cards only when a
+// rectangle moves. The phase changes without moving anything, so a window closing would have
+// left every name the colour it was built in -- which is how this was found: the sets arrived
+// in the recording, buildingInk was right, its guard passed, and the board stayed cream in
+// every phase because nothing asked it again.
+//
+// THE BORDER TOO, because a chosen card wears its own ink and would otherwise disagree with the
+// name inside it. markBuildingSel already answers that from buildingInk, so it is called rather
+// than its rule being written twice.
+function paintBuildingNames(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
+  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
+  var names = board.querySelectorAll(".bcard .nm");
+  for (var k = 0; k < names.length; k++){
+    var card = names[k].closest(".bcard");
+    var b = card && by[card.dataset.building];
+    if (b) names[k].style.color = buildingInk(b);
+  }
+  markBuildingSel();
 }
 
 function paintBuildingsInEffect(){
@@ -7099,6 +7156,9 @@ function render(){
   // places because the two change independently -- and asked from the state, like everything
   // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
   paintBuildingsInEffect();
+  // AND WHETHER EACH NAME IS STILL THE COLOUR IT WAS BUILT IN. A window shuts without moving a
+  // rectangle, so the stack is not rebuilt and the ink has to be asked for again.
+  paintBuildingNames();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
