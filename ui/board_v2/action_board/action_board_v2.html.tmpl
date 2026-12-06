@@ -1911,6 +1911,13 @@ function titheName(key){
   return (TITHE.names && TITHE.names[key]) || key;
 }
 function phaseLine(){
+  // A HIRE WAITING ON THE CONFIRM ANSWERS BEFORE ANYTHING ELSE, because it is a question put to
+  // the player and everything below describes a position. A line that went on narrating the
+  // phase while a press was waiting would be answering a question nobody asked.
+  if (HIRE_ASKED !== null){
+    var waiting = buildingById(HIRE_ASKED);
+    if (waiting) return "Confirm hire " + waiting.name;
+  }
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
   // It used to answer whenever one was running, which was right while every question a recording
@@ -2948,6 +2955,87 @@ function orbitDelay(id){
 //
 // IT WALKS THE CARDS THAT ARE THERE rather than the rows, so it costs nothing on a board with no
 // stack and cannot leave a class on an element the sweep has taken.
+// A HIRE THE PLAYER HAS ASKED FOR AND NOT YET CONFIRMED, and the ones they have.
+//
+// THE GRAMMAR IS THE BOARD'S OWN AND NOT A NEW ONE: select a card, press Hire, read the line,
+// press the confirm. The three controls beside it already work that way, and a hire that
+// committed on its own press would be the only thing on this board that does.
+//
+// HIRED REMEMBERS WHAT IT OVERWROTE, which is what makes redo turn free. A committed hire writes
+// the viewer's seat into the row's `hiredBy` -- the field the recorder fills and `inEffectFor`
+// already reads -- so the iron lights through the rule that was already there rather than
+// through a second one. Putting the turn back means putting those values back.
+//
+// ASKED, AND NOT THE OTHER OBVIOUS WORD FOR IT, which is not a preference. That word is one of
+// the strings test_the_v2_board_has_no_way_to_write_into_the_repository forbids ANYWHERE on this
+// page -- it belonged to the picture-replacement affordance removed at the board owner's request
+// -- and because the guard is a plain substring check, a name merely containing it trips it, and
+// so does a comment explaining that it does.
+//
+// ONE PER LINE, because the guards read a constant by matching `var NAME = ...` at the start of
+// a line.
+var HIRE_ASKED = null;
+var HIRED = {};
+
+// WHETHER A HIRE IS EVEN A QUESTION FOR THIS CARD.
+//
+// Live, not given away, and something the engine says may be used -- and not already working for
+// the viewer, because a building you own needs no hire and one you have hired needs no second.
+// Payment is NOT weighed here: what a hire costs is the status line's business and the engine
+// refuses what cannot be paid for.
+// ONE ROW BY ITS ID. Written once rather than at each of the three places that walk the rows
+// looking for one, which is how the second spelling of a lookup gets a different fallback.
+function buildingById(id){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];
+  return null;
+}
+
+function hireableNow(b){
+  if (!b || b.donated) return false;
+  if (b.liveRound > BUILDINGS.round) return false;
+  if (!b.usable) return false;
+  return !inEffectFor(b, S.seat);
+}
+
+// ASK FOR THE SELECTED CARD. Nothing happens when the card cannot be hired -- no line, no sound,
+// no cue. That silence is deliberate and temporary: saying WHY it cannot wants the states of
+// section 13 drawn first, and a wrong answer there is worse than none.
+function askHire(){
+  var b = selectedBuilding();
+  if (!hireableNow(b)) return false;
+  HIRE_ASKED = b.id;
+  setStatus();
+  return true;
+}
+
+// AND TAKE IT, which is the confirm's press rather than this one's.
+function takeHire(){
+  if (HIRE_ASKED === null) return false;
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++){
+    if (rows[i].id !== HIRE_ASKED) continue;
+    if (!(rows[i].id in HIRED)) HIRED[rows[i].id] = rows[i].hiredBy;
+    rows[i].hiredBy = seatIndexOf(S.seat);
+  }
+  HIRE_ASKED = null;
+  markBuildingSel();
+  paintBuildingsInEffect();
+  drawFrame();
+  setStatus();
+  return true;
+}
+
+// PUTTING THE TURN BACK PUTS THE HIRES BACK. Nothing was spent, so there is nothing to refund:
+// the rows carried a recorded value before the player touched them and they carry it again.
+function clearHires(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  for (var i = 0; i < rows.length; i++)
+    if (rows[i].id in HIRED) rows[i].hiredBy = HIRED[rows[i].id];
+  HIRED = {};
+  HIRE_ASKED = null;
+}
+
 function paintBuildingsInEffect(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
   for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
@@ -3095,8 +3183,12 @@ function drawMarks(){
     // was standing in until the mark was given its real job; asking the question that follows a
     // resolved turn is the first piece of that job to exist. Everything else about committing --
     // scoring it, handing the seat on -- still does not, so the cue stays.
+    // AND A HIRE WAITING IS WHAT THIS PRESS IS FOR, before it is for the phase. The mark is the
+    // board's one commit and it answers whatever is waiting on it; a second confirm beside it
+    // would make "which confirm" a question the player has to ask on every press.
     if (name === COMMIT) e.addEventListener("click", function(){
       sfxWake(); sfx("confirm");
+      if (takeHire()) return;
       advancePhase();
     });
     // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
@@ -3108,13 +3200,28 @@ function drawMarks(){
     // place -- and none of them is the sound of putting a board back. select is the press of a
     // control that is not the confirm, which is what this is; a restart of its own is a cue to
     // record rather than a line to write here.
+    // THE HIRE MARK ASKS; THE CONFIRM TAKES. Pressing this on a card that cannot be hired does
+    // nothing at all -- see askHire for why the silence is deliberate -- and `select` is the
+    // sound of a control that is not the confirm, which is what this is.
+    if (name === "hire") e.addEventListener("click", function(){
+      sfxWake();
+      if (askHire()) sfx("select");
+    });
     if (name === REDO_PHASE) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
       restartPhase();
     });
     if (name === REDO_TURN) e.addEventListener("click", function(){
       sfxWake(); sfx("select");
+      // THE HIRES GO BACK WITH THE TURN. They were never paid for -- nothing is refunded, the
+      // rows simply carry their recorded values again -- and a redo that left a card lit would
+      // be the board remembering a decision the player has just taken back.
+      clearHires();
       restartTurn();
+      markBuildingSel();
+      paintBuildingsInEffect();
+      drawFrame();
+      setStatus();
     });
   });
 }

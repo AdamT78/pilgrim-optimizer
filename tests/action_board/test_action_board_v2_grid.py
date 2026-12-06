@@ -5147,6 +5147,11 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         _function(tmpl, "askedIn"), _function(tmpl, "committable"),
         _function(tmpl, "endTurnAsk"), _function(tmpl, "endTurnWhyNot"),
         _function(tmpl, "phaseAsks"), _function(tmpl, "declinableSkip"),
+        # phaseLine now answers a waiting hire before anything else. This harness is
+        # about phases rather than hires, so the state is declared empty -- without it
+        # the first clause throws and every line below it goes untested.
+        "var HIRE_ASKED = null;",
+        "function buildingById(){ return null; }",
         _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
@@ -11819,6 +11824,11 @@ def test_the_line_answers_for_the_phase_the_board_says_it_is_in(tmpl, gen):
             _function(tmpl, "phaseAsks"),
             _function(tmpl, "declinableSkip"),
             _function(tmpl, "sowLine"),
+            # phaseLine now answers a waiting hire before anything else. This harness is
+            # about phases rather than hires, so the state is declared empty -- without it
+            # the first clause throws and every line below it goes untested.
+            "var HIRE_ASKED = null;",
+            "function buildingById(){ return null; }",
             _function(tmpl, "phaseLine"),
             """
             function everyPhase(){
@@ -11911,6 +11921,11 @@ def test_a_confirmed_turn_that_asks_nothing_still_says_what_happened(tmpl, gen):
             _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
             _function(tmpl, "commitTurn"), _function(tmpl, "sowLine"),
             _function(tmpl, "declinableSkip"),
+            # phaseLine now answers a waiting hire before anything else. This harness is
+            # about phases rather than hires, so the state is declared empty -- without it
+            # the first clause throws and every line below it goes untested.
+            "var HIRE_ASKED = null;",
+            "function buildingById(){ return null; }",
             _function(tmpl, "phaseLine"),
             """
             function tryIt(leafId, duty, kind){
@@ -14492,3 +14507,136 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     assert "usable" in condition and "liveRound" in condition, (
         "the gold condition is %r, which does not weigh both whether it has arrived and whether "
         "the engine would allow it" % condition)
+
+
+@needs_node
+def test_a_hire_is_asked_for_and_then_confirmed_like_everything_else(tmpl):
+    """SELECT, PRESS HIRE, READ THE LINE, PRESS THE CONFIRM. The board's whole grammar is
+    select-then-confirm, and a hire that committed on its own press would be the only thing on it
+    that does not ask twice.
+
+    THE LINE IS THE ASKING. Until the confirm the only thing that has changed is the sentence at
+    the top, which names the building so that "confirm" is never a press into the dark.
+
+    AND NOTHING HAPPENS ON A CARD THAT CANNOT BE HIRED -- no line, no state, no cue. That silence
+    is deliberate and recorded as temporary in the brief: saying WHY it cannot wants the column's
+    states drawn first, and a wrong reason is worse than none.
+
+    WHAT CANNOT BE ISOLATED, SAID RATHER THAN HIDDEN. `donated` and `usable` are not independent
+    in engine data -- DONATED sets `usable` false -- so no realistic row distinguishes the donated
+    check from the usable one, and removing the donated check alone survives this test. It is kept
+    because the two mean different things to a reader, not because a row can tell them apart.
+
+    Falsify: commit on the Hire press; set the line without naming the building; let an unarrived,
+    unusable or already-in-effect card be asked for.
+    """
+    out = _node("\n".join([
+        'var GEO = {players: [{id: "p1"}, {id: "p2"}]};',
+        'var S = {seat: "p1"};',
+        'var BUILDINGS = {round: 8, rows: ['
+        '  {id: "guild", name: "Guild", liveRound: 4, owner: 1, hiredBy: null,'
+        '   donated: false, usable: true},'
+        '  {id: "kogge", name: "Kogge", liveRound: 4, owner: 0, hiredBy: null,'
+        '   donated: false, usable: true},'
+        '  {id: "well", name: "Well", liveRound: 9, owner: null, hiredBy: null,'
+        '   donated: false, usable: true},'
+        '  {id: "mint", name: "Mint", liveRound: 4, owner: null, hiredBy: null,'
+        '   donated: true, usable: false},'
+        # ARRIVED, NOT DONATED, AND STILL REFUSED -- which is what INSUFFICIENT_RESOURCE looks
+        # like in a row. Without it the donated sample carries both refusals at once and either
+        # check alone appears to do the work of both.
+        '  {id: "bank", name: "Bank", liveRound: 4, owner: null, hiredBy: null,'
+        '   donated: false, usable: false}]};',
+        "var BUILDING_SEL = null;",
+        # read from the template rather than spelt here, so a rename fails loudly
+        "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
+        "var HIRED = %s;" % _decl(tmpl, "HIRED"),
+        "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
+        _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "inEffectFor"),
+        "function setStatus(){}",
+        "function markBuildingSel(){}",
+        "function paintBuildingsInEffect(){}",
+        "function drawFrame(){}",
+        "function selectedBuilding(){ return buildingById(BUILDING_SEL); }",
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "hireableNow"),
+        _function(tmpl, "askHire"),
+        _function(tmpl, "takeHire"),
+        _function(tmpl, "clearHires"),
+        _function(tmpl, "phaseLine"),
+    ]), "(function(){"
+        " var out = {};"
+        # an opponent's live building, which is the case a hire exists for
+        " BUILDING_SEL = 'guild';"
+        " out.askedOther = askHire();"
+        " out.lineWhileAsked = HIRE_ASKED;"
+        " out.litBeforeConfirm = inEffectFor(buildingById('guild'), 'p1');"
+        " out.took = takeHire();"
+        " out.litAfterConfirm = inEffectFor(buildingById('guild'), 'p1');"
+        " out.askedCleared = HIRE_ASKED;"
+        # and putting the turn back puts the hire back
+        " clearHires();"
+        " out.litAfterRedo = inEffectFor(buildingById('guild'), 'p1');"
+        # and the ones that cannot be hired at all
+        " BUILDING_SEL = 'kogge'; out.askedOwn = askHire();"
+        " BUILDING_SEL = 'well';  out.askedUnarrived = askHire();"
+        " BUILDING_SEL = 'mint';  out.askedDonated = askHire();"
+        " BUILDING_SEL = 'bank';  out.askedRefused = askHire();"
+        " out.askedNothing = (BUILDING_SEL = 'nope', askHire());"
+        " return out;"
+        "})()")
+
+    assert out["askedOther"] is True, "an opponent's live building could not be asked for"
+    assert out["lineWhileAsked"] == "guild", "the press did not record which building was asked"
+    assert out["litBeforeConfirm"] is False, (
+        "the card lit on the Hire press, so the confirm has nothing left to do and the board has "
+        "one control that commits and four that ask")
+    assert out["took"] is True
+    assert out["litAfterConfirm"] is True, "confirming the hire did not light the card"
+    assert out["askedCleared"] is None, "the question survived its own answer"
+    assert out["litAfterRedo"] is False, (
+        "redo turn left the card lit, so the board remembers a decision just taken back")
+
+    assert out["askedOwn"] is False, "a building the viewer already owns was offered as a hire"
+    assert out["askedUnarrived"] is False, "a building that has not arrived was offered as a hire"
+    assert out["askedDonated"] is False, "a donated building was offered as a hire"
+    assert out["askedRefused"] is False, (
+        "a building the engine marks unusable was offered as a hire, so the column would ask for "
+        "something the engine will not grant")
+    assert out["askedNothing"] is False, "a hire was asked for with nothing selected"
+
+
+@needs_node
+def test_the_line_asks_for_the_confirm_by_name(tmpl):
+    """THE SENTENCE IS THE WHOLE OF THE ASKING, so it has to name what is being hired. "Confirm"
+    alone would be a press into the dark, and the player has a column of twelve cards.
+
+    Falsify: write a line that does not name the building; answer the phase before the hire,
+    which would leave the question unspoken while the press is waiting.
+    """
+    line = _node("\n".join([
+        'var GEO = {phases: [{key: "sow", line: "Pick up Acolytes and Sow"}], sowPhase: "sow"};',
+        'var S = {phase: "sow", slot: null};',
+        'var BUILDINGS = {round: 8, rows: [{id: "guild", name: "Guild"}]};',
+        "var WALK = {at: null, leaf: null};",
+        'var TITHE_SLOT = "tithe";',
+        "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
+        "function sowNode(){ return {decision: null}; }",
+        "function askedIn(){ return null; }",
+        "function sowLine(){ return 'walk'; }",
+        "function phaseAsks(){ return false; }",
+        "function endTurnAsk(){ return null; }",
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "phaseLine"),
+    ]), "(function(){"
+        " var before = phaseLine();"
+        " HIRE_ASKED = 'guild';"
+        " var asking = phaseLine();"
+        " return {before: before, asking: asking};"
+        "})()")
+
+    assert "Guild" in line["asking"], (
+        "the line asks for a confirm without naming the building: %r" % line["asking"])
+    assert "Confirm" in line["asking"]
+    assert line["before"] != line["asking"], "the line says the same thing with a hire waiting"
