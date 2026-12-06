@@ -3332,6 +3332,12 @@ function declineSkip(){
 // true of sending somebody out. The two in the middle have something to finish: a sow to walk,
 // and an action or a Tithe to pick.
 function confirmable(){
+  // A HIRE WAITING IS A THING TO CONFIRM, and this is the condition the comment above was
+  // written about: the commit DOES something for a waiting hire, so a phase that hides the mark
+  // would leave the question asked and unanswerable. The second hiring moment is the action
+  // phase, where the mark is hidden until a slot is chosen -- so without this clause the line
+  // would read "Confirm hire Mill" beside no confirm at all.
+  if (HIRE_ASKED !== null) return true;
   if (S.phase === GEO.readyPhase || S.phase === GEO.endTurnPhase) return true;
   if (S.phase === GEO.sowPhase) return sowDone();
   return committable();

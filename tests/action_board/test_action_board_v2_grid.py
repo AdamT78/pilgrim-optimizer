@@ -2562,6 +2562,9 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
         _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        # confirmable() now also answers a waiting hire. These harnesses are about phases
+        # and sows, so the state is declared empty; without it the first clause throws.
+        "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
         _function(tmpl, "committable"), _function(tmpl, "confirmable"),
         _function(tmpl, "advancePhase"),
         "var out = {};",
@@ -12163,6 +12166,9 @@ def test_a_turn_is_four_phases_and_the_confirm_crosses_every_boundary(tmpl, gen)
             _function(tmpl, "sowStep"), _function(tmpl, "declineReturn"),
             _function(tmpl, "seatRowTo"), _function(tmpl, "committable"),
             _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
+            # confirmable() now also answers a waiting hire. These harnesses are about phases
+            # and sows, so the state is declared empty; without it the first clause throws.
+            "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
             _function(tmpl, "sowDone"), _function(tmpl, "confirmable"),
             _function(tmpl, "endTurnAsk"), _function(tmpl, "endTurnWhyNot"),
             _function(tmpl, "phaseAsks"), _function(tmpl, "commitTurn"),
@@ -12288,6 +12294,9 @@ def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
             _function(tmpl, "committable"), _function(tmpl, "sowDone"),
             _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
+            # confirmable() now also answers a waiting hire. These harnesses are about phases
+            # and sows, so the state is declared empty; without it the first clause throws.
+            "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
             _function(tmpl, "confirmable"), _function(tmpl, "endTurnAsk"),
             _function(tmpl, "endTurnWhyNot"), _function(tmpl, "commitTurn"),
             _function(tmpl, "beginSowing"), _function(tmpl, "endTurn"),
@@ -12602,6 +12611,9 @@ def test_the_restart_puts_the_phase_back_where_it_opened(tmpl, gen):
             _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
             _function(tmpl, "committable"), _function(tmpl, "sowDone"),
             _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
+            # confirmable() now also answers a waiting hire. These harnesses are about phases
+            # and sows, so the state is declared empty; without it the first clause throws.
+            "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
             _function(tmpl, "confirmable"), _function(tmpl, "endTurnAsk"),
             _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
             _function(tmpl, "commitTurn"), _function(tmpl, "beginSowing"),
@@ -14742,3 +14754,46 @@ def test_the_names_are_re_inked_every_render_and_not_only_when_built(tmpl):
     grid = _code(_function(tmpl, "drawGrid"))
     assert "paintBuildingNames()" not in grid or "paintBuildingNames()" in rendered, (
         "the repaint lives only where the layout is rebuilt")
+
+
+@needs_node
+def test_a_waiting_hire_keeps_the_confirm_on_screen(tmpl):
+    """THE MARK THAT DOES SOMETHING HAS TO BE THE MARK THAT IS SHOWING, which is the rule
+    confirmable() was named for: "is it pressable" and "what pressing it does" must answer the
+    same condition, because a second copy is how a hidden mark ends up still doing its job.
+
+    Teaching the commit to take a hire broke that without touching confirmable(). The second
+    hiring moment is the action phase, where the mark is hidden until a slot is chosen -- so the
+    line would have read "Confirm hire Mill" beside no confirm at all.
+
+    Falsify: drop the clause; answer the phase before the hire, which is the same thing in the
+    one phase where it matters.
+    """
+    out = _node("\n".join([
+        'var GEO = {readyPhase: "ready", endTurnPhase: "endturn", sowPhase: "sow"};',
+        'var S = {phase: "action", slot: null, tithe: null};',
+        "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
+        'var TITHE_SLOT = "tithe";',
+        "function sowDone(){ return false; }",
+        _function(tmpl, "committable"),
+        # confirmable() now also answers a waiting hire. These harnesses are about phases
+        # and sows, so the state is declared empty; without it the first clause throws.
+        "var HIRE_ASKED = %s;" % _decl(tmpl, "HIRE_ASKED"),
+        _function(tmpl, "confirmable"),
+    ]), "(function(){"
+        " var out = {};"
+        " out.actionIdle = confirmable();"
+        " HIRE_ASKED = 'mill';"
+        " out.actionHiring = confirmable();"
+        " S.phase = 'sow'; out.sowHiring = confirmable();"
+        " HIRE_ASKED = null; out.sowIdle = confirmable();"
+        " return out;"
+        "})()")
+
+    assert out["actionIdle"] is False, (
+        "this sample no longer has a phase that hides the commit, so it proves nothing")
+    assert out["actionHiring"] is True, (
+        "a hire was asked for in a phase that hides the confirm, so the question cannot be "
+        "answered and redo phase is the only way out")
+    assert out["sowHiring"] is True
+    assert out["sowIdle"] is False, "the commit is now always showing, which is a different bug"
