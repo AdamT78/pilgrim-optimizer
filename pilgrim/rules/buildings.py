@@ -81,6 +81,97 @@ PERMITTER_BUILDING_IDS: frozenset[str] = frozenset(
 ) - {WAGON_YARD_ONE_SHOT_FREE_HIRE_BUILDING_ID}
 
 
+# WHEN A HIRE IS STILL WORTH MAKING, WHICH IS NOT WHETHER IT IS LEGAL.
+#
+# NOTHING HERE CHANGES A RULE. The engine decides what may be hired and when; these sets say
+# which moment of a turn a hire would still reach something you are about to do. A player can
+# pay for the Kogge after the sow is over and the engine will take the money -- the routes it
+# would have opened are simply behind them. This is the board's answer to "if you are going to
+# take this, now is the moment", and it is wrong only in the sense that a reminder can be.
+#
+# AND IT IS HAND-KEPT RATHER THAN DERIVED, WHICH IS WORTH BEING HONEST ABOUT. The obvious source
+# is `building_ability_windows()`, and it IS the source wherever it has an opinion -- Dormitory
+# and Inquisition at the beginning, Library at the end, Guild at both ends, Pulpit before the
+# commit. But it answers by asking `turn_steps` what each window offers, and the two kinds that
+# matter most here are not turn steps at all: the route buildings act through the sow action, and
+# the permitters alter what a later action costs. Neither appears in any window's enumeration, so
+# the projection falls through to the position's own answer and reports them open throughout --
+# which is not the engine claiming the Kogge still helps after the sow, but the engine not being
+# asked. A list is the honest way to say what nothing computes.
+#
+# THE THREE MOMENTS ARE THE BOARD'S, NOT THE ENGINE'S. A turn is atomic to the engine: there is
+# no state in which the acolytes are up and the turn is unresolved. The board invents that middle
+# -- see START_OF_TURN_BUILDING_IDS above, exported for the same reason -- so these windows are
+# named for what a player has done rather than for a state the rules hold.
+HIRE_WINDOW_BEFORE_SOW = "before_sow"
+HIRE_WINDOW_BEFORE_ACTION = "before_action"
+HIRE_WINDOW_END_OF_TURN = "end_of_turn"
+HIRE_WINDOW_NAMES: tuple[str, str, str] = (
+    HIRE_WINDOW_BEFORE_SOW,
+    HIRE_WINDOW_BEFORE_ACTION,
+    HIRE_WINDOW_END_OF_TURN,
+)
+
+# AND A FEW MEMBERSHIPS ARE CONDITIONAL AND ARE RECORDED HERE AS UNCONDITIONAL, DELIBERATELY.
+# Indulgences and the Stone Yard belong to the first moment only when the hire price is silver
+# and there is something standing there to spend it on; the Wagon Yard belongs to the last only
+# when the Library or the Confession Box can be hired at all. Both depend on the Merchant's named
+# resource and on what else is live, which is a question for the position rather than for a set.
+# Listed without the condition until the static version has been played with: an unconditional
+# membership only ever offers a reminder that turns out not to help, where leaving it out would
+# hide a hire that does.
+HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
+    HIRE_WINDOW_BEFORE_SOW: frozenset({
+        "bank",
+        "cloisters",
+        "dormitory",
+        "guild",
+        "indulgences",
+        "inquisition",
+        "kogge",
+        "stone_yard",
+        "wagon_yard",
+    }),
+    HIRE_WINDOW_BEFORE_ACTION: frozenset({
+        "bank",
+        "brewery",
+        "chapel",
+        "chapter_house",
+        "customs_house",
+        "grain_store",
+        "guild",
+        "indulgences",
+        "infirmary",
+        "mill",
+        "mint",
+        "pulpit",
+        "quarry",
+        "reliquary",
+        "scriptorium",
+        "stone_yard",
+        "wagon_yard",
+        "well",
+    }),
+    HIRE_WINDOW_END_OF_TURN: frozenset({
+        "confession_box",
+        "guild",
+        "library",
+        "wagon_yard",
+    }),
+}
+
+
+def hire_windows_for(building_id: str) -> tuple[str, ...]:
+    """Which of the turn's three moments a hire of this building would still reach.
+
+    In the turn's own order, so "the last one" is the last element rather than something the
+    caller has to sort for.
+    """
+    return tuple(
+        name for name in HIRE_WINDOW_NAMES if building_id in HIRE_WINDOW_BUILDING_IDS[name]
+    )
+
+
 class BuildingAbilityReason(StrEnum):
     """The complete engine vocabulary for an unavailable or completed building ability."""
 

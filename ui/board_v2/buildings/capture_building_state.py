@@ -74,7 +74,8 @@ SCENARIOS = ROOT / "scenarios" / "playtest"
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route")
+    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route",
+                 "hire_window_names", "hire_windows")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -88,6 +89,8 @@ def _engine() -> Engine:
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.rules.buildings import (
             END_OF_TURN_BUILDING_IDS,
+            HIRE_WINDOW_BUILDING_IDS,
+            HIRE_WINDOW_NAMES,
             ROUTE_BUILDING_IDS,
             START_OF_TURN_BUILDING_IDS,
             building_ability_in_turn,
@@ -105,6 +108,8 @@ def _engine() -> Engine:
         start_of_turn=frozenset(START_OF_TURN_BUILDING_IDS),
         end_of_turn=frozenset(END_OF_TURN_BUILDING_IDS),
         route=frozenset(ROUTE_BUILDING_IDS),
+        hire_window_names=tuple(HIRE_WINDOW_NAMES),
+        hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
     )
 
 
@@ -144,6 +149,30 @@ def capture(state, config, eng: Engine) -> dict:
     # The union, for the reason in the docstring: an owned building that has left the market
     # is still on somebody's board and still has to be drawn.
     ids = set(availability) | set(market) | set(owner) | set(donated)
+
+    # AND EVERY ONE OF THEM HAS A MOMENT, CHECKED HERE RATHER THAN DISCOVERED ON THE BOARD.
+    #
+    # The window list is hand-kept, so the thing that goes wrong with it is a building added to
+    # the catalogue and not added to a window -- which on the board is silence: a card that never
+    # offers its hire and never says why. Caught at the recorder instead, where the fix is one
+    # line in the set it belongs to.
+    #
+    # BOTH WAYS. A window naming a building this position has never heard of is the same mistake
+    # read from the other end, and usually a rename.
+    windowed = set().union(*eng.hire_windows.values())
+    missing = sorted(ids - windowed)
+    if missing:
+        raise SystemExit(
+            "%s stands in this position and no hire window names %s -- see "
+            "HIRE_WINDOW_BUILDING_IDS in pilgrim/rules/buildings.py, which has to name every "
+            "building the board may draw"
+            % (", ".join(missing), "it" if len(missing) == 1 else "them"))
+    catalogue = {str(entry.id) for entry in config.buildings.catalogue}
+    stray = sorted(windowed - catalogue)
+    if stray:
+        raise SystemExit(
+            "the hire windows name %s, which the building catalogue does not contain -- a "
+            "renamed building leaves its old name behind in a window" % ", ".join(stray))
 
     rows = []
     for building_id in sorted(ids):
@@ -209,6 +238,16 @@ def capture(state, config, eng: Engine) -> dict:
         # House, Scriptorium and the Bank, which are not about the sow at all; the two that are
         # is exactly what the engine's route set holds.
         "route_buildings": sorted(eng.route),
+        # AND WHEN A HIRE IS STILL WORTH MAKING, which is the same kind of fact as the three
+        # above and travels for the same reason: the moments it names are the board's -- before
+        # the acolytes are up, after the sow and before the action, after the action is confirmed
+        # -- and the engine holds no state for any of them. See HIRE_WINDOW_BUILDING_IDS, which
+        # says at length why this is a list rather than a projection.
+        #
+        # IN THE TURN'S OWN ORDER, so a page reading "the last window this building has" takes
+        # the last name rather than sorting three strings it would have to know the order of.
+        "hire_window_names": list(eng.hire_window_names),
+        "hire_windows": {name: sorted(eng.hire_windows[name]) for name in eng.hire_window_names},
         "player_count": len(state.players),
         "buildings": rows,
     }
