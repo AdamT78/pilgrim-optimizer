@@ -86,6 +86,27 @@ def _grid_defaults() -> dict:
 
 _D = _grid_defaults()
 
+
+# AN ARRANGEMENT THAT REACHES PAST THE MODULE, FOR THE GUARDS THAT MEASURE AN OVERHANG.
+#
+# Three guards here prove an INSTRUMENT and not a layout: that the arrangement can be centred on
+# the gap at the price of reaching into the canvas's free column, that the readout reports a right
+# edge run into the building stack, and that an overhang is counted rather than cropped. Each one
+# needs an arrangement that actually overhangs, and each used to get one free from the shipped
+# defaults: `cols` sat at -30 and the wheel opened 27px past the module's left edge.
+#
+# THEN THE DEFAULT MOVED TO -85 AND THE WHEEL CAME INSIDE THE MODULE -- its left edge is +28 now,
+# and its right edge 170 clear of the stack -- so three instruments lost the thing they were
+# measuring and failed with nothing wrong. A slider meant to be dragged by eye is not a fixture.
+#
+# SO THE ARRANGEMENT IS NAMED HERE AND CHOSEN FOR THE PURPOSE. `cols` +60 overhangs by 117 and
+# brings the right edge within 25 of the stack, which is the shape all three want; everything else
+# is left at the opening settings, so what these guards measure is still the board's own geometry
+# and not a contrivance. Measured across the slider's travel: -150 opens at +93, -85 at +28, -60 at
+# +3, -40 at -17, 0 at -57, +60 at -117.
+def _grid_overhanging() -> dict:
+    return dict(_grid_defaults(), cols=60)
+
 # THE SLIDERS' FULL TRAVEL, AND BOTH ENDS OF IT. Every overflow this file exists to catch was
 # found at an END rather than in the middle: the plate hung out of the box at size 40, and
 # Ordination landed at x -12 at the opening default of edge 40. The rest are the opening
@@ -6418,32 +6439,49 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
     assert abs((area["x"] + area["width"] / 2) - gap_centre) > 1, (
         "the area happens to be centred on the gap, so this guard cannot tell the two apart")
 
-    cells = _node("\n".join([
-        "var GEO = %s;" % json.dumps(g),
-        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
-        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
-        "var GRID = %s;" % json.dumps(_grid_defaults()),
-        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
-        # THE PLATES' HANG IS PART OF THE ARRANGEMENT, so gridCells() calls plateHang() to pay
-        # for it and the harness has to carry that whole chain. Stubbing it would be worse than
-        # leaving it out: a stub that returned 0 would move the rectangles vertically and this
-        # guard would still pass, because what it measures is horizontal.
-        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
-        _function(tmpl, "plateHeight"),
-        _function(tmpl, "plateHang"),
-        _function(tmpl, "gridArea"),
-        _function(tmpl, "gridCells"),
-    ]), "gridCells()")
+    def arrangement(grid):
+        return _node("\n".join([
+            "var GEO = %s;" % json.dumps(g),
+            "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+            "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+            "var GRID = %s;" % json.dumps(grid),
+            "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
+            # THE PLATES' HANG IS PART OF THE ARRANGEMENT, so gridCells() calls plateHang() to
+            # pay for it and the harness has to carry that whole chain. Stubbing it would be
+            # worse than leaving it out: a stub that returned 0 would move the rectangles
+            # vertically and this guard would still pass, because what it measures is horizontal.
+            "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+            _function(tmpl, "plateHeight"),
+            _function(tmpl, "plateHang"),
+            _function(tmpl, "gridArea"),
+            _function(tmpl, "gridCells"),
+        ]), "gridCells()")
+
+    # CENTRED AT THE SETTINGS THE BOARD OPENS ON, because that is the arrangement a player sees.
+    cells = arrangement(_grid_defaults())
     left = min(c["x"] for c in cells)
     right = max(c["x"] + c["width"] for c in cells)
     assert abs((left + right) / 2 - gap_centre) < 1e-6, (
         "the arrangement is centred on %g and the gap between the cards on %g"
         % ((left + right) / 2, gap_centre))
 
-    # AND IT REACHES PAST THE MODULE, which is the price and is deliberate: the overhang lands in
-    # the canvas's free column, and drawGrid counts anything that leaves the CANVAS instead.
-    assert left < 0, (
-        "the arrangement no longer reaches past the module, so either the wheel shrank or the "
+    # AND CENTRED WHEREVER THE COLUMNS SIT, which is the half that says the centring is a
+    # construction and not a number that happens to land right. `cols` pulls both outer columns
+    # by the same amount for exactly this reason.
+    wide = arrangement(_grid_overhanging())
+    wleft = min(c["x"] for c in wide)
+    wright = max(c["x"] + c["width"] for c in wide)
+    assert abs((wleft + wright) / 2 - gap_centre) < 1e-6, (
+        "the arrangement is centred on %g with the columns pushed out and on %g at the opening "
+        "settings, so the centring answers to the slider"
+        % ((wleft + wright) / 2, (left + right) / 2))
+
+    # AND IT MAY REACH PAST THE MODULE, which is the price of the centring and is deliberate: the
+    # overhang lands in the canvas's free column, and drawGrid counts anything that leaves the
+    # CANVAS instead. Driven at an arrangement that overhangs rather than at the opening one,
+    # which came inside the module when `cols` was tuned to -85 -- see _grid_overhanging.
+    assert wleft < 0, (
+        "no arrangement reaches past the module any more, so either the wheel shrank or the "
         "cards moved")
 
     # AND THE STACK IS CLEAR OF IT, which is the other half of why this is safe to do: the room
@@ -7586,12 +7624,44 @@ def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl
         block,
         "  return over;",
         "}",
+        # HOW FAR RIGHT THE ARRANGEMENT HAS TO GO TO RUN INTO THE STACK, WORKED OUT AND NOT TYPED.
+        #
+        # It was 150, with a comment explaining that the arrangement's right edge was 1087 and the
+        # area's 1202, so 150 put it 35 past the area's limit and still 163 clear of the canvas.
+        # Both of those numbers moved the day `cols` was tuned to -85: the right edge came in to
+        # 1032 and 150 left it 20 SHORT of the limit, so the case stopped being the case and the
+        # guard failed with nothing wrong.
+        #
+        # SO IT IS MEASURED. Just past the area's right edge, which is the only thing that can
+        # tell a right edge reading the area from one reading the canvas -- and the clearance that
+        # has to survive is returned and asserted below rather than left to a comment.
+        "function pastStack(){",
+        "  var a = gridArea();",
+        "  var r = Math.max.apply(null, gridCells().map(",
+        "    function(k){ return k.x + k.width; }));",
+        "  return Math.ceil(a.x + a.width - r) + 35;",
+        "}",
+        "function clearance(){",
+        "  var r = Math.max.apply(null, gridCells().map(",
+        "    function(k){ return k.x + k.width; }));",
+        "  return stageBox().w - (r + pastStack());",
+        "}",
     ])
     free = _canvas_check().canvases()[0]["w"] - g["canvas"]["width"]
-    rest, into_column, past_column, past_stack, into_air, past_cards = _node(
+    (rest, into_column, past_column, past_stack, into_air, past_cards,
+     push, room) = _node(
         prelude,
-        "[over(0, 0), over(-%d, 0), over(-%d, 0), over(150, 0), over(0, -2), over(0, -20)]"
+        "[over(0, 0), over(-%d, 0), over(-%d, 0), over(pastStack(), 0), over(0, -2), "
+        "over(0, -20), pastStack(), clearance()]"
         % (free - 100, free + 100))
+
+    # AND THE PUSH HAS TO BE THE AWKWARD ONE. Past the area's own limit and still inside the
+    # canvas: a shift big enough to leave the canvas as well passes whichever edge the readout is
+    # measuring against, and the mutation that swaps the two survives.
+    assert room > 0, (
+        "the push that runs the arrangement into the stack (%d) also takes it off the canvas, by "
+        "%d -- so it cannot tell a right edge reading the area from one reading the canvas"
+        % (push, -room))
 
     assert rest <= 0.5, (
         "the board reports itself %g past a limit at the opening settings, so the tag is amber "
@@ -7602,10 +7672,10 @@ def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl
     assert past_column > 0.5, (
         "an arrangement %d past the free column is not reported at all, so the left edge has no "
         "limit rather than a further one" % 100)
-    # 150 RATHER THAN SOMETHING COMFORTABLE. The arrangement's right edge is 1087 and the area's
-    # is 1202, so 150 puts it 35 past the stack's gap and still 163 clear of the canvas -- which
-    # is the only shift that can tell a right edge reading the area from one reading the canvas.
-    # A bigger push passes both and the mutation that swaps them survives; it did.
+    # AN AWKWARD PUSH RATHER THAN A COMFORTABLE ONE, which pastStack() above works out and the
+    # clearance asserted there keeps honest. 35 past the area's own limit and still on the canvas
+    # is the only shift that can tell a right edge reading the area from one reading the canvas;
+    # a bigger push passes both and the mutation that swaps them survives, which it did.
     assert past_stack > 0.5, (
         "an arrangement run into the building stack is not reported, so the right edge stopped "
         "answering to the area it has to share")
@@ -7660,31 +7730,42 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
     assert "gridCells()" in check and "cellRect(c)" in check, (
         "the sliced check no longer runs over the cells drawGrid draws")
 
-    counts = _node("\n".join([
-        "var GEO = %s;" % json.dumps(geo.as_dict()),
-        "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
-        "var LIFT = %s;" % _decl(tmpl, "LIFT"),
-        "var GRID = %s;" % json.dumps(_grid_defaults()),
-        "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
-        "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
-        _function(tmpl, "plateHeight"),
-        _function(tmpl, "plateHang"),
-        _function(tmpl, "gridArea"),
-        _function(tmpl, "gridCells"),
-        _function(tmpl, "cellRect"),
-        # THE REAL STAGE, from the tool that owns the list, so the free column this test turns on
-        # and off is the one the game is actually played in.
-        "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
-        "var CANVAS_AT = -1;",
-        _function(tmpl, "stageBox"),
-        "var CELLS_OUTSIDE = 0;",
-        "function count(){ CELLS_OUTSIDE = 0;\n" + check + "\n}); return CELLS_OUTSIDE; }",
-    ]), "[count(), (CANVASES[0] = {w: GEO.canvas.width, h: GEO.canvas.height}, count())]")
+    def counted(grid):
+        return _node("\n".join([
+            "var GEO = %s;" % json.dumps(geo.as_dict()),
+            "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
+            "var LIFT = %s;" % _decl(tmpl, "LIFT"),
+            "var GRID = %s;" % json.dumps(grid),
+            "var CITY_RISE = %s;" % _decl(tmpl, "CITY_RISE"),
+            "var PLATE_DROP = %s;" % _decl(tmpl, "PLATE_DROP"),
+            _function(tmpl, "plateHeight"),
+            _function(tmpl, "plateHang"),
+            _function(tmpl, "gridArea"),
+            _function(tmpl, "gridCells"),
+            _function(tmpl, "cellRect"),
+            # THE REAL STAGE, from the tool that owns the list, so the free column this test
+            # turns on and off is the one the game is actually played in.
+            "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
+            "var CANVAS_AT = -1;",
+            _function(tmpl, "stageBox"),
+            "var CELLS_OUTSIDE = 0;",
+            "function count(){ CELLS_OUTSIDE = 0;\n" + check + "\n}); return CELLS_OUTSIDE; }",
+        ]), "[count(), (CANVASES[0] = {w: GEO.canvas.width, h: GEO.canvas.height}, count())]")
 
-    wide, narrow = counts
+    # AT THE SETTINGS THE BOARD OPENS ON, nothing may leave the game's canvas.
+    wide, _ = counted(_grid_defaults())
     assert wide == 0, (
         "%d of the wheel's rectangles are drawn outside the game's canvas at the opening "
         "settings, which is not an overhang into the free column but ink off the table" % wide)
+
+    # AND AN ARRANGEMENT THAT DOES OVERHANG MUST BE COUNTED ON A STAGE NO WIDER THAN THE MODULE,
+    # which is the half that proves the predicate rather than the layout. Driven at an arrangement
+    # chosen to overhang: the opening one came inside the module when `cols` was tuned to -85, and
+    # a check with nothing to count passes whatever it is doing -- see _grid_overhanging.
+    out_wide, narrow = counted(_grid_overhanging())
+    assert out_wide == 0, (
+        "%d rectangles leave the game's canvas with the columns pushed out, so the overhang this "
+        "half relies on is already off the table and not in the free column" % out_wide)
     assert narrow, (
         "the wheel's overhang goes uncounted even on a stage no wider than the module, so the "
         "check cannot tell the free column from the edge of the table")

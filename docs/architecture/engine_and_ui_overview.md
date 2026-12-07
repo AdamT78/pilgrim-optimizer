@@ -1,0 +1,243 @@
+# Engine and UI Overview
+
+## What this document is for
+
+This is the bridge between two bodies of code that look like they disagree and do not. The
+engine under `pilgrim/` was built to be searched. The board under `ui/board_v2/` was built to be
+understood by a person holding wooden acolytes. They represent the same game in shapes that have
+almost nothing in common, and nearly every confusion about this repository — including several
+of mine, listed at the end — comes from reading one of them with the other's assumptions.
+
+It complements rather than replaces `docs/architecture/overview.md` (layering and the decision
+boundary), `search_and_pruning_model.md` (what search does and why it prunes) and
+`player_choice_model.md` (the inventory of choices a player actually makes). Where this document
+and those disagree, they are the authority on their own subject and this one is stale.
+
+## How the engine represents a game state
+
+A state is an immutable value. `GameState` and `PlayerState` in `pilgrim/model/state.py` are
+frozen, slotted dataclasses, as are the pieces they hold: `Resources`, `Workforce` (the mancala
+ring and what is committed off it), `TimingState`, `SpecialActivities`, `PlayerBoardSlots`. A
+move does not mutate anything; it builds a new state with `dataclasses.replace`. Constructors
+refuse impossible values in `__post_init__`, and `pilgrim/rules/validation.py` carries the
+cross-cutting invariants — acolyte conservation, non-negative resources, a well-formed mancala, a
+coherent merchant and round-end state.
+
+Decisions are generated in bulk rather than asked one at a time. `legal_actions()` returns
+whole-turn objects: a `FullTurnAction` carries the origin the acolytes were lifted from, the route
+they walked, which duty tile was selected, how it was resolved, and any resolution-specific
+choices, all as fields on one value. A turn that uses a route building carries that too, which is
+why Cloisters lives on the action as `sow_route_building_id` plus
+`sow_route_omitted_location` rather than as a separate step. Building decisions whose timing
+changes what comes later — conversions, activations, paid route hires — are the second path,
+`turn_steps()` and `apply_turn_step()`, because a later action set has to be generated from the
+altered state. The overview document's table is the authority on which belongs where.
+
+This shape exists because it is the shape a search wants. Enumerate the successors of a position,
+apply each to get a new immutable value, score it, throw it away. Immutability means a branch can
+be abandoned without undo logic; flattening a turn into one action means the branching factor is
+paid once per turn instead of once per sub-decision; and pruning can drop whole families of
+actions that provably cannot change the outcome. The result is a representation with no notion of
+"where the player is in their turn" at all. There is one flag, `resolution_committed`, and
+otherwise a turn either has happened or has not.
+
+That last point is worth stating plainly because the board used to contradict it. **The engine has
+no phases.** The four phases the board once drew, and the two it draws now, are a presentation of
+three moments in a turn — an acolyte has been lifted, the resolution is committed, the turn is
+over — and not a thing the engine tracks.
+
+## Why that shape does not suit a UI
+
+A player does not choose a turn. They pick up a fistful of acolytes, see which tiles light,
+put one down, see which tiles light next. The engine can answer "here are the 753 whole turns you
+could play from here"; it cannot answer "I have lifted at Allocation and placed one on Ordination,
+now what?" without being asked a different question.
+
+It could be made to. The projection the board needs is a filter: take every legal whole turn, keep
+the ones whose decisions so far match what the player has done, and report the distinct next
+decisions those turns offer. That is a cheap operation and it is exactly what the board uses — but
+running it live would mean shipping the engine with the page, and the engine needs Python 3.12
+while the board is a single HTML file. So the filter is run ahead of time and its answers are
+recorded.
+
+## The filtered path
+
+`ui/board_v2/sow/capture_sow_offers.py` walks the engine's own `legal_actions()` for one position
+and writes a tree of nodes to JSON. A node's id **is** the decisions taken to reach it: a stage,
+then the origin and each placement joined by `/`, then any omission after a bar. A node's `lit`
+list is the distinct next values the matching turns offer, which is a projection of
+`legal_actions()` and not a rule — the file's own header says no rule about the board is written
+anywhere in it or in the page that reads it. `next` maps each answer to the node it leads to.
+Three optional keys carry the ways out the engine itself allows: `skip` (the leaf the smaller sow
+would have ended at, which is what makes an optional step declinable), `decline` (a refusal that
+ends the turn rather than moving within it) and `when` (which end of the turn a relocation belongs
+to).
+
+The recordings are **one reach each**. A whole turn may sow plainly, or with Kogge, or with
+Cloisters, or with both, and those reach different tiles; unioning them into one lit set draws a
+sow two tiles longer than the acolytes can walk. So the capture keeps only turns whose sow uses
+the building the recording is about, counts the turns it left out, and writes that count into the
+file. The build then folds every *smaller* reach back in, because holding a building never
+obliges you to use it — the Kogge recording must still offer the plain routes, and where the plain
+sow is already finished the bigger one's extra step gains a `skip` so it can be declined.
+
+Two other recordings exist and are easy to conflate. `capture_building_state.py` records the
+twelve building cards and their ownership, loaded with `--buildings`; the sow recordings hold the
+turn tree, chosen in the page's own dropdown. They are separate files, usually of separate
+positions, and nothing on screen says so.
+
+A third projection, `pilgrim/io/view.py`'s `view_payload`, is the read-only state the other tools
+draw from. It is a view, not a decision source.
+
+### Why this is a filter and not a second implementation
+
+The board holds no rules. Every tile that lights, every question that is asked and every way out
+of one is a value read from a recording that the engine produced. The useful test, when reviewing a
+change to the page, is: **could this answer come out differently without re-recording?** If yes, a
+rule has leaked into the UI and the change is wrong however well it behaves. The page is allowed
+to decide how a question looks, in what order two things are drawn, and which of the engine's own
+words it shows; it is not allowed to decide what is legal.
+
+Filtering is not parallel logic for the same reason a database index is not a second copy of the
+schema. It answers a narrower question with the same authority behind it. The failure mode to
+watch for is subtler than a duplicated rule: it is the page *inferring* an answer the recording did
+not give. Working out which node to jump to, completing a question with one answer, or assuming
+that an empty hand means a finished sow are all the page deciding a rule, even when they happen to
+be right.
+
+### What the filtering costs
+
+A recorded lit set means nothing over any position other than the one it was recorded against. Two
+consequences follow and both have bitten.
+
+Without a recording loaded, the page has nothing to refuse with. Sowing by hand it will let you
+put an acolyte somewhere no legal turn goes, because the only completion a by-hand sow has is an
+empty hand.
+
+And the walk is fragile in one specific way: changing the recording in the dropdown calls
+`stopRecordedSow()` and silently kills whatever walk was running. The dropdown alone also loads
+nothing — the button beside it is what starts a walk. Both of these have been reported as
+buildings "not working".
+
+## Hand-written scenarios
+
+There are two corpora, both written by hand as JSON.
+
+`scenarios/*.json` is the rule corpus: three hundred and eighteen small positions, each named after the
+thing it pins — `cloisters_active_skip_duty_tile_001`, `wagon_yard_cannot_target_self_001`,
+`taxation_parity_not_bonus_001`. Each exists so that one rule can be driven in isolation.
+
+`scenarios/playtest/*.json` is the board's corpus, and it is small: nine positions, one per thing
+the board needs to be able to show. `cloisters_loop_2p`, `kogge_and_cloisters_2p`, `dormitory_2p`,
+`library_2p`, `movement_2p` and so on. A scenario owns its buildings — nothing is hired in the
+recordings — which is why a building that is not in a scenario cannot be demonstrated at all, and
+why "which scenario do I load to test this?" is a real question with a non-obvious answer.
+
+`load_scenario()` validates them: the structure, the player count, the workforce shape, the
+building state via `validate_building_state`. What it does **not** check is whether the position
+could have arisen from play. A scenario is a state asserted into existence, not a state the engine
+produced, so it can be internally consistent and still be somewhere no sequence of legal turns
+reaches — resources that no income would have given you, a building live in a round where it would
+not yet be, a board whose acolyte distribution implies a turn nobody could have taken.
+
+This is the honest explanation for the inconsistencies that show up when playing with the board.
+They are not usually engine bugs and not usually board bugs. They are the seams of a hand-built
+position, and they appear most readily where two hand-built things are shown side by side: the
+building card stack from one recording, the turn tree from another, each of a different game.
+
+## Why there is no scenario generator, and what one would take
+
+There is no generator. `setup_sow_generated_like_001.json` is named for the shape a generated
+scenario would have, which is as close as the repository gets. Every scenario above was typed.
+
+Writing one is not hard in outline — play the engine from a real setup and keep the positions you
+want — but it is the details that have kept it from existing:
+
+A **driver** that plays from setup to a given depth. This part is nearly free: `legal_actions()`,
+pick one, `apply_action()`, repeat. It needs a seeded policy so that a scenario can be regenerated
+rather than stored, and so that a bug found in one is reproducible.
+
+An **acceptance predicate** expressive enough to say what a scenario is for. "A position where
+Cloisters is live and owned by the seat to move, with at least two acolytes on one duty tile and a
+legal sow that reaches the City" is the kind of thing the hand-written corpus encodes in its
+filenames. Without a way to state that, a generator produces positions nobody asked for.
+
+A **search strategy** for finding such a position, because rejection sampling from setup will not
+reach most of them in reasonable time. This is the part that makes it a project rather than a
+script: it wants either a guided walk that biases toward the predicate, or a solver over the
+position's constraints, and the two have very different costs.
+
+**Minimality**, because a position reached after eighteen rounds of real play carries eighteen
+rounds of irrelevant state, and a scenario that fails is only useful if you can see why. The
+hand-written ones are minimal because a person chose every number in them.
+
+**Labelling and stability**, so that a regenerated corpus does not rename every file and so that a
+scenario keeps meaning the same thing after a rules change — which is the point at which a
+generator becomes a maintenance burden rather than a relief.
+
+And a **reachability guard** worth having, which the generator would give almost for free: every
+generated position is reachable by construction, so the corpus could be checked against the one
+property the hand-written one cannot promise. That, rather than the saved typing, is the real
+argument for building it.
+
+Until then: the hand-written corpus is the right tool and its limitation should be stated rather
+than designed around. A board bug that only appears in one scenario deserves the question "is this
+position reachable?" before the question "where is the bug?".
+
+## Things that are easy to get wrong here
+
+Collected from being wrong about them, mostly in this repository's own history.
+
+**The sow recordings hold whole turns, not sows.** The filenames say `duty_sow_offers_*`. The tree
+runs from a start-of-turn relocation through origin, route, any omission, the selected duty, and an
+end-of-turn relocation. A building effect that appears to be performed by the board — the Dormitory
+return, for instance — is a node in that tree, which is why "the board performs no building
+effects" is false and was asserted anyway.
+
+**A lit set is meaningful only over its own position.** This is why a recording cannot be shown
+over a board it was not made against, and why the sow page next door refuses in the same words.
+
+**`askedIn()` answers Sowing for nearly everything.** It distinguishes only an end-of-turn
+relocation. In particular `selected_duty` reads as a Sowing question although it is Action
+Selection's, because the walk hands the board back when it reaches that node rather than waiting to
+be told which phase it belongs to. Code that needs "is the sow still asking" has to name
+`selected_duty` explicitly.
+
+**A guard on a pure function proves the function and not that anything calls it.** This has been
+the single most recurrent failure in this repository's tests: `drawHirePress` consulting
+`hireableNow`, a click ever crossing the sow, the page reading `GEO.marks.icon` — each had a green
+test of the underlying predicate and nothing checking the caller. Mutation-test the call site, not
+just the arithmetic.
+
+**Two copies of the same arithmetic will disagree.** The hand's row geometry was spelled out once
+in the drawing and once in its guard; a `Math.round` in one of them made five acolytes overflow a
+row they fitted exactly. Extract it and let both read the same function.
+
+**Comments age against renames.** The Cloisters tree was re-keyed from the route the sow *kept* to
+the *candidate* it walked, which inverted the meaning of its `omit` nodes: the answer used to name
+a tile nobody stood on and now takes an acolyte off the board. Comments and test docstrings
+elsewhere may still describe the old shape. Where this matters the new text says what it used to
+say, deliberately, so a reader can tell which version they are looking at.
+
+**An engine capability is not a board capability, and vice versa.** Cloisters' "sow one extra tile
+and remove one acolyte from the path" had been in `pilgrim/rules/sow_routes.py` with its own tests
+all along; what was missing was a presentation of it. The reverse trap is assuming the engine must
+have a rule because the board draws something.
+
+**The page may offer fewer tiles than you expect, and be right.** At a Cloisters lift the pulsing
+set is the omissions the engine allows, which can be a strict subset of the tiles you placed on —
+from Allocation with one acolyte, extending into Taxation, only the City can give one back, because
+the engine offers no sow that ends with an acolyte in the City. Before calling that a board bug,
+ask the engine.
+
+**One test fails only in the development VM.**
+`test_setup_session_facts_stay_out_of_scenarios_and_view_payloads` fails when the checkout path
+contains `/sessions/`, which it does there. It is not a regression.
+
+## Related documents
+
+`docs/architecture/overview.md` for layering, the decision boundary and the two
+decision-generation paths. `search_and_pruning_model.md` for what exact search implements and the
+pruning categories. `player_choice_model.md` for the inventory of real player choices.
+`design_principles.md` for the rules the code is held to. `ui/board_v2/docs/sow-marking.md` for
+what the board's marks mean. `ui/board_v2/docs/buildings_brief.md` for the buildings themselves.
