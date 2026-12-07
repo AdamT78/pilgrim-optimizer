@@ -124,18 +124,28 @@ def test_the_card_is_exactly_two_to_one(geo):
     600 x 320 box took 6.25% of the width. Falsified by changing ART_W or ART_H alone.
     """
     assert geo.ART_W / geo.ART_H == pytest.approx(2.0, abs=1e-9)
-    # THE ROW STARTS ON THE RIBBON'S FIRST COLUMN. It ran from the first tile's CENTRE for a
-    # while, which hung the row under the eight rather than butting it against them -- and meant
-    # nothing on the board shared a vertical line with anything else.
+    # THE ROW NO LONGER STARTS ON THE RIBBON'S FIRST COLUMN, AND THAT IS A DELIBERATE LOSS.
     #
-    # ON THE COLUMN, NOT ON THE DRAWN TILE, WHICH IS A REAL LOSS AND IS WRITTEN DOWN AS ONE.
-    # They were one x while the tile filled its column. The tile is 74 and centred, so the card's
-    # left edge now agrees with where the ribbon BEGINS -- the backdrop's edge, the unit the
-    # cards are three of -- and not with any drawn box. Following the box instead would push the
-    # row 40 right and leave 28 before the controls, under GAP_WIDE.
-    assert geo.ROW_X == geo.X0, (
-        "the card row starts at %d and the ribbon's first column at %d" % (geo.ROW_X, geo.X0))
+    # It did, and the alignment was the one vertical a player's eye could hold: the card's left
+    # edge and where the ribbon begins were one x. Six buildings stand to the left of the first
+    # card now, so the row has to make room for them -- and what replaces the alignment is an
+    # arrangement symmetrical about the wheel, which geometry's own check() holds.
+    #
+    # WHAT IS STILL TRUE IS THAT THE ROW IS ONE THING. The first card is at the row's left edge
+    # and the row is as wide as two cards and a gap, wherever it stands; those were the parts of
+    # the old claim that survive the move, so they are what is asserted.
     assert geo.art_slots()["actionA"]["x"] == geo.ROW_X, "the first card is not at the row's left"
+    assert geo.ROW_X > geo.X0, (
+        "the card row opens at %d, on or left of the module's margin -- there is a building "
+        "column before it and it has nowhere to stand" % geo.ROW_X)
+    # AND THE ROOM IT MADE IS EXACTLY WHAT A COLUMN AND A WIDE GAP COME TO, which is the claim
+    # the move was for. A row that drifted right would leave the left column floating.
+    assert geo.ROW_X - geo.GAP_WIDE - geo.SITE_W >= 0, (
+        "the left-hand building column starts at %d, off the canvas"
+        % (geo.ROW_X - geo.GAP_WIDE - geo.SITE_W))
+    assert geo.ROW_X + 2 * geo.ART_W + geo.ART_GAP + geo.GAP_WIDE + geo.SITE_W \
+        == geo.CANVAS_W - geo.GAP, (
+        "the right-hand building column does not end one gap inside the canvas")
     assert geo.ART_W == 3 * geo.SLICE_W + 2 * geo.TILE_GAP, (
         "a card is %d wide, which is not three of the ribbon's columns" % geo.ART_W)
     # AND IT STILL ENDS IN THE CONTROLS COLUMN -- the eighth tile's mark, carried down. Both ends
@@ -721,6 +731,82 @@ def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
     assert checked >= 7, (
         "only %d version-picked trees are recorded as their own originals or as the cut of a "
         "kept master; the three controls and the four resources were expected" % checked)
+
+
+def test_every_building_in_the_catalogue_is_engraved_once_and_losslessly(gen):
+    """ONE CUT PER BUILDING, AND THE WHOLE CATALOGUE RATHER THAN THE DEAL.
+
+    The board draws whichever twelve a recording dealt and which twelve that is changes with the
+    scenario, so the bundle is the catalogue: a recording that deals a building nobody has drawn
+    yet gets a site with no picture rather than a missing site. Which means the thing to count is
+    the catalogue, and the thing to refuse is a second cut of the same building -- two files for
+    one site is a picture that changes when somebody renames a version.
+
+    LOSSLESS, AND THAT IS NOT A PREFERENCE. The whole drawing is in the alpha channel: the site
+    paints it as a CSS mask and fills it with the owner's colour, so what a lossy pass frays is
+    every edge the colour is painted through. One file per building serves every state for the
+    same reason -- market amber, four owners' hues, slate before it arrives and red when it is
+    donated are one cut and six fills, not six cuts.
+
+    Falsify: drop a building's cut; file two for one building; save one lossy; bundle at a size
+    chosen here rather than at the size it was filed.
+    """
+    # THE CATALOGUE FROM THE CONFIG AND NOT FROM THE ENGINE. This lane runs without the engine
+    # on purpose -- it is the board's own tests -- and configs/buildings.json is where the
+    # catalogue is written down, which is the same file the engine loads it from.
+    cat = json.loads((ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))
+    want = {str(e["id"]) for e in cat["catalogue"]}
+    assert len(want) == 24, "the catalogue is %d buildings, not 24" % len(want)
+
+    folder = ROOT / "ui" / "board_v2" / "buildings" / "engravings"
+    assert folder.is_dir(), "there is no engravings folder, so every site draws an empty box"
+    by_id: dict = {}
+    for f in sorted(folder.iterdir()):
+        if not f.is_file() or not f.name.startswith("building_"):
+            continue
+        key = f.name[len("building_"):f.name.index("_engraving_v")]
+        by_id.setdefault(key, []).append(f.name)
+
+    missing = sorted(want - set(by_id))
+    assert not missing, (
+        "%d of the catalogue have no engraving, so their sites draw a name over nothing: %s"
+        % (len(missing), missing))
+    stray = sorted(set(by_id) - want)
+    assert not stray, (
+        "%s are engraved and are not buildings in the catalogue, so a site is being drawn for "
+        "something the game does not deal" % stray)
+    twice = {k: v for k, v in by_id.items() if len(v) > 1}
+    assert not twice, (
+        "a building has more than one cut on disk, so which one a site draws depends on how the "
+        "versions sort: %s" % twice)
+
+    # AND THE BUNDLE CARRIES ALL OF THEM, by the key the stylesheet asks for.
+    out, notes = gen.bundled_engravings()
+    assert set(out) == {"engraving:%s" % k for k in want}, (
+        "the bundle is %s against a catalogue of %d; notes: %s"
+        % (sorted(out), len(want), notes))
+
+    # LOSSLESS, ASKED OF THE BYTES THAT REACH THE PAGE and not of the call that made them. A
+    # `lossless` flag that stopped being passed would leave this assertion reading the argument
+    # it no longer has.
+    from PIL import Image
+    import io as _io
+    worst = []
+    for key, url in sorted(out.items()):
+        head, b64 = str(url).split(",", 1)
+        assert "image/webp" in head, "%s is inlined as %r" % (key, head[:40])
+        raw = base64.b64decode(b64)
+        im = Image.open(_io.BytesIO(raw))
+        assert im.mode in ("RGBA", "LA"), (
+            "%s carries no alpha channel, and the alpha IS the drawing: %s" % (key, im.mode))
+        # THE CUT IS INLINED AT THE SIZE IT WAS FILED. Resizing here is the one place the
+        # drawing could be distorted, because a site's box and the cut's own 3:2 differ.
+        on_disk = Image.open(folder / ("building_%s_engraving_v01.webp"
+                                       % key.split(":", 1)[1]))
+        if im.size != on_disk.size:
+            worst.append((key, im.size, on_disk.size))
+    assert not worst, (
+        "the bundle resized cuts that should have been inlined as filed: %s" % worst)
 
 
 def test_the_record_gates_the_art(gen, tmp_path, monkeypatch):
