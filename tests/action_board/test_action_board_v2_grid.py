@@ -99,13 +99,22 @@ _D = _grid_defaults()
 # and its right edge 170 clear of the stack -- so three instruments lost the thing they were
 # measuring and failed with nothing wrong. A slider meant to be dragged by eye is not a fixture.
 #
-# SO THE ARRANGEMENT IS NAMED HERE AND CHOSEN FOR THE PURPOSE. `cols` +60 overhangs by 117 and
-# brings the right edge within 25 of the stack, which is the shape all three want; everything else
-# is left at the opening settings, so what these guards measure is still the board's own geometry
-# and not a contrivance. Measured across the slider's travel: -150 opens at +93, -85 at +28, -60 at
-# +3, -40 at -17, 0 at -57, +60 at -117.
-def _grid_overhanging() -> dict:
-    return dict(_grid_defaults(), cols=60)
+# AND THEN THE WHOLE BLOCK MOVED RIGHT, and the arrangement stopped overhanging at all. With the
+# wheel between two building columns there is no slider setting that reaches past the module: at
+# `cols` +150, the far end of the travel, it still opens 13 inside. What +60 does now is push the
+# wheel INTO the left-hand column -- measured, it opens at 75 against the column's edge at 188 --
+# which is a real thing to know about the slider and a terrible fixture.
+#
+# SO THE TWO JOBS SPLIT. A guard that wants a second ARRANGEMENT takes the one below: `cols` -150,
+# the far end that pulls the columns in, which is as different from the opening settings as the
+# slider goes and stays clear of everything. A guard that wants an OVERHANG synthesises one by
+# offsetting the cells, which is what the readout guard already did -- and is better, because an
+# overhang borrowed from the layout is a fixture the next layout change takes away again.
+#
+# Measured across the travel with the wheel at 220: -150 opens at 285, -85 at 220, -60 at 195,
+# 0 at 135, +60 at 75. The left-hand column's right edge is 188.
+def _grid_columns_in() -> dict:
+    return dict(_grid_defaults(), cols=-150)
 
 # THE SLIDERS' FULL TRAVEL, AND BOTH ENDS OF IT. Every overflow this file exists to catch was
 # found at an END rather than in the middle: the plate hung out of the box at size 40, and
@@ -1146,17 +1155,21 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     rightmost thing above it, which reads as a wheel that missed rather than as a wheel making a
     point.
 
-    BOTH ENDS ARE OBJECTS: the first card's left edge and the right-hand end of the CONTROL
-    COLUMN, which is the rightmost thing in the row now that the Take Tithe box is not drawn.
-    The two rects end on the same line, so this is a change of reader rather than of number --
-    and that is exactly why it has to be asserted: a grid lined up with a rect nothing draws is
-    lined up with a coincidence, and the coincidence would survive deleting the rect.
+    THE LEFT END IS STILL AN OBJECT -- the first card's left edge -- AND THE RIGHT END IS NOW A
+    PUBLISHED WIDTH. It was read off the building stack, the rightmost thing standing in the row,
+    which was the right way to do it while something stood there. The stack is gone: six and six
+    flank the wheel, and the line the stack held has nothing on it. Reading the far end off an
+    object would now mean reading it off a margin pretending to be one.
+
+    SO GEOMETRY NAMES THE WIDTH AND THE PAGE TAKES IT. GRID_W keeps the width the wheel has
+    always been sized in -- see the note there about why sizing it to the new right-hand column
+    instead would shrink the arrangement thirteen percent out of a change meant to move it.
 
     A constant that happened to equal today's 1174 would pass any check OF today's numbers, so
-    this moves the objects and demands the area follow them.
+    this moves both the card and the published width, and demands the area follow each.
 
-    Falsify: type either end, read the second card's right edge again, or go back to GEO.tithe
-    or GEO.controls -- neither is drawn, which is the whole point of reading an object.
+    Falsify: type either end; read the second card's right edge again; go back to GEO.buildings,
+    GEO.tithe or GEO.controls -- none of them is drawn, which is the whole point.
     """
     def area(g):
         return _node("\n".join([
@@ -1171,10 +1184,17 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     assert base["x"] == want["slots"]["actionA"]["x"], (
         "the area starts at %g and the leftmost card at %g"
         % (base["x"], want["slots"]["actionA"]["x"]))
-    far = want["buildings"]
-    assert base["x"] + base["width"] == far["colX"] - want["gap"], (
-        "the area ends at %g and one gap short of the building stack at %g"
-        % (base["x"] + base["width"], far["colX"] - want["gap"]))
+    assert base["width"] == want["gridW"], (
+        "the area is %g wide where geometry publishes %g, so the page is working one out"
+        % (base["width"], want["gridW"]))
+
+    # AND IT FOLLOWS THE PUBLISHED WIDTH, which is what says the number is taken rather than
+    # typed. A page with 1174 written into it passes every assertion above.
+    wider = geo.as_dict()
+    wider["gridW"] += 23
+    assert area(wider)["width"] == base["width"] + 23, (
+        "geometry widened the area by 23 and the page drew it at %g"
+        % area(wider)["width"])
 
     # move the left end
     g = geo.as_dict()
@@ -1184,21 +1204,34 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
     assert moved["x"] == base["x"] + 17, (
         "the card moved 17 right and the area's left edge went from %g to %g"
         % (base["x"], moved["x"]))
-    assert moved["width"] == base["width"] - 17, (
-        "the first card moved 17 right, the second did not, and the width went from %g to %g"
-        % (base["width"], moved["width"]))
-    assert moved["y"] == base["y"] + 9 + 17, (
-        "the card moved 9 down and the margin grew 17, and the top went from %g to %g"
-        % (base["y"], moved["y"]))
+    # AND THE WIDTH DOES NOT FOLLOW IT, WHICH IS THE CHANGE. The area was pinned at both ends --
+    # the card and the stack -- so moving the card shortened it. It is pinned at one end and
+    # given a width now, so the card carries the whole box rather than squeezing it.
+    assert moved["width"] == base["width"], (
+        "the first card moved 17 right and the width went from %g to %g, so the far end is "
+        "still being read off something" % (base["width"], moved["width"]))
+    # AND THE TOP FOLLOWS THE CARD AND NOT THE CARD'S x. The vertical margin was `a.x`, which was
+    # the board's margin only while the card stood on it; the day the row moved right that
+    # dropped the wheel 192px and shrank it to 386 wide.
+    assert moved["y"] == base["y"] + 9, (
+        "the card moved 9 down and the top went from %g to %g" % (base["y"], moved["y"]))
 
-    # and the right end, on its own
+    # AND THE VERTICAL MARGIN IS THE BOARD'S OWN, asked by moving it rather than the card. These
+    # were one number for three releases and the difference only showed when the row moved.
+    g = geo.as_dict()
+    g["x0"] += 11
+    inset = area(g)
+    assert inset["y"] == base["y"] + 11, (
+        "the board's margin grew 11 and the area's top went from %g to %g"
+        % (base["y"], inset["y"]))
+    assert inset["x"] == base["x"], "the board's margin moved the area's LEFT edge"
+
+    # and the old far end, which is no longer one of its ends at all
     g = geo.as_dict()
     g["buildings"]["colX"] -= 40
-    shrunk = area(g)
-    assert shrunk["x"] == base["x"], "moving the building stack moved the area's LEFT edge"
-    assert shrunk["width"] == base["width"] - 40, (
-        "the building stack moved 40 left and the width went from %g to %g"
-        % (base["width"], shrunk["width"]))
+    assert area(g)["width"] == base["width"], (
+        "moving the building stack's old column still changes the area's width, so the page is "
+        "reading a rect nothing draws")
 
     # AND THE BOX THE COLUMN REPLACED IS NO LONGER ONE OF ITS ENDS. The two rects agree today,
     # so nothing above can tell which one is being read; this is what does.
@@ -1244,15 +1277,18 @@ def test_the_build_summary_says_what_the_page_will_draw(tmpl, geo):
     # the point of running it rather than reading it. It has named three different right-hand
     # objects now: the Tithe box, the control column, and the second card.
     card = d["slots"]["actionA"]
-    far = {"x": d["buildings"]["colX"] - d["gap"], "width": 0}
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
-    m_ = card["x"]
+    # THE MARGIN IS THE BOARD'S AND NOT THE CARD'S, which this bound wrongly for as long as the
+    # card stood on it. The two parted the day the row moved right to make room for a building
+    # column: the summary read 522 for a grid the page draws at 330, and the only reason it was
+    # caught is that this guard runs both.
+    m_ = d["x0"]
     top = (card["y"] - lift) + card["height"] + m_
     # One line, because the printed expression is wrapped across several in the source and
     # `eval` will not take the indentation.
     expr = " ".join(line.strip() for line in m.group(1).splitlines())
     printed = eval(expr, {"__builtins__": {}},                              # noqa: S307
-                   {"far": far, "card": card, "d": d, "top": top, "m": m_})
+                   {"card": card, "d": d, "top": top, "m": m_})
     said = _node("\n".join([
         "var GEO = %s;" % json.dumps(d),
         "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
@@ -2836,9 +2872,13 @@ def test_the_status_line_is_as_wide_as_the_two_cards_it_stands_over(geo):
         "against something else" % (geo.STATUS["width"], want))
     assert geo.STATUS["width"] != geo.WORK_W, (
         "the status line is back to the module's full width, which runs it out over the controls")
-    assert geo.STATUS["x"] == geo.X0, (
+    # AND IT SHARES THEIR LEFT EDGE, WHEREVER THAT IS. This read X0 while the cards opened on
+    # the module's margin, which was the same number and a different claim -- and the day the row
+    # moved right to make room for a building column, the line went with it and the guard did
+    # not. The cards are what it follows.
+    assert geo.STATUS["x"] == geo.ROW_X, (
         "the line starts at %d and the cards at %d, so they do not share a left edge"
-        % (geo.STATUS["x"], geo.X0))
+        % (geo.STATUS["x"], geo.ROW_X))
 
     # AND THE PAGE IS HANDED THAT NUMBER rather than working one out of its own.
     assert geo.as_dict()["status"]["width"] == want, (
@@ -5121,6 +5161,10 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         "var LIT = [], FETCHED = [];",
         "var document = {getElementById: function(){ return BOX; }};",
         "function titheName(k){ return k; }",
+        # setStatus PUTS THE HAND ON THE LINE NOW, and the subject here is the sentence.
+        # Stubbed rather than carried: the acolytes have their own guard, and a real one
+        # would drag HOOD and the figure layers into a test about words.
+        "function paintHandOnStatus(){}",
         "function lightFace(x){ LIT.push(x === undefined ? null : x); }",
         "function bedPrefetch(k){ FETCHED.push(k); }",
         "function dutyOf(){ return {actions: 2}; }",
@@ -6373,20 +6417,26 @@ def test_the_control_row_is_centred_under_the_city(pool, geo, tmpl):
     # an earlier version of this guard passed a mutation that declared one object and then
     # measured with another that is the same number today and a different thing tomorrow. What
     # has to be read is the expression the width is actually made of.
-    width = re.search(r"width:\s*\(([^)]*)\)\s*-\s*a\.x", area)
-    assert width and "colX" in width.group(1), (
-        "the duty grid's width is not measured from the building stack's own edge:\n%s" % area)
+    width = re.search(r"width:\s*([A-Za-z0-9_.]+)\s*,", area)
+    assert width and width.group(1) == "GEO.gridW", (
+        "the duty grid's width is not geometry's own published one:\n%s" % area)
     for gone in ("GEO.controls", "GEO.tithe", "GEO.side"):
         assert gone not in area, (
             "the duty grid is back on a rect nothing draws (%s):\n%s" % (gone, area))
 
-    # THE NUMBER DID NOT CHANGE, WHICH IS THE WHOLE POINT. One slice in from the working column's
-    # right edge, less one gap, is where the action row has always stopped.
+    # THE NUMBER DID NOT CHANGE, WHICH IS STILL THE WHOLE POINT. One slice in from the working
+    # column's right edge, less one gap, is the width the wheel has always been sized in -- and
+    # it is a published width now rather than a rect's edge, because the stack that stood there
+    # is two columns flanking the wheel and nothing is on that line.
     g = geo.as_dict()
     row_end = g["side"]["x"] - g["gap"]
-    assert g["buildings"]["colX"] - g["gap"] == row_end, (
-        "the stack puts the row's end at %g where it has always been %g"
-        % (g["buildings"]["colX"] - g["gap"], row_end))
+    assert g["slots"]["actionA"]["x"] + g["gridW"] == row_end + (g["slots"]["actionA"]["x"]
+                                                                 - g["x0"]), (
+        "the published width puts the area's end at %g where the row has always stopped at %g"
+        % (g["slots"]["actionA"]["x"] + g["gridW"], row_end))
+    assert g["gridW"] == row_end - g["x0"], (
+        "the area is %g wide where the row's own span has always been %g"
+        % (g["gridW"], row_end - g["x0"]))
 
     place = _code(_function(tmpl, "placeControlRow"))
     assert 'GRIDPOS["city"]' in place or "GRIDPOS.city" in place, (
@@ -6431,11 +6481,11 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
     a, b = g["slots"]["actionA"], g["slots"]["actionB"]
     gap_centre = ((a["x"] + a["width"]) + b["x"]) / 2
 
-    # THE AREA IS NOT WHAT IS CENTRED. It is what the wheel is SIZED in and it answers to the
-    # row, ending one gap short of the building stack -- which is why the wheel could move left
-    # without getting smaller. Both halves asserted, so the two cannot be quietly joined up.
-    assert area["x"] + area["width"] == g["buildings"]["colX"] - g["gap"], (
-        "the area no longer ends on the building stack, so the size is answering to the centring")
+    # THE AREA IS NOT WHAT IS CENTRED. It is what the wheel is SIZED in, and its width is
+    # geometry's own -- which is why the wheel can move without getting smaller. Both halves
+    # asserted, so the two cannot be quietly joined up.
+    assert area["width"] == g["gridW"], (
+        "the area is not geometry's published width, so the size is answering to the centring")
     assert abs((area["x"] + area["width"] / 2) - gap_centre) > 1, (
         "the area happens to be centred on the gap, so this guard cannot tell the two apart")
 
@@ -6468,7 +6518,7 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
     # AND CENTRED WHEREVER THE COLUMNS SIT, which is the half that says the centring is a
     # construction and not a number that happens to land right. `cols` pulls both outer columns
     # by the same amount for exactly this reason.
-    wide = arrangement(_grid_overhanging())
+    wide = arrangement(_grid_columns_in())
     wleft = min(c["x"] for c in wide)
     wright = max(c["x"] + c["width"] for c in wide)
     assert abs((wleft + wright) / 2 - gap_centre) < 1e-6, (
@@ -6476,18 +6526,34 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
         "settings, so the centring answers to the slider"
         % ((wleft + wright) / 2, (left + right) / 2))
 
-    # AND IT MAY REACH PAST THE MODULE, which is the price of the centring and is deliberate: the
-    # overhang lands in the canvas's free column, and drawGrid counts anything that leaves the
-    # CANVAS instead. Driven at an arrangement that overhangs rather than at the opening one,
-    # which came inside the module when `cols` was tuned to -85 -- see _grid_overhanging.
-    assert wleft < 0, (
-        "no arrangement reaches past the module any more, so either the wheel shrank or the "
-        "cards moved")
+    # AND IT NO LONGER REACHES PAST THE MODULE, WHICH IS A CLAIM THAT RETIRED RATHER THAN BROKE.
+    #
+    # The centring used to cost an overhang: the wheel sat on the module's left margin, so
+    # centring it on the gap between the cards pushed it past that edge and into the canvas's
+    # free column -- empty board the player boards keep. That was deliberate and was asserted
+    # here.
+    #
+    # THE FREE COLUMN IS NOT FREE ANY MORE. Six buildings stand in it, the row moved right to
+    # make room, and the wheel sits between two columns rather than against an edge. There is no
+    # slider setting that reaches past the module now -- at `cols` +150, the far end of its
+    # travel, the arrangement still opens 13 inside it.
+    #
+    # SO WHAT IS ASSERTED IS THE NEW COST: the wheel stays inside the module, and what it must
+    # not do is walk into the column standing beside it. The overhang predicate itself is still
+    # proved, by test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped, which
+    # synthesises one rather than borrowing the layout's.
+    assert wleft >= 0, (
+        "the arrangement opens at %g, past the module's own edge -- which used to be deliberate "
+        "and is now a wheel walking into the left-hand building column" % wleft)
 
-    # AND THE STACK IS CLEAR OF IT, which is the other half of why this is safe to do: the room
-    # the wheel gives up is board nobody else is standing in.
-    assert area["x"] + area["width"] <= g["buildings"]["colX"] - g["gap"], (
-        "the wheel's area runs into the building stack")
+    # AND THE OVERHANG LANDS IN BOARD NOBODY IS STANDING IN, which is the other half of why this
+    # is safe. The left-hand building column is the thing it could run into now, so that is what
+    # is measured -- the stack it used to clear is gone.
+    left_column_end = (g["slots"]["actionA"]["x"] - g["gapWide"] - g["site"]["width"]
+                       + g["site"]["width"])
+    assert wleft >= left_column_end, (
+        "the arrangement reaches %g, past the left-hand building column's edge at %g"
+        % (wleft, left_column_end))
 
 
 @needs_node
@@ -7098,10 +7164,11 @@ def test_a_plate_that_would_not_fit_is_counted_and_said(tmpl):
 def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
     """FOUR PLACES, ONE NUMBER, AND THE LAB MAY DRAG IT.
 
-    The card's go-live round and the frame's effect, terms and build cost were 11, 12, 11 and
-    11 -- four values that nothing distinguished except that they had been arrived at
-    separately. They are the same kind of thing, small type under a name, and what tells them
-    apart is colour, which already means something here.
+    A site's go-live round and the panel's effect, terms and build cost were 11, 12, 11 and 11
+    -- four values that nothing distinguished except that they had been arrived at separately.
+    They are the same kind of thing, small type under a name, and what tells them apart is
+    colour, which already means something here. The redesign put them back as 13, 15, 14 and 14,
+    which is the same fault in fresh numerals, and this is the guard that caught it.
 
     IT IS READ THROUGH A FUNCTION rather than taken from GEO at each site, because it is the one
     measurement on this board that depends on the SCREEN and not on the board: type that reads
@@ -7109,28 +7176,62 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
     sitting at. Unset means the geometry's own answer, so the slider is an override and not a
     second source of the number.
 
-    Falsify: give one of the four a size of its own; read GEO.buildings.wordSize directly at a
-    draw site; give GRID.word a number in the generator instead of None.
+    AND IT IS SPENT ONCE, WHICH IS NOT HOW THIS WAS GUARDED BEFORE. It used to ask that each of
+    the four draw sites CALL the reader: four calls, so four places a literal could come back,
+    and the guard could only ever fail on the one it had been told to look at -- the mutation
+    that put the go-live round back to a literal left four calls standing and the file counted
+    its way to a pass. The size is published once as a custom property now and the four regions
+    inherit it, so the claim is the stronger one: there is exactly one spend, and no rule in the
+    region names a size of its own except a name.
+
+    Falsify: give one of the four a size of its own; spend the property in a second place; read
+    GEO.buildings.wordSize directly at a draw site; give GRID.word a number in the generator
+    instead of None.
     """
     body = _code(tmpl)
-    # EVERY SITE GOES THROUGH THE ONE READER. A literal size at a draw site is a fifth value
-    # that the slider would not move, which is the failure this collapses four numbers to avoid.
-    # ASKED OF EACH DRAWING BY NAME, not counted. A count passes the moment there are enough
-    # calls somewhere, and the mutation that put the card's round back to a literal 11 left four
-    # of them standing -- so the guard counted its way to a pass while the stack and the frame
-    # drew at two different sizes.
-    assert "buildingWordSize()" in _code(_function(tmpl, "drawBuildings")), (
-        "the card's go-live round does not read the shared size, so the stack and the frame "
-        "can drift apart")
-    frame = _code(_function(tmpl, "drawFrame"))
-    assert frame.count("buildingWordSize()") >= 3, (
-        "the frame's effect, terms and cost do not all read the shared size: %d of 3"
-        % frame.count("buildingWordSize()"))
+    # ONE SPEND, AND IT IS IN THE PASS THAT RUNS EVERY RENDER. Published anywhere else and the
+    # panel would open at whatever size the last drag left on the document.
+    assert body.count('setProperty("--word-size"') == 1, (
+        "the one size is spent %d times, so there are that many places for a literal to come "
+        "back" % body.count('setProperty("--word-size"'))
+    assert 'setProperty("--word-size"' in _code(_function(tmpl, "paintBuildingSites")), (
+        "the size is not spent by the pass that runs every render, so a drag of the slider can "
+        "leave the region at the size before it")
+    assert "buildingWordSize()" in _code(_function(tmpl, "paintBuildingSites")), (
+        "the spend does not go through the reader, so the slider is not what it pays out")
+
+    # AND THE FOUR REGIONS TAKE IT AND NAME NOTHING. A size written into one of these rules is a
+    # fifth value the slider would not move, which is the failure the one number exists to avoid.
+    for sel, what in ((".bwhen", "a site's go-live round"),
+                      (".binfo", "the panel the other three stand in")):
+        rule = _rule(tmpl, sel)
+        assert rule.get("font-size") == "var(--word-size)", (
+            "%s sizes itself as %r instead of taking the one size"
+            % (what, rule.get("font-size")))
+        assert "font" not in rule, (
+            "%s uses the `font` shorthand, which cannot carry a custom property for the size "
+            "without naming a family and a leading beside it: %s" % (what, rule))
+    # NO RULE AT ALL IS THE STRONGEST FORM OF THIS, which is where the terms ended up: the
+    # `.biterms,.bicost{font-size:14px}` that the redesign wrote is gone rather than corrected.
+    for sel, what in ((".bibody", "the effect"), (".biterms", "the terms"),
+                      (".bicost", "the build cost")):
+        rule = _rule(tmpl, sel) if (sel + "{") in tmpl else {}
+        assert "font-size" not in rule and "font" not in rule, (
+            "%s names a size of its own rather than inheriting the panel's: %s" % (what, rule))
+
+    # AND A NAME IS THE EXCEPTION, WHICH IS HALF THE TITLE OF THIS TEST. Both of them say their
+    # own size out loud, so "no sizes in the region" cannot be what is being asked.
+    assert "17.5px" in _rule(tmpl, ".bsite").get("font", ""), (
+        "a building's name on its site no longer carries its own size, so the one number has "
+        "quietly taken over a name as well")
+    assert "21px" in _rule(tmpl, ".bititle").get("font", ""), (
+        "the panel's name no longer carries its own size")
+
     # SCOPED TO THE DRAWING IT IS ABOUT. Asked of the whole template this caught a 15px in a
     # rule that has nothing to do with buildings -- a guard failing on a part of the page it was
     # never meant to speak for, which is worse than not asking at all.
     assert not re.search(r"\d+px/[\d.]+ Georgia", _code(_function(tmpl, "drawBuildings"))), (
-        "the card writes a type size out beside the face instead of reading the shared one")
+        "the site writes a type size out beside the face instead of reading the shared one")
     assert "B.roundSize" not in body and "B.textSize" not in body and "B.termsSize" not in body, (
         "a draw site still reads a per-place size that geometry no longer publishes")
     assert "wordSize" in _code(_function(tmpl, "buildingWordSize")), (
@@ -7144,36 +7245,60 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
 
 @needs_node
 def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
-    """THE FRAME CROPS, AND A CROP IS WHAT THIS BOARD KEEPS LEARNING NOT TO DO.
+    """THE PANEL CROPS, AND A CROP IS WHAT THIS BOARD KEEPS LEARNING NOT TO DO.
 
-    The frame is an `.art`, which is `overflow:hidden`. Drag the words slider up and the longest
-    effect in the catalogue runs past the bottom -- and the bottom is where the terms and the
-    build cost are, so what is lost is the two lines the frame exists to carry. Measured on the
-    built page: at the opening 12 the worst of the twelve reaches 176 of 247; at 15 two are
-    past; at 20 eight are, the worst by 160.
+    The panel stands in a duty frame, which is an `.art` and therefore `overflow:hidden`. Drag
+    the words slider up and the longest effect in the catalogue runs past the bottom -- and the
+    bottom is where the terms and the build cost are, so what is lost is the two lines the panel
+    exists to carry.
 
     ALL TWELVE AND NOT THE ONE ON SCREEN. The slider is for choosing one size for the whole
-    stack, so "the building I am looking at fits" is not the question being asked.
+    region, so "the building I am looking at fits" is not the question being asked.
 
-    Falsify: count only the selected building; stop counting; drop the term from the readout or
-    from the colour that marks the readout as carrying a fault.
+    AND THE PROBE IS A PANEL, WHICH IS THE CLAIM THIS GREW. The measurement used to add seven
+    geometry numbers together -- textTop, the effect's height, blockGap, the terms, lineGap and a
+    line of cost, against the frame's own height -- and every one of them was a second copy of
+    something the drawing also knew. The day the words moved into a flex panel with padding and
+    a gap, all seven stopped describing anything and the sum still produced a number, which is
+    the dangerous kind of wrong. So the probe wears the panel's own class and its own four
+    children and the browser does the adding.
+
+    Falsify: count only the selected building; stop counting; measure in a bare div again; add
+    the depth up from constants; drop the term from the readout or from the colour that marks
+    the readout as carrying a fault.
     """
     src = _code(_function(tmpl, "measureWordFit"))
     assert "rows.length" in src and "for (" in src, (
-        "the fit is not measured over the whole stack:\n%s" % src)
+        "the fit is not measured over the whole catalogue:\n%s" % src)
     assert "offsetHeight" in src, (
-        "the text's height is worked out rather than measured, so it is a second opinion about "
-        "what the browser will do with a wrapped line")
+        "the depth is worked out rather than measured, so it is a second opinion about what the "
+        "browser will do with a wrapped line")
+
+    # THE PROBE IS THE DRAWING. One class and four children, so the padding, the gaps, the
+    # leading, the one word size and the name's own size all come from the stylesheet that draws
+    # the real panel -- and there is nothing in here to keep in step with it.
+    assert 'probe.className = "binfo"' in src, (
+        "the probe is not a panel, so the padding and the gaps it measures are whatever a bare "
+        "div has:\n%s" % src)
+    for child in ("bititle", "bibody", "biterms", "bicost"):
+        assert child in src, (
+            "the probe has no `%s`, so the panel's depth is measured short by one block" % child)
+    # AND NONE OF THE SEVEN NUMBERS CAME WITH IT.
+    for gone in ("textTop", "blockGap", "lineGap", "termsW", "textLh", "B.textW", "costW"):
+        assert gone not in src, (
+            "the measurement still reads `%s`, which described the frame the panel replaced and "
+            "describes nothing now" % gone)
     # AND THE COMPARISON ITSELF IS PINNED, because nothing here can run it. measureWordFit needs
     # a document to measure in and this lane has no browser, so the arithmetic is held by its
     # spelling: a threshold moved to any other number counts nothing and says nothing, and the
     # readout would go quiet exactly when it should speak.
-    assert re.search(r"var over = deep - B\.height;", src), (
-        "the overflow is no longer the drawing's depth against the frame's own height:\n%s" % src)
+    assert re.search(r"var over = deep - f\.height;", src), (
+        "the overflow is no longer the panel's measured depth against the height of the frame it "
+        "stands in:\n%s" % src)
     assert re.search(r"if \(over > 0\)\{", src), (
         "the threshold is not zero, so some amount of cut-off text is being allowed:\n%s" % src)
-    assert "measureWordFit()" in _code(_function(tmpl, "drawFrame")), (
-        "nothing asks the question when the size is spent")
+    assert "measureWordFit()" in _code(_function(tmpl, "paintBuildingPanel")), (
+        "nothing asks the question where the size is spent")
 
     wire = _code(_function(tmpl, "wireGrid"))
     assert "WORDS_OVER" in wire, "the readout never mentions the words that would be cut off"
@@ -7183,8 +7308,9 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
     assert "WORDS_OVER" in terms, (
         "the readout does not colour itself when words are cut off, so the count is printed in "
         "the same grey as the numbers that are fine: %s" % terms)
-    assert "drawFrame()" in wire, (
-        "the slider redraws the stack but not the frame, so the two end up at different sizes")
+    assert "paintBuildingPanel()" in wire, (
+        "the slider redraws the sites but not the panel standing open over them, so the two end "
+        "up at different sizes")
 
 
 @needs_node
@@ -7271,53 +7397,72 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
 
 
 @needs_node
-def test_the_frame_opens_on_the_most_recently_arrived_building(tmpl):
-    """THE FIRST BUILDING AND THE NEWEST ONE ARE THE SAME SENTENCE.
+def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
+    """THE BOARD NO LONGER CHOOSES WHAT YOU ARE READING, AND THAT IS THE CHANGE.
 
-    The stack is sorted by the round a building arrives, so "the most recently arrived" is
-    simply the lowest live card in it -- and at the opening only one has arrived and it is also
-    the top card. One rule, and no case of its own for the first turn.
+    It used to open on the most recently arrived building: the stack is sorted by the round a
+    card arrives, so "the newest" was the lowest live card in it, asked as a fallback rather
+    than seeded when the stack was built -- because the frame was drawn BEFORE the stack and a
+    seeded selection made it right only by luck of ordering.
 
-    IT IS A FALLBACK AND NOT AN INITIALISATION, which is the part worth guarding. Seeding the
-    selection when the stack was BUILT made the frame right only if it was drawn after the
-    stack, and it is drawn before it -- the board opened on the word "Buildings" with nothing
-    under it while the state said otherwise. Asked as a fallback there is no order to get wrong.
+    THE FRAME IS GONE AND WITH IT THE QUESTION. The words open over the board on the site that
+    was pressed, so there is no box standing empty waiting to be filled and nothing for the
+    board to pick on your behalf. `newestLive` and `selectedBuilding` went with it.
 
-    Falsify: return the first row; return the last row whatever its round; seed BUILDING_SEL in
-    drawBuildings again.
+    WHAT IS LEFT IS SMALLER AND HAS TO BE EXACT. Nothing is being read until you press a site; a
+    press holds until you press another or close it; and the board asks the state rather than
+    remembering what it drew. Reading is not taking -- a press grants nothing and costs nothing,
+    which is why a card that has not arrived may be read like any other.
+
+    Falsify: seed BUILDING_SEL anywhere; have pickBuilding keep the previous selection; stop
+    repainting the sites, so the pressed one never shows its underline; have the panel draw a
+    building when nothing is selected.
     """
-    assert "BUILDING_SEL = newestLive()" not in _code(_function(tmpl, "drawBuildings")), (
-        "the stack seeds the selection again, so the frame is right only when it is drawn "
-        "second")
+    assert "function newestLive" not in tmpl and "function selectedBuilding" not in tmpl, (
+        "the board still works out a building for you, which is the behaviour the panel "
+        "replaced")
+    assert re.search(r"^var BUILDING_SEL = null;$", tmpl, re.M), (
+        "the selection does not open at nothing, so the board is reading something before "
+        "anybody has pressed a site")
+    for where in ("drawBuildings", "drawGrid", "paintBuildingSites"):
+        assert "BUILDING_SEL =" not in _code(_function(tmpl, where)), (
+            "%s assigns the selection, so what is being read depends on when the sites were "
+            "last built" % where)
+    panel = _code(_function(tmpl, "paintBuildingPanel"))
+    assert "if (BUILDING_SEL === null) return;" in panel, (
+        "the panel does not give up when nothing is selected, so it has to invent a building to "
+        "show:\n%s" % panel)
 
-    rows = [{"id": r["id"], "liveRound": r["liveRound"]} for r in _building_rows()]
+    # AND THE TWO PRESSES, RUN. Both painters are stubbed, because what is being asked is what
+    # the selection does and who is told about it -- not what either of them draws.
     out = _node("\n".join([
-        "var BUILDINGS = {rows: %s, round: 0};" % json.dumps(rows),
         "var BUILDING_SEL = null;",
-        _function(tmpl, "newestLive"),
-        _function(tmpl, "selectedBuilding"),
-    ]), "(function(){"
-        " var seen = [];"
-        " [0, 2, 3, 10, 99].forEach(function(r){ BUILDINGS.round = r;"
-        "   var s = selectedBuilding(); seen.push(s ? s.id : null); });"
-        " BUILDINGS.round = 10; BUILDING_SEL = 'scriptorium';"
-        " var held = selectedBuilding();"
-        " return {seen: seen, held: held ? held.id : null};"
-        "})()")
+        "var CALLS = [];",
+        'function paintBuildingPanel(){ CALLS.push("panel"); }',
+        'function paintBuildingSites(){ CALLS.push("sites"); }',
+        _function(tmpl, "pickBuilding"),
+        _function(tmpl, "closeBuildingPanel"),
+        "function step(f){ CALLS = []; f(); return {sel: BUILDING_SEL, told: CALLS}; }",
+    ]), "({opening: BUILDING_SEL,"
+        "  first: step(function(){ pickBuilding('mill'); }),"
+        "  second: step(function(){ pickBuilding('well'); }),"
+        "  closed: step(function(){ closeBuildingPanel(); })})")
 
-    live = lambda r: [x["id"] for x in rows if x["liveRound"] <= r]
-    want = [(live(r) or [None])[-1] for r in (0, 2, 3, 10, 99)]
-    assert out["seen"] == want, (
-        "the frame opens on %s where the lowest live card is %s" % (out["seen"], want))
-    assert out["seen"][0] is None, (
-        "something is selected before any building has arrived")
-    assert out["seen"][1] == rows[0]["id"], (
-        "at the round the first building arrives the frame does not open on it, so the opening "
-        "turn needs a case of its own after all")
-    assert out["held"] == "scriptorium", (
-        "a building the player chose is replaced by the newest arrival, so a press does not "
-        "hold")
-
+    assert out["opening"] is None, "something is being read before any site is pressed"
+    assert out["first"]["sel"] == "mill", (
+        "a press does not put that building in hand: %s" % out["first"])
+    assert out["second"]["sel"] == "well", (
+        "a second press does not replace the first, so two buildings would be being read at "
+        "once: %s" % out["second"])
+    assert out["closed"]["sel"] is None, (
+        "closing the panel leaves the building selected, so its name keeps the underline that "
+        "says it is being read: %s" % out["closed"])
+    # AND BOTH DRAWINGS ARE TOLD, EVERY TIME. The panel carries the words and the sites carry
+    # the underline that says which one they belong to; telling one and not the other is a panel
+    # with no name underlined, or an underline with no panel.
+    for key in ("first", "second", "closed"):
+        assert sorted(out[key]["told"]) == ["panel", "sites"], (
+            "%s tells %s rather than both drawings" % (key, out[key]["told"]))
 
 @needs_node
 def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
@@ -7518,25 +7663,37 @@ def test_every_card_enters_the_iron_on_a_frame_of_its_own(tmpl):
         % (out["stranger"], out["strangerHash"]))
 
 
-def test_the_iron_is_loaded_after_the_card_it_dresses(tmpl):
-    """SPECIFICITY WOULD CARRY IT, AND ORDER IS WHAT WAS ASKED FOR.
+def test_the_iron_is_substituted_into_the_stylesheet_and_dresses_nothing_yet(tmpl):
+    """THE PACK IS STILL HERE AND NOTHING WEARS IT, WHICH IS WORTH SAYING OUT LOUD.
 
-    `.bcard.is-in-effect` is two classes against `.bcard`'s one, so it would win from anywhere
-    in this stylesheet. The pack it comes from says to load it after the existing card styles,
-    and a rule that holds only because of specificity is a rule that breaks the first time
-    somebody writes a second two-class selector for a card.
+    This asked that `__ORBIT_CSS__` be substituted BELOW `.bcard`, because `.bcard.is-in-effect`
+    is two classes against one and would have won from anywhere in the stylesheet -- a rule that
+    holds by specificity is a rule that breaks the first time somebody writes a second two-class
+    selector for a card. The pack's own README asks for the order instead, and the order was the
+    honest way to get it.
+
+    THERE IS NO `.bcard` ANY MORE. The stack of cards became two columns of engraved sites, and
+    an in-effect building is now light walking inside its own name rather than iron turning on a
+    card. So the ordering claim has nothing to order against and is retired here rather than
+    quietly loosened: what is left is that the pack is inlined exactly once, inside the
+    stylesheet, so the day a site wants an orbit it is already on the page.
 
     AND IT IS SUBSTITUTED, NOT LINKED. This page is one file. A `<link>` would point at a
     stylesheet nobody ships.
 
-    Falsify: move the token above .bcard, or link the stylesheet instead of inlining it.
+    Falsify: link the stylesheet instead of inlining it; substitute it twice; substitute it into
+    the body, where its rules would not apply at all.
     """
-    i = tmpl.index(".bcard{")
-    j = tmpl.index("__ORBIT_CSS__")
-    assert j > i, "the in-effect stylesheet is substituted before the card rules it follows"
+    assert ".bcard{" not in tmpl, (
+        "a card rule is back, so the pack it dresses has an order to keep again and this guard "
+        "is the wrong shape for it")
+    assert tmpl.count("__ORBIT_CSS__") == 1, "the stylesheet is substituted more than once"
+    # INSIDE THE STYLESHEET. Anywhere else and the rules are text on the page.
+    assert tmpl.index("<style") < tmpl.index("__ORBIT_CSS__") < tmpl.index("</style>"), (
+        "the pack is substituted outside the stylesheet, so none of its rules apply")
     assert "<link" not in tmpl or "pilgrim-iron-orbit" not in tmpl.split("<link")[1][:200], (
         "the stylesheet is linked rather than inlined, and this page ships nothing beside it")
-    assert tmpl.count("__ORBIT_CSS__") == 1, "the stylesheet is substituted more than once"
+
 
 
 def test_the_iron_sheet_is_the_shape_of_the_card_it_is_drawn_on(geo):
@@ -7641,19 +7798,26 @@ def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl
         "    function(k){ return k.x + k.width; }));",
         "  return Math.ceil(a.x + a.width - r) + 35;",
         "}",
+        # AND HOW FAR LEFT, WORKED OUT THE SAME WAY. A shift of -(free + 100) put the left
+        # edge 100 past the stage only while the wheel opened at the module's own edge. It
+        # opens at 220 now, between the two building columns, so that shift left it 120 INSIDE
+        # the free column and the case that had to fail stopped being a case at all. Asking the
+        # arrangement where it starts costs a line and survives the next move.
+        "function leftEdge(){ return Math.min.apply(null, gridCells().map(",
+        "  function(k){ return k.x; })); }",
+        "function freeCol(){ return stageBox().w - GEO.canvas.width; }",
+        "function toLeft(target){ return target - leftEdge(); }",
         "function clearance(){",
         "  var r = Math.max.apply(null, gridCells().map(",
         "    function(k){ return k.x + k.width; }));",
         "  return stageBox().w - (r + pastStack());",
         "}",
     ])
-    free = _canvas_check().canvases()[0]["w"] - g["canvas"]["width"]
     (rest, into_column, past_column, past_stack, into_air, past_cards,
      push, room) = _node(
         prelude,
-        "[over(0, 0), over(-%d, 0), over(-%d, 0), over(pastStack(), 0), over(0, -2), "
-        "over(0, -20), pastStack(), clearance()]"
-        % (free - 100, free + 100))
+        "[over(0, 0), over(toLeft(-freeCol() + 100), 0), over(toLeft(-freeCol() - 100), 0), "
+        "over(pastStack(), 0), over(0, -2), over(0, -20), pastStack(), clearance()]")
 
     # AND THE PUSH HAS TO BE THE AWKWARD ONE. Past the area's own limit and still inside the
     # canvas: a shift big enough to leave the canvas as well passes whichever edge the readout is
@@ -7730,7 +7894,7 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
     assert "gridCells()" in check and "cellRect(c)" in check, (
         "the sliced check no longer runs over the cells drawGrid draws")
 
-    def counted(grid):
+    def counted(grid, shift=0):
         return _node("\n".join([
             "var GEO = %s;" % json.dumps(geo.as_dict()),
             "var TOP_GAP = %s;" % _decl(tmpl, "TOP_GAP"),
@@ -7742,6 +7906,16 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
             _function(tmpl, "plateHang"),
             _function(tmpl, "gridArea"),
             _function(tmpl, "gridCells"),
+            # THE OVERHANG IS MADE HERE RATHER THAN BORROWED FROM A SLIDER. The page's own
+            # cells, slid sideways: the predicate under test never learns the difference, and
+            # the case stops depending on a layout that can take it away again -- which is
+            # exactly what happened. Reassigning the declaration keeps the slice below calling
+            # gridCells() the way drawGrid does.
+            "var SHIFT = %d;" % shift,
+            "var cellsOf = gridCells;",
+            "gridCells = function(){ return cellsOf().map(function(k){",
+            "  return {x: k.x + SHIFT, y: k.y, width: k.width, height: k.height,",
+            "          hang: k.hang, key: k.key}; }); };",
             _function(tmpl, "cellRect"),
             # THE REAL STAGE, from the tool that owns the list, so the free column this test
             # turns on and off is the one the game is actually played in.
@@ -7759,13 +7933,20 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
         "settings, which is not an overhang into the free column but ink off the table" % wide)
 
     # AND AN ARRANGEMENT THAT DOES OVERHANG MUST BE COUNTED ON A STAGE NO WIDER THAN THE MODULE,
-    # which is the half that proves the predicate rather than the layout. Driven at an arrangement
-    # chosen to overhang: the opening one came inside the module when `cols` was tuned to -85, and
-    # a check with nothing to count passes whatever it is doing -- see _grid_overhanging.
-    out_wide, narrow = counted(_grid_overhanging())
+    # which is the half that proves the predicate rather than the layout.
+    #
+    # THE OVERHANG IS SYNTHESISED, by sliding the board's own cells 400 left. It used to be
+    # borrowed from the slider -- `cols` +60 reached 117 past the module's edge -- and that stopped
+    # being available when the wheel moved right to sit between the two building columns: no
+    # setting on the slider leaves the module any more, so a borrowed overhang would have been a
+    # case with nothing in it. 400 is chosen against both edges at once: more than the 220 the
+    # wheel now opens at, so it does leave the module, and far less than the 639 of free column,
+    # so it is still on the stage. Both halves of that are asserted rather than trusted.
+    out_wide, narrow = counted(_grid_defaults(), shift=-400)
     assert out_wide == 0, (
-        "%d rectangles leave the game's canvas with the columns pushed out, so the overhang this "
-        "half relies on is already off the table and not in the free column" % out_wide)
+        "%d rectangles leave the game's canvas once the arrangement is slid 400 left, so the "
+        "overhang this half relies on is already off the table and not in the free column"
+        % out_wide)
     assert narrow, (
         "the wheel's overhang goes uncounted even on a stage no wider than the module, so the "
         "check cannot tell the free column from the edge of the table")
@@ -10648,7 +10829,7 @@ def test_the_pulse_keeps_its_meaning_when_the_motion_is_turned_off(tmpl):
 # =================================================================================================
 
 
-def test_the_hand_stands_in_the_building_frame_and_the_column_is_gone(geo, tmpl):
+def test_the_hand_has_no_column_and_no_rectangle_of_its_own(geo, tmpl):
     """TWO THINGS WERE DRAWING IN ONE COLUMN, AND ONE OF THEM HAS MOVED OUT.
 
     The hand was put in the side column when that column held nothing: the City panel had gone
@@ -10658,17 +10839,21 @@ def test_the_hand_stands_in_the_building_frame_and_the_column_is_gone(geo, tmpl)
     hand: the figures covered Indulgences by 50 and Library by 34, and the words sat across a
     card's name.
 
-    SO THE HELD FIGURES STAND IN THE BUILDING FRAME, which is 324 wide against the column's 154
-    and free at exactly the moment the hand is full -- hiring is refused while you are holding
-    people, so the one thing the frame has to say about a card is the one thing you cannot act
-    on. Two claims on one box that never want it at the same time.
+    IT WENT TO THE BUILDING FRAME NEXT, which was 324 wide against the column's 154 and free at
+    exactly the moment the hand was full -- hiring is refused while you are holding people, so
+    the one thing the frame had to say about a card was the one thing you could not act on.
 
-    AND NOTHING IS PUBLISHED FOR THE OLD HOME. A rectangle nobody draws into is a second home
-    for the hand waiting to be found and used, which is how the collision happened the first
-    time.
+    AND NOW IT HAS NO RECTANGLE AT ALL, which is the state this guard is for. The frame is a duty
+    card again and the held acolytes ride the status line, inside the sentence that is already
+    asking where they go: an inline run of figures and a count, laid out by the line rather than
+    placed in a box. So there is no third home to publish and nothing to collide with -- what is
+    left to hold is that neither of the first two can come back by accident.
 
-    Falsify: publish a `hand` rect from geometry again; keep a drawHand(); size the frame's hand
-    from anything but the frame's own box.
+    A RECTANGLE NOBODY DRAWS INTO IS A HOME WAITING TO BE FOUND AND USED, which is how the
+    collision happened the first time.
+
+    Falsify: publish a `hand` rect from geometry again; keep a drawHand(); place the held figures
+    at coordinates instead of letting the line lay them out.
     """
     d = geo.as_dict()
     assert "hand" not in d, (
@@ -10680,287 +10865,21 @@ def test_the_hand_stands_in_the_building_frame_and_the_column_is_gone(geo, tmpl)
     assert "function drawHand(" not in tmpl, (
         "drawHand() is still in the page, so there are two places a hand can be drawn")
 
-    # AND THE FRAME'S OWN BOX IS WHAT IT IS LAID OUT IN, not a number of its own.
-    held = _code(_function(tmpl, "drawHandHeld"))
-    assert "f.width" in held and "f.height" in held, (
-        "the held figures are placed against something other than the frame's own box, so they "
-        "stop following it the first time the frame is resized:\n%s" % held)
-    assert "B.padX" in held, (
-        "the hand keeps an inset of its own instead of the frame's, so the figures and the "
-        "building's words would start from two different margins")
-    assert "SIDE_X" not in held and "GEO.hand" not in held, (
-        "the hand is still reaching for the old column")
+    # AND THE SECOND HOME IS GONE TOO, by the same test: the function that laid a hand out in
+    # the frame's box is not on the page any more, so neither rectangle can be drawn into.
+    assert "function drawHandHeld(" not in tmpl, (
+        "the frame's hand is still in the page, so there are two places a hand can be drawn "
+        "again")
 
-
-def test_what_is_held_is_scaled_from_the_boards_figure_and_the_size_is_frozen(tmpl):
-    """THE HELD PEOPLE ARE THE BOARD'S PEOPLE, DRAWN BIGGER -- WHICH IS A TRADE, NOT AN ACCIDENT.
-
-    The column drew them at exactly the board's size so four in hand and four on a tile read as
-    the same four people. The frame is 324 wide against that column's 154, and the figures grow
-    into it: what is bought is a hand you can count at a glance, what is sold is that reading.
-    It is written down here because a rule given up quietly comes back as a bug report.
-
-    SO THE SIZE IS STILL THE BOARD'S, SCALED. drawFigures derives the figure from the plate's
-    height and the row's width against four sliders and publishes it; the frame multiplies that
-    one number. A second derivation would be a second thing to keep in step, and it would come
-    apart silently -- both drawings would look right on their own.
-
-    AND IT IS DRAWN FROM INSIDE THAT PASS, the only place the size is known to be current.
-
-    AND THE SCALE IS FROZEN WHEN THE HAND IS LIFTED. Fitted to the live count it would grow the
-    survivors on every placement -- four at 1.48 becoming three at 1.7 -- a resize on each click
-    of the one gesture where the eye is on the board. Chosen once, held, and cleared by the
-    frame that draws no hand at all.
-
-    Falsify: derive a figure size inside the frame; stop publishing FIGSIZE; draw the hand from
-    render(); recompute the scale on every call; forget to clear it when the hand empties.
-    """
-    figures = _code(_function(tmpl, "drawFigures"))
-    assert "FIGSIZE = {" in figures, (
-        "the figure pass no longer publishes the size it landed on, so anything else that draws "
-        "a person has to work it out again")
-    assert "drawFrame();" in figures, (
-        "the hand is no longer drawn by the pass that sizes the figures, so it can be drawn at "
-        "a size that is one redraw out of date")
-
-    held = _code(_function(tmpl, "drawHandHeld"))
-    sizing = _code(_function(tmpl, "handRowAt"))
-    assert "FIGSIZE.fw" in sizing and "FIGSIZE.fh" in sizing, (
-        "the hand no longer scales off the board's figure:\n%s" % sizing)
-    for sized in ("PLATE_H", "HOOD.h", "GRID.fig", "figRight"):
-        assert sized not in held + sizing, (
-            "the hand works out its own figure from %s instead of scaling the board's: a hand "
-            "and a tile would stop drawing the same people" % sized)
-    # AND THE WIDTH IT SPENDS IS NEVER MORE THAN THE FIT ALLOWED. Rounding each figure up spends
-    # width the scale was not given -- five at 60.8 became five at 61, 305 across 304, and a hand
-    # that fitted exactly overflowed by one.
-    assert "Math.floor(FIGSIZE.fw" in sizing, (
-        "the figure width is not floored, so a row fitted to the frame can still overflow it "
-        "by a pixel per acolyte:\n%s" % sizing)
-
-    # THE FREEZE, READ AS CODE: computed only when there is no size yet, and cleared in the one
-    # branch that draws a frame with no hand in it.
-    assert "handRowAt(HAND_SCALE," in held, (
-        "the row is laid out from a freshly fitted size rather than the frozen one, so the "
-        "figures resize as the hand empties:\n%s" % held)
-    assert re.search(r"if \(HAND_SCALE === null\)", held), (
-        "the scale is worked out on every draw, so the figures resize as the hand empties:\n%s"
-        % held)
-    frame = _code(_function(tmpl, "drawFrame"))
-    assert "HAND_SCALE = null;" in frame, (
-        "nothing clears the frozen size, so the next hand is drawn at the last one's scale:\n%s"
-        % frame)
-
-    # AND THE RULE ITSELF, ASKED OF THE RUNNING CODE ACROSS EVERY HAND A SOW CAN HOLD.
-    out = _node("\n".join([
-        "var FIGSIZE = {fw: 52, fh: 62};",
-        "var HAND_SCALE_MAX = %s;" % _decl(tmpl, "HAND_SCALE_MAX"),
-        "var HAND_SCALE_MIN = %s;" % _decl(tmpl, "HAND_SCALE_MIN"),
-        _function(tmpl, "handRow"),
-        _function(tmpl, "handRowAt"),
-        # THE FRAME'S OWN WIDTH LESS ITS OWN INSET, which is what drawHandHeld hands it.
-        "var USABLE = 324 - 2 * 10;",
-        "function fit(n){ return handRow(n, USABLE); }",
-    ]), "({one: fit(1), two: fit(2), three: fit(3), four: fit(4), five: fit(5),"
-        "  six: fit(6), nine: fit(9)})")
-
-    top = float(_decl(tmpl, "HAND_SCALE_MAX"))
-    floor = float(_decl(tmpl, "HAND_SCALE_MIN"))
-    assert floor == 1, (
-        "the floor is %s rather than the board's own figure size, so a crowded hand is drawn "
-        "smaller than the same people standing on a tile" % floor)
-    assert top > floor, "the ceiling is not above the floor"
-
-    # A SMALL HAND IS DRAWN AT THE CEILING, not at whatever would fill the frame -- one acolyte
-    # stretched across 304 would be a portrait rather than one of the people on the board.
-    for key in ("one", "two", "three"):
-        assert out[key]["scale"] == top, (
-            "%s acolytes are drawn at %s instead of the ceiling %s"
-            % (key, out[key]["scale"], top))
-        assert out[key]["more"] == 0
-
-    # AND A BIGGER ONE SHRINKS TO STAND IN ONE ROW, rather than overflowing while there is still
-    # room to be had. Four is an ordinary fistful -- it must not need a tag.
-    assert floor < out["four"]["scale"] < top, (
-        "four in hand are drawn at %s, which is not between the floor and the ceiling"
-        % out["four"]["scale"])
-    assert out["four"]["more"] == 0, "an ordinary fistful of four already overflows"
-    assert out["five"]["more"] == 0, "five overflow while the row could still have shrunk"
-    assert out["five"]["scale"] < out["four"]["scale"] < out["three"]["scale"], (
-        "the row does not shrink as the hand grows")
-
-    # AND THE FLOOR IS WHERE SHRINKING STOPS AND COUNTING STARTS.
-    for key in ("six", "nine"):
-        assert out[key]["scale"] == floor, (
-            "%s acolytes are drawn below the board's own figure size" % key)
-        assert out[key]["more"] > 0, "%s in hand neither fit nor are counted" % key
-    assert out["nine"]["shown"] + out["nine"]["more"] == 9, (
-        "the overflow count and the figures drawn do not add up to the hand: %s"
-        % out["nine"])
-
-
-def test_the_hand_is_not_a_tenth_rectangle(tmpl):
-    """A RECTANGLE ON THIS BOARD MEANS A PLACE, AND THE HAND IS THE ONE THING THAT IS NOT ONE.
-
-    Give it an edge and a ground and it becomes the tenth tile: somewhere to sow to, in a column
-    beside the eight duties and the City. So the held figures stand on a line and nothing is drawn
-    around them -- the line because people standing on nothing read as people falling, and nothing
-    else because anything else would be a claim.
-
-    AND IT IS NOT IN THE MACHINERY EITHER. The nine are walked by name in several places; a hand
-    registered in GRIDPOS or pushed onto the figure pass's CELLS would be swept up by all of them
-    and would start answering questions about standing, tithes and mist.
-
-    Falsify: draw the hand as a `.dcell`; give `.hline` a border; register the hand in GRIDPOS or
-    add it to the pass over the nine.
-    """
-    hand = _code(_function(tmpl, "drawHandHeld"))
-    assert "dcell" not in hand, (
-        "the hand is drawn as one of the board's rectangles, which makes it a tenth place to sow "
-        "to: %s" % hand)
-    # READING one of the nine is how the hand lines up with the City; being REGISTERED as one is
-    # what would make every pass over them walk it too.
-    assert "GRIDPOS.hand" not in tmpl and not re.search(r"GRIDPOS\.\w+\s*=[^=]", hand), (
-        "the hand has been registered among the nine rectangles, and everything that walks them "
-        "will now walk it too: %s" % hand)
-    assert 'CELLS.push("hand")' not in tmpl, (
-        "the hand has been added to the pass over the nine rectangles")
-
-    line = _rule(tmpl, ".hline")
-    assert "border" not in " ".join(line.keys()), (
-        "the line the held figures stand on has grown an edge of its own: %s" % line)
-
-    # AND NOTHING IS DRAWN AROUND THEM AT ALL. A pen was tried -- two sides and a floor, open
-    # at the top -- and taken back out: on a board where every rectangle is a place an acolyte
-    # can be sown to, even three sides of one reads as the beginning of a tenth. The line and
-    # the words are the whole of it.
-    assert ".hbox" not in tmpl, (
-        "the hand has an enclosure again, which is the first half of a rectangle and so the "
-        "first half of a tenth place to sow to")
-    assert "border" not in hand, (
-        "the hand is drawing an edge of some kind around its people: %s" % hand)
-
-    # AND THE FRAME IT NOW STANDS IN IS NOT THAT ENCLOSURE EITHER, which is worth saying out
-    # loud because the frame plainly has an edge. That edge is the inspector's and was on the
-    # board before the hand moved in: it says "here is the thing you are looking at", not "here
-    # is somewhere to put people". The test is that the hand adds NOTHING to it -- no rectangle
-    # of its own inside it, and no registering of the frame among the places.
-    assert "GRIDPOS.buildings" not in tmpl and 'CELLS.push("buildings")' not in tmpl, (
-        "the building frame has been registered among the nine rectangles, so every pass over "
-        "the places an acolyte may stand now walks the box they are drawn in while held")
-
-
-def test_lifting_and_putting_down_move_people_and_never_make_them(tmpl):
-    """THE TWO HALVES OF A SOW, RUN RATHER THAN READ.
-
-    These are the only two functions in the page that move an acolyte, and between them they must
-    conserve: a lift takes exactly this seat's people off one tile and leaves everybody else's
-    where they stand, and a drop puts exactly one of them down. A sow that quietly created or ate
-    a person would be invisible on the board -- you cannot count what you are not looking at --
-    and would show up a turn later as a pile that is wrong by one.
-
-    AND A DROP FROM AN EMPTY HAND REFUSES rather than putting down an undefined, which is what an
-    extra click at the end of a route is.
-
-    Falsify: lift everyone rather than this seat's; drop without removing from the hand; let an
-    empty hand put something down.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    prelude = "\n".join([
-        'var S = {seat: "p1", hand: [],',
-        '         occupancy: {alpha: ["p1", "p2", "p1", "p1"], beta: ["p3"], gamma: ["p2"]}};',
-        _function(tmpl, "liftFrom"),
-        _function(tmpl, "dropAt"),
-        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-    ])
-    got = _node(prelude, """(function(){
-      var before = S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length;
-      var lifted = liftFrom("alpha");
-      var afterLift = {hand: S.hand.slice(), alpha: S.occupancy.alpha.slice(),
-                       total: S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length};
-      dropAt("beta"); dropAt("beta"); dropAt("beta");
-      return {before: before, lifted: lifted, afterLift: afterLift,
-              hand: S.hand.slice(), beta: S.occupancy.beta.slice(),
-              total: S.occupancy.alpha.length + S.occupancy.beta.length + S.occupancy.gamma.length + S.hand.length,
-              onceMore: dropAt("beta"), nothingLifted: liftFrom("gamma"),
-              gamma: S.occupancy.gamma.slice()};
-    })()""")
-
-    assert got["lifted"] is True and got["afterLift"]["hand"] == ["p1", "p1", "p1"], (
-        "a lift no longer takes this seat's acolytes into the hand: %s" % got["afterLift"])
-    assert got["afterLift"]["alpha"] == ["p2"], (
-        "a lift took somebody else's people off the tile as well as this seat's: %s"
-        % got["afterLift"]["alpha"])
-    assert got["before"] == got["afterLift"]["total"] == got["total"] == 6, (
-        "people were made or lost between the tile, the hand and the next tile: %s" % got)
-    assert got["hand"] == [] and sorted(got["beta"]) == ["p1", "p1", "p1", "p3"], (
-        "the hand did not empty onto the tile it was put down on: %s" % got)
-    assert got["onceMore"] is False, (
-        "an empty hand still puts something down, so a stray click at the end of a route adds a "
-        "person to the board")
-    assert got["nothingLifted"] is False and got["gamma"] == ["p2"], (
-        "lifting from a tile this seat does not stand on reports that it lifted something, or "
-        "took somebody else's: %s" % got)
-
-
-def test_the_sowing_click_lifts_or_puts_down_and_never_chooses_a_duty(tmpl):
-    """ONE CLICK WITH TWO MEANINGS AND NO THIRD, AND THE PHASE DECIDES WHICH.
-
-    A tile is a duty you may select in the live phase and a step on a route while people are being
-    sown, and the two cannot both have the pointer. So the sowing branch is taken BEFORE anything
-    the selection does -- a click that fell through to pickDuty's body would select an action
-    underneath the sow and leave it chosen when the phase changed back.
-
-    AND THE CITY GETS THE CLICK WITHOUT BECOMING A NINTH CHOICE. It is a sow step like any other,
-    so it must answer a click; it is not a duty, so its handler must never reach pickDuty.
-
-    AND THE OFFERS ARE WHAT A DROP IS ALLOWED BY, which is the board saying the same thing to the
-    player and to itself: the pulse marks where the sow may continue, and that is exactly the set
-    a put-down is permitted on.
-
-    Falsify: take the sowing branch after the selection; route the City through pickDuty; let a
-    drop land on a tile that is not on offer.
-    """
-    pick = _code(_function(tmpl, "pickDuty"))
-    body = pick[pick.index("{") + 1:]
-    first = [ln.strip() for ln in body.splitlines() if ln.strip()][:2]
-    assert any("sowClick" in ln for ln in first), (
-        "the sowing branch is no longer the first thing a click on a tile does, so a sow can "
-        "select a duty action underneath itself: %s" % first)
-    assert "sowAsksHere()" in pick, (
-        "the click no longer asks the phase by name, so which question a tile answers is decided "
-        "by a string typed in the page")
-
-    grid = _code(_function(tmpl, "drawGrid"))
-    assert "sowClick(CITY_SLOT)" in grid, (
-        "the City no longer answers a click, so the tile every route bends through cannot be "
-        "stepped on")
-    city = grid[grid.index("sowClick(CITY_SLOT)") - 400:grid.index("sowClick(CITY_SLOT)")]
-    assert "pickDuty" not in city, (
-        "the City's click reaches pickDuty, which makes the middle of the wheel a ninth thing "
-        "you can select")
-
-    # AND A RECORDED PUT-DOWN IS LIMITED TO THE TILES THE BOARD IS MARKING, which is sowStep's
-    # job and not sowClick's: the walk refuses a position its node did not light, so the pulse
-    # and the gesture cannot disagree.
-    step = _code(_function(tmpl, "sowStep"))
-    assert "n.lit.indexOf(pos) < 0" in step, (
-        "the recorded sow no longer refuses a tile its node did not light, so a drop can land "
-        "where the engine never offered: %s" % step)
-
-    # AND THE HAND-WORKED ONE IS NOT LIMITED, BECAUSE NOTHING IS LEFT TO LIMIT IT WITH. That
-    # branch runs only when no walk is running, and S.offers is filled from a walk's node and
-    # cleared when there is none -- so gating the drop on it did not limit the by-hand sow, it
-    # made it impossible. Lifting left a full hand with nowhere to land and no confirm, and
-    # reset was the only way out of the turn. With no recording the page knows nothing about
-    # where a sow may go, so it does not get to refuse a tile either.
-    sow = _code(_function(tmpl, "sowClick"))
-    assert "S.offers[slug]" not in sow, (
-        "the by-hand drop is gated on offers again, which are always empty on that path -- so "
-        "lifting by hand strands the acolytes in a hand that cannot be put down: %s" % sow)
-    assert "holding ? dropAt(slug) : liftFrom(slug)" in sow, (
-        "the by-hand branch no longer simply lifts or puts down: %s" % sow)
+    # AND THE LINE LAYS IT OUT, which is what having no rectangle means. No left, no top and no
+    # box: a run of inline figures in the status line's own flow.
+    held = _code(_function(tmpl, "paintHandOnStatus"))
+    assert "statusText" in held, (
+        "the hand is not put on the line that says what the turn is asking:\n%s" % held)
+    for placed in ("left:", "top:", "GEO.hand", "SIDE_X", "f.width", "f.height"):
+        assert placed not in held, (
+            "the held figures are placed against `%s` rather than laid out by the line, which is "
+            "a rectangle of their own by another name:\n%s" % (placed, held))
 
 
 def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo):
@@ -10996,15 +10915,23 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
         "the phase is typed into the page as a literal beside the name geometry publishes")
 
     # AND IT IS ONE QUESTION ASKED IN ONE PLACE, which is the point of its being a function at
-    # all. The frame decides what to draw by asking it; a second copy of these three tests
-    # inside the drawing would be a second thing to keep in step with the first.
-    frame = _code(_function(tmpl, "drawFrame"))
-    assert "handShowing()" in frame, (
-        "the frame works out for itself whether a hand is showing: %s" % frame)
-    held = _code(_function(tmpl, "drawHandHeld"))
-    assert "S.phase" not in held and "WALK.rel" not in held, (
+    # all. The frame used to ask it and a second function did the drawing; the hand rides the
+    # status line now and one function does both, so the claim is that the one it asks is this
+    # one and that it restates none of the three tests itself.
+    held = _code(_function(tmpl, "paintHandOnStatus"))
+    assert "handShowing()" in held, (
+        "the drawing works out for itself whether a hand is showing: %s" % held)
+    assert "S.phase" not in held and "WALK.rel" not in held and "S.lifted" not in held, (
         "the drawing asks the showing question over again, so the two can disagree about "
         "whether there is a hand at all:\n%s" % held)
+    # AND AN EMPTY HAND IS STILL A HAND WHILE THE SOW IS ASKING, which `|| !S.hand.length` beside
+    # the call quietly denied: it is one of handShowing's own three tests, copied out and
+    # inverted, and it took the count away at the moment "none left" was the thing to say. The
+    # count is what is left of the hand in that state, so the figures loop may read the length
+    # and the gate may not.
+    assert "if (!handShowing()) return;" in held, (
+        "the gate is not the question alone, so the hand and the question can disagree about an "
+        "empty hand mid-sow:\n%s" % held)
 
     # AND THE RUNNING ANSWER, over the states that surround a sow.
     out = _node("\n".join([
@@ -11027,3619 +10954,201 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
         "the hand shows in the wrong states: %s" % out)
 
 
-# =================================================================================================
-# WALKING A SOW THE ENGINE ALREADY ANSWERED. The page cannot work out where a sow may go -- it is
-# not allowed to know -- so it reads a recording of one real sow and holds a node id. These hold
-# it to reading rather than deciding, and hold the recording to being walkable.
-# =================================================================================================
+def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl, geo, gen):
+    """THE HELD PEOPLE MOVED OUT OF A BOX AND ONTO THE LINE THAT ASKS THE QUESTION.
 
+    They stood in the buildings frame, fitted to it: a scale between a ceiling of 1.7 and a
+    floor of 1.0, frozen when the hand was lifted so the survivors did not grow on every
+    placement, a line to stand on, a numeral for the ones that would not fit and the count in
+    words underneath. All of that was the price of putting a variable number of figures in a box
+    of fixed size, and the box is gone -- the frame it stood in is a duty card again and the
+    buildings are two columns of engraved sites.
 
-def test_the_walk_decides_nothing_and_only_looks_things_up(tmpl):
-    """THE PAGE MUST NOT LEARN THE SOWING RULES, and this is the only thing standing in the way.
+    SO THE RULE IS SIMPLER AND THE OLD ONE IS RETIRED RATHER THAN LOOSENED. One height, chosen
+    against the status line's own leading; the width follows from the drawing's aspect; the count
+    is said in words beside them. A fixed height cannot resize as the hand empties, so the whole
+    freeze -- HAND_SCALE, the ceiling, the floor, handRow and handRowAt -- has nothing left to
+    protect and is deleted. What IS still true is that the figures are the board's own people and
+    wear the right seat's robe, and both of those were bugs here.
 
-    Everything about where acolytes may go is the engine's: which tiles can be lifted from, how
-    far a fistful travels, where a route bends, what is left to resolve. The page reads a node's
-    `lit` and follows its `next`. The failure this guards against is not malice, it is
-    convenience -- the moment somebody adds "and if the City is empty, skip it", the board is
-    carrying half a rule that nothing tests and the recording silently stops being the truth.
+    TWO OF THEM, FOUND BY LOOKING. `.fig` is what drawFigures SWEEPS before it redraws, so a
+    held acolyte wearing that class was silently removed on the next render while the line it
+    stood on stayed -- the hand wears `.handfig` and repeats only the layout rules it needs. And
+    hoodSvg is keyed by a COLOUR NAME while S.seat is a seat id, so asking it with the id fell
+    through to the default and drew every seat's hand in the first seat's robe: the kind of wrong
+    that looks right.
 
-    Falsify: work a next position out instead of reading `next`; filter `lit` by anything.
+    Falsify: give the hand a second figure size; work the width out from anything but the
+    drawing's aspect; draw it under `.fig`; hand hoodSvg a seat id again; bring the scale back.
     """
-    step = _code(_function(tmpl, "sowStep"))
-    assert "n.lit.indexOf(pos)" in step, (
-        "the walk no longer refuses what the recording did not offer: %s" % step)
-    assert "n.next[String(pos)]" in step, (
-        "the walk no longer follows the recording to the next decision, so it is working out "
-        "where a sow goes: %s" % step)
-    # Named rather than sniffed for: "ring" alone matches String(), which is how the first
-    # version of this guard failed on code that was doing exactly the right thing.
-    for worked_out in ("% 8", "% 9", ".clock", "RING_ORDER", "RING_FACES"):
-        assert worked_out not in step, (
-            "the walk contains ring arithmetic (%r), which means the page is deciding where a "
-            "sow goes rather than reading it: %s" % (worked_out, step))
-
-    offers = _code(_function(tmpl, "offersFrom"))
-    assert "S.offers = {}" in offers, (
-        "the lit set is added to rather than replaced, so a tile the recording stopped offering "
-        "goes on blinking -- which is how this looked when it was a lab toggle: %s" % offers)
-
-
-def test_the_recording_is_read_by_ring_position_and_not_by_duty(tmpl):
-    """A SOW IS A SHAPE ON THE RING BEFORE IT IS ANYTHING ELSE.
-
-    The recording names positions -- north, south_east, city -- because that is what the rules
-    move along. Which duty sits at each position is this board's own arrangement and differs from
-    the one the recording was taken against. Mapping through duty NAMES would walk the same eight
-    duties in a different order around the wheel: every step would be legal and the route would
-    be a shape no sow has ever made, which is the one thing watching this is for.
-
-    Falsify: match the recording's positions against `slug` instead of `face`.
-    """
-    slug_of = _code(_function(tmpl, "sowSlug"))
-    pos_of = _code(_function(tmpl, "sowPos"))
-    # THROUGH THE DEAL, WHICH IS THE SAME CLAIM ONE LAYER DOWN. A recording names POSITIONS, and
-    # the tile at a position is whatever the deal put there -- so matching a position against the
-    # default pairing geometry publishes would draw the route through whichever tiles happen to
-    # carry those duties, which is exactly the fault this guard was written for.
-    assert "dutyAtFace(name)" in slug_of, (
-        "the recording's positions are no longer matched against the ring, so the route is "
-        "drawn through whichever tiles happen to carry those duties: %s" % slug_of)
-    assert "SOW.positions.indexOf(faceOfDuty(slug))" in pos_of, (
-        "a clicked tile is no longer turned back into a ring position: %s" % pos_of)
-    for src, name in ((slug_of, "sowSlug"), (pos_of, "sowPos")):
-        assert "GEO.duties" not in src, (
-            "%s reads the default pairing rather than the deal: %s" % (name, src))
-
-
-def test_a_running_walk_owns_the_board(tmpl):
-    """TWO THINGS SAYING WHERE THE SOW MAY GO IS WORSE THAN NEITHER.
-
-    While a recording is running the lit set is the engine's, and nothing else may add to it or
-    be left behind by it. This was reported before the recording existed and the toggle was
-    removed: two tiles blinking from two different questions, with no way to clear either.
-
-    AND STOPPING ONE PUTS THE WALK DOWN WITHOUT UNDOING THE TURN. The button stops the recording;
-    it does not unsow a sow already walked, so the leaf and a question already shown stay standing
-    while the node being asked and the lit set go. That was true before as a side effect of which
-    two fields the function happened to write, and is now said in the one call that sets the walk.
-
-    Falsify: let a click reach the by-hand path while a walk is running; stop clearing the set
-    when the walk stops; clear the leaf with it, which would make a sown turn look unsown.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    stop = _code(_function(tmpl, "stopRecordedSow"))
-    assert "setWalk(" in stop and "S.offers = {}" in stop, (
-        "stopping a walk leaves its lit tiles behind: %s" % stop)
-    walk = {"at": "0/1", "rel": 2, "leaf": "0/1/2", "shown": "done", "why": "no room"}
-    got = _node("\n".join([
-        'var S = {offers: {taxation: 1, clerical: 1}};',
-        "var WALK = %s;" % json.dumps(walk),
-        "function sowStopRun(){} function sowDraw(){}",
-        _function(tmpl, "setWalk"), _function(tmpl, "stopRecordedSow"),
-        "function stopped(){ stopRecordedSow(); return {walk: WALK, offers: S.offers}; }"]),
-        "stopped()")
-    assert got["offers"] == {}, (
-        "stopping a walk leaves its lit tiles behind: %s" % got["offers"])
-    assert got["walk"]["at"] is None and got["walk"]["rel"] is None, (
-        "stopping a walk leaves it running: %s" % got["walk"])
-    assert got["walk"]["leaf"] == walk["leaf"] and got["walk"]["shown"] == walk["shown"], (
-        "stopping the recording also unsowed the turn it had already walked, so a sown turn "
-        "reads as unsown to everything that asks: %s" % got["walk"])
-    sow_click = _code(_function(tmpl, "sowClick"))
-    assert sow_click.index("WALK.at !== null") < sow_click.index("liftFrom"), (
-        "a click is handled by the by-hand path before the recording gets it, so a running walk "
-        "can be stepped around: %s" % sow_click)
-
-
-def test_a_walk_takes_the_clicks_it_asked_for_and_leaves_the_rest(tmpl, gen, geo):
-    """RUN, NOT READ: a real recording, at a real node, clicked on both kinds of tile.
-
-    "A RUNNING WALK OWNS THE BOARD" WAS TOO WIDE BY SIX TILES. A walk asks about two or three of
-    the nine; the rest were inert while one was up -- pressing them did nothing at all. With the
-    Dormitory recording that is most of the board, and since that recording opens on a duty you
-    are not standing on, its charcoal cards were the only cards reachable: no other duty's
-    pictures could be looked at without putting the walk down first.
-
-    SO THE WALK GETS FIRST REFUSAL AND NOT THE WHOLE BOARD. sowClick says whether it took the
-    click; a tile that is part of the question is answered, and a tile that is not becomes a look
-    at that duty. Which leaves the rule exactly as true where it matters -- a lit tile is the
-    walk's and cannot be browsed out from under it.
-
-    Falsify: swallow every click while a walk is running; let a lit tile move the selection, which
-    would answer the recording and change the cards from one press; report "took it" when the walk
-    refused.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    rec = next((r for r in gen.sow_offers() if r.get("start_turn_building")), None)
-    assert rec, "nothing recorded asks a start-of-turn question, so there is no walk to interrupt"
-    g = geo.as_dict()
-
-    got = _node("\n".join([
-        "var SOWS = [%s];" % json.dumps(rec),
-        "var SOW = SOWS[0];",
-        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
-                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"]}),
-        "var DUTIES = %s;" % json.dumps({d["slug"]: {"actions": 2} for d in g["duties"]}),
-        'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-        ' tithe: null, phase: "action", editing: false};',
-        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""}, looks = 0, draws = 0;',
-        "function sfxWake(){} function sfx(){}",
-        "function sowDraw(){ draws++; }",
-        "function sowRunOn(){}",
-        "function sowStopRun(){}",
-        "function render(){ looks++; }",
-        "function explain(){}",
-        "function onlySlot(){ return null; }",
-        "function dutyOf(slug){ return DUTIES[slug]; }",
-        "var document = {getElementById: function(){ return null; }};",
-        _function(tmpl, "setWalk"),
-        _function(tmpl, "standsOn"),
-        _function(tmpl, "actionPhase"),
-        _function(tmpl, "eligible"),
-        _function(tmpl, "takeable"),
-        _function(tmpl, "sowSlug"),
-        _function(tmpl, "sowPos"),
-        _function(tmpl, "sowNode"),
-        _function(tmpl, "offersFrom"),
-        _function(tmpl, "liftFrom"),
-        _function(tmpl, "dropAt"),
-        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-        _function(tmpl, "landed"), _function(tmpl, "gathered"),
-        _function(tmpl, "startRecordedSow"),
-        _function(tmpl, "relocStep"),
-        _function(tmpl, "refusable"),
-        _function(tmpl, "forcedStep"),
-        _function(tmpl, "sowStep"),
-        _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
-        _function(tmpl, "crossToAction"),
-        _function(tmpl, "sowClick"),
-        _function(tmpl, "askedIn"),
-        _function(tmpl, "sowAsksHere"),
-        _function(tmpl, "pickDuty"),
-        """
-        function headcount(){
-          var n = S.hand.length;
-          for (var k in S.occupancy) n += S.occupancy[k].length;
-          return n;
-        }
-        function press(slug){
-          var was = {duty: S.duty, at: WALK.at, rel: WALK.rel, people: headcount(),
-                     hand: S.hand.length, board: JSON.stringify(S.occupancy)};
-          looks = 0;
-          pickDuty(slug);
-          return {tile: slug,
-                  dutyMoved: S.duty !== was.duty, duty: S.duty,
-                  walkMoved: WALK.at !== was.at || WALK.rel !== was.rel,
-                  // A LIFT IS NOT A CHANGE IN HEADCOUNT. It moves somebody from a tile into the
-                  // hand, which conserves the total -- so "did the sow take this click" is asked
-                  // of the hand and the tiles, and the total is checked separately for the thing
-                  // it is actually about: nobody made or lost.
-                  handMoved: S.hand.length !== was.hand,
-                  boardMoved: JSON.stringify(S.occupancy) !== was.board,
-                  peopleKept: headcount() === was.people, looked: looks};
-        }
-        function both(){
-          startRecordedSow();
-          var asking = Object.keys(S.offers);
-          var dark = GEO.duties.map(function(d){ return d.slug; })
-                       .filter(function(s){ return asking.indexOf(s) < 0; });
-          S.duty = dark[0];
-          var out = {asking: asking, dark: dark};
-          out.onDark = press(dark[1]);
-          startRecordedSow();
-          S.duty = dark[0];
-          out.onLit = press(asking[0]);
-
-          // AND THE SAME TWO AGAINST THE BY-HAND SOW, which is the other half of sowClick: no
-          // recording, the Sowing phase, a click that lifts if your people are there and means
-          // nothing if they are not.
-          WALK.at = null; WALK.rel = null; S.offers = {}; S.hand = [];
-          S.phase = GEO.sowPhase; S.seat = GEO.players[0].id;
-          S.occupancy = {}; S.occupancy[dark[0]] = [S.seat];
-          S.duty = dark[1];
-          out.setup = {seat: S.seat, phase: S.phase, sowPhase: GEO.sowPhase,
-                       standsThere: standsOn(S.seat, dark[0]),
-                       occupancy: JSON.stringify(S.occupancy)};
-          out.byHandWhereIStand = press(dark[0]);
-          S.hand = []; S.occupancy = {}; S.occupancy[dark[0]] = [S.seat];
-          S.duty = dark[1];
-          out.byHandWhereIDoNot = press(dark[2]);
-          return out;
-        }
-        """]), "both()")
-
-    assert len(got["asking"]) >= 1 and len(got["dark"]) >= 2, (
-        "this recording does not have both kinds of tile at its first question: %s" % got)
-
-    dark = got["onDark"]
-    assert dark["dutyMoved"] and dark["duty"] == dark["tile"], (
-        "a tile the walk is not asking about still does nothing, so most of the board is dead "
-        "while a recording is up: %s" % dark)
-    assert not dark["walkMoved"] and not dark["boardMoved"] and not dark["handMoved"], (
-        "looking at another duty moved the walk or the people: %s" % dark)
-    assert dark["peopleKept"], "looking at another duty made or lost somebody: %s" % dark
-    assert dark["looked"] == 1, "the look did not redraw exactly once: %s" % dark
-
-    lit = got["onLit"]
-    assert not lit["dutyMoved"], (
-        "a tile the walk IS asking about moved the selection as well as answering, so one press "
-        "did two things: %s" % lit)
-    assert lit["walkMoved"], (
-        "the walk did not take the click it had asked for: %s" % lit)
-
-    # AND THE BY-HAND SOW ANSWERS THE SAME WAY, because it is the other half of the same
-    # function: a lift is the sow's click and a tile with none of your people on it is not.
-    mine = got["byHandWhereIStand"]
-    assert got["setup"]["standsThere"] and got["setup"]["phase"] == got["setup"]["sowPhase"], (
-        "the by-hand half of this guard did not set up: %s" % got["setup"])
-    assert mine["handMoved"] and mine["boardMoved"] and mine["peopleKept"], (
-        "lifting by hand did not take somebody off the tile and into the hand: %s" % mine)
-    assert not mine["dutyMoved"], (
-        "lifting by hand moved the selection as well, so one press did two things: %s" % mine)
-    theirs = got["byHandWhereIDoNot"]
-    assert theirs["dutyMoved"] and not theirs["handMoved"] and not theirs["boardMoved"], (
-        "a tile the by-hand sow cannot lift from is still dead, so the duties you are not "
-        "standing on cannot be looked at during a sow: %s" % theirs)
-
-
-def test_the_pulse_lights_the_questions_the_sow_asks_and_nothing_else(tmpl):
-    """A MARK THAT MEANS FOUR THINGS IS A MARK YOU HAVE TO WORK OUT.
-
-    A recording asks about tiles at three of its decisions and the board draws exactly those. At
-    `origin` the lit set is where this seat may lift from, which is where its people are
-    standing, and the sow film has marked that since before any of this existed. At
-    `selected_duty` the sow is over and the question belongs to Action Selection, whose own film
-    marks it. So `route`, `omit` and `relocation` light, and those three only.
-
-    IT WAS REPORTED, NOT REASONED OUT. The first version lit everything the recording lit, and
-    the first thing asked of it was why the tiles you were standing on were blinking.
-
-    AND A RETURN LIGHTS TWO DIFFERENT SETS FROM ONE NODE, which is the only place on this board
-    where that happens: the tiles somebody may come home from, and then -- once one of them is
-    answered and an acolyte is in the air -- the single place the engine's own step says they
-    land. Never both at once, because the first set is a question and the second is where the
-    hand must put down.
-
-    Falsify: light `origin` or `selected_duty`; stop lighting the skip; keep the duty tiles lit
-    while somebody is in the air; light the whole lit set instead of the one destination.
-    """
-    offers = _code(_function(tmpl, "offersFrom"))
-    for asks in ("route", "omit", "relocation"):
-        assert '"%s"' % asks in offers, (
-            "the pulse no longer lights %r, which is a question about a tile: %s" % (asks, offers))
-    assert offers.index("forEach") > max(offers.index('"%s"' % a)
-                                         for a in ("route", "omit", "relocation")), (
-        "the decision is checked after the tiles are lit rather than before: %s" % offers)
-    for never in ("origin", "selected_duty"):
-        assert '"%s"' % never not in offers, (
-            "the pulse lights %r, which the films already draw: %s" % (never, offers))
-    assert "WALK.rel === null" in offers and "moves" in offers, (
-        "a return lights the same tiles before and after its lift, so the hand has nowhere "
-        "named to put down: %s" % offers)
-
-
-def test_answering_the_skip_moves_nobody(tmpl):
-    """THE STEPPED-OVER TILE NEVER RECEIVED ANYBODY.
-
-    Under Cloisters the engine walks a candidate route one longer than the hand and drops one
-    placement; what the page walks is the ACTUAL route, so by the time the skip is asked every
-    acolyte is already standing where it will stand. Checked against the recording of
-    cloisters_loop_2p: across every `omit` node, the tiles on offer and the tiles the route
-    placed on do not overlap once.
-
-    SO ANSWERING IT MUST NOT TOUCH THE BOARD. A branch here that put somebody down, or took one
-    back, would be the page inventing a rule -- and it would be invisible, because the only
-    thing that would disagree is a pile count somebody checks a turn later.
-
-    Falsify: lift or drop on the skip.
-    """
-    step = _code(_function(tmpl, "sowStep"))
-    assert '"omit"' in step, "the walk no longer knows what a skip is: %s" % step
-    branch = step[step.index('n.decision === "omit"'):]
-    branch = branch[:branch.index("} else {")]
-    for moves in ("liftFrom", "dropAt", "S.hand", "S.occupancy"):
-        assert moves not in branch, (
-            "answering the skip %s, which moves people for a question that changes nothing on "
-            "the board: %s" % (moves, branch))
-
-
-def test_nothing_in_a_sow_is_answered_for_the_player(tmpl):
-    """NO STEP AND NO SKIP IS TAKEN ON THE PLAYER'S BEHALF, because every one of them moves an
-    acolyte now.
-
-    A LONE SKIP USED TO BE TAKEN, and fairly: while the tree was keyed on the route the sow KEPT,
-    the answer named a tile that had been stepped over and moved nobody at all -- 34 of the 37
-    `omit` nodes in cloisters_loop_2p were settled by the route already walked, so asking put a
-    pulse on a tile nobody was choosing between. Keyed on the candidate the acolyte is STANDING on
-    the tile when the question is asked and the answer takes them off, so taking it would empty a
-    tile the player never pressed.
-
-    AND A FORCED ROUTE STEP WAS NEVER TAKEN. Six of the nine shapes have one successor, so
-    auto-advancing those would walk most of a sow by itself -- and those are the steps where the
-    hand visibly empties, which is most of what there is to watch.
-
-    THE AUTOMATIC WALK IS A SEPARATE THING and still runs: forcedStep names what it may take, and
-    a node with a way past it is never one of those. Driven over every recording by
-    test_what_is_forced_is_decided_without_a_clock; what is asserted here is that sowStep itself
-    answers nothing, which is a claim about absence and so has to be read off the source.
-
-    Falsify: take a forced route step automatically; answer a skip that has one answer; let the
-    automatic walk step onto Cloisters' extra tile.
-    """
-    step = _code(_function(tmpl, "sowStep"))
-    assert 'sowNode().decision === "omit" && sowNode().lit.length === 1' not in step, (
-        "a skip with one answer is answered for the player, so an acolyte is lifted off a tile "
-        "nobody pressed: %s" % step)
-    assert 'decision === "route" && sowNode().lit.length === 1' not in step, (
-        "a forced route step is taken for you, so the hand empties without being watched")
-    forced = _code(_function(tmpl, "forcedStep"))
-    assert "refusable(n)" in forced, (
-        "the automatic walk does not ask whether a step may be declined, so it steps onto "
-        "Cloisters' extra tile and charges an acolyte for it: %s" % forced)
-
-
-def test_the_films_are_down_for_the_whole_sow_and_not_just_a_full_hand(tmpl):
-    """CLOISTERS IS WHERE "SOWING" AND "HOLDING SOMEBODY" COME APART.
-
-    The films mark where this seat stands, which during a sow is "where may I lift from" -- a
-    question answered the moment you have lifted. Keyed on the hand alone that worked, until the
-    last thing a Cloisters sow asks turned out to be which tile it stepped over, with the hand
-    already empty. The films would have come back up underneath that question.
-
-    A SOW IS OVER WHEN THE RECORDING STOPS ASKING, which is the rule that covers both, and it
-    needs nothing that knows what an omission is -- a decision this file has never heard of
-    would be handled by it too.
-
-    Falsify: key the films on the hand alone; let them up at any decision but the origin.
-    """
-    # ASKED OF filmOn, where the decision now lives, and asked of its BEHAVIOUR as well as its
-    # spelling -- test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking drives all
-    # four states. This keeps the half that is about the Cloisters case specifically: the hand is
-    # already empty when the last thing a Cloisters sow asks is which tile it stepped over, so a
-    # gate keyed on the hand alone brings the films back up underneath that question.
-    decide = _code(_function(tmpl, "filmOn"))
-    assert "S.hand.length > 0" in decide and 'sowNode().decision !== "origin"' in decide, (
-        "the films are no longer down for the whole of a sow, so the skip would be asked "
-        "underneath them: %s" % decide)
-    # AND THE HALF THAT WAS MISSING: over is a reason to stop marking, not to start again.
-    assert "WALK.leaf !== null" in decide, (
-        "the films come back when the sow is walked out, marking the tiles you sowed FROM under "
-        "a heading you have not left: %s" % decide)
-
-
-def test_the_walk_ends_the_moment_the_hand_does(tmpl):
-    """THE SOW IS OVER WHEN THERE IS NOBODY LEFT TO PUT DOWN.
-
-    The recording's last decision is which duty to resolve, and that is Action Selection's whole
-    question -- asked, on every path this recording contains, of exactly the tiles the seat now
-    stands on. The board already draws that with the action film. So the walk hands the board
-    back as it arrives there rather than holding the sowing phase open to collect one more
-    click, which would mean a fourth thing marked during a sow for a question the sow is not
-    asking.
-
-    Falsify: stay in the walk at `selected_duty`; end it without leaving the sowing phase.
-    """
-    step = _code(_function(tmpl, "sowStep"))
-    tail = step[step.index("var to = n.next"):]
-    assert 'sowNode().decision === "selected_duty"' in tail, (
-        "the walk no longer notices that the sow is over: %s" % tail)
-    # AND IT DOES NOT HAND THE BOARD ON BY ITSELF. The sow being over and the player being done
-    # with Sowing are two different facts; the board used to treat the first as the second, so
-    # the turn carried you along and no boundary was ever crossed on purpose. The confirm does
-    # it now, which is what makes a phase something you can be offered a second go at.
-    assert "WALK.at = null" in tail and "S.phase" not in tail, (
-        "the walk still moves the phase itself, so the boundary is a side effect rather than a "
-        "press: %s" % tail)
-    assert "WALK.leaf = WALK.at" in tail, (
-        "the walk no longer leaves its address, which is what an end-of-turn question hangs "
-        "on: %s" % tail)
-    assert step.count('"selected_duty"') == 1, (
-        "there is still a branch handling a click at the last decision, which cannot be "
-        "reached now that arriving there ends the walk: %s" % step)
-
-
-def test_every_path_through_every_recording_empties_the_hand(tmpl, gen):
-    """RUN, NOT READ -- AND IT IS THE RECORDINGS BEING CHECKED AS MUCH AS THE PAGE.
-
-    A sow that ends with somebody still in hand is a turn that cannot be finished, and it would
-    reach the board as a column of figures beside a wheel with nothing lit and no way forward.
-    Neither the page nor the build can tell whether a recording is consistent -- that is the
-    price of the seam being a file -- so this walks every path in every recording, through the
-    page's own functions, and checks that each ends with the hand empty and nobody made or lost.
-
-    THE PAGE'S FUNCTIONS, NOT A MODEL OF THEM. liftFrom, dropAt, sowStep and the position
-    mapping are taken out of the template as written. Only the drawing and the DOM are stubbed.
-
-    AND IT ALLOWS FOR THE FORCED SKIP BEING TAKEN ON THE WAY THROUGH. The page answers an `omit`
-    with one option itself, so a path that names that answer finds the walk already past it;
-    the driver steps over such a choice rather than failing, which is also a check that the page
-    only ever does this for a skip.
-
-    AND IT WALKS A RETURN AS THE TWO BEATS IT IS DRAWN AS. One click lifts, one puts down, and
-    declining is its own branch -- so the paths through a Dormitory recording include the board
-    where nobody moved. A return that lifted without a place to put down would leave the hand
-    full exactly the way a short route does, which is what this has always been looking for.
-
-    Falsify: record a sow whose route is shorter than the fistful; make lifting take the wrong
-    people; let a step run without a matching placement; auto-advance something that is not a
-    forced skip; lift the whole fistful for a return; let declining abandon the walk instead of
-    taking the recorded branch.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    recordings = gen.sow_offers()
-    assert recordings, "there is nothing recorded to walk"
-
-    for rec in recordings:
-        label = gen.sow_label(rec)
-        prelude = "\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            # THE PHASE TABLE AND BOTH ITS ENDS, because declining now reads the chip that
-            # does it off the order geometry.py owns rather than naming a phase.
-            "var GEO = %s;" % json.dumps({"duties": geo["duties"], "players": geo["players"],
-                                          "livePhase": geo["livePhase"],
-                                          "sowPhase": geo["sowPhase"],
-                                                                                                                              "phases": geo["phases"]}),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' phase: "action"};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            # AND WHERE THE WALK ENDED, which sowStep records on its way out. Undeclared it would
-            # become an implicit global and the harness would stop resembling the page.
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowDraw(){}",
-            "function sowStopRun(){}",
-            "function onlySlot(){ return null; }",
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"),
-            _function(tmpl, "sowPos"),
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"),
-            _function(tmpl, "relocStep"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"),
-            _function(tmpl, "declineReturn"),
-            _function(tmpl, "declinableSkip"),
-            _function(tmpl, "declineSkip"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "forcedStep"),
-            _function(tmpl, "sowStep"),
-            """
-            function headcount(){
-              var n = S.hand.length;
-              for (var k in S.occupancy) n += S.occupancy[k].length;
-              return n;
-            }
-            function paths(id, so_far, out){
-              var node = SOW.nodes[id];
-              var keys = Object.keys(node.next || {});
-              if (!keys.length) return out.push({steps: so_far, last: id}), out;
-              keys.forEach(function(k){
-                paths(node.next[k], so_far.concat([{d: node.decision, v: Number(k)}]), out);
-              });
-              // DECLINING IS A BRANCH LIKE ANY OTHER, and the board it leads to is the one
-              // nothing was committed on. Left out, half the paths through a recording that
-              // begins with a return would never be walked at all.
-              if (node.skip !== undefined)
-                paths(node.skip, so_far.concat([{d: node.decision, v: null}]), out);
-              return out;
-            }
-            function standing(){
-              var out = [];
-              SOW.positions.forEach(function(name, pos){
-                if (name === CITY_SLOT) return;
-                var slug = sowSlug(pos), here = slug && S.occupancy[slug];
-                if (here && here.indexOf(S.seat) >= 0) out.push(pos);
-              });
-              return out.sort(function(a, b){ return a - b; });
-            }
-            function walk(p){
-              startRecordedSow();
-              var start = headcount(), i, step, taken = 0, autoed = 0, declined = false,
-                  skipped = false;
-              for (i = 0; i < p.steps.length; i++){
-                step = p.steps[i];
-                // The page answers a forced skip itself, so a path naming that answer arrives
-                // with the walk already past it -- and when the skip was the last thing left,
-                // with the walk already finished. Asked before anything else, because "the
-                // walk is over" is one of the shapes "already past it" takes.
-                // NOTHING IS ANSWERED FOR THE PLAYER ANY MORE, so being out of step is always a
-                // disagreement. A lone skip used to be taken on the way through and a path naming
-                // that answer arrived with the walk already past it; now the answer lifts an
-                // acolyte off the board, so it waits to be pressed like everything else.
-                if (sowNode().decision !== step.d){
-                  return {steps: p.steps, outOfStepAt: i,
-                          expected: step.d, asking: sowNode().decision};
-                }
-                // AND A SKIP THAT MAY BE DECLINED IS DECLINED WITH THE CONFIRM, not with a
-                // tile -- there is no tile for "I stepped over nothing", and the sow ends where
-                // the plain one does. Walked as its own branch for the same reason a declined
-                // return is: the board it leads to is one no other path reaches.
-                // EITHER OF THE TWO TILE QUESTIONS CAN BE THE ONE WITH A WAY OUT. Keyed on the
-                // candidate it is the `route` step onto Cloisters' extra tile; keyed on the route
-                // the sow kept it was the `omit`, which a fold can still land a skip on.
-                if ((step.d === "omit" || step.d === "route") && step.v === null){
-                  if (!declineSkip()) return {steps: p.steps, failedAt: i, declining: true};
-                  // AND IT IS NOT THE SAME DECLINING AS A RETURN'S, which is why it has a flag of
-                  // its own. Refusing a return MOVES THE PHASE -- where a refusal leaves you is
-                  // part of what refusing means -- while a declined skip only ends the sow where
-                  // the plain one ends, and the phase is crossed afterwards by the confirm. One
-                  // flag for both read as "the walk moved the phase" and said so of a sow that
-                  // had not.
-                  skipped = true;
-                  taken++;
-                  continue;
-                }
-                // A RETURN IS TWO CLICKS OR NONE: the tile, then where the step says they go
-                // -- or the phase chip, which is what declining is.
-                if (step.d === "relocation"){
-                  if (step.v === null){
-                    if (!declineReturn()) return {steps: p.steps, failedAt: i, declining: true};
-                    declined = true;
-                    taken++;
-                    continue;
-                  }
-                  if (!sowStep(sowSlug(step.v))) return {steps: p.steps, failedAt: i};
-                  if (S.hand.length !== 1) return {steps: p.steps, failedAt: i, lifted: S.hand.length};
-                  if (!sowStep(sowSlug(forcedStep()))) return {steps: p.steps, failedAt: i,
-                                                               landing: true};
-                  taken++;
-                  continue;
-                }
-                if (!sowStep(sowSlug(step.v))) return {steps: p.steps, failedAt: i};
-                taken++;
-              }
-              var last = SOW.nodes[p.last];
-              return {steps: p.steps, hand: S.hand.length, start: start, end: headcount(),
-                      declined: declined, skipped: skipped,
-                      running: WALK.at !== null, phase: S.phase, lit: Object.keys(S.offers).length,
-                      lastAsk: last.decision, taken: taken, autoed: autoed,
-                      offered: (last.lit || []).slice().sort(function(a, b){ return a - b; }),
-                      standing: standing()};
-            }
-            """,
-        ])
-        got = _node(prelude, "paths(SOW.root, [], []).map(walk)")
-        assert got, "%s contains no path at all" % label
-
-        for r in got:
-            where = "%s route %s" % (label, [st["v"] for st in r["steps"]])
-            assert "failedAt" not in r, (
-                "the page could not take step %s of %s" % (r.get("failedAt"), where))
-            assert "outOfStepAt" not in r, (
-                "at step %s of %s the recording asks %r and the page is asking %r"
-                % (r.get("outOfStepAt"), where, r.get("expected"), r.get("asking")))
-            assert r["hand"] == 0, (
-                "%s ends with %d still in hand, which is a turn that cannot be finished"
-                % (where, r["hand"]))
-            assert r["start"] == r["end"], (
-                "%s started with %d acolytes and ended with %d" % (where, r["start"], r["end"]))
-            assert "lifted" not in r, (
-                "%s lifts %s for a return, which brings one acolyte home and not a fistful"
-                % (where, r.get("lifted")))
-            assert "landing" not in r and "declining" not in r, (
-                "%s could not finish a return: %s" % (where, r))
-            assert r["lastAsk"] == "selected_duty", (
-                "%s does not end on a duty to resolve: %s" % (where, r))
-            # AND IT LEAVES THE PHASE WHERE IT FOUND IT. The walk used to hand the board to
-            # Action Selection the moment the hand emptied; the confirm crosses that boundary
-            # now, so a finished walk is a finished walk and nothing more. The harness starts
-            # each path with startRecordedSow, which opens at the beginning of a turn.
-            #
-            # UNLESS THE PATH REFUSED A RETURN, which is the one thing in a walk that does move
-            # the phase -- because where a refusal leaves you is part of what refusing means,
-            # and it is the same move the confirm makes when you press it having taken nothing.
-            # A DECLINED SKIP IS NOT ONE OF THEM. It ends the sow where the plain sow ends and
-            # leaves the phase alone, because the gesture that declines it is the confirm, and
-            # the confirm crosses the boundary itself one line later.
-            want = geo["sowPhase"] if r["declined"] else geo["sowPhase"]
-            assert not (r["declined"] and r["skipped"]), (
-                "%s both refused a return and declined a skip, and the two move the phase "
-                "differently: %s" % (where, r))
-            assert not r["running"] and r["lit"] == 0 and r["phase"] == want, (
-                "%s leaves the walk running, a tile lit, or the phase somewhere the walk should "
-                "not have put it: %s" % (where, r))
-            assert r["offered"] == r["standing"], (
-                "%s ends with the engine offering %s but this seat standing on %s, so handing "
-                "the board back to Action Selection would mark the wrong duties"
-                % (where, r["offered"], r["standing"]))
-
-
-def test_the_board_names_two_phases_and_the_facts_carry_the_rest(tmpl):
-    """TWO PHASES AND TWO FACTS, WHERE THERE WERE FOUR ROOMS.
-
-    "Beginning of Turn" and "End of Turn" were phases of their own, each with a screen and a
-    press. Neither is a place a player sits: the beginning of a turn is the turn before anybody
-    has been picked up, and the end of one is the turn after a duty action or a Tithe has been
-    chosen. Both happen INSIDE the two phases that remain, and both are facts the board already
-    holds -- `S.lifted` and `S.resolved`.
-
-    THE ENGINE SAID SO ALL ALONG. It has no phases: turn_steps offers a start-of-turn
-    relocation while `resolution_committed` is false and an end-of-turn one once it is true.
-    One flag, two sides, drawn here for a while as four rooms.
-
-    THE KEY IS NOT THE LABEL. The page compares S.phase against the keys in a dozen places and
-    the recordings never mention them, so a label may change without the page noticing.
-
-    Falsify: add a phase back; rename a key; publish the table without the constants the page
-    compares against; type "ready" or "endturn" into the page instead of asking the facts.
-    """
-    geo = _load("geometry")
-    labels = [lbl for _k, lbl, _line, _done in geo.PHASES]
-    assert labels == ["Sowing", "Action"], (
-        "the board no longer names the two phases it has: %s" % labels)
-    assert geo.SOW_PHASE == "sow" and geo.LIVE_PHASE == "action", (
-        "the phase keys moved, and the page compares against them")
-    payload = geo.as_dict()
-    for key in ("sowPhase", "livePhase"):
-        assert key in payload, "the page is not told which phase %r is" % key
-    # AND THE TWO THAT HAVE GONE ARE NOT STILL PUBLISHED. A key nothing draws is a room waiting
-    # to be walked back into.
-    for gone in ("readyPhase", "endTurnPhase"):
-        assert gone not in payload, (
-            "geometry still publishes %r, so the phase it names can be set again without "
-            "anybody deciding to" % gone)
-    assert [p["key"] for p in payload["phases"]] == [k for k, _l, _n, _d in geo.PHASES], (
-        "the phase row and the constants disagree about the order")
-
-    # AND THE PAGE ASKS THE FACTS RATHER THAN SPELLING THE ROOMS. A typed "endturn" is a typo
-    # nothing catches, and now it is a typo naming something that does not exist.
-    page = _code(tmpl)
-    assert "GEO.livePhase" in page and "GEO.sowPhase" in page, (
-        "the page does not read the phases it was given")
-    for gone in ('"endturn"', "'endturn'", '"ready"', "'ready'"):
-        assert gone not in page, (
-            "the page still types %s, which is a phase the board no longer has" % gone)
-    for fact in ("S.lifted", "S.resolved"):
-        assert fact in page, (
-            "the page does not carry %s, so the moments the two phases absorbed have nowhere "
-            "to live" % fact)
-
-
-def test_what_follows_a_turn_is_asked_of_the_tile_and_of_what_was_taken(gen):
-    """THE ENGINE'S ANSWER DEPENDS ON BOTH, SO THE RECORDING IS KEYED BY BOTH.
-
-    Taking a Duty action sends the acting acolyte home to the City, so there is always somebody
-    to send out again; taking the Tithe leaves it standing, so a sow that lifted the City leaves
-    nobody. Measured when library_2p was recorded: six of its eleven chosen tiles disagree
-    between the two, which is why collapsing them would either offer a move with nobody to move
-    or hide one the engine allows.
-
-    AND BOTH KINDS REALLY OCCUR, because a recording that only ever had one would let a page
-    that ignored the distinction pass this.
-
-    Falsify: key the question on the tile alone; record only one kind; let a leaf ask about a
-    tile it never offered; point a kind at the other kind's node.
-    """
-    asked = [r for r in gen.sow_offers() if r.get("end_turn_building")]
-    assert asked, "nothing recorded asks a question after the turn"
-    for rec in asked:
-        where = gen.sow_label(rec)
-        kinds, split = set(), 0
-        for nid, leaf in rec["nodes"].items():
-            if leaf["decision"] != "selected_duty":
-                assert "end_turn" not in leaf, (
-                    "%s hangs an end-of-turn question on %r, which asks %r"
-                    % (where, nid, leaf["decision"]))
-                continue
-            for duty, per_kind in (leaf.get("end_turn") or {}).items():
-                assert int(duty) in leaf["lit"], (
-                    "%s asks after %s at %r, a tile it never offered" % (where, duty, nid))
-                kinds |= set(per_kind)
-                if len(per_kind) == 1:
-                    split += 1
-                for kind, to in per_kind.items():
-                    node = rec["nodes"][to]
-                    assert node.get("when") == "end_turn" and node.get("took") == kind, (
-                        "%s reaches %r by taking %r and it says %r was taken when %r"
-                        % (where, to, kind, node.get("took"), node.get("when")))
-        assert kinds == {"action", "tithe"}, (
-            "%s records %s, so one side of the distinction is never exercised" % (where, sorted(kinds)))
-        assert split, (
-            "%s offers the move after every tile and kind alike, so nothing in it would notice a "
-            "page that stopped asking what was taken" % where)
-
-
-def test_the_abbey_is_recorded_and_the_board_does_not_draw_it(gen):
-    """WHAT THE ENGINE OFFERS AND WHAT A PAGE SHOWS ARE DIFFERENT QUESTIONS.
-
-    Library may send somebody to the Abbey, which is a pool on the player board this board does
-    not draw -- so it is in `moves`, because that is a fact about the engine, and out of `lit`,
-    because `lit` is what may be lit and there is nothing to light. `undrawable` is what tells
-    that apart from a target the recording simply forgot, which is the same split `selected_duty`
-    has had since the sow page refused to draw it.
-
-    AND IT IS NOT A PLACE ON THE BOARD, which is why it is recorded as a name rather than an
-    index: the acolyte leaves the nine positions without arriving at any of them.
-
-    Falsify: drop the abbey from the recording; light it; leave it out of `undrawable` so the two
-    lists stop accounting for each other.
-    """
-    wheel = _load("geometry").as_dict()["duties"]
-    for rec in gen.sow_offers():
-        if not rec.get("end_turn_building"):
-            continue
-        where = gen.sow_label(rec)
-        ends = [n for n in rec["nodes"].values() if n.get("when") == "end_turn"]
-        assert ends, "%s names an end-of-turn building and records no question" % where
-        for node in ends:
-            undrawn = node.get("undrawable") or []
-            assert "abbey" in undrawn, (
-                "%s no longer records the Abbey, so the recording understates the engine" % where)
-            assert set(node["moves"]) == {str(p) for p in node["lit"]} | set(undrawn), (
-                "%s moves %s, draws %s and declares %s undrawable, so one is unaccounted for"
-                % (where, sorted(node["moves"]), sorted(node["lit"]), sorted(undrawn)))
-            for name in undrawn:
-                assert not name.isdigit(), (
-                    "%s declares position %s undrawable, and every position can be drawn" % (where, name))
-            # AND IT OFFERS THE WHOLE WHEEL, which is what the engine said: the targets come
-            # from config.duty_positions() and not from where anybody is standing.
-            assert len(node["lit"]) == len(wheel), (
-                "%s offers %d tiles to send somebody to and the wheel has %d"
-                % (where, len(node["lit"]), len(wheel)))
-
-
-def test_the_end_of_turn_move_is_two_beats_that_conserve_everybody(tmpl, gen):
-    """RUN, NOT READ -- every end-of-turn question in every recording, through the page itself.
-
-    THE BOARD HAS TO CATCH UP WITH THE TURN BEFORE IT CAN ASK. The page draws the position after
-    the SOW and models nothing about resolving it, but resolving sends the acting acolyte home to
-    the City -- which is the whole reason Library is worth having. Asked against the page's own
-    picture the City was empty and the lift found nobody, which is exactly what the board did
-    before the node's `after` row was applied. So this checks there is somebody to send BEFORE it
-    checks that sending them works.
-
-    TWO BEATS, LIKE A RETURN, AND THE SAME ARITHMETIC. One click chooses the tile and lifts
-    somebody out of the City; one puts them down there. Nobody is made or lost in between, and
-    the hand is empty at the end -- a hand left full is a turn that cannot be finished.
-
-    AND REFUSING IS THE OTHER ANSWER. legal_actions on the resolved state offers exactly one
-    thing, an EndTurnAction, so declining is the engine's own branch and not an escape from the
-    recording. It moves nobody and leaves the board at the beginning of the next turn.
-
-    Falsify: ask the question without applying the row the engine measured; lift from the tile
-    under the pointer instead of from where the step says; lift the fistful; let the landing go
-    anywhere; let declining move somebody or leave the walk running; leave the board in the
-    phase it was in.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    asked = [r for r in gen.sow_offers() if r.get("end_turn_building")]
-    assert asked, "nothing recorded asks a question after the turn"
-
-    # AND THE WHOLE BOARD IS REDRAWN, not a subset of it that happens to look right.
-    #
-    # THIS GUARD USED TO NAME THE PIECES and that is exactly how the bug got in. The commit
-    # called render, drawPhases and drawFigures -- three of sowDraw's six -- and the three it
-    # named were the three the guard asked for, so the guard agreed with the mistake. What was
-    # missing was markOffers(), so the eight tiles the engine had offered sat in S.offers with
-    # not one of them drawn: no `offer` class on the board and no pulse running. The state was
-    # right and the screen was blank, which no assertion about S.offers can tell you.
-    #
-    # sowDraw EXISTS FOR THIS AND SAYS SO: "a walk moves four things at once and four callers
-    # each remembering a different subset of that is how half-drawn states happen." So the
-    # question asked here is whether the commit redraws the way the walk redraws, by name.
-    commit = _code(_function(tmpl, "commitTurn"))
-    assert "sowDraw()" in commit, (
-        "the commit does not redraw the way the walk does, so some part of the board is left "
-        "saying the old thing: %s" % commit)
-    # AND IT REDRAWS NO OTHER WAY. Presence alone stopped being enough once the commit had two
-    # exits, each with its own sowDraw: dropping one of them left the other behind and a
-    # presence check saw nothing wrong. What makes this safe is that NONE of sowDraw's parts may
-    # be called here directly -- a subset is exactly the shape of the bug.
-    for piece in ("markOffers()", "markStanding()", "refreshSowControls()",
-                  "render()", "drawPhases()", "drawFigures()", "reconcile()"):
-        assert piece not in commit, (
-            "the commit hand-rolls %s instead of calling sowDraw, which is the subset problem "
-            "sowDraw was written to end: %s" % (piece, commit))
-    # BOTH EXITS THAT CHANGE THE BOARD REDRAW IT. The third exit -- nothing to do at all --
-    # deliberately does not, because it changed nothing.
-    assert commit.count("sowDraw()") == 2, (
-        "the commit has %d redraws and it has two ways of ending a turn: one that asks a "
-        "question and one that explains why there is none" % commit.count("sowDraw()"))
-
-    driver = """
-    function headcount(){
-      var n = S.hand.length, k;
-      for (k in S.occupancy) n += S.occupancy[k].length;
-      return n;
-    }
-    function mine(slug){
-      var who = GEO.players[SOW.seat].id;
-      return (S.occupancy[slug] || []).filter(function(x){ return x === who; }).length;
-    }
-    // THE ANSWERS THAT REACH ONE LEAF, found by walking the recording rather than by taking the
-    // node id apart. An id is the decisions taken to get there and this could parse it, but then
-    // the harness would carry its own copy of how ids are built and could agree with a page that
-    // had stopped building them that way.
-    function pathTo(want){
-      var found = null;
-      (function go(id, so_far){
-        if (found) return;
-        if (id === want) { found = so_far; return; }
-        var node = SOW.nodes[id], k;
-        for (k in (node.next || {})) go(node.next[k], so_far.concat([Number(k)]));
-        if (node.skip !== undefined) go(node.skip, so_far);
-      })(SOW.root, []);
-      return found;
-    }
-    function arrive(leafId, duty, kind){
-      // THE SOW IS WALKED, NOT SKIPPED. Jumping to the leaf would leave the board in its opening
-      // position, where the City is full -- and then nothing here could tell whether the page
-      // catches up with the turn before asking, which is the one thing this most needs to prove.
-      startRecordedSow();
-      var steps = pathTo(leafId), i;
-      if (steps === null) return "no path to " + leafId;
-      for (i = 0; i < steps.length && WALK.at !== null; i++) sowStep(sowSlug(steps[i]));
-      if (WALK.leaf !== leafId) return "walked to " + WALK.leaf + " and wanted " + leafId;
-      // AND THE BOARD IS IN ACTION BY NOW, because the last acolyte landing is what puts it
-      // there. The walk above is driven step by step rather than clicked, so the crossing that
-      // rides on a click has to be made here instead.
-      S.phase = GEO.livePhase;
-      S.duty = sowSlug(duty);
-      S.slot = kind === "tithe" ? TITHE_SLOT : "actionA";
-      S.tithe = kind === "tithe" ? "wheat" : null;
-      return commitTurn();
-    }
-    function everyEndOfTurn(){
-      var out = [];
-      Object.keys(SOW.nodes).forEach(function(leafId){
-        var leaf = SOW.nodes[leafId];
-        if (leaf.decision !== "selected_duty") return;
-        Object.keys(leaf.end_turn || {}).forEach(function(duty){
-          Object.keys(leaf.end_turn[duty]).forEach(function(kind){
-            var r = {leaf: leafId, duty: Number(duty), kind: kind,
-                     wanted: leaf.end_turn[duty][kind]};
-            r.asked = arrive(leafId, Number(duty), kind);
-            r.at = WALK.at;
-            r.row = (sowNode() || {}).after;
-            r.phase = S.phase;
-            r.resolved = S.resolved;
-            if (WALK.at === null){ out.push(r); return; }
-            var node = sowNode(), target = node.lit[0], slug = sowSlug(target);
-            r.target = target;
-            r.inCity = mine(CITY_SLOT);
-            r.lit = Object.keys(S.offers).length;
-            r.offered = node.lit.length;
-            r.before = headcount();
-            r.targetBefore = mine(slug);
-            r.firstBeat = sowStep(slug);
-            r.hand = S.hand.length;
-            r.cityAfterLift = mine(CITY_SLOT);
-            r.litAfterLift = Object.keys(S.offers).length;
-            r.secondBeat = sowStep(slug);
-            r.handEnd = S.hand.length;
-            r.targetAfter = mine(slug);
-            r.after = headcount();
-            r.running = WALK.at !== null;
-            r.endPhase = S.phase;
-            // and the other answer, from a fresh arrival
-            arrive(leafId, Number(duty), kind);
-            var was = JSON.stringify(S.occupancy);
-            r.refused = declineReturn();
-            r.kept = JSON.stringify(S.occupancy) === was;
-            r.refusedPhase = S.phase;
-            r.refusedRunning = WALK.at !== null;
-            out.push(r);
-          });
-        });
-      });
-      return out;
-    }
-    """
-
-    for rec in asked:
-        where = gen.sow_label(rec)
-        prelude = "\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            "var GEO = %s;" % json.dumps(geo),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action", lifted: false, resolved: false};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowDraw(){}",
-            "function sowStopRun(){}",
-            "function render(){}",
-            "function drawFigures(){}",
-            "function drawPhases(){}",
-            "function onlySlot(){ return null; }",
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"),
-            _function(tmpl, "sowPos"),
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"),
-            _function(tmpl, "relocStep"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"),
-            _function(tmpl, "declineReturn"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "forcedStep"),
-            _function(tmpl, "sowStep"),
-            _function(tmpl, "seatRowTo"),
-            _function(tmpl, "committable"),
-            _function(tmpl, "endTurnAsk"),
-            _function(tmpl, "commitTurn"),
-            driver,
-        ])
-        got = _node(prelude, "everyEndOfTurn()")
-        assert got, "%s records no end-of-turn question to walk" % where
-
-        for r in got:
-            at = "%s after %s on %s" % (where, r["kind"], r["leaf"])
-            assert r["asked"] is True, (
-                "%s: the commit did not ask it (%r)" % (at, r["asked"]))
-            assert r["at"] == r["wanted"], (
-                "%s: committing went to %r and the leaf names %r" % (at, r["at"], r["wanted"]))
-            assert r["phase"] == geo["livePhase"], (
-                "%s: the question is asked under %r" % (at, r["phase"]))
-            assert r["resolved"] is True, (
-                "%s: the turn is not marked resolved, so the board cannot tell a turn still "
-                "being chosen from one waiting to be ended" % at)
-            assert r["inCity"] >= 1, (
-                "%s: the question is asked with nobody in the City, so the board never caught up "
-                "with the turn" % at)
-            assert r["lit"] == r["offered"], (
-                "%s: %d tiles lit for %d offered" % (at, r["lit"], r["offered"]))
-            assert r["firstBeat"] == "relocation", (
-                "%s: the first click did not take (%r)" % (at, r["firstBeat"]))
-            assert r["hand"] == 1, (
-                "%s: the lift put %d in hand, and this moves one Acolyte" % (at, r["hand"]))
-            assert r["cityAfterLift"] == r["inCity"] - 1, (
-                "%s: the City went from %d to %d, so the lift came from somewhere else"
-                % (at, r["inCity"], r["cityAfterLift"]))
-            assert r["litAfterLift"] == 1, (
-                "%s: %d tiles lit with somebody in the air, and there is one place to put them"
-                % (at, r["litAfterLift"]))
-            assert r["secondBeat"] == "relocated", (
-                "%s: the landing did not take (%r)" % (at, r["secondBeat"]))
-            assert r["handEnd"] == 0, "%s: the hand is still full" % at
-            assert r["targetAfter"] == r["targetBefore"] + 1, (
-                "%s: the tile went from %d to %d" % (at, r["targetBefore"], r["targetAfter"]))
-            assert r["after"] == r["before"], (
-                "%s: started with %d and ended with %d" % (at, r["before"], r["after"]))
-            assert r["running"] is False, "%s: the walk is still running afterwards" % at
-            assert r["endPhase"] == geo["livePhase"], (
-                "%s: the board left the end of the turn on its own" % at)
-            # NO CHIP REFUSES IT ANY MORE. Declining is the confirm, at both ends of a turn,
-            # which is held by the guard on where declining is called from.
-            assert r["refused"] is True, "%s: it cannot be refused at all" % at
-            assert r["kept"] is True, "%s: refusing moved somebody" % at
-            assert r["refusedRunning"] is False, "%s: refusing left the walk running" % at
-            assert r["refusedPhase"] == geo["sowPhase"], (
-                "%s: refusing left the board at %r rather than the beginning of the next turn"
-                % (at, r["refusedPhase"]))
-
-
-def test_the_pulse_travels_round_the_wheel_rather_than_flashing_at_once(tmpl):
-    """EIGHT TILES ON ONE CLOCK IS A STROBE, AND EIGHT IS NEW.
-
-    The pulse had never lit more than four. Measured over every committed recording: a route
-    lights one or two and at most four, an omission one, a start-of-turn return two. The
-    end-of-turn question lights all EIGHT and always will -- the engine's targets are
-    `config.duty_positions()` and do not depend on where anybody stands -- so for the first time
-    the whole wheel breathes at once, and in unison that reads as the board flashing rather than
-    as a set of choices.
-
-    SO IT LAGS BY WHERE THE TILE SITS, which is the idea the smoke film already uses: eight
-    tiles, eight places in one loop. The fraction comes off the clock angle the duty is drawn
-    at -- the same number the Merchant's ring is derived from -- so there is no second ordering
-    here that could disagree with the ring the sow moves over.
-
-    ONE DURATION, NAMED ONCE. The delay is a fraction of the beat, so a second literal is how a
-    wave ends up not closing: the tiles would drift apart instead of travelling.
-
-    AND THE DELAY IS NEGATIVE, so the tiles are already mid-breath when the question arrives
-    rather than lighting up one after another the first time round.
-
-    Falsify: put the duration back as a literal in either place; drop the per-tile fraction;
-    set it from something other than where the tile is; make the delay positive.
-    """
-    page = _code(tmpl)
-    assert "--offer-beat" in page, "the pulse's duration is no longer named, so the delay cannot be a fraction of it"
-    assert "animation:offer var(--offer-beat)" in page, (
-        "the pulse no longer takes its duration from the token the delay is computed from")
-    assert "animation-delay:calc(-1 * var(--offer-turn, 0) * var(--offer-beat))" in page, (
-        "the pulse no longer lags by where the tile sits, so eight lit tiles flash together")
-    assert "offer 1.15s" not in page, (
-        "the duration is written out a second time, and the two will part company")
-
-    # AND THE FRACTION IS WHERE THE TILE IS, not a counter or an index into a list.
-    assert 'setProperty("--offer-turn"' in page, "no tile is told where it sits round the wheel"
-    # OFF THE TILE'S ANGLE AND NOT THE DUTY'S. The duty has no angle any more -- it is dealt onto
-    # a tile that has one -- and a wave computed from the duty would travel in whatever order the
-    # duties happened to land in rather than round the wheel.
-    assert re.search(r'setProperty\("--offer-turn",\s*\n?\s*String\(\(clockOfFace\('
-                     r'RING_FACES\[ring\]\) % 360\) / 360\)\)', page), (
-        "the lag is no longer read off the tile's own clock angle: %s"
-        % page[page.index('setProperty("--offer-turn"'):][:220])
-
-    # EIGHT PLACES, EIGHT LAGS. If two duties shared an angle they would breathe together, and
-    # the wave would have a seam in it.
-    faces = _load("geometry").as_dict()["faces"]
-    turns = {f["clock"] % 360 for f in faces}
-    assert len(turns) == len(faces) == 8, (
-        "%d tiles share %d places round the wheel, so the pulse would pair them up"
-        % (len(faces), len(turns)))
-
-
-def test_the_line_answers_for_the_phase_the_board_says_it_is_in(tmpl, gen):
-    """THE HEADING AND THE LINE UNDER IT HAVE TO BE TALKING ABOUT THE SAME THING.
-
-    The status line let a running walk answer whenever there was one, which was right while every
-    question a recording had was asked in the phase the walk put the board in. The chips broke
-    that: they move the board to any phase, and the end of a turn is the first phase whose
-    question a chip cannot reach -- it is asked of the board a confirmed turn leaves behind. So
-    loading a Library recording and pressing End of Turn gave a heading saying "End of Turn", no
-    tile lit, and a line underneath still reading "Pick up your Acolytes". Three things, two
-    stories.
-
-    A WALK ANSWERS FOR ITS OWN PHASE AND NOT FOR ANY OTHER. Which phase that is comes from the
-    node -- a relocation says when it is asked, and the sow's three decisions are the sow -- so
-    there is one rule rather than a list of cases.
-
-    AND THE END OF A TURN SAYS WHEN ITS QUESTION IS STILL AHEAD, because "nothing lit" and
-    "nothing to do here" look identical otherwise.
-
-    Falsify: let the walk answer in every phase again; answer from the phase alone and lose the
-    walk's question where it belongs; drop the clause; show the clause once the question has been
-    answered.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    keys = [p["key"] for p in geo["phases"]]
-    lines = {p["key"]: p["line"] for p in geo["phases"]}
-
-    for rec in gen.sow_offers():
-        where = gen.sow_label(rec)
-        got = _node("\n".join([
-            "var SOW = %s;" % json.dumps(rec),
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            'var S = {phase: "sow", slot: null, tithe: null, duty: null, offers: {},'
-            ' lifted: true, resolved: false};',
-            'var WALK = {at: SOW.root, rel: null, leaf: null, shown: null, why: ""};',
-            "function titheName(k){ return k; }",
-            "function anythingHireable(){ return false; }",
-            "function endTurnLine(){ return 'the turn is over'; }",
-            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
-            _function(tmpl, "sowSlug"),
-            _function(tmpl, "sowPos"),
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "placeName"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"),
-            _function(tmpl, "committable"),
-            _function(tmpl, "endTurnAsk"),
-            _function(tmpl, "endTurnWhyNot"),
-            _function(tmpl, "phaseAsks"),
-            _function(tmpl, "declinableSkip"),
-            _function(tmpl, "sowLine"),
-                "function buildingById(){ return null; }",
-            _function(tmpl, "endTurnLine"), _function(tmpl, "phaseLine"),
-            """
-            function everyPhase(){
-              var out = {};
-              %s.forEach(function(key){
-                S.phase = key;
-                out[key] = {line: phaseLine(), mine: askedIn(sowNode()) === key,
-                            walk: sowLine()};
-              });
-              return out;
-            }
-            """ % json.dumps(keys)]), "everyPhase()")
-
-        for key, r in got.items():
-            at = "%s in %s" % (where, key)
-            if r["mine"]:
-                assert r["line"] == r["walk"], (
-                    "%s: the walk is asking here and the line says %r instead of %r"
-                    % (at, r["line"], r["walk"]))
-                continue
-            assert r["line"].startswith(lines[key]), (
-                "%s: the walk is not asking here and the line says %r rather than this phase's "
-                "own %r" % (at, r["line"], lines[key]))
-            assert r["walk"] not in r["line"], (
-                "%s: the line still carries the walk's question, %r" % (at, r["walk"]))
-        # AND THE CLAUSE THAT USED TO HANG OFF THE END OF A TURN HAS GONE WITH THE PHASE. It
-        # read "asked once a turn is confirmed", and it existed because a chip could put the
-        # board in End of Turn before the turn had been played -- a heading with nothing lit
-        # under it. There is no chip and no such phase: the end of a turn is reached only by
-        # resolving one, so the question is never ahead of the board that is showing it.
-        assert "endTurnNotYet" not in geo["lines"], (
-            "geometry still publishes a clause for a phase that cannot be entered early")
-
-
-def test_a_confirmed_turn_that_asks_nothing_still_says_what_happened(tmpl, gen):
-    """CORRECT AND SILENT CANNOT BE TOLD APART FROM BROKEN, AND IT WAS REPORTED AS BROKEN.
-
-    Confirming a turn the engine offers no step after used to do nothing at all: no phase change,
-    no tiles, no sentence. The commonest way in is the one that looks most like a bug -- walk
-    from the City, take the Tithe on the tile that is already selected, confirm. The sow emptied
-    the City and a Tithe brings nobody home, so there is nobody to send out; the board said so by
-    saying nothing.
-
-    THE TURN NOW ENDS EITHER WAY. What differs is whether there is a question in it, and the line
-    carries the reason. The reason is read off the leaf and not worked out: a tile that asks
-    after its action and not after its Tithe names exactly the rule Library turns on.
-
-    WHAT THIS DOES NOT CHECK is whether a tile can be tithed at all -- that is `canTitheAt`'s
-    business and it is held elsewhere. This drives the decision the board makes once the state
-    exists, which is where the silence was.
-
-    Falsify: go back to doing nothing; move the phase and say nothing; give the same reason for
-    both cases; let the clause survive once a question is being asked.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    kept, nobody = geo["lines"]["endTurnTitheKept"], geo["lines"]["endTurnNobody"]
-    assert kept != nobody, "the two reasons read the same, so neither tells you which it was"
-
-    for rec in gen.sow_offers():
-        if not rec.get("end_turn_building"):
-            continue
-        where = gen.sow_label(rec)
-        got = _node("\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action"};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowStopRun(){} function sowDraw(){} function render(){}",
-            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
-            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
-            "function onlySlot(){ return null; } function titheName(k){ return k; }",
-            "var document = {getElementById: function(){ return null; }};",
-            "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
-            _function(tmpl, "placeName"), _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"), _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"), _function(tmpl, "seatRowTo"),
-            _function(tmpl, "committable"), _function(tmpl, "endTurnAsk"),
-            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "phaseAsks"),
-            _function(tmpl, "commitTurn"), _function(tmpl, "sowLine"),
-            _function(tmpl, "declinableSkip"),
-                "function buildingById(){ return null; }",
-            _function(tmpl, "endTurnLine"), _function(tmpl, "phaseLine"),
-            """
-            function tryIt(leafId, duty, kind){
-              startRecordedSow();
-              WALK.leaf = leafId;
-              S.phase = GEO.livePhase;
-              S.duty = sowSlug(duty);
-              S.slot = kind === "tithe" ? TITHE_SLOT : "actionA";
-              S.tithe = kind === "tithe" ? "wheat" : null;
-              var asked = commitTurn();
-              return {asked: asked, phase: S.phase, at: WALK.at, stored: WALK.why,
-                      lit: Object.keys(S.offers).length, line: phaseLine(),
-                      why: endTurnWhyNot()};
-            }
-            function everyQuietOne(){
-              var out = [];
-              Object.keys(SOW.nodes).forEach(function(id){
-                var leaf = SOW.nodes[id];
-                if (leaf.decision !== "selected_duty" || !leaf.end_turn) return;
-                leaf.lit.forEach(function(duty){
-                  var kinds = leaf.end_turn[String(duty)] || {};
-                  ["action", "tithe"].forEach(function(kind){
-                    if (kinds[kind]) return;
-                    var r = tryIt(id, duty, kind);
-                    r.leaf = id; r.duty = duty; r.kind = kind;
-                    r.otherKind = !!kinds[kind === "tithe" ? "action" : "tithe"];
-                    out.push(r);
-                  });
-                });
-              });
-              return out;
-            }
-            """]), "everyQuietOne()")
-        assert got, "%s has no turn the engine declines to ask after" % where
-
-        for r in got:
-            at = "%s after %s on %s/%s" % (where, r["kind"], r["leaf"], r["duty"])
-            # IT ADVANCED, AND IT ASKED NOTHING, which are two different facts. The press
-            # always leaves Action Selection now -- it used to refuse when the engine offered
-            # no step, which left the board exactly as it was and read as the confirm not
-            # working. What is empty here is the question, not the press.
-            assert r["asked"] is True, "%s: the confirm did not leave Action Selection" % at
-            assert r["at"] is None, (
-                "%s: it moved on with a question after all (%r)" % (at, r["at"]))
-            assert r["phase"] == geo["livePhase"], (
-                "%s: the turn was confirmed and the board stayed in %r" % (at, r["phase"]))
-            assert r["at"] is None and r["lit"] == 0, (
-                "%s: nothing is offered and the board lit %d tiles" % (at, r["lit"]))
-            want = kept if (r["kind"] == "tithe" and r["otherKind"]) else nobody
-            assert r["why"] == want, (
-                "%s: the reason given is %r and it should be %r" % (at, r["why"], want))
-            # AND IT IS KEPT, not recomputed. Entering End of Turn refuses the choice the reason
-            # was read from -- the action phase has passed -- so a line that worked it out again
-            # would find nothing to read and say the question was still ahead.
-            assert r["stored"] == want, (
-                "%s: the reason was not kept at the commit (%r)" % (at, r["stored"]))
-            assert want in r["line"], (
-                "%s: the line does not carry the reason: %r" % (at, r["line"]))
-            # THE CLAUSE THAT SAID "STILL AHEAD" HAS GONE WITH THE PHASE IT GUARDED. It
-            # existed because a chip could put the board at the end of a turn before one
-            # had been played; the end of a turn is reached only by resolving one now, so
-            # there is no state where the question is ahead of the board showing it.
-            assert "endTurnNotYet" not in geo["lines"], (
-                "geometry still publishes a clause for a moment that cannot be reached "
-                "early, so the line can promise a question that is already answered")
-
-    # AND THE LINE READS THE KEPT ONE. This harness stubs reconcile(), so working the reason out
-    # again would still answer here -- on the real page it would not, because entering End of
-    # Turn refuses the choice it is read from and the sentence would come back empty. A driven
-    # check cannot show that without rebuilding half the board, so the source is pinned instead.
-    # IT MOVED WITH THE PHASE IT BELONGED TO. The reason used to be appended to the end-of-turn
-    # phase's own line inside phaseLine; that phase has gone and the sentence that replaced it
-    # is endTurnLine, so the reading moved there rather than being dropped.
-    line_fn = _code(_function(tmpl, "endTurnLine"))
-    assert "WALK.why" in line_fn, "the line no longer reads the reason that was kept"
-    assert "endTurnWhyNot()" not in line_fn, (
-        "the line works the reason out again, and by then the choice it reads has been refused")
-
-
-def test_the_end_of_turn_question_is_reached_by_confirming_and_not_by_browsing(tmpl):
-    """Confirming out of Action Selection is what puts the end-of-turn question on the board.
-
-    THIS GUARD HELD THE OPPOSITE AND ITS SUBJECT IS GONE. Pressing the End of Turn chip used to
-    call showEndTurn(), which borrowed a recorded end-of-turn question so the phase had something
-    to show without a whole turn being played. The chips are a readout now -- the confirm is the
-    only way between phases -- so that gesture does not exist, and showEndTurn() and the
-    anEndTurnQuestion() it leaned on went with it rather than staying as code nothing reaches.
-
-    WHAT REPLACES IT IS THE REAL THING. commitTurn() asks the engine what this turn offers and
-    puts THAT up, and says why when the answer is nothing -- which was already the behaviour for
-    a turn you played, and is now the only behaviour. A borrowed question was a demonstration; the
-    board shows your own turn's.
-
-    Falsify: wire the browsing back in; let commitTurn leave the phase without asking or saying
-    why.
-    """
-    body = _code(tmpl)
-    for gone in ("showEndTurn", "anEndTurnQuestion"):
-        assert gone not in body, (
-            "%s is back, so a question nobody reached can be put on the board again" % gone)
-
-    commit = _code(_function(tmpl, "commitTurn"))
-    assert "endTurnAsk()" in commit, (
-        "the turn no longer asks the engine what it offers:\n%s" % commit)
-    assert "setWalk(" in commit, (
-        "the question is not put on the board when the turn is confirmed:\n%s" % commit)
-    assert "endTurnWhyNot()" in commit, (
-        "a turn that offers nothing no longer says why, which is indistinguishable from the "
-        "confirm not having registered -- the fault this whole control was built around:\n%s"
-        % commit)
-
-
-def test_a_duty_action_is_choosable_only_in_the_phase_that_asks_for_one(tmpl):
-    """ONE RULE, AND IT USED TO BE A LIST OF EXCEPTIONS.
-
-    "Outside Action Selection every duty is open" was never a claim about the game -- it was the
-    honest state of phases that were labels with nothing behind them. One by one they stopped
-    being labels: Beginning of Turn asks a Dormitory return, Sowing walks a recorded sow, End of
-    Turn sends somebody out. In all three the board is asking something that is not "which duty
-    do you act on", and a duty action is not choosable in any of them.
-
-    SO THE RULE COLLAPSED to the thing it was always circling: an action may be taken in the
-    phase that asks for one, by a seat standing there. The phases are not symmetrical in WHY --
-    before, the choice has not been offered; after, it has been made -- but neither is yours now.
-
-    ONE PREDICATE, FOUR READERS. Both cards, the Tithe and the charcoal layer all ask takeable(),
-    so this is one line rather than a rule in four places, and none of the readers names a phase.
-
-    AND THE TILE STILL ANSWERS. A return, a sow step and a Library move are different questions
-    asked on the same tiles; the guards that drive those run in those phases.
-
-    Falsify: open the duties again in any phase but Action Selection; close them in Action
-    Selection; name a phase inside takeable; leave the chosen-duty gold on where the cards are
-    out of reach.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    got = _node("\n".join([
-        "var GEO = %s;" % json.dumps(geo),
-        'var S = {seat: "p1", occupancy: {}, duty: null, phase: "action"};',
-        "GEO.duties.forEach(function(d){ S.occupancy[d.slug] = ['p1']; });",
-        _function(tmpl, "standsOn"),
-        _function(tmpl, "actionPhase"),
-        _function(tmpl, "eligible"),
-        _function(tmpl, "dutyChosen"),
-        """
-        function sweep(){
-          var out = {};
-          GEO.phases.forEach(function(p){
-            S.phase = p.key;
-            out[p.key] = {
-              open: GEO.duties.filter(function(d){ return eligible(d.slug); }).length,
-              chosen: GEO.duties.filter(function(d){ S.duty = d.slug;
-                                                     return dutyChosen(d.slug); }).length
-            };
-          });
-          return out;
-        }
-        """]), "sweep()")
-
-    n = len(geo["duties"])
-    live = geo["livePhase"]
-    assert got[live]["open"] == n, (
-        "Action refuses a duty this seat is standing on")
-    # AND SOWING IS THE OTHER ONE, which is the whole of "every phase but this". It was a list
-    # of three while there were four rooms; the two that have gone took their entries with them.
-    assert got[geo["sowPhase"]]["open"] == 0, (
-        "%d of %d duties are choosable in Sowing, which is not the phase that asks for one"
-        % (got[geo["sowPhase"]]["open"], n))
-
-    # AND THE GOLD IS ON ONLY WHILE THE CHOOSING IS. Frames saying "chosen" over cards saying
-    # "out of reach" is the board contradicting itself about the same tile.
-    assert got[live]["chosen"] == n, "Action no longer marks the duty you have chosen"
-    assert got[geo["sowPhase"]]["chosen"] == 0, (
-        "the chosen-duty frames are still lit in Sowing")
-
-    # AND NO READER NAMES A PHASE. takeable is the one predicate; the phase half lives in
-    # eligible, so tightening it reaches all four readers at once.
-    takeable = _code(_function(tmpl, "takeable"))
-    assert "eligible(" in takeable and "standsOn(" in takeable, (
-        "takeable no longer asks both halves: %s" % takeable)
-    for named in ("sowPhase", "livePhase"):
-        assert named not in takeable, (
-            "takeable names %s as well as eligible, so there are two places to change: %s"
-            % (named, takeable))
-
-
-def SOW_HAS_REFUSAL(rec):
-    """Whether a recording holds a question the engine lets you refuse, at either end."""
-    return any(("skip" in n) or ("decline" in n) for n in rec["nodes"].values())
-
-
-def test_a_turn_is_two_phases_and_the_last_acolyte_crosses_the_first_boundary(tmpl, gen):
-    """A TURN WAS FOUR ROOMS WITH A PRESS BETWEEN EACH, AND IT IS TWO WITH ONE PRESS INSIDE.
-
-    "Beginning of Turn" was never somewhere a player sits -- it is the turn before anybody has
-    been picked up, which happens inside Sowing. "End of Turn" is not one either -- it is the
-    turn after a duty action or a Tithe has been chosen, which happens inside Action. Each was
-    a whole screen with its own confirm, standing for a fact about the turn so far.
-
-    AND THE SOW'S BOUNDARY IS NOT A PRESS AT ALL. The last acolyte landing is what crosses it:
-    a press that can only mean "yes, I have finished" at a moment the board can already see is
-    a press for nothing. What is left is one press in Action that takes the duty action or the
-    Tithe, and one that ends the turn.
-
-    EXCEPT WHERE SOMETHING IS STILL OPEN TO REFUSE. A skip the engine offers is optional, and
-    refusing it is a move rather than an absence -- so the confirm comes back in Sowing for
-    exactly as long as there is something to refuse. Measured: a Cloisters sow asks its skip
-    with the hand already empty, so a board that crossed on the landing alone would walk past
-    the question.
-
-    Falsify: make the sow wait for a press again; cross while somebody is still in hand; offer
-    the confirm in Action before anything is chosen; let the turn stop instead of coming round.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    order = [p["key"] for p in geo["phases"]]
-    assert order == ["sow", "action"], (
-        "a turn is no longer the two phases this guard was written for: %s" % order)
-
-    for rec in gen.sow_offers():
-        where = gen.sow_label(rec)
-        got = _node("\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var TITHE_SLOT = %s;" % _decl(tmpl, "TITHE_SLOT"),
-            "var COMMIT = %s;" % _decl(tmpl, "COMMIT"),
-            "var CONTROLS = {};",
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action"};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowStopRun(){} function sowDraw(){} function render(){}",
-            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
-            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
-            "function onlySlot(){ return null; } function forcedStep(){ return -1; }",
-            # THE WALK IS DRIVEN THROUGH THE PAGE'S OWN CLICK, not through sowStep underneath
-            # it. The crossing rides on the click -- it is what a landing does -- so a guard
-            # that stepped the walk directly would never ask for it.
-            "function sfxWake(){} function sfx(){} function sowRunOn(){}",
-            _function(tmpl, "landed"), _function(tmpl, "gathered"),
-            _function(tmpl, "sowClick"),
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
-            _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
-            _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
-            _function(tmpl, "sowStep"), _function(tmpl, "declineReturn"),
-            _function(tmpl, "seatRowTo"), _function(tmpl, "committable"),
-            _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
-            # confirmable() now also answers a waiting hire. These harnesses are about phases
-            # and sows, so the state is declared empty; without it the first clause throws.
-                _function(tmpl, "sowDone"), _function(tmpl, "sowRefusable"),
-            _function(tmpl, "sowFinishedItself"), _function(tmpl, "crossToAction"),
-            _function(tmpl, "confirmable"),
-            _function(tmpl, "endTurnAsk"), _function(tmpl, "endTurnWhyNot"),
-            _function(tmpl, "phaseAsks"), _function(tmpl, "commitTurn"),
-            _function(tmpl, "endTurn"), _function(tmpl, "advancePhase"),
-            """
-            // ANSWER WHATEVER THE SOW IS ASKING, one beat at a time -- a relocation is two of
-            // them, a lift and a landing, and the rest are one each.
-            function walkTheSow(){
-              var spin = 0;
-              while (WALK.at !== null && askedIn(sowNode()) === GEO.sowPhase && spin++ < 60){
-                var n = sowNode();
-                if (n.decision === "relocation"){
-                  if (WALK.rel === null) sowClick(sowSlug(n.lit[0]));
-                  else sowClick(sowSlug((n.moves[String(WALK.rel)] || {}).to));
-                  continue;
-                }
-                if (!n.lit || !n.lit.length) break;
-                if (!sowClick(sowSlug(n.lit[0]))) break;
-                if (S.phase !== GEO.sowPhase) break;   // the last landing crossed it
-              }
-            }
-            function aTurn(){
-              startRecordedSow();
-              var out = [];
-              // 1. the turn opens in Sowing with nobody picked up
-              out.push({at: S.phase, ready: confirmable(), lifted: S.lifted});
-              walkTheSow();
-              // 2. and the sow crosses itself, unless something is still open to refuse
-              out.push({at: S.phase, ready: confirmable(), lifted: S.lifted});
-              if (S.phase === GEO.sowPhase) advancePhase();   // a refusable skip wants the press
-              out.push({at: S.phase, ready: confirmable(), lifted: S.lifted});
-              // 3. Action waits for a choice
-              S.duty = sowSlug(SOW.nodes[WALK.leaf] ? SOW.nodes[WALK.leaf].lit[0] : 1);
-              S.slot = "actionA";
-              out.push({at: S.phase, ready: confirmable(), resolved: S.resolved});
-              advancePhase();
-              // 4. resolved, and the press is always there to end the turn
-              out.push({at: S.phase, ready: confirmable(), resolved: S.resolved});
-              advancePhase();
-              // 5. and round again, with both facts put down
-              out.push({at: S.phase, ready: confirmable(), lifted: S.lifted,
-                        resolved: S.resolved});
-              return out;
-            }
-            // AND SOWING BY HAND, which has no walk to ask. The only completion a by-hand sow
-            // has is an empty hand: nothing recorded it, so nothing can say how long it should
-            // be. Holding people is the one thing that certainly means it is not finished.
-            function withPeopleInHand(){
-              startRecordedSow();
-              S.phase = GEO.sowPhase;
-              WALK.at = null;
-              var empty = confirmable();
-              S.hand = [GEO.players[SOW.seat].id];
-              return {emptyHanded: empty, holding: confirmable()};
-            }
-            """]), "[aTurn(), withPeopleInHand()]")
-        got, byHand = got
-
-        # THE SOW IS LEFT WITHOUT A PRESS WHEREVER NOTHING IS OPEN TO REFUSE, and the board is
-        # in Action by the third reading either way.
-        assert got[0]["at"] == "sow" and got[0]["lifted"] is False, (
-            "%s does not open in Sowing with nobody picked up: %s" % (where, got[0]))
-        assert got[1]["lifted"] is True, (
-            "%s walked a whole sow without picking anybody up: %s" % (where, got[1]))
-        # AND THE LANDING IS WHAT CROSSED IT, wherever nothing was left to refuse. Read off the
-        # second reading, which is taken before any press: a board still in Sowing there has to
-        # have had a question open, and the press that follows answers it.
-        assert got[2]["at"] == "action", (
-            "%s is still in Sowing after the sow and the press that follows a refusable "
-            "question: %s" % (where, [r["at"] for r in got]))
-        if got[1]["at"] == "sow":
-            assert SOW_HAS_REFUSAL(rec), (
-                "%s did not cross on its last landing and had nothing open to refuse, so the "
-                "sow needs a press it should not need" % where)
-        else:
-            assert got[1]["at"] == "action", (
-                "%s crossed into %r rather than Action" % (where, got[1]["at"]))
-        assert got[3]["ready"] is True and got[3]["resolved"] is False, (
-            "%s does not offer the confirm once a duty action is chosen: %s" % (where, got[3]))
-        assert got[4]["at"] == "action" and got[4]["resolved"] is True, (
-            "%s leaves Action to resolve the turn, which is a phase that no longer exists: %s"
-            % (where, got[4]))
-        assert got[4]["ready"] is True, (
-            "%s withdraws the confirm once the turn is resolved, so the turn cannot be ended"
-            % where)
-        # AND ROUND AGAIN, WITH BOTH FACTS PUT DOWN. A turn that opened believing its acolytes
-        # were up would shut Dormitory's window before the first press of the next one.
-        assert got[5]["at"] == "sow", (
-            "%s does not come round to the beginning of the next turn: %s" % (where, got[5]))
-        assert got[5]["lifted"] is False and got[5]["resolved"] is False, (
-            "%s carries a turn's facts into the next one: %s" % (where, got[5]))
-
-        # AND A SOW WORKED BY HAND IS NOT FINISHED WHILE YOU ARE HOLDING ANYBODY. With no walk
-        # running the board cannot tell a sow that has not begun from one that is over, so an
-        # empty hand reads as done -- which is honest, and would strand nobody. A full hand is
-        # the one state that certainly is not.
-        assert byHand["emptyHanded"] is True, (
-            "%s refuses the confirm in a by-hand sow with nothing in hand, which no recording "
-            "can contradict and which would strand anybody sowing by hand" % where)
-        assert byHand["holding"] is False, (
-            "%s offers the confirm with Acolytes still in hand, so the sow can be called "
-            "finished halfway through" % where)
-
-
-def test_a_finished_sow_cannot_be_started_again_by_hand(tmpl, gen):
-    """A WALK THAT IS OVER IS NOT A WALK THAT WAS NEVER THERE.
-
-    A recorded sow puts itself down at its leaf: WALK.at goes back to null while the phase waits
-    for the confirm, because the sow being finished and the player being finished with Sowing
-    are two different facts. For that gap the board read "no walk" as "sow this one by hand" --
-    and pressing a duty you still stood on lifted somebody into the hand with every offer
-    already gone. There was no tile that would take them, so they could not be put down; and a
-    full hand withdraws the confirm, so the turn could not be finished either. Reset was the
-    only way out of a phase you had done nothing wrong in. Reported from the board.
-
-    SO THE HAND-WORKED SOW IS WHAT HAPPENS WHEN NO RECORDING HAS SOWN THIS TURN, which WALK.leaf
-    answers: it is the walk's address, set at the leaf and cleared when the turn ends.
-
-    Falsify: let the by-hand lift wake up again once WALK.at is null; or hold the walk open at its
-    leaf to prevent it, which takes the confirm's boundary away again.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    COMMIT = _decl(tmpl, "COMMIT")
-
-    for rec in gen.sow_offers():
-        where = gen.sow_label(rec)
-        got = _node("\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var COMMIT = %s;" % COMMIT,
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action", editing: false};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sfxWake(){} function sfx(){} function render(){}",
-            "function sowStopRun(){} function sowDraw(){} function sowRunOn(){}",
-            "function drawFigures(){} function drawPhases(){} function reconcile(){}",
-            "function markStanding(){} function markOffers(){} function refreshSowControls(){}",
-            "function onlySlot(){ return null; } function forcedStep(){ return -1; }",
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
-            _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
-            _function(tmpl, "sowStep"), _function(tmpl, "sowClick"),
-            _function(tmpl, "declineReturn"), _function(tmpl, "seatRowTo"),
-            _function(tmpl, "committable"), _function(tmpl, "sowDone"),
-            _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
-            _function(tmpl, "crossToAction"),
-            _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
-            # confirmable() now also answers a waiting hire. These harnesses are about phases
-            # and sows, so the state is declared empty; without it the first clause throws.
-                _function(tmpl, "confirmable"), _function(tmpl, "endTurnAsk"),
-            _function(tmpl, "endTurnWhyNot"), _function(tmpl, "commitTurn"),
-            _function(tmpl, "endTurn"),
-            _function(tmpl, "advancePhase"), _function(tmpl, "standsOn"),
-            _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
-            _function(tmpl, "takeable"), _function(tmpl, "pickDuty"),
-            """
-            function board(){ return JSON.stringify([S.occupancy, S.hand]); }
-            function walkTheSow(){
-              var spin = 0;
-              while (WALK.at !== null && askedIn(sowNode()) === GEO.sowPhase && spin++ < 40){
-                if (sowNode().decision === "relocation") break;
-                sowStep(sowSlug(sowNode().lit[0]));
-              }
-            }
-            function afterTheSow(){
-              startRecordedSow();
-              advancePhase();                      // the confirm, into Sowing
-              walkTheSow();
-              var mine = GEO.duties.map(function(d){ return d.slug; })
-                           .filter(function(s){ return standsOn(S.seat, s); });
-              var was = board(), ready = confirmable();
-              mine.forEach(function(slug){ pickDuty(slug); });
-              return {phase: S.phase, at: WALK.at, leaf: WALK.leaf, pressed: mine.length,
-                      readyBefore: ready, readyAfter: confirmable(), hand: S.hand.length,
-                      moved: board() !== was, asks: sowAsksHere()};
-            }
-            """]), "afterTheSow()")
-
-        assert got["phase"] == geo["sowPhase"] and got["at"] is None, (
-            "%s is not sitting in a finished sow: phase=%r WALK.at=%r"
-            % (where, got["phase"], got["at"]))
-        assert got["leaf"] is not None, (
-            "%s walked its sow out and kept no leaf, so nothing can tell a finished walk from an "
-            "absent one" % where)
-        # AND THE PHASE IS STILL FINISHABLE AFTERWARDS, which is the half of this that strands a
-        # turn rather than merely moving somebody: the confirm waits on an empty hand.
-        assert got["readyBefore"] is True, (
-            "%s does not offer the confirm on a sow it has walked out" % where)
-        assert got["pressed"] > 0, (
-            "%s leaves the seat standing nowhere after its sow, so nothing was pressed" % where)
-        assert got["moved"] is False and got["hand"] == 0, (
-            "%s lifted %d into the hand when %d duties it stands on were pressed after the sow "
-            "was finished -- with no offer left they cannot be put down"
-            % (where, got["hand"], got["pressed"]))
-        assert got["readyAfter"] is True, (
-            "%s stops offering the confirm after a press in a finished sow, so the turn cannot "
-            "be finished and Reset is the only way out" % where)
-        assert got["asks"] is False, (
-            "%s still says the sow is asking something here after its walk is over" % where)
-
-
-def test_the_caption_takes_all_four_of_its_measurements_from_geo(tmpl):
-    """PORTED FROM THE BOARD THAT IS BEING DELETED, because the claim was never v1's.
-
-    The caption over an action card is drawn from four numbers -- its size, its line height and
-    its padding on each axis -- and all four are geometry's, because the row's height is computed
-    from them. `capLh` is the one with history: it was exported and never applied, so the caption
-    took the body's 1.4 while CAP_H had been worked out from a line height the page did not use,
-    and the Take Tithe line beside it sat half a pixel out. Both boards drew the caption the same
-    way and only v1's copy was guarded; this is that guard, pointed at the board that remains.
-
-    Falsify: type any of the four into the page, or drop capLh again and let the body decide it.
-    """
-    body = _code(tmpl)
-    for key in ("GEO.art.capSize", "GEO.art.capLh", "GEO.art.capPadY", "GEO.art.capPadX"):
-        assert key in body, "the action caption no longer takes %s from GEO" % key
-
-
-def test_hovering_a_duty_makes_no_sound_and_warms_the_beds_on_the_change(tmpl):
-    """ALSO PORTED, and it is two rules that come apart in opposite directions.
-
-    NO CUE ON A HOVER. `mouseover` bubbles, so it fires again every time the pointer crosses from
-    a tile to the mark inside it -- the same duty twice. A cue fired here rattles while you sit
-    still over one tile, and the hover cue has no gain of its own to make it quiet.
-
-    AND THE BEDS ARE WARMED, ONCE. An action with eleven beds is nearly 3 MB and takes a moment to
-    decode; asked for on the click, the fade starts into silence. Asked for on every crossing, a
-    slow sweep re-requests the same buffers over and over. So the prefetch is guarded by the duty
-    actually changing, and the guard has to be read BEFORE the new duty is recorded -- afterwards
-    there is nothing left to compare against.
-
-    Falsify: play a cue on hover; prefetch unguarded; record the duty before reading what it was.
-    """
-    body = _code(_function(tmpl, "hover"))
-    assert "sfx(" not in body, "hovering a duty plays a cue again: %s" % body
-    assert "bedPrefetch(" in body, (
-        "hovering no longer warms the beds, so a switch fades in late: %s" % body)
-    assert "duty !== was" in body, (
-        "the prefetch is not guarded by the duty changing, so crossing one tile re-asks for the "
-        "same buffers: %s" % body)
-    assert body.index("was = ") < body.index("duty !== was"), (
-        "what the pointer was over is recorded before it is read, so the comparison is against "
-        "the duty it just moved to: %s" % body)
-
-
-def test_the_one_restart_is_always_there_and_wears_geometrys_own_name(tmpl, geo):
-    """THE CONFIRM COMES AND GOES; THIS ONE DOES NOT.
-
-    The commit is drawn `display:none` until there is something to commit, because a mark that
-    is always there reads as a button that is always pressable and it would offer to commit
-    nothing. The restart is the opposite case and keeps the opposite rule: restarting a turn
-    nobody has touched costs nothing, changes nothing, and asking a player to work out whether
-    this one is available today would be a second thing to read in a row whose whole job is to
-    be read at a glance.
-
-    AND THERE IS ONE OF THEM NOW. There were two, a phase restart and a turn restart, and they
-    stopped being different things when a turn stopped being four rooms: with two phases, one of
-    them crossed by the last acolyte landing rather than by a press, "again from the top of this
-    phase" and "again from the top of this turn" answer the same question nearly always. The one
-    that is left keeps the turn's reach and the phase's cut -- the swirled arrow -- because that
-    is the drawing that reads as "again" rather than as "back".
-
-    AND THE NAME IS GEOMETRY'S, like the commit's: two rules turn on it here -- the press it
-    answers and the cue it plays -- and a string typed twice is a mark that silently stops
-    working the day the row is renamed.
-
-    Falsify: gate the restart on anything; name it in the page; bring the second one back; wire
-    the press to something other than the turn's own copy.
-    """
-    assert _decl(tmpl, "REDO_TURN") == '"%s"' % geo.REDO_TURN_MARK, (
-        "the page names the restart %s where geometry calls it %r"
-        % (_decl(tmpl, "REDO_TURN"), geo.REDO_TURN_MARK))
-    assert geo.REDO_TURN_MARK in geo.MARKS_ORDER, (
-        "the restart is not in the row geometry publishes: %s" % (geo.MARKS_ORDER,))
-    assert geo.MARKS_ORDER[-1] != geo.REDO_TURN_MARK and geo.MARKS_ORDER[-2] == geo.REDO_TURN_MARK, (
-        "the restart is not directly before the mark that ends the turn: %s"
-        % (geo.MARKS_ORDER,))
-    # AND THERE IS NOT A SECOND ONE, in the row or in the page.
-    assert len([m for m in geo.MARKS_ORDER if "redo" in m]) == 1, (
-        "the row holds more than one restart again: %s" % (geo.MARKS_ORDER,))
-    assert "restartPhase" not in _code(tmpl), (
-        "the phase restart is back in the page, so there are two copies of a turn to put back")
-
-    # AND IT WEARS THE CUT GEOMETRY NAMES FOR IT, which is not its own name -- asked of
-    # geometry AND of the page, because a mapping nothing reads is a mapping that does nothing.
-    # Unread, the lookup falls through to `control:redo_turn`, which no cut answers, and the
-    # mark draws the placeholder dimmed as a stand-in: visibly wrong, and wrong in a way no
-    # assertion about geometry alone would notice.
-    assert geo.MARK_ICON.get(geo.REDO_TURN_MARK) == geo.REDO_ICON, (
-        "the restart no longer wears the swirled arrow: %s" % geo.MARK_ICON)
-    worn = _node("\n".join([
-        "var GEO = {marks: %s};" % json.dumps(geo.as_dict()["marks"]),
-        _function(tmpl, "markIcon"),
-    ]), "({restart: markIcon(%s), plain: markIcon(\"commit\")})" % json.dumps(geo.REDO_TURN_MARK))
-    assert worn["restart"] == "control:%s" % geo.REDO_ICON, (
-        "the page asks for %r for the restart, so the mapping geometry publishes is not read "
-        "and the mark draws a placeholder" % worn["restart"])
-    assert worn["plain"] == "control:commit", (
-        "a mark with no exception no longer wears the cut named after it: %r" % worn["plain"])
-
-    draw = _code(_function(tmpl, "drawMarks"))
-    assert "name === REDO_TURN" in draw and "restartTurn()" in draw, (
-        "the restart mark is not wired to the turn's own copy:\n%s" % draw)
-
-    # AND NOTHING HIDES IT. The commit is the one mark with a rule about being drawn at all, and
-    # the page says so in one place -- the line that toggles `off` by name.
-    page = _code(tmpl)
-    for line in page.splitlines():
-        if '"off"' in line:
-            assert "COMMIT" in line and "RESTART" not in line, (
-                "a mark other than the confirm is being hidden, so the row's contents move "
-                "about: %s" % line.strip())
-
-
-def test_the_turn_restart_goes_back_to_the_turn_and_not_to_the_page(tmpl):
-    """The whole turn back: this turn's beginning, on this board, in the first phase.
-
-    BOTH HALVES OF THIS WERE REPORTED FROM USE AND BOTH WERE THE SAME MISTAKE. The first version
-    hung the turn restart on `OPENING`, which is the board as the PAGE opened -- the default deal
-    before any recording was loaded. Pressing it after choosing the Library scenario threw the
-    scenario away along with the decisions made inside it, and left the board in whatever phase
-    the page had opened in rather than at the beginning of a turn. Going back to the start of
-    this turn and going back to the start of the session are two different journeys.
-
-    SO THE COPY IS TAKEN ON ENTRY TO THE FIRST PHASE, and the hard case is the one a phase cannot
-    notice by itself: a new board dealt while the phase does not change. A recording loads into
-    the beginning of a turn, which is usually the phase already on screen, so entry alone would
-    not fire and the copy would survive as the board the recording had just replaced -- which is
-    exactly the bug, one layer down. Whatever deals a board drops the copy, and this drives that.
-
-    Falsify: restore OPENING; take the copy anywhere but the first phase; keep the copy when a
-    board is dealt; let the restored board carry the phase it was restarted from.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-    got = _node("\n".join([
-        "var GEO = %s;" % json.dumps({                                      "sowPhase": geo["sowPhase"]}),
-        'var S = {seat: "a", hand: [], occupancy: {}, duty: null, slot: null,'
-        ' phase: GEO.sowPhase};',
-        'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-        "var PHASE_OPENED = null;",
-        "var TURN_OPENED = %s;" % _decl(tmpl, "TURN_OPENED"),
-        "var PHASE_SEEN = %s;" % _decl(tmpl, "PHASE_SEEN"),
-        "function sowStopRun(){} function drawGrid(){}",
-        # THE PAGE'S OWN sowDraw ARMS BOTH COPIES; the stub has to arm the turn's or this guard
-        # drives a board that never notices a turn beginning. That the real one does it first is
-        # held by its own assertion at the end.
-        "function sowDraw(){ armTurn(); }",
-        _function(tmpl, "setWalk"), _function(tmpl, "snapTurn"), _function(tmpl, "restoreTurn"),
-        _function(tmpl, "armTurn"), _function(tmpl, "restartTurn"),
-        "function board(){ return JSON.stringify([S, WALK]); }",
-        "var out = {};",
-        # ---- a turn on the FIRST board, played well away from its beginning
-        "S.occupancy = {north: ['a']}; sowDraw();",
-        "out.firstOpening = board();",
-        "S.occupancy = {south: ['a','a']}; S.duty = 'south'; S.phase = GEO.sowPhase;",
-        "setWalk({at: 2, leaf: 1, why: 'mid'}); sowDraw();",
-        "out.firstPlayed = board();",
-        "out.firstRestarted = restartTurn() && board();",
-        # pressing it twice must not walk the board anywhere new
-        "out.firstTwice = restartTurn() && board();",
-        # ---- A SECOND TURN, reached the way the board reaches one: out of Sowing and back into
-        # it, with nothing dealing a board and nothing dropping the copy. Each turn gets its
-        # own, or the restart offers the turn before last.
-        #
-        # OUT MEANS ACTION, which is the only other room there is. It was Sowing-to-Sowing after
-        # the phases collapsed, which is not leaving at all -- armTurn never saw the boundary
-        # and the second turn kept the first one's copy.
-        "S.phase = GEO.livePhase; sowDraw();",
-        "S.occupancy = {north: ['a','a']}; S.phase = GEO.sowPhase; setWalk({}); sowDraw();",
-        "out.nextTurnOpening = board();",
-        "S.occupancy = {city: ['a']}; S.phase = GEO.sowPhase; setWalk({at: 3}); sowDraw();",
-        "out.nextTurnRestarted = restartTurn() && board();",
-        # ---- now DEAL A NEW BOARD without the phase changing, as loading a recording does
-        "S.phase = GEO.livePhase; sowDraw();",
-        "S.occupancy = {east: ['a']}; S.duty = null; S.phase = GEO.sowPhase;",
-        "setWalk({}); TURN_OPENED = null;",           # what the recording load does
-        "sowDraw();",
-        "out.secondOpening = board();",
-        "S.occupancy = {west: ['a','a']}; S.phase = GEO.sowPhase; setWalk({at: 1, leaf: 0});",
-        "sowDraw();",
-        "out.secondRestarted = restartTurn() && board();",
-        ]), "out")
-
-    assert got["firstPlayed"] != got["firstOpening"], (
-        "the harness never moved the board away from the turn's opening, so nothing below means "
-        "anything")
-    assert got["firstRestarted"] == got["firstOpening"], (
-        "the restart landed on %s where the turn opened at %s"
-        % (got["firstRestarted"], got["firstOpening"]))
-    assert json.loads(got["firstRestarted"])[0]["phase"] == geo["sowPhase"], (
-        "the restart leaves the board in %s rather than at the beginning of a turn"
-        % json.loads(got["firstRestarted"])[0]["phase"])
-    assert got["firstTwice"] == got["firstOpening"], (
-        "pressing the restart twice moves the board the second time")
-
-    # AND EACH TURN HAS ITS OWN COPY. A restart that only ever took one would put the board
-    # back to the first turn of the session for the rest of it -- which is the reported bug
-    # again, reached by playing on rather than by loading anything.
-    assert got["nextTurnRestarted"] == got["nextTurnOpening"], (
-        "the second turn's restart landed on %s where that turn opened at %s"
-        % (got["nextTurnRestarted"], got["nextTurnOpening"]))
-    assert got["nextTurnRestarted"] != got["firstOpening"], (
-        "the restart still offers the first turn of the session once a second one has begun")
-
-    # THE REPORTED BUG, EXACTLY: a second board dealt in the same phase, and a restart that must
-    # come back to THAT one rather than to the first.
-    assert got["secondRestarted"] == got["secondOpening"], (
-        "after a new board was dealt the restart went back to %s, which is the board it replaced"
-        % got["secondRestarted"])
-    assert got["secondRestarted"] != got["firstOpening"], (
-        "the restart goes back to the page's first board whatever has been dealt since")
-
-    src = _code(_function(tmpl, "restartTurn"))
-    assert "OPENING" not in src.replace("TURN_OPENED", ""), (
-        "the turn restart is reaching for the page's opening again:\n%s" % src)
-    assert "TURN_OPENED" in src, "the turn restart no longer restores the turn's own copy"
-    draw = _code(_function(tmpl, "sowDraw"))
-    assert "armTurn()" in draw, (
-        "the turn's copy is not armed where every draw passes, so a turn that began without one "
-        "of the four transitions firing would have none:\n%s" % draw)
-
-
-def test_a_click_reaches_the_walk_only_where_the_walk_is_asking(tmpl, gen):
-    """"A RUNNING WALK OWNS THE BOARD" WAS TRUE UNTIL THE TWO COULD COME APART.
-
-    It was safe while the walk put the board in the phase its question belonged to: there was
-    only ever one question going, so any click during a walk was that question's. Opening every
-    recording at the beginning of a turn broke it on purpose. Load a Library recording and the
-    walk is sitting at the sow's FIRST question while the board is at the beginning of the turn,
-    where that question is not asked -- and clicking an Acolyte lifted a fistful as though you
-    were sowing, into a hand the beginning of a turn does not draw. The figures left the tile
-    and appeared nowhere at all.
-
-    SO THE CLICK ASKS WHERE THE QUESTION BELONGS, not whether a walk exists. A Dormitory return
-    is asked at the beginning of a turn and still answers there; a sow node does not, and the
-    press falls through to looking at the duty, which is what a press means when nothing is
-    being asked of that tile.
-
-    Falsify: take the click whenever a walk is running; take it on the phase alone; let the City
-    decide it differently from the duty tiles.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    geo = _load("geometry").as_dict()
-
-    for rec in gen.sow_offers():
-        where = gen.sow_label(rec)
-        # THE WALK IS ASKING AT THE BEGINNING OF A TURN WHATEVER SHAPE ITS FIRST QUESTION HAS.
-        # It used to be a relocation or nothing: an origin belonged to Sowing and the turn began
-        # in a room before it, so a recording without a return opened on a board where no press
-        # reached the walk. Sowing IS the beginning of a turn now, so both are asked here.
-        asksHere = True
-        opensWith = rec["nodes"][rec["root"]]["decision"]
-        got = _node("\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var GEO = %s;" % json.dumps(geo),
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' tithe: null, phase: "action", editing: false};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sfxWake(){} function sfx(){} function render(){}",
-            "function sowDraw(){} function sowStopRun(){} function sowRunOn(){}",
-            "function onlySlot(){ return null; }",
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
-            _function(tmpl, "askedIn"), _function(tmpl, "sowAsksHere"),
-            _function(tmpl, "offersFrom"), _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"), _function(tmpl, "landed"), _function(tmpl, "gathered"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"), _function(tmpl, "relocStep"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "forcedStep"), _function(tmpl, "sowStep"),
-            _function(tmpl, "sowRefusable"),
-            _function(tmpl, "declinableSkip"), _function(tmpl, "sowDone"),
-            _function(tmpl, "sowFinishedItself"),
-            _function(tmpl, "crossToAction"),
-            _function(tmpl, "sowClick"), _function(tmpl, "standsOn"),
-            _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
-            _function(tmpl, "takeable"), _function(tmpl, "pickDuty"),
-            """
-            function board(){
-              return JSON.stringify([S.occupancy, S.hand, WALK.at, WALK.rel]);
-            }
-            function pressEverything(){
-              startRecordedSow();
-              var asksHere = sowAsksHere();
-              var was = board(), moved = [], mine = [];
-              GEO.duties.forEach(function(d){
-                if ((S.occupancy[d.slug] || []).indexOf(S.seat) >= 0) mine.push(d.slug);
-              });
-              mine.concat([CITY_SLOT]).forEach(function(slug){
-                var before = board();
-                pickDuty(slug);
-                if (board() !== before) moved.push(slug);
-              });
-              return {phase: S.phase, asksHere: asksHere, pressed: mine.length + 1,
-                      moved: moved, changed: board() !== was};
-            }
-            """]), "pressEverything()")
-
-        assert got["phase"] == geo["sowPhase"], (
-            "%s does not open at the beginning of a turn" % where)
-        assert got["asksHere"] is asksHere, (
-            "%s opens with the walk asking %r at the beginning of a turn, and its first node is "
-            "%r -- both a return and an origin are asked in Sowing now"
-            % (where, got["asksHere"], opensWith))
-        assert got["moved"], (
-            "%s asks %r at the beginning of a turn and no tile would answer it -- so the turn "
-            "opens on a board where nothing a player presses reaches the walk"
-            % (where, opensWith))
-
-
-def test_the_recordings_are_found_and_named_by_what_they_cover(gen, tmpl):
-    """ADDING ONE SHOULD BE RECORDING A FILE AND NOTHING ELSE.
-
-    One recording covers one reach, because a page cannot ask which building a sow is using and
-    a union of several would light tiles further than the acolytes can walk. So there is more
-    than one file, and the build finds them rather than carrying a list that somebody has to
-    remember to add to.
-
-    AND THE NAME COMES OUT OF THE RECORDING, because a filename is the one part of this anybody
-    can rename without meaning to.
-
-    THE REACH ALONE STOPPED BEING THE NAME. A Dormitory recording sows no further than the plain
-    one -- the return happens before the sow and uses no route building at all -- so naming by
-    reach called two different questions "plain" and the duplicate refusal below would have
-    thrown out a perfectly good recording. What tells them apart is the pair: how far the
-    acolytes walk, and what was asked before they set off.
-
-    THE PLAIN SOW FIRST, because it is the one the board opens able to walk and the one with
-    nothing to explain.
-
-    Falsify: hard-code the list of recordings; label them off their filenames; name them by the
-    reach alone again; let the page and the build spell a name differently, which would make the
-    picker's labels disagree with the ones the build checked for collisions.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    found = gen.sow_offers()
-    assert isinstance(found, list) and len(found) >= 4, (
-        "the build is back to fewer recordings than there are questions to ask")
-    # THE NAME THE PICKER SHOWS, which the build settles -- the reach, plus the scenario where
-    # two recordings of one reach would otherwise read alike.
-    labels = [d["label"] for d in found]
-    # THE REACH OF THE FIRST ENTRY, not its shown name. The board opens able to walk a sow that
-    # needs no building, which is what this holds; once a second board had a plain sow recorded
-    # the two collided and both took their scenario, so the first entry reads "plain (on ...)"
-    # and the thing being asked is that it is a PLAIN one.
-    assert gen.sow_label(found[0]) == "plain", (
-        "the board no longer opens on a sow it can walk with no building at all: %s" % labels)
-    assert len(set(labels)) == len(labels), "two recordings cover the same thing: %s" % labels
-    # AND BOTH ENDS OF A TURN ARE AMONG THEM. Dormitory asks before the sow and Library after
-    # the action, and each is only reachable if its own recording is found -- the board cannot
-    # ask either question out of nowhere.
-    # ASKED OF THE REACH AND NOT OF THE SHOWN NAME, because those came apart the day a second
-    # Cloisters recording arrived: the Cloisters sow of cloisters_loop_2p and the Cloisters sow
-    # of kogge_and_cloisters_2p both read "cloisters", so both now carry their scenario and
-    # neither reads "cloisters" alone. What makes the question REACHABLE is that the reach is
-    # recorded at all; what the label has to be is distinct, which the line above holds.
-    reaches = [gen.sow_label(d) for d in found]
-    for want in ("cloisters", "dormitory", "library"):
-        assert want in reaches, (
-            "the %s recording is not among them, so that question can never be reached: %s"
-            % (want, reaches))
-    # AND A RECORDING IS NAMED BY WHICHEVER END IT COVERS, not just by the one that existed
-    # first. A label that dropped `end_turn_building` would collide with the plain sow, which
-    # reaches exactly as far.
-    for rec in found:
-        for key in ("route_building", "start_turn_building", "end_turn_building"):
-            if rec.get(key):
-                assert rec[key] in rec["label"], (
-                    "%s covers %s and does not say so in its name (%r)"
-                    % (rec["scenario"], rec[key], rec["label"]))
-
-    page = _code(tmpl)
-    assert "SOWS.forEach" in page and "sowLabel(rec)" in page, (
-        "the picker is not built from the recordings themselves")
-    # THE PAGE SHOWS THE NAME THE BUILD SETTLED AND DERIVES NOTHING OF ITS OWN. It used to
-    # spell the name itself and drifted three times -- a Dormitory recording read "plain", a
-    # Library one read "plain", and the second half of a reach went unnamed so two entries both
-    # read "kogge" and the second was unreachable. Each was caught here and each had shipped, so
-    # the duplication went rather than being guarded again.
-    spell = _code(_function(tmpl, "sowLabel"))
-    assert "rec.label" in spell, (
-        "the picker does not show the name the build wrote:\n%s" % spell)
-    for key in ("route_building", "route_secondary_building", "start_turn_building",
-                "end_turn_building", "scenario"):
-        assert key not in spell, (
-            "the picker spells the name itself again, out of %r -- which is the duplication "
-            "that called a Dormitory recording \"plain\" and gave two recordings one "
-            "name:\n%s" % (key, spell))
-    # AND IT IS STILL RUN over the real recordings, because a recording the build forgot to name
-    # would otherwise reach the picker reading "undefined".
-    spelled = _node("\n".join(["var SOWS = %s;" % json.dumps(found),
-                               _function(tmpl, "sowLabel")]),
-                    "SOWS.map(sowLabel)")
-    assert spelled == labels, (
-        "the picker spells the recordings %s and the build checked %s" % (spelled, labels))
-
-
-def test_choosing_a_recording_does_not_load_it(tmpl):
-    """THE PICKER MUST NOT MOVE THE BOARD UNDER YOU.
-
-    Each recording carries the position it was taken against, so loading one replaces who stands
-    where. Doing that on a change event means glancing at the list costs you the board you were
-    looking at -- and worse, a walk already running would be half-swapped onto a position it was
-    never recorded against, where its lit sets mean nothing.
-
-    Falsify: load on change; leave a running walk alone when the recording changes.
-    """
-    page = _code(tmpl)
-    handler = page[page.index('pickSow.addEventListener("change"'):]
-    handler = handler[:handler.index("});") + 3]
-    assert "startRecordedSow" not in handler, (
-        "choosing a recording loads it, so the board moves when you look at the list: %s"
-        % handler)
-    assert "stopRecordedSow" in handler, (
-        "a running walk survives the recording changing underneath it, and its lit sets no "
-        "longer describe the board: %s" % handler)
-
-
-def test_the_build_refuses_a_recording_it_cannot_walk(gen, tmp_path):
-    """A NODE ID THAT LEADS NOWHERE STOPS THE SOW MID-ROUTE, HAND FULL, NOTHING LIT.
-
-    Which looks precisely like the page being broken, and is the one failure a reader of this
-    board could not diagnose. The recordings are written by a tool in another language against
-    an engine this build may not import, so the build checks the shape it is about to inline
-    rather than trusting it -- and it checks every file it found, not the first.
-
-    AND A RECORDING THAT DOES NOT SAY WHAT IT COVERS IS REFUSED TOO, because the picker would
-    have nothing to call it and two unnamed ones would collide silently.
-
-    A RETURN BRINGS THREE MORE WAYS TO BE UNWALKABLE, and they fail in the same silent manner:
-    a refusal that leads nowhere, an offer that does not say who moves where -- the page would
-    light a tile, lift somebody and have no named place to put them -- and a branch that asks
-    for something other than an origin, which would leave the board in Sowing for a question
-    that is not a sow.
-
-    Falsify: inline the files without checking that every `next` lands somewhere; accept a
-    recording with no `route_building`, a `skip` into nothing, an option with no `moves`, or a
-    return answered into something that is not a sow.
-    """
-    good = gen.sow_offers()
-    assert good and good[0]["root"] in good[0]["nodes"]
-
-    def refuse(files, because):
-        for p in tmp_path.glob("duty_sow_offers*.json"):
-            p.unlink()
-        for name, d in files.items():
-            (tmp_path / name).write_text(json.dumps(d), encoding="utf-8")
-        where = gen.SOW_DIR
-        try:
-            gen.SOW_DIR = tmp_path
-            with pytest.raises(SystemExit) as raised:
-                gen.sow_offers()
-        finally:
-            gen.SOW_DIR = where
-        assert because in str(raised.value), (
-            "the build accepted recordings that %s: %s" % (because, raised.value))
-
-    def one(mangle):
-        d = json.loads(json.dumps(good[0]))
-        mangle(d)
-        return {"duty_sow_offers.json": d}
-
-    def break_next(d):
-        first = sorted(k for k, v in d["nodes"].items() if v.get("next"))[0]
-        key = sorted(d["nodes"][first]["next"])[0]
-        d["nodes"][first]["next"][key] = "nowhere"
-    refuse(one(break_next), "nowhere")
-    refuse(one(lambda d: d.pop("route_building")), "route_building")
-    refuse(one(lambda d: d.pop("start_turn_building")), "start_turn_building")
-
-    # AND THE THREE A RETURN ADDS, mangled on the recording that has one rather than on a
-    # hand-written node, so these are checking the build against a real shape.
-    returns = [r for r in good if r.get("start_turn_building")]
-    assert returns, "no recording asks a start-of-turn question, so these refusals are untested"
-
-    def one_return(mangle):
-        d = json.loads(json.dumps(returns[0]))
-        mangle(d)
-        return {"duty_sow_offers_return.json": d}
-
-    def root_of(d):
-        return d["nodes"][d["root"]]
-
-    def break_skip(d):
-        root_of(d)["skip"] = "nowhere"
-
-    def drop_moves(d):
-        root_of(d)["moves"].pop(str(root_of(d)["lit"][0]))
-
-    def answer_into_something_else(d):
-        into = root_of(d)["next"][str(root_of(d)["lit"][0])]
-        d["nodes"][into]["decision"] = "selected_duty"
-
-    refuse(one_return(break_skip), "declined")
-    refuse(one_return(drop_moves), "who moves where")
-    refuse(one_return(answer_into_something_else), "not a sow")
-
-    # AND TWO RECORDINGS OF ONE REACH. The picker would show the same name twice and the second
-    # would be unreachable -- a file recorded, committed, and silently never walked.
-    # TWO RECORDINGS OF ONE REACH ON ONE BOARD ARE THE SAME QUESTION RECORDED TWICE, and still
-    # a refusal: there is nothing left to tell them apart by.
-    refuse({"duty_sow_offers.json": json.loads(json.dumps(good[0])),
-            "duty_sow_offers_twin.json": json.loads(json.dumps(good[0]))}, "same thing")
-
-    # AND TWO OF ONE REACH ON DIFFERENT BOARDS ARE TOLD APART BY THEIR SCENARIO RATHER THAN
-    # REFUSED, which is what lets the Cloisters sow of one scenario sit beside the Cloisters sow
-    # of another -- and the second of those is exactly what a combined reach needs folded into
-    # it. This used to be the refusal above, with a twin whose scenario had been changed.
-    elsewhere = json.loads(json.dumps(good[0]))
-    elsewhere["scenario"] = "somewhere_else"
-    for p in tmp_path.glob("duty_sow_offers*.json"):
-        p.unlink()
-    (tmp_path / "duty_sow_offers.json").write_text(json.dumps(good[0]), encoding="utf-8")
-    (tmp_path / "duty_sow_offers_elsewhere.json").write_text(json.dumps(elsewhere),
-                                                             encoding="utf-8")
-    where = gen.SOW_DIR
-    try:
-        gen.SOW_DIR = tmp_path
-        both = gen.sow_offers()
-    finally:
-        gen.SOW_DIR = where
-    assert sorted(d["label"] for d in both) == [
-        "plain (on %s)" % good[0]["scenario"], "plain (on somewhere_else)"], (
-        "two recordings of one reach on different boards are not told apart by their scenario: "
-        "%s" % [d["label"] for d in both])
-
-
-def test_the_marking_note_names_guards_that_exist():
-    """A DOC THAT NAMES A TEST IS A CLAIM THE READER CAN CHECK -- UNTIL THE TEST IS RENAMED.
-
-    `ui/board_v2/docs/sow-marking.md` is the note somebody wiring the engine reads first, and it
-    was rewritten precisely because the version before it had gone quietly wrong: it still
-    described arrows that had been removed, a mark ladder that was superseded, and six open
-    questions of which three were settled. A stale note beside correct code is worse than no note,
-    because it is the thing that gets believed.
-
-    SO IT CITES ITS GUARDS BY NAME RATHER THAN RESTATING WHAT THEY HOLD, and this is what keeps
-    those citations honest. It cannot check that the prose is still true -- nothing can -- but a
-    renamed or deleted guard is the common way a sentence stops being backed by anything, and that
-    is catchable.
-
-    Falsify: rename a guard the note cites and leave the note alone.
-    """
-    note = (ROOT / "ui" / "board_v2" / "docs" / "sow-marking.md").read_text(encoding="utf-8")
-    cited = sorted(set(re.findall(r"test_[a-z0-9_]+", note)))
-    assert cited, "the marking note no longer cites a single guard, so none of it is checkable"
-
-    have = set()
-    for path in sorted((ROOT / "tests").rglob("test_*.py")):
-        have |= set(re.findall(r"^def (test_[a-z0-9_]+)", path.read_text(encoding="utf-8"), re.M))
-
-    missing = [name for name in cited if name not in have]
-    assert not missing, (
-        "the marking note cites %s, which no longer exist -- so the note is making claims with "
-        "nothing behind them. Rename them in the note, or say in it what replaced them."
-        % ", ".join(missing))
-
-# =================================================================================================
-# TAKING THE STEPS THAT HAVE ONE ANSWER. Six of the nine shapes have a single successor, so most
-# of a sow is a sequence with nothing to decide -- the same observation that took the arrows off
-# the wheel. This is the first thing in the page that changes the board without a click.
-# =================================================================================================
-
-
-def test_what_is_forced_is_decided_without_a_clock(tmpl, gen):
-    """THE DECISION IS SEPARATE FROM THE TIMER, AND THIS IS WHY.
-
-    A test that waits for a tick and then looks is a test that passes for a year and fails on a
-    loaded machine. So the whole of "is the next step forced, and which is it" lives in one
-    function with no timer, no drawing and no state in it, and that function is asked here about
-    every node of every recording.
-
-    ROUTE STEPS AND LANDINGS, which is four claims at once. A forced skip is taken inside
-    sowStep, where nobody moves for it and there is nothing to pace. A single origin is never
-    taken: that click is you starting a sow rather than answering a question. `selected_duty` is
-    the next phase's business. And a return is both at once -- the lift is a real question and
-    is never answered for you, while the landing after it has exactly one place to go, because
-    the engine's own step says where, so it is paced like any other placement.
-
-    Falsify: auto-advance an origin, a skip or the lift of a return; leave a landing unforced,
-    which would strand an acolyte in the air with the automatic sow on; take a step where more
-    than one tile is offered; put a timer or a redraw in the decision.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-
-    src = _code(_function(tmpl, "forcedStep"))
-    for impure in ("setTimeout", "sowDraw", "sowStep", "S.hand", "S.occupancy", "sfx("):
-        assert impure not in src, (
-            "the forced-step decision does %s, so it cannot be asked without the board moving "
-            "or a clock running: %s" % (impure, src))
-
-    for rec in gen.sow_offers():
-        label = rec["route_building"] or "plain"
-        prelude = "\n".join([
-            "var SOW = %s;" % json.dumps(rec),
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "forcedStep"),
-            """
-            function answers(){
-              var out = {};
-              Object.keys(SOW.nodes).forEach(function(id){
-                WALK.at = id;
-                var n = SOW.nodes[id];
-                out[id] = {decision: n.decision, lit: n.lit.length, forced: forcedStep(),
-                           refusable: refusable(n)};
-                // AND A RETURN IS ASKED TWICE, because one node holds both of its beats: with
-                // nobody in the air it is your question, and with somebody in it the landing
-                // is the engine's.
-                if (n.decision === "relocation"){
-                  out[id].inAir = n.lit.map(function(pos){
-                    WALK.rel = pos;
-                    var was = forcedStep();
-                    WALK.rel = null;
-                    return {answered: pos, forced: was, to: n.moves[String(pos)].to};
-                  });
-                }
-              });
-              WALK.at = null;
-              out.__none = forcedStep();
-              return out;
-            }
-            """,
-        ])
-        got = _node(prelude, "answers()")
-        assert got.pop("__none") == -1, (
-            "%s: something is forced when no walk is running at all" % label)
-        for nid, a in got.items():
-            # AND A STEP WITH A WAY PAST IT IS NOT FORCED, however lonely. The step onto
-            # Cloisters' extra tile is usually the only one offered, and taking it would be the
-            # board using the building for you -- and then charging an acolyte for it.
-            want = a["lit"] == 1 and a["decision"] == "route" and not a["refusable"]
-            assert (a["forced"] >= 0) == want, (
-                "%s node %r asks %r with %d on offer%s, and the page %s take it for you"
-                % (label, nid, a["decision"], a["lit"],
-                   " and a way past it" if a["refusable"] else "",
-                   "would" if a["forced"] >= 0 else "would not"))
-            for air in a.get("inAir", []):
-                assert air["forced"] == air["to"], (
-                    "%s node %r answered at %s leaves the landing at %s unforced (%s), so with "
-                    "the automatic sow on the acolyte would stay in the air"
-                    % (label, nid, air["answered"], air["to"], air["forced"]))
-
-
-def test_the_run_is_put_down_by_everything_that_moves_the_board(tmpl):
-    """A TICK THAT ARRIVES AFTER ITS BOARD HAS GONE IS THE WHOLE RISK HERE.
-
-    Nothing else in this page changes the board without a click, so every control is written
-    assuming nothing can be half-done when it runs: reset restores the opening, the picker swaps
-    the recording, a slider tears down all nine rectangles. A run in flight breaks that, and the
-    failure is not subtle -- it is an acolyte appearing on the board you just reset.
-
-    SO THERE IS ONE CANCEL AND EVERY PATH GOES THROUGH IT, and the tick carries a token besides,
-    so a cancel somebody forgets to add later makes a stale tick inert rather than wrong. Belt
-    and braces on purpose: the belt is a list that can be added to incompletely.
-
-    Falsify: load, stop, reset or turn the run off without cancelling; drop the token check.
-    """
-    page = _code(tmpl)
-    stop = _code(_function(tmpl, "sowStopRun"))
-    assert "clearTimeout" in stop and "SOWTOKEN++" in stop, (
-        "the cancel does not both stop the pending tick and retire the run: %s" % stop)
-
-    for owner in ("startRecordedSow", "stopRecordedSow"):
-        assert "sowStopRun();" in _code(_function(tmpl, owner)), (
-            "%s leaves a run in flight across a change of board" % owner)
-
-    reset = page[page.index('reset.addEventListener("click"'):]
-    reset = reset[:reset.index("});") + 3]
-    assert "sowStopRun();" in reset and reset.index("sowStopRun();") < reset.index("restoreOpening"), (
-        "reset puts the board back before putting the run down, so a tick can land on the "
-        "opening: %s" % reset)
-
-    run = _code(_function(tmpl, "sowRunOn"))
-    assert "mine !== SOWTOKEN" in run, (
-        "a tick does not check it still belongs to the run it was scheduled for: %s" % run)
-    assert run.index("sowStopRun();") < run.index("setTimeout"), (
-        "a second run can be scheduled on top of one already in flight: %s" % run)
-
-
-def test_the_first_automatic_step_waits_like_the_rest(tmpl):
-    """AN EVEN BEAT IS WHAT SEPARATES "YOU DID THAT" FROM "IT IS CARRYING ON".
-
-    Placing the first forced acolyte immediately and pausing before the second makes the click
-    you just made and the step the board took for you read as one event. Every step waits,
-    including the first.
-
-    AND ASKING FOR LESS MOTION TAKES THE TRAVEL, NOT THE RESULT -- the same bargain the pulse
-    makes when it holds its colour instead of breathing. One cue for the run, because eight at
-    once is a noise rather than a rhythm.
-
-    Falsify: step once before scheduling; pace the run for a reader who asked for less motion.
-    """
-    run = _code(_function(tmpl, "sowRunOn"))
-    # EVERYTHING THAT STEPS IS INSIDE THE TICK. Asked by taking the closure out and looking at
-    # what is left, because "does the first step wait" is exactly "is there a step that runs
-    # before the first timeout" -- and the step inside the tick is the one that is supposed to.
-    paced = run[run.index("var mine"):]
-    inside = paced[paced.index("var tick = function(){"):paced.rindex("};") + 2]
-    outside = paced.replace(inside, "")
-    assert "sowStep" not in outside, (
-        "a forced step is taken before the first wait, so it lands on the same beat as your own "
-        "click: %s" % outside)
-    assert outside.count("setTimeout") == 1, (
-        "the paced run does not end by scheduling exactly one tick: %s" % outside)
-
-    assert "lessMotion()" in run, "the run ignores a reader who has asked for less motion: %s" % run
-    quiet = run[run.index("lessMotion()"):run.index("var mine")]
-    assert "while" in quiet and quiet.count('sfx("place")') == 1, (
-        "reduced motion does not resolve the run at once with a single cue: %s" % quiet)
-
-
-def test_an_acolyte_landing_has_its_own_cue_whichever_way_it_was_placed(tmpl, gen):
-    """THE CUE BELONGS TO THE EVENT, NOT TO THE CONTROL THAT CAUSED IT.
-
-    A placement that was silent when you clicked it and audible when the board took it for you
-    would read as a bug in one of the two. So both paths play the same cue, and it is a cue of
-    its own.
-
-    AND LIFTING IS NO LONGER ONE OF THE THINGS THAT KEEP THE CHOOSING SOUND. This said that
-    "lifting a fistful and naming the tile a route stepped over are you choosing", and the first
-    half of that has gone: picking people up off a misted tile has its own cue now. Naming a
-    skipped tile still has no sound of its own, because it moves nobody.
-
-    AND THE PAGE ASKS FOR IT BY NAME, WHICH IS WHY THE LOAN COULD END WITHOUT TOUCHING IT. This
-    guard used to assert that `place` was BORROWING set 1's click, because it had no clip of its
-    own and the build said so on every run. Three were filed into sfx/general and the borrow went
-    out of service with no edit to the page and none to the build -- which is the whole of what
-    the indirection was for, and is worth leaving written down here rather than quietly updating.
-
-    AND NOW THERE ARE THREE OF THEM. An acolyte lands eight or ten times in a sow and twice a
-    second in an automatic one, so one clip at that rate becomes a tick. The page still asks for
-    `place` and still never learns which clip answered.
-
-    Falsify: play `select` when an acolyte lands; sound only one of the two paths; let `place`
-    fall out of the cue set, which would make every placement silent; put the loan back while
-    there are clips on disk.
-    """
-    clicks = _code(_function(tmpl, "sowClick"))
-    assert clicks.count('sfx("place")') == 0, (
-        "the cue is chosen by a branch rather than by what happened: %s" % clicks)
-    assert 'sfx(landed(took) ? "place" : gathered(took) ? "lift" : "select")' in clicks, (
-        "a step that puts somebody down does not sound different from a choice: %s" % clicks)
-    # AND WHICH GESTURES THOSE ARE IS ASKED OF THE PAGE'S OWN FUNCTION. A return has two beats
-    # and only the second one lands; reading the list off the source would pass just as well
-    # with the two the wrong way round.
-    if shutil.which("node") is not None:
-        sounds = _node(_function(tmpl, "landed"),
-                       '["origin", "route", "omit", "relocation", "relocated"].map(landed)')
-        assert sounds == [False, True, False, False, True], (
-            "the gestures that put an acolyte down are not the ones that sound like it: %s"
-            % sounds)
-    assert 'sfx(holding ? "place" : "lift")' in clicks, (
-        "placing by hand does not make the same sound as placing automatically: %s" % clicks)
-    assert "var holding = S.hand.length > 0;" in clicks and \
-        clicks.index("var holding") < clicks.index("dropAt"), (
-        "whether you were holding anybody is read after the move that empties your hand: %s"
-        % clicks)
-
-    # BOTH WAYS THE RUN CAN PLACE SOMEBODY: a tick, and the single resolve for a reader who has
-    # asked for less motion. Counted rather than looked for, because either one alone answers a
-    # membership test and leaves the other silent.
-    assert _code(_function(tmpl, "sowRunOn")).count('sfx("place")') == 2, (
-        "one of the two ways the run places an acolyte does it in silence: %s"
-        % _code(_function(tmpl, "sowRunOn")))
-
-    gen = _load("generate_action_board_v2")
-    assert "place" in gen.CUE_SLOTS, (
-        "this board no longer asks for a placement sound, so every acolyte lands in silence: %s"
-        % (gen.CUE_SLOTS,))
-    assets = _load("board_assets")
-    assert "place" not in assets.CUE_SLOTS, (
-        "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
-    sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
-    voices = sfx.get("place") or []
-    assert len(voices) > 1, "the placement cue is not bundled into the page: %s" % notes
-    for v in voices:
-        assert v["src"].startswith("data:audio/ogg;base64,"), (
-            "a placement voice is not an inlined clip: %s" % notes)
-
-    # AND THE LOAN IS OVER, which is the state this guard used to hold the opposite of. A loan
-    # that outlives the clips it was standing in for is the quiet failure here: the build would
-    # go on playing set 1's click with three files on disk that nothing reads.
-    assert not any("place" in n and "on loan" in n for n in notes), (
-        "the placement cue is still borrowing a clip although it has its own: %s" % notes)
-    assert any("place" in n and "voices" in n for n in notes), (
-        "the build does not say how many clips answer the placement cue: %s" % notes)
-    # AND IT IS NOT THE CLIP THE BOARD ALREADY PRESSES. Borrowing select's would make an
-    # acolyte landing sound exactly like choosing something, which is what a cue of its own
-    # is for -- the reason this is a file from another set rather than a slot in this one.
-    said = {v["src"] for v in voices}
-    assert said.isdisjoint({v["src"] for v in sfx["select"]}), (
-        "a placement sounds exactly like a selection, so the cue carries nothing")
-    assert len(said) == len(voices), "two of the placement voices are the same clip twice"
-
-    # AND A LOAN THAT CANNOT BE HONOURED STILL STOPS THE BUILD. A borrowed clip that is not
-    # there would leave the cue silent, and a silent cue and a missing one look identical from
-    # the page -- every acolyte would land without a sound and nothing would say why.
-    #
-    # ASKED OF A CUE WITH NOTHING OF ITS OWN, which `place` no longer is. Pointing a loan at a
-    # cue that has three clips on disk does not reach the borrow at all, so the version of this
-    # that named `place` passed for the wrong reason the moment the clips landed and would have
-    # gone on passing if the branch had been deleted.
-    was = assets.CUE_BORROWS
-    try:
-        assets.CUE_BORROWS = {"no_such_cue": "no_such_clip.ogg"}
-        with pytest.raises(SystemExit) as raised:
-            assets.bundled_sfx(("no_such_cue",))
-    finally:
-        assets.CUE_BORROWS = was
-    assert "no_such_clip.ogg" in str(raised.value), (
-        "the build accepted a loan it could not honour: %s" % raised.value)
-
-    # AND A CUE THAT HAS ITS OWN CLIPS NEVER REACHES THE LOAN, however the table is set.
-    try:
-        assets.CUE_BORROWS = {"place": "no_such_clip.ogg"}
-        again, said = assets.bundled_sfx(("place",))
-    finally:
-        assets.CUE_BORROWS = was
-    assert len(again["place"]) == len(voices) and not any("loan" in n for n in said), (
-        "a cue with clips of its own is still consulting the loan table: %s" % said)
-
-
-def test_a_cue_with_voices_plays_a_different_one_each_time(tmpl):
-    """Three clips behind one cue, and never the same one twice running.
-
-    A REPEAT IS THE ONE THING THE EAR CATCHES. An acolyte lands eight or ten times in a sow and
-    twice a second in an automatic one, and three voices picked freely at random hand you the
-    same clip twice in a row about a third of the time -- which sounds less like variety than
-    one clip with a stutter in it. So the pick refuses its own predecessor.
-
-    BY IDENTITY, NOT BY INDEX. The voices are decoded asynchronously and the array fills in
-    whatever order the decoder finishes in, so index 1 is not the same clip from one call to the
-    next while the page is still loading; what plays is also filtered for the holes. Comparing
-    indices would both miss repeats and invent them.
-
-    AND THE TWO GAINS MULTIPLY. The cue's gain is its place in the mix and the voice's trim is
-    its place among its siblings; a voice added later must not change how loud the cue is
-    against the rest of the board, and a cue re-priced must not undo the levelling of its own
-    voices. Driven here with the page's own SFX_GAIN, so re-pricing `place` without re-reading
-    this is caught.
-
-    A LONE VOICE REPEATS HAPPILY, which is the other half: select has one clip and pressing
-    twice must sound twice. A refusal written without that test would silence every second
-    press of everything on the board.
-
-    Falsify: pick freely; compare by index; drop the trim; drop the cue gain; refuse to repeat a
-    cue that has only one voice.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    got = _node("\n".join([
-        "var SFX_ON = true;",
-        "var SFX_GAIN = %s;" % _decl(tmpl, "SFX_GAIN"),
-        'var BUF = {place: [{buf: "a", trim: 0.8913}, {buf: "b", trim: 0.5188},'
-        ' {buf: "c", trim: 1.0}], select: [{buf: "s", trim: 1.0}]};',
-        "var SFX_LAST = {};",
-        "var LASTG = null, played = [];",
-        'var actx = {state: "running", resume: function(){}, destination: {},'
-        ' createGain: function(){ LASTG = {gain: {value: 0}, connect: function(){}};'
-        ' return LASTG; },'
-        ' createBufferSource: function(){'
-        ' var s = {buffer: null, connect: function(){},'
-        ' start: function(){ played.push({v: s.buffer, g: LASTG.gain.value}); }};'
-        ' return s; }};',
-        _function(tmpl, "sfx"),
-        """
-        function sweep(){
-          var i;
-          for (i = 0; i < 400; i++) sfx("place");
-          var repeats = 0, seen = {}, gains = {};
-          for (i = 0; i < played.length; i++){
-            seen[played[i].v] = (seen[played[i].v] || 0) + 1;
-            gains[played[i].v] = Math.round(played[i].g * 100000) / 100000;
-            if (i && played[i].v === played[i - 1].v) repeats++;
-          }
-          var was = played.length;
-          for (i = 0; i < 5; i++) sfx("select");
-          var lone = played.slice(was);
-          return {n: was, repeats: repeats, seen: seen, gains: gains,
-                  lone: lone.length, loneV: lone.map(function(p){ return p.v; }),
-                  loneG: Math.round(lone[0].g * 100000) / 100000};
-        }
-        """]), "sweep()")
-
-    assert got["n"] == 400, "the cue did not play every time it was asked: %s" % got["n"]
-    assert got["repeats"] == 0, (
-        "the same voice played twice running %d times out of 400" % got["repeats"])
-    assert set(got["seen"]) == {"a", "b", "c"}, (
-        "not every voice is reachable: %s" % got["seen"])
-    # AND NONE OF THEM IS RARE. Refusing the predecessor alone would also be satisfied by two
-    # voices alternating while the third is never chosen.
-    for v, n in got["seen"].items():
-        assert n > 60, "voice %s played %d times in 400, so the pick is not even: %s" % (
-            v, n, got["seen"])
-
-    gains = {"a": 0.8913, "b": 0.5188, "c": 1.0}
-    cue = float(re.search(r"place:\s*([0-9.]+)", _decl(tmpl, "SFX_GAIN")).group(1))
-    for v, trim in gains.items():
-        want = round(cue * trim, 5)
-        assert got["gains"][v] == want, (
-            "voice %s plays at %s and the cue's %s times its own %s is %s"
-            % (v, got["gains"][v], cue, trim, want))
-
-    assert got["lone"] == 5 and got["loneV"] == ["s"] * 5, (
-        "a cue with one voice went quiet when it was asked twice: %s" % got["loneV"])
-    assert got["loneG"] == round(
-        float(re.search(r"select:\s*([0-9.]+)", _decl(tmpl, "SFX_GAIN")).group(1)), 5), (
-        "a lone voice is not played at its cue's own gain: %s" % got["loneG"])
-
-
-def test_picking_acolytes_up_has_its_own_cue_and_only_that_gesture_does(tmpl):
-    """The sow has three sounds and they mean lift, land, and choose.
-
-    LIFTING USED TO BE `select`. Pressing a misted tile empties it into your hand, and it made
-    exactly the noise that choosing a duty action makes -- so the one gesture that takes people
-    off the board sounded like a decision about a card. It has a cue of its own now and `select`
-    keeps only the gestures that really are decisions.
-
-    BOTH WAYS OF LIFTING, which is the same rule the landing cue lives under: a gesture must not
-    sound different depending on whether you clicked it or a recorded walk took it for you. The
-    by-hand branch lifts when you are not holding anybody; the recorded branch lifts on `origin`.
-
-    AND `omit` IS THE OTHER ONE, which it was not while the tree was keyed on the route the sow
-    kept: the answer named a tile the sow had stepped over and moved nobody, so it was a decision
-    and sounded like one. Keyed on the candidate it takes an acolyte off the board -- the player is
-    asked to pick one up -- so it makes the lifting noise.
-
-    AND NOTHING ELSE. A relocation lifts somebody too -- the first beat of a Dormitory return
-    calls the same liftFrom -- and it deliberately keeps the choosing sound: it moves one named
-    acolyte as the answer to a question the board asked, which is a choice being made, not a
-    fistful being picked up. Driven over all five gestures rather than read off the source,
-    because a list in a comment can be right while the code is not.
-
-    Falsify: give the lift cue to a relocation; take it away from omit; leave either way of
-    lifting on `select`; let `lift` fall out of the cue set; price it at nothing.
-    """
-    clicks = _code(_function(tmpl, "sowClick"))
-    assert 'sfx(holding ? "place" : "lift")' in clicks, (
-        "lifting by hand does not have its own sound: %s" % clicks)
-    assert 'gathered(took) ? "lift"' in clicks, (
-        "a recorded walk's lift does not have its own sound: %s" % clicks)
-
-    if shutil.which("node") is not None:
-        got = _node(_function(tmpl, "gathered"),
-                    '["origin", "route", "omit", "relocation", "relocated"].map(gathered)')
-        assert got == [True, False, True, False, False], (
-            "the gestures that take acolytes off the board are not the ones that sound like "
-            "it: %s" % got)
-
-    # AND THE BUILD ASKS FOR THE CLIP, AND THE PAGE PRICES IT. A cue played but unpriced is
-    # silent, and a cue priced but unasked-for is weight in the page that never sounds.
-    gen = _load("generate_action_board_v2")
-    assert "lift" in gen.CUE_SLOTS, (
-        "the board no longer asks for a lift sound, so picking people up is silent: %s"
-        % (gen.CUE_SLOTS,))
-    assets = _load("board_assets")
-    assert "lift" not in assets.CUE_SLOTS, (
-        "v1 asks for a cue it has no way to play, so its page carries a clip it never sounds")
-    sfx, notes = assets.bundled_sfx(gen.CUE_SLOTS)
-    voices = sfx.get("lift") or []
-    assert len(voices) == 1, (
-        "the lift cue is not bundled into the page as one clip: %s" % notes)
-    assert voices[0]["src"].startswith("data:audio/ogg;base64,"), notes
-    assert not any("lift" in n and "on loan" in n for n in notes), (
-        "the lift cue is borrowing a clip although it has its own: %s" % notes)
-
-    # AND IT IS NOT ANY OF THE SOUNDS IT SITS BESIDE. Taking over from `select` and then being
-    # select's own clip would be the whole change undone and nothing to show for it.
-    for other in ("select", "place"):
-        assert voices[0]["src"] not in {v["src"] for v in sfx[other]}, (
-            "lifting plays the same clip as %s, so the cue carries nothing" % other)
-
-
-def test_the_recording_covers_one_reach_and_says_which():
-    """ONE REACH, NOT EVERY STEP A ROUTE BUILDING COULD BUY.
-
-    legal_actions returns whole turns, and a whole turn may sow with Kogge or Cloisters, which
-    reach further. Projecting the next position without separating those unioned them: from
-    Construct in kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches
-    `south_west` and kogge+cloisters reaches `city`, and the page lit all three as equally
-    free -- two tiles beyond where the acolytes can actually walk.
-
-    AND NOTHING IS HIRED, WHICH THIS TEST SAID FOR A WHILE. The playtest scenarios OWN their
-    route buildings: `sow_route_building_source` reads `own_active` and `hired_building_id` is
-    None on every legal turn of all four. So the filter is on what a sow USES, not on what a
-    turn hires -- the old wording described a cause that was never there, while the behaviour
-    it guarded was right.
-
-    Which building a sow uses is not a question about a tile and no page here can ask it. So one
-    recording covers one reach and SAYS WHICH, and what it leaves out is COUNTED IN THE FILE
-    rather than dropped: an omission nothing states reads, later, as something the engine never
-    offered.
-    """
-    rec = json.loads((ROOT / "ui" / "board_v2" / "sow" / "recordings"
-                  / "duty_sow_offers.json").read_text(encoding="utf-8"))
-    assert "route_building" in rec, "the recording no longer says which reach it covers"
-    assert rec["route_building"] is None, (
-        "the recording at the plain sow's own path covers %r instead" % rec["route_building"])
-    assert rec.get("turns_recorded", 0) > 0
-    assert "turns_left_out" in rec, "the recording does not say how much it left out"
-    # AND THE CAUSE, which is what actually keeps it one reach at a time.
-    # OUTSIDE ui_debug: it imports the engine, and the seam test forbids that in there.
-    # AND THIS GUARD MOVED WITH IT. It lived in the engine lane's suite, which meant a
-    # one-line change to the recorder ran 2,739 engine tests to prove nothing about it --
-    # and, the one time it mattered, a change to the recorder broke this and the lane that
-    # would have said so was not the lane anyone runs by hand.
-    rec_src = (ROOT / "ui" / "board_v2" / "sow"
-           / "capture_sow_offers.py").read_text(encoding="utf-8")
-    assert "a.sow_route_building_id == route_building" in rec_src, (
-        "the recorder no longer records one reach at a time")
-    assert "a.hired_building_id is None" in rec_src, (
-        "the recorder would record a turn that hires something, which is a decision about a "
-        "building and no page here can ask it")
-
-
-def _slug_for(rec, pos, geo):
-    """The board's own name for a recorded position, the way the page maps it: BY RING POSITION.
-
-    The recording names faces -- north_east and the rest -- and the board's duties are laid out
-    by their own clock angle, so the duty standing on a face here need not be the duty the
-    scenario put there. That is the mapping the page uses and the one a guard has to use too.
-    """
-    name = rec["positions"][pos]
-    if name == "city":
-        return "city"
-    for duty in geo.as_dict()["duties"]:
-        if duty["face"] == name:
-            return duty["slug"]
-    raise AssertionError("no tile on this board stands on %r" % name)
-
-
-# =================================================================================================
-# THE QUESTION BEFORE THE SOW. Dormitory returns one Acolyte from a Duty action to the City at the
-# start of a turn, which the engine offers as a COMMITTED STEP rather than as a field on the sow:
-# turn_steps() offers it, apply_turn_step() hands back a different board, and the sow that follows
-# is that board's. So a recording of one is two stages, and the board asks the first in Beginning of Turn.
-# =================================================================================================
-
-
-def test_a_return_is_one_answer_the_board_draws_as_two_beats(tmpl, gen, geo):
-    """RUN, NOT READ. The lift, the landing, and what each of them is allowed to be.
-
-    ONE ANSWER, because that is what the engine has: a committed step that moves one acolyte in
-    a single commit, recorded as ONE node. The page draws it as two beats -- lift, then put down
-    -- because every other figure on this board moves through the hand, and a return that
-    teleported somebody would be the only motion here with no middle.
-
-    SO THE WALK ADVANCES ON THE ANSWER AND NOT ON THE LANDING. Which tile you chose is what the
-    recording branches on; where they came down was the step's to decide, and the two are
-    different positions on every path a Dormitory has.
-
-    Falsify: advance the walk on the lift, which would light a sow's origins with somebody still
-    in hand; advance on the landing's position, which is the City on every path and branches
-    nowhere; lift the fistful; let a click anywhere but the named destination put them down.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    returns = [r for r in gen.sow_offers() if r.get("start_turn_building")]
-    assert returns, "nothing recorded asks a start-of-turn question, so this guard holds nothing"
-
-    for rec in returns:
-        prelude = "\n".join([
-            "var SOWS = [%s];" % json.dumps(rec),
-            "var SOW = SOWS[0];",
-            "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
-            "var GEO = %s;" % json.dumps({"duties": geo.as_dict()["duties"],
-                                          "players": geo.as_dict()["players"],
-                                          "livePhase": geo.as_dict()["livePhase"],
-                                          "sowPhase": geo.as_dict()["sowPhase"]}),
-            'var S = {seat: null, hand: [], occupancy: {}, offers: {}, duty: null, slot: null,'
-            ' phase: "action"};',
-            'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowDraw(){}",
-            "function sowStopRun(){}",
-            "var document = {getElementById: function(){ return null; }};",
-            _function(tmpl, "setWalk"),
-            _function(tmpl, "sowSlug"),
-            _function(tmpl, "sowPos"),
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "offersFrom"),
-            _function(tmpl, "liftFrom"),
-            _function(tmpl, "dropAt"),
-            _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
-            _function(tmpl, "startRecordedSow"),
-            _function(tmpl, "relocStep"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "forcedStep"),
-            _function(tmpl, "sowStep"),
-            """
-            function headcount(){
-              var n = S.hand.length;
-              for (var k in S.occupancy) n += S.occupancy[k].length;
-              return n;
-            }
-            function at(slug){ return (S.occupancy[slug] || []).length; }
-            function answerEach(){
-              var root = SOW.nodes[SOW.root];
-              return root.lit.map(function(pos){
-                startRecordedSow();
-                var move = root.moves[String(pos)], from = sowSlug(move.from),
-                    to = sowSlug(move.to);
-                // A SECOND OF THIS SEAT'S PEOPLE ON THE TILE, WHICH THE RECORDING NEED NOT
-                // HAVE. Every tile dormitory_2p may answer holds exactly one acolyte, so
-                // lifting the fistful and lifting one are the same gesture there -- a page
-                // that took everybody would pass this against that recording and empty a tile
-                // the engine moved one person off. Put somebody beside them and the two
-                // gestures come apart.
-                (S.occupancy[from] || (S.occupancy[from] = [])).push(S.seat);
-                var start = headcount(), stood = at(from);
-                var lift = sowStep(sowSlug(pos));
-                var afterLift = {took: lift, hand: S.hand.length, at: WALK.at,
-                                 lit: Object.keys(S.offers), left: at(from),
-                                 phase: S.phase, count: headcount()};
-                // A CLICK ANYWHERE ELSE WHILE THEY ARE IN THE AIR MUST DO NOTHING.
-                var elsewhere = SOW.positions
-                      .map(function(_, i){ return i; })
-                      .filter(function(i){ return i !== move.to && sowSlug(i); })[0];
-                var stray = sowStep(sowSlug(elsewhere));
-                var land = sowStep(to);
-                return {answered: pos, from: move.from, to: move.to, stood: stood,
-                        start: start, afterLift: afterLift, stray: stray, took: land,
-                        hand: S.hand.length, at: WALK.at, rel: WALK.rel, phase: S.phase,
-                        arrived: at(to), count: headcount(),
-                        want: root.next[String(pos)],
-                        asks: WALK.at === null ? null : SOW.nodes[WALK.at].decision};
-              });
-            }
-            """,
-        ])
-        got = _node(prelude, "answerEach()")
-        assert got, "the recording offers no return to answer"
-        for r in got:
-            where = "%s answered at %s" % (gen.sow_label(rec), r["answered"])
-            lift = r["afterLift"]
-            assert lift["took"] == "relocation", (
-                "%s: the lift reports %r rather than the question it answered" % (where, lift["took"]))
-            assert lift["hand"] == 1, (
-                "%s lifts %d acolytes, and a return brings one home" % (where, lift["hand"]))
-            assert lift["left"] == r["stood"] - 1, (
-                "%s takes the wrong number off the tile: %d standing, %d left"
-                % (where, r["stood"], lift["left"]))
-            assert lift["at"] == rec["root"], (
-                "%s advances the walk on the lift, so a sow's origins are lit with somebody "
-                "still in hand: %r" % (where, lift["at"]))
-            assert lift["lit"] == [_slug_for(rec, r["to"], geo)], (
-                "%s lights %s while somebody is in the air rather than the one place the step "
-                "names" % (where, lift["lit"]))
-            assert lift["phase"] == geo.as_dict()["sowPhase"], (
-                "%s leaves Beginning of Turn before the acolyte has landed: %r" % (where, lift["phase"]))
-            assert r["stray"] is None, (
-                "%s lets a click somewhere other than the destination put them down" % where)
-            assert r["took"] == "relocated", (
-                "%s: the landing reports %r, so it would not sound like a placement"
-                % (where, r["took"]))
-            assert r["hand"] == 0 and r["rel"] is None, (
-                "%s ends with %d in hand and %r still in the air" % (where, r["hand"], r["rel"]))
-            assert r["count"] == r["start"], (
-                "%s started with %d acolytes and ended with %d" % (where, r["start"], r["count"]))
-            assert r["at"] == r["want"], (
-                "%s walks to %r rather than to the branch the recording names for it (%r)"
-                % (where, r["at"], r["want"]))
-            assert r["asks"] == "origin", (
-                "%s lands in a node asking %r rather than at the start of a sow"
-                % (where, r["asks"]))
-            # AND THE BOARD WAITS. Bringing somebody home is not the same act as being done
-            # with the beginning of your turn -- you may answer the return and then look at the
-            # board before setting off -- so the phase is crossed by the confirm and not by the
-            # landing. It was the landing, and then there was no press to restart.
-            assert r["phase"] == geo.as_dict()["sowPhase"], (
-                "%s moves the board on by itself, so nothing is left for the confirm to do: %r"
-                % (where, r["phase"]))
-
-
-def test_every_recording_opens_at_the_beginning_of_a_turn(tmpl, gen, geo):
-    """A TURN STARTS WHERE A TURN STARTS, WHATEVER THE RECORDING ASKS FIRST.
-
-    This used to open wherever the root was: at the beginning for a Dormitory recording, whose
-    first node is a return, and in Sowing for every other one. That was right while the phases
-    were somewhere the board drifted through -- the heading followed the question. Each phase is
-    left by a press now, so where a recording opens is where the player starts pressing, and two
-    recordings opening in two different places would make the same four presses mean different
-    things.
-
-    A SOW ROOT UNDER "BEGINNING OF TURN" IS NOT A MISMATCH. An origin node lights nothing -- the
-    mist already marks where the acolytes stand -- so the board is not showing sow tiles under
-    the wrong heading. It is waiting to be told to begin.
-
-    AND THE PHASE IS NAMED BY geometry, like the other three.
-
-    Falsify: open a walk in Sowing again; decide the opening phase from the root; type "ready"
-    into the page.
-    """
-    start = _code(_function(tmpl, "startRecordedSow"))
-    assert "S.phase = GEO.sowPhase;" in start, (
-        "a recording no longer opens at the beginning of a turn: %s" % start)
-    # AND WITH NEITHER FACT, WHICH IS WHAT "THE BEGINNING OF A TURN" NOW MEANS. The beginning
-    # used to be a phase of its own and a recording was pushed into it; it is the state of a
-    # turn nobody has picked up from and nothing has been chosen in, and a recording that
-    # opened carrying either would start part-way through itself -- with Dormitory's window
-    # already shut before the first press.
-    for fact in ("S.lifted = false;", "S.resolved = false;"):
-        assert fact in start, (
-            "a recording opens without `%s`, so the turn it opens is already part-spent: %s"
-            % (fact, start))
-    assert geo.as_dict().get("sowPhase") == "sow", (
-        "geometry no longer names the phase a turn begins in, so the page has to type it")
-    # AND IT IS A PHASE THE BOARD HAS, with a line already written for it. A key nothing else
-    # knows would open the walk into a blank heading.
-    assert geo.as_dict()["sowPhase"] in [ph["key"] for ph in geo.as_dict()["phases"]], (
-        "a recording opens in a phase this board does not have")
-    assert geo.as_dict()["phases"][0]["key"] == geo.as_dict()["sowPhase"], (
-        "the phase a turn opens in is not the first one the board lists")
-
-    # AND WHICH RECORDINGS ASK A RETURN IS STILL THE RECORDING'S OWN BUSINESS -- it is what the
-    # first node says, and nothing about the opening phase decides it either way now.
-    for rec in gen.sow_offers():
-        asks = rec["nodes"][rec["root"]]["decision"]
-        assert (asks == "relocation") == bool(rec.get("start_turn_building")), (
-            "%s names %r as its start-of-turn building and opens by asking %r"
-            % (gen.sow_label(rec), rec.get("start_turn_building"), asks))
-
-
-def test_declining_a_return_takes_the_engines_own_branch(tmpl, gen):
-    """DECLINING IS NOT ABANDONING, AND THE DIFFERENCE IS THE WHOLE POINT.
-
-    You may leave your people where they are and sow as though you had no Dormitory -- which is
-    not a rule written in the page: it is that legal_actions on the state with NOTHING committed
-    still offers whole turns. That is why the recording carries a `skip`, and why a step the
-    engine made mandatory would arrive without one and this would refuse.
-
-    SO THE WALK CONTINUES INTO THE BOARD WHERE NOBODY MOVED, rather than the recording being put
-    down and the page falling back to the by-hand sow -- which would look identical for one click
-    and then light tiles nothing recorded.
-
-    AND NOT WITH SOMEBODY IN THE AIR. Half an answer is not a state the recording has.
-
-    Falsify: decline into null; decline from a node that is not a return, or one with no skip;
-    decline mid-flight; let the chip reach the walk by another path.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    decline = _code(_function(tmpl, "declineReturn"))
-    assert "WALK.rel !== null" in decline, "a return can be declined mid-flight: %s" % decline
-    # WHETHER THERE IS A WAY OUT IS ASKED, NOT SPELLED OUT HERE. The two ends of a turn record it
-    # under different names, because the answers have different shapes: `skip` names the branch
-    # to continue into and `decline` names none, since what ends is the turn. One predicate, so a
-    # third shape is one place to change.
-    assert "refusable(n)" in decline, (
-        "declining no longer asks whether the engine left a way out: %s" % decline)
-    refusable = _code(_function(tmpl, "refusable"))
-    for want in ("skip", "decline"):
-        assert want in refusable, (
-            "a recording with no refusal can still be declined at one end of the turn, so the "
-            "walk would leave its own branches: %s" % refusable)
-    assert "sowStopRun()" in decline, "declining leaves a run in flight: %s" % decline
-
-    # AND THE CONFIRM IS THE ONLY WAY IN. Declining used to be the phase chip, which made one
-    # control half a way of moving around the board and half an answer to a question. It is the
-    # confirm now, at both ends of a turn -- so there is one implementation and exactly two
-    # callers, and the chips went back to being navigation.
-    page = _code(tmpl)
-    assert page.count("declineReturn(") == 3, (
-        "declining has %d mentions and it should have three: the function and the two presses "
-        "that can refuse" % page.count("declineReturn("))
-    assert "if (!declineReturn())" in _code(_function(tmpl, "advancePhase")), (
-        "the press in Sowing no longer refuses the return it did not take")
-    assert "declineReturn()" in _code(_function(tmpl, "endTurn")), (
-        "ending a turn no longer refuses the move it did not make")
-    assert "declineReturn" not in _code(_function(tmpl, "drawPhases")), (
-        "a phase chip still declines, so the chips are gestures again")
-    # AND REFUSING LEAVES YOU WHERE THE QUESTION WAS ASKED, now that both moments live inside
-    # the phases that hold them. A start-of-turn return refused leaves a whole sow still to
-    # walk; an end-of-turn move refused ends the turn, which opens the next one. Both are
-    # Sowing, by two different routes -- and reading the phase AFTER the question, which is
-    # what this did while each moment had a room of its own, would have skipped the sow.
-    assert "GEO.sowPhase" in decline, (
-        "refusing no longer leaves the board in Sowing: %s" % decline)
-    assert "phaseAfter" not in decline, (
-        "refusing still reads the phase after the question, which under two phases sends a "
-        "refused return straight past the sow: %s" % decline)
-
-    returns = [r for r in gen.sow_offers() if r.get("start_turn_building")]
-    assert returns, "nothing recorded asks a start-of-turn question"
-    for rec in returns:
-        root = rec["nodes"][rec["root"]]
-        assert "skip" in root, (
-            "%s records a return nobody may decline, which the engine does not offer here"
-            % gen.sow_label(rec))
-        got = _node("\n".join([
-            "var SOW = %s;" % json.dumps(rec),
-            # THE REAL PHASE TABLE, because declining now reads the order off it. A hand-written
-            # one here would let this pass while the board's own row disagreed.
-            "var GEO = %s;" % json.dumps(_load("geometry").as_dict()),
-            "var S = {phase: \"sow\", offers: {}};",
-            'var WALK = {at: SOW.root, rel: null, leaf: null, shown: null, why: ""};',
-            "function sowStopRun(){}",
-            "function sowSlug(){ return null; }",
-            _function(tmpl, "offersFrom"),
-            _function(tmpl, "sowNode"),
-            _function(tmpl, "refusable"),
-            _function(tmpl, "askedIn"),
-            _function(tmpl, "declineReturn"),
-            """
-            function tries(){
-              var out = {};
-              out.inAir = (WALK.rel = SOW.nodes[SOW.root].lit[0], declineReturn());
-              WALK.rel = null;
-              out.taken = declineReturn();
-              out.landedOn = WALK.at;
-              out.asks = SOW.nodes[WALK.at].decision;
-              out.again = declineReturn();
-              WALK.at = null;
-              out.notRunning = declineReturn();
-              return out;
-            }
-            """]), "tries()")
-        where = gen.sow_label(rec)
-        assert got["inAir"] is False, "%s declines with somebody in the air" % where
-        assert got["taken"] is True, "%s cannot be declined at all" % where
-        assert got["landedOn"] == root["skip"], (
-            "%s declines into %r rather than the branch it recorded (%r)"
-            % (where, got["landedOn"], root["skip"]))
-        assert got["asks"] == "origin", (
-            "%s declines into a node asking %r rather than into a sow" % (where, got["asks"]))
-        assert got["again"] is False and got["notRunning"] is False, (
-            "%s can be declined twice, or with no walk running" % where)
-
-
-def test_a_return_brings_one_home_and_a_sow_lifts_the_fistful(tmpl):
-    """TWO QUESTIONS ANSWERED BY ONE FUNCTION, AND NEITHER OF THEM IS A RULE IT KNOWS.
-
-    A sow lifts everybody this seat has on the tile it starts from -- that is what a fistful is
-    -- and a return brings ONE person home. Both are the caller's business: liftFrom moves people
-    from a list to a list, and which question is being answered was decided before it was called.
-
-    Falsify: lift one for a sow, which would break every route in every recording; lift the
-    fistful for a return, which would empty a tile the engine moved one acolyte off.
-    """
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-    got = _node("\n".join([
-        'var S = {seat: "me", hand: [], occupancy: {}};',
-        _function(tmpl, "liftFrom"),
-        """
-        function both(){
-          var out = {};
-          S.occupancy = {tile: ["me", "them", "me", "me"]};
-          S.hand = [];
-          out.fistful = {took: liftFrom("tile"), hand: S.hand.length,
-                         left: S.occupancy.tile.slice()};
-          S.occupancy = {tile: ["me", "them", "me", "me"]};
-          S.hand = [];
-          out.one = {took: liftFrom("tile", true), hand: S.hand.length,
-                     left: S.occupancy.tile.slice()};
-          S.occupancy = {tile: ["them"]};
-          S.hand = [];
-          out.nobodyOfMine = liftFrom("tile", true);
-          return out;
-        }
-        """]), "both()")
-    assert got["fistful"]["hand"] == 3 and got["fistful"]["left"] == ["them"], (
-        "a sow no longer lifts the whole fistful: %s" % got["fistful"])
-    assert got["one"]["hand"] == 1, (
-        "a return lifts %d acolytes rather than one: %s" % (got["one"]["hand"], got["one"]))
-    assert got["one"]["left"].count("me") == 2 and "them" in got["one"]["left"], (
-        "a return takes the wrong people off the tile: %s" % got["one"])
-    assert got["nobodyOfMine"] is False, (
-        "a return reports success from a tile this seat is not standing on")
-
-
-def test_the_city_takes_the_click_that_lands_a_return(tmpl):
-    """THE ONE LIT TILE ON THE BOARD HAS TO BE PRESSABLE.
-
-    The City's click was gated on the sowing phase, which was right while the only thing it did
-    was take a step on a route. A return is answered a phase earlier and lands in the City -- so
-    with the automatic sow turned off, the acolyte was in the air, the City was pulsing, and
-    clicking it did nothing. Reported from the board, not reasoned out.
-
-    THE SAME RULE THE DUTY TILES USE, and it is no longer "a running walk owns the board": it is
-    "the walk is asking something HERE". The two came apart the day every recording began opening
-    at the beginning of a turn, and the City, the duty tiles and the cursor all have to read the
-    one predicate or the board invites a click it will refuse.
-
-    Falsify: gate the City, the duty tiles or the pointer on the phase alone, or on a walk merely
-    running.
-    """
-    page = _code(tmpl)
-    city = page[page.index('cell.id = "dcell-" + CITY_SLOT;'):]
-    city = city[:city.index("sowClick(CITY_SLOT);")]
-    # AND IT ASKS THE SAME QUESTION THE DUTY TILES DO. "A running walk owns the board" was the
-    # rule here, and it stopped being true the day every recording began opening at the
-    # beginning of a turn: a Library walk sits at the sow's first question while the board is
-    # somewhere that question is not asked. One predicate, so the City and the tiles cannot
-    # disagree about whose click it is.
-    assert "!sowAsksHere()" in city, (
-        "the City decides whose click it is some other way than the duty tiles do: %s" % city)
-    duty = _code(_function(tmpl, "pickDuty"))
-    assert "sowAsksHere()" in duty, (
-        "a duty tile decides whose click it is some other way than the City does: %s" % duty)
-    # AND THE PREDICATE IS THE ONE THING THAT DECIDES IT, for both. Written out in either place
-    # it would be two rules, and the day they disagreed one of them would be silently wrong --
-    # which is how clicking an Acolyte at the beginning of a turn came to lift a fistful into a
-    # hand that phase does not draw.
-    asks = _code(_function(tmpl, "sowAsksHere"))
-    assert "askedIn(sowNode()) === S.phase" in asks and "GEO.sowPhase" in asks, (
-        "whose click it is no longer asks where the walk's question belongs: %s" % asks)
-    # AND THE POINTER AGREES WITH BOTH OF THEM. This class is the only thing that tells you the
-    # City is pressable. On its own rule it says "press me" at the beginning of a turn, where a
-    # loaded Library walk is sitting at a sow question that is not asked there and the press is
-    # refused -- a cursor that lies is how you find out by clicking.
-    sowing = [ln for ln in _code(_function(tmpl, "drawPhases")).splitlines()
-              if '"sowing"' in ln]
-    assert sowing and all("sowAsksHere()" in ln for ln in sowing), (
-        "the pointer decides whose click it is some other way than the click does: %s" % sowing)
-
-
-def test_what_a_return_moves_is_measured_from_the_engines_two_boards(gen):
-    """NOT A RULE ABOUT THE BUILDING, WHICH IS WHAT MAKES THE NEXT ONE FREE.
-
-    Dormitory brings somebody home from a duty; Inquisition sends somebody out to one; Library
-    sends them out or to the Abbey. The recorder reads which way the acolyte went off the seat's
-    own row before and after apply_turn_step -- one leaving, one arriving -- so recording the
-    next relocation building needs its name and no new projection.
-
-    AND THE PAGE DRAWS WHAT THAT SAID. `from` is where the lift comes from and `to` is where the
-    hand puts down; neither is worked out from the tile you clicked.
-
-    Falsify: let the recorder assume a return goes to the City; record a move with no `from`;
-    let a step that moved two acolytes through unmeasured.
-    """
-    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
-    assert "def _moved(" in src, "the recorder no longer measures what a step moved"
-    measured = src[src.index("def _moved("):]
-    measured = measured[:measured.index("\ndef ")]
-    assert "now == was - 1" in measured and "now == was + 1" in measured, (
-        "the move is not read off the two boards: %s" % measured)
-    assert "sum(before) != sum(after)" in measured, (
-        "a step that made or lost an acolyte would be recorded as a move: %s" % measured)
-    assert "city" not in measured.lower(), (
-        "the recorder knows where a return goes, which is the building's rule and not its own: "
-        "%s" % measured)
-
-    for rec in gen.sow_offers():
-        root = rec["nodes"][rec["root"]]
-        if root["decision"] != "relocation":
-            continue
-        seat = rec["acolytes"][rec["seat"]]
-        for pos in root["lit"]:
-            move = root["moves"][str(pos)]
-            assert move["from"] != move["to"], (
-                "%s records a return that moves somebody nowhere" % gen.sow_label(rec))
-            assert seat[move["from"]] > 0, (
-                "%s lifts from %s, where this seat has nobody standing on the board the "
-                "recording was taken against" % (gen.sow_label(rec), move["from"]))
-
-
-def test_the_recorder_names_every_decision_it_writes(gen):
-    """A RECORDING MAY NOT SAY SOMETHING NOTHING HAS A NAME FOR.
-
-    The recorder's vocabulary is its own and not the engine's field list: `omit` is
-    `sow_route_omitted_location` and `relocation` is a step's `selected_position`, neither of
-    which is spelled that way anywhere in the engine. That list sat here unused for a while,
-    which is how `omit` came to be written into recordings without ever appearing in a list of
-    what a recording may say.
-
-    Falsify: write a decision that is not in the list; drop the check; let a recording carry a
-    decision the page has no branch for.
-    """
-    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
-    found = re.search(r"^DECISIONS = \(([^)]*)\)", src, re.M)
-    assert found, "the recorder no longer names the decisions it may write"
-    named = set(re.findall(r'"([a-z_]+)"', found.group(1)))
-    assert "set(DECISIONS)" in src, (
-        "the list is declared and never used, which is how the last one went stale")
-
-    said = {n["decision"] for rec in gen.sow_offers() for n in rec["nodes"].values()}
-    assert said <= named, (
-        "the recordings say %s, which the recorder does not name" % sorted(said - named))
-    # AND THE PAGE HAS A BRANCH FOR EACH, which is the other end of the same claim: a decision
-    # nobody draws is a walk that stops at a node with nothing lit.
-    drawn = {"origin", "route", "omit", "selected_duty", "relocation"}
-    assert said <= drawn, (
-        "the recordings ask %s, which the page has no branch for" % sorted(said - drawn))
-
-# ---------------------------------------------------------------------------------------------
-# THE MERCHANT LEAVING, WHICH IS THE ONE THING ON THIS BOARD THAT TAKES TIME.
-
-
-def _wagon_prelude(tmpl) -> str:
-    """The departure's arithmetic, and nothing that needs a page."""
-    return "\n".join([
-        "var MERCHANT_STEPS = %s;" % _decl(tmpl, "MERCHANT_STEPS"),
-        "var MERCHANT_LEAN_DEG = %s;" % _decl(tmpl, "MERCHANT_LEAN_DEG"),
-        _function(tmpl, "wagonBump"),
-        _function(tmpl, "wagonAccel"),
-        _function(tmpl, "wagonProfile"),
-        # the speed the page never stores, derived here from the distance it does
-        "function speeds(P){ var v = [], i; for (i = 1; i < P.d.length; i++)"
-        " v.push(P.d[i] - P.d[i - 1]); return v; }",
-    ])
-
-
-def test_the_departure_covers_exactly_the_road_it_is_given(tmpl):
-    """The last step lands ON the travel, not near it.
-
-    THE WAGON HAS TO BE GONE, and how far gone is not a matter of taste: departMerchant measures
-    the distance to the edge the Merchant is leaving by and hands it to the profile. A curve that
-    integrated to "about" that distance would leave a sliver of wagon on the tile on some
-    arrangements and not on others, which is the sort of thing that is only ever noticed on a
-    board nobody is testing.
-    """
-    out = _node(_wagon_prelude(tmpl),
-                "[40, 106.2, 215.67, 1000].map(function(T){"
-                " var P = wagonProfile(T); return [T, P.d[P.d.length - 1]]; })")
-    for asked, got in out:
-        assert abs(got - asked) < 1e-9, "asked for %r of road and the profile covered %r" % (asked, got)
-
-
-def test_the_team_takes_the_strain_before_the_wagon_takes_the_road(tmpl):
-    """It rocks BACK before it goes forward, and only at the very start.
-
-    THAT IS THE TRACES COMING TAUT. A loaded wagon does not leave from rest smoothly and it does
-    not leave instantly either; the horses lean into the collar and the wagon settles back a
-    fraction before anything moves forward. It is under a pixel on a shipped board and it is the
-    difference between a wagon and a box on ice.
-    """
-    P = _node(_wagon_prelude(tmpl), "(function(){ var P = wagonProfile(200);"
-                                    " return {d: P.d, n: P.d.length}; })()")
-    d = P["d"]
-    low = min(range(len(d)), key=lambda i: d[i])
-    assert d[low] < 0, "the wagon never settles back: its least distance is %r" % d[low]
-    assert low < len(d) * 0.1, ("it settles back %d%% of the way through the departure, which is "
-                                "a stumble and not the traces tightening" % (100 * low / len(d)))
-
-
-def test_the_load_very_nearly_stalls_once_it_has_broken_away(tmpl):
-    """The speed goes DOWN again after the first surge, and then recovers.
-
-    THIS IS THE BEAT THAT CARRIES THE WEIGHT. Without it the curve is an ease-in, and an ease-in
-    reads as a thing being slid rather than a thing being pulled. The guard is deliberately about
-    the SPEED rather than about the shape of the acceleration that produced it: what a player sees
-    is the wagon hesitating, and any curve that delivers that hesitation passes.
-    """
-    v = _node(_wagon_prelude(tmpl), "speeds(wagonProfile(200))")
-    top = max(v)
-    # HOW DEEP THE DIP IS, not merely that there is one. The speed climbs overall, so the stall
-    # is a dip in a rising line: asking only whether some step is smaller than the one before it
-    # is answered by floating point, and was -- a first version of this guard passed happily with
-    # the stall taken out of the curve, on steps that differed in their last bits. As shipped the
-    # speed falls to 0.80 of what it had reached; with the stall removed the deepest it falls to
-    # is 1.00. 0.95 sits in that gap with room on both sides.
-    rolling = [i for i in range(1, len(v)) if v[i - 1] > 0.2 * top]
-    assert rolling, "the wagon never gets up to a fifth of its own top speed"
-    depth, i0 = min((min(v[i:]) / v[i - 1], i) for i in rolling)
-    assert depth <= 0.95, ("once rolling, the speed never falls below %.2f of what it had "
-                           "reached, so there is no stall in this curve" % depth)
-    assert i0 < len(v) * 0.5, ("it does not slow until %d%% of the way out, which is a wagon "
-                               "arriving rather than one struggling to start" % (100 * i0 / len(v)))
-    assert max(v[i0:]) > v[i0 - 1], (
-        "it stalls and never recovers, which is a wagon stopping rather than a wagon starting")
-
-
-def test_the_bed_leans_by_how_hard_it_is_pulled_and_not_by_how_fast_it_is_going(tmpl):
-    """The deepest lean comes while the wagon is still barely moving.
-
-    IT IS THE WHOLE DIFFERENCE BETWEEN WEIGHT AND SPEED. A bed tipped by VELOCITY leans furthest
-    at the end, when the wagon is flat out -- which is what a wagon coasting looks like, not what
-    a wagon being started looks like. Tipped by ACCELERATION it leans furthest at the moment the
-    load breaks away and comes back up as the pull evens out. So: at the deepest lean the wagon
-    must still be slow.
-    """
-    out = _node(_wagon_prelude(tmpl),
-                "(function(){ var P = wagonProfile(200), v = speeds(P), i, hard = 0, soft = 0;"
-                " for (i = 0; i < P.a.length; i++){ if (P.a[i] > P.a[hard]) hard = i;"
-                " if (P.a[i] < P.a[soft]) soft = i; }"
-                " return {hard: hard, soft: soft, vAtHard: v[Math.min(hard, v.length - 1)],"
-                " vMax: Math.max.apply(null, v), n: P.a.length}; })()")
-    assert out["vAtHard"] < 0.25 * out["vMax"], (
-        "at its hardest pull the wagon is already at %.0f%% of its top speed, so the lean is "
-        "following the speed" % (100 * out["vAtHard"] / out["vMax"]))
-    assert out["soft"] > out["hard"], (
-        "the bed never comes back the other way after the break-away, so the stall is not drawn")
-
-
-def test_the_wheels_turn_by_the_distance_travelled_and_by_nothing_else(tmpl):
-    """The one expression that sets the wheels is distance over radius, run rather than read.
-
-    A WHEEL THAT KNOWS THE TIME CAN SLIP. The departure's duration, its easing and its frame rate
-    are all free to change -- and the moment the wheel angle is computed from any of them instead
-    of from how far the wagon has actually come, the wheels turn at a rate that has nothing to do
-    with the ground and the whole thing reads as a sticker sliding across a tile. So this takes
-    the template's own line, evaluates it against distances and radii it has never seen, and
-    requires the one answer that cannot slip.
-    """
-    body = _function(tmpl, "departMerchant")
-    m = re.search(r"var deg = (.*?);", body)
-    assert m, "departMerchant no longer has a `var deg = ...` to check"
-    got = _node("function deg(P, i, radius){ return %s; }" % m.group(1),
-                "[[10, 4], [106.2, 15.97], [1000, 31.5], [0, 8]].map(function(c){"
-                " return deg({d: [c[0]]}, 0, c[1]); })")
-    want = [d / r * 180 / math.pi for d, r in ((10, 4), (106.2, 15.97), (1000, 31.5), (0, 8))]
-    for a, b in zip(got, want):
-        assert abs(a - b) < 1e-9, "the wheels turn by %r where the distance says %r" % (a, b)
-
-
-def test_the_merchant_always_leaves_to_the_right(tmpl):
-    """One departure, not eight: no heading, no mirror, and always enough road to be gone.
-
-    HE IS ONE RECURRING CHARACTER DOING ONE RECURRING THING. An earlier version read the step
-    round the ring and sent him the way it pointed, mirroring the drawing for the leftward half.
-    It was defensible and it was wrong to watch -- the same event looked different depending on
-    which tile he happened to be standing on. So there is no direction in here at all, and this
-    guard is as much about the absence as about the distance: a heading that creeps back in is a
-    heading nobody asked for.
-    """
-    assert "function merchantHeading" not in tmpl, (
-        "the departure has grown a heading again, so he no longer always leaves the same way")
-    body = _code(_function(tmpl, "departMerchant"))
-    assert "scaleX" not in body, "the wagon is mirrored again, so he drives off to the left"
-    m = re.search(r"var travel = (.*?);", body)
-    assert m, "departMerchant no longer has a `var travel = ...` to check"
-    # FAR ENOUGH ON EVERY ARRANGEMENT THE SLIDERS REACH, not just on the shipped one: his LEFT
-    # edge has to pass the tile's right edge, or a sliver of wagon is left standing on the tile.
-    # THE TWO WIDTHS ARE DELIBERATELY DIFFERENT HERE, and that is the whole point of this
-    # half of the guard. The wagon is placed and moved in the board's own LAYOUT pixels --
-    # `style.left`, which is what departMerchant reads -- and the board is drawn scaled, so the
-    # same cell measures 267 wide in layout and 215.67 on screen. An earlier version of this
-    # test handed the stub one number for both and passed happily while the code subtracted a
-    # screen width from a layout offset: 79 pixels of road where 130 were needed, and about
-    # forty pixels of wagon vanishing where they stood. A stub that cannot tell the two apart
-    # cannot catch that, so this one tells them apart.
-    cases = [(267.0, 215.67, 140.59), (200.0, 160.0, 20.0), (380.0, 300.0, 310.0),
-             (150.0, 120.0, 0.0)]
-    got = _node("function travelFor(cell, L){ return %s; }" % m.group(1),
-                "%s.map(function(c){ return travelFor({clientWidth: c[0],"
-                " getBoundingClientRect: function(){ return {width: c[1]}; }},"
-                " {left: c[2], w: 96.5}); })" % json.dumps([list(c) for c in cases]))
-    for (layout, screen, left), travel in zip(cases, got):
-        # EVERY CASE HAS THE SCREEN WIDTH SMALLER THAN THE LAYOUT ONE, as the real board does,
-        # so this single assertion separates the two: measured in layout pixels it clears the
-        # tile, and measured in screen pixels it falls short of this line every time.
-        assert travel >= layout - left, (
-            "on a tile %r wide in layout (%r on screen) with the wagon at %r he travels only "
-            "%r, which leaves him standing on it" % (layout, screen, left, travel))
-
-
-def test_the_wagon_settles_when_it_stops_instead_of_simply_being_there(tmpl):
-    """The bed pitches forward, rocks back once, and finishes at exactly level.
-
-    IT IS THE DEPARTURE RUN BACKWARDS. Leaving, the bed leans away from the pull; arriving, the
-    load carries it over the axles the other way, so what is left when the wagon is halted is a
-    bed tipped FORWARD with nowhere to go but back. A settle that began at nought and worked up
-    to a tip would be a wagon starting to move again.
-
-    AND IT HAS TO LAND ON NOUGHT. What the rock hands back to is the resting marker, which is
-    the bed at zero degrees; a settle finishing a tenth of a degree out would snap that tenth
-    away in a single frame, at the one moment the player is looking straight at it.
-
-    ONCE, NOT A WOBBLE. Three crossings of the level line is over, back, and done.
-    """
-    pre = "\n".join([
-        "var MERCHANT_TIP_DEG = %s;" % _decl(tmpl, "MERCHANT_TIP_DEG"),
-        "var MERCHANT_SETTLE_SWINGS = %s;" % _decl(tmpl, "MERCHANT_SETTLE_SWINGS"),
-        "var MERCHANT_SETTLE_DAMP = %s;" % _decl(tmpl, "MERCHANT_SETTLE_DAMP"),
-        _function(tmpl, "wagonTip"),
-    ])
-    s = _node(pre, "Array.from({length: 241}, function(_, i){ return wagonTip(i / 240); })")
-    assert s[0] > 0.5, "the bed does not start tipped forward: it opens at %r" % s[0]
-    assert abs(s[-1]) < 0.02, (
-        "the settle ends at %r degrees rather than level, so the last of it is snapped away "
-        "in one frame" % s[-1])
-    crossings = sum(1 for i in range(1, len(s)) if (s[i] < 0) != (s[i - 1] < 0))
-    assert 1 <= crossings <= 4, (
-        "the bed crosses level %d times, which is a spring rather than a wagon settling"
-        % crossings)
-    assert min(s) < 0, "it never comes back past level at all, so it does not rock"
-    # and every swing is smaller than the one before it -- that is what damped means
-    assert abs(min(s)) < s[0], (
-        "it swings back further (%r) than it was tipped (%r), which no stopped load does"
-        % (min(s), s[0]))
-
-
-def test_the_last_of_the_roll_is_over_before_the_rocking_is(tmpl):
-    """He creeps forward into the stop and is still well before the bed stops moving.
-
-    A WAGON STILL CREEPING WHILE ITS BED SWINGS IS A WAGON ON ICE. The rock is what the STOP
-    produces, so the rolling has to be finished while the rocking is still going on -- and the
-    roll must never run backwards, because a wheel that reverses at the end of a journey is a
-    wheel that has been animated rather than driven.
-    """
-    pre = _function(tmpl, "wagonSettleRoll")
-    r = _node(pre, "Array.from({length: 101}, function(_, i){ return wagonSettleRoll(i / 100); })")
-    assert abs(r[0]) < 1e-9, "the roll does not start from nothing: %r" % r[0]
-    assert abs(r[-1] - 1) < 1e-9, "the roll never completes: it ends at %r" % r[-1]
-    for i in range(1, len(r)):
-        assert r[i] >= r[i - 1] - 1e-12, "the roll goes backwards at %d%%" % i
-    done = next(i for i in range(len(r)) if r[i] > 0.999)
-    assert done < 50, (
-        "he is still rolling %d%% of the way through the settle, so the bed rocks while the "
-        "wagon is still moving" % done)
-
-
-def test_the_arrival_changes_nothing_and_hands_back_what_it_found(tmpl):
-    """The rock is decoration over a board that is already correct.
-
-    THE MOVE HAS ALREADY HAPPENED BY THEN. arriveMerchant runs after moveMerchant, on a board
-    drawGrid has already drawn right, so it must not touch the state at all: if the layers are
-    missing, or a rebuild sweeps its pieces away mid-rock, what is left behind has to be the
-    resting wagon and nothing else. That is why the resting one is HIDDEN rather than removed --
-    the cheapest way to hand back to a thing is to have kept it.
-    """
-    body = _code(_function(tmpl, "arriveMerchant"))
-    assert "S.merchant =" not in body and "moveMerchant" not in body, (
-        "the arrival moves the Merchant, which is a second place the state changes")
-    assert "drawGrid" not in body, "the arrival rebuilds the board it was handed"
-    assert "rest.remove()" not in body, (
-        "the arrival removes the resting wagon instead of hiding it, so there is nothing to "
-        "hand back to if a rebuild interrupts the rock")
-    assert 'rest.style.visibility = "hidden"' in body and 'rest.style.visibility = ""' in body, (
-        "the resting wagon is not hidden and shown again around the rock")
-    assert "isConnected" in body, (
-        "the rock does not notice being swept away by a rebuild, so it goes on posing elements "
-        "that are no longer on the board")
-
-
-def test_the_board_is_empty_for_a_beat_between_leaving_and_arriving(tmpl):
-    """The move waits out MERCHANT_GAP_MS, and is dropped if he moved meanwhile.
-
-    THIRTY-TWO MILLISECONDS IS NOT ROOM FOR TWO SOUNDS. Measured on the built page: the wagon's
-    last visible pixel leaves at 98.4% of a run that is still accelerating, so leaving and
-    arriving were two names for one moment and two cues fired across it would have been one
-    noise. The pause is the sound's, not the picture's -- nothing is drawn during it.
-
-    AND THE TIMER IS NOT ALLOWED TO BE RIGHT ABOUT A STALE WORLD. A reset during the pause puts
-    the Merchant back where the build opened him; a timer that fired regardless would walk him
-    one tile on from there, which is a press nobody made. So the move is conditional on his
-    still standing where this departure left from -- the same lesson the orphan check learned,
-    at the other end of the run.
-    """
-    gap = _decl(tmpl, "MERCHANT_GAP_MS")
-    assert float(gap) > 0, "the gap is %s, so the two cues land on top of each other" % gap
-    body = _code(_function(tmpl, "departMerchant"))
-    assert "MERCHANT_GAP_MS" in body, "the departure no longer waits for anything"
-    # the move must be BEHIND the wait, not beside it
-    held = body[body.index("setTimeout"):]
-    assert "moveMerchant()" in held, "the move does not happen inside the pause"
-    assert "S.merchant !== from" in held, (
-        "the delayed move is not checked against where he actually is, so a reset during the "
-        "pause would move him from wherever the reset put him")
-    assert held.index("S.merchant !== from") < held.index("moveMerchant()"), (
-        "the check comes after the move, which is not a check")
-    for cue in ("wagon_leaves", "wagon_arrives"):
-        assert 'sfx("%s")' % cue in body, "nothing sounds the %s cue" % cue
-
-
-def test_a_rebuild_moves_the_films_rather_than_making_them_again(tmpl):
-    """buildFilms hands back the elements it already made, so a rebuild decodes nothing.
-
-    SEVENTEEN UNDECODED VIDEOS AT ONCE IS A BLINK, and drawGrid rebuilds the nine on every slider
-    event, every seat change and every move of the Merchant. A freshly made video carrying a
-    95 KB data URI starts at readyState 0 and takes a few hundred milliseconds to reach 4 --
-    measured on the board as 4, then 0 straight after a bare drawGrid(), then 4 again about
-    400 ms later -- and for that moment every marked tile has a video with nothing to paint.
-    Re-parenting what already exists costs nothing and decodes nothing.
-
-    RUN AGAINST A STUB RATHER THAN READ. What matters is the IDENTITY of the elements across two
-    builds, which no amount of reading the source establishes: the second call must hand back the
-    very same objects, and must not have made any more.
-    """
-    prelude = "\n".join([
-        "var made = 0;",
-        "function el(tag, cls, css, parent){ made++;"
-        " var e = {tag: tag, className: cls, dataset: {}, style: {}, kids: [],"
-        " setAttribute: function(){}, appendChild: function(k){ this.kids.push(k); }};"
-        " parent.appendChild(e); return e; }",
-        "var FILMS = {byPhase: {action: 'data:a', sow: 'data:b'}};",
-        "function filmPhases(slug){ return slug === 'city' ? ['sow'] : ['action', 'sow']; }",
-        _function(tmpl, "buildFilms"),
-        "var FILM_ELS = {};",
-        "function cell(){ return {kids: [], appendChild: function(k){ this.kids.push(k); }}; }",
-    ])
-    out = _node(prelude,
-                "(function(){ var a = cell(), b = cell();"
-                " buildFilms(a, 'north'); var first = made;"
-                " buildFilms(b, 'north'); "
-                " return {first: first, total: made, moved: a.kids.length === b.kids.length"
-                " && a.kids.every(function(e, i){ return e === b.kids[i]; }),"
-                " ids: a.kids.map(function(e){ return e.id; })}; })()")
-    assert out["first"] == 2, "the first build made %r films for a duty, not two" % out["first"]
-    assert out["total"] == out["first"], (
-        "a second build made %d more films instead of moving the ones that exist"
-        % (out["total"] - out["first"]))
-    assert out["moved"], "the second build did not put the same elements in the new cell"
-    assert out["ids"] == ["smoke-action-north", "smoke-sow-north"], (
-        "the films are no longer keyed by the id they already carry: %r" % out["ids"])
-
-
-def test_a_press_still_ends_in_the_one_function_that_moves_the_merchant(tmpl):
-    """The button runs the departure, and every way out of the departure is a move.
-
-    THE STATE STILL CHANGES IN ONE PLACE. moveMerchant has always been where the Merchant moves
-    and every guard about moving him is written against it; the departure runs IN FRONT of that
-    rather than instead of it. The danger of an animation is that it becomes a second place where
-    the state is set -- so this requires that the press reaches departMerchant, and that
-    departMerchant's only way of finishing is to call the old function.
-    """
-    code = _code(tmpl)
-    assert 'merch.addEventListener("click", departMerchant)' in code, (
-        "the merchant button no longer runs the departure")
-    body = _code(_function(tmpl, "departMerchant"))
-    assert body.count("moveMerchant()") == 2, (
-        "departMerchant reaches moveMerchant %d times; it should be exactly two -- the early "
-        "return when there is nothing to animate, and the end of the run"
-        % body.count("moveMerchant()"))
-    assert "S.merchant =" not in body, "the departure sets the state itself instead of moving him"
-
-
-def test_the_merchant_can_be_taken_apart_and_put_back_together(gen):
-    """The shipped layers, composed at the shipped pivots, ARE the shipped marker.
-
-    A CONSTANT BESIDE A DRAWING IS TWO PLACES FOR ONE FACT. MERCHANT_PIVOTS says where the axles
-    are and the drawing is where they actually are, and nothing stops those two drifting apart
-    except this. The build already refuses to animate a wagon that does not compose -- it sends
-    empty layers and a note -- so what this guard is really for is noticing that it HAS refused,
-    which on a board is otherwise indistinguishable from a wagon that simply never moves.
-    """
-    layers, notes = gen.bundled_merchant_layers()
-    assert layers, ("the merchant's layers were refused, so the wagon will not move: %s"
-                    % "; ".join(notes))
-    for key in ("body", "wheel", "bodyH", "wheelW", "wheelH", "rearL", "frontL", "wheelT",
-                "radius"):
-        assert key in layers, "the layers reach the page without %s" % key
-    assert layers["body"].startswith("data:image/png;base64,")
-    assert layers["wheel"].startswith("data:image/png;base64,")
-    # every measurement is a FRACTION of the box, so none of them may be a pixel count
-    for key in ("bodyH", "wheelW", "wheelH", "rearL", "frontL", "wheelT", "radius"):
-        assert 0 < layers[key] <= 1, "%s is %r, which is not a fraction of anything" % (
-            key, layers[key])
-    # the two wheels sit apart, and neither hangs off the drawing
-    assert layers["frontL"] > layers["rearL"], "the front wheel is not in front of the rear one"
-    assert layers["frontL"] + layers["wheelW"] <= 1.0, "the front wheel hangs off the marker"
-
-
-def test_a_wheel_that_is_not_its_own_disc_is_refused(gen, tmp_path, monkeypatch):
-    """A wheel whose file is wider than the pivots say turns about a point that is not its axle.
-
-    THE TRIM IS LOAD-BEARING. The board rotates the wheel about the CENTRE OF ITS BOX, which is
-    its axle only while the file is the disc and nothing else. A wheel re-exported with a margin
-    down one side still looks like a wheel, still composes close enough to pass by eye, and
-    wobbles. So the build measures it against the radius it was given and refuses the pair
-    rather than shipping a wobble.
-    """
-    from PIL import Image
-    fake = tmp_path / "markers"
-    (fake / "masters").mkdir(parents=True)
-    src = gen.MERCHANT_DIR
-    import shutil
-    for f in src.glob("merchant_*_v*"):
-        if f.is_file():
-            shutil.copyfile(f, fake / f.name)
-    wheel = sorted(fake.glob("merchant_wagon_wheel_v*"))[-1]
-    with Image.open(wheel) as im:
-        wide = Image.new("RGBA", (im.width + 6, im.height), (0, 0, 0, 0))
-        wide.alpha_composite(im.convert("RGBA"), (6, 0))
-    wide.save(wheel, "WEBP", lossless=True, quality=100, method=6, exact=True)
-    monkeypatch.setattr(gen, "MERCHANT_DIR", fake)
-    layers, notes = gen.bundled_merchant_layers()
-    assert not layers, "a wheel 6 pixels wider than its own disc was accepted"
-    assert any("axle" in n for n in notes), "the refusal does not say why: %r" % notes
-
-
-
-def test_every_cue_the_page_sounds_is_a_cue_the_build_bundles(tmpl, gen):
-    """Every `sfx("x")` in the page names a slot the build actually fills.
-
-    A CUE THAT RESOLVES TO NOTHING IS SILENCE WITH NOTHING SAYING WHY. The asset side of this
-    is already guarded -- every slot in CUE_SLOTS must have a clip or a recorded loan -- but
-    that guard walks the SLOTS, so a call in the page for a cue nobody ever declared is
-    invisible to it: sfx() looks the name up, finds no buffer, and returns. This walks the
-    other way, from the calls to the slots, and closes that side.
-
-    It was written because the author of the wagon cues did exactly that: wired two sfx()
-    calls for cues that were not in CUE_SLOTS, on the reasoning that they would simply be quiet
-    until the clips arrived. They would have been -- permanently and silently.
-    """
-    cues = sorted(set(re.findall(r'\bsfx\("([a-z_]+)"\)', _code(tmpl))))
-    assert cues, "the page sounds no cues at all, which cannot be right"
-    unknown = [c for c in cues if c not in gen.CUE_SLOTS]
-    assert not unknown, (
-        "the page sounds %s and the build bundles %s, so %s resolve%s to nothing"
-        % (cues, sorted(gen.CUE_SLOTS), unknown, "" if len(unknown) > 1 else "s"))
+    # THE MACHINERY THE BOX NEEDED IS GONE, NOT LEFT LYING. A fitted scale with nothing to fit
+    # is the kind of code a later reader believes.
+    for dead in ("HAND_SCALE", "HAND_SCALE_MAX", "HAND_SCALE_MIN", "HAND_FOOT",
+                 "HAND_MORE_SIZE", "handRow", "handRowAt", "drawHandHeld"):
+        assert dead not in tmpl, (
+            "`%s` is still on the page, and it fitted a hand to a frame the board no longer "
+            "draws" % dead)
+    # ASKED OF THE RULE AND NOT OF THE WORD, because the stylesheet says in a note where these
+    # three went and why -- a note this would otherwise read as the thing it is warning about.
+    for dead in (".hline", ".hcap", ".hmore"):
+        assert (dead + "{") not in tmpl, (
+            "`%s` still dresses the row of held figures that stood in the frame" % dead)
+
+    held = _code(_function(tmpl, "paintHandOnStatus"))
+    # ONE HEIGHT, AND THE WIDTH IS THE DRAWING'S OWN ANSWER. A second number here is a hand that
+    # can disagree with the picture it is drawn from.
+    assert "var fh = HAND_FIG_H" in held, (
+        "the hand works its own height out instead of taking the one the line can carry:\n%s"
+        % held)
+    assert "fh / HOOD.h" in held, (
+        "the width is a number of its own rather than the height against the figure's aspect, so "
+        "a hand can be drawn at a shape the board never draws:\n%s" % held)
+    assert float(_decl(tmpl, "HAND_FIG_H")) > 0
+
+    # THE BOARD'S OWN FIGURE, UNDER A CLASS THE SWEEP DOES NOT TAKE.
+    assert "hoodSvg(seatSwatchKey(S.seat))" in held, (
+        "the hand is not drawn in the seat's own robe through the swatch key, so every seat gets "
+        "the first one's:\n%s" % held)
+    assert '"handfig"' in held and '"fig"' not in held, (
+        "the held figures wear the class drawFigures sweeps, so they vanish on the next "
+        "render:\n%s" % held)
+    sweep = _code(_function(tmpl, "drawFigures"))
+    assert '".fig, .ftag"' in sweep, (
+        "the figure sweep no longer names what it clears, so what the hand must avoid wearing "
+        "cannot be read off it:\n%s" % sweep)
+
+    # AND THE SWATCH KEY, RUN AGAINST EVERY SEAT THE BOARD CAN SHOW. This is the bug, and a
+    # spelling check would have passed while it was present.
+    hood = _hood_of(gen)
+    players = geo.as_dict()["players"]
+    out = _node("\n".join([
+        "var GEO = {players: %s};" % json.dumps(players),
+        "var HOOD = {order: %s};" % json.dumps(list(hood["order"])),
+        _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "seatSwatchKey"),
+    ]), "({seats: %s.map(seatSwatchKey), stranger: seatSwatchKey('nobody')})"
+        % json.dumps([p["id"] for p in players]))
+
+    want = list(hood["order"])[:len(players)]
+    assert out["seats"] == want, (
+        "the seats are drawn in %s where the robes in order are %s" % (out["seats"], want))
+    assert len(set(out["seats"])) == len(players), (
+        "two seats share a robe, so two players' hands cannot be told apart: %s" % out["seats"])
+    assert out["stranger"] == want[0], (
+        "a seat the board does not know falls through to %r rather than the first robe"
+        % out["stranger"])
+
+    # AND THE COUNT IS SAID IN WORDS, which is what replaced the overflow numeral: a row that
+    # cannot overflow has nothing to count, and the number is useful anyway.
+    assert 'el("span", "handcount"' in held and '" left"' in held, (
+        "the hand no longer says how many are held, so the row is the only count and a row of "
+        "one reads as a picture:\n%s" % held)
 
 
 @needs_node
-def test_pressing_the_card_already_chosen_changes_nothing(tmpl):
-    """A SELECTION CAN ONLY BE REPLACED, WHICH IS A DECISION AND NOT AN OVERSIGHT.
+def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
+    """A PRESS THAT CHANGES NOTHING MUST COST NOTHING, AND THE REASON MOVED.
 
-    The brief promised "pressing the same one clears it" and the code never did it. Clearing was
-    dropped rather than built, because it had nowhere to go: `selectedBuilding()` falls back to
-    the newest live building whenever BUILDING_SEL is null, so the frame always shows something
-    and a cleared selection could only have meant "showing a different building". Pressing any
-    other card is the whole of undo.
+    `pickBuilding` used to return early when the pressed card was already chosen, and the early
+    return was load-bearing: without it a press ran the repaint, every card in effect was handed
+    a fresh element, and the light crossing each of their names jumped back to the start. The
+    animation was restarted by the rebuild, so the only way to not restart it was to not repaint.
 
-    THE NO-OP HAS TO BE A REAL NO-OP, not merely a selection that lands on the same value. The
-    early return is what keeps a press off the repaint path: without it, pressing the lit card
-    would call markBuildingSel and drawFrame, and every card in effect would be handed a fresh
-    element to animate -- which is the cost drawBuildings was restructured to avoid.
+    THE REPAINT DOES NOT REBUILD ANY MORE, so the early return has nothing left to protect and is
+    gone. A site is built once and `paintBuildingSites` only DRESSES it -- and it sets the sweep
+    on a name solely when that name is not already sweeping. The light carries on across a
+    repaint, which it has to: the phase changes without the layout changing, so the pass runs
+    constantly and every run would otherwise be a stutter on every lit name at once.
 
-    Falsify: drop the early return; set BUILDING_SEL to null when the pressed card is already
-    selected; repaint anyway.
+    AND THAT IS WHY THIS IS ASKED OF THE PASS AND NOT OF THE PRESS. Guarding the early return
+    would guard a workaround; the claim worth holding is the one the workaround existed for.
+
+    SELECTION STILL ONLY REPLACES. Pressing the same site again leaves it selected rather than
+    clearing it -- the panel has an × of its own for that, and two ways out of one box is one
+    more than the board needs.
+
+    Falsify: call setSweep unconditionally; rebuild the sites from the dressing pass; clear the
+    selection when the pressed site is already selected.
     """
-    out = _node("\n".join([
-        "var BUILDING_SEL = 'guild';",
-        "var painted = 0, framed = 0;",
-        "function markBuildingSel(){ painted++; }",
-        "function drawFrame(){ framed++; }",
-        _function(tmpl, "pickBuilding"),
-    ]), "(function(){"
-        " pickBuilding('guild');"
-        " var same = {sel: BUILDING_SEL, painted: painted, framed: framed};"
-        " pickBuilding('kogge');"
-        " var other = {sel: BUILDING_SEL, painted: painted, framed: framed};"
-        " return {same: same, other: other};"
-        "})()")
+    sites = _code(_function(tmpl, "paintBuildingSites"))
+    # IT DRESSES AND DOES NOT BUILD. A rebuild here is the restart coming back by another route.
+    for builds in ("el(", "innerHTML", "appendChild"):
+        assert builds not in sites, (
+            "the dressing pass uses `%s`, so it builds rather than dresses and every run hands "
+            "the lit names a new element:\n%s" % (builds, sites))
 
-    assert out["same"]["sel"] == "guild", (
-        "pressing the chosen card changed the selection to %r; clearing was dropped by decision"
-        % out["same"]["sel"])
-    assert (out["same"]["painted"], out["same"]["framed"]) == (0, 0), (
-        "pressing the chosen card repainted the stack and redrew the frame, so every lit card "
-        "was handed a new element to animate for no change")
-    assert out["other"]["sel"] == "kogge", "pressing another card did not replace the selection"
-    assert (out["other"]["painted"], out["other"]["framed"]) == (1, 1), (
-        "a real change did not repaint exactly once: %s" % (out["other"],))
+    # ---- AND THE SWEEP, RUN. The sites are faked because what is being asked is which of them
+    # setSweep is called for -- not what any of it draws.
+    out = _node("\n".join([
+        'var BUILDINGS = {round: 8, rows: ['
+        '  {id: "guild", liveRound: 4}, {id: "kogge", liveRound: 4},'
+        '  {id: "well", liveRound: 9}]};',
+        'var S = {seat: "p1"};',
+        'var GRID = {word: null};',
+        'var GEO = {buildings: {wordSize: 14}};',
+        'var BUILDING_SEL = null;',
+        'var LIT = {guild: true, kogge: true, well: false};',
+        'var ENGRAVING_WAITING = "#65727D";',
+        'var SWEPT = [];',
+        'function px(n){ return n + "px"; }',
+        'function engravingInk(){ return "#91AA6A"; }',
+        'function inEffectFor(b){ return !!LIT[b.id]; }',
+        'function setSweep(one){ SWEPT.push(one.dataset.building); }',
+        # A SITE WITH THE FOUR THINGS THE PASS TOUCHES: a name to class, a round to write, an
+        # attribute to set and a property to hang the ink on.
+        'function fakeSite(id){',
+        '  var cls = {};',
+        '  return {dataset: {building: id},',
+        '          classList: {toggle: function(n, on){ cls[n] = !!on; },',
+        '                      contains: function(n){ return !!cls[n]; }},',
+        '          style: {setProperty: function(){}},',
+        '          setAttribute: function(){},',
+        '          querySelector: function(){ return {}; },',
+        '          lit: function(){ return !!cls["in-effect"]; }};',
+        '}',
+        'var SITES = ["guild", "kogge", "well"].map(fakeSite);',
+        'var board = {querySelectorAll: function(){ return SITES; }};',
+        'var document = {documentElement: {style: {setProperty: function(){}}}};',
+        _function(tmpl, "buildingWordSize"),
+        _function(tmpl, "paintBuildingSites"),
+        'function pass(){ SWEPT = []; paintBuildingSites();',
+        '  return {swept: SWEPT, lit: SITES.map(function(o){ return o.lit(); })}; }',
+    ]), "({first: pass(), again: pass(), third: pass(),"
+        "  afterGoingOut: (LIT.guild = false, pass()),"
+        "  afterComingBack: (LIT.guild = true, pass())})")
+
+    assert out["first"]["swept"] == ["guild", "kogge"], (
+        "the first pass does not start the light on the lit names: %s" % out["first"])
+    assert out["first"]["lit"] == [True, True, False], (
+        "the pass does not mark what is in effect: %s" % out["first"])
+    # THE WHOLE POINT: the second and third passes change nothing, so they start nothing.
+    for key in ("again", "third"):
+        assert out[key]["swept"] == [], (
+            "a repaint restarts the light on %s, so every lit name stutters whenever anything "
+            "at all is repainted" % out[key]["swept"])
+        assert out[key]["lit"] == [True, True, False], (
+            "a repaint changed what is lit without anything changing: %s" % out[key])
+    # AND A NAME THAT GOES OUT AND COMES BACK IS STARTED AGAIN, which is the other half: a pass
+    # that never calls setSweep would also pass the test above.
+    assert out["afterGoingOut"]["swept"] == [] and out["afterGoingOut"]["lit"][0] is False, (
+        "a name going out either keeps its light or is swept on the way: %s"
+        % out["afterGoingOut"])
+    assert out["afterComingBack"]["swept"] == ["guild"], (
+        "a name coming back into effect is not given its light again: %s"
+        % out["afterComingBack"])
+
+    # ---- AND THE SELECTION STILL ONLY REPLACES, which is where the early return used to live.
+    sel = _node("\n".join([
+        "var BUILDING_SEL = 'guild';",
+        "function paintBuildingPanel(){}",
+        "function paintBuildingSites(){}",
+        _function(tmpl, "pickBuilding"),
+    ]), "(function(){ pickBuilding('guild'); var same = BUILDING_SEL;"
+        " pickBuilding('kogge'); return {same: same, other: BUILDING_SEL}; })()")
+    assert sel["same"] == "guild", (
+        "pressing the site already being read cleared it, and the panel's own x is the way out")
+    assert sel["other"] == "kogge", "pressing another site did not replace the selection"
+
 
 
 @needs_node
@@ -14720,9 +11229,9 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     Falsify: paint every arrived line gold; key the colour on the arrival round alone, which is
     what it used to do; key it on `reason` being null, which misses the unaffordable hire.
     """
-    paint = _code(_function(tmpl, "drawFrame"))
+    paint = _code(_function(tmpl, "paintBuildingPanel"))
     assert "b.usable" in paint, (
-        "the frame paints its terms line without consulting `usable`, so a refusal can still "
+        "the panel paints its terms line without consulting `usable`, so a refusal can still "
         "arrive in the colour that means you may take it")
     match = re.search(r"color:\s*\(([^)]*)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint)
     assert match, "the gold branch of the terms colour is no longer a condition this can read"
@@ -14733,14 +11242,15 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
 
 
 @needs_node
-def test_a_hire_is_one_press_in_the_frame_and_is_drawn_only_where_it_may_be_taken(tmpl):
+def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_taken(tmpl):
     """SELECT THE CARD, PRESS THE BUTTON ON IT. That is the whole transaction.
 
     IT USED TO ASK TWICE AND THE SECOND PRESS WAS PAYING FOR THE FIRST ONE'S AMBIGUITY. The hire
     mark stood in the control row with twelve cards beside it, so pressing it could only mean
     "the selected one" -- and the confirm was where you checked the board had the same card in
-    mind as you did. The press is in the frame now, on the card it hires, under the two lines
-    saying what that card does and what it costs. The thing you click IS the thing you are
+    mind as you did. The press moved into the frame, on the card it hires; it is in the PANEL
+    now, which is that frame's words opened over the site that was pressed, under the two lines
+    saying what the building does and what it costs. The thing you click IS the thing you are
     reading, so there is nothing left for a second press to confirm. Redo turn is the way back.
 
     AND IT IS DRAWN ONLY WHERE A HIRE MAY BE TAKEN, which is the second thing the move buys. The
@@ -14788,9 +11298,8 @@ def test_a_hire_is_one_press_in_the_frame_and_is_drawn_only_where_it_may_be_take
         _function(tmpl, "committable"),
         _function(tmpl, "windowPassed"),
         _function(tmpl, "inEffectFor"),
-        "function markBuildingSel(){}",
-        "function paintBuildingsInEffect(){}",
-        "function drawFrame(){}",
+        "function paintBuildingSites(){}",
+        "function paintBuildingPanel(){}",
         "function setStatus(){}",
         _function(tmpl, "buildingById"),
         _function(tmpl, "hireableNow"),
@@ -14961,7 +11470,7 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
         assert out[when]["waiting"] == grey
 
 
-def test_the_names_are_re_inked_every_render_and_not_only_when_built(tmpl):
+def test_the_sites_are_re_inked_every_render_and_not_only_when_built(tmpl):
     """A RULE NOBODY ASKS AGAIN IS A RULE THAT DOES NOT RUN, and this one was exactly that.
 
     `buildingInk` was taught that a window can close, its own guard passed, the sets arrived in
@@ -14969,27 +11478,178 @@ def test_the_names_are_re_inked_every_render_and_not_only_when_built(tmpl):
     colour when it BUILDS the card, and `drawGrid` builds cards only when a rectangle moves. A
     phase closing a window moves nothing, so nothing was rebuilt and nothing re-inked.
 
-    THE FIX IS THE SHAPE THE IRON ALREADY HAS. `paintBuildingsInEffect` exists because whose
-    board this is changes without the layout changing; the ink changes the same way, so it is
-    repainted beside it from the same place.
+    THE FIX IS THE SHAPE THE IRON ALREADY HAD. A painter existed because whose board this is
+    changes without the layout changing; the ink changes the same way, so it is repainted beside
+    it from the same place.
+
+    AND THREE PAINTERS BECAME ONE, WHICH IS WHY THIS NAME MOVED. The stack had one for its
+    names, one for the iron on its cards and one for which card wore its own border. A site is a
+    single object that wears all of it -- the engraving's ink, the name's hue, the sweep and the
+    pressed state -- so splitting the answer three ways would be three places to forget. The
+    claim is unchanged: the region is re-asked every render and not only when a rectangle moves.
 
     This is a wiring test on purpose: the colour rule has a guard of its own above, and that
     guard passed throughout the bug.
 
-    Falsify: drop the call from render(); set the ink only in drawBuildings; repaint from
-    drawGrid, which the phase does not run.
+    Falsify: drop the call from render(); set the ink only where the sites are built; repaint
+    from drawGrid, which the phase does not run.
     """
-    assert "function paintBuildingNames" in tmpl, (
-        "there is no per-render repaint for the names, so an ink rule can only take effect when "
+    assert "function paintBuildingSites" in tmpl, (
+        "there is no per-render repaint for the sites, so an ink rule can only take effect when "
         "a rectangle happens to move")
     rendered = _code(_function(tmpl, "render"))
-    assert "paintBuildingNames()" in rendered, (
-        "render() does not re-ink the names, so a window closing leaves every card the colour it "
+    assert "paintBuildingSites()" in rendered, (
+        "render() does not re-ink the sites, so a window closing leaves every name the colour it "
         "was built in:\n%s" % rendered)
-    # AND IT IS NOT ONLY IN drawGrid, which is the place that cannot answer a phase change.
+    # AND THE INK IS SET THERE AND NOT WHERE THE SITES ARE BUILT, which is the place that cannot
+    # answer a phase change.
+    sites = _code(_function(tmpl, "paintBuildingSites"))
+    assert "--engraving-ink" in sites and "in-effect" in sites, (
+        "the per-render pass sets neither the engraving's ink nor the sweep, so what it repaints "
+        "is not the thing that changes with the phase:\n%s" % sites)
+    built = _code(_function(tmpl, "drawBuildings"))
+    assert "--engraving-ink" not in built, (
+        "the ink is written where a site is BUILT as well, which is a second answer that only "
+        "agrees with the first until a phase moves")
+    # AND NOT ONLY IN drawGrid, which is the place that cannot answer a phase change.
     grid = _code(_function(tmpl, "drawGrid"))
-    assert "paintBuildingNames()" not in grid or "paintBuildingNames()" in rendered, (
+    assert "paintBuildingSites()" not in grid or "paintBuildingSites()" in rendered, (
         "the repaint lives only where the layout is rebuilt")
+
+
+@needs_node
+def test_the_engraving_is_one_cut_inked_by_whoever_owns_it(tmpl, gen):
+    """ONE FILE PER BUILDING, SIX THINGS IT CAN SAY.
+
+    A site's picture is a CSS mask with a background colour behind it, which is why there is one
+    cut per building rather than one per state: market amber, four owners' hues, slate before it
+    arrives and red once it is donated are one drawing and six fills. Six files would be six
+    chances for one of them to be the wrong drawing, and the day an engraving is redrawn there
+    would be six to replace.
+
+    AND THE COLOUR FOLLOWS THE OWNER, NEVER THE HIRER. A building you have hired for the turn
+    stays the colour of whoever owns it; what says you have it is the NAME going to your colour.
+    Two facts in two places, so neither has to be read against the other -- and a hire that
+    recoloured the engraving would claim you own it.
+
+    THE ENGRAVING PALETTE IS ITS OWN, AND LIGHTER THAN THE ROBES. A robe is a solid figure a few
+    hundred pixels tall and an engraving is a line drawing: the same hue that reads as a colour
+    on a robe reads as a smudge at 90 x 58. So there are four engraving hues against the four
+    robes, each no darker than the robe it answers to -- bone is already light enough and is the
+    same in both, which is why this asks for "no darker" and then proves three of the four moved.
+
+    Falsify: ink from the hirer; add a second file per state; use the robe colours; let an
+    unowned or unarrived building take an owner's hue.
+    """
+    # ONE CUT, PAINTED THROUGH. The mask is the drawing and the colour is behind it.
+    ink = _rule(tmpl, ".bink")
+    assert "var(--engraving)" in (ink.get("mask", "") + ink.get("-webkit-mask", "")), (
+        "the engraving is not painted as a mask, so one file cannot serve every state: %s" % ink)
+    assert "var(--engraving-ink" in ink.get("background-color", ""), (
+        "the colour behind the mask is not the per-site property, so the fill cannot follow an "
+        "owner: %s" % ink)
+    assert "<img" not in _code(_function(tmpl, "drawBuildings")), (
+        "a site draws its engraving as an image, which takes a file per state and cannot be "
+        "inked at all")
+
+    # AND THE INK ITSELF, RUN OVER EVERY STATE A SITE CAN BE IN.
+    hood = _hood_of(gen)
+    out = _node("\n".join([
+        "var HOOD = {order: %s};" % json.dumps(list(hood["order"])),
+        "var ENGRAVING_SWATCH = %s;" % _decl(tmpl, "ENGRAVING_SWATCH"),
+        "var ENGRAVING_OPEN = %s;" % _decl(tmpl, "ENGRAVING_OPEN"),
+        _function(tmpl, "engravingInk"),
+    ]), "({open: engravingInk({owner: null}),"
+        "  absent: engravingInk({}),"
+        "  owned: [0, 1, 2, 3].map(function(i){ return engravingInk({owner: i}); }),"
+        "  hiredNotOwned: engravingInk({owner: null, hiredBy: 2}),"
+        "  ownedAndHired: engravingInk({owner: 0, hiredBy: 2}),"
+        "  stranger: engravingInk({owner: 9})})")
+
+    swatch = json.loads(_decl(tmpl, "ENGRAVING_SWATCH").replace("'", '"')
+                        .replace("sage:", '"sage":').replace("pewter:", '"pewter":')
+                        .replace("plum:", '"plum":').replace("bone:", '"bone":'))
+    want = [swatch[k] for k in hood["order"]]
+    assert out["owned"] == want, (
+        "the four seats ink as %s where the engraving palette in seat order is %s"
+        % (out["owned"], want))
+    assert len(set(out["owned"])) == 4, (
+        "two seats ink an engraving the same colour: %s" % out["owned"])
+    opening = out["open"]
+    assert out["absent"] == opening, (
+        "a row with no `owner` key at all inks as %r rather than the market's own amber"
+        % out["absent"])
+    assert out["stranger"] == opening, (
+        "an owner the seat table does not have inks as %r rather than falling back to the "
+        "market's amber" % out["stranger"])
+
+    # THE HIRER IS NOT CONSULTED, WHICH IS THE CLAIM. Both halves: a hire does not colour an
+    # unowned building, and it does not recolour one somebody else owns.
+    assert out["hiredNotOwned"] == opening, (
+        "hiring an unowned building inked it %r, which says you own it" % out["hiredNotOwned"])
+    assert out["ownedAndHired"] == want[0], (
+        "hiring somebody else's building repainted it %r instead of leaving it its owner's"
+        % out["ownedAndHired"])
+    assert "hiredBy" not in _code(_function(tmpl, "engravingInk")), (
+        "the ink reads the hirer, so the engraving and the name would be saying the same thing "
+        "twice and could disagree")
+
+    # AND THE PALETTE IS LIGHTER THAN THE ROBES, MEASURED.
+    robes = hood["swatch"]
+    darker = [k for k in hood["order"] if _lum(_hex(swatch[k])) < _lum(_hex(robes[k]))]
+    assert not darker, (
+        "%s ink darker than the robe of the same name, so a line drawing is being given a hue "
+        "chosen for a solid figure" % darker)
+    lighter = [k for k in hood["order"] if _lum(_hex(swatch[k])) > _lum(_hex(robes[k]))]
+    assert len(lighter) >= 3, (
+        "only %s were lifted off the robes, so the engraving palette is the robes' with extra "
+        "steps" % lighter)
+
+
+def test_the_hire_press_stands_on_a_duty_plate_and_adds_nothing(tmpl, geo):
+    """THE FRAME ROUND THE PRESS IS THE DUTY ICONS' FRAME, NOT A LOOKALIKE.
+
+    A duty action's icons stand on a plate -- a border, a ground and a corner -- and the hire
+    press asked for the same look. The press is ONE mark where a duty's plate holds two, so the
+    frame is narrower; everything else about it has to be the duty plate's or the two will drift
+    the first time either is retuned.
+
+    SO IT CARRIES `.iplate` AND ADDS NOTHING. The class brings the border, the ground and the
+    corner from the stylesheet, `.hplate` adds only the one thing a plate in a panel needs,
+    which is to answer the pointer -- a duty's plate is scenery and this one holds the only
+    control in the panel. The size is built from the two numbers a duty plate is built from, so
+    a retuned seal or padding moves this with them.
+
+    Falsify: give the press a border, a ground or a corner of its own; size it from a number
+    typed here; let `.hplate` restate what `.iplate` already says.
+    """
+    drawn = _code(_function(tmpl, "drawHirePress"))
+    assert '"iplate hplate"' in drawn, (
+        "the press's ground is not a duty plate, so its border and corner are a second opinion "
+        "about what a plate looks like:\n%s" % drawn)
+    for own in ("borderWidth", "borderColor", "borderStyle", "background", "boxShadow"):
+        assert own not in drawn, (
+            "the press's ground sets its own `%s` rather than taking the plate's:\n%s"
+            % (own, drawn))
+    # THE SIZE AND THE CORNER ARE BOTH TAKEN. plateHeight() is what a duty plate is built from,
+    # and the corner is set here because that is how every OTHER plate on this board gets it --
+    # `.iplate` carries the border and the ground and leaves the radius to the drawing, so the
+    # press setting it from GEO.ribbon.radius is following the duty plates rather than deciding.
+    assert "plateHeight()" in drawn, (
+        "the press's ground is sized from something other than a duty plate's own height, so a "
+        "retuned seal leaves it behind:\n%s" % drawn)
+    assert "GEO.ribbon.radius" in drawn, (
+        "the corner is not the one every other plate wears:\n%s" % drawn)
+    assert "GEO.marks.pad" in drawn, (
+        "the mark is inset by a number of its own rather than by the padding every mark on this "
+        "board keeps:\n%s" % drawn)
+
+    # AND `.hplate` SAYS ONE THING. A second copy of what `.iplate` already declares is a copy
+    # that stops agreeing with it.
+    rule = _rule(tmpl, ".binfo .hplate,.binfo .hirepress")
+    assert rule == {"pointer-events": "auto"}, (
+        "the press's plate restates the duty plate's own rules rather than adding only the "
+        "pointer it needs: %s" % rule)
 
 
 

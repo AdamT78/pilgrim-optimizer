@@ -1843,6 +1843,11 @@ def build() -> tuple[str, list]:
     sfx, xnotes = assets.bundled_sfx(CUE_SLOTS)
     beds, dnotes = assets.bundled_beds()
     controls, cnotes = assets.bundled_controls()
+    # THE BUILDING ENGRAVINGS, WHICH ARE NOT FITTED TO THEIR INK LIKE THE MARKS ARE. A mark is
+    # trimmed so a row of them reads as one set at one size; an engraving is a mask contained in
+    # its own box by the stylesheet, and trimming it would make a wide building and a tall one
+    # the same height, which is the opposite of what the drawings are for.
+    engravings, enotes = assets.bundled_engravings()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1882,7 +1887,7 @@ def build() -> tuple[str, list]:
     kinotes += chnotes
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
-    notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
+    notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes + enotes
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1917,7 +1922,8 @@ def build() -> tuple[str, list]:
         "__GEOMETRY__": json.dumps(G.as_dict()),
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
-        "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe}),
+        "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
+                                  **engravings}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so
@@ -2074,14 +2080,17 @@ def main() -> None:
     # the control column's, then the building stack's -- and it is the SECOND CARD's now, so the
     # wheel is symmetrical about the gap between the two pictures it is a choice about. This copy
     # said 1174 while the page drew 1004 until the guard ran.
+    # AND A FOURTH TIME, WHICH IS WHAT THE GUARD IS FOR. The far end was the stack's own edge
+    # until the stack became two columns flanking the wheel and nothing stood on that line; the
+    # vertical margin was the CARD's x until the row moved right and the card stopped standing on
+    # the board's margin. Both are read from the names geometry publishes now -- gridW and x0 --
+    # so this copy can only drift by being edited, not by the board moving under it.
     card = d["slots"]["actionA"]
-    far = {"x": d["buildings"]["colX"] - d["gap"], "width": 0}
-    m = card["x"]
+    m = d["x0"]
     lift = d["art"]["y"] - (d["status"]["y"] + d["status"]["height"] + 16)
     top = (card["y"] - lift) + card["height"] + m
     print("  the duty grid is fitted to %d x %d at (%d, %d), margin %d, read at draw time"
-          % ((far["x"] + far["width"]) - card["x"], d["canvas"]["height"] - top - m,
-             card["x"], top, m))
+          % (d["gridW"], d["canvas"]["height"] - top - m, card["x"], top, m))
     # WHO IS ON THE WHEEL AT EACH TABLE SIZE, read out for the same reason the ring is: eight
     # neutral placeholders are the kind of thing that goes unlooked-at, and a seed one tile out
     # is invisible on the page and obvious in a line of names.

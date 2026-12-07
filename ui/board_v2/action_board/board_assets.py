@@ -49,6 +49,7 @@ ART_DIR = BOARD / "duty_actions"
 SFX_DIR = BOARD / "sfx"
 BACKDROP_DIR = BOARD / "backdrop"
 CONTROL_DIR = BOARD / "controls" / "icons"
+ENGRAVING_DIR = BOARD / "buildings" / "engravings"
 MANIFEST = BOARD / "metadata" / "action_board.json"
 
 # A duty's marks live under its own folder, beside the pictures of its actions, because they are
@@ -290,7 +291,14 @@ def slot_of(rel: str, entry: dict) -> str | None:
     return None
 
 
-def _inline(path: pathlib.Path, size: tuple | None, fmt: str = "JPEG") -> str:
+def _inline(path: pathlib.Path, size: tuple | None, fmt: str = "JPEG",
+            extra: dict | None = None) -> str:
+    """`extra` is for a format whose default would damage the file.
+
+    WEBP DEFAULTS TO LOSSY AT QUALITY 80, which is right for a photograph and wrong for a mask:
+    the building engravings carry their whole drawing in the alpha channel, and a lossy pass
+    there frays every edge the board then paints an owner's colour through.
+    """
     from PIL import Image
     im = Image.open(path)
     im = im.convert("RGB") if fmt == "JPEG" else im.convert("RGBA")
@@ -298,7 +306,7 @@ def _inline(path: pathlib.Path, size: tuple | None, fmt: str = "JPEG") -> str:
         im = im.resize(size, Image.LANCZOS)
     buf = io.BytesIO()
     im.save(buf, fmt, **({"quality": ART_JPEG_Q, "optimize": True} if fmt == "JPEG"
-                         else {"optimize": True}))
+                         else dict({"optimize": True}, **(extra or {}))))
     return "data:image/%s;base64,%s" % (fmt.lower() if fmt != "JPEG" else "jpeg",
                                         base64.b64encode(buf.getvalue()).decode("ascii"))
 
@@ -518,6 +526,54 @@ def bundled_controls() -> tuple[dict, list]:
     return out, notes
 
 
+
+def bundled_engravings() -> tuple[dict, list]:
+    """One mask per building, inlined at the size it was filed rather than at twice the board.
+
+    A MASK IS NOT A PICTURE AND IS NOT RESIZED HERE. The board paints it through a CSS mask at
+    90 x 58 and the files are 256 wide, which is nearly three times that -- enough for a 2x
+    screen with room to spare. Resizing to an exact box would also be the one place that could
+    distort them, because a site's box and the drawing's own 3:2 are not the same shape; the
+    stylesheet contains them instead.
+
+    LOSSLESS, FOR THE REASON `_inline`'s `extra` exists. The whole drawing is in the alpha
+    channel; a lossy pass frays every edge the owner's colour is then painted through.
+
+    THE RECORD GATES THESE AS IT GATES EVERY OTHER CUT. A file with no attribution entry is left
+    out and NAMED, so a building that silently lost its engraving is a note rather than a hole.
+    """
+    notes: list = []
+    out: dict = {}
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return {}, ["Pillow is not installed, so no building engravings are built in."]
+    if not ENGRAVING_DIR.is_dir():
+        return {}, ["no buildings/engravings/ folder at %s, so the sites draw nothing"
+                    % ENGRAVING_DIR]
+    rec: dict = {}
+    if ATTRIB_FILE.is_file():
+        rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = image_suffixes()
+    # EVERY CUT ON DISK, AND THE BUILDING IS READ OFF THE NAME. The board draws whichever twelve
+    # a recording deals, and which twelve that is changes with the scenario -- so the bundle is
+    # the catalogue rather than the deal, and a recording that deals a building nobody has drawn
+    # yet gets a site with no picture rather than a missing site.
+    found: dict = {}
+    for f in sorted(ENGRAVING_DIR.glob("building_*_engraving_v*")):
+        if not f.is_file() or f.suffix.lower() not in want:
+            continue
+        key = f.name[len("building_"):f.name.index("_engraving_v")]
+        found[key] = f                       # sorted ascending, so _v03 beats _v02
+    for key, f in sorted(found.items()):
+        rel = "buildings/engravings/%s" % f.name
+        if rel not in rec:
+            notes.append("%s: no attribution entry, left out" % rel)
+            continue
+        out["engraving:%s" % key] = _inline(f, None, "WEBP", {"lossless": True})
+    if not out:
+        notes.append("no building engravings were bundled, so every site draws an empty box")
+    return out, notes
 
 def cue_voices(slot: str) -> list[pathlib.Path]:
     """Every clip that answers one cue: `general/<CUE_SET>_<slot>[_<voice>]_sfx_vNN.ogg`.

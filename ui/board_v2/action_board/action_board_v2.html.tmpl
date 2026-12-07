@@ -482,7 +482,7 @@ body.measuring #canvaskeys{display:block}
    than the face, the weight and the tracking being typed twice. The SIZE is the one thing that
    differs and it arrives inline, from geometry, because a card is a quarter of a duty card's
    height and the caption was sized for the larger of the two. */
-.art .nm, .bcard .nm{position:absolute;left:0;right:0;top:0;font-family:Georgia,serif;font-weight:600;
+.art .nm{position:absolute;left:0;right:0;top:0;font-family:Georgia,serif;font-weight:600;
   letter-spacing:.11em;text-transform:uppercase;color:var(--ink);
   /* THE DARK IS ON THE LETTERS, NOT OVER THE PICTURE. Three stacked shadows: a tight one that
      separates the stroke from whatever it lands on, a wider soft one that carries the separation
@@ -804,37 +804,110 @@ body.measuring #canvaskeys{display:block}
    or not at all -- so a card wearing `.iplate` was drawn and then swept on the first slider
    event, with nothing saying so. It takes the same two declarations from the same two
    variables instead, so the ground and the edge still cannot drift from the plates'. */
-.bcard{position:absolute;border:1px solid var(--plate-edge);background:var(--plate-ground)}
-/* AND A CARD DROPS THE TRACKING, WHICH IS THE ONE PART OF THAT TITLE THAT IS WIDTH. A duty card
-   is 494 across and can afford .11em between letters; a building card is 154, and the first
-   build of this stack wrapped CONFESSION BOX onto two lines and pushed it into its own
-   countdown. The face, the weight and the capitals are what make the two read as one system --
-   the tracking was carrying no meaning at this size, and it was the only thing between the
-   longest name and the room it has. */
-.bcard .nm{letter-spacing:normal}
-/* AND THE IRON GOES HERE, AFTER THE CARD, WHICH IS THE WHOLE OF ITS PLACEMENT RULE.
-   `.bcard.is-in-effect` is two classes against `.bcard`'s one, so it would win from anywhere in
-   this sheet -- but the pack it comes from says to load it after the existing card styles, and
-   a rule that depends on specificity rather than on order is a rule that breaks the first time
-   somebody writes `.bcard.sel` and wonders why the iron went.
-   IT IS SUBSTITUTED WHOLE AND UNEDITED, keyframes and all, with its one url replaced by the
-   inlined sheet; see bundled_orbit() in the generator for why the pair travels together and why
-   nothing here is reformatted. It is 1.7 MB of the page, which is most of the page. */
+/* ===== THE TWO BUILDING COLUMNS ==============================================================
+   The grid is placed in board pixels by drawBuildings, which measures the wheel; everything here
+   is what a site LOOKS like and never where it stands. */
+.bgrid{position:absolute;display:grid;grid-template-columns:repeat(2,var(--site-w));
+  grid-auto-flow:column;justify-content:space-between;align-content:center;pointer-events:none}
+.bsite{position:relative;pointer-events:auto;appearance:none;-webkit-appearance:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;
+  margin:0;padding:0;border:0;background:transparent;cursor:pointer;
+  font:500 17.5px/22px Georgia,serif;white-space:nowrap;outline:none}
+/* THE ENGRAVING IS A MASK AND NOT A PICTURE, which is the whole reason one file per building is
+   enough: the ink is a background colour the state sets, so an owner's colour costs nothing and
+   there is no second file to keep in step with the first. */
+.bink{display:block;width:var(--ink-w);height:var(--ink-h);pointer-events:none;
+  background-color:var(--engraving-ink,#B98354);
+  -webkit-mask:var(--engraving) center bottom/contain no-repeat;
+  mask:var(--engraving) center bottom/contain no-repeat}
+.bsite.upcoming .bink{opacity:.73}
+.bsite.donated .bink{opacity:.55}
+.bname{position:relative;display:inline-block;color:#B98354;text-shadow:0 1px 2px #000}
+.bsite.upcoming .bname{color:#92999E}
+.bsite.donated .bname{color:var(--building-donated,#b5503f)}
+/* HOVER UNDERLINES THE NAME. No frame and no glow: the engraving is the drawing, and a box drawn
+   round it would be the board inventing a second object to say "the pointer is here".
+   ONE UNDERLINE AT ONE WEIGHT, IN THE NAME'S OWN COLOUR. It was 1px on hover and 2px in gold
+   when chosen, so the line thickened and changed colour as the pointer crossed it -- two marks
+   for one thing. Which building is being READ is said by the panel standing open. */
+.bsite:hover .bname,.bsite:focus-visible .bname,.bsite[aria-pressed="true"] .bname{
+  text-decoration:underline;text-decoration-color:currentColor;
+  text-decoration-thickness:1px;text-underline-offset:3px}
+/* THE GO-LIVE ROUND IS THE FIRST OF THE FOUR SMALL WORDS, and it names no size: see the note
+   over the spend in paintBuildingSites() for why there is one number and where it is paid. */
+.bwhen{position:absolute;top:calc(100% + 1px);left:0;right:0;text-align:center;
+  font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);line-height:1.25;
+  color:#879099}
+/* IN EFFECT IS LIGHT INSIDE THE LETTERS, not a glow behind the building. A second copy of the
+   word is clipped to a narrow slanted band and walked across it; the amber underneath is
+   untouched, so the name never changes colour -- it is lit. */
+.bsite.in-effect .bname::after{content:attr(data-text);position:absolute;inset:0;
+  pointer-events:none;color:#fff1d2;-webkit-text-fill-color:#fff1d2;
+  clip-path:polygon(-24% 0,-6% 0,-1% 100%,-19% 100%);
+  animation:bsweep var(--sweep-duration,4s) linear infinite;
+  animation-delay:var(--sweep-phase,0s)}
+@keyframes bsweep{
+  from{clip-path:polygon(-24% 0,-6% 0,-1% 100%,-19% 100%)}
+  to{clip-path:polygon(103% 0,121% 0,126% 100%,108% 100%)}}
+@media (prefers-reduced-motion:reduce){
+  .bsite.in-effect .bname::after{animation:none;clip-path:none;opacity:.5}
+  .bsite.in-effect .bname{text-decoration:underline;text-decoration-style:dotted;
+    text-underline-offset:3px}}
+
+/* ===== A BUILDING'S WORDS, IN THE DUTY FRAME ON ITS OWN SIDE ================================
+   OPAQUE, NOT A VEIL. At 93% a nun read through the build cost. The panel is a card standing in
+   the frame; the picture is simply behind it. */
+.binfo{position:absolute;inset:0;z-index:16;background:#0c0b09;padding:18px 20px 16px;
+  color:var(--ink);font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);
+  line-height:1.5;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+/* THE NAME IS THE ONE THING IN HERE THAT IS NOT ONE OF THE SMALL WORDS, so it is the one thing
+   that carries a size. */
+.bititle{font:700 21px/1.2 Georgia,serif}
+/* AND THE OTHER THREE SAY NOTHING ABOUT SIZE. The effect, the terms and the build cost are the
+   same kind of thing as a site's go-live round -- small type under a name -- and they are told
+   apart by colour, which already means something here. They inherit the one size from `.binfo`;
+   the 15, 14 and 14 they each used to name were three values that nothing distinguished except
+   that they had been arrived at separately. */
+.bibody{max-width:460px}
+/* THE BUILD COST IS THE DIMMEST OF THE THREE, which is the colour doing the work the one size
+   no longer does: effect, terms and cost are told apart by hue and not by type size. The terms
+   take theirs in the drawing, because whether they are gold is the engine's answer. */
+.bicost{color:#6f6758}
+.biclose{position:absolute;top:8px;right:10px;width:26px;height:26px;padding:0;
+  background:transparent;border:0;color:var(--dim,#8a8a8a);cursor:pointer;
+  font:400 22px/26px Georgia,serif;pointer-events:auto}
+.biclose:hover,.biclose:focus-visible{color:var(--ink)}
+/* `.iplate` refuses the pointer because a duty's plate is scenery; this one holds the only
+   control in the panel. */
+.binfo .hplate,.binfo .hirepress{pointer-events:auto}
+
+/* ===== THE HAND, BESIDE THE SENTENCE THE LINE ALREADY SAYS ================================== */
+#status{white-space:nowrap}
+.handline{display:inline-flex;align-items:center;gap:8px;margin-left:16px;vertical-align:middle;
+  line-height:1}
+.handfigs{display:inline-flex;align-items:flex-end;gap:3px}
+.handfig{position:relative;display:inline-block}
+/* WHERE THE THREE LAYERS SIT, which is a copy of `.fig`'s own rules and deliberately only that.
+   The masks and the ink come from the variables the board already publishes; what is repeated is
+   the stacking, because `.fig` is the class drawFigures sweeps and a hand wearing it disappears
+   on the next render. */
+.handfig > .l{position:absolute;inset:0;display:block}
+.handfig > .robe{-webkit-mask-image:var(--robe-mask);mask-image:var(--robe-mask)}
+.handfig > .shade{-webkit-mask-image:var(--shade-mask);mask-image:var(--shade-mask)}
+.handfig > .robe,.handfig > .shade{-webkit-mask-size:100% 100%;mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.handfig > .over{width:100%;height:100%}
+/* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
+   whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
 /* THE CONTROL ROW IS GROUND. It positions five marks and paints nothing itself -- see the note
-   in drawMarks() for why the panel went. `.bframe` is the same kind of nothing: the buildings
-   frame is an `.art` so that its outline and its title are the duty cards' own, and this is the
-   one thing it does not want from them, which is answering a pointer. */
+   in drawMarks() for why the panel went. */
 .crow{position:absolute}
-/* THE FRAME TAKES NO POINTER ITSELF, and its words take none either: nothing in it is a
-   choice. The choosing happens on the cards in the stack, and a frame that answered the
-   pointer would promise an action it does not have. */
-.art.bframe{cursor:default;pointer-events:none}
-/* THE THREE BLOCKS OF WORDS. Placed by drawFrame from geometry's own numbers and stacked from
-   the measured height of the one above, so nothing here sets a top. */
-.bbody{position:absolute;font-family:Georgia,serif;color:var(--ink)}
-.bterms{position:absolute;font-family:Georgia,serif;line-height:1.35}
-.bcost{position:absolute;font-family:Georgia,serif;line-height:1.3;color:#6f6758}
+/* AND THE THIRD CARD IN THE ROW IS GONE WITH ITS WORDS. `.bframe` dressed a buildings frame
+   that stood beside the two duty cards, and `.bbody`, `.bterms` and `.bcost` were the three
+   blocks of words drawFrame stacked inside it. The words now open over the board as `.binfo`,
+   on the site that was pressed, so the frame has nothing to hold and the row is two cards and
+   a resource again. Rules for elements nothing builds are rules that rot. */
 /* THE RESOURCE HAS A FRAME AGAIN, and this is the third thing that has happened to it. It had
    one; then it was bare ground beside the duty's frame, on the reasoning that an action is
    CHOSEN and a resource is told to you, so the two should not share a container. That reasoning
@@ -932,21 +1005,11 @@ __ORBIT_CSS__
 /* NO TITLE RULES. A rectangle carries no name at all now -- not a parchment and not a word -- so
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
-/* THE LINE THE HELD FIGURES STAND ON, and the only thing drawn around them. A hand is not
-   a place, so it gets no edge and no ground -- but people standing on nothing read as
-   people falling, and this board's own answer to that everywhere else is a line. */
-.hline{position:absolute;pointer-events:none;background:var(--edge)}
-/* AND THE WORDS GO WHERE A DUTY KEEPS ITS ICONS, below the line. Above it is where a full
-   hand is standing. */
-.hcap{position:absolute;pointer-events:none;color:var(--dim);font-size:11px;
-  letter-spacing:.06em;text-align:center}
-/* AND HOW MANY ARE NOT DRAWN, BESIDE THE ROW RATHER THAN ON IT. The pile's own `.ftag` is a
-   chip standing where a figure would -- which works upwards, where the hidden ones are behind
-   the ones you can see. A row laid out sideways has no such place: a chip at the end of it
-   reads as one more acolyte, a wider one, which is the single thing it must not say. So the
-   overflow is a numeral in the rule's own gold, standing clear of the line. */
-.hmore{position:absolute;pointer-events:none;color:var(--line);font-family:Georgia,serif;
-  font-weight:600;display:flex;align-items:flex-end;justify-content:center}
+/* NO RULES FOR A HAND STANDING IN A FRAME. `.hline`, `.hcap` and `.hmore` dressed a row of
+   held acolytes in the buildings frame -- a line to stand on, the count in words under it, and
+   a numeral for the ones that did not fit. The hand rides the status line now, at one fixed
+   height with the count beside it in words, so there is no row to fit and nothing to overflow:
+   see `.handline` above. */
 /* AND WHAT STANDS WHERE THE LAST ACOLYTE WOULD HAVE, when a pile is deeper than its rectangle.
    A chip in the seat's own colour, on the row that figure stood on, saying how many of that
    player's acolytes are not drawn -- see drawFigures for why it replaces the figure instead of
@@ -1037,7 +1100,7 @@ __FIGURE_VARS__
     <div class=row><span class=tag>icons</span><span class=val id=vIcon></span>
       <input type=range id=rIcon min=40 max=200 step=1 title="how big the duty action icons and the tile's tithe resource are drawn, as a percentage of the height the duty line gives them; one number for all of them, and nothing moves -- the four columns stay where they are and only the drawings change size inside them. Over 100 they grow past their slot on purpose, so the size can be chosen by eye"></div>
     <div class=row><span class=tag>words</span><span class=val id=vWord></span>
-      <input type=range id=rWord min=9 max=20 step=1 title="how big every word in the buildings region is except a name: the go-live round on a card, and the frame's effect, its terms and its build cost. One number for all four, because they are the same kind of thing and what tells them apart is colour. A SIZE AND NOT A PERCENTAGE -- this is the one measurement here that depends on the screen rather than on the board, and small type that reads on a monitor does not on a laptop"></div>
+      <input type=range id=rWord min=9 max=20 step=1 title="how big every word in the buildings region is except a name: the go-live round on a site, and the panel's effect, its terms and its build cost. One number for all four, because they are the same kind of thing and what tells them apart is colour. A SIZE AND NOT A PERCENTAGE -- this is the one measurement here that depends on the screen rather than on the board, and small type that reads on a monitor does not on a laptop"></div>
     <div class=row><span class=tag>trade</span><span class=val id=vMerch></span>
       <input type=range id=rMerch min=40 max=200 step=1 title="how big the merchant stands on the duty line, as a percentage of the height the line gives it -- the same measure the icons slider uses, so the two can be compared. It has a slot of its own and stands on the line rather than being centred in it; over 100 it grows past that slot on purpose, so the size can be chosen by eye"></div>
     <label class=chk><input type=checkbox id=cBare title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
@@ -2060,6 +2123,7 @@ function controlLine(name){
 // pointer exactly as it did. What it no longer does is talk.
 function setStatus(){
   document.getElementById("statusText").textContent = phaseLine();
+  paintHandOnStatus();
 }
 
 // HOVERING A CONTROL, which is its own small state because a control has no duty to hang off.
@@ -2532,6 +2596,38 @@ var BUILDING_LIVE = "var(--ink)";
 var BUILDING_WAITING = "#8a8a8a";
 var BUILDING_DONATED = "#b5503f";
 
+// WHAT AN ENGRAVING IS INKED IN, WHICH IS NOT WHAT AN ACOLYTE IS.
+//
+// A robe is a figure 29px tall and an engraving is a flat mask 90 x 58, and the same value does
+// not do both: #4a6b86 and #8a5a92 are right on a hooded figure and go muddy as a field of flat
+// ink on this ground. So these four are the robes lightened to carry at mask weight -- bone is
+// already light and is the same value in both. Stated beside HOOD.swatch rather than derived
+// from it: a formula would make the relationship look like a rule when it is a judgement.
+var ENGRAVING_SWATCH = {sage: "#91AA6A", pewter: "#7396B2", plum: "#A77AAE", bone: "#A8A296"};
+// AND THE TWO STATES NOBODY OWNS. Smoked amber is the market's own; slate is a building that has
+// not arrived, which is the one state that is about the ROUND and not about a player.
+var ENGRAVING_OPEN = "#B98354";
+var ENGRAVING_WAITING = "#65727D";
+
+// AND IT FOLLOWS THE OWNER AND NOT THE HIRER. A building you have hired for this turn stays the
+// colour of whoever owns it; what says you have it is the name. Two facts, two places, and
+// neither has to be read against the other.
+function engravingInk(b){
+  if (b.owner === null || b.owner === undefined) return ENGRAVING_OPEN;
+  return ENGRAVING_SWATCH[HOOD.order[b.owner]] || ENGRAVING_OPEN;
+}
+
+// HOW FAR THE OPENING ROUND HANGS BELOW A SITE. It is drawn under the box rather than inside it,
+// so every site is the same height whether or not it has one -- which means the box the grid
+// centres is one line short of what a column occupies, and without this the bottom row's round
+// sat 3px from the canvas edge.
+var BUILDING_ROUND_DROP = 20;
+
+// HOW TALL AN ACOLYTE IN HAND IS DRAWN ON THE STATUS LINE. The line is 29 board pixels and its
+// text sits on a 22 line box; 24 is the tallest figure that rides beside the sentence without
+// pushing it onto a second line the box has no room for.
+var HAND_FIG_H = 24;
+
 function lowestPlateFoot(){
   // IN BOARD PIXELS, WHICH IS WHY IT IS offsetTop AND NOT A RECT. The board is scaled to the
   // window, so a bounding rect would be in screen pixels and would have to be divided by a scale
@@ -2557,19 +2653,6 @@ function placeControlRow(){
   // the spacing it already keeps between the things in the action row.
   rowbox.style.top = px(Math.round(c.y + c.height + GEO.gapWide));
 }
-
-// THE BUILDINGS FRAME, which is a third card in the row the two duty cards stand in. It carries
-// `.art`, so its outline, its ground and its title are the cards' own and cannot drift from
-// them; it carries `.bframe` as well, which does nothing but refuse the hover a duty card
-// answers, because this one is not a choice.
-// HOW BIG THE HELD ACOLYTES ARE DRAWN, FIXED WHEN THE HAND IS LIFTED.
-//
-// IT IS FROZEN AND THAT IS THE WHOLE POINT. The size is chosen to fit the hand across the frame,
-// so a count that fell as you put people down would grow the survivors on every placement --
-// four lifted at 1.48 becoming three at 1.7 becoming two at 1.7 -- a resize on every click, in
-// the one gesture where your eye is on the board and not on this box. Chosen once, held until
-// the hand is empty, and cleared there.
-var HAND_SCALE = null;
 
 // WHETHER THE FRAME IS SHOWING A HAND RATHER THAN A BUILDING.
 //
@@ -2605,170 +2688,6 @@ function handShowing(){
   return sowNode().decision !== "selected_duty" && askedIn(sowNode()) === GEO.sowPhase;
 }
 
-// THE HELD ACOLYTES, STANDING IN THE FRAME.
-//
-// THE FRAME AND NOT THE COLUMN BESIDE THE WHEEL, WHICH IS WHERE THEY USED TO STAND. That column
-// is `SIDE_X` wide and so is the building stack, because they are the same column -- the hand
-// was put there when nothing else was drawn in it, and the stack moved in afterwards. Measured
-// on a twelve-card market with four in hand, the figures covered Indulgences by 50 and Library
-// by 34, and the words "in hand" sat across a card's name.
-//
-// AND THE FRAME IS FREE EXACTLY WHEN THE HAND NEEDS IT. Hiring is refused while you are holding
-// acolytes, so the one thing the frame has to say about a selected card -- here is what it does
-// and what it would cost you -- is the one thing that cannot be acted on. Two claims on one box,
-// and they never want it at the same moment.
-//
-// THIS DROPS A RULE THE COLUMN KEPT, AND SAYS SO. The hand used to draw at exactly the board's
-// own figure size, so four in hand and four on a tile read as the same four people. The frame is
-// 324 wide against the column's 154 and the figures grow to use it, which trades that reading
-// for a hand you can count at a glance. It is a deliberate exchange, not an oversight.
-// HOW A HAND OF n STANDS ACROSS `usable`: the size, how many are drawn, and how many are only
-// counted. Its own function so that the one place the rule is written is the place a guard can
-// ask, rather than a second copy of the arithmetic living in a test.
-//
-// FLOOR AND NOT ROUND, WHICH A TEST FOUND AND NOT A READER. The scale is chosen so n figures
-// come to exactly `usable`; rounding each one UP then spends more width than the scale was
-// given, so five at 60.8 became five at 61, which is 305 across 304 -- and a hand that fits
-// perfectly overflowed by one. Flooring spends no more than the fit allows.
-function handRow(n, usable){
-  // THE BIGGEST SIZE THE WHOLE HAND STANDS IN ONE ROW AT, AND NO BIGGER THAN HAND_SCALE_MAX.
-  // Below HAND_SCALE_MIN the figures stop being the drawing and start being a texture, so the
-  // row stops shrinking there and the ones that no longer fit are counted instead.
-  var scale = Math.min(HAND_SCALE_MAX, usable / (n * FIGSIZE.fw));
-  if (scale < HAND_SCALE_MIN) scale = HAND_SCALE_MIN;
-  return handRowAt(scale, n, usable);
-}
-
-// AND THE SAME ROW AT A SIZE ALREADY CHOSEN, which is what a frozen hand asks for on every draw
-// after the first: the count falls as people are put down, the size does not move.
-function handRowAt(scale, n, usable){
-  var fw = Math.floor(FIGSIZE.fw * scale), fh = Math.floor(FIGSIZE.fh * scale);
-  var fits = Math.max(1, Math.floor(usable / fw));
-  var more = n > fits ? n - fits + 1 : 0;
-  return {scale: scale, fw: fw, fh: fh, fits: fits,
-          shown: more ? fits - 1 : n, more: more};
-}
-
-function drawHandHeld(e, f){
-  var B = GEO.buildings, n = S.hand.length;
-  var usable = f.width - 2 * B.padX;
-  if (HAND_SCALE === null) HAND_SCALE = handRow(n, usable).scale;
-  var row = handRowAt(HAND_SCALE, n, usable);
-  var fw = row.fw, fh = row.fh, shown = row.shown, more = row.more;
-  var cells = shown + (more ? 1 : 0);
-  var x = Math.round((f.width - cells * fw) / 2);
-  // A FIXED LINE, WHICH IS NOT WHERE THE FIRST DRAFT PUT IT. Placing the floor relative to the
-  // figures' height sank it as they shrank, so the ground moved under a hand that was only
-  // getting bigger. The line is the frame's and the figures stand on it.
-  var foot = Math.round(f.height * HAND_FOOT);
-  el("div", "hline", {left: px(B.padX), top: px(foot), width: px(usable),
-                      height: px(CELL_BORDER)}, e);
-  var swatch = swatchFor(S.hand[n - 1]);
-  for (var i = 0; i < shown; i++){
-    var fig = el("div", "fig", {left: px(x + i * fw), top: px(foot - fh),
-                                width: px(fw), height: px(fh)}, e);
-    fig.innerHTML = hoodSvg(swatchFor(S.hand[i]) || swatch, fw);
-  }
-  if (!more) return;
-  var tag = el("div", "hmore", {left: px(x + shown * fw), top: px(foot - fh),
-                                width: px(fw), height: px(fh),
-                                fontSize: px(Math.round(fh * HAND_MORE_SIZE))}, e);
-  tag.textContent = "+" + more;
-  // AND THE COUNT IN WORDS ONLY WHEN THE ROW NO LONGER CARRIES IT. A complete row is already the
-  // number; printing it underneath would be telling you what you can see.
-  var cap = el("div", "hcap", {left: px(B.padX), top: px(foot + CELL_BORDER + PLATE_DROP),
-                               width: px(usable)}, e);
-  cap.textContent = n + " in hand";
-}
-
-function drawFrame(){
-  var B = GEO.buildings;
-  var f = lifted(GEO.buildings);
-  var old = document.getElementById("bldframe");
-  if (old) old.remove();
-  var e = el("div", "art bframe", box(f));
-  e.id = "bldframe";
-
-  // THE TITLE IS THE SELECTED BUILDING'S NAME, in the cards' own caption element, so the frame,
-  // DEVOTION and SILVERSMITH read as a row of three.
-  //
-  // AND ITS COLOUR IS THE BUILDING'S STATE, the same three the stack uses. The frame says it
-  // because the stack already does -- the two are one object seen at two sizes -- and because
-  // it is what lets the line underneath stop saying it in words.
-  var b = selectedBuilding();
-  var nm = el("div", "nm", {fontSize: px(GEO.art.capSize),
-                            lineHeight: String(GEO.art.capLh),
-                            padding: GEO.art.capPadY + "px " + GEO.art.capPadX + "px"}, e);
-  // AND THE HAND TAKES THE BOX WHILE THERE IS ONE, ahead of the card and its words.
-  //
-  // THE TITLE GOES WITH IT, because a box of acolytes under a building's name would be the two
-  // things disagreeing about what you are looking at. It keeps the cards' own caption element
-  // and its ink, so the frame, DEVOTION and SILVERSMITH stay a row of three.
-  if (handShowing()){
-    nm.textContent = GEO.lines.inHand || "In Hand";
-    nm.style.color = BUILDING_LIVE;
-    drawHandHeld(e, f);
-    return;
-  }
-  // AND AN EMPTY HAND FORGETS THE SIZE IT WAS DRAWN AT, which is the one place that can say so:
-  // every path that puts the last acolyte down ends in a frame without one.
-  HAND_SCALE = null;
-  if (!b){
-    // THE FRAME IS NEVER EMPTY IN A GAME, and this is not a state a game reaches: the stack
-    // opens on its newest live building. It is what the page shows when there are no buildings
-    // at all, which a recording with an empty market would give.
-    nm.textContent = "Buildings";
-    return;
-  }
-  nm.textContent = b.name;
-  nm.style.color = buildingInk(b);
-
-  // THERE IS NO PICTURE YET. What stands here is a building drawn as a cut-out, with the ground
-  // behind it still open -- see ui/board_v2/docs/buildings_brief.md. The words are placed as if
-  // it were there: the column is sized so the building can have the right of the frame without
-  // either of them moving when it arrives.
-
-  // WHAT IT DOES, which is the reason the frame exists at all.
-  var body = el("div", "bbody", {left: px(B.padX), top: px(B.textTop), width: px(B.textW),
-                                 fontSize: px(buildingWordSize()),
-                                 lineHeight: String(B.textLh)}, e);
-  body.textContent = b.text || "";
-
-  // AND THE TWO LABELS UNDER IT, STACKED FROM WHAT THE ONE ABOVE ACTUALLY CAME TO.
-  //
-  // MEASURED, NOT GUESSED, and that is the whole of why they are placed after the body is in
-  // the document. The effect runs from one line to four across the catalogue, so a terms line
-  // at a fixed top would sit inside Mill's last line and a long way under Brewery's only one.
-  // And a building with no terms to state -- a donated one, whose red name has said it -- must
-  // not leave the hole the line came out of, so the cost closes up when there is nothing above
-  // it to clear.
-  var terms = buildingTerms(b);
-  var y = B.textTop + body.offsetHeight + B.blockGap;
-  if (terms){
-    var t = el("div", "bterms", {left: px(B.padX), top: px(y), width: px(B.termsW),
-                                 fontSize: px(buildingWordSize()),
-                                 // GOLD MEANS "YOU MAY CHOOSE THIS" EVERYWHERE ON THIS BOARD,
-                                 // so a line the engine will refuse must not wear it. The
-                                 // remaining case this carries on its own is
-                                 // INSUFFICIENT_RESOURCE, where the price is still the truth
-                                 // and worth printing -- the colour is what says it cannot be
-                                 // paid, and `acting_resources` is in the recording for the
-                                 // day the line wants to say by how much.
-                                 color: (b.usable && b.liveRound <= BUILDINGS.round)
-                                        ? "var(--line)" : BUILDING_WAITING}, e);
-    t.textContent = terms;
-    y += t.offsetHeight + B.lineGap;
-  }
-  // WHAT IT COSTS TO PUT UP, AND NOT WHAT IT IS WORTH GIVEN AWAY. The donation's value is twice
-  // the level for every building in the catalogue, and it is not drawn anywhere on this board.
-  var cost = el("div", "bcost", {left: px(B.padX), top: px(y), width: px(B.costW),
-                                 fontSize: px(buildingWordSize())}, e);
-  cost.textContent = "Build: " + b.stone + " stone";
-  drawHirePress(e, f, b);
-  // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE. Asked here because this is
-  // where the size is spent, and answered for all of them rather than for this one.
-  measureWordFit();
-}
 
 // THE HIRE PRESS, IN THE FRAME WITH THE CARD IT HIRES.
 //
@@ -2784,9 +2703,18 @@ function drawFrame(){
 function drawHirePress(e, f, b){
   if (!hireableNow(b)) return;
   var B = GEO.buildings, side = B.hire;
+  // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
+  // two. The class carries the stylesheet's own border, ground and corner, and the size is built
+  // from the two numbers a duty plate is built from -- so a retuned seal or padding moves this
+  // with them rather than leaving it behind.
+  var pad = GEO.marks.pad, plate = plateHeight();
+  var ground = el("div", "iplate hplate",
+                  {left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate),
+                   width: px(plate), height: px(plate),
+                   borderRadius: px(GEO.ribbon.radius)}, e);
   var press = el("div", "mark hirepress",
-                 {left: px(f.width - B.padX - side), top: px(f.height - B.padY - side),
-                  width: px(side), height: px(side)}, e);
+                 {left: px(pad), top: px(pad),
+                  width: px(side), height: px(side)}, ground);
   press.dataset.mark = "hire";
   press.dataset.hoverMark = "hire";
   var said = CONTROLS.hire || {};
@@ -2814,9 +2742,10 @@ function takeHireOf(id){
     if (!(rows[i].id in HIRED)) HIRED[rows[i].id] = rows[i].hiredBy;
     rows[i].hiredBy = seatIndexOf(S.seat);
   }
-  markBuildingSel();
-  paintBuildingsInEffect();
-  drawFrame();
+  paintBuildingSites();
+  // AND WHATEVER IS BEING READ, because a hire changes the words in the panel: the terms line
+  // stops offering a price and says the building is in effect for the rest of the turn.
+  paintBuildingPanel();
   setStatus();
   return true;
 }
@@ -2882,73 +2811,82 @@ function buildingInk(b){
        : BUILDING_LIVE;
 }
 
-// HOW MANY OF THE TWELVE WOULD NOT FIT THE FRAME AT THE CURRENT SIZE, and the worst of them.
+// HOW MANY OF THE TWELVE WOULD NOT FIT THE PANEL AT THE CURRENT SIZE, and the worst of them.
 //
-// BECAUSE THE FRAME CROPS, AND A CROP IS THE THING THIS BOARD KEEPS LEARNING NOT TO DO. The
-// frame is an `.art`, which is `overflow:hidden`, so a building whose effect runs past the
-// bottom simply loses the end of it -- and the end is where the terms and the build cost are.
-// Measured: at the opening 12 the longest in the catalogue, Mill, reaches 176 of 247; at 16 it
-// is 18 past; at 20 it is 160 past, which is most of a frame of words gone.
+// BECAUSE THE PANEL CROPS, AND A CROP IS THE THING THIS BOARD KEEPS LEARNING NOT TO DO. The
+// panel stands in a duty frame, which is an `.art` and therefore `overflow:hidden`, so a
+// building whose effect runs past the bottom simply loses the end of it -- and the end is where
+// the terms and the build cost are.
 //
 // ALL TWELVE AND NOT THE ONE ON SCREEN, which is the whole point of the measurement. The slider
 // is for choosing one size for the whole stack, so "the one I happen to be looking at fits" is
 // not the question being asked.
 var WORDS_OVER = 0, WORDS_WORST = "";
 
-// THE PROBE IS ONE ELEMENT, REUSED. Twelve throwaway divs per slider event is twelve layouts
-// the browser does not need to do, and a probe left in the document is a thing the next sweep
-// has to know about.
+// THE PROBE IS A PANEL, AND THAT IS THE CHANGE WORTH READING.
+//
+// IT USED TO BE A BARE DIV AND SEVEN NUMBERS. The old frame laid its three blocks out at
+// absolute tops, so the measurement could add them up: textTop + the effect's measured height +
+// blockGap + the terms + lineGap + a line of cost, against the frame's height. Every one of
+// those numbers was a second copy of something the drawing also knew, and the day the words
+// moved into a panel laid out by flexbox -- padding, a gap, four children -- all seven stopped
+// describing anything. The sum still produced a number, which is the dangerous kind of wrong.
+//
+// SO THE PROBE WEARS `.binfo` AND THE SAME FOUR CHILDREN, and the browser does the adding. The
+// padding, the gaps, the leading, the one word size and the name's own size all come from the
+// stylesheet that draws the real thing, so there is nothing here to keep in step: change the
+// panel's padding and this follows. Height is left to grow and the depth is read off it.
+//
+// ONE ELEMENT, REUSED. Twelve throwaway panels per slider event is twelve layouts the browser
+// does not need to do, and a probe left in the document is a thing the next sweep has to know
+// about -- it is parked on the body, which is swept by nothing.
 function measureWordFit(){
-  var B = GEO.buildings, rows = (BUILDINGS && BUILDINGS.rows) || [];
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
   WORDS_OVER = 0; WORDS_WORST = "";
   if (!rows.length) return;
-  var size = buildingWordSize();
+  // EITHER SLOT: the two duty frames are one size, and the panel opens in whichever side the
+  // building stands on.
+  var f = GEO.slots.actionA;
   var probe = document.getElementById("wordprobe");
   if (!probe){
     probe = document.createElement("div");
     probe.id = "wordprobe";
-    probe.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;"
-                        + "font-family:Georgia,serif";
+    probe.className = "binfo";
+    // `inset:auto` FIRST AND THEN THE CORNER, because `.binfo` is pinned to its frame with
+    // `inset:0` and a probe pinned to the body would be stretched to the page.
+    probe.style.cssText = "position:absolute;visibility:hidden;inset:auto;left:-9999px;top:0;"
+                        + "height:auto";
+    probe.innerHTML = '<div class="bititle"></div><div class="bibody"></div>'
+                    + '<div class="biterms"></div><div class="bicost"></div>';
     document.body.appendChild(probe);
   }
-  probe.style.width = px(B.textW);
-  probe.style.fontSize = px(size);
-  probe.style.lineHeight = String(B.textLh);
-  // THE TERMS ARE MEASURED TOO, AND THEY WERE NOT. This counted one line each for the terms
-  // and the cost, on the reasoning that both are written to fit a line -- which was true at 12
-  // and stopped being true the moment the size could be dragged. At 14 "Hire: any 1 resource to
-  // the bank" takes two lines in a 160 column, so the count was short by a line on exactly the
-  // buildings most likely to overrun, and a guard that under-counts is worse than none.
-  //
-  // THE COST IS STILL ONE LINE and is still assumed to be. "Build: 3 stone" is four words and
-  // a numeral, and it has no room to grow -- the stone cost is one digit for every building in
-  // the catalogue.
-  var cost = Math.round(size * 1.3);
+  probe.style.width = px(f.width);
   var worst = 0;
   for (var i = 0; i < rows.length; i++){
-    probe.style.width = px(B.textW);
-    probe.style.lineHeight = String(B.textLh);
-    probe.textContent = rows[i].text || "";
-    var tall = probe.offsetHeight;
-    // the same probe, at the terms' own width and leading
+    probe.querySelector(".bititle").textContent = rows[i].name || "";
+    probe.querySelector(".bibody").textContent = rows[i].text || "";
+    // THE TERMS LINE IS ABSENT AND NOT EMPTY WHEN THERE IS NOTHING TO SAY, because an empty
+    // child in a flex column still spends a gap. The panel does not build one at all.
     var terms = buildingTerms(rows[i]);
-    var labels = cost;
-    if (terms){
-      probe.style.width = px(B.termsW);
-      probe.style.lineHeight = "1.35";
-      probe.textContent = terms;
-      labels += probe.offsetHeight + B.lineGap;
-    }
-    var deep = B.textTop + tall + B.blockGap + labels;
-    var over = deep - B.height;
+    var t = probe.querySelector(".biterms");
+    t.textContent = terms || "";
+    t.style.display = terms ? "" : "none";
+    probe.querySelector(".bicost").textContent = "Build: " + rows[i].stone + " stone";
+    // THE DEPTH IS MEASURED AND NOT ADDED UP. offsetHeight carries the padding and the gaps,
+    // which is the whole reason the probe is a panel.
+    var deep = probe.offsetHeight;
+    var over = deep - f.height;
     if (over > 0){
       WORDS_OVER++;
       if (over > worst){ worst = over; WORDS_WORST = rows[i].name; }
     }
   }
-  // AND THE PROBE IS LEFT AS IT WAS FOUND, because the next call sets the width and the leading
-  // per building now rather than once.
-  probe.textContent = "";
+  // AND THE PROBE IS LEFT EMPTY, so a stale building cannot be measured by the next caller if
+  // the catalogue arrives empty.
+  probe.querySelector(".bititle").textContent = "";
+  probe.querySelector(".bibody").textContent = "";
+  probe.querySelector(".biterms").textContent = "";
+  probe.querySelector(".bicost").textContent = "";
 }
 
 // HOW BIG EVERY WORD IN THIS REGION IS EXCEPT A NAME.
@@ -2974,64 +2912,14 @@ function buildingWordSize(){
 // own gold cannot mark it; see the note on the selected card's edge in drawBuildings.
 var BUILDING_SEL = null;
 
-// WHAT THE STACK OPENS ON, WHICH IS THE SAME RULE AT THE FIRST TURN AND AT EVERY OTHER.
+// AND NOTHING OPENS ON A BUILDING ANY MORE. The frame was never empty, so the board had to
+// choose what it showed before you pressed anything -- the newest arrival, which is why
+// `newestLive` and `selectedBuilding` existed. A duty frame holds a duty picture at rest and a
+// building's words only while one is being read, so the selection starts at nothing and
+// `BUILDING_SEL` is the whole of it.
 //
-// THE MOST RECENTLY ARRIVED BUILDING, which is the lowest live card in the stack, because the
-// stack is sorted by the round a building arrives. At the opening only one has arrived and it
-// is also the top card, so "the first building" and "the newest" are one statement and there is
-// no special case for the first turn.
-//
-// AND IT EARNS ITS PLACE RATHER THAN MERELY FILLING ONE. It changes only when a building
-// arrives, so it holds still for several rounds and then, on the round one shows up, every
-// player's turn opens on the new thing. An announcement for nothing.
-function newestLive(){
-  var rows = (BUILDINGS && BUILDINGS.rows) || [], round = (BUILDINGS && BUILDINGS.round) || 0;
-  var found = null;
-  for (var i = 0; i < rows.length; i++) if (rows[i].liveRound <= round) found = rows[i].id;
-  return found;
-}
-
-// THE ROW THE FRAME IS DRAWING, or null when there are no buildings at all.
-//
-// THE OPENING IS A FALLBACK AND NOT AN INITIALISATION, which is a change of shape and not of
-// behaviour. Seeding BUILDING_SEL when the stack was built meant the frame was right only if it
-// was drawn after the stack -- and it is drawn before it, so the board opened on the word
-// "Buildings" with nothing under it while the state said otherwise. Asked this way there is no
-// order to get wrong, and clearing the selection at a turn boundary restores the newest
-// arrival by itself rather than needing to name it again.
-function selectedBuilding(){
-  var rows = (BUILDINGS && BUILDINGS.rows) || [];
-  var want = BUILDING_SEL === null ? newestLive() : BUILDING_SEL;
-  for (var i = 0; i < rows.length; i++) if (rows[i].id === want) return rows[i];
-  return null;
-}
-
-// PUT A BUILDING IN THE FRAME. Pressing the one already there leaves it there: the frame is
-// never empty, so there is nothing for a second press to reveal.
-function pickBuilding(id){
-  if (BUILDING_SEL === id) return;
-  BUILDING_SEL = id;
-  // THE CARDS ARE REPAINTED, NOT REBUILT. Nothing about a press changes where a card is or what
-  // it says -- only which one wears its own colour on its edge -- and rebuilding twelve
-  // elements to move one border would also hand every lit card a new element to animate.
-  markBuildingSel();
-  drawFrame();
-}
-
-// WHICH CARD IS WEARING ITS OWN COLOUR. Set here rather than in drawBuildings for the reason
-// paintBuildingsInEffect is: the stack is built when the wheel is, and chosen whenever a card
-// is pressed.
-function markBuildingSel(){
-  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {}, sel = selectedBuilding();
-  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
-  var cards = board.querySelectorAll(".bcard");
-  for (var k = 0; k < cards.length; k++){
-    var card = cards[k], b = by[card.dataset.building];
-    // EMPTY, NOT A COLOUR, for the ones that are not chosen: the stylesheet's own plate edge is
-    // what a card wears at rest, and writing it here would be a second copy of it.
-    card.style.borderColor = (b && sel && b.id === sel.id) ? buildingInk(b) : "";
-  }
-}
+// pickBuilding, paintBuildingSites and paintBuildingPanel are down beside drawBuildings, with
+// the sites they paint.
 
 // WHAT THE LINE UNDER THE EFFECT SAYS, WHICH IS ONLY WHAT THE NAME'S COLOUR CANNOT.
 //
@@ -3167,25 +3055,6 @@ function inEffectFor(b, seatId){
 // ONE PER LINE, which is not style. The guards in tests/action_board read a constant by
 // matching `var NAME = ...;` at the start of a line, so a pair sharing a statement is a pair
 // neither of them can check.
-// HOW BIG A HELD ACOLYTE MAY BE DRAWN, AS A MULTIPLE OF THE BOARD'S OWN FIGURE.
-//
-// A CEILING AND A FLOOR, BECAUSE THE SIZE IS FITTED AND A FIT ALONE HAS NEITHER. One acolyte
-// across 304 of frame would be drawn five times life size and read as a portrait; nine would be
-// drawn at a third and read as a pattern. 1.7 is where a single figure still looks like one of
-// the people on the board, and 1.0 is the board's own size, below which the row stops shrinking
-// and starts counting instead.
-//
-// ONE PER LINE, which is not style: the guards read a constant by matching `var NAME = ...;` at
-// the start of a line, so a pair sharing a statement is a pair neither of them can check.
-var HAND_SCALE_MAX = 1.7;
-var HAND_SCALE_MIN = 1;
-// WHERE THE FLOOR THEY STAND ON SITS, down the frame. Low enough that the title clears the
-// tallest row, high enough that the group reads as standing IN the box rather than at the foot
-// of it -- the first draft hung them off the bottom edge and left two thirds of the frame empty.
-var HAND_FOOT = 0.66;
-// AND HOW BIG THE OVERFLOW NUMERAL IS BESIDE THEM, against the figure it stands in place of.
-var HAND_MORE_SIZE = 0.34;
-
 var ORBIT_SECONDS = 8;
 var ORBIT_FRAMES = 192;
 
@@ -3344,108 +3213,240 @@ function clearHires(){
   HIRED = {};
 }
 
-// AND WHAT THE NAMES ARE WRITTEN IN, ASKED EVERY RENDER FOR THE SAME REASON THE IRON IS.
-//
-// drawBuildings sets the ink when it BUILDS a card, and drawGrid builds cards only when a
-// rectangle moves. The phase changes without moving anything, so a window closing would have
-// left every name the colour it was built in -- which is how this was found: the sets arrived
-// in the recording, buildingInk was right, its guard passed, and the board stayed cream in
-// every phase because nothing asked it again.
-//
-// THE BORDER TOO, because a chosen card wears its own ink and would otherwise disagree with the
-// name inside it. markBuildingSel already answers that from buildingInk, so it is called rather
-// than its rule being written twice.
-function paintBuildingNames(){
-  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
-  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
-  var names = board.querySelectorAll(".bcard .nm");
-  for (var k = 0; k < names.length; k++){
-    var card = names[k].closest(".bcard");
-    var b = card && by[card.dataset.building];
-    if (b) names[k].style.color = buildingInk(b);
-  }
-  markBuildingSel();
-}
 
-function paintBuildingsInEffect(){
-  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
-  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
-  var cards = board.querySelectorAll(".bcard");
-  for (var k = 0; k < cards.length; k++){
-    var card = cards[k], id = card.dataset.building;
-    var on = inEffectFor(by[id], S.seat);
-    // THE DELAY IS SET ONLY WHEN THE IRON GOES ON. Rewriting it on a card that is already lit
-    // would restart the loop at the phase it is already at -- a jump every time render() runs,
-    // which is every click.
-    if (on && !card.classList.contains("is-in-effect"))
-      card.style.setProperty("--pilgrim-orbit-delay", orbitDelay(id));
-    card.classList.toggle("is-in-effect", on);
-  }
-}
 
 function drawBuildings(){
-  var B = GEO.buildings, rows = (BUILDINGS && BUILDINGS.rows) || [];
+  var rows = (BUILDINGS && BUILDINGS.rows) || [];
+  // IT SWEEPS ITS OWN GRID, for the reason the stack swept its own cards: drawGrid sweeps the
+  // board before a rebuild, and the moment a press could call this on its own there were two
+  // grids with the same ids and a click landing on whichever the browser found first.
+  var was = document.getElementById("building-grid");
+  if (was) was.remove();
   if (!rows.length) return;
-  // IT SWEEPS ITS OWN CARDS, and it has to. drawGrid sweeps `.bcard` off the board before a
-  // rebuild, which was enough while this ran only from there -- and the moment a press could
-  // call it on its own, the stack was drawn a second time on top of the first. Twelve elements
-  // with the same ids as twelve others, and the only symptom was a click landing on whichever
-  // one the browser found first.
-  var gone = board.querySelectorAll(".bcard");
-  for (var g = 0; g < gone.length; g++) gone[g].remove();
-  var pitch = B.rowH + B.rowGap;
-  var foot = lowestPlateFoot();
-  var top = foot - (rows.length * pitch - B.rowGap);
-
-  var sel = selectedBuilding();
+  // THE WHEEL'S OWN EDGES, MEASURED. Three sliders decide where the rectangles land, so the
+  // columns cannot be placed from geometry -- the same reason the old stack's foot was found
+  // rather than set.
+  //
+  // THE BOARD'S OWN CHILDREN AND NOT EVERY PLATE ON IT. The hire press stands on an `.iplate`
+  // inside a duty frame, and sweeping the class would count that plate as part of the wheel and
+  // push both columns outward.
+  var tiles = board.querySelectorAll(":scope > .dcell, :scope > .iplate");
+  var left = Infinity, right = -Infinity;
+  for (var t = 0; t < tiles.length; t++){
+    left = Math.min(left, tiles[t].offsetLeft);
+    right = Math.max(right, tiles[t].offsetLeft + tiles[t].offsetWidth);
+  }
+  if (!isFinite(left)) return;
+  var site = GEO.site, flank = site.width + GEO.gapWide;
+  var a = GEO.slots.actionA;
+  // THE FRAME'S FOOT AND THE BOARD'S MARGIN, which is the same pair gridArea uses and for the
+  // same reason: a.x is an anchor now, and reading the vertical gap off it put the grid 192
+  // lower and left six rows 150px short of the room they need.
+  var top = (a.y - LIFT) + a.height + GEO.x0;
+  // SIX ROWS IS WHAT TWELVE COME TO, and twelve is what a game deals. The count is still read
+  // off the recording: the two on disk hold six and twelve, and a grid insisting on six would
+  // stack two in a row or leave holes.
+  var perSide = Math.ceil(rows.length / 2);
+  var group = el("div", "bgrid", {left: px(left - flank), top: px(top),
+                                  width: px(right - left + 2 * flank),
+                                  // THE OPENING ROUND HANGS BELOW A SITE rather than inside it,
+                                  // so every site is the same height whether it has one or not
+                                  // -- which means the box the grid centres is one line short of
+                                  // what a column occupies. Given back here, or the bottom row's
+                                  // round sits on the canvas edge.
+                                  height: px(GEO.canvas.height - top - BUILDING_ROUND_DROP),
+                                  gridTemplateRows: "repeat(" + perSide + ", var(--site-h))",
+                                  rowGap: px(3 * GEO.gap)});
+  group.id = "building-grid";
+  group.style.setProperty("--site-w", px(site.width));
+  group.style.setProperty("--site-h", px(site.height));
+  group.style.setProperty("--ink-w", px(site.inkWidth));
+  group.style.setProperty("--ink-h", px(site.inkHeight));
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Buildings beside the duty wheel");
   rows.forEach(function(b, i){
-    var waiting = b.liveRound > BUILDINGS.round;
-    var ink = buildingInk(b);
-    var card = el("div", "bcard", {left: px(B.colX), top: px(top + i * pitch),
-                                   width: px(B.colW), height: px(B.rowH),
-                                   borderRadius: px(GEO.ribbon.radius)});
-    card.id = "bcard-" + b.id;
-    card.dataset.building = b.id;
-    // EVERY CARD ANSWERS THE POINTER, INCLUDING THE ONES THAT HAVE NOT ARRIVED. The frame is
-    // the only place a building's effect can be read, and a stack of twelve with ten of them
-    // unreadable would be a stack you cannot plan from. Reading is not taking: a press puts the
-    // building in the frame and does nothing else.
-    card.style.cursor = "pointer";
-    card.addEventListener("click", function(id){
+    var one = el("button", "bsite", null, group);
+    one.type = "button";
+    one.dataset.building = b.id;
+    // WHICH FRAME ITS WORDS GO IN, DECIDED BY WHICH SIDE IT STANDS ON, so a press never crosses
+    // the wheel to answer itself.
+    one.dataset.side = i < perSide ? "actionA" : "actionB";
+    one.setAttribute("aria-controls", "art-" + one.dataset.side);
+    var ink = el("span", "bink", null, one);
+    var cut = IMAGES["engraving:" + b.id];
+    if (cut) ink.style.setProperty("--engraving", "url(" + cut + ")");
+    var nm = el("span", "bname", null, one);
+    nm.textContent = b.name;
+    // THE SWEEP IS A SECOND COPY OF THE WORD CLIPPED OVER THE FIRST, so the letters it travels
+    // through have to be in the stylesheet's reach.
+    nm.dataset.text = b.name;
+    el("span", "bwhen", null, one).setAttribute("aria-hidden", "true");
+    one.addEventListener("click", function(id){
       return function(ev){ ev.stopPropagation(); pickBuilding(id); };
     }(b.id));
-    // THE SELECTED CARD TAKES ITS OWN NAME'S COLOUR AND NOT THE BOARD'S GOLD.
-    //
-    // GOLD MEANS "YOU MAY CHOOSE THIS" EVERYWHERE ELSE HERE, and a card that arrives in round
-    // fifteen may be selected -- so a gold edge on it would be gold saying two things at once.
-    // The card's own state colour says "this is the one you are looking at" without borrowing
-    // a word that is already spoken for. Frames coloured by the card's state were tried in the
-    // mockups and dropped; this brings them back for a different reason than they left.
-    if (b.id === (sel && sel.id)) card.style.borderColor = ink;
-    // OWNERSHIP IS THE SEAT'S COLOUR ON THE EDGE THE LIGHT WOULD COME FROM, and it is the only
-    // thing on a card that is not about the building itself. No edge means the market.
-    if (b.owner !== null && b.owner !== undefined){
-      card.style.borderLeft = "3px solid " + (HOOD.swatch[HOOD.order[b.owner]] || HOOD.swatch[HOOD.order[0]]);
-    }
-    var nm = el("div", "nm", {color: ink, fontSize: px(B.nameSize),
-                              padding: B.padY + "px " + B.padX + "px"}, card);
-    nm.textContent = b.name;
-    // THE COUNTDOWN IS DRAWN ONLY WHILE A BUILDING HAS NOT ARRIVED. Present means waiting and
-    // absent means live, which is a stronger statement than a number that is sometimes history.
-    // It is gated on the ROUND and not on the colour: the colour acquires other causes -- the
-    // sow greys almost everything mid-sow -- and a field derived from a presentation value
-    // breaks the first time that value means a second thing.
-    if (waiting){
-      var r = el("div", "bround", {position: "absolute", left: px(B.padX),
-                                   bottom: px(B.padY), color: ink,
-                                   font: "400 " + buildingWordSize()
-                                         + "px/1.2 Georgia, serif"}, card);
-      r.textContent = "Round " + b.liveRound;
-    }
   });
-  // THE CARDS ARE NEW, SO THEY HAVE NO IRON ON THEM YET. One call, after they all exist,
-  // rather than a branch inside the loop: there is one rule and it is asked in one place.
-  paintBuildingsInEffect();
+  paintBuildingSites();
+}
+
+// WHAT EVERY SITE IS WEARING, ASKED EVERY RENDER for the reason the stack's ink was: the phase
+// changes without moving anything, and a window closing has to reach a name that was painted in
+// another phase.
+function paintBuildingSites(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], by = {};
+  // THE ONE SIZE, SPENT ONCE AND INHERITED. Four places want it -- a site's go-live round and
+  // the panel's effect, its terms and its build cost -- and four reads of one function is four
+  // places for a literal to creep back in, which is the fault the single number was collapsed
+  // out of in the first place. Paid here because this runs every render and on every drag of
+  // the slider, and read off the document so the panel standing in a frame gets it too.
+  document.documentElement.style.setProperty("--word-size", px(buildingWordSize()));
+  for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
+  var sites = board.querySelectorAll(".bsite");
+  for (var k = 0; k < sites.length; k++){
+    var one = sites[k], b = by[one.dataset.building];
+    if (!b) continue;
+    var waiting = b.liveRound > BUILDINGS.round;
+    one.classList.toggle("upcoming", waiting);
+    one.classList.toggle("donated", !!b.donated);
+    one.style.setProperty("--engraving-ink", waiting ? ENGRAVING_WAITING : engravingInk(b));
+    // THE ROUND IS DRAWN ONLY WHILE A BUILDING HAS NOT ARRIVED, which is the stack's own rule
+    // and gated on the ROUND rather than on a colour, for the reason it always was.
+    one.querySelector(".bwhen").textContent = waiting ? "Round " + b.liveRound : "";
+    var on = inEffectFor(b, S.seat);
+    if (on && !one.classList.contains("in-effect")) setSweep(one, k);
+    one.classList.toggle("in-effect", on);
+    one.setAttribute("aria-pressed", b.id === BUILDING_SEL ? "true" : "false");
+  }
+}
+
+// HOW LONG THE LIGHT TAKES TO CROSS A NAME, AND WHEN IT SETS OFF.
+//
+// BY MEASURED WIDTH AND NOT BY LETTER COUNT, because the light travels pixels: Mill and Kogge
+// are four and five letters and nearly the same width, where Chapter House is twice either.
+// Three durations rather than a continuous function, so the board has a rhythm instead of
+// twelve subtly different ones.
+//
+// AND THE CUTS COME FROM THE RANGE THE NAMES OCCUPY. They were 55 and 112 to begin with, which
+// on this board's 17.5px Georgia put all twenty-four in the first two bands -- Confession Box is
+// the longest at 112, so the five-second sweep existed and could never be seen.
+//
+// THE PHASES ARE STAGGERED BY INDEX with a stable irrational step, so several live buildings do
+// not sweep in unison, which reads as the board blinking rather than as light moving.
+function setSweep(site, i){
+  var nm = site.querySelector(".bname");
+  var w = nm.offsetWidth || nm.textContent.length * 9;
+  var secs = w <= 57 ? 3 : w <= 84 ? 4 : 5;
+  site.style.setProperty("--sweep-duration", secs + "s");
+  site.style.setProperty("--sweep-phase", "-" + ((i * 1.371) % secs).toFixed(2) + "s");
+}
+
+// PUT A BUILDING'S WORDS IN THE FRAME ON ITS OWN SIDE.
+//
+// ONE SELECTION AND AT MOST ONE PANEL. Choosing a second building takes the first one's words
+// away in the SAME press, wherever it stood: the other frame goes back to its duty picture
+// rather than keeping a panel nobody asked about.
+function pickBuilding(id){
+  BUILDING_SEL = id;
+  paintBuildingPanel();
+  paintBuildingSites();
+}
+
+function closeBuildingPanel(){
+  BUILDING_SEL = null;
+  paintBuildingPanel();
+  paintBuildingSites();
+}
+
+function paintBuildingPanel(){
+  var gone = board.querySelectorAll(".binfo");
+  for (var i = 0; i < gone.length; i++) gone[i].remove();
+  if (BUILDING_SEL === null) return;
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], b = null;
+  for (var k = 0; k < rows.length; k++) if (rows[k].id === BUILDING_SEL) b = rows[k];
+  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
+  if (!b || !site) return;
+  var slot = site.dataset.side, art = document.getElementById("art-" + slot);
+  if (!art) return;
+  var f = GEO.slots[slot];
+  var panel = el("div", "binfo", null, art);
+  panel.setAttribute("role", "region");
+  panel.setAttribute("aria-label", b.name + " building information");
+  panel.addEventListener("click", function(ev){ ev.stopPropagation(); });
+  var title = el("div", "bititle", {color: buildingInk(b)}, panel);
+  title.textContent = b.name;
+  var body = el("div", "bibody", null, panel);
+  body.textContent = b.text || "";
+  // THE SAME LINES THE FRAME PRINTED, from the same two functions. What the terms say and when
+  // they are gold is the engine's answer and buildingTerms is where it is read; a second copy
+  // here would be a second opinion about a price.
+  var terms = buildingTerms(b);
+  if (terms){
+    var t = el("div", "biterms",
+               {color: (b.usable && b.liveRound <= BUILDINGS.round) ? "var(--line)"
+                                                                   : BUILDING_WAITING}, panel);
+    t.textContent = terms;
+  }
+  var cost = el("div", "bicost", null, panel);
+  cost.textContent = "Build: " + b.stone + " stone";
+  // THE x IS THE ONLY WAY OUT THAT CHANGES NOTHING ELSE. It puts the picture back and leaves the
+  // chosen duty and the chosen action exactly where they were.
+  var close = el("button", "biclose", null, panel);
+  close.type = "button";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "Close building information");
+  close.addEventListener("click", function(ev){ ev.stopPropagation(); closeBuildingPanel(); });
+  // AND THE HIRE IS WHERE THE PRICE IS. The press moved here with the words it belongs to: the
+  // frame it used to stand in is gone, and a press on a site would be a second control in a slot
+  // meant to hold an engraving and a name.
+  drawHirePress(panel, {width: f.width, height: f.height}, b);
+  // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
+  // where the size is spent.
+  measureWordFit();
+}
+
+// THE ACOLYTES IN HAND, ON THE LINE THAT ALREADY SAYS WHAT THE TURN IS ASKING.
+//
+// BESIDE THE SENTENCE AND NOT INSTEAD OF IT. The line carries the sow's own prompts -- which
+// tiles may be lifted from, whether to use Cloisters, which Acolyte comes back -- and replacing
+// it with a count would take away the only place those are said.
+//
+// INSIDE THE SENTENCE'S OWN CELL. #status is a GRID, so a second child of it is a second ROW:
+// the hand appeared under the line, in the 7px the box had left, and the board hides its
+// overflow so there was nothing to see but a smudge.
+function paintHandOnStatus(){
+  var line = document.getElementById("statusText");
+  if (!line) return;
+  var was = line.querySelector(".handline");
+  if (was) was.remove();
+  // ONE QUESTION, ASKED WHERE IT LIVES. `|| !S.hand.length` stood here as well, which is a
+  // second copy of one of handShowing's own three tests -- and a copy that disagreed with it:
+  // an empty hand IS a hand while the sow is still asking, which is the state Cloisters puts
+  // the board in. Under the old clause the count disappeared at exactly the moment "none left"
+  // was the thing worth saying.
+  if (!handShowing()) return;
+  var box = el("span", "handline", null, line);
+  var figs = el("span", "handfigs", null, box);
+  // AS TALL AS THE LINE WILL CARRY, AND AS WIDE AS THAT MAKES IT. The figure's aspect is the
+  // drawing's own -- HOOD publishes a height against a width of one -- so the width is worked
+  // out from the height rather than being a second number that could disagree with the picture.
+  var fh = HAND_FIG_H, fw = Math.round(fh / HOOD.h);
+  for (var i = 0; i < S.hand.length; i++){
+    // THE BOARD'S OWN FIGURE, BUT NOT UNDER THE BOARD'S OWN CLASS. hoodSvg gives the same three
+    // layers a tile's acolyte is drawn from -- but `.fig` is what drawFigures SWEEPS before it
+    // redraws, and a hand wearing that class was quietly removed on the next render. Found by
+    // the figure vanishing while the box it stood in stayed.
+    var cell = el("span", "handfig", {width: px(fw), height: px(fh)}, figs);
+    cell.innerHTML = hoodSvg(seatSwatchKey(S.seat));
+  }
+  var count = el("span", "handcount", null, box);
+  count.textContent = S.hand.length + " left";
+}
+
+// WHICH SWATCH A SEAT WEARS. HOOD.swatch is keyed by the colour's name and S.seat is a seat id,
+// so asking it with the id falls through to the default green -- every seat's hand drawn in the
+// first seat's robe, which is the kind of wrong that looks right.
+function seatSwatchKey(seat){
+  var i = seatIndexOf(seat);
+  return i >= 0 ? HOOD.order[i] : HOOD.order[0];
 }
 
 // WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
@@ -3453,9 +3454,15 @@ function drawBuildings(){
 // -- so it is a second object sharing the line's geometry rather than text inside it.
 function drawRound(){
   if (!BUILDINGS || !BUILDINGS.round) return;
-  var B = GEO.buildings, S = GEO.status;
+  var S = GEO.status;
+  // IT SAT ON THE STACK'S EDGE, which is what GEO.buildings.x named while the stack was a column
+  // down the right. Nothing stands on that line now, so the round would float in open board. The
+  // right-hand column of sites is the object it belongs over, and that column ends one gap
+  // inside the canvas.
+  var right = GEO.canvas.width - GEO.gap;
   var e = el("div", "roundline",
-             {left: px(B.x), top: px(S.y), width: px(B.width), height: px(S.height),
+             {left: px(right - GEO.buildings.width), top: px(S.y),
+              width: px(GEO.buildings.width), height: px(S.height),
               lineHeight: px(S.height), textAlign: "right",
               font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
               color: "var(--line)"});
@@ -3544,9 +3551,11 @@ function drawMarks(){
       // be the board remembering a decision the player has just taken back.
       clearHires();
       restartTurn();
-      markBuildingSel();
-      paintBuildingsInEffect();
-      drawFrame();
+      // AND WHATEVER WAS BEING READ GOES BACK TOO. A panel left standing would be a building's
+      // words over a turn that has just been taken back.
+      BUILDING_SEL = null;
+      paintBuildingSites();
+      paintBuildingPanel();
       setStatus();
     });
   });
@@ -4066,13 +4075,20 @@ function gridArea(){
   // from 1174 to 1004 -- and at the opening slider defaults that leaves a duty rectangle 211
   // wide where two icon plates need 213. A third of a pixel from having no icons at all is not a
   // place to put a board, so the size stays here and the CENTRE moves instead; see gridCells().
-  var a = GEO.slots.actionA, B = GEO.buildings;
-  // The vertical still uses the card's left margin as its gap above: it is the one spacing this
-  // board repeats everywhere, and the row gives no vertical number to read.
-  var m = a.x;
+  var a = GEO.slots.actionA;
+  // THE VERTICAL GAP IS THE BOARD'S OWN MARGIN AND NOT THE CARD'S x. Those were the same number
+  // while the card sat on the margin, and reading one for the other was harmless. The card is an
+  // ANCHOR now -- 220 from the edge, so the two building columns have somewhere to stand -- and
+  // the day it moved this dropped the wheel 192px and shrank it to 386 wide. GEO.x0 is the
+  // margin that was meant.
+  var m = GEO.x0;
   var top = (a.y - LIFT) + a.height + m;
+  // AND THE WIDTH IS GEOMETRY'S, NOT AN OBJECT'S. It was read off the building stack -- the
+  // rightmost thing standing in the row -- which was right while something stood there. Nothing
+  // does now; see GRID_W, which keeps the width the wheel has always had rather than letting a
+  // layout change resize it.
   return {x: a.x, y: top,
-          width: (B.colX - GEO.gap) - a.x,
+          width: GEO.gridW,
           height: GEO.canvas.height - top - m};
 }
 
@@ -4724,7 +4740,7 @@ function drawGrid(){
   // foot is measured off the lowest plate the wheel draws, so it is not something drawn once at
   // boot: a slider that moves the wheel moves the line the stack ends on, and a stack left where
   // it was is a stack pinned to where the plates USED to be.
-  var old = board.querySelectorAll(".dcell, .iplate, .tmark, .mmark, .bcard");
+  var old = board.querySelectorAll(".dcell, .iplate, .tmark, .mmark, .bgrid");
   for (var i = 0; i < old.length; i++) old[i].remove();
   GRIDPOS = {};
   PLATES_DROPPED = 0;
@@ -5370,9 +5386,9 @@ function drawFigures(){
   // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
   // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
   // count of a pile that is no longer there, which is worse than no count at all.
-  // THE BOARD'S OWN FIGURES AND NOTHING ELSE. `.hline` and `.hcap` were swept here while the
-  // hand stood in the column beside the wheel; they are the frame's now, and the frame is
-  // rebuilt whole rather than swept.
+  // THE BOARD'S OWN FIGURES AND NOTHING ELSE. The hand is drawn on the status line and wears
+  // `.handfig` rather than `.fig` for exactly this reason: a held acolyte under this class was
+  // swept away on the next render while the line it stood on stayed. See paintHandOnStatus.
   var old = board.querySelectorAll(".fig, .ftag");
   for (var i = 0; i < old.length; i++) old[i].remove();
 
@@ -5569,10 +5585,9 @@ function drawFigures(){
   // of this function. Calling it from render() instead would be one ordering to get wrong on
   // every future path that redraws people.
   //
-  // AND IT IS THE FRAME THAT DRAWS THEM NOW. The frame is rebuilt whole on every call, so a hand
-  // painted into it from anywhere else would be wiped by the next render; asking the frame to
-  // redraw is the only way the two cannot get out of step.
-  drawFrame();
+  // AND THE HAND IS NOT DRAWN HERE ANY MORE. It stood in the building frame, which was rebuilt
+  // whole on every call -- so the frame had to redraw for the two to stay in step. The acolytes
+  // ride the status line now, beside the sentence, and setStatus puts them there.
 }
 
 // WHICH SWATCH A PLAYER WEARS. The occupancy and the hand hold player ids -- p1..p4 -- and the
@@ -6457,10 +6472,10 @@ function wireGrid(){
     document.getElementById("vSize").textContent = GRID.size;
     document.getElementById("vHeight").textContent = GRID.height;
     drawGrid();                             // which writes vFig, because only it knows the pixels
-    // AND THE FRAME, WHICH drawGrid DOES NOT REACH. It redraws the stack at its end, so a card's
-    // round follows from there; the frame beside it is a separate drawing and the words slider
-    // is the only control that changes both.
-    drawFrame();
+    // AND WHATEVER IS BEING READ, WHICH drawGrid DOES NOT REACH. It rebuilds the sites at its
+    // end, so a site's round follows from there; the panel standing in a duty frame is a
+    // separate drawing and the words slider is the only control that changes both.
+    paintBuildingPanel();
     // WHAT THE TWO NUMBERS COST, SAID OUT LOUD. Both sliders shrink the rectangles -- the gap
     // because it eats the row, the edge because the arrangement is inset to stay inside the
     // wheel -- so the size is the thing to watch while dragging, and it is the one number the
@@ -7114,6 +7129,8 @@ function onlySlot(slug){
   return (info && info.actions === 1) ? "actionA" : null;
 }
 function pickDuty(slug){
+  // A DUTY TAKES IT BACK TOO, for the reason select() does.
+  BUILDING_SEL = null;
   // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
   // tile is for in the live phase; while people are being sown the same tile is a step on
   // a route, and the two cannot both have the pointer.
@@ -7209,6 +7226,10 @@ function select(slot){
   // and will not carry a refusal, so the refusal is silent: no state written, no sound, nothing
   // said. The sentence it used to give belongs on the duty action images, where a tap reaches it.
   if (!takeable(S.duty)) return;
+  // AND IT TAKES THE BOARD BACK FROM WHATEVER BUILDING WAS BEING READ, in the same press. A
+  // panel that needed its x pressed first would be a modal, which it is not: choosing an action
+  // is a statement about the pictures, and the pictures are where the building's words stand.
+  BUILDING_SEL = null;
   sfxWake(); sfx("select"); S.slot = slot; S.tithe = null; render();
 }
 
@@ -7481,15 +7502,20 @@ function render(){
   // AND THE WHEEL, WHICH WEARS IT SOMEWHERE ELSE NOW. The card below keeps the gold edge it has
   // always had -- nothing pulses down there -- and the tile says the same thing in its frames.
   markChosen();
-  // AND WHICH BUILDINGS ARE IN EFFECT, WHICH IS A FACT ABOUT THE SEAT AND NOT ABOUT THE LAYOUT.
-  // The cards themselves are built by drawGrid, which runs when a rectangle moves; whose board
-  // this is changes in the seat picker, which rebuilds nothing and calls render(). Asked in both
+  // AND WHAT EVERY BUILDING SITE IS WEARING, WHICH IS A FACT ABOUT THE SEAT AND NOT ABOUT THE
+  // LAYOUT. The sites are built by drawGrid, which runs when a rectangle moves; whose board this
+  // is changes in the seat picker, which rebuilds nothing and calls render(). Asked in both
   // places because the two change independently -- and asked from the state, like everything
   // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
-  paintBuildingsInEffect();
-  // AND WHETHER EACH NAME IS STILL THE COLOUR IT WAS BUILT IN. A window shuts without moving a
-  // rectangle, so the stack is not rebuilt and the ink has to be asked for again.
-  paintBuildingNames();
+  //
+  // THREE NAMES DID THIS AND NOW ONE DOES. The stack had a painter for its names, one for the
+  // iron on its cards and one for which card wore its own border; a site is one object and
+  // wears all of it, so splitting the answer three ways would be three places to forget.
+  paintBuildingSites();
+  // AND WHATEVER IS BEING READ, from the state like everything else here. A rebuilt wheel, a new
+  // seat and a new round all arrive through render(), and a panel left standing by any of them
+  // would be a building's words over a board that has moved on.
+  paintBuildingPanel();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
@@ -7676,7 +7702,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawFrame(); drawMarks(); drawRound();
+  drawStatus(); drawArt(); drawMarks(); drawRound();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go

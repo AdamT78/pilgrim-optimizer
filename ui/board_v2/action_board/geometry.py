@@ -366,7 +366,7 @@ def configure(seal: int) -> None:
     CONTROL_BOX = MARK + 2 * CONTROL_PAD
     MARKS_X = tile_x(TILES - 1) + BORDER + seal_slots(1)[0]["x"]
     ROW_END = MARKS_X + MARKS_W
-    ROW_W = ROW_END - ROW_X
+    ROW_W = ROW_END - X0
     # AND THE ROAD, WHICH IS NEW AND IS THE BAND'S DOING. The strip is the part of the valley
     # below the tiles, so a taller tile eats into it; at a mark big enough it goes to nothing and
     # then negative, and check()'s band guard is what refuses that rather than this.
@@ -441,6 +441,21 @@ SIDE_X = X0 + WORK_W - SIDE_W
 
 ART_GAP = GAP
 
+# THE WIDTH THE WHEEL IS SIZED IN, WHICH IS NOT WHERE IT STANDS.
+#
+# gridArea() takes this and the row's x; gridCells() fits three 2:1 rectangles inside it and the
+# three sliders work from there. It used to be READ off an object -- the row ran to the building
+# stack, the rightmost thing standing in it -- which was the right way to do it while something
+# stood there. Six and six flank the wheel now and nothing is on that line, so reading it off an
+# object would mean reading it off a margin pretending to be one.
+#
+# SO IT IS THE WIDTH IT ALREADY WAS, KEPT ON PURPOSE AND SAID SO. Sizing the wheel to the new
+# right-hand column instead would take the area from 1174 to 1020 and the arrangement with it --
+# a thirteen percent smaller wheel, out of a change that was meant to move it rather than shrink
+# it. The expression is the old one, preserved: the stack's own left edge, one gap short of it,
+# measured from the module's margin.
+GRID_W = (SIDE_X - GAP) - X0                     # 1174, the width the wheel has always had
+
 # AND THE STATUS LINE IS AS WIDE AS THE TWO CARDS IT STANDS OVER, which is not how it started.
 # It spanned WORK_W -- the whole module less its margins -- so a long line ran out over the
 # controls column, which belongs to nothing the line says, and a short one floated in the middle
@@ -461,7 +476,28 @@ STATUS["width"] = 2 * ART_W + ART_GAP
 # THE CONTROLS DO NOT COME WITH IT. They sit on Allocation's mark, because that is what they are
 # made of; so pulling the row 77 to the left opens a gap between the Tithe and the column rather
 # than dragging the column off the tile it belongs to.
-ROW_X = X0                                       # 28, Clerical's left edge
+# AND IT NO LONGER STARTS ON THE BOARD'S MARGIN, BECAUSE SOMETHING STANDS TO ITS LEFT NOW.
+#
+# The twelve buildings were a column down the right and the row began where the module began.
+# Six and six flank the wheel instead, so the left column needs a site's width and a wide gap
+# before the first card -- and the whole block, status line, cards and wheel together, moves
+# right to make it. NOTHING ABOUT THE BLOCK'S OWN SIZE CHANGES: it is the same two cards the same
+# distance apart, standing further over.
+#
+# ANCHORED ON THE RIGHT AND NOT ON THE LEFT, which is what makes the two gaps equal without
+# either being typed. The right column ends one GAP inside the canvas; a wide gap before it is
+# the wheel's right edge; the block is as wide as it ever was; and ROW_X is what is left. The
+# left margin that falls out of that is 60 against the right's 16, which is asymmetric and is
+# the consequence of pinning the stack to the canvas rather than to the module.
+SITE_W = 128                                     # a building site, wide enough for the longest
+SITE_H = 98                                      # name under a 90 x 58 engraving
+ENGRAVING_W = 90
+ENGRAVING_H = 58
+ROW_X = (CANVAS_W - GAP - SITE_W - GAP_WIDE) - (2 * ART_W + ART_GAP)   # 220
+
+# AND THE LINE MOVES WITH THE CARDS IT STANDS OVER, for the reason its width follows them: it is
+# read against the two pictures, not against the module.
+STATUS["x"] = ROW_X
 
 # AND THE ROW NOW ENDS WITH A MARK, not with the Tithe. The three standing controls -- Show Map,
 # Hire Building and the commit -- are a column of marks, and the row reads cards, Tithe, controls.
@@ -682,7 +718,14 @@ CONTROL_BOX = MARK + 2 * CONTROL_PAD             # 62
 MARKS_X = (tile_x(TILES - 1)                     # the eighth tile's left edge
            + BORDER + seal_slots(1)[0]["x"])     # its mark, inside the border
 ROW_END = MARKS_X + MARKS_W                      # 1320
-ROW_W = ROW_END - ROW_X                          # 1292
+# AND ITS WIDTH IS MEASURED FROM WHERE ITS CONTENTS BEGIN, WHICH IS NO LONGER THE CARDS.
+#
+# This was the row's own span: the first card's left edge to the eighth tile's mark, holding
+# cards, Tithe and controls. The cards have moved 192 right to make room for a building column
+# and the other two have not -- so measured from the cards it reads 1100 for 1240 of contents,
+# which is not a row that overflowed but a width taken from the wrong end. X0 is where the things
+# still in it start.
+ROW_W = ROW_END - X0                             # 1292
 
 # THE TITHE IS DECLARED NOW, NOT WHAT THE ROW HAS LEFT. It was the remainder for as long as the
 # row was packed edge to edge -- cards, gap, cards, gap, Tithe, gap, controls -- so its width was
@@ -698,7 +741,19 @@ ROW_W = ROW_END - ROW_X                          # 1292
 # eye. One column of the ribbon is the width every other object on this board is built out of --
 # the cards are three of them, the tile used to be one -- so the Tithe is one of them too.
 TITHE_W = SLICE_W                                # 154
-TITHE_X = ROW_X + 2 * ART_W + 2 * ART_GAP        # 1048
+# AND IT HANGS OFF WHERE THE ROW USED TO BE, WHICH IS NOW A SEAM WORTH NAMING.
+#
+# This rect is not drawn on v2 -- the wildcard is answered on its own tile, and the note in the
+# template says so at length -- and it is kept because another board draws the panel from this
+# same file. It used to sit after the two cards, which was one statement while the cards opened
+# on the module's margin.
+#
+# THE CARDS MOVED 192 RIGHT and this did not come with them. A box nothing here draws, dragged
+# along by a row it is no longer part of, would have walked into the controls column -- and the
+# slack guard below, which exists to keep those two apart, is what caught it. So the derivation
+# says X0 rather than ROW_X: the same number it always was, now written as the margin it meant
+# rather than as a row that has gone somewhere else.
+TITHE_X = X0 + 2 * ART_W + 2 * ART_GAP           # 1048, where the row used to end
 ART_RATIO = ART_W / ART_H                        # 2.0 exactly
 
 # The action NAME is printed on the picture, top left. The effect line is NOT: it moved off the
@@ -867,24 +922,19 @@ BUILDINGS_PAD_Y = CAP_PAD_Y                              # 6
 
 # WHAT THE FRAME HOLDS, IN THREE BLOCKS UNDER ITS NAME.
 #
-# THE WORDS KEEP A COLUMN AND THE PICTURE WILL TAKE THE REST. The frame is 324 wide and the
-# building that will stand in it is drawn roughly square, so the two cannot both be large: the
-# column is sized for the words and the building gets what is left, at the right, running off
-# the frame. There is no picture yet -- what the ground behind it should be is still open -- so
-# these numbers describe the words alone, and they do not move when it arrives.
+# NO COLUMN FOR THE WORDS, AND NO AIR BETWEEN THE BLOCKS.
 #
-# MEASURED, NOT CHOSEN. Every effect string in configs/buildings.json was set in this face at
-# this size and this width: 40 characters at the shortest, 82 at the median, and 142 at the
-# longest, which is Mill. At 150 the longest comes to four lines and the whole column is 72
-# tall, which leaves the two label lines under it and air to spare in a frame of 247.
-BUILDINGS_TEXT_W = 150
-BUILDINGS_TEXT_LH = 1.5
-BUILDINGS_TERMS_W = BUILDINGS_TEXT_W + 10                # 160, a label may run a little wider
-BUILDINGS_COST_W = BUILDINGS_TEXT_W + 30                 # 180
-# THE AIR BETWEEN THE BLOCKS, taken from the two spacings this board already repeats.
-BUILDINGS_TEXT_TOP = CAP_H + INSET - 1                   # 34, a line of air under the caption
-BUILDINGS_BLOCK_GAP = INSET + 6                          # 12, the effect to the terms
-BUILDINGS_LINE_GAP = INSET + 2                           # 8, the terms to the cost
+# THERE WERE SEVEN NUMBERS HERE: a 150 column measured against every effect string in
+# configs/buildings.json, a leading, two wider columns for the labels, and the three spacings
+# that stacked the effect, the terms and the build cost down the buildings frame at absolute
+# tops. They were the right seven for a frame whose three blocks this file placed.
+#
+# THE WORDS ARE A PANEL NOW and the browser lays them out: `.binfo` is a flex column with its
+# own padding and one gap, opened over the site that was pressed, and every one of the seven
+# stopped describing anything the day it arrived. The measurement that checked whether the
+# longest effect would be cut off used to add them up; it measures a probe wearing the panel's
+# own class instead, so the padding and the gaps come from the stylesheet that draws the real
+# thing and there is nothing here for it to read.
 
 # HOW MANY CARDS THE SIDE CAN HOLD, which is a ceiling and not a wish. The stack's foot is pinned
 # at draw time to the lowest duty plate on the board -- a number this file cannot know, because
@@ -1172,11 +1222,13 @@ SOW_PHASE = "sow"
 # piece the hover carried that is neither an instruction nor a name -- WHY a tile cannot be
 # pressed -- has no home on the board today, and belongs beside the tile rather than above it.
 LINES = {
-    # WHAT THE BUILDING FRAME IS TITLED WHILE IT IS HOLDING PEOPLE INSTEAD OF SHOWING A CARD.
+    # NO "inHand" ANY MORE, AND THE REASON IS THAT NOBODY SAYS IT.
     #
-    # HERE AND NOT TYPED INTO THE PAGE, for the reason every other word on this board is: the
-    # page draws, this file and the configs say what the drawing is called.
-    "inHand": "In Hand",
+    # It titled the building frame while the frame held the acolytes you had picked up. The frame
+    # is gone and the hand rides the status line, beside the sentence the turn is already saying
+    # -- a row of figures and "N left", with the sentence doing the titling. A published line
+    # nothing reads is a string this file would keep translating for a drawing that has no words
+    # in it, so it goes rather than being left for somebody to wonder about.
     # THE SOW'S OPENING LINE, IN TWO FORMS. Hiring belongs to the start of a turn now that
     # "Beginning of Turn" is not a room of its own, so the line offers it -- but only when the
     # stack actually holds something this player may take. Offering a hire that will be refused
@@ -1289,23 +1341,27 @@ def as_dict() -> dict:
         # not before it -- see the note where this used to say so.
         # AND WHERE THE HIRE PRESS STANDS IN THE FRAME, which is a mark like any other and so
         # is MARK rather than a size of its own -- one lever still moves every control on the
-        # board. It sits in the bottom-right corner, inset by the frame's own padding: the
-        # effect, the terms and the build cost all run from the left against textW/termsW/costW
-        # and none of them reaches the right-hand third, which is kept for a building's picture.
+        # board. It sits in the bottom-right corner of the panel, inset by the panel's own
+        # padding, under the words it belongs to: the price is printed there, so the press that
+        # pays it stands beneath it.
         #
         # IN THE FRAME AND NOT IN THE MARK ROW, WHICH IS THE POINT. A mark in the row had to
         # answer "which card?" and the player has a column of twelve; the frame shows one card,
         # with what it does and what it costs printed above the press.
+        # AND HOW BIG A BUILDING SITE IS, which is the one measurement the two columns need.
+        # The engraving is drawn inside the site rather than being it: a site is sized by the
+        # longest NAME it has to carry and the picture sits above the name, so the two numbers
+        # are not one number scaled.
+        "site": {"width": SITE_W, "height": SITE_H,
+                 "inkWidth": ENGRAVING_W, "inkHeight": ENGRAVING_H},
+        "gridW": GRID_W,
         "buildings": dict(BUILDINGS, hire=MARK,
                           colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
                           rowH=BUILDINGS_ROW_H, rowGap=BUILDINGS_ROW_GAP,
                           nameSize=BUILDINGS_NAME_SIZE, wordSize=BUILDINGS_WORD_SIZE,
                           padX=BUILDINGS_PAD_X, padY=BUILDINGS_PAD_Y,
                           maxRows=BUILDINGS_MAX_ROWS, lift=ART_LIFT,
-                          textW=BUILDINGS_TEXT_W, textLh=BUILDINGS_TEXT_LH,
-                          termsW=BUILDINGS_TERMS_W, costW=BUILDINGS_COST_W,
-                          textTop=BUILDINGS_TEXT_TOP, blockGap=BUILDINGS_BLOCK_GAP,
-                          lineGap=BUILDINGS_LINE_GAP),
+                          ),
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page
         # one line away from drawing them again.
@@ -1362,10 +1418,24 @@ def gaps() -> dict:
         # off X0 and onto the first tile's centre -- the gaps had not changed at all, the
         # thing they were measured from had.
         "card A -> card B": art_slots()["actionB"]["x"] - (ROW_X + ART_W),
-        # THE BOX BESIDE THE CARDS IS THE TITHE, NOT THE COLUMN BELOW IT. Measured to SIDE_X
-        # this read 186 -- the distance to a box three rows further down, which is not a gap
-        # anybody can see.
-        "cards -> tithe": TITHE_X - (ROW_X + ART_W + ART_GAP + ART_W),
+        # NO "cards -> tithe" ANY MORE, AND THE REASON IS THE WHOLE OF WHY THIS DICT IS NAMED.
+        #
+        # It was the distance from the second card to the Tithe box, and it was a real gap while
+        # both stood in one row. The Tithe is not drawn on this board -- the wildcard is answered
+        # on its own tile -- and the cards have moved 192 right to make room for the building
+        # columns, so the two are no longer beside each other in any sense a player could see.
+        # Measured anyway it reads -176, which is not a gap that has gone wrong: it is two
+        # objects that were never in the same row being subtracted from each other.
+        #
+        # A GAP NOBODY CAN SEE IS NOT A GAP. That is the rule this dict was built on -- the note
+        # above about SIDE_X says the same thing from the other side -- so the entry goes rather
+        # than being excused.
+
+        # AND THE TWO BUILDING COLUMNS, WHICH ARE WHAT STANDS BESIDE THE WHEEL NOW. Both ends,
+        # because an arrangement symmetrical by construction is still worth measuring: the whole
+        # point of the anchor is that these two are the same number.
+        "left column -> wheel": ROW_X - ((ROW_X - GAP_WIDE - SITE_W) + SITE_W),
+        "wheel -> right column": (CANVAS_W - GAP - SITE_W) - (ROW_X + 2 * ART_W + ART_GAP),
         # NO "cards -> wheel" EITHER, and that one is a loss rather than a tidy-up. It was 16 for
         # as long as the wheel took whatever height the board had left; the wheel fills its
         # COLUMN now and cannot grow past it, so what the layout frees and the wheel cannot use
@@ -1425,19 +1495,36 @@ def check() -> list:
     if TITHE_LABEL_H > TITHE_INNER_H:
         bad.append("the Take Tithe label is %d tall in a box %d deep"
                    % (TITHE_LABEL_H, TITHE_INNER_H))
-    # THE ROW STANDS ON THE RIBBON'S FIRST COLUMN, which is the claim this layout makes and the
-    # one thing no other guard here would notice going wrong. It stood on the tiles' CENTRES for
-    # a while, and this line is the whole difference between that arrangement and this one.
+    # THE ROW IS ANCHORED ON THE RIGHT NOW, AND THAT IS A DELIBERATE LOSS.
     #
-    # ON THE COLUMN, NOT ON THE DRAWN TILE, AND THAT IS A REAL CHANGE. They were the same x while
-    # the tile filled its column. The tile is 74 now and centred, so its left edge is 40 to the
-    # right of this and the card no longer lines up with anything you can see -- it lines up with
-    # where the ribbon begins, which is also where the backdrop begins and what the cards' own
-    # width is three of. Aligning to the drawn box instead would push the row 40 right and leave
-    # 28 before the controls, under GAP_WIDE, which the slack guard below would refuse.
-    if ROW_X != X0:
-        bad.append("the row's left edge is at %d and the ribbon's first column opens at %d"
-                   % (ROW_X, X0))
+    # It stood on the ribbon's first column, which was the claim the old layout made: the card's
+    # left edge and the backdrop's own beginning were one x, and nothing else on the board gave
+    # the eye a vertical to hold. The twelve buildings were a column down the right and the row
+    # could afford to start on the module's margin.
+    #
+    # SIX AND SIX FLANK THE WHEEL NOW, so something stands to the left of the first card and the
+    # row has to make room for it. What replaces the old alignment is an arrangement that is
+    # symmetrical about the wheel rather than aligned to a margin: a site's width and a wide gap
+    # on each side, with the right-hand column one GAP inside the canvas.
+    #
+    # SO WHAT IS CHECKED IS THE ARRANGEMENT AND NOT THE OLD LINE. Both gaps equal, the right
+    # column inside the canvas, and the left margin whatever falls out of that -- which is 60
+    # against the right's 16, and asymmetric, and is the price of pinning the stack to the canvas
+    # rather than to the module. A guard that still asked for ROW_X == X0 would be asking this
+    # layout to be the previous one.
+    left_gap = ROW_X - (ROW_X - GAP_WIDE - SITE_W) - SITE_W
+    right_gap = (CANVAS_W - GAP - SITE_W) - (ROW_X + 2 * ART_W + ART_GAP)
+    if left_gap != right_gap:
+        bad.append("the building columns stand %d from the wheel on the left and %d on the right"
+                   % (left_gap, right_gap))
+    if right_gap != GAP_WIDE:
+        bad.append("the building columns stand %d from the wheel, which is not the board's wide "
+                   "gap of %d" % (right_gap, GAP_WIDE))
+    if (CANVAS_W - GAP - SITE_W) + SITE_W != CANVAS_W - GAP:
+        bad.append("the right-hand building column does not end one gap inside the canvas")
+    if ROW_X - GAP_WIDE - SITE_W < 0:
+        bad.append("the left-hand building column starts at %d, which is off the canvas"
+                   % (ROW_X - GAP_WIDE - SITE_W))
     # AND EVERY TILE IS CENTRED IN ITS COLUMN, which is what keeps the marks where they were. Two
     # centrings compose -- tile in column, mark in tile -- and if either drifts the eight emblems
     # slide sideways while every box still looks correctly placed.
