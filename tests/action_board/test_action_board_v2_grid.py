@@ -7465,6 +7465,254 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
             "%s tells %s rather than both drawings" % (key, out[key]["told"]))
 
 @needs_node
+def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
+    """THE PAGE NAMES THEM BECAUSE ONLY THE PAGE KNOWS WHERE THE TURN STANDS.
+
+    Nothing in a recording can say "the acolytes are up" -- that is a fact about the board being
+    played, not about the game being recorded. So the three window names are written into the
+    page, and the risk that creates is the one this guard exists for: a rename in
+    pilgrim/rules/buildings.py would leave the page matching nothing at all, silently, and every
+    building would simply stop having windows.
+
+    ASKED AGAINST THE RECORDING AND NOT AGAINST THE ENGINE, deliberately. This lane runs without
+    pilgrim importable; the recording is where the recorder wrote the engine's own list, and
+    tests/test_hire_windows.py holds the recorder to the engine. Page to recording to engine,
+    each link guarded by whichever lane can see both ends.
+
+    AND THE ORDER IS LOAD-BEARING, which is why it is compared as a sequence. "Which is this
+    building's LAST window" is the whole of the shimmer rule, and a list in another order
+    answers it differently without failing anything else.
+
+    Falsify: rename one of the three in the page; reorder them; read the names off the dict
+    instead of the published order.
+    """
+    names = [_decl_tmpl("WINDOW_BEFORE_SOW"), _decl_tmpl("WINDOW_BEFORE_ACTION"),
+             _decl_tmpl("WINDOW_END_OF_TURN")]
+    names = [n.strip().strip('"').strip("'") for n in names]
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    assert names == rec["hire_window_names"], (
+        "the page names the moments %s where the engine's recording names %s, so the page would "
+        "match nothing and no building would have a window at all"
+        % (names, rec["hire_window_names"]))
+
+    # AND THE WINDOWS COVER THE CATALOGUE, which is what makes "its last window" always defined.
+    everywhere = set()
+    for name in rec["hire_window_names"]:
+        everywhere |= set(rec["hire_windows"][name])
+    cat = json.loads((ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))
+    assert everywhere == {str(e["id"]) for e in cat["catalogue"]}, (
+        "the windows do not cover the catalogue, so some building has no last moment and can "
+        "never be urgent: %s" % sorted(everywhere ^ {str(e["id"]) for e in cat["catalogue"]}))
+
+    # ---- WHERE THE TURN STANDS, RUN OVER THE STATES A TURN PASSES THROUGH.
+    out = _node("\n".join([
+        'var GEO = {livePhase: "action"};',
+        'var S = {phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
+        'var TITHE_SLOT = "tithe";',
+        "var WALK = {at: null};",
+        "function sowNode(){ return null; }",
+        "function askedIn(){ return null; }",
+        "function declinableSkip(){ return false; }",
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        _function(tmpl, "committable"),
+        _function(tmpl, "sowDone"),
+        _function(tmpl, "hireMoment"),
+        "function at(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
+        "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
+        "  S.tithe = st.tithe || null; return hireMoment(); }",
+    ]), "({untouched: at({}),"
+        "  holding: at({held: 2}),"
+        "  lastDown: at({lifted: true}),"
+        "  acting: at({phase: 'action', lifted: true}),"
+        "  chosen: at({phase: 'action', lifted: true, slot: 'actionA'}),"
+        "  titheHalfPicked: at({phase: 'action', lifted: true, slot: 'tithe'}),"
+        "  titheWhole: at({phase: 'action', lifted: true, slot: 'tithe', tithe: 'stone'})})")
+
+    assert out["untouched"] == "before_sow", (
+        "before anything is lifted the turn is not at its first moment: %s" % out["untouched"])
+    # THE SOW IS NOT A MOMENT, WHICH IS THE CORRECTION THIS RULE WAS BUILT ON. `before_sow` means
+    # BEFORE the acolytes come up; from the first one lifted to the last one down there is no
+    # window at all, and a null here is what keeps the hire press and the light off the board.
+    assert out["holding"] is None, (
+        "a hand in the air is reported as the moment %r, so a hire could be offered inside a "
+        "sow" % out["holding"])
+    assert out["lastDown"] == "before_action", (
+        "the sow finished and the turn is at %r rather than the moment before the action"
+        % out["lastDown"])
+    assert out["acting"] == "before_action"
+    assert out["chosen"] == "end_of_turn", (
+        "a chosen duty does not put the turn at its end: %s" % out["chosen"])
+    # AND HALF A TITHE IS NOT A CHOICE, which committable() already knows and this inherits
+    # rather than restates: picking the box without picking the resource commits nothing.
+    assert out["titheHalfPicked"] == "before_action", (
+        "a tithe box with no resource in it ends the turn, so the last window would open on a "
+        "choice that has not been made: %s" % out["titheHalfPicked"])
+    assert out["titheWhole"] == "end_of_turn"
+
+
+def test_a_hire_wears_your_colour_all_turn_and_the_light_is_not_about_money(tmpl, gen):
+    """TWO FACTS, TWO PLACES, AND NEITHER HAS TO BE READ AGAINST THE OTHER.
+
+    The engraving says who OWNS a building. The name says whether YOU hired it this turn. A
+    building taken off an opponent therefore shows their hue in the picture and yours in the
+    word, which no single channel could have said.
+
+    AND IT HOLDS FOR THE WHOLE TURN. A hire is paid for once; that you hold it does not stop
+    being true when the ability is spent, so the colour is keyed on the hire and on nothing
+    else. Keying it on "can still be used" would take your own purchase away from you halfway
+    through the turn you bought it for.
+
+    THE LIGHT IS NOT ABOUT MONEY, which is a decision and is written here so it can be argued
+    with. A window closing is a fact about the TURN. The hire press is already absent when the
+    engine would refuse the price -- that is what says you cannot pay -- while the light says
+    you are running out of time to. Brewery and Mint can swap a player into affording a hire
+    inside the same moment, so a light that went out while they were briefly short would hide
+    the one thing worth knowing.
+
+    Falsify: key the colour on inEffectFor, or on windowPassed; light a building the viewer
+    already holds; gate the light on `usable` or on hireableNow.
+    """
+    paint = _code(_function(tmpl, "paintBuildingSites"))
+    assert "hiredThisTurn(b, S.seat)" in paint, (
+        "the name's colour is not keyed on the hire, so it says something else:\n%s" % paint)
+    assert "--hired-ink" in paint and "ENGRAVING_SWATCH" in paint, (
+        "the hired name takes no colour from the engraving palette, so it is either the robes' "
+        "hue or a fifth one nobody chose:\n%s" % paint)
+    # NOT THE OTHER TWO. inEffectFor ends when a window closes and windowPassed is the window
+    # itself; either would take the colour away mid-turn.
+    assert "inEffectFor" not in paint, (
+        "the sites read inEffectFor, so a hire stops being yours when its moment goes:\n%s"
+        % paint)
+    assert "heldBy(b, S.seat)" in paint, (
+        "the light does not exclude what the viewer already holds, so it would mark a building "
+        "they cannot hire as a last chance to hire it:\n%s" % paint)
+    # AND THE LIGHT ASKS NEITHER THE PRICE NOR THE PRESS.
+    for money in ("usable", "hireableNow"):
+        assert money not in paint, (
+            "the light consults `%s`, so a window closing goes unannounced whenever the player "
+            "is briefly short of the price:\n%s" % (money, paint))
+
+    # ---- AND THE RULE OF PRECEDENCE, READ OFF THE STYLESHEET. Same specificity, so the order
+    # in the file IS the rule: not arrived cannot have been hired, and donated beats everything.
+    style = tmpl.index("<style")
+    where = [tmpl.index(sel, style) for sel in
+             (".bsite.upcoming .bname", ".bsite.hired .bname", ".bsite.donated .bname")]
+    assert where == sorted(where), (
+        "the name's three colours are not in precedence order, so a donated building could wear "
+        "a hire's colour or a hire could be overruled by a round it has already reached")
+    assert "var(--hired-ink" in _rule(tmpl, ".bsite.hired .bname").get("color", ""), (
+        "the hired name does not take the per-site property, so every seat's hire is one hue")
+
+    # ---- AND THE PAGE IS HANDED THE WINDOWS AT ALL.
+    stack = gen.building_stack()
+    for key in ("hireWindowNames", "hireWindows"):
+        assert key in stack, (
+            "the generator does not hand the page `%s`, so no building has a window and nothing "
+            "is ever a last chance: %s" % (key, sorted(stack)))
+    assert stack["hireWindowNames"], "the moments arrive empty, so the order is unreadable"
+    assert set(stack["hireWindows"]) == set(stack["hireWindowNames"]), (
+        "the windows and the names disagree about which moments exist: %s against %s"
+        % (sorted(stack["hireWindows"]), stack["hireWindowNames"]))
+
+
+@needs_node
+def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
+    """A LIGHT ON EVERY BUILDING YOU COULD TAKE IS A LIGHT THAT SAYS "THIS BOARD HAS BUILDINGS".
+
+    Eighteen of the twenty-four may be hired in the moment before the action. Lighting all of
+    them would be decoration; what the player cannot see for themselves is TIME running out, so
+    the light is the last moment a building can be taken and not merely a moment it can.
+
+    GUILD IS THE CASE THAT PROVES IT. It may be hired at all three moments, so it is never
+    urgent until the third -- and a rule that lit "whatever is takeable" would light it from the
+    opening. Dormitory has one moment and is therefore urgent for the whole of it.
+
+    AND NOTHING IS URGENT DURING THE SOW, because nothing may be taken during the sow at all.
+
+    THE WINDOWS COME FROM THE RECORDING, so this asks the rule against the engine's real list
+    rather than a hand-made one that could agree with a mistake.
+
+    Falsify: light whatever is open rather than what is closing; use the first window instead of
+    the last; light something during the sow; light a building the viewer already holds.
+    """
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    out = _node("\n".join([
+        'var GEO = {livePhase: "action"};',
+        'var S = {phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
+        'var TITHE_SLOT = "tithe";',
+        "var WALK = {at: null};",
+        "function sowNode(){ return null; }",
+        "function askedIn(){ return null; }",
+        "function declinableSkip(){ return false; }",
+        "var BUILDINGS = {hireWindowNames: %s, hireWindows: %s};"
+        % (json.dumps(rec["hire_window_names"]), json.dumps(rec["hire_windows"])),
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        _function(tmpl, "committable"),
+        _function(tmpl, "sowDone"),
+        _function(tmpl, "hireMoment"),
+        _function(tmpl, "hireWindowsOf"),
+        _function(tmpl, "windowOpenNow"),
+        _function(tmpl, "lastChanceNow"),
+        "var IDS = %s;" % json.dumps(sorted(
+            set().union(*(set(v) for v in rec["hire_windows"].values())))),
+        "function sweep(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
+        "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
+        "  var lit = [], open = [];",
+        "  IDS.forEach(function(id){ var b = {id: id};",
+        "    if (lastChanceNow(b)) lit.push(id);",
+        "    if (windowOpenNow(b)) open.push(id); });",
+        "  return {lit: lit, open: open}; }",
+    ]), "({opening: sweep({}),"
+        "  sowing: sweep({held: 2}),"
+        "  beforeAction: sweep({phase: 'action', lifted: true}),"
+        "  endOfTurn: sweep({phase: 'action', lifted: true, slot: 'actionA'})})")
+
+    names = rec["hire_window_names"]
+    last_of = {}
+    for b in sorted(set().union(*(set(v) for v in rec["hire_windows"].values()))):
+        last_of[b] = [n for n in names if b in rec["hire_windows"][n]][-1]
+
+    # ---- EVERY BUILDING IS URGENT IN EXACTLY ONE OF THE THREE, which is the claim that holds
+    # the rule together: it has a last window, and only one.
+    seen: dict = {}
+    for moment, key in zip(names, ("opening", "beforeAction", "endOfTurn")):
+        for b in out[key]["lit"]:
+            seen.setdefault(b, []).append(moment)
+    assert all(len(v) == 1 for v in seen.values()), (
+        "some building is urgent at more than one moment: %s"
+        % {k: v for k, v in seen.items() if len(v) > 1})
+    assert set(seen) == set(last_of), (
+        "%s are never urgent at any moment, so their window closes without being announced"
+        % sorted(set(last_of) - set(seen)))
+
+    # ---- AND IT IS THE LAST ONE AND NOT THE FIRST. Named buildings rather than a formula: a
+    # loop recomputing "the last of its windows" would agree with the page's own mistake.
+    assert "guild" in out["endOfTurn"]["lit"], (
+        "Guild is not urgent at the end of the turn, which is its last moment")
+    for earlier in ("opening", "beforeAction"):
+        assert "guild" not in out[earlier]["lit"], (
+            "Guild is urgent at %s, though it may still be taken later -- which is the "
+            "difference between 'takeable' and 'last chance'" % earlier)
+        assert "guild" in out[earlier]["open"], (
+            "Guild is not even takeable at %s, so this case proves nothing" % earlier)
+    assert "dormitory" in out["opening"]["lit"], (
+        "Dormitory has one moment and is not urgent during it")
+    assert "library" in out["endOfTurn"]["lit"] and "library" not in out["opening"]["lit"]
+
+    # ---- AND NOTHING AT ALL DURING THE SOW.
+    assert out["sowing"]["lit"] == [] and out["sowing"]["open"] == [], (
+        "%d buildings are lit or open with acolytes in hand, though nothing may be hired from "
+        "the first one lifted until the last one lands"
+        % (len(out["sowing"]["lit"]) + len(out["sowing"]["open"])))
+
+
+@needs_node
 def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
     """THE ONE RULE THAT SAYS WHOSE OPTIONS A BUILDING WIDENS, ASKED FOURTEEN WAYS.
 
@@ -7499,7 +7747,13 @@ def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
     assert "BUILDING_DONATED_IN_EFFECT" in src, (
         "the donated answer is written into the predicate instead of being the one named "
         "constant it is meant to be:\n%s" % src)
-    assert "hiredBy" in src, "the predicate has no hire clause, so it is half the rule"
+    # THE HIRE CLAUSE MOVED AND DID NOT GO. `heldBy` answers "is it theirs", which nothing in a
+    # turn undoes, and this asks that question and then closes the window over it. The clause is
+    # still asserted, at the address it now lives at.
+    assert "heldBy(" in src, (
+        "the predicate no longer asks whose building it is, so it is half the rule:\n%s" % src)
+    assert "hiredBy" in _code(_function(tmpl, "heldBy")), (
+        "whose-building-is-it has no hire clause, so a hire is not ownership anywhere")
 
     answers = _node("\n".join([
         'var GEO = {players: [{id: "p1"}, {id: "p2"}, {id: "p3"}, {id: "p4"}],',
@@ -7512,6 +7766,7 @@ def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
         _function(tmpl, "seatIndexOf"),
         _function(tmpl, "committable"),
         _function(tmpl, "windowPassed"),
+        _function(tmpl, "heldBy"),
         _function(tmpl, "inEffectFor"),
         "function b(o){ return {id: o.id || 'guild',",
         "                      owner: o.owner === undefined ? null : o.owner,",
@@ -11092,7 +11347,11 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         'var SWEPT = [];',
         'function px(n){ return n + "px"; }',
         'function engravingInk(){ return "#91AA6A"; }',
-        'function inEffectFor(b){ return !!LIT[b.id]; }',
+        # THE LIGHT IS DRIVEN DIRECTLY, because what is asked here is when setSweep is CALLED --
+        # not which buildings deserve a light, which lastChanceNow has a guard of its own for.
+        'function lastChanceNow(b){ return !!LIT[b.id]; }',
+        'function heldBy(){ return false; }',
+        'function hiredThisTurn(){ return false; }',
         'function setSweep(one){ SWEPT.push(one.dataset.building); }',
         # A SITE WITH THE FOUR THINGS THE PASS TOUCHES: a name to class, a round to write, an
         # attribute to set and a property to hang the ink on.
@@ -11104,7 +11363,7 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         '          style: {setProperty: function(){}},',
         '          setAttribute: function(){},',
         '          querySelector: function(){ return {}; },',
-        '          lit: function(){ return !!cls["in-effect"]; }};',
+        '          lit: function(){ return !!cls["last-chance"]; }};',
         '}',
         'var SITES = ["guild", "kogge", "well"].map(fakeSite);',
         'var board = {querySelectorAll: function(){ return SITES; }};',
@@ -11292,6 +11551,29 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         # appears to do the work of both.
         '  {id: "bank", name: "Bank", liveRound: 4, owner: null, hiredBy: null,'
         '   donated: false, usable: false}]};',
+        # THE HIRE'S OWN WINDOWS, COPIED FROM pilgrim/rules/buildings.py FOR THESE SEVEN. Not
+        # the three ability lists above: those stay for inEffectFor, and the whole point of the
+        # move is that a hire answers to its own list. Guild has all three moments, Bank two,
+        # Dormitory and Kogge only the first, Library only the last.
+        'BUILDINGS.hireWindowNames = ["before_sow", "before_action", "end_of_turn"];',
+        'BUILDINGS.hireWindows = {'
+        '  before_sow: ["bank", "dormitory", "guild", "kogge"],'
+        '  before_action: ["bank", "guild", "mint", "well"],'
+        '  end_of_turn: ["guild", "library"]};',
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        # sowDone() IS THE REAL ONE, with its sow-walk neighbours inert: with no node under the
+        # walk it answers the only thing this guard asks of it, which is whether a hand is up.
+        "var WALK = {at: null};",
+        "function sowNode(){ return null; }",
+        "function askedIn(){ return null; }",
+        "function declinableSkip(){ return false; }",
+        _function(tmpl, "sowDone"),
+        _function(tmpl, "hireMoment"),
+        _function(tmpl, "hireWindowsOf"),
+        _function(tmpl, "windowOpenNow"),
+        _function(tmpl, "heldBy"),
         "var HIRED = %s;" % _decl(tmpl, "HIRED"),
         "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
         _function(tmpl, "seatIndexOf"),
@@ -11355,8 +11637,14 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
     assert out["sowing"]["guild"] is True, "a building with no window lost its press in the sow"
     assert out["chosen"]["library"] is True, (
         "Library offers no press at the one moment it is for")
-    assert out["chosen"]["guild"] is False, (
-        "a building with no end-of-turn ability still offers a press once an action is chosen")
+    # AND GUILD MAY BE TAKEN AT THE END OF THE TURN, WHICH IS A CHANGE AND NOT A SLIP. The old
+    # rule read the three ABILITY lists and refused a hire to anything not in the end-of-turn
+    # one, so Guild -- which pilgrim/rules/buildings.py names in all three hire windows -- could
+    # not be taken after a duty was chosen. The hire's own list says it can, and it is the list
+    # the engine keeps.
+    assert out["chosen"]["guild"] is True, (
+        "Guild offers no press once an action is chosen, though its hire window names the end "
+        "of the turn as one of its three")
 
     # ---- AND A HAND IN THE AIR CLOSES ALL OF THEM. A hand is lifted and put down inside one
     # sow, and the sow is not a moment you may step out of to take a building into service.
@@ -11504,7 +11792,7 @@ def test_the_sites_are_re_inked_every_render_and_not_only_when_built(tmpl):
     # AND THE INK IS SET THERE AND NOT WHERE THE SITES ARE BUILT, which is the place that cannot
     # answer a phase change.
     sites = _code(_function(tmpl, "paintBuildingSites"))
-    assert "--engraving-ink" in sites and "in-effect" in sites, (
+    assert "--engraving-ink" in sites and "last-chance" in sites, (
         "the per-render pass sets neither the engraving's ink nor the sweep, so what it repaints "
         "is not the thing that changes with the phase:\n%s" % sites)
     built = _code(_function(tmpl, "drawBuildings"))
