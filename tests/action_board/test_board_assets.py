@@ -1828,7 +1828,7 @@ def test_a_sound_slot_draws_the_highest_version_and_a_hardcoded_one_is_refused(t
 def test_nothing_without_a_licence_reaches_the_board(gen):
     """`provenance-pending` is a promise to come back, and this is what stops it being a hole.
 
-    A SOUND WITH NO LICENCE ON RECORD CAN STILL BE USEFUL -- the Taxation stems arrived as work
+    A FILE WITH NO LICENCE ON RECORD CAN STILL BE USEFUL -- the Taxation stems arrived as work
     in progress, with the project owner saying plainly that the provenance would follow -- and
     the alternative to letting them in was either keeping them out of the tree, where they
     cannot be heard, or writing a plausible licence, which is the one thing this whole file
@@ -1849,7 +1849,21 @@ def test_nothing_without_a_licence_reaches_the_board(gen):
     stems are expected before their provenance is. A test that demanded the key exist would
     stop anyone retiring it; one that demanded it not exist would stop anyone keeping it ready.
 
-    Falsified by bundling a pending file, or by inventing a licence to make this go away.
+    AND IT ASKS EVERY BUNDLER, WHICH IT DID NOT. This said "nothing carrying the key may be
+    inlined by the board" and then hashed the output of `bundled_sfx()` alone, so it was a
+    sounds-only gate wearing a whole-tree sentence. The twenty-four building engravings arrived
+    under the key on 2026-12-07 and would have shipped straight through it; they are
+    `openai-generated` now, which is why closing the hole costs nothing today and is exactly why
+    it is worth closing today rather than the next time something is pending.
+
+    THE BUNDLERS ARE FOUND RATHER THAN LISTED. A list is a thing to forget: `bundled_engravings`
+    would have had to be added to it by whoever wrote it, which is the same person who did not
+    add it to the three-line check above. Every `bundled_*` on the module is called and every
+    data URL in what comes back is hashed, so a bundler added tomorrow is covered the day it
+    exists.
+
+    Falsified by bundling a pending file, by narrowing this back to one bundler, or by inventing
+    a licence to make it go away.
     """
     rec = json.loads((ROOT / "ui" / "board_v2" / "attribution.json")
                      .read_text(encoding="utf-8"))
@@ -1869,14 +1883,50 @@ def test_nothing_without_a_licence_reaches_the_board(gen):
     # its paths as "%s.ogg" % cue, so the string `tile.ogg` never appears and a pending file
     # bundled that way would have passed. What matters is whether the BYTES reach the page, so
     # that is what is compared -- immune to how the filename is spelt or assembled.
+    bundlers = sorted(n for n in dir(gen)
+                      if n.startswith("bundled_") and callable(getattr(gen, n)))
+    assert len(bundlers) >= 5, (
+        "only %s look like bundlers, so this is checking a fraction of what reaches the page"
+        % bundlers)
+
     inlined = set()
-    sfx, _ = gen.bundled_sfx()
-    for payload in sfx.values():
-        b64 = str(payload).split(",", 1)[-1]
-        try:
-            inlined.add(hashlib.sha256(base64.b64decode(b64)).hexdigest())
-        except Exception:                                          # pragma: no cover
-            continue
+    tally: dict = {}
+
+    def harvest(value, into):
+        """Every data URL anywhere in what a bundler hands back, however it is nested."""
+        if isinstance(value, str):
+            if not value.startswith("data:"):
+                return
+            into.append(value)
+            try:
+                inlined.add(hashlib.sha256(
+                    base64.b64decode(value.split(",", 1)[-1])).hexdigest())
+            except Exception:                                      # pragma: no cover
+                pass
+        elif isinstance(value, dict):
+            for v in value.values():
+                harvest(v, into)
+        elif isinstance(value, (list, tuple, set)):
+            for v in value:
+                harvest(v, into)
+
+    for name in bundlers:
+        found: list = []
+        harvest(getattr(gen, name)(), found)
+        tally[name] = len(found)
+
+    # A COUNT IS NOT PROOF, SO THIS NAMES A FILE. `bundled_beds` inlines nothing -- the ambient
+    # beds are read over http -- so "every bundler contributes" is not the claim either. What
+    # says the walk reaches images is that an image's own bytes are in the set: narrow this back
+    # to sounds and the hash below goes missing.
+    cut = (ROOT / "ui" / "board_v2" / "buildings" / "engravings"
+           / "building_mill_engraving_v01.webp")
+    assert cut.is_file(), "the file this check is anchored on is not there any more"
+    assert hashlib.sha256(cut.read_bytes()).hexdigest() in inlined, (
+        "an engraving's bytes reach the page and this check cannot see them, so it is a "
+        "sounds-only gate again; harvested %s" % tally)
+    assert sum(1 for n in tally.values() if n) >= 4, (
+        "only %s of the bundlers yielded anything, so most of what ships is unchecked" % tally)
     tree = ROOT / "ui" / "board_v2"
     leaked = [k for k in pending
               if (tree / k).is_file()
