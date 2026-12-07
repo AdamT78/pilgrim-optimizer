@@ -1680,7 +1680,28 @@ def building_stack() -> dict:
             # the action phase, offering a route decision that was already over.
             "startOfTurn": rec.get("start_of_turn_buildings") or [],
             "endOfTurn": rec.get("end_of_turn_buildings") or [],
-            "routes": rec.get("route_buildings") or []}
+            "routes": rec.get("route_buildings") or [],
+            # AND THE HIRE'S OWN WINDOWS, WHICH ARE A DIFFERENT QUESTION FROM THE THREE ABOVE.
+            #
+            # THE THREE LISTS SAY WHEN AN ABILITY MAY BE TAKEN. These say when a BUILDING MAY BE
+            # HIRED, and the two come apart on exactly the buildings that make the distinction
+            # worth drawing: Kogge and Cloisters shape where the acolytes go, so their effect
+            # runs THROUGH the sow -- but a hire is refused from the first acolyte lifted, so
+            # the moment to take them into service is before the sow begins. One list cannot
+            # answer both without being wrong about one of them.
+            #
+            # PER BUILDING AND NOT PER CLASS, which is the other half. The three lists above are
+            # classes a building belongs to; this is a list of moments each building has, and a
+            # building may have more than one -- Guild has all three, Bank has two. "Which is
+            # its LAST moment" is a question only the per-building form can answer, and that is
+            # what the board needs to say "this is your last chance".
+            #
+            # NAMES AS WELL AS SETS, because the ORDER is load-bearing and a dict is not ordered
+            # by anything the page can trust. An older recording has neither key, and then the
+            # page has no windows to read and says nothing about a last chance -- which is the
+            # behaviour this board had before the fields existed.
+            "hireWindowNames": rec.get("hire_window_names") or [],
+            "hireWindows": rec.get("hire_windows") or {}}
 
 
 def sow_offers() -> list:

@@ -824,6 +824,12 @@ body.measuring #canvaskeys{display:block}
 .bsite.donated .bink{opacity:.55}
 .bname{position:relative;display:inline-block;color:#B98354;text-shadow:0 1px 2px #000}
 .bsite.upcoming .bname{color:#92999E}
+/* AND ONE YOU HIRED THIS TURN WEARS YOUR OWN COLOUR, between the grey and the red because that
+   is the order the facts outrank each other: a building that has not arrived cannot have been
+   hired, and a donated one is gone for good and says so over everything. The hue is the
+   ENGRAVING palette's and not the robes' -- a word at 17.5px needs the lighter of the two for
+   the same reason a line drawing does. */
+.bsite.hired .bname{color:var(--hired-ink,#B98354)}
 .bsite.donated .bname{color:var(--building-donated,#b5503f)}
 /* HOVER UNDERLINES THE NAME. No frame and no glow: the engraving is the drawing, and a box drawn
    round it would be the board inventing a second object to say "the pointer is here".
@@ -841,7 +847,7 @@ body.measuring #canvaskeys{display:block}
 /* IN EFFECT IS LIGHT INSIDE THE LETTERS, not a glow behind the building. A second copy of the
    word is clipped to a narrow slanted band and walked across it; the amber underneath is
    untouched, so the name never changes colour -- it is lit. */
-.bsite.in-effect .bname::after{content:attr(data-text);position:absolute;inset:0;
+.bsite.last-chance .bname::after{content:attr(data-text);position:absolute;inset:0;
   pointer-events:none;color:#fff1d2;-webkit-text-fill-color:#fff1d2;
   clip-path:polygon(-24% 0,-6% 0,-1% 100%,-19% 100%);
   animation:bsweep var(--sweep-duration,4s) linear infinite;
@@ -850,8 +856,8 @@ body.measuring #canvaskeys{display:block}
   from{clip-path:polygon(-24% 0,-6% 0,-1% 100%,-19% 100%)}
   to{clip-path:polygon(103% 0,121% 0,126% 100%,108% 100%)}}
 @media (prefers-reduced-motion:reduce){
-  .bsite.in-effect .bname::after{animation:none;clip-path:none;opacity:.5}
-  .bsite.in-effect .bname{text-decoration:underline;text-decoration-style:dotted;
+  .bsite.last-chance .bname::after{animation:none;clip-path:none;opacity:.5}
+  .bsite.last-chance .bname{text-decoration:underline;text-decoration-style:dotted;
     text-underline-offset:3px}}
 
 /* ===== A BUILDING'S WORDS, IN THE DUTY FRAME ON ITS OWN SIDE ================================
@@ -2804,6 +2810,73 @@ function windowPassed(b){
 //
 // RED OUTRANKS IT. A donated building is gone for good and says so in its own colour; greying
 // it would replace a permanent fact with a passing one.
+// THE THREE MOMENTS A HIRE CAN BE TAKEN IN, NAMED HERE AND CHECKED AGAINST THE ENGINE.
+//
+// THE PAGE HAS TO NAME THEM, because it is the page that knows where the turn stands: nothing
+// in a recording can say "the acolytes are up". So the three strings are written once here and
+// a guard asserts they are exactly BUILDINGS.hireWindowNames, in that order -- a rename in
+// pilgrim/rules/buildings.py then fails loudly instead of silently matching nothing.
+//
+// ONE PER LINE, which is not style: the guards read a constant by matching `var NAME = ...;` at
+// the start of a line, so a pair sharing a statement is a pair neither of them can check.
+var WINDOW_BEFORE_SOW = "before_sow";
+var WINDOW_BEFORE_ACTION = "before_action";
+var WINDOW_END_OF_TURN = "end_of_turn";
+
+// WHERE THE TURN STANDS, AS ONE OF THOSE THREE -- or null, which is a real answer and not a
+// failure.
+//
+// A SOW UNDER WAY IS NOT A MOMENT AT ALL. `before_sow` means BEFORE the acolytes come up, and
+// from the first one lifted until the last one lands nothing may be hired. sowDone() is what
+// knows that: it is false while a hand is in the air AND while the sow is still asking, which
+// is the Cloisters case where the hand empties a tile early and the board is still deciding
+// whether to step one further. Asking it rather than S.hand alone is the difference between
+// "nobody is being held" and "the sow is over".
+//
+// AND THE ORDER OF THE OTHER TWO IS THE TURN'S OWN. A choice made is the end of the turn but
+// for the confirm; a sow done with no choice yet is the moment before the action; and before
+// anything has been lifted the turn has not started, which is the first moment.
+function hireMoment(){
+  if (!sowDone()) return null;
+  if (committable()) return WINDOW_END_OF_TURN;
+  return S.lifted ? WINDOW_BEFORE_ACTION : WINDOW_BEFORE_SOW;
+}
+
+// WHICH MOMENTS THIS BUILDING HAS, IN THE ORDER THEY HAPPEN.
+//
+// READ OUT OF THE NAMES RATHER THAN OUT OF THE DICT, because the order is the whole point --
+// "which is its last" is the question the shimmer turns on, and a dict is not ordered by
+// anything this page may trust.
+function hireWindowsOf(b){
+  var names = (BUILDINGS && BUILDINGS.hireWindowNames) || [];
+  var sets = (BUILDINGS && BUILDINGS.hireWindows) || {};
+  var out = [];
+  if (!b) return out;
+  for (var i = 0; i < names.length; i++){
+    var ids = sets[names[i]] || [];
+    if (ids.indexOf(b.id) >= 0) out.push(names[i]);
+  }
+  return out;
+}
+
+// IS ONE OF THEM NOW.
+function windowOpenNow(b){
+  var now = hireMoment();
+  return now !== null && hireWindowsOf(b).indexOf(now) >= 0;
+}
+
+// AND IS THIS THE LAST OF THEM, which is a different question and the one the shimmer asks.
+//
+// THE LAST TIME BEFORE YOUR NEXT STEP IN THE TURN. Guild may be taken at all three moments, so
+// at the first two there is no hurry and it says nothing; at the end of the turn it is now or
+// not at all. Dormitory has one moment and so is urgent for the whole of it. A shimmer on every
+// building that happens to be takeable would be eighteen of them shimmering at once before the
+// action, which is a light that means "this board has buildings".
+function lastChanceNow(b){
+  var open = hireWindowsOf(b);
+  return open.length > 0 && open[open.length - 1] === hireMoment();
+}
+
 function buildingInk(b){
   return b.donated ? BUILDING_DONATED
        : (b.liveRound > BUILDINGS.round) ? BUILDING_WAITING
@@ -3028,6 +3101,29 @@ function seatIndexOf(id){
 // the generator: the engine folds a hire into the turn's used set, so "hired by X this turn" is
 // not recoverable from it. The rule is written whole so that the day the recorder can answer,
 // nothing here changes.
+// WHOSE BUILDING THIS IS, WHATEVER THE TURN HAS DONE SINCE.
+//
+// NO WINDOW IN IT, AND THAT IS THE POINT. inEffectFor below asks "may this seat use it RIGHT
+// NOW", which a closed window ends. This asks "is it theirs", which nothing in a turn undoes --
+// a hire is paid for once and holds to the end of the turn even after the ability is spent, and
+// the name wearing the seat's colour says so for the whole of it. Two questions that used to be
+// one, and the one answer was wrong for whichever of them it was not being asked.
+function heldBy(b, seatId){
+  if (!b || b.donated) return false;
+  var seat = seatIndexOf(seatId);
+  if (seat < 0) return false;
+  if (b.owner !== null && b.owner !== undefined && b.owner === seat) return true;
+  return b.hiredBy !== null && b.hiredBy !== undefined && b.hiredBy === seat;
+}
+
+// AND WHETHER IT WAS HIRED THIS TURN RATHER THAN OWNED, which is what colours the name: owning
+// one is said by the engraving, taking one for a turn is said by the word.
+function hiredThisTurn(b, seatId){
+  if (!b) return false;
+  var seat = seatIndexOf(seatId);
+  return seat >= 0 && b.hiredBy !== null && b.hiredBy !== undefined && b.hiredBy === seat;
+}
+
 function inEffectFor(b, seatId){
   if (!b) return false;
   if (b.donated) return BUILDING_DONATED_IN_EFFECT;
@@ -3043,10 +3139,7 @@ function inEffectFor(b, seatId){
   // good and says so in its own colour; a closed window is this turn's fact and outranks only
   // the two ways a card can be yours.
   if (windowPassed(b)) return false;
-  var seat = seatIndexOf(seatId);
-  if (seat < 0) return false;
-  if (b.owner !== null && b.owner !== undefined && b.owner === seat) return true;
-  return b.hiredBy !== null && b.hiredBy !== undefined && b.hiredBy === seat;
+  return heldBy(b, seatId);
 }
 
 // HOW LONG THE IRON TAKES TO COME ROUND, and at how many frames. Both are the sheet's, named
@@ -3186,22 +3279,23 @@ function hireableNow(b){
   if (!b || b.donated) return false;
   if (b.liveRound > BUILDINGS.round) return false;
   if (!b.usable) return false;
-  // AND THE WINDOW IS ASKED HERE TOO, RATHER THAN LEFT TO inEffectFor.
+  // AND THE HIRE'S OWN WINDOW, WHICH IS NOT THE ABILITY'S.
   //
-  // IT HAS TO BE BOTH, AND THAT IS NOT BELT AND BRACES. The last line reads inEffectFor to mean
-  // "already yours, so there is nothing to buy" -- and once a closed window makes that false,
-  // a card nobody may use would come back as one you MAY hire. The two questions are different
-  // questions that happen to share a term, so each asks the window itself.
-  if (windowPassed(b)) return false;
-  // AND NOT WHILE YOU ARE HOLDING PEOPLE. A hand is lifted and put down inside one sow, and the
-  // sow is not a moment you may step out of to take a building into service -- so hiring is
-  // refused from the first acolyte picked up until the last one lands.
+  // IT USED TO ASK windowPassed, which reads the three ability lists, and then asked S.hand on
+  // top to keep a hire out of a sow in progress. Both were approximations of a list that now
+  // exists: pilgrim/rules/buildings.py names, per building, which of the turn's three moments
+  // it may be hired in, and hireMoment() answers null for a sow under way -- so one question
+  // replaces two and neither can drift from the engine.
   //
-  // S.hand AND NOT THE PHASE, which is the same test sowDone() makes for the same reason: the
-  // sow phase covers before the lift and after the last placement as well, and neither of those
-  // is a hand in the air.
-  if (S.hand.length) return false;
-  return !inEffectFor(b, S.seat);
+  // THE TWO COME APART ON KOGGE AND CLOISTERS, which is why this is not a tidy-up. Their effect
+  // runs THROUGH the sow, so the ability lists keep them live there and windowPassed said a
+  // hire was still open; the hire is refused from the first acolyte lifted. Asking the hire's
+  // own window gets both right at once.
+  if (!windowOpenNow(b)) return false;
+  // AND ONE ALREADY YOURS IS NOT SOMETHING TO BUY. Asked of heldBy and not of inEffectFor: the
+  // second ends when a window closes, and a card nobody may use coming back as one you MAY hire
+  // is the exact failure the old comment here warned about.
+  return !heldBy(b, S.seat);
 }
 
 // PUTTING THE TURN BACK PUTS THE HIRES BACK. Nothing was spent, so there is nothing to refund:
@@ -3311,9 +3405,28 @@ function paintBuildingSites(){
     // THE ROUND IS DRAWN ONLY WHILE A BUILDING HAS NOT ARRIVED, which is the stack's own rule
     // and gated on the ROUND rather than on a colour, for the reason it always was.
     one.querySelector(".bwhen").textContent = waiting ? "Round " + b.liveRound : "";
-    var on = inEffectFor(b, S.seat);
-    if (on && !one.classList.contains("in-effect")) setSweep(one, k);
-    one.classList.toggle("in-effect", on);
+    // HIRED THIS TURN WEARS YOUR COLOUR, AND WEARS IT ALL TURN. Not while it can still be used
+    // -- a hire is paid for once and the fact that you hold it does not expire when the ability
+    // is spent. The engraving keeps saying who OWNS it, so a building hired off an opponent
+    // shows their hue in the picture and yours in the word, which is two facts in two places.
+    var mine = hiredThisTurn(b, S.seat);
+    one.classList.toggle("hired", mine);
+    if (mine) one.style.setProperty("--hired-ink", ENGRAVING_SWATCH[seatSwatchKey(S.seat)]);
+    // AND THE LIGHT IS A LAST CHANCE, WHICH IS NOT WHAT IT USED TO BE.
+    //
+    // IT MEANT "IN EFFECT FOR YOU" -- owned or hired -- and that is the one thing on this board
+    // the player already knows, because they did it. What they cannot see is time running out:
+    // a building they do not hold, whose last moment to be taken is this one. So the light
+    // moved to the buildings they do NOT have, at the moment it is now or not at all.
+    //
+    // AND NOT GATED ON AFFORDABILITY. A window closing is a fact about the TURN, not about the
+    // purse: the hire press is simply absent when the engine would refuse, which says you
+    // cannot pay, while the light says you are running out of time to. A Brewery or a Mint can
+    // swap you into affording it inside the same moment, so a light that went out when you were
+    // briefly short would be hiding the thing worth knowing.
+    var on = !waiting && !b.donated && !heldBy(b, S.seat) && lastChanceNow(b);
+    if (on && !one.classList.contains("last-chance")) setSweep(one, k);
+    one.classList.toggle("last-chance", on);
     one.setAttribute("aria-pressed", b.id === BUILDING_SEL ? "true" : "false");
   }
 }
