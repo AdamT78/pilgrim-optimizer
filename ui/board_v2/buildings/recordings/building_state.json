@@ -20,6 +20,50 @@
     "cloisters",
     "kogge"
   ],
+  "hire_window_names": [
+    "before_sow",
+    "before_action",
+    "end_of_turn"
+  ],
+  "hire_windows": {
+    "before_sow": [
+      "bank",
+      "cloisters",
+      "dormitory",
+      "guild",
+      "indulgences",
+      "inquisition",
+      "kogge",
+      "stone_yard",
+      "wagon_yard"
+    ],
+    "before_action": [
+      "bank",
+      "brewery",
+      "chapel",
+      "chapter_house",
+      "customs_house",
+      "grain_store",
+      "guild",
+      "indulgences",
+      "infirmary",
+      "mill",
+      "mint",
+      "pulpit",
+      "quarry",
+      "reliquary",
+      "scriptorium",
+      "stone_yard",
+      "wagon_yard",
+      "well"
+    ],
+    "end_of_turn": [
+      "confession_box",
+      "guild",
+      "library",
+      "wagon_yard"
+    ]
+  },
   "player_count": 2,
   "buildings": [
     {
