@@ -140,7 +140,7 @@ BUILDINGS_CATALOGUE = REPO / "configs" / "buildings.json"
 # size decides how much of what is left they take, and the two figure sliders work inside
 # whatever that leaves. There is no order in which they can be chosen one at a time, so they
 # were dragged until the board looked right and the positions read off.
-# `cols` OPENS AT 0 AND IS A PULL, like `apart` and for the same reason. It is board pixels
+# `cols` IS A PULL, like `apart` and for the same reason. It is board pixels
 # taken off the distance between the middle column of tiles and each outer one, so one number
 # moves both: the left column right by it and the right column left by it, and the wheel stays
 # centred on the middle column whatever it is set to. Negative brings them in, positive pushes
@@ -152,7 +152,7 @@ BUILDINGS_CATALOGUE = REPO / "configs" / "buildings.json"
 # and that is not a proportion of anything the board knows. None means "whatever geometry
 # says", so the slider is an override and the geometry stays the single source.
 GRID_DEFAULTS = {"gap": 120, "disp": 60, "size": 100, "height": 140, "fig": 100,
-                 "cols": -30, "icon": 105, "merch": 100, "bare": True, "word": None}
+                 "cols": -85, "icon": 105, "merch": 100, "bare": True, "word": None}
 
 # WHICH DUTY THE MERCHANT STANDS ON WHEN THE PAGE OPENS.
 #
