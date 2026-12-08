@@ -908,7 +908,9 @@ BUILDINGS = {"x": BUILDINGS_X, "y": ART_Y,
 # ribbon column is a width the board already keeps, it is wider than the longest name needs at
 # the size below, and it puts the stack's right edge on the same line as the frame's.
 BUILDINGS_COL_W = SIDE_W                                 # 154
-BUILDINGS_COL_X = X0 + WORK_W - BUILDINGS_COL_W          # 1218, which is SIDE_X
+# NO BUILDINGS_COL_X. It was X0 + WORK_W - BUILDINGS_COL_W, which is SIDE_X by another route,
+# and its only reader was the key this file stopped publishing -- see as_dict. The column it
+# named has not existed since the stack became six and six flanking the wheel.
 
 # A CARD IS A DUTY PLATE'S HEIGHT. That is the single load-bearing measurement in the stack: it
 # makes a building the same size as a thing the board already asks you to look at, and it is why
@@ -917,12 +919,10 @@ BUILDINGS_COL_X = X0 + WORK_W - BUILDINGS_COL_W          # 1218, which is SIDE_X
 BUILDINGS_ROW_H = CONTROL_BOX                            # 62
 BUILDINGS_ROW_GAP = INSET                                # 6, the air the marks keep
 
-# THE NAME IS THE CARDS' CAPTION, ONE SIZE DOWN. Set in the same face, the same weight and the
-# same tracking as DEVOTION and SILVERSMITH, so the frame and the stack read as one system; one
-# size smaller because a card is a quarter of a duty card's height and the caption was sized for
-# the larger of the two. The go-live round under it is smaller again, and is drawn only while a
-# building has not arrived -- a countdown that is present means waiting and absent means live.
-BUILDINGS_NAME_SIZE = CAP_SIZE - 1                       # 13 against the cards' 14
+# NO BUILDINGS_NAME_SIZE. It was the cards' caption one size down -- 13 against 14 -- and it was
+# published and read by nobody: the stack's names are sized by the stylesheet, which is where a
+# size that only CSS uses belongs. The note it carried, that the frame and the stack should read
+# as one system, is worth keeping and is the reason .bsite takes the caption's own face.
 
 # AND ONE SIZE FOR EVERY OTHER WORD IN THIS REGION, which is a reduction of three numbers to
 # one. The card's go-live round, the frame's effect, its terms and its build cost were 11, 12,
@@ -1537,12 +1537,25 @@ def as_dict() -> dict:
                  "gridY": BUILDING_GRID_Y, "rowGap": BUILDING_ROW_GAP,
                  "roundDrop": BUILDING_ROUND_DROP},
         "gridW": GRID_W,
+        # WHAT THE PAGE ACTUALLY READS, AND NOTHING ELSE. Seven more were published here --
+        # colX, colW, rowH, rowGap, nameSize, maxRows and lift -- and not one of them was read
+        # by the template, by a test or by any other tool. They are gone.
+        #
+        # THEY WERE NOT HARMLESS. The stack moved from one column down the right to six and six
+        # flanking the wheel, and the grid it is drawn in is placed by MEASURING the wheel's
+        # rendered cells, because three sliders move them -- so colX and colW were describing an
+        # arrangement the board stopped using, rowH and rowGap a rhythm the site grid does not
+        # keep, and lift a number the page works out for itself. A reader checking what the
+        # stack is laid out from would have found seven plausible answers and no sign that the
+        # page ignores all of them. That is the fault this file's own notes keep naming: "a rect
+        # nobody reads is a number that goes quietly wrong".
+        #
+        # maxRows IS STILL A RULE AND STILL ENFORCED -- the generator refuses a recording with
+        # more rows than BUILDINGS_MAX_ROWS -- but it is enforced where the recording is read,
+        # not on the page, which never had anything to do with it.
         "buildings": dict(BUILDINGS, hire=MARK,
-                          colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
-                          rowH=BUILDINGS_ROW_H, rowGap=BUILDINGS_ROW_GAP,
-                          nameSize=BUILDINGS_NAME_SIZE, wordSize=BUILDINGS_WORD_SIZE,
+                          wordSize=BUILDINGS_WORD_SIZE,
                           padX=BUILDINGS_PAD_X, padY=BUILDINGS_PAD_Y,
-                          maxRows=BUILDINGS_MAX_ROWS, lift=ART_LIFT,
                           ),
         # THE TITHE IS A LABEL AND A BOX. `token`, `order`, `spread` and `slots` are gone with the
         # three resource discs: a page handed the positions of things that are not drawn is a page

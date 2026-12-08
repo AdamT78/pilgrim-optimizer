@@ -1226,12 +1226,16 @@ def test_the_grid_area_is_read_off_the_row_above_it_and_not_typed(tmpl, geo):
         % (base["y"], inset["y"]))
     assert inset["x"] == base["x"], "the board's margin moved the area's LEFT edge"
 
-    # and the old far end, which is no longer one of its ends at all
-    g = geo.as_dict()
-    g["buildings"]["colX"] -= 40
-    assert area(g)["width"] == base["width"], (
-        "moving the building stack's old column still changes the area's width, so the page is "
-        "reading a rect nothing draws")
+    # AND THE OLD FAR END, WHICH IS NO LONGER ONE OF ITS ENDS -- OR A PUBLISHED NUMBER.
+    #
+    # This used to move `buildings.colX` by 40 and assert the width did not follow, which showed
+    # the page was not reading a rect nothing draws. geometry stopped publishing colX, along
+    # with six others nothing read, so the same claim is now stronger and simpler: the page
+    # cannot read it, because it is not there. Asserted as that rather than quietly deleted --
+    # the day something publishes it again is the day this question matters again.
+    assert "colX" not in geo.as_dict()["buildings"], (
+        "the building stack's old column is published again; the area's width must not follow "
+        "it, and the mutation this replaced is how that was asked")
 
     # AND THE BOX THE COLUMN REPLACED IS NO LONGER ONE OF ITS ENDS. The two rects agree today,
     # so nothing above can tell which one is being read; this is what does.
