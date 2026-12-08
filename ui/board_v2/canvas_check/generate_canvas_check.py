@@ -207,8 +207,10 @@ def module_html(m) -> str:
     # is for. v1 draws the Take Tithe box in that rect; v2 draws nothing there and stands its
     # three marks at the right-hand end of a shorter box starting below the captions' room. Two
     # rects that overlap is what the module actually publishes, so two rects is what is shown.
+    # AND THE ALMS TABLE, which stands in the board's own left column rather than in the free
+    # column beside it -- the one object on this page that is to the LEFT of the wheel.
     for key, label in (("tithe", "tithe (v1)"), ("buildings", "buildings (v2)"),
-                       ("city", "city")):
+                       ("city", "city"), ("alms", "alms table")):
         r = rects[key]
         box(r["x"], r["y"], r["width"], r["height"], label)
 

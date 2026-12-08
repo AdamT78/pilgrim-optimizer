@@ -794,6 +794,74 @@ body.measuring #canvaskeys{display:block}
 /* ===== THE TWO BUILDING COLUMNS ==============================================================
    The grid is placed in board pixels by drawBuildings, which measures the wheel; everything here
    is what a site LOOKS like and never where it stands. */
+/* ---- the alms table, standing in the board's own left column -----------------------------
+   x 44 and y 55 are geometry's, and every one of its four edges is a relationship rather than a
+   measurement: the left building column widened by one gap each side, level with the drawn card
+   row at the top and at the foot. geometry.check() asserts all three.
+
+   THE FRAME IS `.art`'s, MATCHED ON WHAT IT DRAWS RATHER THAN WHAT IT DECLARES. `.art` sets a
+   2px outline at offset -1px, but the picture that fills it paints over the inner half, so
+   sampling the live board across a card's left edge gives ONE pixel of #6a6252 and then the
+   image. Copying the declaration gave two pixels and a visibly heavier frame -- which was
+   spotted on the board twice before it was measured -- so this draws the one pixel the board
+   actually shows.
+
+   EVERY CLASS IN HERE IS PREFIXED, and that is not tidiness. `art`, `nm`, `row`, `full`, `ph`,
+   `sp`, `l`, `i` and `r` are all live classes on this board: the prototype of this table wore
+   `.art` by accident and arrived with a lit frame around its figures, and a bare `.l` would have
+   been masked as a figure layer. */
+#alms{position:absolute;z-index:30;background:#0b0a08;
+  outline:1px solid #6a6252;outline-offset:0;padding:8px 9px 8px;
+  font:14px/17.5px Georgia,serif;color:#879099;display:flex;flex-direction:column}
+#alms *{box-sizing:border-box}
+/* The title is the duty image's own name style: Georgia 600 at 14 with 1.54 of letter-spacing,
+   uppercase, in the board's cream. Asked for in those words -- the same font as the duty image
+   names -- which is why the table had to be widened to hold it. */
+#alms .am-ttl{margin:0 0 5px;flex:0 0 auto;text-align:center;
+  font:600 14px/16.8px Georgia,serif;letter-spacing:1.54px;text-transform:uppercase;
+  color:#e2d7bc}
+/* THE TRACK FILLS WHAT IS LEFT. The rows share the height the frame has rather than being given
+   one, so there is no slack at the foot to explain away. */
+.am-body{display:flex;gap:7px;align-items:stretch;flex:1 1 auto;min-height:0}
+/* The cap belongs to the track's column, so the four spaces beside it run the whole height:
+   four boxes over cap-plus-seven-rows comes out at two rows each. */
+.am-left{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
+.am-trk{display:flex;flex-direction:column;gap:var(--am-row-gap);flex:0 0 auto;
+  padding-bottom:var(--am-row-gap)}
+/* THE END OF THE TRACK IS A DESTINATION AND NOT AN EIGHTH STEP, so it is not shaped like one: a
+   short cap centred over the track, with the space for its one disc beside its name. A box the
+   width of the other rows was tried and looked wrong, which is what it is: the rows are places
+   discs are compared on, and this is the place that ends the comparison.
+
+   AND THE ENGINE HAS IT NOW. pilgrim/rules/alms.py holds a final space of capacity one whose
+   occupant settles the season rather than being compared on position, configs/alms.json names
+   its row, and the recording publishes it as limits.almsFirstPlace -- so the row drawn here is
+   the engine's and the disc on it means what the rules say it means. It was the prototype's own
+   invention when this was first drawn. */
+.am-goal{flex:0 0 var(--am-row-h);height:var(--am-row-h);align-self:center;
+  display:inline-flex;align-items:center;gap:8px;margin:0 0 var(--am-row-gap)}
+.am-goal .am-i{font:600 13px/16px Georgia,serif;letter-spacing:.8px;color:#c8bfa8}
+/* The empty space at "1st", drawn at the disc's own size so what is missing reads as a disc. */
+.am-dot{width:12px;height:12px;border-radius:999px;border:1px dashed #4a4740;flex:0 0 auto}
+.am-step{display:flex;align-items:center;gap:3px;flex:0 0 var(--am-row-h);
+  height:var(--am-row-h);border:1px solid #1d1a14;background:#0a0908;padding:0 4px}
+/* The step's number is the type the building rows use for "Round 11": Georgia 14 in #879099. */
+.am-step .am-i{width:18px;font:14px/17.5px Georgia,serif;color:#879099;flex:0 0 auto}
+/* A mark and not a glyph, by decision: there is no room for the reward pictures, and an arrow
+   that says something happens here is what was asked for instead. */
+.am-step .am-r{flex:1 1 auto;text-align:right;font:14px/17.5px Georgia,serif;color:#879099}
+/* FOUR DISCS FIT ON EVERY STEP, because four seats can share one row. */
+.am-discs{display:flex;gap:1px;flex:0 0 auto;width:51px}
+.am-disc{width:12px;height:12px;border-radius:999px;background:var(--am-seat);
+  box-shadow:0 0 0 1px #0b0a08;flex:0 0 auto}
+/* FOUR BOXES, EDGE TO EDGE AND TWO TRACK ROWS EACH. They share the column's height rather than
+   being given one, so each is two rows tall whatever the frame's height turns out to be. */
+.am-seats{display:flex;flex-direction:column;gap:0;flex:0 0 auto;width:44px;
+  align-self:flex-end}
+.am-space{width:44px;flex:0 0 var(--am-space-h);height:var(--am-space-h);
+  border:1px dashed #1d1a14;background:#0a0908;position:relative;
+  display:flex;align-items:center;justify-content:center}
+.am-space.am-on{border-style:solid}
 .bgrid{position:absolute;display:grid;grid-template-columns:repeat(2,var(--site-w));
   grid-auto-flow:column;justify-content:space-between;align-content:center;pointer-events:none}
 .bsite{position:relative;pointer-events:auto;appearance:none;-webkit-appearance:none;
@@ -3346,6 +3414,113 @@ function clearHires(){
 
 
 
+// THE ALMS TABLE, IN THE BOARD'S OWN LEFT COLUMN. Everything it draws is the engine's: the
+// track's length and its marked rows are configs/alms.json's, the "1st" space is
+// pilgrim/rules/alms.py's, and where each seat stands is the recording's.
+//
+// IT DRAWS FROM GEOMETRY AND MEASURES NOTHING. Unlike the building stack, this box is not placed
+// off anything the sliders move -- it stands in the empty column to the left of the wheel, where
+// nothing else is -- so its rect is geometry's and its rows are sized by the rhythm geometry
+// publishes. The CSS custom properties are set from that rhythm rather than typed in the
+// stylesheet, so one number moves all of it.
+function drawAlmsTable(){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
+  // IT SWEEPS ITS OWN BOX for the reason the stack and the grid do: this is called on every
+  // render, and the second call would otherwise leave two tables with the same id.
+  var was = document.getElementById("alms");
+  if (was) was.remove();
+
+  var R = GEO.alms, L = SEATS.limits;
+  var box = el("div", null, {left: px(R.x), top: px(R.y),
+                             width: px(R.width), height: px(R.height)});
+  box.id = "alms";
+  box.style.setProperty("--am-row-h", px(R.rowH));
+  box.style.setProperty("--am-row-gap", px(R.rowGap));
+  box.style.setProperty("--am-space-h", px(R.spaceH));
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Alms table");
+  var ttl = el("div", "am-ttl", null, box);
+  ttl.textContent = "Alms Table";
+
+  var body = el("div", "am-body", null, box);
+  var left = el("div", "am-left", null, body);
+
+  // THE "1st" SPACE ABOVE THE TRACK, WHICH HOLDS ONE DISC. The engine refuses a second and the
+  // build refuses a recording with two, so this draws at most one and does not choose between
+  // them -- if it ever had to choose, something upstream has already gone wrong.
+  var goal = el("div", "am-goal", null, left);
+  var goalName = el("span", "am-i", null, goal);
+  goalName.textContent = "1st";
+  var first = seatsOnAlmsRow(L.almsFirstPlace);
+  if (first.length) goal.appendChild(almsDisc(first[0]));
+  else el("span", "am-dot", null, goal);
+
+  // THE TRACK RUNS UP, SO IT IS DRAWN DOWN: the last row under the cap and 0 on the floor, which
+  // is the way round it was asked for after the first attempt had it the other way.
+  var trk = el("div", "am-trk", null, left);
+  for (var n = L.almsPosition; n >= 0; n--){
+    var row = el("div", "am-step", null, trk);
+    var num = el("span", "am-i", null, row);
+    num.textContent = String(n);
+    var discs = el("div", "am-discs", null, row);
+    seatsOnAlmsRow(n).forEach(function(seat){ discs.appendChild(almsDisc(seat)); });
+    // A MARK ON THE ROWS THAT GIVE SOMETHING, from configs/alms.json by way of the recording.
+    // The reward's own wording has no home on this board yet -- it was left out deliberately,
+    // there being no room for the pictures -- so the mark says "something happens here" and
+    // nothing claims to say what.
+    var mark = el("span", "am-r", null, row);
+    mark.textContent = SEATS.almsThresholds[String(n)] ? "\u25B8" : "";
+  }
+
+  // FOUR SPACES DOWN THE RIGHT, FILLED FROM THE FLOOR UP: the first season's winner takes the
+  // lowest, so the pile grows towards the top the way a stack of them would. The engine holds a
+  // COUNT per seat and not which space is whose -- the spaces are shared, one per season -- so
+  // the order here is the board's way of showing four counts, and carries no further meaning.
+  var seats = el("div", "am-seats", null, body);
+  var placed = [];
+  SEATS.seats.forEach(function(row){
+    for (var i = 0; i < row.almsTable && placed.length < L.almsSpaces; i++) placed.push(row.seat);
+  });
+  for (var k = 0; k < L.almsSpaces; k++){
+    var who = placed[L.almsSpaces - 1 - k];
+    var space = el("div", "am-space" + (who == null ? "" : " am-on"), null, seats);
+    if (who != null) space.appendChild(almsFigure(who));
+  }
+}
+
+// WHICH SEATS STAND ON ONE ROW, in seat order, because four discs share a row and the order they
+// are drawn in should not depend on the order the recording happens to list them.
+function seatsOnAlmsRow(row){
+  return SEATS.seats.filter(function(s){ return s.almsPosition === row; })
+                    .map(function(s){ return s.seat; });
+}
+
+// A SEAT'S DISC, IN THE SEAT'S OWN COLOUR, read off geometry's player table rather than a second
+// palette: the figures on the wheel wear it too, so a disc and a figure for one seat are the
+// same colour by construction.
+function almsDisc(seat){
+  var dot = el("span", "am-disc", null, document.createDocumentFragment());
+  var player = GEO.players[seat];
+  dot.style.setProperty("--am-seat", player ? player.colour : "var(--line)");
+  return dot;
+}
+
+// AN ACOLYTE ON THE TABLE, WHICH IS THE BOARD'S OWN FIGURE AT A SMALLER SIZE. hoodSvg gives the
+// same three layers a tile's acolyte is drawn from, and `.handfig` rather than `.fig` for the
+// reason the hand uses it: `.fig` is what drawFigures SWEEPS, and a figure wearing it would be
+// removed on the next render while the box it stood in stayed.
+//
+// THE HEIGHT IS GEOMETRY'S AND THE WIDTH FOLLOWS FROM THE DRAWING. HOOD publishes a height
+// against a width of one, so the width is worked out rather than being a second number that
+// could disagree with the picture.
+function almsFigure(seat){
+  var fh = GEO.alms.figH, fw = Math.round(fh / HOOD.h);
+  var cell = el("span", "handfig", {width: px(fw), height: px(fh)},
+                document.createDocumentFragment());
+  cell.innerHTML = hoodSvg(HOOD.order[seat] || HOOD.order[0]);
+  return cell;
+}
+
 function drawBuildings(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [];
   // IT SWEEPS ITS OWN GRID, for the reason the stack swept its own cards: drawGrid sweeps the
@@ -5350,6 +5525,10 @@ function drawGrid(){
   // either of those is depends on three sliders -- so they are found here rather than being
   // numbers geometry could hold.
   drawBuildings();
+  // AND THE ALMS TABLE, which measures nothing and could be drawn anywhere in this sequence --
+  // it stands in the empty column left of the wheel, at a rect geometry owns. It is here with
+  // the other two so one function says what a render draws.
+  drawAlmsTable();
   placeControlColumn();
 }
 

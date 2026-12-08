@@ -236,3 +236,127 @@ def test_the_page_receives_the_seats_as_json_and_not_as_a_token(gen, tables):
     assert '"__SEATS__"' in (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
     # AND IT IS JSON-ABLE, which is the one property json.dumps in the generator needs.
     assert json.loads(json.dumps(tables))["seats"], "the payload does not survive a round trip"
+
+
+# ---------------------------------------------------------------- the alms table's drawing
+
+
+@pytest.fixture(scope="module")
+def page():
+    return TMPL.read_text(encoding="utf-8")
+
+
+def _draw_alms(page):
+    """The body of drawAlmsTable, sliced out of the shipped template."""
+    start = page.index("function drawAlmsTable(){")
+    end = page.index("function seatsOnAlmsRow(", start)
+    return page[start:end]
+
+
+def test_the_table_is_placed_from_geometry_and_measures_nothing(page):
+    """THE ONE OBJECT ON THIS BOARD THAT DOES NOT HAVE TO BE FOUND.
+
+    The building stack is placed by measuring the wheel's rendered cells, because three sliders
+    move them. The alms table stands in the empty column to the left of the wheel, where nothing
+    else is -- so its rect is geometry's and reading it off the page would be measuring something
+    that cannot move.
+
+    AND NO LITERAL EDGE. 44, 55, 160 and 247 are relationships in geometry.py -- the left
+    building column widened a gap each side, level with the drawn card row -- and a copy of any
+    of them here would go on drawing beautifully after the card row moved.
+
+    Falsify: type any of the four numbers; read the rect off a rendered element; place it from
+    the card row's own box, which is the same number by a longer route and still a second owner.
+    """
+    body = _draw_alms(page)
+    assert "GEO.alms" in body, "the table is not placed from geometry's own rect"
+    for literal in ("44", "55", "160", "247"):
+        assert literal not in body, (
+            "drawAlmsTable contains the literal %s; every edge of this box is a relationship "
+            "geometry.py already states" % literal)
+    assert "getBoundingClientRect" not in body, (
+        "the table measures something, and there is nothing it needs to measure")
+
+
+def test_the_track_s_length_and_its_top_row_come_from_the_engine(page):
+    """SEVEN ROWS AND A SPACE ABOVE THEM IS configs/alms.json's ANSWER, NOT THE PAGE'S.
+
+    `max_position` is 6 and the "1st" space is the row above it, which the engine now holds and
+    the recording publishes as limits.almsFirstPlace. A page counting to six would draw the right
+    track today and the wrong one the day the config changed -- and the "1st" row is the one that
+    settles a season, so drawing it from a literal is drawing a rule from memory.
+
+    Falsify: loop from 6; test `n === 7`; draw the cap unconditionally; take the space count from
+    the number of seats rather than from the table.
+    """
+    body = _draw_alms(page)
+    assert "L.almsPosition" in body, "the track's length is not the engine's"
+    assert "L.almsFirstPlace" in body, "the \"1st\" space's row is not the engine's"
+    assert "L.almsSpaces" in body, "the number of acolyte spaces is not the engine's"
+    for literal in (" 6;", " 7;", "=== 6", "=== 7", "< 4;", "4; k"):
+        assert literal not in body, (
+            "drawAlmsTable contains %r, and the track's shape is the config's" % literal)
+
+
+def test_the_figures_are_the_board_s_own_and_wear_the_class_that_survives(page):
+    """`.fig` IS WHAT drawFigures SWEEPS. A figure wearing it is removed on the next render while
+    the box it stood in stays -- which is how the hand lost its acolytes once already, and the
+    note on `.handfig` in the stylesheet still says so.
+
+    AND THE FIGURE IS THE BOARD'S, NOT A SECOND DRAWING. hoodSvg gives the same three layers a
+    tile's acolyte is drawn from; the prototype of this table copied the mask rules because it
+    could not reach the board's stylesheet, and a copy living in here would be two drawings of
+    one person.
+
+    Falsify: use `.fig`; inline the masks again; size the figure with a literal; take the width
+    from anywhere but the drawing's own aspect.
+    """
+    body = page[page.index("function almsFigure("):page.index("function drawBuildings(")]
+    assert "handfig" in body and '"fig"' not in body, (
+        "the alms figures wear the class drawFigures sweeps")
+    assert "hoodSvg(" in body, "the table draws its own acolyte instead of the board's"
+    assert "GEO.alms.figH" in body, "the figure's height is not the published one"
+    assert "HOOD.h" in body, (
+        "the figure's width is not worked out from the drawing's aspect, so it is a second "
+        "number that can disagree with the picture")
+
+
+def test_every_class_it_adds_is_prefixed(page):
+    """THE PROTOTYPE OF THIS TABLE WORE `.art` BY ACCIDENT and arrived with a lit frame around
+    its figures. `art`, `nm`, `row`, `full`, `ph`, `sp`, `l`, `i` and `r` are all live on this
+    board, and a bare one here is styled by somebody else's rule -- which looks like a drawing
+    mistake and is a naming one.
+
+    Falsify: add a bare class to the table; style a bare `.l`, `.i` or `.r` in its block.
+    """
+    body = _draw_alms(page) + page[page.index("function almsDisc("):
+                                   page.index("function drawBuildings(")]
+    import re
+    classes = set()
+    for call in re.findall(r'el\("[a-z]+",\s*("(?:[^"]*)"|null)', body):
+        if call == "null":
+            continue
+        classes.update(call.strip('"').split())
+    classes.discard("handfig")
+    stray = sorted(c for c in classes if not c.startswith("am-"))
+    assert not stray, "drawAlmsTable adds unprefixed classes: %s" % stray
+
+    block = page[page.index("#alms{"):page.index(".bgrid{")]
+    for bare in (" .l{", " .i{", " .r{", " .row{", " .art{"):
+        assert bare not in block, (
+            "the alms table's stylesheet styles a bare %r, which belongs to the board" % bare)
+
+
+def test_the_render_draws_it(page):
+    """A FUNCTION NOTHING CALLS IS A TABLE THAT NEVER APPEARS, and nothing says so.
+
+    Falsify: define it and never call it; call it before the figures, which is harmless today and
+    is not what the comment beside the call says.
+    """
+    assert "  drawAlmsTable();" in page, "the render does not draw the alms table"
+    assert page.count("drawAlmsTable();") == 1, (
+        "the table is drawn from more than one place, so two renders could disagree")
+    # ---- AND IT IS CALLED WHERE THE OTHER TWO ARE, which is what the comment beside it claims.
+    call = page.index("  drawAlmsTable();")
+    assert page.index("  drawBuildings();") < call < page.index("  placeControlColumn();"), (
+        "the call has moved out of the block that says what a render draws")
