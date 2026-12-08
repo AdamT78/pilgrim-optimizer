@@ -11,14 +11,23 @@ layout. Where a claim is already held by a test, the test is named. Where someth
 or still open, or was got wrong first, it says so — the wrong turns are kept because most of them
 were only found by following them.
 
-**Status.** Most of this file is now in the generator, which is a change from the first version
-and from the second. Built and shipped: the home and the measured card of sections 3 and 4, the
-word frame of section 5 (without its art), the one-at-a-time choosing of section 6, the centred
-wheel of section 9, and the in-effect mark of section 11 — though that last was built differently
-from the way this file specifies it, which section 11 now records.
+**Status.** The arrangement this file described through its first three versions — twelve cards
+in a column down the right edge, with a detail frame as a third card in the duty row — was built,
+shipped, and has been replaced. Sections 3 to 8 and 11 now describe what is on the board:
+**two columns of six engraved sites flanking the wheel**, with a building's words opening over
+the duty frame on its own side when a site is pressed.
 
-Not built: the building art and its ground, deferred until the art exists; the player boards,
-which section 13 still leaves homeless.
+Built and shipped: the two columns and the sites of sections 3 and 4, the panel of section 5
+(without its art), the press-to-read of section 6, the hire windows of section 7, the corners of
+section 8, the centred wheel of section 9, and the statuses of section 11.
+
+Not built, and both are section 13's: **the 24 building pictures**, which do not exist — the
+panel is words on black — and the player boards. The engravings on the sites are **placeholders**
+and are recorded as such.
+
+Where a section was replaced, the old reasoning is summarised rather than kept at length; where it
+was merely overtaken by the engine learning something, the original is left standing with a note
+on top. The wrong turns are still the point of this file.
 
 Measurements from before the build came from mock pages injected before `</html>` of a built
 board, and those pages are not in the repo. Measurements added since come from the real page.
@@ -68,336 +77,198 @@ attempts to stop taking it.
 refused in one sentence: the duty wheel must be visible at all times. That is the constraint that
 decided everything after it.
 
-**They go down the right-hand edge of the board**, in a column, with a detail frame above them in
-the duty cards' row. The wheel never moves, the cards never move, and nothing on the board is
-hidden to show a building.
+**They went down the right-hand edge of the board**, in a column, with a detail frame above them
+in the duty cards' row — and that is the fourth place that was wrong, though it took shipping it
+to find out. One column of twelve put the market in a list down one side of a board whose subject
+is in the middle, and a permanent third frame cost 324 of the duty row to stand empty of anything
+you had asked for most of the time.
+
+**They flank the wheel, six and six**, and a building's words open over a duty picture only while
+you are reading them. The constraint that decided everything is unchanged and was never
+threatened: the wheel never moves, the cards never move, and nothing is hidden to show a building.
 
 ---
 
-## 3. The home, measured
+## 3. The home, measured — two columns, not one
 
-All numbers are board units; the board module is 1400 × 1200 inside a 2039 × 1200 game canvas with
-the board right-aligned, so there are 639 spare on the left. At a 1512-wide window the stage scale
-is 0.742, which is the number that decides whether anything is legible.
+**Replaced.** Sections 3 to 8 described a column of twelve cards down the right-hand edge with a
+detail frame beside the duty cards. That arrangement was built and shipped and is gone. What
+follows describes what is on the board now; the reasoning that survived the move is kept, and the
+parts that were only true of the column are not.
 
-**The frame** sits in the cards' row as a third card. Its left edge is 16 past card B's right
-edge, which is the same gap the two cards have between them, and its top and height are the
-cards': y 55, height 247. Its right edge is 1372, which is the column's right edge. Width 324.
-Its outline, radius and background are read off card A at paint time rather than copied, so it
-cannot drift from the cards it sits beside.
+All numbers are board units. The board module is 1400 × 1200 inside a 2039 × 1200 game canvas
+with the module right-aligned, so there are 639 spare on the left.
 
-**The column** is 134 wide and 810 tall at canvas x 1877. Its last card's bottom is aligned to the
-bottom of the lowest duty icon plate on the board, found by measurement at paint time, not to a
-number. Twelve cards, 62 tall, 6 apart — every gap the same, which an earlier version got wrong by
-building the column as three per-level grids and leaving the level gaps at zero.
+**The twelve stand in two columns of six, flanking the duty wheel.** The left column runs 60 to
+188, the right 1256 to 1384; both start at y 330 and the rows are 48 apart. A site is 128 × 98
+and the engraving inside it is 90 × 58.
 
-**The row height of 62 is the duty icon plate's height**, taken from a live `.iplate`. That is the
-single most load-bearing measurement in the design: it is what makes a building card the same size
-as a thing the board already asks you to look at.
+**Neither column is placed from geometry.** Three sliders move the wheel, so `drawBuildings`
+measures the wheel's own drawn edges and sets each column one site plus `GAP_WIDE` outside them.
+The grid that results is what everything else in that corner lines up against, including the
+controls.
 
-**The spare 639 is no longer the player boards' alone.** The first version refused the spare column
-on the grounds that the player boards need it. That is still true and is now a live collision:
-the buildings take the right edge of the *board*, not the spare column, so the two no longer
-compete — but the frame and the column together occupy the top and right of the board, and where
-the player boards go is not settled.
+**The wheel moved right to make room.** `ROW_X` is 220 now and is derived backwards: the
+right-hand column is placed one gap inside the canvas, the wheel's area is measured back from it,
+and the duty row follows. That is why the top-left of the canvas is empty board, and section 8
+says what went there.
 
----
-
-## 4. What a card is
-
-A card is a duty plate. Its fill, border and corner radius are read from a live `.iplate` when the
-column paints, so the twelve are the board's own furniture rather than a lookalike. An earlier
-version framed each card in the duty cards' edge colour instead; filling them was better, because
-an outline reads as a hole and a filled plate reads as an object.
-
-A card carries its building's **name** and nothing else by default. The name is set in the duty
-cards' own title style — uppercase, tracked, the same family and weight — at 13 rather than 14, so
-the column and the cards read as one system. At the stage scale that renders near 9.6px, which is
-small for tracked capitals and wants checking on glass rather than in a crop.
-
-Four channels carry state, and they compose, which is why there is so little else on a card:
-
-- **The name's colour** is liveness. Live is the board's own `--ink`, `#e2d7bc`, which is what
-  the build actually ships: `BUILDING_LIVE` is `var(--ink)`, so the column cannot drift from the
-  rest of the board's lettering. (An earlier draft of this file said `#f8e8c8`, the duty icons'
-  ink sampled from the `seal:ordination:actionA` asset. That was the mock's value and it did not
-  survive into the generator; the sampled ink is close enough that the difference was invisible in
-  a crop, which is how it went unnoticed.) Not-yet-live is a neutral `#8a8a8a`. Donated is
-  `#b5503f`, which **is** invented — the board's custom properties contain no red at all, and this
-  is the one value on screen with no provenance.
-- **A 3px left edge in the seat colour** is ownership, from `hood.SEAT_SWATCH`. No edge means the
-  market.
-- **The card's own frame, in the name's colour**, is the current selection — gold when live, grey
-  when waiting, red when donated. A faint gold wash was the mock's answer and is superseded by
-  section 6: once a card that has not arrived can be selected, a gold mark on it would make gold
-  mean two things.
-- **The round it goes live**, at the foot of the card, smaller and in the name's own colour —
-  **only on cards that are not live yet**. Present means waiting; absent means arrived. The field
-  is gated on the **round**, not on the colour — an earlier draft of this file said the opposite.
-  The colour acquires other causes, the sow greys almost everything mid-sow, and a field derived
-  from a presentation value breaks the first time that value means a second thing.
-
-"Yours and free to use right now" is therefore not a fifth mark: it is your seat edge plus the live
-colour. "Someone else's and spent" is their edge plus grey. Each new mark would multiply against
-all of these, which is the argument for stopping at four — with one sanctioned exception, the
-in-effect light of section 11, which carries the one state these four cannot reach.
-
-**The one thing worth adding** is the duty-bonus seals and their `+1`. They pass the test the rest
-fail: you need all of them visible at once, while your eye is on the wheel, to decide which duty to
-take, and selecting one building at a time is exactly what destroys that comparison. Only three of
-twelve carry one, so they are sparse. They were not in the mock column because the width was not
-there before the wheel moved; the wheel has since moved and shipped, so that reason has expired
-and the seals are a decision rather than a blocker. Note that they are the one place a symbol is
-still proposed anywhere in this region — the frame of section 5 is words throughout.
-
-Level, category, effect text, hire cost and build cost are all deliberately absent. Each is either
-constant across the twelve, derivable, or read after you have already chosen — and anything you
-only want after choosing belongs in the frame.
+**The spare 639 is the player boards' and is no longer only theirs.** The wordmark now occupies
+its top-left 248 × 80. Where the player boards go is still not settled; section 13 still leaves
+them homeless, and the name is one more thing they will have to be placed around.
 
 ---
 
-## 5. What the frame is
+## 4. What a site is
 
-**The frame is the record of the decision, not a mirror of the pointer.** It shows the building
-you have selected, not the one you are hovering. That was a deliberate choice over the obvious
-alternative: a hover readout makes the frame twitch at every mouse move and shows nothing when the
-pointer is anywhere else, whereas a selection is a thing you are in the middle of doing.
+A site is **an engraving over a name**, and nothing else. It is not a plate: the twelve stopped
+being cards when they stopped being a list.
 
-Its title is the selected building's name, set in the cards' own `.nm` element, so the frame,
-DEVOTION and SILVERSMITH read as a row of three.
+**The engraving is one file per building painted through a CSS mask**, with the colour behind it.
+That is what lets a single cut say six different things — the market's smoked amber, each of the
+four owners' hues, and the slate of a building that has not arrived — instead of six files that
+could drift apart. The ink follows the **owner** and never the hirer, which is the division
+section 11 turns on. Held by
+`test_the_engraving_is_one_cut_inked_by_whoever_owns_it`.
 
-**It is never empty.** An earlier version fell back to the word "Buildings" with the body saying
-what to press, which had the awkward consequence that from the first click onward the region lost
-its own name on screen. Instead: *each turn opens on the most recently arrived building.* Because
-the column is sorted by arrival round and then by name, that is simply the lowest live card in the
-stack — and at game start only one building is live and it is also the top card, so "the first
-building" and "the most recently arrived" are the same rule and there is no special case for the
-opening turn. Within a turn the selection follows the player's clicks; it resets at the turn
-boundary, not at a phase boundary.
+The engraving palette is its own and is no darker than the robes — three of the four are lighter
+and bone is the same, being light enough already. A robe is a solid figure a few hundred pixels
+tall, and the same hue on a line drawing at 90 × 58 reads as a smudge.
 
-The rule earns its place rather than merely filling a hole. It changes only when a building
-arrives, so it holds still for several rounds at a stretch and then, on the round one shows up,
-every player's turn opens on the new thing. That is an announcement for nothing.
+**The name carries everything that is about the turn**, which section 11 sets out. Under it, in
+the slot that the layout reserves for every site whether or not it has one, sits the go-live round
+— "Round 15" — drawn only while the building has not arrived.
 
-### The three registers, measured
+### The building images are placeholders
 
-The frame is 324 × 247, beside two action cards that are 494 × 247 each.
-
-The text needs far less of that than it looks. All 24 effect strings were measured in Georgia at
-the frame's inner width of 304, with the resource tokens already replaced by words: the shortest
-is 40 characters, the median 82, the longest Mill at 142, and at 12px/1.55 the worst case is
-**three lines — 56px**. Eight of the 24 fit on one line. So the prose wants about 60 of the 247
-and the picture can have the rest.
-
-That makes the image 324 × 162, which is exactly 2:1 — the ratio the two action cards beside it
-use and the ratio `duty_art_lab/prompts/panels/*.md` already composes to, so the frame reads as
-the third card in the row rather than as a panel that wandered in.
-
-**Two single lines sit on the picture, and the prose sits under it.** The name goes top left,
-exactly as the action cards carry theirs, and one status line bottom left; both use the board's
-three-shadow stack. This follows from a rule the board already committed to — the dark goes on the
-letters, not over the picture, which is why a scrim was refused. That rule survives one overlaid
-line, as the name proves, but not three lines of prose, which would need a scrim and bring back
-the thing that was refused. So the prose gets a clean register below the image and the picture
-keeps its full height.
-
-The budget is tight and should be stated honestly: 162 for the image, 6 of padding, 56 of effect
-at its worst, 4, a 15px footer line and 6 of padding is 249 against 247. Two over. The image comes
-down to 160 — two pixels off the picture is cheaper than losing a register.
-
-### What it carries
-
-**The effect text**, from `configs/buildings.json`, with `{stone}`, `{wheat}` and `{silver}`
-replaced by the words. The catalogue is already written in the vocabulary this board wants —
-Mint's reads "Generates +1 silver when Clerical Duty and Silversmith is selected", naming the duty
-and the action card next to it. **No symbols and no icons anywhere in this frame**: a resource is
-its name.
-
-**One status line**, which is the only thing here that changes per player and per turn, and which
-the engine already computes. `BuildingAbilitySource` carries owner, usable, reason, hire resource,
-hire cost and payee, so the line reads "Yours — free to use", "Hire: 2 wheat to Player 2", "Hire:
-2 wheat to the market", "Already used this turn", "Arrives in round 15", "Donated by Player 2".
-This is the frame's strongest claim on the space: a grey card says a building is unavailable, and
-only the frame can say why.
-
-**One quiet footer line**: "2 stone to build · 4 points if donated".
-
-### What it leaves out, and one reason worth recording
-
-The name is the title and is not repeated. The category is dropped — there are four of them across
-24 buildings, and for a third of the catalogue the whole effect is one line, so a shelf label buys
-nothing the sentence does not already say with more detail.
-
-**The level is dropped because it is not a third fact.** Across all 24 buildings, without
-exception, the stone cost equals the level and the donation points equal twice the level. Level,
-build cost and donation value are one number wearing three hats, and printing all three is
-printing the same fact three times. What survives are the two that are in the player's own units.
-
-### The picture has two states
-
-**Colour and charcoal, and nothing else.** The switch is `source.usable` straight from the engine:
-true draws the colour panel, false draws the charcoal twin. Charcoal therefore covers both a
-building that has not arrived and one that is live but out of reach this turn, and donated needs
-no special case at all because `DONATED` already sets `usable` false.
-
-This divides the labour cleanly. **The picture answers "can I act on this right now" and the
-status line answers "why not".** Two different questions, neither competing with the other.
-
-The duty cards carry three pictures — colour when chosen, Cold Slate when reachable and unchosen,
-Charcoal when out of reach — and buildings deliberately take only two of the three. The frame
-shows one picture at a time, so unlike a wheel of nine tiles there is nothing beside it to compare
-a third grade against, and a third state would be one more thing to learn for no gain.
-
-Both greys are separate images, not a CSS filter: the colour original is transformed by a script
-in the repo, `tools/duty_art/pilgrim_slate_batch.py` at gamma 0.88 and
-`tools/duty_art/pilgrim_charcoal_batch.py` at gamma 0.84, and
-`tests/layout_lab/test_board_v2_attribution.py` re-runs the script on every pair and compares
-pixels against the colour file named in `derivedFrom`, so a twin touched by hand fails rather than
-drifting. For the buildings that means the art job is **24 colour panels and nothing else by
-hand** — one archival prompt file each under the `duty_art_lab/prompts/panels/` convention with
-`produces:` naming the PNG — then one batch run. 48 files.
-
-Two pieces of plumbing are new. The buildings need a root in `assetDirs`, and the generator needs
-its own bundler keyed by building id, because `bundled_cold_art` and `bundled_charcoal_art` both
-walk `duty_actions/<duty>/<slot>/`. `charcoal/` is already in `nonSlotFolders`, which is what stops
-the twin quietly becoming the card art.
-
-### The pictures are scenes, not object portraits
-
-The duty art lab already answers this. Silversmith is a man bringing a hammer down on a coin die,
-not a picture of an anvil: a wide 2:1 composition, painted engraving, near-monochrome sepia and
-ash, with the forge as the only warm light. A Quarry drawn as an isolated building on black will
-read as a different game sitting next to it. A Quarry is men splitting stone, a Mint is a counting
-table, a Dormitory is cots in the dark.
-
-The cost is worth saying before committing: 24 buildings is three times the eight duty panels.
+**Every one of the 24 engravings is a stand-in and is recorded as one.** They were extracted from
+a page of flat silhouettes supplied for this board; `attribution.json` carries
+`"placeholder": "YES"` on all 24 and the filenames end `_v01`, so a drawn replacement supersedes
+one by being filed and nothing in the generator changes. They are good enough to judge the layout
+and they are not the artwork.
 
 ---
 
-## 6. Choosing: one at a time — a reversal
+## 5. What the panel is — and what is not settled about it
 
-**One building is selected at a time, and a selection can only be replaced.** Pressing another
-replaces it; pressing the same one does nothing.
+**The frame is gone.** There is no third card in the duty row. Pressing a site opens that
+building's words **over the duty frame on its own side** — left column into card A, right into
+card B — so the picture goes behind the words for as long as you are reading, and comes back when
+you close them.
 
-**The clearing half was dropped by decision**, and the sentence here used to promise it: "pressing
-the same one clears it". The code never did that — `pickBuilding` returns early when the pressed
-card is already selected — and the code is right. Clearing had nowhere to go, because
-`selectedBuilding()` falls back to the newest live building whenever `BUILDING_SEL` is null, so
-the frame always shows something and "cleared" could only have meant "showing a different
-building" rather than "showing nothing". A selection that cannot be taken back costs the player
-nothing here: the frame is a reading surface, not a commitment, and pressing any other card is the
-whole of undo.
+That is a straight trade against section 5's old argument. A permanent third frame cost 324 of
+the row and stood empty of anything you had asked for most of the time; a panel costs a duty
+picture only while you are reading, and the duty pictures are the one thing on this board that is
+always there to come back to.
 
-The first version of this file said the opposite, in a whole section: selections accumulate, press
-to add, press again to drop, and the confirm pays for the set. That was written from an earlier
-statement that a turn may hire more than one building, and it is now reversed by decision.
+The panel is opaque, not a veil: at 93% a nun read through the build cost. Its name is 21px and
+everything else takes the region's one word size, so the effect, the terms and the build cost are
+told apart by colour rather than by size. The hire press sits in its bottom-right corner on a duty
+plate, under the price it pays — see section 12.
 
-The reversal left one thing unresolved, and it has since been measured rather than argued.
-**A turn can hire two buildings.** Sweeping the committed turns the corpus offers: 1,637 hire
-nothing, 333 hire one, and 4 hire two — Cloisters and Well together, in
-`bank_hire_market_construct_substitution_001`. So the branch this paragraph used to leave open is
-settled on the side that needs the extra state: a hire has to be committed before the next can be
-selected, and the buildings already hired this turn need a signal of their own.
+### How the information is laid out here is NOT settled
 
-**That signal exists now.** The recording carries `hired_by`, a seat or null, derived in the
-engine from the turn's own `BUILDING_HIRED` events, and section 11's mark reads it. So section 4's
-four channels did need a fifth, and the fifth is not a channel on the card's bar at all — it is
-the whole plate, which is what section 11 ended up being.
+**This is the open part of the design and should be read as provisional.** What a building's words
+should say, in what order, and how much of the panel they should take, has not been decided — only
+that they open where they now open. The current arrangement is the shortest thing that could carry
+the four facts the engine already has, and it should be expected to change.
 
-The other half of the old paragraph still holds: because more than one hire is possible, the
-separate rule that *one building can only be hired once per turn* is not redundant and is doing
-real work. The engine enforces it, and `tests/test_building_ability_in_turn.py` holds it.
+Section 5's old budget arithmetic — 162 for a picture, 56 for the worst effect string, a footer
+line — was for a 324-wide frame that no longer exists. The panel is a whole duty card, 494 × 247,
+so the constraint that forced those numbers is gone and the question is open again rather than
+answered differently.
 
-What survives from the first version is the reason click-to-hire is wrong: you cannot read what a
-building does until it is selected, because the effect lives in the frame, so a press that hired
-immediately would mean paying before reading.
+### The building pictures still have to be made
 
-**Grey cards are selectable, and that changes what selection means.** The mock made a card that is
-not live unclickable. Section 5's rule makes the frame the only place a building's effect can be
-read, so a stack of twelve with ten of them unreadable defeats the point — reading ahead, deciding
-whether Scriptorium is worth waiting for, is exactly what the column is for, and the status line
-already has the sentence for it. So selection becomes *what I am reading about* rather than *what
-I may use*.
+**No building has a picture yet.** The panel today is words on black. The intent is that a
+building selected into the left or right frame shows its own art there, the way DEVOTION and
+SILVERSMITH do for duties — so **24 images need generating**, one per building in the catalogue,
+and that work has not started.
 
-That costs something and it has to be paid. Gold on this board means "you may choose this". A gold
-frame on a card that arrives in round 15 would be gold saying two things at once. **So the
-selected card's frame takes the colour of its own name** — gold when live, grey when waiting, red
-when donated. Selection then reads as selection everywhere and gold keeps its one meaning. This is
-a return: frames coloured by the card's own state were tried in the mockups, then replaced by
-all-gold frames, then dropped altogether. It comes back for a different reason than it left.
+What section 5 got right about those pictures still stands and is worth keeping: they are
+**scenes, not object portraits**. Silversmith is a man bringing a hammer down on a coin die, not a
+picture of an anvil. A Quarry drawn as an isolated building on black will read as a different game
+beside the duty cards. A Quarry is men splitting stone, a Mint is a counting table, a Dormitory is
+cots in the dark. The `duty_art_lab/prompts/panels/*.md` convention is where those prompts belong,
+one per building with `produces:` naming the file.
+
+Whether they need a charcoal twin the way the duty panels do is open, and depends on what the
+panel ends up saying — which is the unsettled part above.
 
 ---
 
-## 7. Windows: what the engine actually has
+## 6. Choosing: nothing until you press
 
-This section replaces the first version's "which phase is asking", which described a hire phase
-that does not exist. Verified in the repo rather than recalled.
+**Nothing is being read until a site is pressed.** The old rule — each turn opens on the most
+recently arrived building — existed because the frame was never empty and had to show something.
+There is no frame to fill now, so there is nothing for the board to choose on your behalf, and
+`newestLive()` and `selectedBuilding()` went with it.
 
-**There is no hire phase and no standalone hire action.** A hire rides on the step it enables.
-`FullTurnAction` carries `hired_building_id`, `bank_payment_hired_building_id`,
-`free_hire_enabler_building_id` and `hire_payments` — a tuple of building id and resource — and a
-step carries `hire_text`. `BuildingConversionStep`, `BuildingActivationStep` and
-`BuildingRelocationStep` each carry `building_id`, `source` and `hire_payment`.
+A press holds until you press another or close the panel with its ×. Pressing the one already
+open changes nothing you can see. **Reading is not taking**: a press grants nothing and costs
+nothing, which is why a building that arrives in fifteen rounds may be read like any other — the
+whole point of having the catalogue on screen is deciding whether Scriptorium is worth waiting
+for. Held by `test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds`.
 
-**Hiring is free of the action economy but not free of cost.** `hire_payments` is a payment. The
-existence of `free_hire_enabler_building_id` and `_WagonYardFreeHireOption` means a genuinely free
-hire is a named exception rather than the rule.
+**Which site you are reading is said by its name being underlined**, at one weight in the name's
+own colour, the same mark hover uses. The old answer — the selected card's frame taking the colour
+of its own name, so that gold could keep meaning "you may choose this" — solved a problem that
+went away with the frame.
 
-**A building can be used once per turn, by anybody.** `turn_progress.used_buildings` is a
-frozenset of ids cleared per turn, and `pilgrim/rules/transition.py` refuses with "Building
-already used this turn: <id>." at four separate call sites. The check is on the step's
-`building_id`, not on who is acting, so owning a building does not exempt it.
-
-**"Window" is the engine's word, and it does not mean a turn.** `WINDOWS = ("beginning", "sow",
-"end")` lives in `tools/capture_play_payload.py`, and `play_server.building_ability_windows_payload()`
-builds them. A window is a moment *inside* a turn at which a building's ability may be offered.
-There is a fourth, `setup`, used while the phase is `TurnPhase.SETUP_SOW`.
-
-The mapping to the board's four phases is close but not one-to-one, and the difference matters.
-`play_server` assigns the window per step: `setup` during setup sow, otherwise `end` once
-`resolution_committed` is true, otherwise `beginning` for the first step and `sow` for every step
-after it. So **Beginning of Turn and End of Turn are windows in the engine's own naming, while
-Sowing and Action Selection both sit inside the single `sow` window** — a fully named action is
-still a preview until Confirm commits its resolution, and Confirm is what flips you into `end`.
-The board's four phases subdivide the sow window for the player's benefit; the engine does not
-need to know about it.
-
-**Mid-sow, almost nothing is usable.** `building_ability_windows_payload` rewrites every source to
-`usable=False` with reason `MID_SOW`, except permitters, on the grounds that a permitter is not an
-activation to fire at one instant — its effect is already live across the turn, including the sow
-where it can alter an action's payment. The consequence for the column is that the twelve go
-largely grey the moment the sow starts and come back at Confirm, so **the live colour changes
-twice per turn rather than once per round**.
-
-**The hazard the first version named still stands**: a player opens the buildings region during
-Sowing to look something up, selects one to read its effect, confirms the sow, and has hired a
-building. The safe statement is that the confirm of a phase cannot see a selection the phase did
-not ask for. The windows above are where that rule is enforceable from data rather than from the
-page.
+What survives unchanged from the first version is why click-to-hire is wrong: you cannot read what
+a building does until it is open, so a press that hired immediately would mean paying before
+reading.
 
 ---
 
-## 8. The controls, and the view switch that is no longer needed
+## 7. Windows: when a building may be hired
 
-The first version gave the `hire` mark a job as a **view switch**, with a long argument about
-defaults per phase, overrides, and whether a sixth mark was needed. **All of it is deleted.** The
-column is always visible and there is no second view to switch to, so there is nothing to toggle.
-That is the clearest gain from moving the buildings out of the action row.
+Section 7 used to record what the engine had, which was three ID sets describing when an
+**ability** may be taken: start-of-turn, end-of-turn, and the route buildings that shape a sow.
+Those are still there and still do that job.
 
-The controls themselves moved while this was being worked out, and the arrangement is worth
-recording because it is a change to the board rather than to the buildings:
+**A hire is a different question and now has its own list.**
+`pilgrim/rules/buildings.py` names, per building, which of the turn's three moments it may be
+hired in — `before_sow`, `before_action`, `end_of_turn` — and the list covers all 24 in both
+directions (`tests/test_hire_windows.py`).
 
-- The two control columns in the top right are gone. All five marks — hire, map, redo turn, redo
-  phase, confirm — sit in one row centred under the City, in the gap between the City and Build
-  Roads, 32 clear above and below.
-- **That row carries no plate.** A duty plate means a thing with state; these are verbs. Framing
-  them made them read as a thirteenth duty and lied about the hit target, which is the whole
-  plate for a duty and only the glyph here. The same reasoning is why the building cards *do*
-  carry the plate: they are selectable things with state, so the resemblance tells the truth.
-- The round counter sits top right on the status line, its box taken from `#statusText`'s own
-  rect so it shares that line exactly, right-aligned to the frame's right edge. It is gold.
-  **That is worth questioning**: gold on this board has meant "you may choose this" — it is why
-  the phase marker was refused it — and a round counter is the least interactive thing on screen.
+The two lists come apart on exactly the buildings that make the distinction worth drawing. **Kogge
+and Cloisters shape where the acolytes go, so their effect runs through the sow — but a hire is
+refused from the first acolyte lifted, so the moment to take them into service is before the sow
+begins.** One list cannot answer both without being wrong about one of them.
+
+The board reads the hire list for the hire and the ability lists for everything else. `before_sow`
+means **before** the acolytes come up; from the first one lifted to the last one down there is no
+hire moment at all, and `hireMoment()` answers null there.
+
+How many buildings are open at each moment: 9 before the sow, 18 after it, 4 at the end of the
+turn. Guild and Wagon Yard are in all three.
+
+---
+
+## 8. The board's four corners
+
+The column of marks under the City is gone with the rest of the old arrangement. What the corners
+carry now:
+
+- **The three controls** — map, redo turn, confirm — stand in a column to the right of the second
+  duty card, on the right-hand building column's own axis, level with the cards' top. Map has a
+  frame to itself and redo and confirm share a second: the map is a *view of the board*, the other
+  two are *things you do to a turn*, and one frame around each kind is the only thing on this
+  board that separates looking from acting. The frames carry `.iplate`, so their border, ground
+  and corner are the duty plates' own.
+- **The round** sits top right on the status line, in the status line's own type and in gold. It
+  is left-aligned on the control column's axis so that its first letter stays put as the number
+  grows. The gold is still worth questioning for the reason section 8 gave: gold has meant "you
+  may choose this" everywhere else, and a round counter is the least interactive thing on screen.
+- **The season's footnote** sits under the controls: how many rounds this season has left, 0
+  meaning this one. It is small and grey rather than a second gold line. The number is the
+  **ship's**, walked by the recorder with the engine's own two ship functions — `timing.json`'s
+  `rounds_per_season` is the legacy cadence and would have been wrong by two at the recording's
+  own position.
+- **The wordmark** is in the top-left corner of the canvas, 80 tall, inset by the same margin the
+  right-hand column keeps from the other edge. Not the module's corner — the module's left edge is
+  639 inside the canvas, and a name there sits in the middle of the table.
 
 ---
 
@@ -417,7 +288,7 @@ spare, which a player reads as board, and cropping it would hide the thing the c
 wheel's area on the second card would make the symmetry true by construction and would also cut
 the wheel from 1174 to 1004, which at the opening slider settings leaves a duty rectangle 211 wide
 where two icon plates need 213 — a third of a pixel from the board having no icons at all. So the
-*area* still answers to the row and ends one gap short of the building stack, while the *centre*
+*area* still answers to the row and takes geometry's published `GRID_W`, while the *centre*
 is the gap between the cards. Size reader and centre are two things now.
 
 **What replaced the crop is a count, not a smaller wheel.** `drawGrid` tallies anything it places
@@ -426,7 +297,8 @@ readout says so, which is louder than a crop and names the fault. The readout's 
 limit" figure was re-aimed at the same time: it used to measure all four edges against the wheel's
 area, which was right only while the area was also the line the crop ran on. Each edge now answers
 to what actually stops it — left to the canvas's free column, right to the area that ends one gap
-short of the stack, bottom to the area's margin, and top to the duty cards' own foot. That last
+short of the right-hand column, bottom to the area's margin, and top to the duty cards' own
+foot. That last
 one mattered independently of the centring: the area begins a margin below the cards and the wheel
 already uses 25 of that air at rest, because the bottom is pinned and whatever will not fit comes
 off the top, so measured the old way the board called itself past the margin and held the readout
@@ -445,167 +317,95 @@ buildings, and the sow offers their routes — a reach is the set of buildings t
 the recordings carry that set.
 
 What the board cannot do today is say *which* building is making an offer. The sow lights more
-tiles and the player is left to know why. The column is where that becomes legible, and it needs
-no new mechanism: the building is on screen, in its owner's seat colour, while its effect is
-widening the sow.
+tiles and the player is left to know why. The two columns are where that becomes legible, and it
+needs no new mechanism: the building is on screen with its engraving in its owner's hue while its
+effect is widening the sow. Making the connection explicit — tying a lit tile to the site that
+earned it — is still not built and is not needed for the above to read.
 
 There are special cases here. They are deferred deliberately and should not drive the shape of
 any of the above.
 
 ---
 
-## 11. In effect: the light down the left of a card
+## 11. The statuses a site carries
 
-**Built, and the drawing is settled.** What it means and how it behaves are below and were built
-as written. How it is drawn was open when this section was first set down, and the answer that
-arrived — a blackened-iron surface on the whole plate — **supersedes the three decisions below
-about colour, placement and motion**. It was judged on the real board and kept.
+**Replaced.** This section used to specify a light down the left of a card meaning *in effect for
+you* — owned or hired — and then recorded that it had shipped as blackened iron on the whole
+plate instead. Both are gone with the cards. What follows is what a site says now.
 
-Those three decisions are left standing unedited, and what replaced them is recorded at the end
-of the section. The thing worth keeping is not the specification but the distance between it and
-what survived contact with the page; a reader who only finds the winner learns nothing about why
-the other was wanted.
+### Five things, four channels
 
-### What "in effect" means
+| what it says | how |
+|---|---|
+| who owns it | the **engraving's** colour — market amber, the owner's hue, or slate before it arrives |
+| whether it has arrived | the name grey, with the round printed under it |
+| **you hired it this turn** | the **name** in your own seat colour, for the whole turn |
+| **this is your last chance to hire it** | light walking through the letters of the name |
+| it has been donated | the name red, which outranks everything |
 
-A building is **in effect** for a player when that player owns it, or has hired it this turn. In
-effect does not mean used, and it does not mean usable at this instant: it means the building's
-effect is available to that player, widening what they may do. It is a condition, not an action,
-and it is what makes section 10's complaint answerable — the sow lights more tiles and the player
-is left to know why, and the in-effect cards are the answer to "why do I have that route?".
+Ownership and hiring are deliberately **two facts in two places**. A building taken off an
+opponent shows their hue in the picture and yours in the word, which no single channel could have
+said.
 
-### What it adds that the four channels cannot
+### The light changed meaning, and that is the substance of this section
 
-Owned-by-you is already carried: your seat edge next to a live name. The state the column could
-not express when this was written is **hired this turn** — a hired building has no seat edge and
-no state of its own, yet it works for you until the turn ends. That case is what the mark mostly
-earns its place on.
+It used to mean *in effect for you* — you own it or you hired it. That is the one thing on this
+board the player already knows, because they did it. **What they cannot see is time running out.**
 
-**It can express it now, and that took engine work rather than drawing.** A turn used to fold its
-hires into `used_buildings`, so afterwards the engine knew a building had been used and no longer
-knew that somebody had paid to borrow it. `TurnProgress.hired_buildings` derives the hires from
-the turn's own `BUILDING_HIRED` events, the recorder writes `hired_by` as a seat, and `inEffectFor`
-reads it. Before that the field existed in the page and was null in every recording, so the hire
-clause of the rule had never once been exercised with real data.
+So the light moved to the buildings they do **not** hold, at the moment it is now or not at all:
+a building is lit when the turn is standing in the **last** of that building's own hire windows.
+Guild may be taken at all three moments, so it says nothing until the end of the turn; Dormitory
+has one and is urgent for the whole of it. Lighting whatever happened to be takeable would be
+eighteen names shimmering at once before the action, which is a light that means "this board has
+buildings". Held by `test_the_light_is_the_last_moment_a_building_can_be_taken`.
 
-It earns a second, smaller thing on the owned case: without it the player scans twelve bars for
-their own seat colour, which is a cost paid every turn rather than once.
+**Nothing is lit during the sow**, because nothing may be hired during the sow.
 
-### Seat colour, not gold
+### It is not about money, which is a decision worth arguing with
 
-Gold on this board means "you may choose this". A building in effect is not a choice, it is a
-condition — the same argument that kept gold off the phase marker. The player's own seat colour
-says "this is working for you", and it matches the mist the sow already draws where a player has
-acolytes, which is where the instinct for reading this mark comes from.
+A window closing is a fact about the **turn**, not about the purse. The hire press is already
+absent when the engine would refuse the price — that is what says you cannot pay — while the light
+says you are running out of time to. Brewery and Mint can swap a player into affording a hire
+inside the same moment, so a light that went dark while they were briefly short would hide the one
+thing worth knowing.
 
-### Where it sits, and why one mark covers both cases
+The board's gold rule is not breached: gold means "you may choose this" and the light is cream,
+not gold.
 
-Down the left of the card, outside it. On a building you own the light sits over the existing seat
-bar and reads as that bar being lit. On a hired one it sits where no bar is and reads as
-temporarily yours. One idea, two cases, no second vocabulary — and the bar underneath says which
-of the two it is.
+### Seat colour, not gold — kept, and now on the word
+
+The old argument stands and has moved channels. Gold means "you may choose this"; a building you
+hold is not a choice, it is a condition, which is the same reasoning that kept gold off the phase
+marker. **A hire wears your own seat colour on the name**, in the lighter engraving palette rather
+than the robes', because a word at 17.5px needs the lighter of the two for the same reason a line
+drawing does.
+
+**And it holds for the whole turn, even after the ability is spent.** A hire is paid for once;
+that you hold it does not stop being true when you have used it. Keying the colour on "can still
+be used" would take the player's own purchase away from them halfway through the turn they bought
+it for.
 
 ### Motion
 
-This is a standing condition, running every turn, on several cards, at the edge of vision. That is
-exactly how a board acquires a permanent distraction, and it is not the same thing as the sow
-mist, which is transient and tied to a decision being made now. **The steady state should be
-still or nearly still, and the energy belongs in the moment a building enters effect** — the
-instant that actually carries news.
+The old note still applies and is why the light is cut the way it is. This is a standing condition
+at the edge of vision, and that is how a board acquires a permanent distraction. The light is a
+narrow slanted band of cream clipped to a second copy of the word and walked across it, so the
+amber underneath never changes colour — the name is **lit**, not recoloured — and the duration is
+set from the name's measured width in three bands rather than from its letter count, so Mill and
+Chapter House travel at the same speed rather than in the same time.
 
-### The mid-sow combination
+Under `prefers-reduced-motion` the band stops and the name takes a dotted underline instead.
 
-Section 7's `MID_SOW` rule makes almost everything unusable during the sow, so **grey plus lit is
-a real state**: the card is switched off while something of yours is plainly still burning beside
-it. That reads correctly, but it is the kind of combination that looks like a bug until it has
-been seen, so it wants mocking as a state in its own right and not only in the clean case.
+### What came off with the cards
 
-Mocking it earned its keep immediately, in a way that had nothing to do with the light. The
-go-live countdown of section 4 was gated on the name being grey; mid-sow greys everything, so five
-cards began advertising rounds that had already passed. It is now gated on the arrival round
-against the current round, which is what it should always have been. **The colour gate only worked
-while grey meant exactly one thing**, and that is the general lesson: a field derived from a
-presentation value breaks the first time that value acquires a second cause.
+**"In effect now" is no longer drawn.** It survives as words — the panel's terms line still prints
+the engine's own "In effect for the rest of this turn" and "Used this turn" — but it has no
+channel of its own, and the reasoning is the one above: it is the state the player already knows.
 
-### How it is drawn: two refusals, then rendered art
-
-Two CSS attempts were made and both were refused, and they are kept here because the second was
-only reachable through the first.
-
-The first was a soft radial bloom beside the card with its opacity breathing. That is a lamp
-sitting next to a card rather than light, and pulsing opacity is the cheapest motion there is.
-
-The second treated it as light on a surface: a hairline seam at the card's edge as the source,
-brightest at its middle; a rake falling across the plate, composited in screen so it adds light
-rather than painting colour; a directional, blurred spill outside with no circle in it; fine
-fractal-noise grain over both, because a clean gradient is what reads as CSS; nothing blinking;
-and an optional specular drifting down the seam over eleven seconds. Closer, and still not the
-register wanted.
-
-What CSS cannot reach is a light with physical size and true falloff, anything volumetric, and the
-plate's own edge catching the light as a material. So **the next attempt is rendered art rather
-than more CSS** — which, if it is a sprite or a short loop, has to be inlined like everything else
-on this board and costs bytes per building state rather than per building.
-
-**That is what happened, and the cost estimate was right.** The mark that shipped is a rendered
-sprite sheet, `effects/pilgrim-iron-orbit.webp`: 3696 × 1984, 192 frames of 308 × 124 at twice the
-card, 1256 KB inlined, an eight-second loop at 24 fps. Two keyframe tracks run together — one
-varies the card's pose by a fraction of a degree, the other steps the sheet's background position.
-
-### What replaced the three decisions above
-
-None of the three survived, and all three went the same way: towards a material rather than a
-light. That was a deliberate choice made by looking at the built page, not a drift.
-
-**It is the whole plate, not a light down the left edge.** `.bcard.is-in-effect` replaces the
-card's background with blackened iron. The light is in the surface rather than beside the card,
-so "where it sits" stopped being a question — there is nowhere for it to sit, because the card
-*is* the thing that is lit.
-
-**It is iron, not seat colour.** The argument above for seat colour was that gold means "you may
-choose this" and a condition is not a choice, and that argument is untouched — but the mark no
-longer answers *whose*. A hired card and an owned card now look the same while they are lit, and
-only the seat bar underneath distinguishes them. That is the cost of the change and it is not
-obviously worth paying; it is the first thing to look at if the mark ever reads as noise.
-
-**It moves continuously, against "still or nearly still".** The energy was supposed to live in the
-moment a building enters effect. Instead the orbit runs the whole time a card is lit. What keeps
-twelve lit cards from reading as one object is that each enters the loop at a frame of its own:
-`orbitPhase` hashes the building id, and collisions resolve by stepping a coprime stride of 79
-through the 192 frames, so no two cards in a stack share a pose. Without that they synchronise and
-the column breathes as a single panel, which is exactly the permanent distraction this section
-warned about.
-
-The warning still stands even though it was overruled: a standing condition at the edge of vision
-is how a board acquires a distraction, and whether this one has done so can only be told by
-playing with it. It has been looked at on the real board and kept, so the question is now about
-hours of play rather than about the first impression.
-
-### The light is load-bearing, because charcoal says two things
-
-Section 5 settles the frame's picture on two states, switched by `source.usable`. One state breaks
-the neatness of that, and it is the one this section is about: `EFFECT_APPLIES_FOR_REST_OF_TURN`,
-for a permitter whose effect keeps permitting after it has been used. Its player-facing text is
-already written and is literally "In effect for the rest of this turn.", and the v1 play view
-greys that tile.
-
-**The engine returns it now.** When this paragraph was written, `tools/play_server.py` derived
-that reason itself, from its own `_PERMITTER_BUILDING_IDS` — so the board could not have it
-without running a server script, and five of `BuildingAbilityReason`'s ten members were declared
-by the engine and produced only by a tool. `PERMITTER_BUILDING_IDS` now lives in
-`pilgrim/rules/buildings.py` beside the reason it names, `building_ability_in_turn()` answers for
-the position and `building_ability_windows()` for the three turn windows, and the play server
-imports both instead of deciding anything. `tests/test_building_ability_windows.py` holds the
-claim that the engine emits every reason it declares.
-
-Under the settled rule such a building goes charcoal, so the one state most worth lighting is
-drawn in the colour the board uses for "you cannot have this". **The rule stands anyway, because
-it is true**: a permitter in the middle of its turn genuinely cannot be acted on again.
-
-What that does is sharpen this section's job rather than muddy it. Charcoal then means two things
-— you cannot have this, and it is already working for you — and **the in-effect light is the only
-thing that separates them**. That is a stronger brief for whoever designs it than "mark the ones
-that are on", and it should be given to them in those words.
+The grey that meant *not available to you* is also no longer on a site. A name greys only when the
+building has not arrived, and that case prints its round underneath, so there is no ambiguity
+between *not yet* and *no longer*. **There is currently no mark for "that moment has gone"**, and
+whether there should be is open — see section 13.
 
 ---
 
@@ -637,10 +437,11 @@ Three things it needs from the start. The names and the effect text come from
 `configs/buildings.json`, the way every other piece of wording on this board comes from data and
 not from the page; the catalogue is pinned by `tests/test_building_tooltips.py`. A card needs its
 building's arrival round, which is a fact about the setup and so comes from the scenario rather
-than from geometry. And the frame and the column both take their type and their plate from live
-elements at paint time, which in the generator means they are siblings of the cards and the plates
-rather than copies of their CSS — the mock has to carry computed values across by hand and that
-is the one piece of it that should not survive into the build.
+than from geometry. And anything that wants to look like the board's own furniture takes
+it from the board rather than copying its CSS — which in the generator means wearing the class.
+The sites gave this up when they stopped being plates; what still does it is the two control
+frames and the hire press's ground, which carry `.iplate` and add nothing, so the duty plates'
+border, ground and corner cannot drift from them.
 
 ### Hiring is four mechanisms, and in three of them it is not a gesture
 
@@ -672,6 +473,13 @@ route. The encoding does not get to set the order a player decides things in. It
 that at Confirm, every decision has resolved into one action.
 
 ### The hire mark is a filter, and that is the whole transaction stage
+
+**There is no hire mark any more, and the argument below is unaffected.** The press moved out of
+the control row and into the panel, on the card it hires, under the price it pays — so it no
+longer has to answer "which building?" and the confirm that used to answer it for you is gone
+with it. One press takes the hire; redo turn is the way back. What follows is about what the
+press *does* to the set of legal actions, and that is unchanged: substitute "the press in the
+panel" for "the Hire mark" throughout.
 
 `legal_actions` returns complete, terminal, fully-specified turns, because that is what a search
 wants to enumerate. An interface wants the opposite: the interior nodes of the same tree,
@@ -742,6 +550,11 @@ projection is where this board's bugs will live. It is presentation work, so get
 looks wrong, which is a great deal better than being quietly wrong about a rule.
 
 ### When hiring is offered: four moments, two of which the engine can see
+
+**Superseded by section 7.** This section worked out the moments by inspection, because at the
+time nothing in the engine named them. `pilgrim/rules/buildings.py` names them now, per building,
+and the board reads that list — so where the two disagree, section 7 is what the board does. The
+reasoning below is kept because it is how the list was arrived at.
 
 A turn has four moments where hiring matters, and they do not correspond to four phases. Two of
 them are the opening and closing of phases that already exist:
@@ -911,86 +724,66 @@ thing to put in a status line. Left open in section 13 rather than answered here
 
 ## 13. Still open
 
-**~~How the in-effect light is drawn.~~** Answered: rendered art, a blackened-iron sprite sheet
-on the whole plate. Section 11 records it, and records that it departs from that section's own
-decisions on colour, placement and motion. What is newly open is whether the loss of *whose* —
-iron says a card is in effect but not for whom — costs more than the material gains.
+Struck-through items were open and are answered; they are kept because the answer is only legible
+beside the question.
 
-**~~Whether more than one building can be hired per turn.~~** Answered by measurement, in
-section 6: a turn can hire two. Of the committed turns the corpus offers, 1,637 hire nothing, 333
-hire one and 4 hire two. So the "hired this turn" state was needed, it exists as `hired_by`, and
-the light can indeed be on several cards at once — which is why each card enters the loop at a
-frame of its own.
+**How the panel says what a building does.** The biggest open question in this file. Section 5
+settles *where* a building's words appear and nothing about what they should say, in what order,
+or how much of a 494 × 247 card they should take. The present arrangement is the shortest thing
+that carries the four facts the engine already has, and should be expected to change.
 
-**Whether building art gets made.** It is now specified rather than open in kind: section 5
-settles the size, the ratio, the two grades, the pipeline and the direction, and the earlier worry
-— that a drawing at 52 collapses into "building with a roof" — went away when the cards took names
-instead of pictures. What is open is whether 24 panels get commissioned.
+**The 24 building pictures.** None exists. The panel is words on black, and the intent is that a
+building shows its own art in the frame the way a duty does. Section 5 keeps what the old brief
+got right about their direction — scenes, not object portraits — and leaves the size, the grades
+and the pipeline open, because the frame that fixed those numbers is gone.
 
-**The red.** `#b5503f` is invented and is the only value on the board with no provenance.
+**The engravings are placeholders.** All 24 are recorded as such. Replacing one is filing a
+better cut at the same name with a higher version; nothing in the generator changes.
 
-**~~Who owns `EFFECT_APPLIES_FOR_REST_OF_TURN`.~~** Answered: the engine.
-`PERMITTER_BUILDING_IDS` and the reason sit together in `pilgrim/rules/buildings.py`, and the
-play server imports them rather than keeping a second copy. All ten of
-`BuildingAbilityReason`'s members now come from the engine.
+**No mark for a window that has gone.** A name greys only when a building has not arrived. Once
+it has, a building whose last hire window has passed looks exactly like one whose window is still
+ahead — the light is simply off. That was fine while the light meant *in effect for you*; now
+that it means *last chance*, there is an argument the board should also say *and you missed it*.
+The leading proposal is to use the line under the name, the slot that prints the go-live round:
+one question — *when can I have this?* — answered "Round 15", or "After the sow", or "Not this
+turn", or nothing when it is open now. The objection is that at the end of a turn twenty of the
+twenty-four would print the same sentence, which a colour tolerates and a word does not.
+
+**Conditional hire windows.** A building that swaps one resource for another can put a price in
+reach that was not, so whether a hire is offered is not only a question of the moment. The list
+in `pilgrim/rules/buildings.py` is unconditional today and was built that way deliberately, to be
+revisited once the static version was on screen. It now is.
+
+**~~How the in-effect light is drawn.~~** Overtaken rather than answered: the light no longer
+means *in effect*. Section 11 records what replaced it and why. The iron sprite sheet it once
+shipped as is still inlined on the page and is worn by nothing.
+
+**~~Whether more than one building can be hired per turn.~~** Answered by measurement, in section
+6's predecessor: a turn can hire two. Of the committed turns the corpus offers, 1,637 hire
+nothing, 333 hire one and 4 hire two. The "hired this turn" state was needed, it exists as
+`hired_by`, and the name wears the hirer's colour for the rest of the turn.
+
+**~~Where Season End goes.~~** Answered: under the controls, as a quiet line saying how many
+rounds the season has left. The number is the ship's, not the round counter's — see section 8.
+
+**The red.** `#b5503f` is invented and is still the only value on the board with no provenance.
 
 **The neutral grey.** `#8a8a8a` replaced the board's own warm `--dim` because at 13px on black the
 warm grey read as a dull gold. It is now the only cool value on screen.
 
-**Where Season End goes.** The round counter found a home; Season End has not.
+**What a deferred effect looks like.** One catalogue entry is `deferred`, so a market can hold a
+building that does nothing yet. Offering it as a hire would take a resource for no effect; saying
+nothing would be worse.
 
-**What a deferred effect looks like on a card.** One catalogue entry is `deferred`, so a market can
-hold a building that does nothing yet. Offering it as a hire would take a resource for no effect;
-saying nothing would be worse.
-
-**Where the player boards go**, now that the frame and the column have the top and right of the
-board and the spare 639 has the wheel's overspill in it.
+**Where the player boards go.** The free 639 to the left of the module is theirs, and the wordmark
+now has its top-left 248 × 80. The wheel's overspill is in there as well.
 
 **~~Whether a donated building is in effect for its owner.~~** Answered by the designer: no. A
 donated building cannot be used by its owner or hired by anyone. `BUILDING_DONATED_IN_EFFECT` is
-false, so the light does not reach it, and the grid tests pin both the owned-and-donated and
+false, so nothing lights it, and the grid tests pin both the owned-and-donated and
 hired-and-donated cases to that one constant.
 
-**The special cases around owned buildings**, which section 10 defers.
-
-**~~What the hire mark becomes, or whether it goes.~~** Answered in section 12, after the first
-answer there was wrong: it is a filter over the legal actions, and pressing it narrows rather
-than commits. What stays open is narrower and is a drawing question — the glyph has to read as
-*narrow what I may do* rather than *buy something*, and those are not the same picture.
-
-**How the choices are grouped once the filter runs.** Seventeen actions can remain after three
-choices, differing in ways a player would call one decision. The engine groups nothing; the
-projection is this board's, and section 12 says it is where the bugs will live. No rule for it
-has been written.
-
-**How a declined skip is presented.** Section 12's last paragraph: for an owned route building the
-same route reaches the same state whether the building is named or not, at no cost, but naming it
-marks the card spent. A choice that changes only what is drawn is not obviously a choice to put
-in words.
-
-**Whether one sow can hire from two different payees.** Not found in the corpus: in every
-two-route sow both hires go to the same place, because the scenarios put both buildings in one
-opponent's hands or both in the market. A position with Kogge on a player's board and Cloisters in
-the market should produce one wheat to a player and one to the bank. The status line should
-tolerate it rather than assume the single payee, and a scenario to settle it would be cheap.
-
-**Five of the nine playtest scenarios model positions the rules forbid.** `cloisters_loop_2p`,
-`cloisters_reach_2p`, `conversions_2p`, `kogge_2p` and `kogge_and_cloisters_2p` each put a
-building on a player's board without putting it in the market timeline, so it is owned and has no
-live round. A real game cannot reach that: a generated setup starts every board empty, the market
-and the availability map are the same twelve, and a player comes to own a building only by hiring
-or constructing it. Nothing breaks — the recorder keeps such a building and the stack correctly
-draws only what the market dealt, so `conversions_2p` records fourteen and draws twelve — but it
-means the column's appearance is being judged on positions no player will reach, and the
-recorder's own note defends its union rule by citing one of them as though it were a real state.
-
-Generating replacements is possible and has been tried: play forward from a generated setup with
-`legal_actions` and `apply_action`, which is rules-correct by construction. The missing piece is
-a writer. `state_to_record` is the log format, not the scenario format, and the two differ by one
-type (`players` is a list in the log and an object keyed by player id in a scenario) and one key
-the reader refuses. The reader has no key the writer lacks.
-
-**Whether the iron's loss of *whose* matters.** Not a question about keeping the iron, which is
-decided, but about what it does not say: an owned card and a hired card look identical while lit,
-and only the seat bar beneath separates them. Worth watching in play, and cheap to answer later
-if it reads as a gap, because the mark is per card already.
+**Dead geometry.** The old buildings-frame rect and its column keys — `colX`, `colW`, `rowH`,
+`rowGap`, `nameSize`, `maxRows`, `lift` — are still published by `geometry.py` and read by
+nothing, now that the wordmark took the last reader of `width`. Removing them touches `set_seal`'s
+derivation chain, so it is a change of its own.
