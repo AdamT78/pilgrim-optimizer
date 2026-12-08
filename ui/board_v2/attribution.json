@@ -66,11 +66,11 @@
       "licence": "openai-generated",
       "collection": "Pilgrim board_v2",
       "title": "Pilgrim wordmark",
-      "role": "the game's name, in the top-left corner of the action board -- the ground the duty row vacated when it moved right to make room for the buildings. It is drawn at the width the board leaves between its own margin and the first duty card, and at whatever height that makes it, so the file carries no size of its own.",
-      "reproducibleBy": "the lower panel of the supplied comparison page, keyed on luminance and filed at 752 wide -- four times the 188 the board draws it at, which is enough for a 2x screen",
-      "modifications": "cropped to the panel, black keyed to transparency, trimmed to the ink and scaled to 752 wide. The ink is the drawing's own #E1BE93 and was not recoloured.",
+      "role": "the game's name, in the top-left corner of the CANVAS the game is played on rather than of the action board's own module -- the free column kept to the left for the player boards, which is where the eye starts. It is drawn at a height geometry publishes and at whatever width the drawing makes that, so the file carries no size of its own.",
+      "reproducibleBy": "the lower panel of the supplied comparison page, keyed on luminance and filed at 320 tall -- four times the 80 the board draws it at, which is enough for a 2x screen",
+      "modifications": "cropped to the panel, black keyed to transparency, trimmed to the ink and scaled to 320 tall. The ink is the drawing's own #E1BE93 and was not recoloured.",
       "placeholder": "NO. This is the wordmark as supplied; the file name carries v01 so a redrawn one supersedes it without anything here changing.",
-      "sha256": "3e66149c49360a7684db59385a0bd04f1354adcc4e01c51c5978067235254e35"
+      "sha256": "7e9ad78093b467ed57029a07c7685356684a5e20af45c9ec202bb92ca8b6d636"
     },
     "assets/duty_wheel_v2.svg": {
       "state": "present",

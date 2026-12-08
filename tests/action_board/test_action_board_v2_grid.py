@@ -6594,65 +6594,90 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
         % (wleft, left_column_end))
 
 
-def test_the_wordmark_sits_in_the_corner_the_row_vacated(tmpl, geo):
-    """THE NAME IS A DRAWING AND NOT A SHAPE TO BE INKED, which is the opposite of an engraving.
+def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo):
+    """THE NAME BELONGS TO THE TABLE, NOT TO THIS BOX, AND THAT IS THE WHOLE CORRECTION.
 
-    A building's engraving is a mask with a colour behind it, because one file has to serve the
-    market's amber, four owners' hues and the slate of a building that has not arrived. A
-    wordmark has one colour of its own and always will, so it is simply the drawing -- an
-    `<img>`, not a mask, and nothing on the board may re-ink it.
+    The module is 1400 wide and is one thing standing on a canvas of 2039, with the extra 639
+    kept to the LEFT of it for the player boards. A name at `left: 16` is therefore 16 inside
+    the MODULE and 655 inside the canvas -- the middle of the table with a column of empty board
+    beside it, which is where this first went and what came back as a screenshot with an arrow
+    on it. Subtracting the free column puts it where the canvas begins.
 
-    AND IT CARRIES NO HEIGHT, ANYWHERE. geometry.py says how wide the board leaves that corner
-    -- its own margin out to one gap short of the first duty card -- and the browser works the
-    height out from the drawing's own aspect. The 61px it comes to today is written down in no
-    file, so a wordmark redrawn at another shape comes out right with nothing to edit. A height
-    in geometry, in the page or in the stylesheet would be a second opinion about the picture.
+    #board NO LONGER CROPS, WHICH IS WHAT MAKES A NEGATIVE LEFT LEGAL. The overflow came off
+    when the wheel was centred on the gap between the two duty cards and began overhanging the
+    module on purpose; drawGrid's own counter treats that column as fair ground by exactly this
+    measurement. The name is the second thing to use it and the first to use all of it.
 
-    THE TWO MARGINS ARE geometry's OWN CLAIM, asserted in check() against each other rather than
-    as "both are 16": the name is inset from the left by whatever the buildings are inset from
-    the right.
+    AND IT CARRIES NO WIDTH, ANYWHERE. geometry publishes the height -- 80, which is what was
+    asked for -- and the browser takes the width from the drawing's aspect. The constraint moved
+    with the logo: against the first duty card the WIDTH was what ran out, and in the free column
+    nothing does, so the chosen number is the one you can see. The 248 it comes to is in no file.
 
-    Falsify: draw it as a mask; give it a height in any of the three places; place it off the
-    canvas edge rather than off the published box; let it answer the pointer.
+    THE NAME IS A DRAWING AND NOT A SHAPE TO BE INKED, which is the opposite of an engraving. An
+    engraving is a mask with a colour behind it because one file has to serve the market's amber,
+    four owners' hues and a slate. A wordmark has one colour of its own and always will.
+
+    Falsify: drop the free-column subtraction; draw it as a mask; give it a width in any of the
+    three places; let it answer the pointer; make it taller than the column has room for.
     """
     d = geo.as_dict()
-    assert "logo" in d and set(d["logo"]) == {"x", "width"}, (
-        "the wordmark's box publishes something other than where it starts and how wide it is, "
-        "so a height exists somewhere it can go stale: %s" % d.get("logo"))
-    # THE SAME MARGIN AT BOTH ENDS, AND A GAP BEFORE THE CARD -- geometry's own two assertions,
-    # re-asked here because check()'s complaints are a list nobody reads unless a guard does.
+    assert "logo" in d and set(d["logo"]) == {"x", "height"}, (
+        "the wordmark's box publishes something other than its inset and its height, so a width "
+        "exists somewhere it can go stale: %s" % d.get("logo"))
     assert not geo.check(), "geometry complains: %s" % geo.check()
+    # THE SAME MARGIN AT BOTH ENDS -- geometry's own claim, re-asked because check()'s
+    # complaints are a list nobody reads unless a guard does.
     assert d["logo"]["x"] == d["canvas"]["width"] - (d["canvas"]["width"] - d["gap"]), (
         "the wordmark's margin is not the one the right-hand column keeps")
-    assert d["logo"]["x"] + d["logo"]["width"] + d["gap"] == d["slots"]["actionA"]["x"], (
-        "the wordmark does not clear the first duty card by the board's own gap")
 
     draw = _code(_function(tmpl, "drawLogo"))
     assert 'el("img", "blogo"' in draw, (
         "the wordmark is not drawn as a picture, so it is either a mask to be inked or a "
         "background nothing can measure:\n%s" % draw)
-    assert "GEO.logo.x" in draw and "GEO.logo.width" in draw, (
-        "the wordmark is placed from something other than its published box:\n%s" % draw)
-    assert "LIFT" in draw and "GEO.slots.actionA.y" in draw, (
-        "the wordmark's top is not the card row's own, so it stands level with the cards only "
-        "while the lift happens to be zero:\n%s" % draw)
-    assert "height" not in draw, (
-        "the wordmark is given a height, which is a second opinion about the drawing's own "
+    assert "stageBox()" in draw and "GEO.canvas.width" in draw, (
+        "the wordmark does not subtract the canvas's free column, so it stands 639 inside the "
+        "table rather than at its edge:\n%s" % draw)
+    assert "GEO.logo.x - free" in draw, (
+        "the inset is not measured from the canvas's own edge:\n%s" % draw)
+    assert "GEO.logo.height" in draw and "LIFT" in draw and "GEO.slots.actionA.y" in draw, (
+        "the wordmark is sized or placed from something other than what is published for it, so "
+        "it stands level with the cards only by luck:\n%s" % draw)
+    # ASKED OF THE STYLE KEY AND NOT OF THE WORD, because the free column is measured against
+    # `GEO.canvas.width` two lines up -- a read, not a size being set.
+    assert not re.search(r"\bwidth:\s", draw), (
+        "the wordmark is given a width, which is a second opinion about the drawing's own "
         "shape:\n%s" % draw)
     assert 'e.alt = "Pilgrim"' in draw, "the name is a picture with no name on it"
-    # AND NO SIZE IN THE STYLESHEET EITHER, which is where the third copy would go.
+
     rule = _rule(tmpl, ".blogo")
-    assert rule.get("height") == "auto", (
-        "the wordmark's rule names a height rather than taking the drawing's: %s" % rule)
-    assert "width" not in rule, (
-        "the wordmark's width is in the stylesheet as well as in geometry: %s" % rule)
+    assert rule.get("width") == "auto", (
+        "the wordmark's rule names a width rather than taking the drawing's: %s" % rule)
+    assert "height" not in rule, (
+        "the wordmark's height is in the stylesheet as well as in geometry: %s" % rule)
     assert rule.get("pointer-events") == "none", (
         "the name answers the pointer, though nothing about it is a choice: %s" % rule)
-    # AND IT IS NOT A MASK. `-webkit-mask`/`mask` on this would make it inkable, which is what
-    # the engravings are for and what a name must not be.
     assert "mask" not in str(rule), (
         "the wordmark is painted through a mask, so something could re-ink the game's name: %s"
         % rule)
+
+    # ---- AND EVERY CANVAS THE GAME IS PLAYED ON HAS ROOM FOR IT, asked of the real list
+    # because geometry never sees it -- the canvases are a build input, which is exactly why the
+    # fit cannot be asserted in check().
+    #
+    # MEASURED AT THE DRAWN SIZE, from the file rather than from a number: the width is the
+    # drawing's and this is the one place that may know it.
+    from PIL import Image
+    cuts = sorted((ROOT / "ui" / "board_v2" / "logo").glob("pilgrim_logo_v*"))
+    assert cuts, "there is no wordmark on disk"
+    w, h = Image.open(cuts[-1]).size
+    drawn = d["logo"]["height"] * w / h
+    for canvas in _canvas_check().canvases():
+        free = canvas["w"] - d["canvas"]["width"]
+        assert free >= d["logo"]["x"] + drawn + d["gap"], (
+            "on the %d x %d canvas the free column is %d and the wordmark needs %d with its own "
+            "margin and a gap before the module -- so the name would run under the board"
+            % (canvas["w"], canvas["h"], free, d["logo"]["x"] + drawn + d["gap"]))
+
 
 
 @needs_node

@@ -495,23 +495,28 @@ ENGRAVING_W = 90
 ENGRAVING_H = 58
 ROW_X = (CANVAS_W - GAP - SITE_W - GAP_WIDE) - (2 * ART_W + ART_GAP)   # 220
 
-# THE GAME'S NAME, IN THE CORNER THE ROW LEFT EMPTY.
+# THE GAME'S NAME, IN THE CANVAS'S OWN CORNER AND NOT THE MODULE'S.
 #
-# MOVING THE ACTION ROW RIGHT OPENED THIS. The row used to start at the board's own margin; it
-# starts at 220 now, because the right-hand column of buildings is placed first and the row is
-# measured back from it. Everything above the left-hand column and left of the first duty card
-# has been empty board ever since, which is exactly the corner a wordmark wants.
+# IT BELONGS TO THE TABLE, NOT TO THIS BOX. The module is 1400 wide and is one thing standing on
+# a canvas the game is actually played on -- 2039, with the extra 639 kept to the LEFT for the
+# player boards. A wordmark pinned to the module's own corner sits in the middle of that table
+# with 639px of board to its left, which is where it was first put and is what the screenshot
+# came back about.
+#
+# SO THE MARGIN IS FROM THE CANVAS'S EDGE and the page works out where that is: the free column
+# is a build input, not a constant, so this file cannot know it. What is published is the inset
+# and nothing else; see drawLogo() for the subtraction and the check guard for the assertion
+# that every canvas the game is played on has room for it.
 #
 # THE SAME MARGIN THE RIGHT-HAND COLUMN KEEPS, which is one gap: that column ends at
-# CANVAS_W - GAP, so the board is inset by GAP on that side and is inset by GAP on this one.
-# Written as GAP rather than as the arithmetic because they are the same fact, and check()
-# asserts the two margins against each other rather than trusting this line.
+# CANVAS_W - GAP, so the board is inset by GAP on that side and the name is inset by GAP from
+# the canvas on this one. check() asserts the two against each other rather than trusting this.
 LOGO_X = GAP                                             # 16
-# AND AS WIDE AS WHAT IS LEFT, less one gap before the first card. The height is NOT here: the
-# drawing's own aspect decides it and the page draws at `height: auto`, so a wordmark redrawn at
-# another shape comes out right without a number in this file going stale. At the cut filed
-# today that is 61px, which is what the board shows.
-LOGO_W = ROW_X - LOGO_X - GAP                            # 188
+# AND THE HEIGHT IS THE ONE THAT WAS ASKED FOR. It is the height and not the width because the
+# constraint moved with the logo: against the first duty card the width was what ran out, and in
+# the free column nothing does -- so the chosen number is the one you can see. The width is the
+# drawing's own, at `width: auto`, which at the cut filed today makes it 248.
+LOGO_H = 80
 
 # AND THE LINE MOVES WITH THE CARDS IT STANDS OVER, for the reason its width follows them: it is
 # read against the two pictures, not against the module.
@@ -1357,7 +1362,7 @@ def as_dict() -> dict:
         "side": {"x": SIDE_X, "width": SIDE_W},
         # NO HEIGHT AND NO y. The height is the drawing's own -- see LOGO_W -- and the top is the
         # card row's, which the page already works out from the slot and the lift it is drawn at.
-        "logo": {"x": LOGO_X, "width": LOGO_W},
+        "logo": {"x": LOGO_X, "height": LOGO_H},
         # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
         # not before it -- see the note where this used to say so.
         # AND WHERE THE HIRE PRESS STANDS IN THE FRAME, which is a mark like any other and so
@@ -1494,12 +1499,11 @@ def check() -> list:
     if LOGO_X != right_margin:
         bad.append("the wordmark is %d from the left edge where the buildings are %d from the "
                    "right" % (LOGO_X, right_margin))
-    # AND IT CLEARS THE FIRST CARD BY THE BOARD'S OWN GAP. The width is what is left over, so
-    # this is the statement that gives it its number; get it wrong and the name runs into a
-    # picture.
-    if LOGO_X + LOGO_W + GAP != ROW_X:
-        bad.append("the wordmark ends at %d and the first duty card starts at %d, which is not "
-                   "one gap of %d" % (LOGO_X + LOGO_W, ROW_X, GAP))
+    # AND NOTHING HERE ABOUT ITS WIDTH OR WHERE IT ENDS. It stands in the canvas's free column,
+    # whose size is a build input this file never sees, so whether it fits is asked of the real
+    # canvases by a guard that has the list -- not here, where it could only be assumed.
+    if LOGO_H < 1:
+        bad.append("the wordmark is %d tall, which is not a height" % LOGO_H)
     for name, v in gaps().items():
         if v not in (GAP, GAP_WIDE):
             bad.append("%s is %d, and this board has only %d and %d in it"

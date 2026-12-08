@@ -885,8 +885,8 @@ body.measuring #canvaskeys{display:block}
 __ORBIT_CSS__
 /* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
    purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
-   that looks like text rather than like a drawing. `height:auto` is the sizing: see drawLogo. */
-.blogo{height:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
+   that looks like text rather than like a drawing. `width:auto` is the sizing: see drawLogo. */
+.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
 /* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
    DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
    own type in gold; this is small and grey, like the go-live round under a building's name,
@@ -3595,18 +3595,36 @@ function seatSwatchKey(seat){
 // four owners' hues and a slate -- so it is a mask with the colour behind it. A wordmark has
 // one colour of its own and always will, so it is simply the drawing.
 //
-// NO HEIGHT ANYWHERE, WHICH IS THE WHOLE OF THE SIZING. geometry.py says how wide the board
-// leaves this corner -- its own margin to one gap short of the first duty card -- and the
-// browser works the height out from the drawing's aspect. The 61px it comes to today is
-// written down in no file, so a wordmark redrawn at another shape comes out right with nothing
-// to edit.
+// NO WIDTH ANYWHERE, WHICH IS THE WHOLE OF THE SIZING. geometry.py publishes the height and
+// the browser works the width out from the drawing's aspect, so a wordmark redrawn at another
+// shape comes out right with nothing to edit. The 248px it comes to today is written down in
+// no file.
+//
+// AND IT STANDS IN THE CANVAS'S CORNER, NOT THE MODULE'S, WHICH IS A NEGATIVE LEFT.
+//
+// The module is 1400 wide and is one thing standing on a canvas of 2039, with the extra 639
+// kept to the LEFT of it for the player boards. A name at `left: 16` is therefore 16 inside the
+// MODULE and 655 inside the canvas -- the middle of the table with a column of empty board
+// beside it, which is where this first went. Subtracting the free column puts it where the
+// canvas begins.
+//
+// AND #board NO LONGER CROPS, WHICH IS WHAT MAKES THIS LEGAL. The overflow came off when the
+// wheel was centred on the gap between the two duty cards and started overhanging the module
+// on purpose; drawGrid's own counter treats that column as fair ground by exactly this
+// measurement. The name is the second thing to use it and the first to use all of it.
+//
+// A STAGE NO WIDER THAN THE MODULE LEAVES IT WHERE IT WAS, because the subtraction is zero
+// there. That cannot arise from this generator -- every canvas it is handed is wider -- and a
+// guard asserts the room against the real list rather than this line assuming it.
 //
 // AND LEVEL WITH THE CARDS, by the pair placeControlColumn() and gridArea() both use: the
 // slot's own y less the lift the row is drawn at.
 function drawLogo(){
   var src = IMAGES["logo"];
   if (!src) return;
-  var e = el("img", "blogo", {left: px(GEO.logo.x), width: px(GEO.logo.width),
+  var free = (typeof stageBox === "function")
+           ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+  var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
                               top: px(GEO.slots.actionA.y - LIFT)});
   e.id = "logo";
   e.src = src;

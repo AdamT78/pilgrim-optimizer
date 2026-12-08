@@ -765,13 +765,14 @@ def test_the_wordmark_is_one_file_gated_by_the_record(gen, tmp_path, monkeypatch
     assert im.mode in ("RGBA", "LA"), (
         "the wordmark carries no alpha, so the panel it was cut from is still behind it: %s"
         % im.mode)
-    # FILED ABOVE WHAT THE BOARD DRAWS, so a 2x screen has something to show. The drawn width is
-    # geometry's and is not repeated here.
+    # FILED ABOVE WHAT THE BOARD DRAWS, so a 2x screen has something to show. The drawn HEIGHT
+    # is geometry's -- the width is the drawing's own and is not written down anywhere -- so the
+    # comparison is made on the dimension that has a published number.
     spec = _load("geometry")
-    drawn = spec.as_dict()["logo"]["width"]
-    assert im.size[0] >= 2 * drawn, (
-        "the wordmark is filed at %d wide against a drawn %d, so a 2x screen resamples it up"
-        % (im.size[0], drawn))
+    drawn = spec.as_dict()["logo"]["height"]
+    assert im.size[1] >= 2 * drawn, (
+        "the wordmark is filed at %d tall against a drawn %d, so a 2x screen resamples it up"
+        % (im.size[1], drawn))
     # AND IT IS THE FILE ON DISK, not a resize on the way through.
     folder = ROOT / "ui" / "board_v2" / "logo"
     cuts = sorted(f for f in folder.iterdir()
