@@ -794,6 +794,71 @@ body.measuring #canvaskeys{display:block}
 /* ===== THE TWO BUILDING COLUMNS ==============================================================
    The grid is placed in board pixels by drawBuildings, which measures the wheel; everything here
    is what a site LOOKS like and never where it stands. */
+/* ---- the acting seat's player board, under the seat table in the free column -------------
+   Its top is the first building site's top, which geometry states as column.boardY -- the one
+   anchor in this column that needed building_site_y, because the stack's first row is the
+   browser's answer to a centring.
+
+   EVERYTHING IS GEORGIA AND ONE SIZE, except the counters. Georgia's figures are old-style --
+   3, 4, 5, 7 and 9 drop below the baseline and 0, 1 and 2 sit at x-height -- which is right
+   inside a sentence and wrong in a row of counters, where four numbers read as four sizes. The
+   counters take the system sans, which has lining tabular figures; every name stays Georgia. */
+#mine{position:absolute;z-index:30;background:#0b0a08;border:1px solid #232019;border-radius:10px;
+  padding:12px 18px 14px;font:14px/1.5 Georgia,serif;color:#e2d7bc;
+  --pm-num-face:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#mine *{box-sizing:border-box}
+#mine .pm-h{display:flex;align-items:center;gap:9px;margin:0 0 10px}
+#mine .pm-swatch{width:11px;height:11px;border-radius:3px;background:var(--pm-seat);flex:0 0 auto}
+#mine .pm-nm{font:600 17.5px/22px Georgia,serif;color:#e2d7bc}
+#mine .pm-sub{font:14px/17.5px Georgia,serif;color:#5d6166}
+#mine .pm-first{width:12px;height:12px;border-radius:999px;background:#e2d7bc;
+  box-shadow:inset 0 0 0 2.5px #0b0a08,inset 0 0 0 3.5px #e2d7bc;margin-left:auto;flex:0 0 auto}
+/* THE TWO POOLS, EACH A BOX WIDE ENOUGH FOR THE FIGURES IT IS DRAWN TO HOLD. The width is
+   worked out from the figure's own width rather than guessed: a 46-tall acolyte is 46 / HOOD.h
+   wide, which is not a whole number, and the box is border-box so it must also carry its padding
+   and border. Rounding the figure down and forgetting the border left both boxes about 3px
+   short of what they claim to hold. */
+#mine .pm-pools{display:flex;gap:14px;align-items:flex-end;margin:0 0 12px}
+#mine .pm-lab{font:14px/17.5px Georgia,serif;color:#879099;margin:0 0 4px}
+#mine .pm-figs{display:flex;align-items:flex-end;gap:2px;padding:4px;
+  border:1px solid #1d1a14;background:#0a0908;min-height:56px}
+/* THE OVERFLOW CHIP IS THE WHEEL'S OWN `.ftag`, which is absolute there because it stands in a
+   pile; here it is one more item in a row, so only its placement is overridden and its look --
+   the border, the corner, the weight -- is the board's single answer to "there are more of
+   these than fit". */
+#mine .pm-figs .ftag{position:static;flex:0 0 auto}
+#mine .pm-res{display:flex;gap:14px;align-items:flex-end;margin:0 0 12px}
+#mine .pm-side{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+#mine .pm-rt,#mine .pm-slots{display:flex;align-items:center;gap:8px;height:34px;
+  padding:0 10px;border:1px solid #1d1a14;background:#0a0908;white-space:nowrap}
+#mine .pm-rt b{font:17.5px/1 var(--pm-num-face);color:#f2ead6;
+  font-variant-numeric:lining-nums tabular-nums}
+#mine .pm-pips{display:flex;gap:3px}
+/* A SLOT HOLDS A BUILDING, A DONATED BUILDING OR A CARDINAL FAVOUR, and a donated one still
+   holds its slot -- which is why the pips are three fills and not two. The engine counts them
+   together against one limit; the colours only say which kind. */
+#mine .pm-pip{width:9px;height:9px;border-radius:2px;border:1px solid #2a261d;background:#0a0908}
+#mine .pm-pip.pm-active{background:var(--pm-seat);border-color:var(--pm-seat)}
+#mine .pm-pip.pm-donated{background:#b5503f;border-color:#b5503f}
+#mine .pm-pip.pm-favour{background:#B98354;border-color:#B98354}
+#mine .pm-r{flex:1 1 0;min-width:0;text-align:center}
+#mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
+#mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
+#mine .pm-num{font:20px/1.1 var(--pm-num-face);color:#f2ead6;
+  font-variant-numeric:lining-nums tabular-nums;margin-top:5px}
+/* The ceiling beside the name, which is a rule and not a layout note: round_end.py loses wheat
+   and stone above six and leaves silver alone. The recording publishes which, so the page states
+   the difference rather than deciding it. */
+#mine .pm-cap{color:#5d6166}
+#mine .pm-acth{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+  text-transform:uppercase;margin:0 0 6px}
+#mine .pm-acts{display:flex;gap:10px}
+#mine .pm-act{flex:1 1 0;min-width:0;text-align:center}
+#mine .pm-act .pm-k{display:block;font:14px/17.5px Georgia,serif;color:#879099;
+  margin:0 0 4px;white-space:normal}
+#mine .pm-act .pm-box{display:flex;align-items:flex-end;justify-content:center;gap:2px;
+  padding:4px;border:1px solid #1d1a14;background:#0a0908;min-height:56px}
+#mine .pm-act.pm-empty .pm-k{color:#5d6166}
 /* ---- the seat table, standing in the canvas's free column --------------------------------
    The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
    canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
@@ -3450,6 +3515,145 @@ function clearHires(){
 
 
 
+// THE ACTING SEAT'S PLAYER BOARD, UNDER THE SEAT TABLE. What this player is holding, where
+// their people are standing, and what their board has room for.
+//
+// ONE BOARD AND NOT FOUR. Showing every seat's board at once was tried and is the wrong trade:
+// three quarters of it is information about somebody else's engine that the seat table already
+// summarises, and the repetition -- not the space -- is what made it unreadable. The acting
+// seat's board is drawn large and the others are the rows above it.
+//
+// ITS TOP IS THE BUILDING STACK'S FIRST SITE, which geometry states as column.boardY. That line
+// could not be named until building_site_y existed: the stack's first row is the browser's
+// answer to a centring, and the prototype read it off a rendered element after layout.
+function drawPlayerBoard(){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
+  var was = document.getElementById("mine");
+  if (was) was.remove();
+
+  var free = freeColumnWidth();
+  if (free <= 2 * GEO.column.inset) return;
+  var seat = SEATS.seats[SEATS.actingSeat] || SEATS.seats[0];
+  var L = SEATS.limits;
+  var player = GEO.players[seat.seat];
+  var box = el("div", null, {left: px(GEO.column.inset - free),
+                             width: px(free - 2 * GEO.column.inset),
+                             top: px(GEO.column.boardY)});
+  box.id = "mine";
+  box.style.setProperty("--pm-seat", player ? player.colour : "var(--line)");
+  box.setAttribute("role", "group");
+
+  var head = el("div", "pm-h", null, box);
+  el("span", "pm-swatch", null, head);
+  var name = el("span", "pm-nm", null, head);
+  name.textContent = player ? player.label : "Seat " + (seat.seat + 1);
+  var sub = el("span", "pm-sub", null, head);
+  sub.textContent = "\u00b7 playing";
+  if (seat.firstPlayer) el("span", "pm-first", null, head);
+
+  // THE TWO POOLS. Neither has a ceiling in the engine -- the recording publishes null for both
+  // -- so the box is drawn to hold what geometry says it holds and the chip carries the rest.
+  var pools = el("div", "pm-pools", null, box);
+  [["Village", seat.village, GEO.column.poolFigures.village],
+   ["Abbey", seat.abbey, GEO.column.poolFigures.abbey]].forEach(function(pool){
+    var cell = el("div", "pm-pool", null, pools);
+    var lab = el("div", "pm-lab", null, cell);
+    lab.textContent = pool[0];
+    poolFigures(el("div", "pm-figs", null, cell), pool[1], pool[2], seat.seat);
+  });
+
+  // TRADE ROUTES OVER THE SLOTS, in the two columns the four resources do not use.
+  var res = el("div", "pm-res", null, box);
+  var side = el("div", "pm-side", null, res);
+  var rt = el("div", "pm-rt", null, side);
+  el("span", null, null, rt).textContent = "Trade routes";
+  el("b", null, null, rt).textContent = String(seat.tradeRoutes);
+  var slots = el("div", "pm-slots", null, side);
+  el("span", null, null, slots).textContent = "Slots";
+  var pips = el("div", "pm-pips", null, slots);
+  for (var k = 0; k < L.slots; k++){
+    pips.appendChild(el("span", "pm-pip" + slotKind(seat, k), null,
+                        document.createDocumentFragment()));
+  }
+
+  // WHAT EACH STORE HOLDS, WITH ITS CEILING BESIDE ITS NAME. Which resources are capped is the
+  // engine's answer and travels in the recording -- round_end.py loses wheat and stone above six
+  // and leaves silver alone -- so the infinity sign is a rule being stated and not a flourish.
+  // Piety is capped too, by configs/piety.json.
+  //
+  // AND THE PIETY ICON IS DEVOTION'S, which is the duty action that gives it: the player already
+  // knows that picture from the wheel, so the counter needs no label to be read.
+  [["Piety", seat.piety, IMAGES["seal:clerical:actionA"], L.piety],
+   ["Wheat", seat.resources.wheat, IMAGES["tithe:wheat"], L.resources.wheat],
+   ["Stone", seat.resources.stone, IMAGES["tithe:stone"], L.resources.stone],
+   ["Silver", seat.resources.silver, IMAGES["tithe:silver"], L.resources.silver]]
+  .forEach(function(store){
+    var cell = el("div", "pm-r", null, res);
+    var icon = el("div", "pm-icon", null, cell);
+    if (store[2]){
+      var img = el("img", null, null, icon);
+      img.src = store[2];
+      img.alt = "";
+    }
+    el("div", "pm-num", null, cell).textContent = String(store[1]);
+    var lab = el("div", "pm-lab", null, cell);
+    lab.textContent = store[0] + " ";
+    var cap = el("span", "pm-cap", null, lab);
+    cap.textContent = store[3] == null ? "(\u221e)" : "(\u2264" + store[3] + ")";
+  });
+
+  el("div", "pm-acth", null, box).textContent = "Special activities";
+  var acts = el("div", "pm-acts", null, box);
+  // IN THE ENGINE'S ORDER, WHICH THE RECORDING CARRIES AS A LIST. The six boxes are a row and the
+  // row is the order; the names come from duty_text.json through the build.
+  seat.activities.forEach(function(act){
+    var cell = el("div", "pm-act" + (act.acolytes ? "" : " pm-empty"), null, acts);
+    var k = el("span", "pm-k", null, cell);
+    k.textContent = act.name;
+    if (act.shortLabel) cell.title = act.shortLabel;
+    // A SPACE HOLDS ONE ACOLYTE, OR TWO WHILE A CHAPTER HOUSE IS ACTIVE. The max is what the box
+    // is drawn for, because the second one can arrive.
+    poolFigures(el("div", "pm-box", null, cell), act.acolytes,
+                L.activityAcolytes.max, seat.seat);
+  });
+}
+
+// WHICH KIND OF THING HOLDS SLOT k. A donated building keeps its slot, which is why there are
+// three fills and not two -- the engine counts all three against one limit and only the colour
+// says which kind.
+function slotKind(seat, k){
+  var active = seat.slots.active.length, donated = seat.slots.donated.length;
+  if (k < active) return " pm-active";
+  if (k < active + donated) return " pm-donated";
+  if (k < active + donated + seat.slots.favours) return " pm-favour";
+  return "";
+}
+
+// A ROW OF FIGURES WITH THE BOARD'S OWN OVERFLOW CHIP BEYOND WHAT THE BOX HOLDS.
+//
+// NEITHER POOL HAS A CEILING IN THE ENGINE, so a box drawn to a fixed count would be a layout's
+// guess wearing a rule's clothes -- and buildings that ordain serfs walk straight past it. The
+// wheel already answers "there are more of these than fit" with a `+N` chip in the seat's
+// colour, so this is that answer and not a second one: the last place in the box becomes the
+// chip, exactly as drawFigures gives up its deepest row.
+function poolFigures(host, count, room, seat){
+  var fh = GEO.alms.figH, fw = Math.round(fh / HOOD.h);
+  // THE BOX CARRIES ITS PADDING AND ITS BORDER AS WELL AS THE FIGURES, because it is border-box.
+  // Rounding the figure's width down and forgetting the border left it short of what it claims.
+  host.style.width = Math.ceil(room * (fh / HOOD.h) + (room - 1) * 2 + 8 + 2) + "px";
+  var shown = count > room ? room - 1 : count;
+  for (var i = 0; i < shown; i++){
+    var cell = el("span", "handfig", {width: px(fw), height: px(fh)}, host);
+    cell.innerHTML = hoodSvg(HOOD.order[seat] || HOOD.order[0]);
+  }
+  if (count > room){
+    var tag = el("div", "ftag", {width: px(fw), height: px(Math.round(fh * HOOD.step)),
+                                 background: HOOD.swatch[HOOD.order[seat]] || "#8fae6a",
+                                 fontSize: px(Math.max(8, fh * HOOD.step * 0.62))}, host);
+    tag.textContent = "+" + (count - shown);
+  }
+}
+
 // THE SEAT TABLE, IN THE CANVAS'S FREE COLUMN. Who is at the table, what they are holding, and
 // what it is worth so far.
 //
@@ -5628,6 +5832,7 @@ function drawGrid(){
   // the other two so one function says what a render draws.
   drawAlmsTable();
   drawSeatTable();
+  drawPlayerBoard();
   placeControlColumn();
 }
 

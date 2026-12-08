@@ -20,6 +20,8 @@ import copy
 import importlib.util
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
 
 import pytest
@@ -47,6 +49,11 @@ def _load(name: str, where: pathlib.Path = TOOL):
 @pytest.fixture(scope="module")
 def gen():
     return _load("generate_action_board_v2")
+
+
+@pytest.fixture(scope="module")
+def geo_dict(gen):
+    return _load("geometry").as_dict()
 
 
 @pytest.fixture(scope="module")
@@ -478,3 +485,228 @@ def test_every_class_the_seat_table_adds_is_prefixed(page):
     unknown = sorted(used - defined)
     assert not unknown, (
         "drawSeatTable names classes the stylesheet does not define: %s" % unknown)
+
+
+# ---------------------------------------------------------------- the player board's drawing
+
+
+def _draw_player_board(page):
+    start = page.index("function drawPlayerBoard(){")
+    return page[start:page.index("function slotKind(", start)]
+
+
+def _pool_figures(page):
+    start = page.index("function poolFigures(")
+    return page[start:page.index("// THE SEAT TABLE,", start)]
+
+
+def test_the_player_board_starts_where_the_building_stack_does(page):
+    """THE ANCHOR THAT NEEDED building_site_y. "Move the player board down so it is on the same
+    visual horizontal line as the first of 6 building frames" -- and that line is the browser's
+    answer to a centring, which is why the prototype read it off a rendered element after layout,
+    asynchronously, with a resize listener.
+
+    geometry states it now, so the board is placed and not found.
+
+    Falsify: place it below the seat table instead; read a `.bsite` rect; type 341.
+    """
+    body = _draw_player_board(page)
+    assert "GEO.column.boardY" in body, "the board's top is not the stack's first site"
+    assert "341" not in body, "the anchor is typed into the page"
+    assert "querySelector" not in body and "getBoundingClientRect" not in body, (
+        "the board measures something to place itself, and geometry states all of it")
+
+
+def _function(text, name):
+    """One whole `function NAME(...){...}` from the template, by matching its braces."""
+    head = "function %s(" % name
+    assert text.count(head) == 1, "%s is declared %d times" % (name, text.count(head))
+    i = text.index(head)
+    j = text.index("{", i)
+    depth = 0
+    while True:
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:j + 1]
+        j += 1
+
+
+def _node(prelude, expression):
+    if shutil.which("node") is None:                                  # pragma: no cover
+        pytest.skip("node is not installed")
+    script = "%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (prelude, expression)
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+
+# A DOM SMALL ENOUGH TO RUN THE TWO FUNCTIONS WHOSE ANSWERS ARE ARITHMETIC. Both are read as
+# text by the guards above, and text can be fooled: a chip left in a dead branch still reads as
+# a chip, and `shown = count` still contains the words "count > room". So these two are RUN.
+_STUB = """
+var NODES = [];
+function el(tag, cls, css, parent){
+  var n = {tag: tag, cls: cls || "", style: {}, kids: [], text: ""};
+  if (css) for (var k in css) n.style[k] = css[k];
+  if (parent && parent.kids) parent.kids.push(n);
+  NODES.push(n);
+  Object.defineProperty(n, "textContent", {set: function(v){ this.text = String(v); },
+                                           get: function(){ return this.text; }});
+  Object.defineProperty(n, "innerHTML", {set: function(){}, get: function(){ return ""; }});
+  return n;
+}
+function px(v){ return v + "px"; }
+function hoodSvg(){ return ""; }
+var HOOD = {h: 1.2037, step: 0.3, order: ["green", "blue", "rose", "gold"],
+            swatch: {green: "#8fae6a"}};
+function host(){ return {kids: [], style: {}}; }
+function counts(h){
+  var figs = h.kids.filter(function(n){ return n.cls === "handfig"; }).length;
+  var tag = h.kids.filter(function(n){ return n.cls === "ftag"; })[0];
+  return {figs: figs, tag: tag ? tag.text : null, width: h.style.width};
+}
+"""
+
+
+def test_the_pool_draws_what_fits_and_chips_the_rest(page, geo_dict):
+    """RUN, NOT READ. The guard below this one reads poolFigures as text, and text can be fooled:
+    `shown = count` still contains the words "count > room", and a chip left in a branch nothing
+    reaches still reads as a chip. A mutation of exactly that shape survived the text guard.
+
+    THE RULE IS THE WHEEL'S. A pool draws what the box holds; past that, the last place becomes
+    a `+N` chip standing in for itself and everything after it -- so the numbers on screen always
+    add up to the count, which is the property a reader checks without thinking.
+
+    Falsify: draw every figure and let the box overflow; drop the extras; count the chip as one
+    of the figures it replaced; chip a pool that fits exactly.
+    """
+    out = _node(_STUB + "var GEO = %s;\n" % json.dumps(geo_dict)
+                + _function(page, "poolFigures"),
+                "[[0,5],[4,5],[5,5],[6,5],[12,5],[8,8]].map(function(q){"
+                "  var h = host(); poolFigures(h, q[0], q[1], 0);"
+                "  return [q[0], q[1], counts(h)]; })")
+    for count, room, got in out:
+        shown = got["figs"]
+        extra = int(got["tag"][1:]) if got["tag"] else 0
+        assert shown + extra == count, (
+            "a pool of %d in a box of %d draws %d and says +%d, which does not add up"
+            % (count, room, shown, extra))
+        assert shown <= room, (
+            "a pool of %d draws %d figures in a box that holds %d" % (count, shown, room))
+        if count <= room:
+            assert got["tag"] is None, (
+                "a pool of %d fits a box of %d and was chipped anyway" % (count, room))
+        else:
+            assert got["tag"] is not None, (
+                "a pool of %d in a box of %d dropped %d figures silently"
+                % (count, room, count - shown))
+
+    # ---- AND THE BOX IS ONE WIDTH WHATEVER IT HOLDS, so a pool does not jump as people leave.
+    widths = {q[1]: q[2]["width"] for q in out}
+    assert len({w for r, w in widths.items() if r == 5}) == 1
+
+
+def test_the_slot_pips_say_which_kind_holds_each_slot(page):
+    """RUN, FOR THE SAME REASON. `if (false) return " pm-donated"` still reads as a page that
+    knows about donated buildings, and that mutation survived the text guard.
+
+    A DONATED BUILDING KEEPS ITS SLOT. Three fills against one limit: the engine counts active
+    buildings, donated buildings and favour tiles alike, and a page that freed the donated ones
+    would offer a seventh slot the engine refuses.
+
+    Falsify: free the donated slots; drop the favour tiles; let the kinds overlap.
+    """
+    seat = {"slots": {"active": ["a", "b"], "donated": ["c"], "favours": 1}}
+    out = _node(_STUB + _function(page, "slotKind"),
+                "[0,1,2,3,4,5].map(function(k){ return slotKind(%s, k); })" % json.dumps(seat))
+    assert out == [" pm-active", " pm-active", " pm-donated", " pm-favour", "", ""], (
+        "two active, one donated and one favour fill six slots as %s" % out)
+
+
+def test_the_two_pools_have_no_ceiling_and_the_chip_carries_the_rest(page):
+    """NOTHING IN THE ENGINE CAPS THE VILLAGE OR THE ABBEY. Workforce refuses a negative count
+    and nothing else, and the recording publishes null for both -- so a box drawn to a fixed
+    count is a layout's guess wearing a rule's clothes, and buildings that ordain serfs walk
+    straight past it.
+
+    THE BOX IS A WIDTH AND THE CHIP IS THE ANSWER BEYOND IT, which is the wheel's own answer to
+    "there are more of these than fit" rather than a second one: the last place in the box
+    becomes a `+N` in the seat's colour, exactly as drawFigures gives up its deepest row.
+
+    Falsify: draw every figure and let the box overflow; drop the extras silently, which is the
+    same picture with a different lie; use a chip of this table's own invention; count the chip
+    as one of the figures it replaced.
+    """
+    body = _pool_figures(page)
+    assert "GEO.column.poolFigures" in _draw_player_board(page), (
+        "the pools are not drawn to the published widths")
+    assert '"ftag"' in body, "the overflow is not the board's own chip"
+    assert "count > room" in body, "nothing in the pool asks whether the figures fit"
+    assert "count - shown" in body, (
+        "the chip does not count the figures it stands in for, so a pool of twelve in a box of "
+        "five would say +7 where the eye can see only four standing")
+    # ---- AND THE WIDTH CARRIES THE BORDER AND THE PADDING, which is what border-box means.
+    # Rounding the figure's width down and forgetting the border left the box short of what it
+    # claims to hold, which is invisible: flex items overflow symmetrically.
+    assert "HOOD.h" in body and "Math.ceil" in body, (
+        "the box's width is not worked out from the figure's own width")
+
+
+def test_the_ceilings_beside_the_counters_are_the_engine_s(page):
+    """WHICH RESOURCES ARE CAPPED IS A RULE AND THE PAGE STATES IT RATHER THAN DECIDING IT.
+
+    round_end.py loses wheat and stone above six at round end and leaves silver alone; piety is
+    capped by configs/piety.json. The recording publishes all four, with null for the uncapped
+    one -- so the infinity sign beside silver is a rule being stated.
+
+    AND THE PROTOTYPE'S NOTE SAID THE OPPOSITE: "nothing in pilgrim/model/resources.py or in the
+    configs caps wheat or stone ... these ceilings are the designer's and are not yet the
+    engine's". That was true when it was written and had stopped being true by the time it was
+    ported.
+
+    Falsify: type the sixes; print a ceiling for silver; drop the piety cap; read the caps off
+    anything but the recording.
+    """
+    body = _draw_player_board(page)
+    assert "L.resources.wheat" in body and "L.resources.stone" in body, (
+        "the wheat and stone ceilings are not the engine's")
+    assert "L.resources.silver" in body, "silver's uncapped answer is not the engine's"
+    assert "L.piety" in body, "the piety ceiling is not the config's"
+    assert "\\u221e" in body, "nothing says silver is uncapped"
+    for literal in ("\u22646", "(<=6)", "<=6"):
+        assert literal not in body, "a ceiling is typed into the page: %r" % literal
+
+
+def test_the_slot_pips_are_three_kinds_against_one_limit(page):
+    """A DONATED BUILDING KEEPS ITS SLOT, which is why there are three fills and not two. The
+    engine counts active buildings, donated buildings and cardinal favour tiles alike against
+    one limit, and a page that freed the donated ones would offer a seventh slot the engine
+    refuses.
+
+    Falsify: count only the active buildings; drop the favour tiles; take the limit from the
+    page rather than the recording.
+    """
+    body = _draw_player_board(page) + page[page.index("function slotKind("):
+                                           page.index("// A ROW OF FIGURES")]
+    assert "L.slots" in body, "the number of pips is not the engine's limit"
+    for kind in ("pm-active", "pm-donated", "pm-favour"):
+        assert kind in body, "the pips do not distinguish %s" % kind
+    assert "seat.slots.favours" in body, "the favour tiles do not take a slot"
+    assert "6" not in _draw_player_board(page).split("L.slots")[0][-40:], (
+        "the slot limit is typed beside the loop that reads it")
+
+
+def test_one_board_is_drawn_and_it_is_the_acting_seat_s(page):
+    """SHOWING ALL FOUR WAS TRIED AND IS THE WRONG TRADE: three quarters of it is information
+    about somebody else's engine that the seat table already summarises, and the repetition --
+    not the space -- is what made it unreadable.
+
+    Falsify: draw a board per seat; draw seat zero's; let the board be chosen by something the
+    engine does not say.
+    """
+    body = _draw_player_board(page)
+    assert "SEATS.seats[SEATS.actingSeat]" in body, (
+        "the drawn board is not the acting seat's")
+    assert body.count('box.id = "mine"') == 1, "more than one board is drawn"

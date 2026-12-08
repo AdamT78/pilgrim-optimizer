@@ -1049,28 +1049,6 @@ ALMS = {"x": ALMS_X, "y": ALMS_Y, "width": ALMS_W, "height": ALMS_H,
         "figH": ALMS_FIG_H, "rowH": ALMS_ROW_H, "rowGap": ALMS_ROW_GAP,
         "spaceH": ALMS_SPACE_H}
 
-# ---- THE COLUMN BESIDE THE BOARD, WHICH THIS FILE CAN ONLY HALF DESCRIBE ----------------------
-#
-# The seat table and the player board stand in the canvas's free column -- the room to the LEFT
-# of the 1400-wide module -- and how wide that column is depends on which canvas the board was
-# dropped into, which is a build input this file never sees. drawLogo() already works it out the
-# only way it can be known, by subtracting the module from the stage, and these two use the same
-# measurement.
-#
-# SO WHAT IS PUBLISHED HERE IS THE HALF THAT IS A RELATIONSHIP: the inset from the column's own
-# edges, which is the board's gap and the same one the wordmark stands on, and the line the seat
-# table's foot sits on, which is the alms table's foot and therefore the card row's. "I want the
-# lower edge of the seat table to be on the same horizontal line as the lower edge of the alms
-# table" is the request, and that is the form it is kept in.
-#
-# AND NO x OR width, DELIBERATELY. A rect here would be a box this file does not own and cannot
-# check -- and test_every_rect_geometry_publishes_is_on_the_page would send the canvas check
-# looking for it.
-COLUMN_INSET = GAP
-COLUMN_FOOT = ALMS_Y + ALMS_H                    # 302, the alms table's foot
-COLUMN = {"inset": COLUMN_INSET, "footY": COLUMN_FOOT}
-
-
 def building_grid_height() -> int:
     """The box the sites are centred in, which is the canvas below the grid less the round."""
     return CANVAS_H - BUILDING_GRID_Y - BUILDING_ROUND_DROP
@@ -1099,6 +1077,45 @@ def building_site_y(count: int) -> int:
     content = per_side * SITE_H + (per_side - 1) * BUILDING_ROW_GAP
     slack = building_grid_height() - content
     return BUILDING_GRID_Y + slack // 2
+
+
+# ---- THE COLUMN BESIDE THE BOARD, WHICH THIS FILE CAN ONLY HALF DESCRIBE ----------------------
+#
+# The seat table and the player board stand in the canvas's free column -- the room to the LEFT
+# of the 1400-wide module -- and how wide that column is depends on which canvas the board was
+# dropped into, which is a build input this file never sees. drawLogo() already works it out the
+# only way it can be known, by subtracting the module from the stage, and these two use the same
+# measurement.
+#
+# SO WHAT IS PUBLISHED HERE IS THE HALF THAT IS A RELATIONSHIP: the inset from the column's own
+# edges, which is the board's gap and the same one the wordmark stands on, and the line the seat
+# table's foot sits on, which is the alms table's foot and therefore the card row's. "I want the
+# lower edge of the seat table to be on the same horizontal line as the lower edge of the alms
+# table" is the request, and that is the form it is kept in.
+#
+# AND NO x OR width, DELIBERATELY. A rect here would be a box this file does not own and cannot
+# check -- and test_every_rect_geometry_publishes_is_on_the_page would send the canvas check
+# looking for it.
+COLUMN_INSET = GAP
+COLUMN_FOOT = ALMS_Y + ALMS_H                    # 302, the alms table's foot
+
+# HOW MANY FIGURES EACH POOL'S BOX IS DRAWN TO HOLD, WHICH IS NOT A CEILING. Nothing in the
+# engine caps the village or the abbey -- Workforce refuses a negative count and nothing else,
+# and the recording publishes null for both. These are how wide the two boxes are, and anything
+# past them is carried by the wheel's own overflow chip rather than being dropped or crammed in.
+#
+# EIGHT AND FIVE FOR DIFFERENT REASONS. A game opens with eight serfs in the village and nothing
+# ever adds to it, so eight is the most it will ever hold and the box is exact. The abbey's three
+# grow as serfs are ordained and there is no number that is right, so five is a drawing decision
+# and the chip is what makes it safe -- which is the whole reason the chip is here.
+POOL_FIGURES = {"village": 8, "abbey": 5}
+COLUMN = {"inset": COLUMN_INSET, "footY": COLUMN_FOOT,
+          # AND THE PLAYER BOARD'S TOP, WHICH IS THE BUILDING STACK'S. "move player board down so
+          # it is on the same visual horizontal line as the first of 6 building frames" -- and
+          # that line could not be stated until building_site_y existed, because the stack's
+          # first row is the browser's answer to a centring. Twelve is what a game deals.
+          "boardY": building_site_y(12),
+          "poolFigures": dict(POOL_FIGURES)}
 BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (BUILDINGS_ROW_H + BUILDINGS_ROW_GAP)
 
 # ---- the acolyte -----------------------------------------------------------------------------
@@ -1753,6 +1770,15 @@ def check() -> list:
     if COLUMN["footY"] != ALMS["y"] + ALMS["height"]:
         bad.append("the column's foot is %d and the alms table ends at %d"
                    % (COLUMN["footY"], ALMS["y"] + ALMS["height"]))
+    if COLUMN["boardY"] != building_site_y(12):
+        bad.append("the player board starts at %d and the building stack at %d"
+                   % (COLUMN["boardY"], building_site_y(12)))
+    if COLUMN["boardY"] <= COLUMN["footY"]:
+        bad.append("the player board starts at %d, which is above the foot of the two tables "
+                   "at %d" % (COLUMN["boardY"], COLUMN["footY"]))
+    for pool, count in POOL_FIGURES.items():
+        if count < 1:
+            bad.append("the %s box is drawn to hold %d figures" % (pool, count))
     if COLUMN["inset"] != LOGO_X:
         bad.append("the column insets its contents by %d and the wordmark stands at %d, so two "
                    "things in one column are on two margins" % (COLUMN["inset"], LOGO_X))
