@@ -733,6 +733,84 @@ def test_every_version_picked_tree_whose_newest_is_ready_made_says_so():
         "kept master; the three controls and the four resources were expected" % checked)
 
 
+def test_the_wordmark_is_one_file_gated_by_the_record(gen, tmp_path, monkeypatch):
+    """THE GAME'S NAME GOES THROUGH THE SAME GATE AS EVERYTHING ELSE, which is the point.
+
+    A board with no wordmark is a board with an empty corner -- a thing you can see and ask
+    about. A board with a wordmark nobody can say where it came from is not, so the record gates
+    this exactly as it gates a duty's picture: no entry, no inlining, and a note saying which
+    file was left out.
+
+    LOSSLESS AND WITH AN ALPHA CHANNEL, because the drawing is flat colour on transparency and
+    a letterform is almost entirely edge. A lossy pass frays every one of them, and the black
+    panel it was cut out of would come back as a halo.
+
+    AND THE NEWEST VERSION WINS BY SORTING, so a redrawn `_v02` supersedes `_v01` by being filed
+    and nothing in the generator is edited.
+
+    Falsify: inline it without a record; save it lossy; drop the alpha; take the first version
+    rather than the last.
+    """
+    out, notes = gen.bundled_logo()
+    assert set(out) == {"logo"}, (
+        "the wordmark bundles as %s rather than under the one key the page asks for; notes: %s"
+        % (sorted(out), notes))
+
+    from PIL import Image
+    import io as _io
+    head, b64 = str(out["logo"]).split(",", 1)
+    assert "image/webp" in head, "the wordmark is inlined as %r" % head[:40]
+    raw = base64.b64decode(b64)
+    im = Image.open(_io.BytesIO(raw))
+    assert im.mode in ("RGBA", "LA"), (
+        "the wordmark carries no alpha, so the panel it was cut from is still behind it: %s"
+        % im.mode)
+    # FILED ABOVE WHAT THE BOARD DRAWS, so a 2x screen has something to show. The drawn HEIGHT
+    # is geometry's -- the width is the drawing's own and is not written down anywhere -- so the
+    # comparison is made on the dimension that has a published number.
+    spec = _load("geometry")
+    drawn = spec.as_dict()["logo"]["height"]
+    assert im.size[1] >= 2 * drawn, (
+        "the wordmark is filed at %d tall against a drawn %d, so a 2x screen resamples it up"
+        % (im.size[1], drawn))
+    # AND IT IS THE FILE ON DISK, not a resize on the way through.
+    folder = ROOT / "ui" / "board_v2" / "logo"
+    cuts = sorted(f for f in folder.iterdir()
+                  if f.is_file() and f.name.startswith("pilgrim_logo_v"))
+    assert cuts, "there is no wordmark on disk"
+    assert im.size == Image.open(cuts[-1]).size, (
+        "the bundle resized the wordmark: %s against %s on disk"
+        % (im.size, Image.open(cuts[-1]).size))
+    assert hashlib.sha256(raw).hexdigest() == hashlib.sha256(
+        cuts[-1].read_bytes()).hexdigest(), (
+        "the bytes that reach the page are not the bytes on disk, so the file is being re-encoded")
+
+    # ---- THE NEWEST VERSION WINS, WHICH ONE FILE ON DISK CANNOT PROVE. With a single cut
+    # filed, first and last are the same file and a generator taking either passes -- which a
+    # mutation taking found[0] walked straight through. So a second is filed here.
+    folder2 = tmp_path / "logo"
+    folder2.mkdir()
+    Image.new("RGBA", (40, 20), (9, 9, 9, 255)).save(folder2 / "pilgrim_logo_v01.webp")
+    Image.new("RGBA", (60, 30), (8, 8, 8, 255)).save(folder2 / "pilgrim_logo_v02.webp")
+    recorded = tmp_path / "attribution.json"
+    recorded.write_text(json.dumps({"files": {
+        "logo/pilgrim_logo_v01.webp": {"licence": "openai-generated"},
+        "logo/pilgrim_logo_v02.webp": {"licence": "openai-generated"}}}), encoding="utf-8")
+    monkeypatch.setattr(gen, "LOGO_DIR", folder2)
+    monkeypatch.setattr(gen, "ATTRIB_FILE", recorded)
+    two, _ = gen.bundled_logo()
+    got = Image.open(_io.BytesIO(base64.b64decode(str(two["logo"]).split(",", 1)[-1])))
+    assert got.size == (60, 30), (
+        "with v01 and v02 both filed the bundle carries the %s one, so a redrawn wordmark would "
+        "not supersede the cut beside it" % ("older" if got.size == (40, 20) else "wrong"))
+
+    # ---- AND WITH NO RECORD, NOTHING SHIPS AND THE FILE IS NAMED.
+    recorded.write_text(json.dumps({"files": {}}), encoding="utf-8")
+    gone, said = gen.bundled_logo()
+    assert gone == {}, "an unrecorded wordmark was inlined anyway"
+    assert any("pilgrim_logo_v02.webp" in n for n in said), said
+
+
 def test_every_building_in_the_catalogue_is_engraved_once_and_losslessly(gen):
     """ONE CUT PER BUILDING, AND THE WHOLE CATALOGUE RATHER THAN THE DEAL.
 

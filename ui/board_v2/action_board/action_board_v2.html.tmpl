@@ -583,34 +583,11 @@ body.measuring #canvaskeys{display:block}
    behind it -- and a child inherits that, so the press drew correctly and could not be
    clicked. Found by hit-testing its own centre and landing on the board. */
 .hirepress{pointer-events:auto}
-/* THE GROUND UNDER THE CONTROLS, AND IT IS THE DUTY FRAME'S.
-   Each mark used to carry its own, drawn as a ::before at a negative inset. At the box's own 65
-   that ground would be 77 tall against a 71 line pitch and three of them would overlap, so the
-   column is ONE rectangle holding three marks -- which is also what the Take Tithe box beside it
-   is, and the two now read as a pair.
-
-   IT WAS .panel's #0e0d0b AND THE REASON FOR THAT HAD EXPIRED. The note here used to argue
-   against the duty tile's plate on the grounds that a tile is GLASS, 55% of --plate over the
-   picture behind it, and that with no picture behind this row the same treatment comes out "very
-   nearly invisible". True when written; v2 draws NO BACKDROP, so the duty frames are themselves
-   55% over #board's black and whatever is true of one is true of the other.
-
-   THE OTHER OBJECTION STILL STANDS, which is why only the ground was shared. A duty frame also
-   means "selectable, takes the gold rim when chosen", and Show Map and Hire Building are never
-   chosen. So this kept its own border and radius and gained no selected state.
-
-   AND NOW IT HAS NEITHER, BECAUSE THE THING IT WAS MATCHING IS GONE. The ground and the border
-   were this column's answer to standing beside the Take Tithe box: one panel holding three
-   marks, level with one panel holding three resources, two objects of a kind. The box is not
-   drawn any more and the column is the only furniture left in that row -- a lone plate with
-   nothing to pair with reads as a leftover, and three cream marks have all the contrast they
-   need on the board's own black.
-
-   THE RECTANGLE IS STILL THERE AND STILL PLACED. It is what the three rows are positioned in,
-   and controlBox still pays for the border, so taking the paint off moves nothing: a column
-   with no edge still has to know where its edge would be. What it has stopped doing is
-   claiming to be an object. */
-.cbox{position:absolute}
+/* NO RULE FOR `.cbox`. It dressed a panel holding three marks in a column at the end of the
+   action row, and nothing has worn it since that column became a line under the City. The
+   marks are a column again -- beside the second duty card -- but they stand in `.iplate`
+   frames now, so the duty plates' own border, ground and corner are what they wear and there
+   is no second rule to keep in step. See controlStack(). */
 /* A STAND-IN LOOKS LIKE ONE. A control with no cut filed yet borrows Allocation's mark, and the
    whole reason that is better than drawing nothing is that a wrong emblem is visibly wrong --
    which only holds if it does not look as settled as the two beside it. Half-lit says provisional
@@ -906,9 +883,25 @@ body.measuring #canvaskeys{display:block}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
-/* THE CONTROL ROW IS GROUND. It positions five marks and paints nothing itself -- see the note
-   in drawMarks() for why the panel went. */
+/* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
+   purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
+   that looks like text rather than like a drawing. `width:auto` is the sizing: see drawLogo. */
+.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
+/* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
+   DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
+   own type in gold; this is small and grey, like the go-live round under a building's name,
+   because it is what follows from the round rather than a second fact of the same weight.
+   AND IT TAKES THE ONE WORD SIZE, which is the same argument that collapsed four numbers into
+   one: it is small type under a name in this region, so a size of its own here would be a
+   fifth value the words slider does not move. See the spend in paintBuildingSites(). */
+.seasonline{text-align:center;pointer-events:none;color:#879099;
+  font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);line-height:1.25}
+/* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
+   AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
+   and these two hold the only three controls on the board. Named on the mark rather than on the
+   plate, so the frame itself is still not a thing you can press -- the drawing is. */
 .crow{position:absolute}
+#controls .mark{pointer-events:auto}
 /* AND THE THIRD CARD IN THE ROW IS GONE WITH ITS WORDS. `.bframe` dressed a buildings frame
    that stood beside the two duty cards, and `.bbody`, `.bterms` and `.bcost` were the three
    blocks of words drawFrame stacked inside it. The words now open over the board as `.binfo`,
@@ -2480,63 +2473,72 @@ function inkRect(name, size){
 // three places that draw or measure a mark cannot disagree about it.
 function markIcon(name){ return "control:" + (((GEO.marks.icon || {})[name]) || name); }
 
-function controlRow(size){
-  // THE FIVE MARKS ON ONE LINE, MEASURED BY THE INK AND NOT BY THE BOXES.
+function controlStack(size){
+  // THE THREE MARKS IN A COLUMN, IN TWO FRAMES, BESIDE THE SECOND DUTY CARD.
   //
-  // The arrangement this replaces was two columns in a panel at the end of the action row, laid
-  // out against a rect geometry published for them. The buildings have that end of the row now,
-  // and the marks went to the one place on the wheel with dead space under it. What is left of
-  // that design is the one piece of it that was right: the gaps go between the DRAWINGS. The
-  // cuts are not all the same size inside their squares -- the map's is 94% of its own and the
-  // confirm's 99% -- so boxes spaced evenly put uneven air between the things you see.
+  // THEY HAVE BEEN IN THREE PLACES AND THIS IS THE FIRST ONE THAT IS ABOUT THEM. First two
+  // columns in a panel at the end of the action row, laid out against a rect published for
+  // them; then a bare line under the City, because the buildings took that end of the row and
+  // the City had dead space beneath it. Both were answers to "where is there room". This one
+  // stands them against the right-hand column of buildings, on its axis, where the eye already
+  // goes for the things it may press.
   //
-  // AND THERE ARE NO COORDINATES IN HERE. Where the row stands is the City's to say and the City
-  // is a cell three sliders move, so it is placed at the end of drawGrid() once the wheel knows
-  // where it put things. This works out the arrangement inside the row and nothing else.
+  // TWO PLATES AND NOT ONE OR THREE, WHICH IS A GROUPING AND NOT A LAYOUT. The map is a view of
+  // the board; redo and confirm are things you do to a turn. One frame around each kind says
+  // which is which without a word, and it is the only thing on this board that separates
+  // looking from acting.
   //
-  // NOR A BORDER. The column carried PANEL_BORDER through its width because a mark was centred
-  // in a padding box; the row paints nothing at all, so a border term here would be pixels taken
-  // off an edge that is never drawn.
+  // AND THE FRAME IS `.iplate`, so its border, its ground and its corner are the duty plates'
+  // own and cannot drift from them -- the same move the hire press made when it left this row.
+  //
+  // MEASURED BY THE INK, DOWN INSTEAD OF ACROSS. The cuts are not all the same size inside
+  // their squares -- the map's is 94% of its own and the confirm's 99% -- so boxes stacked
+  // evenly put uneven air between the things you actually see. The rule is the row's, turned
+  // ninety degrees: the gaps go between the DRAWINGS.
+  //
+  // AND THERE ARE NO COORDINATES IN HERE. Where the column stands is the building grid's to
+  // say, and that grid is placed from the measured edges of a wheel three sliders move, so it
+  // is positioned at the end of drawGrid(). This works out the arrangement and nothing else.
   var pad = GEO.marks.pad;
   var names = GEO.marks.row;
   // TWO PADS BETWEEN THE DRAWINGS, which is the margin a mark kept from its own panel's edge,
   // taken twice because two of them face each other across the gap. Not a number of its own.
   var gutter = 2 * pad;
-
-  // MEASURED BY THE INK, ACROSS INSTEAD OF DOWN, and for the same reason it was measured that
-  // way in the column: the drawings are not all the same width inside their squares, so boxes
-  // laid out evenly put uneven air between the things you actually see.
   var inks = {};
   names.forEach(function(name){ inks[name] = inkRect(name, size); });
-  var drawn = names.reduce(function(s, name){ return s + inks[name].width; }, 0);
-  var total = drawn + (names.length - 1) * gutter;
-  var tall = names.reduce(function(h, name){ return Math.max(h, inks[name].height); }, 0);
-  // DIVIDED OVER THE WHOLE HEIGHT, because this panel paints no edge to be inset from.
-  //
-  // It still PAYS for a border across -- see PANEL_BORDER and the width above, where the marks
-  // really are placed against a padding box -- and this line used to pay for one down as well.
-  // Nothing is drawn top or bottom, so those two pixels were not an inset: they came off the
-  // interior, every gap got a fifth of what was left, and the two that were never spent
-  // collected under the last mark. Found by photographing it.
 
-  // THE LINES, as the centre of each drawing in the long column. The short column is placed by
-  // CENTRE and not by top, because its drawings are not the same height as the ones they stand
-  // beside and a shared top edge would read as a shared line only by accident.
-  // RELATIVE TO THE ROW AND NOT TO THE BOARD. Where the row STANDS is not knowable here: it
-  // is centred under the City, which is a cell three sliders move, so it is placed at the end
-  // of drawGrid() once the wheel knows where it put things. What is worked out here is the
-  // arrangement inside it, which depends on the mark size and nothing else.
-  var rects = {}, x = 0;
-  names.forEach(function(name){
-    var r = inks[name];
-      // EACH MARK CENTRED IN THE PANEL'S PADDING BOX -- the panel less its own border at each
-      // end. Centring in the declared width is a pixel out, because `box-sizing:border-box`
-      // draws the border INSIDE it while an absolutely positioned child is placed against the
-      // padding box, which is the fault PANEL_BORDER is named for.
-    rects[name] = {left: x, top: (tall - r.height) / 2, width: r.width, height: r.height};
-    x += r.width + gutter;
+  // ONE WIDTH FOR BOTH PLATES, from the widest drawing of the three. A column of frames that
+  // were each as wide as their own contents would be a ragged edge beside a column of building
+  // sites that is not.
+  var width = names.reduce(function(w, name){
+    return Math.max(w, inks[name].width); }, 0) + 2 * pad;
+
+  // THE FIRST MARK ALONE, THE REST TOGETHER. Read off the published order rather than typed, so
+  // a fourth control added to the row joins the acting group without anything here changing.
+  var groups = [names.slice(0, 1), names.slice(1)];
+  var plates = [], rects = {}, y = 0;
+  groups.forEach(function(group){
+    if (!group.length) return;
+    var ink = group.reduce(function(h, name){ return h + inks[name].height; }, 0);
+    var height = ink + (group.length - 1) * gutter + 2 * pad;
+    plates.push({top: y, width: width, height: height, names: group.slice()});
+    // EACH DRAWING CENTRED ACROSS ITS PLATE and stacked from the plate's own padding, so a
+    // mark's position is relative to the frame it is in and not to the column.
+    var at = pad;
+    group.forEach(function(name){
+      var r = inks[name];
+      rects[name] = {left: Math.round((width - r.width) / 2), top: at,
+                     width: r.width, height: r.height};
+      at += r.height + gutter;
+    });
+    // THE BOARD'S OWN GAP BETWEEN THE TWO FRAMES, which is what the two duty cards keep between
+    // themselves. Looking and acting are two things, not two halves of one.
+    y += height + GEO.gap;
   });
-  return {width: total, height: tall, size: size, rects: rects, gutter: gutter};
+  // THE SIZE AND THE GUTTER COME BACK OUT because they are what the arrangement was made of,
+  // and a guard that had to recompute either would be a second opinion about the spacing.
+  return {width: width, height: y - GEO.gap, size: size, gutter: gutter,
+          plates: plates, rects: rects};
 }
 
 function drawArt(){
@@ -2648,17 +2650,38 @@ function lowestPlateFoot(){
   return foot || (GEO.canvas.height - GEO.gap);
 }
 
-// WHERE THE FIVE MARKS STAND, which is the one thing controlRow() cannot answer.
-function placeControlRow(){
-  var rowbox = document.getElementById("controls");
-  if (!rowbox) return;
-  var c = GRIDPOS["city"];
-  if (!c) return;
-  rowbox.style.left = px(Math.round(c.x + c.width / 2 - rowbox.offsetWidth / 2));
-  // TWO GAPS UNDER THE CITY, which is GAP_WIDE -- the board's own name for twice its margin and
-  // the spacing it already keeps between the things in the action row.
-  rowbox.style.top = px(Math.round(c.y + c.height + GEO.gapWide));
+// WHERE THE THREE MARKS STAND, which is the one thing controlStack() cannot answer.
+function placeControlColumn(){
+  var box = document.getElementById("controls");
+  if (!box) return;
+  // ON THE RIGHT-HAND BUILDING COLUMN'S OWN AXIS, READ OFF THE GRID THE SITES WERE DRAWN INTO.
+  //
+  // NOT FROM GEOMETRY, for the reason the building columns are not placed from geometry either:
+  // three sliders move the wheel and the columns are set from its measured edges, so a number
+  // worked out here would line up with the sites at the opening settings and nowhere else.
+  // drawGrid() calls drawBuildings() immediately before this, so the grid is there to measure.
+  var grid = document.getElementById("building-grid");
+  if (!grid) return;
+  var centre = grid.offsetLeft + grid.offsetWidth - GEO.site.width / 2;
+  box.style.left = px(Math.round(centre - box.offsetWidth / 2));
+  // AND LEVEL WITH THE TOP OF THE CARDS. The row is drawn lifted -- the two pictures sit under
+  // the status line rather than where geometry puts them -- so the top is the slot's own y less
+  // that lift, which is the same pair gridArea() uses.
+  box.style.top = px(Math.round(GEO.slots.actionA.y - LIFT));
+
+  // AND THE TWO LINES THAT SHARE THIS COLUMN, placed from the same measurement rather than each
+  // working it out again. The round starts where the map does; the season's footnote is centred
+  // under the whole frame stack, across the building column it stands over.
+  var round = document.getElementById("roundline");
+  if (round) round.style.left = box.style.left;
+  var season = document.getElementById("seasonline");
+  if (season){
+    season.style.left = px(Math.round(centre - GEO.site.width / 2));
+    season.style.width = px(GEO.site.width);
+    season.style.top = px(Math.round(box.offsetTop + box.offsetHeight + GEO.gap));
+  }
 }
+
 
 // WHETHER THE FRAME IS SHOWING A HAND RATHER THAN A BUILDING.
 //
@@ -3565,22 +3588,91 @@ function seatSwatchKey(seat){
 // WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
 // of the sentence the status line says -- that line has one job and the pointer cannot move it
 // -- so it is a second object sharing the line's geometry rather than text inside it.
+// THE GAME'S NAME, IN THE CORNER THE ACTION ROW VACATED.
+//
+// AN <img> AND NOT A MASK, which is the opposite of what a building's engraving is and for the
+// opposite reason. An engraving is a shape to be inked -- one file serving the market's amber,
+// four owners' hues and a slate -- so it is a mask with the colour behind it. A wordmark has
+// one colour of its own and always will, so it is simply the drawing.
+//
+// NO WIDTH ANYWHERE, WHICH IS THE WHOLE OF THE SIZING. geometry.py publishes the height and
+// the browser works the width out from the drawing's aspect, so a wordmark redrawn at another
+// shape comes out right with nothing to edit. The 248px it comes to today is written down in
+// no file.
+//
+// AND IT STANDS IN THE CANVAS'S CORNER, NOT THE MODULE'S, WHICH IS A NEGATIVE LEFT.
+//
+// The module is 1400 wide and is one thing standing on a canvas of 2039, with the extra 639
+// kept to the LEFT of it for the player boards. A name at `left: 16` is therefore 16 inside the
+// MODULE and 655 inside the canvas -- the middle of the table with a column of empty board
+// beside it, which is where this first went. Subtracting the free column puts it where the
+// canvas begins.
+//
+// AND #board NO LONGER CROPS, WHICH IS WHAT MAKES THIS LEGAL. The overflow came off when the
+// wheel was centred on the gap between the two duty cards and started overhanging the module
+// on purpose; drawGrid's own counter treats that column as fair ground by exactly this
+// measurement. The name is the second thing to use it and the first to use all of it.
+//
+// A STAGE NO WIDER THAN THE MODULE LEAVES IT WHERE IT WAS, because the subtraction is zero
+// there. That cannot arise from this generator -- every canvas it is handed is wider -- and a
+// guard asserts the room against the real list rather than this line assuming it.
+//
+// AND LEVEL WITH THE CARDS, by the pair placeControlColumn() and gridArea() both use: the
+// slot's own y less the lift the row is drawn at.
+function drawLogo(){
+  var src = IMAGES["logo"];
+  if (!src) return;
+  var free = (typeof stageBox === "function")
+           ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+  var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
+                              top: px(GEO.slots.actionA.y - LIFT)});
+  e.id = "logo";
+  e.src = src;
+  e.alt = "Pilgrim";
+}
+
 function drawRound(){
   if (!BUILDINGS || !BUILDINGS.round) return;
   var S = GEO.status;
-  // IT SAT ON THE STACK'S EDGE, which is what GEO.buildings.x named while the stack was a column
-  // down the right. Nothing stands on that line now, so the round would float in open board. The
-  // right-hand column of sites is the object it belongs over, and that column ends one gap
-  // inside the canvas.
-  var right = GEO.canvas.width - GEO.gap;
+  // THE SAME TYPE AS THE SENTENCE BESIDE IT, ON THE SAME LINE, IN ITS OWN COLOUR. The status
+  // line's size and leading, so the two read as one row of words rather than a heading and a
+  // caption; gold, because this is the game's clock and not the turn's question.
+  //
+  // AND IT STARTS WHERE THE MAP DOES, WHICH IS WHY IT IS NOT RIGHT-ALIGNED ANY MORE. It used to
+  // end at the canvas edge inside a box as wide as a frame the board stopped drawing, so where
+  // the WORDS began moved with how long they were -- "Round: 9" and "Round: 12" started at two
+  // different places. Left-aligned on the control column's axis, the first letter is pinned and
+  // the mark below it lines up with it. The x is placeControlColumn()'s to set, for the reason
+  // it is the column's: three sliders move the grid both of them line up with.
   var e = el("div", "roundline",
-             {left: px(right - GEO.buildings.width), top: px(S.y),
-              width: px(GEO.buildings.width), height: px(S.height),
-              lineHeight: px(S.height), textAlign: "right",
+             {top: px(S.y), height: px(S.height), lineHeight: px(S.height),
+              whiteSpace: "nowrap",
               font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
               color: "var(--line)"});
   e.id = "roundline";
   e.textContent = "Round: " + BUILDINGS.round;
+
+  // AND HOW LONG THE SEASON HAS LEFT, UNDER THE CONTROLS.
+  //
+  // THE SHIP'S ANSWER, CARRIED RATHER THAN COUNTED. The season ends when the ship reaches a
+  // pilgrimage site and those sit at uneven spacings -- 4, 4, 5, 4, 4, 5 rounds -- so there is
+  // no cadence the page could divide by even if it were allowed to. The recorder walks it with
+  // the engine's own two functions; this prints the number.
+  //
+  // A FOOTNOTE TO THE ROUND AND DRESSED AS ONE. Small and grey, like the go-live round under a
+  // building's name: the round is the headline and this is what follows from it. A second gold
+  // line would be two headlines.
+  //
+  // NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer that means THIS
+  // round, and a board that printed "0" for "the recording is older than this field" would be
+  // announcing a season end that nobody has reached.
+  if (BUILDINGS.roundsToSeasonEnd === null || BUILDINGS.roundsToSeasonEnd === undefined) return;
+  var n = BUILDINGS.roundsToSeasonEnd;
+  var w = el("div", "seasonline", null);
+  w.id = "seasonline";
+  w.textContent = n === 0 ? "Season ends this round"
+                : n === 1 ? "Season ends next round"
+                          : "Season ends in " + n + " rounds";
 }
 
 function drawMarks(){
@@ -3593,13 +3685,25 @@ function drawMarks(){
   // refused to draw would look finished and be empty; a column wearing the wrong emblem is
   // visibly wrong, which is the failure you want.
   var placeholder = IMAGES["seal:allocation:actionA"];
-  var C = controlRow(lineMarkHeight());
-  // ONE ELEMENT, AND IT PAINTS NOTHING. The column wore a panel because three marks stacked in
-  // a corner needed one to read as a group; five on a line under the City do not, and a plate
-  // there would read as a thirteenth duty. It keeps the id `#controls` because probes and
+  var C = controlStack(lineMarkHeight());
+  // ONE ELEMENT, AND IT PAINTS NOTHING ITSELF. The frames inside it do: a plate there would
+  // have read as a thirteenth duty while the marks stood on a line under the City, and beside
+  // the duty cards it reads as what it is. It keeps the id `#controls` because probes and
   // guards photograph that name and have since before there were two of them.
   var rowbox = el("div", "crow", {width: px(C.width), height: px(C.height)});
   rowbox.id = "controls";
+  // THE FRAMES FIRST, AND THE MARKS INTO THEM. `.iplate` carries the duty plates' border,
+  // ground and corner; `.cplate` adds nothing but a name for the pointer rule, for the same
+  // reason the hire press's ground does.
+  var holder = {};
+  C.plates.forEach(function(plate, pi){
+    var frame = el("div", "iplate cplate",
+                   {left: "0px", top: px(plate.top),
+                    width: px(plate.width), height: px(plate.height),
+                    borderRadius: px(GEO.ribbon.radius)}, rowbox);
+    frame.id = "controls-plate-" + pi;
+    plate.names.forEach(function(name){ holder[name] = frame; });
+  });
   M.order.forEach(function(name, i){
     var said = CONTROLS[name] || {};
     var label = said.name || name;
@@ -3608,7 +3712,7 @@ function drawMarks(){
     // that is comes from the Take Tithe box, so the two columns stay level.
     var R = C.rects[name];
     var e = el("div", "mark", {left: px(R.left), top: px(R.top),
-                               width: px(R.width), height: px(R.height)}, rowbox);
+                               width: px(R.width), height: px(R.height)}, holder[name]);
     e.id = "mark-" + name;
     e.dataset.mark = name;
     e.title = said.shortLabel ? label + " \u2014 " + said.shortLabel : label;
@@ -4111,24 +4215,12 @@ var CELL_BORDER = 2;
 // stopped drawing.
 var PLATE_DROP = 6;
 
-// THE PLATE'S OWN BORDER, NAMED FOR THE SAME REASON CELL_BORDER IS. `*{box-sizing:border-box}`
-// means the border eats into the declared size and the marks are placed against the PADDING box
-// -- so a row set at `pad` from the left ended up with `pad` on one side and `pad - 2` on the
-// other. Two pixels, invisible on a pair of marks and exactly the thing that stops a single
-// centred mark from being centred.
-// THE CONTROL COLUMN'S PANEL IS DRAWN THE SAME WAY: `.cbox` carries a
-// 1px border INSIDE that, so the emblem sits `pad` from the frame's outer edge. The plate
-// matches it by declaring `pad` either side and placing its marks one border further in, which
-// is where this constant is spent.
-// THE CONTROL COLUMN'S OWN BORDER. It belonged to the Take Tithe box's panel class, worn by the
-// box and by the column beside it; the box is gone and `.cbox` no longer PAINTS an edge, but it
-// still pays for one, because the three marks are placed against the padding box and dropping
-// the term would move all three a pixel up and left for no reason anybody could find later.
-// Named for the same reason PLATE_BORDER is: `*{box-sizing:border-box}` draws the border INSIDE
-// the declared width and an absolutely positioned child is placed against the PADDING box, so
-// anything centred without paying for it comes out a pixel off -- which is exactly what the
-// box's resources were doing, 44.5 from one side and 42.5 from the other.
-var PANEL_BORDER = 1;
+// NO PANEL_BORDER. The control row paid for one in its width -- `*{box-sizing:border-box}`
+// draws a border inside the declared size while an absolutely positioned child is placed
+// against the padding box, so a column that did not pay for its edge came out a pixel off. The
+// marks stand in `.iplate` frames now and are placed against each frame's own padding, so the
+// term has nothing left to correct and a constant nothing reads is a constant that will be
+// wrong without anybody noticing.
 
 var PLATE_BORDER = 1;
 
@@ -4853,7 +4945,17 @@ function drawGrid(){
   // foot is measured off the lowest plate the wheel draws, so it is not something drawn once at
   // boot: a slider that moves the wheel moves the line the stack ends on, and a stack left where
   // it was is a stack pinned to where the plates USED to be.
-  var old = board.querySelectorAll(".dcell, .iplate, .tmark, .mmark, .bgrid");
+  // `:scope >` ON THE PLATES AND ON NOTHING ELSE, which is a bug this sweep had and did not
+  // show. Every duty plate IS a direct child of the board, so scoping takes nothing away from
+  // what this clears -- but a plate standing INSIDE something else was being swept too, and two
+  // of them do now: the hire press's ground inside the building panel, and the two frames the
+  // control column is built from. The column vanished on the first slider nudge and took all
+  // three marks with it, which is the same fault the hand hit by wearing `.fig`.
+  //
+  // THE OTHER FOUR ARE LEFT ALONE. A `.tmark` stands inside the cell it belongs to and goes
+  // when that cell goes, so narrowing them would be a change to what this clears rather than to
+  // where it looks.
+  var old = board.querySelectorAll(".dcell, :scope > .iplate, .tmark, .mmark, .bgrid");
   for (var i = 0; i < old.length; i++) old[i].remove();
   GRIDPOS = {};
   PLATES_DROPPED = 0;
@@ -5232,7 +5334,7 @@ function drawGrid(){
   // either of those is depends on three sliders -- so they are found here rather than being
   // numbers geometry could hold.
   drawBuildings();
-  placeControlRow();
+  placeControlColumn();
 }
 
 // WHERE THIS SEAT'S ACOLYTES STAND, AND WHICH FILM THAT EARNS. ONE SWEEP, TWO CALLERS.
@@ -7597,7 +7699,14 @@ function markChosen(){
     // needs to know. The same answer the click uses, so the cue and the gesture cannot drift.
     cell.classList.toggle("locked", !takeable(d.slug));
   });
-  Array.prototype.forEach.call(document.querySelectorAll("#board .iplate"), function(f){
+  // `#board > .iplate` AND NOT `#board .iplate`, for the reason drawGrid's sweep is scoped.
+  // Every duty plate is a direct child of the board; a plate standing INSIDE something else was
+  // being tagged too, and two do now -- the hire press's ground in the building panel and the
+  // two frames the control column is built from. Both came out `locked`, because a plate with
+  // no `dataset.duty` asks takeable(undefined) and is told no. Inert today, since nothing in
+  // either frame is a seal, but `.iplate.sel` PAINTS: the day dutyChosen answered true for an
+  // absent duty, three controls would have gone the selected plate's colour.
+  Array.prototype.forEach.call(document.querySelectorAll("#board > .iplate"), function(f){
     f.classList.toggle("sel", dutyChosen(f.dataset.duty));
     // AND THE PLATE CARRIES IT TOO, because the seals hang on the PLATE and not in the cell --
     // measured on the built page, where a rule written `.dcell.locked .seal` matched nothing at
@@ -7815,7 +7924,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawRound();
+  drawStatus(); drawArt(); drawMarks(); drawRound(); drawLogo();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go

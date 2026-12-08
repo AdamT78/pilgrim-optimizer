@@ -59,6 +59,19 @@
     }
   },
   "files": {
+    "logo/pilgrim_logo_v01.webp": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as the lower of the two panels in Claude outputs/pilgrim_logo_compare.png, the one labelled `new`. Taken out of that page without redrawing it: the panel's flat black was keyed to transparency from the drawing's own luminance, the result trimmed to its ink and scaled down. Nothing was added, and the letterforms are the file's.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2",
+      "title": "Pilgrim wordmark",
+      "role": "the game's name, in the top-left corner of the CANVAS the game is played on rather than of the action board's own module -- the free column kept to the left for the player boards, which is where the eye starts. It is drawn at a height geometry publishes and at whatever width the drawing makes that, so the file carries no size of its own.",
+      "reproducibleBy": "the lower panel of the supplied comparison page, keyed on luminance and filed at 320 tall -- four times the 80 the board draws it at, which is enough for a 2x screen",
+      "modifications": "cropped to the panel, black keyed to transparency, trimmed to the ink and scaled to 320 tall. The ink is the drawing's own #E1BE93 and was not recoloured.",
+      "placeholder": "NO. This is the wordmark as supplied; the file name carries v01 so a redrawn one supersedes it without anything here changing.",
+      "sha256": "7e9ad78093b467ed57029a07c7685356684a5e20af45c9ec202bb92ca8b6d636"
+    },
     "assets/duty_wheel_v2.svg": {
       "state": "present",
       "title": "Duty wheel v2, at aspect 1.887",

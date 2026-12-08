@@ -1701,7 +1701,17 @@ def building_stack() -> dict:
             # page has no windows to read and says nothing about a last chance -- which is the
             # behaviour this board had before the fields existed.
             "hireWindowNames": rec.get("hire_window_names") or [],
-            "hireWindows": rec.get("hire_windows") or {}}
+            "hireWindows": rec.get("hire_windows") or {},
+            # AND HOW MANY MORE ROUNDS THIS SEASON HAS, WHICH IS THE SHIP'S ANSWER.
+            #
+            # NOT WORKED OUT HERE AND NOT WORKED OUT ON THE PAGE. The season ends when the ship
+            # reaches a pilgrimage site, and configs/ship.json puts those at uneven spacings --
+            # 4, 4, 5, 4, 4, 5 rounds -- so there is no cadence to divide by. The one place that
+            # may walk it is the recorder, which has the engine; see _rounds_to_season_end.
+            #
+            # None RATHER THAN ZERO WHEN A RECORDING PREDATES THE FIELD, because zero is a real
+            # answer meaning "this round". A board handed nothing says nothing.
+            "roundsToSeasonEnd": rec.get("rounds_to_season_end")}
 
 
 def sow_offers() -> list:
@@ -1869,6 +1879,7 @@ def build() -> tuple[str, list]:
     # its own box by the stylesheet, and trimming it would make a wide building and a tall one
     # the same height, which is the opposite of what the drawings are for.
     engravings, enotes = assets.bundled_engravings()
+    wordmark, wnotes = assets.bundled_logo()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1908,7 +1919,8 @@ def build() -> tuple[str, list]:
     kinotes += chnotes
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
-    notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes + enotes
+    notes += (snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
+              + enotes + wnotes)
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1944,7 +1956,7 @@ def build() -> tuple[str, list]:
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings}),
+                                  **engravings, **wordmark}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so

@@ -495,6 +495,29 @@ ENGRAVING_W = 90
 ENGRAVING_H = 58
 ROW_X = (CANVAS_W - GAP - SITE_W - GAP_WIDE) - (2 * ART_W + ART_GAP)   # 220
 
+# THE GAME'S NAME, IN THE CANVAS'S OWN CORNER AND NOT THE MODULE'S.
+#
+# IT BELONGS TO THE TABLE, NOT TO THIS BOX. The module is 1400 wide and is one thing standing on
+# a canvas the game is actually played on -- 2039, with the extra 639 kept to the LEFT for the
+# player boards. A wordmark pinned to the module's own corner sits in the middle of that table
+# with 639px of board to its left, which is where it was first put and is what the screenshot
+# came back about.
+#
+# SO THE MARGIN IS FROM THE CANVAS'S EDGE and the page works out where that is: the free column
+# is a build input, not a constant, so this file cannot know it. What is published is the inset
+# and nothing else; see drawLogo() for the subtraction and the check guard for the assertion
+# that every canvas the game is played on has room for it.
+#
+# THE SAME MARGIN THE RIGHT-HAND COLUMN KEEPS, which is one gap: that column ends at
+# CANVAS_W - GAP, so the board is inset by GAP on that side and the name is inset by GAP from
+# the canvas on this one. check() asserts the two against each other rather than trusting this.
+LOGO_X = GAP                                             # 16
+# AND THE HEIGHT IS THE ONE THAT WAS ASKED FOR. It is the height and not the width because the
+# constraint moved with the logo: against the first duty card the width was what ran out, and in
+# the free column nothing does -- so the chosen number is the one you can see. The width is the
+# drawing's own, at `width: auto`, which at the cut filed today makes it 248.
+LOGO_H = 80
+
 # AND THE LINE MOVES WITH THE CARDS IT STANDS OVER, for the reason its width follows them: it is
 # read against the two pictures, not against the module.
 STATUS["x"] = ROW_X
@@ -1337,6 +1360,9 @@ def as_dict() -> dict:
         "marks": {"order": list(MARKS_ORDER), "row": list(MARKS_ROW), "pad": CONTROL_PAD,
                   "icon": dict(MARK_ICON)},
         "side": {"x": SIDE_X, "width": SIDE_W},
+        # NO HEIGHT AND NO y. The height is the drawing's own -- see LOGO_W -- and the top is the
+        # card row's, which the page already works out from the slot and the lift it is drawn at.
+        "logo": {"x": LOGO_X, "height": LOGO_H},
         # THE BUILDINGS FRAME, PUBLISHED NOW THAT IT IS DRAWN. It goes in with the drawing and
         # not before it -- see the note where this used to say so.
         # AND WHERE THE HIRE PRESS STANDS IN THE FRAME, which is a mark like any other and so
@@ -1466,6 +1492,18 @@ def gaps() -> dict:
 def check() -> list:
     """Everything this file asserts about itself. Returns the complaints; empty means sound."""
     bad = []
+    # THE TWO MARGINS, ASSERTED AGAINST EACH OTHER. The wordmark is inset from the left edge by
+    # whatever the right-hand column of buildings is inset from the right, which is the whole of
+    # what was asked for -- so it is checked as that rather than as "both are 16".
+    right_margin = CANVAS_W - (CANVAS_W - GAP)
+    if LOGO_X != right_margin:
+        bad.append("the wordmark is %d from the left edge where the buildings are %d from the "
+                   "right" % (LOGO_X, right_margin))
+    # AND NOTHING HERE ABOUT ITS WIDTH OR WHERE IT ENDS. It stands in the canvas's free column,
+    # whose size is a build input this file never sees, so whether it fits is asked of the real
+    # canvases by a guard that has the list -- not here, where it could only be assumed.
+    if LOGO_H < 1:
+        bad.append("the wordmark is %d tall, which is not a height" % LOGO_H)
     for name, v in gaps().items():
         if v not in (GAP, GAP_WIDE):
             bad.append("%s is %d, and this board has only %d and %d in it"

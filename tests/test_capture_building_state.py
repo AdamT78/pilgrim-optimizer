@@ -242,3 +242,63 @@ def test_the_recorded_ids_are_the_union_and_not_the_availability_table() -> None
     # A building outside the market timeline records a null round rather than an invented one.
     for building_id in sorted(held - availability):
         assert _row(record, building_id)["live_round"] is None
+
+
+def test_the_season_clock_is_the_ships_and_not_the_round_counters():
+    """THE NUMBER THE BOARD PRINTS UNDER THE CONTROLS, AND WHY IT IS NOT THE EASY ONE.
+
+    There are two season rules in this engine and only one of them is true. `timing.json` carries
+    `rounds_per_season: 3`, and `pilgrim/rules/timing.py` says in its own docstring what that is
+    worth: "Legacy round-cadence season check (ship-triggered seasons are authoritative)." The
+    ship walks one step a round along a 26-step path and the season ends when it reaches a
+    pilgrimage site; `configs/ship.json` puts those at 4, 8, 13, 17, 21 and 0, so the seasons run
+    4, 4, 5, 4, 4, 5 rounds and nothing divides evenly by three.
+
+    WHICH MEANS THE EASY ANSWER IS WRONG AND LOOKS RIGHT. At round 2 the cadence says the season
+    ends in one more round; the ship says three. A board that printed the first would be stating
+    a plain falsehood in a confident gold corner, and nothing downstream could tell.
+
+    SO THE RECORDER WALKS IT WITH THE ENGINE'S OWN TWO FUNCTIONS. advance_ship_position and
+    is_pilgrimage_site are the rule; stepping one and asking the other is reading it. A closed
+    form here would be a second copy of configs/ship.json, which is exactly how the cadence came
+    to disagree with the ship in the first place.
+
+    Falsify: divide a round number by rounds_per_season; hard-code the site positions; return the
+    distance to the site after next; answer 1 instead of 0 when the ship is standing on one.
+    """
+    from pilgrim.rules.ship import is_pilgrimage_site
+
+    mod = _recorder()
+    scenario = load_scenario("scenarios/playtest/conversions_2p.json")
+    eng = mod._engine()
+    ship = scenario.config.ship
+
+    # ---- EVERY POSITION ON THE PATH, against the sites read off the config rather than typed.
+    sites = {p for p in range(int(ship.path_length)) if is_pilgrimage_site(p, ship)}
+    assert sites, "the ship's path has no pilgrimage sites, so this proves nothing"
+    for at in range(int(ship.path_length)):
+        state = scenario.state.with_ship_position(at)
+        got = mod._rounds_to_season_end(state, scenario.config, eng)
+        want = 0 if at in sites else min(
+            (s - at) % int(ship.path_length) for s in sites)
+        assert got == want, (
+            "from ship position %d the recorder says %d rounds and the next site is %d away"
+            % (at, got, want))
+
+    # ---- ZERO MEANS THIS ROUND, said once more on its own because it is the edge the wording
+    # downstream turns on: the board prints "Season ends this round" for it.
+    for at in sorted(sites):
+        assert mod._rounds_to_season_end(
+            scenario.state.with_ship_position(at), scenario.config, eng) == 0, (
+            "standing on site %d is reported as a season still to come" % at)
+
+    # ---- AND IT IS NOT THE CADENCE. Asked of the whole path rather than of one round, so a
+    # recorder that happened to agree at the opening position cannot pass.
+    per = int(scenario.config.timing.rounds_per_season)
+    disagree = [at for at in range(int(ship.path_length))
+                if mod._rounds_to_season_end(
+                    scenario.state.with_ship_position(at), scenario.config, eng)
+                != -at % per]
+    assert disagree, (
+        "the ship and the legacy cadence agree at every position on the path, so this test "
+        "cannot tell which one the recorder is using")
