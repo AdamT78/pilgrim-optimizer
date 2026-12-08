@@ -1,5 +1,6 @@
 {
   "max_position": 6,
+  "first_place_position": 7,
   "threshold_rewards": {
     "2": "village_to_abbey",
     "4": "abbey_to_city",

@@ -22,6 +22,7 @@
     "slots": 6,
     "piety": 12,
     "alms_position": 6,
+    "alms_first_place": 7,
     "alms_spaces": 4,
     "resources": {
       "wheat": 6,

@@ -225,6 +225,12 @@ def capture(state, config, eng: Engine) -> dict:
             "slots": int(config.buildings.player_board.building_and_cardinal_slot_limit),
             "piety": int(config.piety.max_position),
             "alms_position": int(config.alms.max_position),
+            # AND THE SPACE ABOVE THE TRACK, which the board draws as "1st" and which the engine
+            # now has: one disc fits, and standing on it settles the season rather than being
+            # compared on position. It is published beside max_position rather than folded into
+            # it because the track's rows and this space are not the same kind of thing -- a row
+            # holds any number of discs and is compared, and this one is neither.
+            "alms_first_place": int(config.alms.first_place_position),
             # alms_table_scoring IS INDEXED BY ACOLYTE COUNT, so the last index is the number
             # of spaces on the table and the last VALUE is what holding all of them is worth.
             # Taking the max of the values instead reads 26, which is the score and not a count
