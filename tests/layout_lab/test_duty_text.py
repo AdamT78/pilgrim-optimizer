@@ -186,3 +186,53 @@ def test_a_missing_file_stops_the_build_rather_than_drawing_blanks(board, monkey
     with pytest.raises(SystemExit) as e:
         board.duty_text()
     assert "duty_text.json" in str(e.value)
+
+
+def test_the_six_special_activity_spaces_are_named_and_only_named(text):
+    """THE WORDING FOR THE SIX SPACES LIVES HERE AND THE EFFECTS DO NOT.
+
+    duty_enhancements.py already carries one record per boost with an `effect` string written out
+    -- "+1 piety", "+1 wheat" -- and a status saying whether it is live. So this block holds the
+    name of a space and where its boost lands, and never a magnitude: a "+1" written here would
+    be a second owner of a number the engine states, which is the fault this whole file exists to
+    end. That is what the digit check below is for, and it is the assertion that earns its keep.
+
+    THE ORDER IS LOAD-BEARING. The six boxes are drawn in a row in the engine's order. Sorted
+    alphabetically they are a different row with every name under the wrong box, drawn without an
+    error. That the order is not the alphabetical one is checkable here; that it is the ENGINE's
+    order needs the engine, so it is asked in tests/test_capture_player_state.py, which may
+    import it.
+
+    Falsify: write the effect into a shortLabel; store either field shouting; give a space the
+    same text in both fields; sort the block.
+    """
+    activities = text["activities"]
+    assert len(activities) == 6, (
+        "there are six Special Activity spaces and this block names %d: %s"
+        % (len(activities), sorted(activities)))
+
+    for activity_id, entry in activities.items():
+        for field in ("name", "shortLabel"):
+            value = entry.get(field)
+            assert isinstance(value, str) and value.strip(), (activity_id, field, value)
+            assert value != value.upper(), (
+                "%s %s is stored shouting (%r); the card does that, see `casing`"
+                % (activity_id, field, value))
+        assert entry["name"] != entry["shortLabel"], (
+            "%s has the same text in both fields (%r) -- the name is what the space is called, "
+            "the shortLabel is what occupying it does" % (activity_id, entry["name"]))
+        # ---- AND NO MAGNITUDE, WHICH THE ENGINE OWNS.
+        for field in ("name", "shortLabel"):
+            assert not re.search(r"[0-9+]", entry[field]), (
+                "%s %s states a quantity (%r); duty_enhancements.py owns the effect and this "
+                "file owns the words" % (activity_id, field, entry[field]))
+
+    assert list(activities) != sorted(activities), (
+        "the block is in alphabetical order, which is not the order the row is drawn in -- and "
+        "if the engine's order ever becomes the alphabetical one, this guard says so rather "
+        "than passing quietly: %s" % list(activities))
+
+    note = text["activitiesNote"]
+    assert "duty_enhancements" in note, (
+        "the note no longer says where the effects live, which is the one thing a reader of "
+        "this block has to be told")

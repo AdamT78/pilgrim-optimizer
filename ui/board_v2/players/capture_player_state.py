@@ -61,7 +61,8 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "scores", "activity_ids", "activity_max", "resources",
-                 "resource_cap", "resource_cap_updates", "slots_used", "slots_free")
+                 "resource_cap", "resource_cap_updates", "slots_used", "slots_free",
+                 "activity_capacity", "boosts_by_source")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -82,8 +83,10 @@ def _engine() -> Engine:
             available_player_board_slots,
             used_player_board_slots,
         )
+        from pilgrim.rules.duty_enhancements import enhancements_by_source
         from pilgrim.rules.round_end import EXCESS_RESOURCE_CAP, _resource_cap_updates
         from pilgrim.rules.scoring import score_all_players
+        from pilgrim.rules.special_activities import special_activity_capacity
     except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -101,6 +104,8 @@ def _engine() -> Engine:
         resource_cap_updates=_resource_cap_updates,
         slots_used=used_player_board_slots,
         slots_free=available_player_board_slots,
+        activity_capacity=special_activity_capacity,
+        boosts_by_source=enhancements_by_source,
     )
 
 
@@ -201,7 +206,22 @@ def capture(state, config, eng: Engine) -> dict:
         # EVERY CEILING THE THREE TABLES DRAW A BOX AROUND, IN ONE PLACE, with null where there
         # is no rule. See the module docstring: the abbey's null is the load-bearing entry.
         "limits": {
-            "special_activity_acolytes": eng.activity_max,
+            # ONE ACOLYTE TO A SPACE, OR TWO WHILE A CHAPTER HOUSE IS ACTIVE, which is two
+            # different numbers and was published here as one. The box is sized by `max`
+            # because a second acolyte can arrive; what may ordinarily stand there is `base`.
+            # Both come from special_activity_capacity, asked once each way, so neither is a
+            # constant typed beside a rule that could move.
+            #
+            # AND WHETHER A CHAPTER HOUSE IS ACTIVE IS NOT A STATE THIS CAN READ. The engine
+            # decides it inside a turn, from the source of the action being taken, and holds
+            # nothing afterwards -- the same reason the hire windows travel as lists. So the
+            # page is given both capacities and says "two with Chapter House" rather than
+            # being told which applies.
+            "special_activity_acolytes": {
+                "base": int(eng.activity_capacity(chapter_house_active=False)),
+                "with_chapter_house": int(eng.activity_capacity(chapter_house_active=True)),
+                "max": eng.activity_max,
+            },
             "slots": int(config.buildings.player_board.building_and_cardinal_slot_limit),
             "piety": int(config.piety.max_position),
             "alms_position": int(config.alms.max_position),
@@ -213,6 +233,39 @@ def capture(state, config, eng: Engine) -> dict:
             "resources": _resource_caps(eng),
             "abbey": None,
             "village": None,
+        },
+        # WHICH DUTY ACTION EACH SPACE STRENGTHENS, AND WHETHER THAT IS LIVE YET, read off the
+        # engine's own registry rather than paired up here. duty_enhancements.py carries one
+        # record per boost with the duty, the action key, an `effect` string already written --
+        # "+1 piety" -- and a `status`, and it is declarative precisely so that something other
+        # than the rules hooks can be told the shape of them.
+        #
+        # THIS IS THE THREAD FROM A PLAYER BOARD TO THE DUTY WHEEL, and the reason the band on a
+        # duty tile is a drawing question rather than a data one: five of the six spaces carry an
+        # `implemented` boost, and Road Engineer's two records are `implemented_scaffolded`
+        # because road building is not run yet. A page can draw the live ones and say nothing
+        # about the scaffolded one without either fact being typed anywhere.
+        #
+        # ONE SPACE CAN BOOST MORE THAN ONE ACTION, so this is a list per space and not a field.
+        #
+        # AND THE source_type FILTER IS DEFENSIVE, NOT LOAD-BEARING. enhancements_by_source keys
+        # on the source's id, and no building shares an id with a special-activity space, so
+        # dropping the filter changes nothing today -- a mutation proved exactly that. It stays
+        # because the registry holds building boosts beside these and the two id spaces are not
+        # the same namespace, and it is recorded as a no-op so nobody removes it believing it
+        # does something.
+        "special_activity_boosts": {
+            activity_id: [
+                {
+                    "duty": str(boost.duty),
+                    "action_key": str(boost.action_key),
+                    "effect": str(boost.effect),
+                    "status": str(boost.status),
+                }
+                for boost in eng.boosts_by_source(activity_id)
+                if boost.source_type == "special_activity"
+            ]
+            for activity_id in eng.activity_ids
         },
         # WHAT A FILLED SPACE IS WORTH, INDEXED BY HOW MANY A SEAT HOLDS -- 0, 5, 11, 18, 26 --
         # so the table can say what the season is being played for rather than only who won it.

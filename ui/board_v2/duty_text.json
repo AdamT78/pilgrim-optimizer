@@ -28,6 +28,34 @@
       "shortLabel": "Put the whole turn back as it opened"
     }
   },
+  "activitiesNote": "The six Special Activity spaces on a player board. ONLY THE WORDING IS HERE. The spaces' ids and their ORDER are the engine's -- SPECIAL_ACTIVITY_IDS, which is the order they are drawn in, and sorting them alphabetically silently reorders the board -- and which duty action each one strengthens, by how much, and whether that is live yet is also the engine's: pilgrim/rules/duty_enhancements.py holds one record per boost with its own `effect` string and `status`, and ui/board_v2/players/capture_player_state.py publishes those rather than this file restating them. Five of the six strengthen a live duty action; Road Engineer's two records are implemented_scaffolded, because road building is not run yet. So `shortLabel` here says WHERE the boost lands and that it scales per acolyte, and never the magnitude -- a \"+1 piety\" written here would be a second owner of a number the engine already states, which is the exact fault this file was created to end. A space holds one acolyte, or two while a Chapter House is active, which is why no box is drawn for more than two.",
+  "activities": {
+    "fields": {
+      "name": "Fields",
+      "shortLabel": "Each acolyte here strengthens Produce Wheat"
+    },
+    "road_engineer": {
+      "name": "Road Engineer",
+      "shortLabel": "Each acolyte here strengthens Build Roads",
+      "unresolved": "Road Engineer is the one space whose boost is not live: duty_enhancements.py carries two records for it, build_roads_deferred and construct_road_deferred, both implemented_scaffolded. The box is drawn and the acolytes count; what they do is waiting on road building."
+    },
+    "stone_mason": {
+      "name": "Stone Mason",
+      "shortLabel": "Each acolyte here strengthens Produce Stone"
+    },
+    "alms_house": {
+      "name": "Alms House",
+      "shortLabel": "Each acolyte here raises the Duty Value you may reach when you give alms"
+    },
+    "engraver": {
+      "name": "Engraver",
+      "shortLabel": "Each acolyte here strengthens Silversmith"
+    },
+    "vestry": {
+      "name": "Vestry",
+      "shortLabel": "Each acolyte here strengthens Devotion"
+    }
+  },
   "duties": {
     "clerical": {
       "actionA": {
