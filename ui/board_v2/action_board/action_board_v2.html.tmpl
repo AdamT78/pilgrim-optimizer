@@ -24,6 +24,12 @@
      using one colour is exactly when it stops being a literal. Matching by eye is how a board
      ends up with two nearly-identical greys and no way to tell which is the mistake. */
   --edge:#6a6252; --edge-lit:#9d9079;
+  /* THE QUIETEST TYPE ON THE BOARD: a column heading in the seat table, the "Special activities"
+     line on a player board, a store's ceiling beside its name -- and the wordmark, which is
+     inked in it. Two things matching by eye is exactly when a literal should stop being one;
+     the wordmark was asked for in "the same gray as Piety in the seat table" and this is the
+     only way to say that and have it stay true. */
+  --caption:#5d6166;
   --panel:#0e0d0b; --panelline:#46413710;
   /* THE PLATE, AND NOW THE TILE'S. It was written once, in .seal.plate, while the tile under it
      was near-black -- so a cut-out icon sat on a visible coloured square. The tile carries the
@@ -874,10 +880,10 @@ body.measuring #canvaskeys{display:block}
 /* The ceiling beside the name, which is a rule and not a layout note: round_end.py loses wheat
    and stone above six and leaves silver alone. The recording publishes which, so the page states
    the difference rather than deciding it. */
-#mine .pm-cap{color:#5d6166}
-#mine .pm-acth{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+#mine .pm-cap{color:var(--caption)}
+#mine .pm-acth{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
   text-transform:uppercase;margin:14px 0 7px}
-#mine .pm-slotcap{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+#mine .pm-slotcap{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
   text-transform:uppercase}
 #mine .pm-acts{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
 #mine .pm-act{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -908,15 +914,18 @@ body.measuring #canvaskeys{display:block}
   padding:10px 18px 8px;font:14px/1.5 Georgia,serif;color:#e2d7bc}
 #seats *{box-sizing:border-box}
 #seats table{width:100%;border-collapse:collapse}
-#seats th{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+#seats th{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
   text-transform:uppercase;text-align:right;padding:0 0 6px;white-space:nowrap}
-#seats th.st-w{text-align:left}
+/* THE FIRST COLUMN IS INSET. A swatch on the panel's own content edge reads as the start of
+   the frame rather than as the start of a row, and the eye loses which colour belongs to which
+   name. The header moves with it so the two stay on one line. */
+#seats th.st-w{text-align:left;padding-left:8px}
 /* TABULAR FIGURES, because this is a column of numbers to compare down rather than words to
    read across -- and Georgia's own figures are old-style, so without this the counters in one
    column sit at four different heights. */
 #seats td{font:14px/17.5px Georgia,serif;color:#879099;font-variant-numeric:tabular-nums;
   text-align:right;padding:6px 0;border-top:1px solid #17150f}
-#seats td.st-w{text-align:left}
+#seats td.st-w{text-align:left;padding-left:8px}
 /* THE ACTING SEAT'S ROW IS LIT, and that is the only state this table has. The prototype let a
    row be clicked to choose whose board was shown below; there is one board drawn and it is the
    acting seat's, so a row that could be pressed and changed nothing would be a control that
@@ -1099,7 +1108,20 @@ __ORBIT_CSS__
 /* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
    purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
    that looks like text rather than like a drawing. `width:auto` is the sizing: see drawLogo. */
-.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
+/* THE WORDMARK IS STILL THE PICTURE, AND IT IS STILL WHAT MEASURES ITSELF. The artwork is one
+   tan colour with an alpha channel, so it is INKED BY MASKING rather than by filtering: a
+   filter would land near the seat table's grey and this lands on it exactly. The <img> stays
+   because its own aspect is where the width comes from -- geometry publishes an inset and a
+   height and no width, so that a width cannot exist anywhere to go stale -- and the ink is a
+   box the same size, masked by the same file.
+
+   HIDDEN RATHER THAN REMOVED, for that reason: visibility:hidden leaves the element laid out
+   and measurable where display:none would take the aspect away with it. */
+.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none;
+  visibility:hidden}
+#logoink{position:absolute;pointer-events:none;background:var(--caption);
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 /* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
    DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
    own type in gold; this is small and grey, like the go-live round under a building's name,
@@ -4164,11 +4186,40 @@ function drawLogo(){
   var src = IMAGES["logo"];
   if (!src) return;
   var free = freeColumnWidth();
+  var top = GEO.slots.actionA.y - LIFT;
   var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
-                              top: px(GEO.slots.actionA.y - LIFT)});
+                              top: px(top)});
   e.id = "logo";
   e.src = src;
   e.alt = "Pilgrim";
+
+  // AND THE INK, WHICH IS THE SAME BOX MASKED BY THE SAME FILE. See .blogo: the picture is one
+  // tan colour and is inked by masking rather than filtering, so the grey is the seat table's
+  // own and not an approximation of it.
+  //
+  // CENTRED ON THE TABLE BELOW IT AND NOT STOOD ON THE MARGIN. The column holds three things
+  // and two of them span it; a wordmark on the left margin reads as the start of a line that
+  // is not there. It still BEGINS from the column's own inset -- the same number the table and
+  // the player board are inset by -- and is then centred in what that inset leaves.
+  //
+  // AFTER THE PICTURE HAS DECODED, because the width is the drawing's: naturalWidth is 0 until
+  // then and a box of nothing is what the first version of this drew.
+  var ink = document.getElementById("logoink");
+  if (ink) ink.remove();
+  var place = function(){
+    if (!e.naturalHeight) return;
+    var w = GEO.logo.height * (e.naturalWidth / e.naturalHeight);
+    var inner = free - 2 * GEO.column.inset;
+    var left = (GEO.logo.x - free) + Math.max(0, (inner - w) / 2);
+    e.style.left = px(left);
+    var mark = el("div", null, {left: px(left), top: px(top),
+                                width: px(w), height: px(GEO.logo.height)});
+    mark.id = "logoink";
+    mark.style.webkitMaskImage = "url(" + src + ")";
+    mark.style.maskImage = "url(" + src + ")";
+  };
+  if (e.complete) place();
+  else e.onload = place;
 }
 
 function drawRound(){

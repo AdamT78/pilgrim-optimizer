@@ -862,3 +862,69 @@ def test_neither_one_line_fact_is_in_a_box(page):
         body = block[start:block.index("}", start)]
         assert "border:" not in body and "background:" not in body, (
             "%s draws a frame or a fill round one line of type: %s" % (name, body))
+
+
+def test_the_wordmark_is_centred_on_the_table_and_inked_in_its_grey(page):
+    """TWO THINGS ASKED FOR TOGETHER, AND THEY ARE ONE IDEA: the wordmark belongs to the column,
+    not to its left margin.
+
+    CENTRED, because the column holds three things and two of them span it -- a name on the left
+    margin reads as the start of a line that is not there. It still BEGINS from the column's own
+    inset, the same number the table and the player board are inset by, and is then centred in
+    what that inset leaves.
+
+    AND INKED IN THE SEAT TABLE'S OWN GREY, which is `--caption` and not a literal: the board's
+    palette note says two things using one colour is exactly when it stops being a literal, and
+    "the same gray as Piety in the seat table" is only sayable once the grey has a name. The
+    masking is what makes it exact -- a filter would land near it.
+
+    Falsify: stand it on the margin; centre it on the free column rather than on the table, which
+    is 16px out; ink it with a filter; ink it with a second grey that matches by eye.
+    """
+    draw = page[page.index("function drawLogo(){"):page.index("function drawRound(){")]
+    assert "GEO.column.inset" in draw, (
+        "the wordmark is centred on something other than the table's own width")
+    assert "(inner - w) / 2" in draw, "the wordmark is not centred in what the inset leaves"
+    # ASKED OF THE CODE AND NOT OF THE PROSE. The note beside this says the word "filtering",
+    # which is what the first version of this guard matched on.
+    code = "\n".join(line for line in draw.split("\n") if not line.strip().startswith("//"))
+    assert "filter:" not in code and "style.filter" not in code, (
+        "the wordmark is inked by filtering, which lands near the grey rather than on it")
+
+    block = page[page.index(":root{"):page.index("}", page.index(":root{"))]
+    assert "--caption:" in block, (
+        "the caption grey has no name, so the wordmark and the table match only by eye")
+    ink = page[page.index("#logoink{"):page.index("}", page.index("#logoink{"))]
+    assert "var(--caption)" in ink, "the wordmark is inked in a literal: %s" % ink
+    seats = page[page.index("#seats th{"):page.index("}", page.index("#seats th{"))]
+    assert "var(--caption)" in seats, (
+        "the seat table's headings no longer read the named grey, so the two can drift apart")
+
+
+def test_the_seat_swatches_are_off_the_panel_s_edge(page):
+    """A SWATCH ON THE CONTENT EDGE READS AS THE START OF THE FRAME rather than the start of a
+    row, and the eye loses which colour belongs to which name.
+
+    THE HEADER MOVES WITH IT, so "Seat" and the swatches stay on one line -- insetting only the
+    cells would leave the heading hanging to the left of its own column.
+
+    Falsify: inset the cells and not the heading; move the swatch with a margin, which shifts the
+    colour and leaves the name where it was.
+    """
+    block = page[page.index("#seats{"):page.index("/* ---- the alms table")]
+    for selector in ("#seats th.st-w{", "#seats td.st-w{"):
+        start = block.index(selector)
+        rule = block[start:block.index("}", start)]
+        assert "padding-left:" in rule, (
+            "%s is not inset, so its swatch sits on the panel's edge: %s" % (selector, rule))
+    th = block[block.index("#seats th.st-w{"):block.index("}", block.index("#seats th.st-w{"))]
+    td = block[block.index("#seats td.st-w{"):block.index("}", block.index("#seats td.st-w{"))]
+    import re
+    def pad(rule_text):
+        # The slice stops before the closing brace, so the last declaration has no terminator.
+        found = re.search(r"padding-left:\s*([^;}]+)", rule_text)
+        assert found, "no padding-left in %r" % rule_text
+        return found.group(1).strip()
+    assert pad(th) == pad(td), (
+        "the heading is inset %s and the cells %s, so they are not on one line"
+        % (pad(th), pad(td)))
