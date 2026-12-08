@@ -360,3 +360,121 @@ def test_the_render_draws_it(page):
     call = page.index("  drawAlmsTable();")
     assert page.index("  drawBuildings();") < call < page.index("  placeControlColumn();"), (
         "the call has moved out of the block that says what a render draws")
+
+
+# ---------------------------------------------------------------- the seat table's drawing
+
+
+def _draw_seat_table(page):
+    start = page.index("function drawSeatTable(){")
+    return page[start:page.index("function freeColumnWidth(){", start)]
+
+
+def test_the_seat_table_stands_on_its_foot_in_a_measured_column(page):
+    """TWO HALVES, AND ONLY ONE OF THEM CAN BE GEOMETRY'S.
+
+    The column is the room to the LEFT of the 1400-wide module, and how wide that is depends on
+    which canvas the board was dropped into -- a build input geometry.py never sees. So the x and
+    the width are measured here, the way the wordmark's already are, and the FOOT comes from
+    geometry: the alms table's foot, which is the card row's.
+
+    AND IT IS PLACED BY ITS FOOT AND NOT ITS TOP, because its height is its contents'. Two seats
+    make a shorter table than four, and the line that has to hold is the bottom one -- "I want
+    the lower edge of the seat table to be on the same horizontal line as the lower edge of the
+    alms table".
+
+    Falsify: place it by its top; type the inset or the foot; measure the foot off the alms
+    table's rendered box, which is the same number by a longer route and a second owner.
+    """
+    body = _draw_seat_table(page)
+    assert "GEO.column.footY" in body, "the foot is not geometry's"
+    # THREE READINGS OF THE INSET: the refusal when the column is too narrow to hold anything,
+    # the left edge, and the width. A page that typed 16 and 32 into the last two still reads it
+    # once for the refusal, so counting is what tells those apart.
+    assert body.count("GEO.column.inset") >= 3, (
+        "the inset is read %d times, and the left edge and the width are two of the three -- "
+        "one of them has been typed" % body.count("GEO.column.inset"))
+    assert "bottom:" in body, "the table is placed by its top, so its foot moves with its height"
+    assert "top:" not in body, "the table is placed by its top as well as its foot"
+    for literal in ("302", "607", "16)", "639"):
+        assert literal not in body, (
+            "drawSeatTable contains the literal %s, and the column's numbers are either "
+            "geometry's or measured" % literal)
+
+
+def test_the_free_column_is_measured_in_one_place(page):
+    """FOUR COPIES OF ONE MEASUREMENT IS FOUR CHANCES TO DISAGREE about where the canvas begins.
+
+    The expression `stageBox().w - GEO.canvas.width` was written out four times before this: the
+    wordmark's placement, the overflow counter's fair ground, the overhang report's left edge,
+    and the two tables that stand in that column. They are one function now.
+
+    Falsify: write the expression out again anywhere; give the helper a second definition.
+    """
+    assert page.count("stageBox().w - GEO.canvas.width") == 1, (
+        "the free column is measured in %d places"
+        % page.count("stageBox().w - GEO.canvas.width"))
+    assert page.count("function freeColumnWidth(){") == 1
+    assert page.count("freeColumnWidth()") >= 4, (
+        "the helper has fewer readers than the expression had copies, so something still "
+        "measures the column its own way")
+
+
+def test_the_points_column_admits_what_is_not_in_it(page):
+    """A COLUMN CALLED POINTS WITH NO NOTE READS AS A FINAL SCORE.
+
+    score_breakdown implements five categories and names four it does not -- Pilgrim Trails,
+    Pilgrimage Sites, Cardinal Favours, and road/shrine/market-port placement. A scoreboard that
+    showed the total and said nothing would be stating a score that is a subtotal, which is the
+    one thing a scoreboard must not do.
+
+    Falsify: drop the title; build it from a list typed here rather than the engine's own.
+    """
+    body = _draw_seat_table(page)
+    assert "SEATS.deferredScoring" in body, (
+        "the Points column does not read the engine's list of what it has left out")
+    assert "not counted yet" in body
+
+
+def test_the_acting_row_is_lit_and_nothing_in_the_table_can_be_pressed(page):
+    """THE PROTOTYPE'S ROWS COULD BE CLICKED to choose whose board was shown below. There is one
+    board drawn and it is the acting seat's, so a row that could be pressed and changed nothing
+    would be a control that lies -- worse than no control, because it invites a press.
+
+    Falsify: put the click handler back; light every row; light none.
+    """
+    body = _draw_seat_table(page)
+    assert "onclick" not in body and "addEventListener" not in body, (
+        "the seat table has grown a control, and there is nothing for it to change")
+    assert "st-acting" in body, "no row is lit, so the table does not say whose turn it is"
+    assert "row.acting" in body, "the lit row is not the one the engine says is acting"
+
+
+def test_every_class_the_seat_table_adds_is_prefixed(page):
+    """`w`, `fp` and a bare `i` are all plausible names here and two of them are taken on this
+    board. The alms table's prototype wore `.art` by accident and arrived with a lit frame round
+    its figures; this is the same guard, asked of the stylesheet rather than of the JS, because
+    the stylesheet is where a bare name does its damage.
+
+    ASKED BOTH WAYS. Every class the table's own block defines is prefixed, and every class the
+    function names is one the block defines -- so neither a bare selector nor a class with no
+    rule behind it can pass.
+
+    Falsify: style a bare `.w`; name a class in the JS that the block does not define; drop the
+    prefix from one of them.
+    """
+    import re
+    block = page[page.index("#seats{"):page.index("/* ---- the alms table")]
+    defined = set(re.findall(r'\.([A-Za-z][\w-]*)', block))
+    assert defined, "the seat table's stylesheet defines no classes at all"
+    stray = sorted(c for c in defined if not c.startswith("st-"))
+    assert not stray, (
+        "the seat table's stylesheet styles unprefixed classes, which belong to the board: %s"
+        % stray)
+
+    body = _draw_seat_table(page)
+    used = {m for m in re.findall(r'"(st-[\w-]+)"', body)}
+    assert used, "drawSeatTable names no classes, so the block below is styling nothing"
+    unknown = sorted(used - defined)
+    assert not unknown, (
+        "drawSeatTable names classes the stylesheet does not define: %s" % unknown)

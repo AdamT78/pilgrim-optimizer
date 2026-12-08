@@ -1049,6 +1049,27 @@ ALMS = {"x": ALMS_X, "y": ALMS_Y, "width": ALMS_W, "height": ALMS_H,
         "figH": ALMS_FIG_H, "rowH": ALMS_ROW_H, "rowGap": ALMS_ROW_GAP,
         "spaceH": ALMS_SPACE_H}
 
+# ---- THE COLUMN BESIDE THE BOARD, WHICH THIS FILE CAN ONLY HALF DESCRIBE ----------------------
+#
+# The seat table and the player board stand in the canvas's free column -- the room to the LEFT
+# of the 1400-wide module -- and how wide that column is depends on which canvas the board was
+# dropped into, which is a build input this file never sees. drawLogo() already works it out the
+# only way it can be known, by subtracting the module from the stage, and these two use the same
+# measurement.
+#
+# SO WHAT IS PUBLISHED HERE IS THE HALF THAT IS A RELATIONSHIP: the inset from the column's own
+# edges, which is the board's gap and the same one the wordmark stands on, and the line the seat
+# table's foot sits on, which is the alms table's foot and therefore the card row's. "I want the
+# lower edge of the seat table to be on the same horizontal line as the lower edge of the alms
+# table" is the request, and that is the form it is kept in.
+#
+# AND NO x OR width, DELIBERATELY. A rect here would be a box this file does not own and cannot
+# check -- and test_every_rect_geometry_publishes_is_on_the_page would send the canvas check
+# looking for it.
+COLUMN_INSET = GAP
+COLUMN_FOOT = ALMS_Y + ALMS_H                    # 302, the alms table's foot
+COLUMN = {"inset": COLUMN_INSET, "footY": COLUMN_FOOT}
+
 
 def building_grid_height() -> int:
     """The box the sites are centred in, which is the canvas below the grid less the round."""
@@ -1467,6 +1488,9 @@ def as_dict() -> dict:
         # exists to catch, and it is why this arrived with the table rather than with the
         # anchors.
         "alms": dict(ALMS),
+        # THE COLUMN'S TWO NUMBERS, AND NOT A RECT. See COLUMN: the width is the stage's less
+        # the module's and the page measures it, as the wordmark already does.
+        "column": dict(COLUMN),
         # NO HEIGHT AND NO y. The height is the drawing's own -- see LOGO_W -- and the top is the
         # card row's, which the page already works out from the slot and the lift it is drawn at.
         "logo": {"x": LOGO_X, "height": LOGO_H},
@@ -1724,6 +1748,14 @@ def check() -> list:
                    % (ALMS["y"] + ALMS["height"], building_site_y(12)))
     if ALMS["x"] < 0:
         bad.append("the alms table starts at %d, which is off the canvas" % ALMS["x"])
+    # ---- AND THE COLUMN'S FOOT IS THE ALMS TABLE'S, which is the request in the form it was
+    # made: one horizontal line under both, whatever height either turns out to want.
+    if COLUMN["footY"] != ALMS["y"] + ALMS["height"]:
+        bad.append("the column's foot is %d and the alms table ends at %d"
+                   % (COLUMN["footY"], ALMS["y"] + ALMS["height"]))
+    if COLUMN["inset"] != LOGO_X:
+        bad.append("the column insets its contents by %d and the wordmark stands at %d, so two "
+                   "things in one column are on two margins" % (COLUMN["inset"], LOGO_X))
     # ---- AND THE FOUR SPACES ARE BUILT OUT OF THE TRACK'S OWN RHYTHM, which is what makes every
     # box edge land on a row edge instead of halfway down one.
     if ALMS_SPACE_H != 2 * (ALMS_ROW_H + ALMS_ROW_GAP):
