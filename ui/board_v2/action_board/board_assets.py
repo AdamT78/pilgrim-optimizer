@@ -264,6 +264,45 @@ def control_text() -> dict:
             for k in G.CONTROL_NAMES}
 
 
+def activity_text(ids) -> dict:
+    """What each of the six Special Activity spaces is called. The same file owns this too.
+
+    THE KEYS ARE HANDED IN RATHER THAN LISTED HERE, which is the one difference from
+    control_text. The controls are the board's own and geometry names them; the six spaces are
+    the ENGINE's -- SPECIAL_ACTIVITY_IDS -- and their ORDER is the row they are drawn in, so a
+    list typed here would be a second copy of something that can be renamed and reordered
+    upstream. This module must not import the engine either: it is read in the lane that runs on
+    whatever Python a laptop has. So the recording carries the ids, the caller passes them, and
+    this answers with the wording for exactly those, in exactly that order.
+
+    AND THE WORDING CARRIES NO MAGNITUDE. duty_enhancements.py already states each boost's
+    effect -- "+1 piety" -- so a number here would be a second owner of it; see the
+    `activitiesNote` in duty_text.json, which says so at length.
+
+    REFUSES RATHER THAN FALLING BACK. A box with no name draws as an empty box and nothing says
+    so, which is the same invisible loss control_text refuses for the same reason.
+    """
+    if not TEXT_FILE.is_file():
+        raise SystemExit("duty_text.json is not at %s -- the board has nothing to print" % TEXT_FILE)
+    d = json.loads(TEXT_FILE.read_text(encoding="utf-8")).get("activities", {})
+    wanted = [str(key) for key in ids]
+    if not wanted:
+        raise SystemExit("no Special Activity ids were handed to activity_text, so the six "
+                         "boxes would be drawn with no names at all")
+    missing = [k for k in wanted if not (d.get(k) or {}).get("name")]
+    if missing:
+        raise SystemExit("duty_text.json's activities block has no name for %s"
+                         % ", ".join(missing))
+    spare = sorted(set(d) - set(wanted))
+    if spare:
+        raise SystemExit(
+            "duty_text.json's activities block names %s, which the engine's own list does not "
+            "-- a space has been renamed or removed upstream and the wording has not followed"
+            % ", ".join(spare))
+    return {k: {"name": d[k]["name"], "shortLabel": d[k].get("shortLabel", "")}
+            for k in wanted}
+
+
 def slot_of(rel: str, entry: dict) -> str | None:
     """Which slot a recorded file belongs in: left, right, master, or nothing.
 

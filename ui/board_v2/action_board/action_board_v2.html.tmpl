@@ -1134,6 +1134,11 @@ var BUILD  = __BUILD__;
 // ui/board_v2/buildings/capture_building_state.py and named from configs/buildings.json --
 // see building_stack() in the generator for why those are two files and not one.
 var BUILDINGS = __BUILDINGS__;
+// EVERY SEAT'S OWN NUMBERS, for the three tables in the column beside the board: the Alms
+// table, the seat table and the acting seat's player board. Recorded by
+// ui/board_v2/players/capture_player_state.py and shaped by seat_tables(), which refuses a
+// recording the tables cannot draw rather than letting the page draw something plausible.
+var SEATS = __SEATS__;
 // NO WHEEL DRAWING IN v2. Nine rectangles stand where it stood, so the 59 KB of borrowed
 // markup is not inlined and geometry.WHEEL_ASSET is never read. What arrives instead is the
 // two numbers the sliders start at, so the defaults live in the generator with every other
