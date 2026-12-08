@@ -585,7 +585,7 @@ def test_the_pool_draws_what_fits_and_chips_the_rest(page, geo_dict):
     out = _node(_STUB + "var GEO = %s;\n" % json.dumps(geo_dict)
                 + _function(page, "poolFigures"),
                 "[[0,5],[4,5],[5,5],[6,5],[12,5],[8,8]].map(function(q){"
-                "  var h = host(); poolFigures(h, q[0], q[1], 0);"
+                "  var h = host(); poolFigures(h, q[0], q[1], 'green');"
                 "  return [q[0], q[1], counts(h)]; })")
     for count, room, got in out:
         shown = got["figs"]
@@ -791,3 +791,74 @@ def test_the_slot_pips_say_what_takes_a_slot_and_what_shape_it_is(page):
     assert kinds.index("pm-built") < kinds.index("pm-donated") < kinds.index("pm-favour"), (
         "the pips are filled in another order than the names beneath them are listed")
     assert "hired" not in kinds, "a hired building is being counted against a slot"
+
+
+def test_the_village_is_not_drawn_in_the_seat_s_own_colour(page):
+    """A SERF IS NOT AN ACOLYTE, AND THE BOARD MUST NOT SAY IT IS.
+
+    The village holds serfs and the abbey holds this seat's acolytes; Ordination is what turns
+    one into the other. Drawing both in the seat's robe would say a player with eight serfs and
+    three acolytes has eleven acolytes -- a count the seat table, the wheel and the score all
+    disagree with, and nothing on screen would show which was wrong.
+
+    HOOD.dummy IS THE BOARD'S OWN NEUTRAL FIGURE and is reused rather than a fifth colour being
+    invented. The two never share a frame -- the dummies stand on the wheel -- so there is
+    nothing for the borrowed colour to be confused with.
+
+    Falsify: draw the village in the seat's robe; draw the abbey in the neutral one, which is the
+    same error pointing the other way; give the pools one colour between them.
+    """
+    body = _draw_player_board(page)
+    village = body[body.index('["Village"'):body.index('["Abbey"')]
+    abbey = body[body.index('["Abbey"'):body.index(".forEach(function(pool)")]
+    assert "HOOD.dummy" in village, (
+        "the village is drawn in a seat's colour, which says its serfs are acolytes")
+    assert "HOOD.order[seat.seat]" in abbey, (
+        "the abbey is not drawn in this seat's own colour")
+    assert "HOOD.dummy" not in abbey, "the abbey is drawn in the neutral figure's colour"
+
+
+def test_the_two_rows_of_six_are_one_grid(page):
+    """THE COUNTERS STAND ON THE ACTIVITIES' COLUMNS, which is what makes Piety sit over Stone
+    Mason and Silver over Vestry. Two rows each flexing to their own contents drift apart the
+    moment a name wraps or a number gains a digit -- which is what they did.
+
+    AND THE ABBEY HANGS ON THE RIGHT EDGE, which is Vestry's: the pools are spread to the
+    panel's content box, so the last activity column and the abbey end on one line without
+    either row knowing about the other.
+
+    Falsify: flex either row; give the resources four columns of their own; left-align the
+    pools, which puts the abbey wherever the village's width leaves it.
+    """
+    block = page[page.index("#mine{"):page.index("/* ---- the seat table")]
+
+    def rule(selector):
+        start = block.index(selector)
+        return block[start:block.index("}", start)]
+
+    for row in ("#mine .pm-res{", "#mine .pm-acts{"):
+        assert "grid-template-columns:repeat(6,1fr)" in rule(row), (
+            "%s is not on the six-column grid: %s" % (row, rule(row)))
+    assert "grid-column:1 / span 2" in rule("#mine .pm-side{"), (
+        "the two one-line facts do not take the columns the resources leave empty")
+    pools = rule("#mine .pm-pools{")
+    assert "justify-content:space-between" in pools and "width:100%" in pools, (
+        "the pools are not spread to the panel, so the abbey does not end on Vestry's edge")
+    assert "text-align:center" in rule("#mine .pm-lab{"), (
+        "the pool labels are not centred over the frames they name")
+
+
+def test_neither_one_line_fact_is_in_a_box(page):
+    """A BOX DRAWN ABOUT ONE LINE OF TYPE READS AS A THING TO PRESS, and these are two facts in
+    a row of facts -- the trade route count and the slot pips, standing in the columns the four
+    resources leave empty. Nothing else on this panel frames a single line either.
+
+    Falsify: frame either of them; give them a background, which is the same claim in a quieter
+    form.
+    """
+    block = page[page.index("#mine{"):page.index("/* ---- the seat table")]
+    for name in ("#mine .pm-rt{", "#mine .pm-side > div{"):
+        start = block.index(name)
+        body = block[start:block.index("}", start)]
+        assert "border:" not in body and "background:" not in body, (
+            "%s draws a frame or a fill round one line of type: %s" % (name, body))
