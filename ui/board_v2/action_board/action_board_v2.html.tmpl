@@ -125,7 +125,15 @@
   --tile-alpha:55%;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:#07070a;color:var(--ink);
+/* ONE BLACK, EVERYWHERE BEHIND THE BOARD. There were three: the canvas at --film-black, this
+   page at #07070a and full screen at #000, so the canvas sat on a surround that differed in
+   lightness AND in hue. On a laptop the stage nearly fills the window and the surround is a thin
+   strip nobody reads; on a widescreen it is a visible rectangle with the board inside it, which
+   says "a page showing a board" rather than "a board".
+   THIS IS THE SAME ARGUMENT ONE LEVEL OUT. #stage was given --film-black for exactly this reason
+   -- see the note there about the seam down the left edge of the module -- and the page behind
+   it was left as it was. */
+html,body{margin:0;background:var(--film-black);color:var(--ink);
   font:13px/1.4 ui-sans-serif,system-ui,sans-serif}
 
 /* ---- the strip and the pane. NEITHER IS THE BOARD. -------------------------------------- */
@@ -206,7 +214,9 @@ html,body{margin:0;background:#07070a;color:var(--ink);
    hiding one and zeroing the other is enough and the scale follows. */
 body.full #top,body.full #note,body.full #pane{display:none}
 body.full #wrap{padding:0;align-items:center;min-height:100vh}
-body.full{background:#000}
+/* AND FULL SCREEN TAKES THE PAGE'S OWN BLACK rather than overriding it with a fourth one. It
+   used to set #000, which was the most visible of the three joins because full screen is the
+   mode with nothing else on the page to look at. */
 #fit{transform-origin:top left}
 /* ---- the canvas check: how much is left beside the module ------------------------------- */
 /* THE MODULE IS PUSHED FLUSH RIGHT, because the right is where it lives and the left is what

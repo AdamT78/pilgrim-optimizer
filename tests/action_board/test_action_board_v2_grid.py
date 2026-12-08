@@ -5561,6 +5561,24 @@ def test_the_board_is_the_same_black_the_clip_is_drawn_on(tmpl):
     assert board.get("background") == "var(--film-black)", (
         "the canvas is not the clip's black, so a lit tile draws a rectangle: %s" % board)
 
+    # AND EVERYTHING BEHIND THE BOARD IS THE SAME BLACK, which is the same argument two levels
+    # further out and was found on a widescreen rather than reasoned to. There were three: the
+    # board and the stage at --film-black, the page at #07070a and full screen at #000. On a
+    # laptop the stage nearly fills the window and the surround is a strip nobody reads; at 3440
+    # wide it is 700px of a different black down each side, with the board sitting in it as a
+    # visible rectangle -- which says "a page showing a board" rather than "a board".
+    #
+    # ASKED OF THE RULES THAT PAINT THE SURROUND, not of the whole sheet: the lab's own chrome
+    # is meant to be a different colour, because it is not the board.
+    for sel in ("html,body", "#stage"):
+        rule = _rule(tmpl, sel)
+        assert rule.get("background") == "var(--film-black)", (
+            "`%s` paints a different black from the canvas, so the board wears an edge: %s"
+            % (sel, rule))
+    assert "body.full{background:" not in tmpl, (
+        "full screen overrides the page's black with a fourth one, which is the join with "
+        "nothing else on the page to look at")
+
     # EVERY CLIP, NOT THE CLIP. There is more than one film now and they share one canvas, so
     # they have to share one ground: a clip drawn on a different black cannot be absorbed by the
     # same --film-black and would wear a rectangle in its own phase only, which is the kind of
