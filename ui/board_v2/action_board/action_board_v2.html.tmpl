@@ -2639,7 +2639,6 @@ function engravingInk(b){
 // so every site is the same height whether or not it has one -- which means the box the grid
 // centres is one line short of what a column occupies, and without this the bottom row's round
 // sat 3px from the canvas edge.
-var BUILDING_ROUND_DROP = 20;
 
 // HOW TALL AN ACOLYTE IN HAND IS DRAWN ON THE STATUS LINE. The line is 29 board pixels and its
 // text sits on a 22 line box; 24 is the tallest figure that rides beside the sentence without
@@ -3365,11 +3364,13 @@ function drawBuildings(){
   }
   if (!isFinite(left)) return;
   var site = GEO.site, flank = site.width + GEO.gapWide;
-  var a = GEO.slots.actionA;
-  // THE FRAME'S FOOT AND THE BOARD'S MARGIN, which is the same pair gridArea uses and for the
-  // same reason: a.x is an anchor now, and reading the vertical gap off it put the grid 192
-  // lower and left six rows 150px short of the room they need.
-  var top = (a.y - LIFT) + a.height + GEO.x0;
+  // THE FRAME'S FOOT AND THE BOARD'S MARGIN, worked out in geometry.py and read here. It is
+  // the same pair gridArea uses and for the same reason: the card's x is an anchor, and reading
+  // the vertical gap off it put the grid 192 lower and left six rows 150px short of the room
+  // they need. It was arithmetic on this line -- `(a.y - LIFT) + a.height + GEO.x0` -- until
+  // geometry had to be able to state where the FIRST SITE lands, which it cannot do while the
+  // page owns the inputs. See building_site_y.
+  var top = GEO.site.gridY;
   // SIX ROWS IS WHAT TWELVE COME TO, and twelve is what a game deals. The count is still read
   // off the recording: the two on disk hold six and twelve, and a grid insisting on six would
   // stack two in a row or leave holes.
@@ -3381,9 +3382,9 @@ function drawBuildings(){
                                   // -- which means the box the grid centres is one line short of
                                   // what a column occupies. Given back here, or the bottom row's
                                   // round sits on the canvas edge.
-                                  height: px(GEO.canvas.height - top - BUILDING_ROUND_DROP),
+                                  height: px(GEO.canvas.height - top - GEO.site.roundDrop),
                                   gridTemplateRows: "repeat(" + perSide + ", var(--site-h))",
-                                  rowGap: px(3 * GEO.gap)});
+                                  rowGap: px(GEO.site.rowGap)});
   group.id = "building-grid";
   group.style.setProperty("--site-w", px(site.width));
   group.style.setProperty("--site-h", px(site.height));

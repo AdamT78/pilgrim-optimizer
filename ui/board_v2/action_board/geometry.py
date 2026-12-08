@@ -491,9 +491,16 @@ STATUS["width"] = 2 * ART_W + ART_GAP
 # the consequence of pinning the stack to the canvas rather than to the module.
 SITE_W = 128                                     # a building site, wide enough for the longest
 SITE_H = 98                                      # name under a 90 x 58 engraving
+# THE TWO COLUMNS' OWN x, NAMED RATHER THAN RE-DERIVED. check() worked each of these out inline
+# three times over, in three slightly different arrangements of the same four names, which is
+# how a reader ends up proving the arithmetic instead of reading the claim.
+BUILDING_LEFT_X = 0                              # filled below, once ROW_X exists
+BUILDING_RIGHT_X = 0
 ENGRAVING_W = 90
 ENGRAVING_H = 58
 ROW_X = (CANVAS_W - GAP - SITE_W - GAP_WIDE) - (2 * ART_W + ART_GAP)   # 220
+BUILDING_LEFT_X = ROW_X - GAP_WIDE - SITE_W      # 60, one wide gap left of the wheel
+BUILDING_RIGHT_X = CANVAS_W - GAP - SITE_W       # 1256, one gap inside the canvas
 
 # THE GAME'S NAME, IN THE CANVAS'S OWN CORNER AND NOT THE MODULE'S.
 #
@@ -975,7 +982,64 @@ BUILDINGS_PAD_Y = CAP_PAD_Y                              # 6
 # instead of recomputing it beside a 16 of its own.
 ART_LIFT = ART_Y - (STATUS["y"] + STATUS["height"] + GAP)    # 186
 ART_Y_LIFTED = ART_Y - ART_LIFT                              # 55, one gap under the status bar
+# WHERE THE CARD ROW ACTUALLY ENDS, NAMED. ART_Y is the unlifted design position and is still
+# what the tithe, the controls and the buildings frame are placed from; the row the player sees
+# is drawn at ART_Y_LIFTED, so its foot is 302 and not 488. That difference has cost a reader
+# the wrong number at least once -- an anchor for anything standing beside the row has to be
+# this one, and naming it is cheaper than remembering which of the two to use.
+ART_FOOT_LIFTED = ART_Y_LIFTED + ART_H                       # 302
 BUILDINGS_ROOM = CANVAS_H - (ART_Y_LIFTED + ART_H + GAP) - GAP
+
+# ---- THE SITE GRID, WHOSE VERTICAL PLACEMENT IS GEOMETRY AND WHOSE HORIZONTAL IS NOT ---------
+#
+# drawBuildings measures the wheel's rendered cells for `left` and `right`, because three
+# sliders decide where those land -- so the columns' x cannot come from here and does not. The
+# grid's TOP, its HEIGHT and its ROW RHYTHM are another matter: they are arithmetic on names
+# this file already owns, and they were arithmetic in the template's JS on two constants the
+# template owned by itself. Both are published now, so the closed form below and the drawing
+# read the same numbers.
+BUILDING_GRID_Y = ART_FOOT_LIFTED + X0                       # 330, the row's foot and a margin
+# THE OPENING ROUND HANGS BELOW A SITE rather than inside it, so every site is the same height
+# whether it has one or not -- which means the box the grid centres is one line short of what a
+# column occupies. Given back here, or the bottom row's round sits on the canvas edge. (This
+# was BUILDING_ROUND_DROP in action_board_v2.html.tmpl, where the closed form below could not
+# see it.)
+BUILDING_ROUND_DROP = 20
+# AND THE RHYTHM, WHICH IS NOT ONE OF THE BOARD'S TWO GAPS AND SO IS NOT IN gaps(). A site
+# carries a name under a picture and the next one's picture must not read as part of it; three
+# gaps is what that came to. check() asserts it is a whole multiple of GAP rather than demanding
+# it be GAP or GAP_WIDE, which is what gaps() demands of everything in it.
+BUILDING_ROW_GAP = 3 * GAP                                   # 48
+
+
+def building_grid_height() -> int:
+    """The box the sites are centred in, which is the canvas below the grid less the round."""
+    return CANVAS_H - BUILDING_GRID_Y - BUILDING_ROUND_DROP
+
+
+def building_site_y(count: int) -> int:
+    """The top of the FIRST building site, for a recording holding `count` buildings.
+
+    THE ONE NUMBER ANYTHING STANDING BESIDE THE STACK NEEDS, and the one that could not be read
+    without a browser until now. The grid is `align-content: center` over rows of SITE_H with
+    BUILDING_ROW_GAP between them, inside a box of building_grid_height() -- so the first row
+    starts half the slack below the grid's own top. A panel aligned to the stack has to agree
+    with that to the pixel, and asking the page for it means asking after layout, asynchronously,
+    which is a measurement and not a relationship.
+
+    A FUNCTION AND NOT A CONSTANT, because the row count is the recording's. Twelve buildings
+    make six rows a side and six make three; the two recordings on disk hold exactly those.
+
+    Falsifying it is easy and that is the point: the rendered first site is at 341 for twelve
+    buildings on today's board, and tests/layout_lab/test_board_v2_geometry_anchors.py holds
+    this to the same arithmetic the template performs.
+    """
+    if count < 1:
+        raise ValueError("a grid of %d buildings has no first site" % count)
+    per_side = -(-count // 2)                                # ceil, as drawBuildings does
+    content = per_side * SITE_H + (per_side - 1) * BUILDING_ROW_GAP
+    slack = building_grid_height() - content
+    return BUILDING_GRID_Y + slack // 2
 BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (BUILDINGS_ROW_H + BUILDINGS_ROW_GAP)
 
 # ---- the acolyte -----------------------------------------------------------------------------
@@ -1378,8 +1442,16 @@ def as_dict() -> dict:
         # The engraving is drawn inside the site rather than being it: a site is sized by the
         # longest NAME it has to carry and the picture sits above the name, so the two numbers
         # are not one number scaled.
+        # AND THE THREE NUMBERS THE GRID IS PLACED BY, which the template used to own: its top,
+        # the round that hangs below the last row, and the rhythm between rows. The template read
+        # `3 * GEO.gap` and a local `BUILDING_ROUND_DROP = 20`, so geometry could not state where
+        # the first site lands -- which is the one thing anything standing beside the stack has
+        # to agree with. NO x AND NO y PAIR TOGETHER HERE: the columns' x is measured off the
+        # rendered wheel and does not belong to this file.
         "site": {"width": SITE_W, "height": SITE_H,
-                 "inkWidth": ENGRAVING_W, "inkHeight": ENGRAVING_H},
+                 "inkWidth": ENGRAVING_W, "inkHeight": ENGRAVING_H,
+                 "gridY": BUILDING_GRID_Y, "rowGap": BUILDING_ROW_GAP,
+                 "roundDrop": BUILDING_ROUND_DROP},
         "gridW": GRID_W,
         "buildings": dict(BUILDINGS, hire=MARK,
                           colX=BUILDINGS_COL_X, colW=BUILDINGS_COL_W,
@@ -1550,19 +1622,46 @@ def check() -> list:
     # against the right's 16, and asymmetric, and is the price of pinning the stack to the canvas
     # rather than to the module. A guard that still asked for ROW_X == X0 would be asking this
     # layout to be the previous one.
-    left_gap = ROW_X - (ROW_X - GAP_WIDE - SITE_W) - SITE_W
-    right_gap = (CANVAS_W - GAP - SITE_W) - (ROW_X + 2 * ART_W + ART_GAP)
+    left_gap = ROW_X - BUILDING_LEFT_X - SITE_W
+    right_gap = BUILDING_RIGHT_X - (ROW_X + 2 * ART_W + ART_GAP)
     if left_gap != right_gap:
         bad.append("the building columns stand %d from the wheel on the left and %d on the right"
                    % (left_gap, right_gap))
     if right_gap != GAP_WIDE:
         bad.append("the building columns stand %d from the wheel, which is not the board's wide "
                    "gap of %d" % (right_gap, GAP_WIDE))
-    if (CANVAS_W - GAP - SITE_W) + SITE_W != CANVAS_W - GAP:
-        bad.append("the right-hand building column does not end one gap inside the canvas")
-    if ROW_X - GAP_WIDE - SITE_W < 0:
+    if BUILDING_RIGHT_X + SITE_W != CANVAS_W - GAP:
+        bad.append("the right-hand building column ends at %d, not one gap inside the canvas"
+                   % (BUILDING_RIGHT_X + SITE_W))
+    if BUILDING_LEFT_X < 0:
         bad.append("the left-hand building column starts at %d, which is off the canvas"
-                   % (ROW_X - GAP_WIDE - SITE_W))
+                   % BUILDING_LEFT_X)
+    # ---- AND THE STACK FITS THE BOX IT IS CENTRED IN, which is the claim building_site_y rests
+    # on. Centring does not fail when the content is taller than the box -- it overflows
+    # symmetrically and the first row's top goes ABOVE the grid, which reads as a stack that has
+    # drifted up rather than as a stack that does not fit. So the slack is asserted, not assumed.
+    full = 12                                    # what a game deals; the recordings hold 6 and 12
+    per_side = -(-full // 2)
+    content = per_side * SITE_H + (per_side - 1) * BUILDING_ROW_GAP
+    if content > building_grid_height():
+        bad.append("six building sites and their gaps come to %d in a box %d deep, so the stack "
+                   "overflows upward out of the grid" % (content, building_grid_height()))
+    if building_site_y(full) < BUILDING_GRID_Y:
+        bad.append("the first building site sits at %d, above the grid's own top of %d"
+                   % (building_site_y(full), BUILDING_GRID_Y))
+    stack_foot = building_site_y(full) + content
+    if stack_foot > CANVAS_H:
+        bad.append("the building stack ends at %d on a canvas %d deep"
+                   % (stack_foot, CANVAS_H))
+    if BUILDING_GRID_Y < ART_FOOT_LIFTED:
+        bad.append("the building grid starts at %d, which is inside the card row that ends at %d"
+                   % (BUILDING_GRID_Y, ART_FOOT_LIFTED))
+    # THE RHYTHM IS A MULTIPLE OF THE BOARD'S GAP rather than one of its two gaps. gaps() holds
+    # the distances that must be GAP or GAP_WIDE and this is not among them -- a site carries a
+    # name under a picture, and three gaps is what keeping the next picture clear of it came to.
+    if BUILDING_ROW_GAP % GAP:
+        bad.append("the building rows stand %d apart, which is not a multiple of the board's "
+                   "gap of %d" % (BUILDING_ROW_GAP, GAP))
     # AND EVERY TILE IS CENTRED IN ITS COLUMN, which is what keeps the marks where they were. Two
     # centrings compose -- tile in column, mark in tile -- and if either drifts the eight emblems
     # slide sideways while every box still looks correctly placed.
