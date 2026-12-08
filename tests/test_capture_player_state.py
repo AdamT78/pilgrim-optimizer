@@ -85,17 +85,33 @@ def test_the_mancala_and_the_map_s_pools_do_not_cross_this_seam() -> None:
     THE ALMS TABLE POOL IS THE EXCEPTION AND MUST BE HERE, because the alms table is one of the
     three tables this record draws and that count is what stands on it.
 
+    ASKED OF THE KEYS AND NOT OF THE TEXT. The first version of this searched the serialised
+    record for the words, and the boost table broke it: `build_roads_deferred` is an action key
+    the registry owns and contains "roads", so a correct record failed. A pool crossing this seam
+    would cross as a FIELD, so fields are what this walks.
+
     Falsify: publish `mancala`; publish the whole `committed` pool rather than its alms entry;
     publish `workforce` wholesale and let the rest ride along.
     """
     recorder = _recorder()
     record = _capture(recorder, load_scenario(SCORING))
-    text = json.dumps(record)
 
-    for absent in ("mancala", "roads", "shrines", "market_ports", "pilgrimage_sites"):
-        assert absent not in text, (
-            "%r reached the player-board record, which already has a home elsewhere" % absent)
-    assert "alms_table_acolytes" in text, (
+    def keys(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from keys(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from keys(value)
+
+    published = set(keys(record))
+    for absent in ("mancala", "workforce", "committed",
+                   "roads", "shrines", "market_ports", "pilgrimage_sites"):
+        assert absent not in published, (
+            "%r is a field of the player-board record, and it already has a home elsewhere"
+            % absent)
+    assert "alms_table_acolytes" in published, (
         "the alms table's own pool did not cross, and the table cannot be drawn without it")
 
 
@@ -198,7 +214,7 @@ def test_the_six_activities_arrive_in_the_board_s_order_and_not_sorted() -> None
     assert record["special_activity_ids"] != sorted(SPECIAL_ACTIVITY_IDS), (
         "the engine's order is now the alphabetical one, so this test can no longer tell a "
         "sorted record from a correct one")
-    assert record["limits"]["special_activity_acolytes"] == MAX_SPECIAL_ACTIVITY_ACOLYTES
+    assert record["limits"]["special_activity_acolytes"]["max"] == MAX_SPECIAL_ACTIVITY_ACOLYTES
 
     occupied = _seat(record, 0)["special_activities"]
     assert list(occupied) == list(SPECIAL_ACTIVITY_IDS), (
@@ -393,3 +409,172 @@ def test_the_trade_route_row_is_each_seat_s_own_count() -> None:
     assert len(set(wanted)) > 1, (
         "both seats now hold the same number of routes, so a recorder publishing one of them "
         "for all would pass: %s" % wanted)
+
+
+def test_a_space_holds_one_acolyte_and_two_only_under_a_chapter_house() -> None:
+    """TWO NUMBERS, NOT ONE, AND THEY WERE PUBLISHED HERE AS ONE.
+
+    MAX_SPECIAL_ACTIVITY_ACOLYTES is 2 and reads like the capacity of a space. It is not:
+    special_activity_capacity returns 1, and 2 only while a Chapter House is active. A box sized
+    for two is right -- a second acolyte can arrive -- but a page told "2" and nothing else would
+    draw two ordinary slots and offer a placement the engine refuses.
+
+    AND WHETHER A CHAPTER HOUSE IS ACTIVE IS NOT A STATE TO READ. The engine decides it inside a
+    turn from the source of the action being taken and keeps nothing afterwards, which is the
+    same reason the hire windows have to travel as lists rather than as a flag. So both
+    capacities travel and the page says "two with Chapter House".
+
+    Falsify: publish the max as the capacity; publish the base as the box size; type either
+    number rather than asking special_activity_capacity for it.
+    """
+    from pilgrim.rules.special_activities import special_activity_capacity
+
+    recorder = _recorder()
+    record = _capture(recorder, load_scenario(ALL_ACTIVITIES))
+    capacity = record["limits"]["special_activity_acolytes"]
+
+    assert capacity["base"] == special_activity_capacity(chapter_house_active=False), (
+        "a space ordinarily holds %d acolytes and the record says %r"
+        % (special_activity_capacity(chapter_house_active=False), capacity["base"]))
+    assert capacity["with_chapter_house"] == special_activity_capacity(
+        chapter_house_active=True), (
+        "with a Chapter House a space holds %d and the record says %r"
+        % (special_activity_capacity(chapter_house_active=True),
+           capacity["with_chapter_house"]))
+    assert capacity["max"] == MAX_SPECIAL_ACTIVITY_ACOLYTES, (
+        "the box is sized for %r and the model accepts %d"
+        % (capacity["max"], MAX_SPECIAL_ACTIVITY_ACOLYTES))
+    assert capacity["base"] < capacity["with_chapter_house"], (
+        "the two capacities are the same number (%s), so publishing one of them would no longer "
+        "lose anything -- and this guard would no longer prove it does" % capacity)
+    assert capacity["with_chapter_house"] <= capacity["max"], (
+        "a Chapter House allows more acolytes than the model will accept: %s" % capacity)
+
+
+def test_the_boost_each_space_gives_is_the_engine_s_registry_and_not_a_pairing_here() -> None:
+    """THE THREAD FROM A PLAYER BOARD TO THE DUTY WHEEL, AND WHY IT IS NOT TYPED.
+
+    Five of the six spaces strengthen a duty action and one does not yet, which is a fact nobody
+    should have to keep in their head while drawing either board. duty_enhancements.py already
+    carries it: one record per boost, with the duty, the action key, an `effect` string written
+    out, and a `status`. The record publishes those records. Pairing the spaces to duty actions
+    in the recorder instead would be a second copy of a mapping that is going to grow -- the
+    registry already holds BUILDING boosts beside these, which is where Mill will land.
+
+    AND THE REGISTRY IS METADATA, SO IT IS CHECKED AGAINST THE HOOKS THAT ACT. Its own docstring
+    says the rules hooks remain the source of truth, which makes "the metadata agrees with the
+    hooks" a claim worth holding rather than assuming: an acolyte is placed on each space in turn
+    and the live hook for its action is asked what it now gives.
+
+    A FINDING THIS TURNED UP, RECORDED RATHER THAN FIXED: Road Engineer's registry record names
+    action_key `build_roads_deferred`, while road_engineer_duty_value_bonus_hook answers only to
+    `build_roads`. The two spellings do not meet. Both of Road Engineer's records are
+    implemented_scaffolded, so nothing reads either one yet, and the board's own behaviour is to
+    draw the space and say nothing about its effect -- which is why this is asserted as the
+    scaffolded state it is, and not papered over with a passing comparison.
+
+    Falsify: pair the spaces to actions in the recorder; publish only the first boost per space;
+    drop the status, which is the difference between a band drawn and a band withheld; let a
+    space claim a boost the hook does not give.
+    """
+    from pilgrim.rules.duty_enhancements import enhancements_by_source
+    from pilgrim.rules.special_activities import (
+        alms_house_duty_value_bonus_capacity,
+        clerical_devotion_bonus,
+        clerical_silversmith_bonus,
+        produce_stone_mason_bonus,
+        produce_wheat_fields_bonus,
+    )
+
+    # The live hook for each action key the registry calls implemented. Named here because this
+    # is the test that checks the registry against them; the recorder names none of them.
+    HOOKS = {
+        "produce_wheat": produce_wheat_fields_bonus,
+        "produce_stone": produce_stone_mason_bonus,
+        "clerical_devotion": clerical_devotion_bonus,
+        "clerical_silversmith": clerical_silversmith_bonus,
+        "give_alms_paid": alms_house_duty_value_bonus_capacity,
+    }
+
+    recorder = _recorder()
+    scenario = load_scenario(SCORING)
+    record = _capture(recorder, scenario)
+    published = record["special_activity_boosts"]
+
+    assert sorted(published) == sorted(SPECIAL_ACTIVITY_IDS), (
+        "the boost table does not cover the six spaces: %s" % sorted(published))
+
+    empty = dataclasses.replace(
+        scenario.state.player_state(PlayerId(0)),
+        special_activities=dataclasses.replace(
+            scenario.state.player_state(PlayerId(0)).special_activities,
+            **{activity_id: 0 for activity_id in SPECIAL_ACTIVITY_IDS},
+        ),
+    )
+
+    live = 0
+    scaffolded = 0
+    for activity_id in SPECIAL_ACTIVITY_IDS:
+        wanted = [entry for entry in enhancements_by_source(activity_id)
+                  if entry.source_type == "special_activity"]
+        assert published[activity_id] == [
+            {"duty": entry.duty, "action_key": entry.action_key,
+             "effect": entry.effect, "status": entry.status}
+            for entry in wanted], (
+            "%s's published boosts are not the registry's: %s against %s"
+            % (activity_id, published[activity_id], wanted))
+
+        for entry in wanted:
+            if entry.status != "implemented":
+                scaffolded += 1
+                continue
+            live += 1
+            hook = HOOKS.get(entry.action_key)
+            assert hook is not None, (
+                "the registry calls %s -> %s implemented and this test knows no hook for it, so "
+                "the metadata is no longer being checked against anything"
+                % (activity_id, entry.action_key))
+            # ---- THE SPACE EMPTY, THEN HOLDING ONE, ASKED OF THE HOOK THAT ACTS.
+            assert hook(empty) == 0, (
+                "%s gives %d from an empty board" % (entry.action_key, hook(empty)))
+            occupied = dataclasses.replace(
+                empty,
+                special_activities=empty.special_activities.with_count(activity_id, 1),
+            )
+            assert hook(occupied) == 1, (
+                "the registry says %s on %s gives %r, and the hook gives %d for one acolyte"
+                % (activity_id, entry.action_key, entry.effect, hook(occupied)))
+
+    assert (live, scaffolded) == (5, 2), (
+        "five spaces boost a live action and Road Engineer carries two scaffolded records; this "
+        "now reads %d live and %d scaffolded" % (live, scaffolded))
+    assert all(entry["status"] == "implemented_scaffolded"
+               for entry in published["road_engineer"]), (
+        "Road Engineer's boosts are no longer scaffolded, so the board may now draw them: %s"
+        % published["road_engineer"])
+
+
+def test_the_wording_file_names_the_engine_s_six_spaces_in_the_engine_s_order() -> None:
+    """THE JOIN BETWEEN THE WORDING AND THE ENGINE, ASKED WHERE THE ENGINE CAN BE IMPORTED.
+
+    ui/board_v2/duty_text.json holds the name of each Special Activity space. The ids it keys
+    them by are the engine's, and the ORDER is the row they are drawn in -- so a space renamed
+    in the engine leaves a name in this file pointing at nothing, and a block sorted
+    alphabetically draws every name under the wrong box without erroring.
+
+    THIS LIVES HERE AND NOT IN tests/layout_lab/test_duty_text.py FOR THE REASON THAT FILE'S
+    LANE EXISTS. The lab lane runs under whatever Python the laptop has and must not import the
+    engine, which needs 3.12. It checks what the file can be held to on its own -- the wording,
+    and that the block is not in alphabetical order. The comparison against SPECIAL_ACTIVITY_IDS
+    needs the engine, so it is asked from the engine's lane.
+
+    Falsify: key the block by display names; drop a space; sort it; let the engine rename a space
+    without the wording following.
+    """
+    text = json.loads(
+        (pathlib.Path(__file__).resolve().parents[1] / "ui" / "board_v2" / "duty_text.json")
+        .read_text(encoding="utf-8")
+    )
+    assert list(text["activities"]) == list(SPECIAL_ACTIVITY_IDS), (
+        "the wording names %s and the engine's row is %s"
+        % (list(text["activities"]), list(SPECIAL_ACTIVITY_IDS)))

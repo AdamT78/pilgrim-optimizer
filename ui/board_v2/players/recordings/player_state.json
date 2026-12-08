@@ -14,7 +14,11 @@
     "vestry"
   ],
   "limits": {
-    "special_activity_acolytes": 2,
+    "special_activity_acolytes": {
+      "base": 1,
+      "with_chapter_house": 2,
+      "max": 2
+    },
     "slots": 6,
     "piety": 12,
     "alms_position": 6,
@@ -26,6 +30,62 @@
     },
     "abbey": null,
     "village": null
+  },
+  "special_activity_boosts": {
+    "fields": [
+      {
+        "duty": "produce",
+        "action_key": "produce_wheat",
+        "effect": "+1 wheat",
+        "status": "implemented"
+      }
+    ],
+    "road_engineer": [
+      {
+        "duty": "build_roads",
+        "action_key": "build_roads_deferred",
+        "effect": "+1 effective Duty Value",
+        "status": "implemented_scaffolded"
+      },
+      {
+        "duty": "construct",
+        "action_key": "construct_road_deferred",
+        "effect": "extra deferred road only if road already included",
+        "status": "implemented_scaffolded"
+      }
+    ],
+    "stone_mason": [
+      {
+        "duty": "produce",
+        "action_key": "produce_stone",
+        "effect": "+1 stone",
+        "status": "implemented"
+      }
+    ],
+    "alms_house": [
+      {
+        "duty": "give_alms",
+        "action_key": "give_alms_paid",
+        "effect": "optional +1 effective Duty Value ceiling",
+        "status": "implemented"
+      }
+    ],
+    "engraver": [
+      {
+        "duty": "clerical",
+        "action_key": "clerical_silversmith",
+        "effect": "+1 silver",
+        "status": "implemented"
+      }
+    ],
+    "vestry": [
+      {
+        "duty": "clerical",
+        "action_key": "clerical_devotion",
+        "effect": "+1 piety",
+        "status": "implemented"
+      }
+    ]
   },
   "alms_table_scoring": [
     0,
