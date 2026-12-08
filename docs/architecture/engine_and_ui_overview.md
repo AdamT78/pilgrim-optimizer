@@ -41,6 +41,16 @@ actions that provably cannot change the outcome. The result is a representation 
 "where the player is in their turn" at all. There is one flag, `resolution_committed`, and
 otherwise a turn either has happened or has not.
 
+One recent addition to that model is worth naming because it is two rules and not one. The Alms
+track runs 0 to `max_position`, and `configs/alms.json` now also carries `first_place_position`,
+the single space above it that the board calls "1st". It holds **one disc** — a capacity, enforced
+by `alms_position_ceiling`, which is a question about the whole table and so cannot be answered by
+a resolver handed one player's state — and standing on it **settles the season** rather than
+winning a comparison, which `_determine_alms_leader` checks before any position is clamped. That
+ordering is the whole of it: every comparison in that function runs positions through
+`clamp_alms_position`, and the track ends at `max_position`, so a disc on the space above would
+otherwise be clamped onto the last row and compared like any other.
+
 That last point is worth stating plainly because the board used to contradict it. **The engine has
 no phases.** The four phases the board once drew, and the two it draws now, are a presentation of
 three moments in a turn — an acolyte has been lifted, the resolution is committed, the turn is
@@ -81,13 +91,59 @@ file. The build then folds every *smaller* reach back in, because holding a buil
 obliges you to use it — the Kogge recording must still offer the plain routes, and where the plain
 sow is already finished the bigger one's extra step gains a `skip` so it can be declined.
 
-Two other recordings exist and are easy to conflate. `capture_building_state.py` records the
-twelve building cards and their ownership, loaded with `--buildings`; the sow recordings hold the
-turn tree, chosen in the page's own dropdown. They are separate files, usually of separate
-positions, and nothing on screen says so.
+Three other recordings exist and are easy to conflate. `capture_building_state.py` records the
+twelve building cards and their ownership, loaded with `--buildings`; `capture_player_state.py`
+records every seat's own numbers for the three tables in the column, loaded with `--seats`; the
+sow recordings hold the turn tree, chosen in the page's own dropdown. They are separate files,
+usually of separate positions, and nothing on screen says so.
 
 A third projection, `pilgrim/io/view.py`'s `view_payload`, is the read-only state the other tools
 draw from. It is a view, not a decision source.
+
+### The three tables in the column
+
+The room to the left of the board's module holds the Alms table, the seat table and one player
+board, and all three are drawn from `capture_player_state.py`'s recording by exactly the rule
+above: the engine decides, the page draws.
+
+What crosses that seam is every seat's village and abbey, the three resources, piety, trade
+routes, the named slot contents with the engine's own used and free counts, the six
+special-activity counts, the alms position, how many alms spaces the seat holds, and
+`score_breakdown()`'s categories with its total.
+
+What deliberately does **not** cross is as load-bearing, because a fact gets exactly one home:
+
+* The nine mancala positions are the duty wheel's — eight duties and the City, each drawing four
+  seat columns from the wheel's own capture. A copy on a player board would be a second place to
+  disagree about where a player's acolytes are standing, and the wheel is the one being looked at.
+* Four of the five committed pools — roads, shrines, market ports, pilgrimage sites — are the
+  map's, drawn where they were committed. `committed.alms_table` is the exception and belongs to
+  the column, because the Alms table is one of these three tables and that count is what stands
+  on it.
+* `PlayerState.victory_points` is a field no rule increments. A seat table printing it would show
+  zero all game and look like a working scoreboard. The Points column is
+  `score_breakdown().implemented_total`, published with the engine's own list of the four
+  categories not in it yet — a total without that list reads as a score when it is a subtotal.
+
+The ceilings the tables draw boxes around are asked for rather than typed, and the difference
+between a rule and a drawing decision is published as such. Two acolytes to a special-activity
+space, six slots counted by `used_player_board_slots` so a donated building keeps the one it took,
+twelve piety and six alms positions are rules. The abbey and the village have **no ceiling at
+all** — `Workforce` refuses a negative count and nothing else — so the recording publishes `null`
+for both and the drawing reaches for the wheel's own overflow chip rather than inheriting a
+number from whoever drew it first. Which resources the round end caps is measured rather than
+listed: the recorder hands `round_end.py`'s own cap function a purse over the cap in every
+resource and publishes whichever come back changed, so a later cap on silver would travel on its
+own.
+
+Two things about slots are worth stating because the drawing got them wrong first. Constructing
+takes a slot and **hiring takes none** — the engine tracks hires in `BuildingHireTurnContext`,
+which carries a tuple of ids and no player state at all. And a building that is not in
+`state.building_availability` has no row in the stack, so the player board names the ones its own
+seat holds. That absence is the whole of what is known about them: the first version of this
+called them "starting buildings the market never offered", which is a history the recording does
+not carry and which setup contradicts — `generator.py` gives every player `active_buildings: []`,
+so nobody starts with a building at all.
 
 ### Why this is a filter and not a second implementation
 
