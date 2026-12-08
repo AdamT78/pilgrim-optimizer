@@ -50,6 +50,7 @@ SFX_DIR = BOARD / "sfx"
 BACKDROP_DIR = BOARD / "backdrop"
 CONTROL_DIR = BOARD / "controls" / "icons"
 ENGRAVING_DIR = BOARD / "buildings" / "engravings"
+LOGO_DIR = BOARD / "logo"
 MANIFEST = BOARD / "metadata" / "action_board.json"
 
 # A duty's marks live under its own folder, beside the pictures of its actions, because they are
@@ -574,6 +575,43 @@ def bundled_engravings() -> tuple[dict, list]:
     if not out:
         notes.append("no building engravings were bundled, so every site draws an empty box")
     return out, notes
+
+def bundled_logo() -> tuple[dict, list]:
+    """The game's name, inlined at the size it was filed rather than at the size it is drawn.
+
+    ONE FILE AND NO FALLBACK. A board with no wordmark is a board with an empty corner, which is
+    a thing you can see; a board with a wordmark nobody can say where it came from is not. So
+    this is gated by the record exactly as every other cut is, and says so in a note when it
+    leaves one out.
+
+    LOSSLESS, FOR THE REASON THE ENGRAVINGS ARE. The drawing is flat colour on transparency and
+    the whole of its shape lives in the alpha channel; a lossy pass frays every edge of a
+    letterform that is mostly edge.
+
+    THE NEWEST VERSION WINS, by the same sort the engravings use: `logo/pilgrim_logo_v02.webp`
+    supersedes v01 by being filed, with nothing here to edit.
+    """
+    notes: list = []
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return {}, ["Pillow is not installed, so the wordmark is not built in."]
+    if not LOGO_DIR.is_dir():
+        return {}, ["no logo/ folder at %s, so the board's corner is empty" % LOGO_DIR]
+    rec: dict = {}
+    if ATTRIB_FILE.is_file():
+        rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = image_suffixes()
+    found = [f for f in sorted(LOGO_DIR.glob("pilgrim_logo_v*"))
+             if f.is_file() and f.suffix.lower() in want]
+    if not found:
+        return {}, ["no pilgrim_logo_v* in %s, so the board's corner is empty" % LOGO_DIR]
+    newest = found[-1]
+    rel = "logo/%s" % newest.name
+    if rel not in rec:
+        return {}, ["%s: no attribution entry, left out" % rel]
+    return {"logo": _inline(newest, None, "WEBP", {"lossless": True})}, notes
+
 
 def cue_voices(slot: str) -> list[pathlib.Path]:
     """Every clip that answers one cue: `general/<CUE_SET>_<slot>[_<voice>]_sfx_vNN.ogg`.

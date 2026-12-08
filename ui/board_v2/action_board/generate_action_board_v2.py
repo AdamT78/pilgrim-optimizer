@@ -1879,6 +1879,7 @@ def build() -> tuple[str, list]:
     # its own box by the stylesheet, and trimming it would make a wide building and a tall one
     # the same height, which is the opposite of what the drawings are for.
     engravings, enotes = assets.bundled_engravings()
+    wordmark, wnotes = assets.bundled_logo()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1918,7 +1919,8 @@ def build() -> tuple[str, list]:
     kinotes += chnotes
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
-    notes += snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes + enotes
+    notes += (snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
+              + enotes + wnotes)
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1954,7 +1956,7 @@ def build() -> tuple[str, list]:
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings}),
+                                  **engravings, **wordmark}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so

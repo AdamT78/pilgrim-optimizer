@@ -883,6 +883,10 @@ body.measuring #canvaskeys{display:block}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
+/* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
+   purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
+   that looks like text rather than like a drawing. `height:auto` is the sizing: see drawLogo. */
+.blogo{height:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
 /* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
    DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
    own type in gold; this is small and grey, like the go-live round under a building's name,
@@ -3584,6 +3588,31 @@ function seatSwatchKey(seat){
 // WHICH ROUND IT IS, ON THE STATUS LINE'S OWN LINE AND AT THE STACK'S OWN EDGE. It is not part
 // of the sentence the status line says -- that line has one job and the pointer cannot move it
 // -- so it is a second object sharing the line's geometry rather than text inside it.
+// THE GAME'S NAME, IN THE CORNER THE ACTION ROW VACATED.
+//
+// AN <img> AND NOT A MASK, which is the opposite of what a building's engraving is and for the
+// opposite reason. An engraving is a shape to be inked -- one file serving the market's amber,
+// four owners' hues and a slate -- so it is a mask with the colour behind it. A wordmark has
+// one colour of its own and always will, so it is simply the drawing.
+//
+// NO HEIGHT ANYWHERE, WHICH IS THE WHOLE OF THE SIZING. geometry.py says how wide the board
+// leaves this corner -- its own margin to one gap short of the first duty card -- and the
+// browser works the height out from the drawing's aspect. The 61px it comes to today is
+// written down in no file, so a wordmark redrawn at another shape comes out right with nothing
+// to edit.
+//
+// AND LEVEL WITH THE CARDS, by the pair placeControlColumn() and gridArea() both use: the
+// slot's own y less the lift the row is drawn at.
+function drawLogo(){
+  var src = IMAGES["logo"];
+  if (!src) return;
+  var e = el("img", "blogo", {left: px(GEO.logo.x), width: px(GEO.logo.width),
+                              top: px(GEO.slots.actionA.y - LIFT)});
+  e.id = "logo";
+  e.src = src;
+  e.alt = "Pilgrim";
+}
+
 function drawRound(){
   if (!BUILDINGS || !BUILDINGS.round) return;
   var S = GEO.status;
@@ -7877,7 +7906,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawRound();
+  drawStatus(); drawArt(); drawMarks(); drawRound(); drawLogo();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go
