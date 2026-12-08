@@ -294,10 +294,24 @@ def main() -> int:
     args = ap.parse_args()
 
     eng = _engine()
+    # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE. The playtest folder is where the
+    # board's own recordings come from and a bare name still means that -- but every scenario in
+    # it has two seats, and the three tables have to be seen at three and four. The positions
+    # that have more seats live elsewhere in scenarios/, so this takes a path as well rather
+    # than asking anyone to copy one into playtest to look at it.
     name = args.scenario if args.scenario.endswith(".json") else args.scenario + ".json"
-    scenario = eng.load(str(SCENARIOS / name))
+    path = pathlib.Path(name)
+    if not path.is_absolute() and not path.parent.parts:
+        path = SCENARIOS / name
+    elif not path.is_absolute():
+        path = ROOT / path
+    if not path.is_file():
+        raise SystemExit(
+            "no scenario at %s. A bare name is looked for under %s; anything with a directory "
+            "in it is read from the repository root." % (path, SCENARIOS))
+    scenario = eng.load(str(path))
     record = capture(scenario.state, scenario.config, eng)
-    record["scenario"] = pathlib.Path(name).stem
+    record["scenario"] = path.stem
 
     # RELATIVE --out LANDS IN recordings/ AND NOT IN THE CURRENT DIRECTORY, which the buildings
     # recorder does not do and which left a stray recording at the repo root the first time this

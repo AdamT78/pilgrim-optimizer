@@ -710,3 +710,34 @@ def test_one_board_is_drawn_and_it_is_the_acting_seat_s(page):
     assert "SEATS.seats[SEATS.actingSeat]" in body, (
         "the drawn board is not the acting seat's")
     assert body.count('box.id = "mine"') == 1, "more than one board is drawn"
+
+
+def test_the_alms_row_holds_a_disc_for_every_seat_the_build_allows(page):
+    """FOUR SEATS CAN SHARE ONE ROW, and the row is sized for exactly that.
+
+    `.am-discs` is a fixed width with a fixed gap, so a fifth disc would not wrap or widen it --
+    it would overflow the frame silently, which is the kind of thing that looks like a rendering
+    glitch and is a counting error. seat_tables() refuses more than four seats, so the two halves
+    hold together; this asserts the arithmetic rather than the eye, because at four the row fits
+    to the pixel and there is nothing left to see.
+
+    Falsify: shrink the row without shrinking the discs; grow a disc without growing the row;
+    let the build accept a fifth seat.
+    """
+    import re
+    block = page[page.index("/* ---- the alms table"):page.index(".bgrid{")]
+    row = re.search(r"\.am-discs\{[^}]*width:(\d+)px", block)
+    disc = re.search(r"\.am-disc\{[^}]*width:(\d+)px", block)
+    gap = re.search(r"\.am-discs\{[^}]*gap:(\d+)px", block)
+    assert row and disc and gap, "the disc row's sizes are no longer declared where this reads"
+    seats = 4
+    wanted = seats * int(disc.group(1)) + (seats - 1) * int(gap.group(1))
+    assert int(row.group(1)) == wanted, (
+        "the row is %spx and four discs of %s with %spx gaps come to %d"
+        % (row.group(1), disc.group(1), gap.group(1), wanted))
+
+    # ---- AND THE BUILD WILL NOT HAND IT A FIFTH. The two halves of this are in different files
+    # and neither is any use alone.
+    gen_src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    assert "2 <= len(seats) <= 4" in gen_src, (
+        "the build no longer holds the seat count to four, so the row above can overflow")

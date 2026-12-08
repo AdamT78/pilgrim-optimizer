@@ -1,0 +1,267 @@
+{
+  "scenario": "play_view_reference_4p_001",
+  "round": 1,
+  "season": 1,
+  "acting_seat": 0,
+  "first_player_seat": null,
+  "player_count": 4,
+  "special_activity_ids": [
+    "fields",
+    "road_engineer",
+    "stone_mason",
+    "alms_house",
+    "engraver",
+    "vestry"
+  ],
+  "limits": {
+    "special_activity_acolytes": {
+      "base": 1,
+      "with_chapter_house": 2,
+      "max": 2
+    },
+    "slots": 6,
+    "piety": 12,
+    "alms_position": 6,
+    "alms_first_place": 7,
+    "alms_spaces": 4,
+    "resources": {
+      "wheat": 6,
+      "stone": 6,
+      "silver": null
+    },
+    "abbey": null,
+    "village": null
+  },
+  "special_activity_boosts": {
+    "fields": [
+      {
+        "duty": "produce",
+        "action_key": "produce_wheat",
+        "effect": "+1 wheat",
+        "status": "implemented"
+      }
+    ],
+    "road_engineer": [
+      {
+        "duty": "build_roads",
+        "action_key": "build_roads_deferred",
+        "effect": "+1 effective Duty Value",
+        "status": "implemented_scaffolded"
+      },
+      {
+        "duty": "construct",
+        "action_key": "construct_road_deferred",
+        "effect": "extra deferred road only if road already included",
+        "status": "implemented_scaffolded"
+      }
+    ],
+    "stone_mason": [
+      {
+        "duty": "produce",
+        "action_key": "produce_stone",
+        "effect": "+1 stone",
+        "status": "implemented"
+      }
+    ],
+    "alms_house": [
+      {
+        "duty": "give_alms",
+        "action_key": "give_alms_paid",
+        "effect": "optional +1 effective Duty Value ceiling",
+        "status": "implemented"
+      }
+    ],
+    "engraver": [
+      {
+        "duty": "clerical",
+        "action_key": "clerical_silversmith",
+        "effect": "+1 silver",
+        "status": "implemented"
+      }
+    ],
+    "vestry": [
+      {
+        "duty": "clerical",
+        "action_key": "clerical_devotion",
+        "effect": "+1 piety",
+        "status": "implemented"
+      }
+    ]
+  },
+  "alms_table_scoring": [
+    0,
+    5,
+    11,
+    18,
+    26
+  ],
+  "alms_thresholds": {
+    "2": "village_to_abbey",
+    "4": "abbey_to_city",
+    "6": "village_to_city"
+  },
+  "deferred_scoring_categories": [
+    "Pilgrim Trails",
+    "Pilgrimage Sites",
+    "Cardinal Favours",
+    "Road / Shrine / Market Port placement scoring"
+  ],
+  "seats": [
+    {
+      "seat": 0,
+      "acting": true,
+      "first_player": false,
+      "village": 8,
+      "abbey": 3,
+      "resources": {
+        "wheat": 1,
+        "stone": 1,
+        "silver": 1
+      },
+      "piety": 0,
+      "trade_routes": 0,
+      "slots": {
+        "active": [],
+        "donated": [],
+        "cardinal_favor_tiles": 0,
+        "used": 0,
+        "free": 6
+      },
+      "special_activities": {
+        "fields": 0,
+        "road_engineer": 0,
+        "stone_mason": 0,
+        "alms_house": 0,
+        "engraver": 0,
+        "vestry": 0
+      },
+      "alms_position": 0,
+      "alms_table_acolytes": 0,
+      "score": {
+        "acolytes": 8,
+        "piety": -5,
+        "alms_table": 0,
+        "donated_buildings": 0,
+        "resources": 1,
+        "implemented_total": 4
+      }
+    },
+    {
+      "seat": 1,
+      "acting": false,
+      "first_player": false,
+      "village": 8,
+      "abbey": 3,
+      "resources": {
+        "wheat": 1,
+        "stone": 1,
+        "silver": 1
+      },
+      "piety": 0,
+      "trade_routes": 0,
+      "slots": {
+        "active": [],
+        "donated": [],
+        "cardinal_favor_tiles": 0,
+        "used": 0,
+        "free": 6
+      },
+      "special_activities": {
+        "fields": 0,
+        "road_engineer": 0,
+        "stone_mason": 0,
+        "alms_house": 0,
+        "engraver": 0,
+        "vestry": 0
+      },
+      "alms_position": 0,
+      "alms_table_acolytes": 0,
+      "score": {
+        "acolytes": 8,
+        "piety": -5,
+        "alms_table": 0,
+        "donated_buildings": 0,
+        "resources": 1,
+        "implemented_total": 4
+      }
+    },
+    {
+      "seat": 2,
+      "acting": false,
+      "first_player": false,
+      "village": 8,
+      "abbey": 3,
+      "resources": {
+        "wheat": 1,
+        "stone": 1,
+        "silver": 1
+      },
+      "piety": 0,
+      "trade_routes": 0,
+      "slots": {
+        "active": [],
+        "donated": [],
+        "cardinal_favor_tiles": 0,
+        "used": 0,
+        "free": 6
+      },
+      "special_activities": {
+        "fields": 0,
+        "road_engineer": 0,
+        "stone_mason": 0,
+        "alms_house": 0,
+        "engraver": 0,
+        "vestry": 0
+      },
+      "alms_position": 0,
+      "alms_table_acolytes": 0,
+      "score": {
+        "acolytes": 8,
+        "piety": -5,
+        "alms_table": 0,
+        "donated_buildings": 0,
+        "resources": 1,
+        "implemented_total": 4
+      }
+    },
+    {
+      "seat": 3,
+      "acting": false,
+      "first_player": false,
+      "village": 8,
+      "abbey": 3,
+      "resources": {
+        "wheat": 1,
+        "stone": 1,
+        "silver": 1
+      },
+      "piety": 0,
+      "trade_routes": 0,
+      "slots": {
+        "active": [],
+        "donated": [],
+        "cardinal_favor_tiles": 0,
+        "used": 0,
+        "free": 6
+      },
+      "special_activities": {
+        "fields": 0,
+        "road_engineer": 0,
+        "stone_mason": 0,
+        "alms_house": 0,
+        "engraver": 0,
+        "vestry": 0
+      },
+      "alms_position": 0,
+      "alms_table_acolytes": 0,
+      "score": {
+        "acolytes": 8,
+        "piety": -5,
+        "alms_table": 0,
+        "donated_buildings": 0,
+        "resources": 1,
+        "implemented_total": 4
+      }
+    }
+  ]
+}
