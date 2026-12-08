@@ -104,6 +104,12 @@ REPO = HERE.parents[2]
 BUILDINGS_DIR = HERE.parent / "buildings" / "recordings"
 BUILDINGS_REC = BUILDINGS_DIR / "building_state.json"
 BUILDINGS_CATALOGUE = REPO / "configs" / "buildings.json"
+# AND THE SEATS, WHICH ARE A SECOND RECORDING AND NOT A SECOND SOURCE. Same discipline as the
+# buildings: one script with the engine writes it, this build reads it, and the WORDS come from
+# the game's data rather than riding along in the recording -- the six Special Activity names
+# are in duty_text.json beside the duty wording, which is the only place wording lives.
+PLAYERS_DIR = HERE.parent / "players" / "recordings"
+SEATS_REC = PLAYERS_DIR / "player_state.json"
 # NO BANNER CONSTANTS. The nine parchments and the face that lettered them are off this
 # board: a rectangle carries no name at all now. THE FILES STAY WHERE THEY ARE --
 # duty_actions/banners/*.webp and fonts/PirataOne-Regular.ttf, still recorded in
@@ -1716,6 +1722,135 @@ def building_stack() -> dict:
             "roundsToSeasonEnd": rec.get("rounds_to_season_end")}
 
 
+def seat_tables() -> dict:
+    """Every seat's own numbers, as the three tables beside the board draw them.
+
+    THE SAME SEAM AS THE BUILDINGS AND FOR THE SAME REASON. One script with the engine records
+    it, this build reads the recording, and the page draws what it is handed -- so the tables
+    are a projection of the engine's decisions and never a second place that decides them. The
+    recorder's own docstring says which facts deliberately do NOT cross: the nine mancala
+    positions are the duty wheel's and four of the five committed pools are the map's.
+
+    AND THE WORDS COME FROM THE GAME'S DATA, NOT FROM THE RECORDING. The six Special Activity
+    names are in duty_text.json beside the duty wording, read through board_assets like every
+    other string on this board. The recording carries the engine's ids and their ORDER, which is
+    the row they are drawn in; the wording is looked up against exactly those ids, so a space
+    renamed in the engine fails the build rather than drawing a name under the wrong box.
+
+    IT REFUSES RATHER THAN DRAWING SOMETHING PLAUSIBLE. Every check below is a thing the page
+    cannot notice: a seat count the tables have no room for, an Alms disc off the end of the
+    track, more acolytes on the Alms table than it has spaces. Each of those draws beautifully
+    and says something false.
+    """
+    if not SEATS_REC.exists():
+        raise SystemExit(
+            "no seat state at %s, so the three tables would have nothing to draw. Record one "
+            "with ui/board_v2/players/capture_player_state.py --scenario <name>, which needs "
+            "Python 3.12 because it imports the engine." % SEATS_REC)
+    rec = json.loads(SEATS_REC.read_text(encoding="utf-8"))
+    for key in ("scenario", "round", "season", "acting_seat", "player_count", "limits",
+                "special_activity_ids", "special_activity_boosts", "alms_table_scoring",
+                "alms_thresholds", "deferred_scoring_categories", "seats"):
+        if key not in rec:
+            raise SystemExit(
+                "%s has no %r, so it predates the fields the tables read. Re-record it."
+                % (SEATS_REC.name, key))
+
+    limits = rec["limits"]
+    for key in ("slots", "piety", "alms_position", "alms_first_place", "alms_spaces",
+                "special_activity_acolytes", "resources"):
+        if key not in limits:
+            raise SystemExit(
+                "%s publishes no %r among its limits, and a table that guessed one would draw a "
+                "box the engine does not keep to." % (SEATS_REC.name, key))
+
+    # ---- THE SEATS THE TABLES HAVE ROOM FOR. Two to four is what the game is; the seat table
+    # draws a column each and the Alms track a disc each per row.
+    seats = rec["seats"]
+    if not 2 <= len(seats) <= 4:
+        raise SystemExit(
+            "%s holds %d seats and the tables are drawn for two to four."
+            % (SEATS_REC.name, len(seats)))
+    if [row["seat"] for row in seats] != list(range(len(seats))):
+        raise SystemExit(
+            "%s does not hold the seats in seat order: %s"
+            % (SEATS_REC.name, [row["seat"] for row in seats]))
+    first_place = int(limits["alms_first_place"])
+    for row in seats:
+        if not 0 <= int(row["alms_position"]) <= first_place:
+            raise SystemExit(
+                "%s puts seat %d on Alms row %d, and the track runs 0 to %d with the last the "
+                "\"1st\" space." % (SEATS_REC.name, row["seat"], row["alms_position"],
+                                    first_place))
+    # ---- ONE DISC FITS ON "1st", which is a rule and not a drawing convenience: the engine
+    # raises on two, so a recording holding two is from before the rule or from a broken state.
+    on_first = [row["seat"] for row in seats
+                if int(row["alms_position"]) == first_place]
+    if len(on_first) > 1:
+        raise SystemExit(
+            "%s puts seats %s on the Alms table's \"1st\" space, which holds one disc."
+            % (SEATS_REC.name, ", ".join(str(s) for s in on_first)))
+    held = sum(int(row["alms_table_acolytes"]) for row in seats)
+    if held > int(limits["alms_spaces"]):
+        raise SystemExit(
+            "%s holds %d acolytes on an Alms table with %d spaces."
+            % (SEATS_REC.name, held, limits["alms_spaces"]))
+
+    ids = list(rec["special_activity_ids"])
+    wording = assets.activity_text(ids)
+
+    def seat(row: dict) -> dict:
+        return {
+            "seat": int(row["seat"]),
+            "acting": bool(row["acting"]),
+            "firstPlayer": bool(row["first_player"]),
+            "village": int(row["village"]),
+            "abbey": int(row["abbey"]),
+            "resources": dict(row["resources"]),
+            "piety": int(row["piety"]),
+            "tradeRoutes": int(row["trade_routes"]),
+            "slots": {"active": list(row["slots"]["active"]),
+                      "donated": list(row["slots"]["donated"]),
+                      "favours": int(row["slots"]["cardinal_favor_tiles"]),
+                      "used": int(row["slots"]["used"]),
+                      "free": int(row["slots"]["free"])},
+            # IN THE ENGINE'S ORDER, AS A LIST AND NOT AN OBJECT. The six boxes are a row, and a
+            # row is a list; handing the page an object would ask it to re-impose the order it
+            # was given, which is the one thing that can go wrong here without looking wrong.
+            "activities": [{"id": key, "name": wording[key]["name"],
+                            "shortLabel": wording[key]["shortLabel"],
+                            "acolytes": int(row["special_activities"][key])}
+                           for key in ids],
+            "almsPosition": int(row["alms_position"]),
+            "almsTable": int(row["alms_table_acolytes"]),
+            "score": dict(row["score"]),
+        }
+
+    return {
+        "scenario": rec["scenario"],
+        "round": int(rec["round"]),
+        "season": int(rec["season"]),
+        "actingSeat": int(rec["acting_seat"]),
+        "firstPlayerSeat": rec["first_player_seat"],
+        "limits": {"slots": int(limits["slots"]),
+                   "piety": int(limits["piety"]),
+                   "almsPosition": int(limits["alms_position"]),
+                   "almsFirstPlace": first_place,
+                   "almsSpaces": int(limits["alms_spaces"]),
+                   "activityAcolytes": dict(limits["special_activity_acolytes"]),
+                   "resources": dict(limits["resources"]),
+                   # NULL AND NOT ABSENT. The abbey has no ceiling in the engine at all, and a
+                   # missing key reads as an oversight where a null reads as the answer.
+                   "abbey": limits["abbey"],
+                   "village": limits["village"]},
+        "almsTableScoring": list(rec["alms_table_scoring"]),
+        "almsThresholds": {str(k): str(v) for k, v in rec["alms_thresholds"].items()},
+        "activityBoosts": rec["special_activity_boosts"],
+        "deferredScoring": list(rec["deferred_scoring_categories"]),
+        "seats": [seat(row) for row in seats],
+    }
+
+
 def sow_offers() -> list:
     """Every recorded sow in the metadata folder, checked for the shape the page walks.
 
@@ -1988,6 +2123,7 @@ def build() -> tuple[str, list]:
         "__DUMMY__": json.dumps(dummy_seed()),
         # THE TWELVE, AND WHICH ROUND THE BOARD IS STANDING IN. See building_stack().
         "__BUILDINGS__": json.dumps(building_stack()),
+        "__SEATS__": json.dumps(seat_tables()),
         # AND WHAT A CARD WEARS WHILE IT IS IN EFFECT. A whole stylesheet rather than a picture;
         # see bundled_orbit(). Empty when the pack is absent or unrecorded, which leaves every
         # card its plate and is said in the notes.
