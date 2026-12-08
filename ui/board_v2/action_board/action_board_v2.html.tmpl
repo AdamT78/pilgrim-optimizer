@@ -833,14 +833,23 @@ body.measuring #canvaskeys{display:block}
   padding:0 10px;border:1px solid #1d1a14;background:#0a0908;white-space:nowrap}
 #mine .pm-rt b{font:17.5px/1 var(--pm-num-face);color:#f2ead6;
   font-variant-numeric:lining-nums tabular-nums}
-#mine .pm-pips{display:flex;gap:3px}
-/* A SLOT HOLDS A BUILDING, A DONATED BUILDING OR A CARDINAL FAVOUR, and a donated one still
-   holds its slot -- which is why the pips are three fills and not two. The engine counts them
-   together against one limit; the colours only say which kind. */
-#mine .pm-pip{width:9px;height:9px;border-radius:2px;border:1px solid #2a261d;background:#0a0908}
-#mine .pm-pip.pm-active{background:var(--pm-seat);border-color:var(--pm-seat)}
-#mine .pm-pip.pm-donated{background:#b5503f;border-color:#b5503f}
-#mine .pm-pip.pm-favour{background:#B98354;border-color:#B98354}
+#mine .pm-pips{display:flex;gap:4px}
+/* WHAT ACTUALLY TAKES A SLOT, WHICH IS NOT EVERY BUILDING A PLAYER TOUCHES.
+   Constructing takes one: buildings.py refuses with "No available player-board slot for
+   constructing a building" and adds the building to active_buildings. HIRING TAKES NONE -- it
+   is the use of a building for a turn and the engine never puts a hired id in those slots, so
+   a hired building is a marked card in the stack and nothing on this board. A DONATED BUILDING
+   STILL TAKES ITS SLOT, which is why the pips are three fills and not two: the engine counts
+   active, donated and favours together against one limit.
+
+   AND THE THIRD IS A DISC. A constructed building and a donated one are both buildings and both
+   are squares; a cardinal favour is a different kind of thing in the same slot, so it is drawn
+   as a different shape rather than a third colour of the same one -- which is how the prototype
+   had it, and what the first port of this lost by making all three squares. */
+#mine .pm-pip{width:13px;height:13px;border-radius:3px;border:1px solid #2a2721;background:#0a0908}
+#mine .pm-pip.pm-built{background:var(--pm-seat);border-color:transparent}
+#mine .pm-pip.pm-donated{background:#b5503f;border-color:transparent}
+#mine .pm-pip.pm-favour{background:#e2d7bc;border-color:transparent;border-radius:999px}
 #mine .pm-r{flex:1 1 0;min-width:0;text-align:center}
 #mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
 #mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
@@ -3618,14 +3627,20 @@ function drawPlayerBoard(){
   });
 }
 
-// WHICH KIND OF THING HOLDS SLOT k. A donated building keeps its slot, which is why there are
-// three fills and not two -- the engine counts all three against one limit and only the colour
-// says which kind.
+// WHICH KIND OF THING HOLDS SLOT k.
+//
+// THE ORDER IS CONSTRUCTED, THEN DONATED, THEN FAVOURS, and it is the order the names under the
+// pips are listed in too, so a name lines up with the pip that stands for it. `slots.active` is
+// player_board_slots.active_buildings -- the buildings this seat CONSTRUCTED. A hired building
+// is not among them and takes no slot at all.
+//
+// A DONATED ONE STILL TAKES ITS SLOT, and a favour takes one as well, which is why there are
+// three fills against one limit rather than a count of buildings.
 function slotKind(seat, k){
-  var active = seat.slots.active.length, donated = seat.slots.donated.length;
-  if (k < active) return " pm-active";
-  if (k < active + donated) return " pm-donated";
-  if (k < active + donated + seat.slots.favours) return " pm-favour";
+  var built = seat.slots.active.length, donated = seat.slots.donated.length;
+  if (k < built) return " pm-built";
+  if (k < built + donated) return " pm-donated";
+  if (k < built + donated + seat.slots.favours) return " pm-favour";
   return "";
 }
 

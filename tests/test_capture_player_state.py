@@ -20,6 +20,8 @@ import importlib.util
 import json
 import pathlib
 
+import pytest
+
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.enums import PlayerId
 from pilgrim.model.special_activities import (
@@ -586,3 +588,71 @@ def test_the_wording_file_names_the_engine_s_six_spaces_in_the_engine_s_order() 
     assert list(text["activities"]) == list(SPECIAL_ACTIVITY_IDS), (
         "the wording names %s and the engine's row is %s"
         % (list(text["activities"]), list(SPECIAL_ACTIVITY_IDS)))
+
+
+def test_hiring_takes_no_slot_and_constructing_takes_one() -> None:
+    """WHAT THE PIPS ON THE PLAYER BOARD COUNT, ASKED OF THE ENGINE.
+
+    Three things sit in a player board's six slots: a building this seat CONSTRUCTED, a building
+    it constructed and then DONATED -- which keeps the slot it took -- and a cardinal favour
+    tile. A hired building is none of them: hiring is the use of a building for a turn, tracked
+    in BuildingHireTurnContext, which carries a tuple of ids and no player state at all. So a
+    board that counted hires against the limit would refuse a construction the engine allows.
+
+    THIS LIVES WITH THE RECORDER because the recorder publishes the counts the pips are drawn
+    from, and because the claim is the engine's rather than the page's.
+
+    Falsify: give the hire context a slot field; let construct_building through on a full board;
+    free a donated building's slot, which is the one of the three that looks like it should.
+    """
+    from dataclasses import fields
+
+    from pilgrim.model.buildings import PlayerBoardSlots
+    from pilgrim.rules.buildings import (
+        BuildingHireTurnContext,
+        construct_building_from_market,
+        record_hired_building_this_turn,
+    )
+
+    # ---- A HIRE IS NOT A SLOT, AND THE TYPE SAYS SO. It has nowhere to put one.
+    named = {f.name for f in fields(BuildingHireTurnContext)}
+    assert named == {"hired_buildings"}, (
+        "the hire context carries %s, so a hire may now reach a player board" % sorted(named))
+    after = record_hired_building_this_turn(BuildingHireTurnContext(), building_key="library")
+    assert after.hired_buildings == ("library",)
+
+    # ---- AND A CONSTRUCTION IS, WHICH A FULL BOARD REFUSES.
+    scenario = load_scenario(SLOTS)
+    seat = PlayerId(0)
+    player_state = scenario.state.player_state(seat)
+    limit = scenario.config.buildings.player_board.building_and_cardinal_slot_limit
+    full = dataclasses.replace(
+        player_state,
+        player_board_slots=PlayerBoardSlots(
+            active_buildings=player_state.player_board_slots.active_buildings,
+            donated_buildings=player_state.player_board_slots.donated_buildings,
+            cardinal_favor_tiles=limit - len(player_state.player_board_slots.active_buildings)
+            - len(player_state.player_board_slots.donated_buildings),
+        ),
+    )
+    assert used_player_board_slots(full) == limit, "the board under test is not full"
+    with pytest.raises(ValueError, match="slot"):
+        construct_building_from_market(
+            full,
+            building_id="library",
+            building_market=("library",),
+            config=scenario.config,
+        )
+
+    # ---- AND A DONATED BUILDING IS STILL HOLDING ONE, which is why the pips are three fills.
+    donated_only = dataclasses.replace(
+        player_state,
+        player_board_slots=PlayerBoardSlots(
+            active_buildings=(),
+            donated_buildings=player_state.player_board_slots.donated_buildings,
+            cardinal_favor_tiles=0,
+        ),
+    )
+    assert used_player_board_slots(donated_only) == len(
+        player_state.player_board_slots.donated_buildings) > 0, (
+        "a donated building no longer holds its slot, and the red pip beside it is a lie")

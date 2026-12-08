@@ -621,8 +621,11 @@ def test_the_slot_pips_say_which_kind_holds_each_slot(page):
     seat = {"slots": {"active": ["a", "b"], "donated": ["c"], "favours": 1}}
     out = _node(_STUB + _function(page, "slotKind"),
                 "[0,1,2,3,4,5].map(function(k){ return slotKind(%s, k); })" % json.dumps(seat))
-    assert out == [" pm-active", " pm-active", " pm-donated", " pm-favour", "", ""], (
-        "two active, one donated and one favour fill six slots as %s" % out)
+    # pm-built AND NOT pm-active, WHICH IS A RENAME WORTH THE CHANGE HERE. `active` is the
+    # recording's field name -- player_board_slots.active_buildings -- and says nothing about
+    # what put the building there. CONSTRUCTING is what takes the slot; hiring takes none.
+    assert out == [" pm-built", " pm-built", " pm-donated", " pm-favour", "", ""], (
+        "two constructed, one donated and one favour fill six slots as %s" % out)
 
 
 def test_the_two_pools_have_no_ceiling_and_the_chip_carries_the_rest(page):
@@ -691,7 +694,7 @@ def test_the_slot_pips_are_three_kinds_against_one_limit(page):
     body = _draw_player_board(page) + page[page.index("function slotKind("):
                                            page.index("// A ROW OF FIGURES")]
     assert "L.slots" in body, "the number of pips is not the engine's limit"
-    for kind in ("pm-active", "pm-donated", "pm-favour"):
+    for kind in ("pm-built", "pm-donated", "pm-favour"):
         assert kind in body, "the pips do not distinguish %s" % kind
     assert "seat.slots.favours" in body, "the favour tiles do not take a slot"
     assert "6" not in _draw_player_board(page).split("L.slots")[0][-40:], (
@@ -741,3 +744,50 @@ def test_the_alms_row_holds_a_disc_for_every_seat_the_build_allows(page):
     gen_src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
     assert "2 <= len(seats) <= 4" in gen_src, (
         "the build no longer holds the seat count to four, so the row above can overflow")
+
+
+def test_the_slot_pips_say_what_takes_a_slot_and_what_shape_it_is(page):
+    """THREE THINGS TAKE A SLOT AND ONE OF THEM IS NOT A BUILDING.
+
+    Constructing takes a slot -- buildings.py refuses with "No available player-board slot for
+    constructing a building" -- and a DONATED building keeps the one it took. HIRING TAKES NONE:
+    the engine tracks hires in BuildingHireTurnContext, which carries a tuple of ids and nothing
+    else, so a hired building is a marked card in the stack and nothing on this board at all.
+
+    AND THE FAVOUR IS A DISC. A constructed building and a donated one are both buildings, so
+    both are squares and the colour says which; a cardinal favour is a different kind of thing in
+    the same slot, so it takes a different shape rather than a third colour of the same one. The
+    first port of this made all three squares and lost that.
+
+    Falsify: draw the favour as a square; give the donated one the seat's colour, which hides the
+    difference that costs a slot; reorder the kinds so a pip stops lining up with its name;
+    count hires among them.
+    """
+    import re
+    block = page[page.index("#mine .pm-pips{"):page.index("#mine .pm-r{")]
+    radius = dict(re.findall(r"#mine \.pm-pip\.(pm-\w+)\{[^}]*border-radius:(\S+?)[;}]", block))
+    base = re.search(r"#mine \.pm-pip\{[^}]*border-radius:(\S+?)[;}]", block)
+    assert base, "the pip's own shape is no longer declared here"
+    assert "pm-favour" in radius and radius["pm-favour"] != base.group(1), (
+        "the cardinal favour is drawn in the pips' own shape, so nothing tells it from a "
+        "building: %s against the base %s" % (radius.get("pm-favour"), base.group(1)))
+    assert int(radius["pm-favour"].rstrip("px")) > 100, (
+        "the favour's corner is %s, which is a rounded square and not a disc"
+        % radius["pm-favour"])
+    for kind in ("pm-built", "pm-donated"):
+        assert kind not in radius or radius[kind] == base.group(1), (
+            "%s is no longer the pips' own shape, so the two buildings read as two kinds of "
+            "thing" % kind)
+
+    fills = dict(re.findall(r"#mine \.pm-pip\.(pm-\w+)\{background:(\S+?)[;}]", block))
+    assert fills.get("pm-built") == "var(--pm-seat)", (
+        "a constructed building is not drawn in the seat's own colour: %r" % fills.get("pm-built"))
+    assert fills.get("pm-donated") not in (None, "var(--pm-seat)"), (
+        "a donated building is drawn in the seat's colour, so the slot it still holds looks "
+        "like one the player can use")
+
+    # ---- AND THE ORDER, which is the order the names under the pips are listed in.
+    kinds = page[page.index("function slotKind("):page.index("// A ROW OF FIGURES")]
+    assert kinds.index("pm-built") < kinds.index("pm-donated") < kinds.index("pm-favour"), (
+        "the pips are filled in another order than the names beneath them are listed")
+    assert "hired" not in kinds, "a hired building is being counted against a slot"
