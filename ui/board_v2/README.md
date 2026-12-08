@@ -199,10 +199,47 @@ move the downloaded `framing.json` into `icon_lab/` over the one already there, 
 Chrome will not overwrite a download -- a second save arrives as `framing (1).json` -- so check
 `savedAt` at the top of the file if which is newest is ever in doubt.
 
+## The three tables in the column
+
+The module leaves room beside it -- 639px on 2039x1200 -- and that room now holds three tables:
+the **Alms table**, the **seat table** and one **player board**. They are drawn from
+`players/capture_player_state.py`'s recording, which one script with the engine writes and the
+page reads; see `docs/architecture/engine_and_ui_overview.md` for what crosses that seam and what
+deliberately does not.
+
+**Every anchor is a relationship, not a measurement.** That is the whole reason they can be
+trusted after the board moves:
+
+- The Alms table is the left building column widened by one gap each side, standing level with
+  the drawn card row at the top and at the foot. All four edges fall out of names `geometry.py`
+  already holds, and `check()` asserts them.
+- The seat table's foot is the Alms table's foot, so one horizontal line runs under both. It is
+  placed **by its foot** because its height is its contents': two seats make a shorter table than
+  four, and the line that has to hold is the bottom one.
+- The player board's top is the **first building site's top**, which is `building_site_y()`. That
+  line could not be stated at all until recently: the site grid is `align-content: center`, so the
+  first row's top is the browser's answer to a centring, and two of its three inputs lived in the
+  page's own JavaScript. They are published now and the arithmetic is geometry's.
+
+Only the x and the width of the two panels in the free column are measured, because how wide that
+room is depends on which canvas the module was dropped into -- a build input `geometry.py` never
+sees. `freeColumnWidth()` is the one place that subtraction happens; five things read it.
+
+**Caveats worth knowing.** The seat table grows upward as seats are added, and at four seats it
+clears the wordmark by five pixels. The layouts have been measured at two, three and four seats;
+the build refuses a fifth, and the Alms track's disc row is sized for exactly four. Pressing a row
+in the seat table draws that seat's player board, and the board's header says whether you are
+looking or playing.
+
 ## What is here
 
 - `action_board/` -- the page the action-selection board is drawn on, and the generator that
   builds it from `geometry.py`, `duty_text.json` and the art in `duty_actions/`.
+- `players/` -- `capture_player_state.py` and its recordings: one per position, written by one
+  of the three scripts in this tree that import the engine (the others record the buildings and
+  the sow offers). The committed recordings cover two, three and four seats and a board with all
+  three kinds of slot filled, so each case is one `--seats` flag away rather than a scenario
+  hunt.
 - `icon_lab/` -- the three pages that decide how a mark is presented: its crop, with
   `framing.json` holding the answer; how big it is drawn; and where a duty's two sit. See the
   section above.
