@@ -13,6 +13,7 @@ engine, and then two places disagree about the same game.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import pathlib
 
@@ -244,61 +245,173 @@ def test_the_recorded_ids_are_the_union_and_not_the_availability_table() -> None
         assert _row(record, building_id)["live_round"] is None
 
 
-def test_the_season_clock_is_the_ships_and_not_the_round_counters():
-    """THE NUMBER THE BOARD PRINTS UNDER THE CONTROLS, AND WHY IT IS NOT THE EASY ONE.
+def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
+    """THE NUMBER THE BOARD PRINTS UNDER THE CONTROLS, AND THE TWO WRONG ANSWERS IT CAN BE.
 
-    There are two season rules in this engine and only one of them is true. `timing.json` carries
-    `rounds_per_season: 3`, and `pilgrim/rules/timing.py` says in its own docstring what that is
-    worth: "Legacy round-cadence season check (ship-triggered seasons are authoritative)." The
-    ship walks one step a round along a 26-step path and the season ends when it reaches a
-    pilgrimage site; `configs/ship.json` puts those at 4, 8, 13, 17, 21 and 0, so the seasons run
-    4, 4, 5, 4, 4, 5 rounds and nothing divides evenly by three.
+    THIS REPLACES A GUARD THAT PINNED ONE OF THE WRONG ANSWERS, and the name was half of the
+    problem: it was called "the season clock is the ship's and not the round counter's" and it
+    proved exactly that, position by position along a path the engine does not end seasons on.
+    Three mechanisms here claim to end a season:
 
-    WHICH MEANS THE EASY ANSWER IS WRONG AND LOOKS RIGHT. At round 2 the cadence says the season
-    ends in one more round; the ship says three. A board that printed the first would be stating
-    a plain falsehood in a confident gold corner, and nothing downstream could tell.
+      * configs/timing.json's `rounds_per_season: 3`. pilgrim/rules/timing.py calls its own check
+        "Legacy round-cadence season check (ship-triggered seasons are authoritative)".
+      * configs/ship.json's pilgrimage site positions -- 4, 8, 13, 17, 21 and 0 on a 26-step
+        path. transition.py names the end that follows from them "Legacy full-loop game end".
+      * state.pilgrimage_rounds: four rounds rolled at setup. transition.py's step 4 resolves the
+        season end when timing.round_number reaches one of them, and _is_final_season_site ends
+        the GAME on the fourth. Four drawn rounds, four seasons, four spaces on the alms table.
 
-    SO THE RECORDER WALKS IT WITH THE ENGINE'S OWN TWO FUNCTIONS. advance_ship_position and
-    is_pilgrimage_site are the rule; stepping one and asking the other is reading it. A closed
-    form here would be a second copy of configs/ship.json, which is exactly how the cadence came
-    to disagree with the ship in the first place.
+    ONLY THE THIRD IS THE RULE, AND THE SECOND IS WHY NOBODY NOTICED. On conversions_2p the draw
+    is 1, 5, 13, 21 and the ship's sites agree with it at every round up to 5 -- including round
+    2, which is the round the committed recording is taken at, where both answer three. From
+    round 6 the two never agree again: at round 9 the ship says the season ends this round while
+    four rounds remain, and past round 21 the ship counts down to a fifth season in a game that
+    _is_final_season_site has already ended.
 
-    Falsify: divide a round number by rounds_per_season; hard-code the site positions; return the
-    distance to the site after next; answer 1 instead of 0 when the ship is standing on one.
+    SO THE DISAGREEMENT IS ASSERTED AND NOT ASSUMED, at the rounds where the clocks part rather
+    than at the one where they meet. A test taken at the recording's own round proves nothing
+    about which clock produced the number, and that is the test this replaces.
+
+    Falsify: walk configs/ship.json's sites; divide by rounds_per_season; count to the site after
+    next; answer 1 rather than 0 on a drawn round; count on past the last drawn round; answer 0
+    rather than nothing when no rounds were drawn at all.
     """
+    from dataclasses import replace
+
     from pilgrim.rules.ship import is_pilgrimage_site
 
     mod = _recorder()
-    scenario = load_scenario("scenarios/playtest/conversions_2p.json")
     eng = mod._engine()
-    ship = scenario.config.ship
+    scenario = load_scenario("scenarios/playtest/conversions_2p.json")
+    drawn = tuple(int(number) for number in scenario.state.pilgrimage_rounds)
+    assert len(drawn) == 4, (
+        "this scenario does not carry four drawn rounds, so it cannot exercise the clock: %s"
+        % (drawn,))
 
-    # ---- EVERY POSITION ON THE PATH, against the sites read off the config rather than typed.
-    sites = {p for p in range(int(ship.path_length)) if is_pilgrimage_site(p, ship)}
-    assert sites, "the ship's path has no pilgrimage sites, so this proves nothing"
-    for at in range(int(ship.path_length)):
-        state = scenario.state.with_ship_position(at)
-        got = mod._rounds_to_season_end(state, scenario.config, eng)
-        want = 0 if at in sites else min(
-            (s - at) % int(ship.path_length) for s in sites)
+    def at_round(number):
+        return scenario.state.with_timing(
+            replace(scenario.state.timing, round_number=number))
+
+    # ---- EVERY ROUND THERE IS, against the draw read off the scenario rather than typed, and
+    # three rounds past the last of them to catch a clock that wraps instead of stopping.
+    for number in range(1, max(drawn) + 4):
+        got = mod._rounds_to_season_end(at_round(number), eng)
+        ahead = [number_drawn - number for number_drawn in drawn if number_drawn >= number]
+        want = min(ahead) if ahead else None
         assert got == want, (
-            "from ship position %d the recorder says %d rounds and the next site is %d away"
-            % (at, got, want))
+            "at round %d the recorder says %r and the next drawn round is %r away (draw %s)"
+            % (number, got, want, (drawn,)))
 
-    # ---- ZERO MEANS THIS ROUND, said once more on its own because it is the edge the wording
+    # ---- ZERO MEANS THIS ROUND, said again on its own because it is the edge the wording
     # downstream turns on: the board prints "Season ends this round" for it.
-    for at in sorted(sites):
-        assert mod._rounds_to_season_end(
-            scenario.state.with_ship_position(at), scenario.config, eng) == 0, (
-            "standing on site %d is reported as a season still to come" % at)
+    for number in drawn:
+        assert mod._rounds_to_season_end(at_round(number), eng) == 0, (
+            "round %d is drawn as a season end and is reported as a season still to come"
+            % number)
 
-    # ---- AND IT IS NOT THE CADENCE. Asked of the whole path rather than of one round, so a
-    # recorder that happened to agree at the opening position cannot pass.
+    # ---- AND NOTHING AT ALL WHEN NOTHING WAS DRAWN. scenarios/playtest/pulpit_2p.json carries
+    # no pilgrimage rounds, and the page's own guard already says a null prints no footnote. The
+    # wrong answer here is a confident countdown to a season that cannot arrive.
+    bare = load_scenario("scenarios/playtest/pulpit_2p.json")
+    assert not bare.state.pilgrimage_rounds, (
+        "pulpit_2p has acquired drawn rounds, so it no longer exercises the empty draw")
+    assert mod._rounds_to_season_end(bare.state, eng) is None, (
+        "a scenario with no drawn rounds is given a countdown anyway")
+
+    # ---- AND IT IS NOT THE SHIP'S CONFIGURED SITES, FOR EVERY ALIGNMENT OF THE SHIP AT ONCE.
+    # The ship's path is closed, so walking it answers a number from every position on it and
+    # never runs out; the draw stops because the game does. One round past the last drawn round
+    # therefore separates the two clocks whatever position a round maps onto -- no assumption
+    # about the alignment, which is the one thing a path-walking test cannot help assuming.
+    ship = scenario.config.ship
+    sites = {p for p in range(int(ship.path_length)) if is_pilgrimage_site(p, ship)}
+    assert sites, "the ship's path has no sites on it, so this comparison proves nothing"
+
+    def ship_says(at):
+        return 0 if at in sites else min((s - at) % int(ship.path_length) for s in sites)
+
+    assert mod._rounds_to_season_end(at_round(max(drawn) + 1), eng) is None, (
+        "the clock counts on past the last drawn round, which is the end of the game")
+    assert all(isinstance(ship_says(at), int) for at in range(int(ship.path_length))), (
+        "the ship's walk has a position it cannot answer from, so the two clocks are not "
+        "separated by the draw running out after all")
+
+    # ---- AND CONCRETELY, UNDER THE ALIGNMENT THE COMMITTED RECORDING ACTUALLY HAS. It is taken
+    # at round 2 with the ship on 1, so on this path a round sits at position round - 1. That is
+    # the alignment under which the old answer was right at round 2 and wrong from round 6, which
+    # is why the number in the recording did not change when this was corrected.
+    assert int(scenario.state.ship_position) == int(scenario.state.timing.round_number) - 1, (
+        "the scenario no longer has the ship one behind the round, so the two rounds named "
+        "below no longer say what they were chosen to say")
+    assert mod._rounds_to_season_end(at_round(2), eng) == ship_says(1) == 3, (
+        "round 2 is where the two clocks agree, and they no longer do: draw says %r, ship "
+        "says %r" % (mod._rounds_to_season_end(at_round(2), eng), ship_says(1)))
+    assert mod._rounds_to_season_end(at_round(6), eng) == 7 != ship_says(5), (
+        "round 6 is where they part, and they no longer do: draw says %r, ship says %r"
+        % (mod._rounds_to_season_end(at_round(6), eng), ship_says(5)))
+
+    # ---- NOR THE CADENCE, which is the answer the replaced guard existed to rule out and is
+    # still a wrong answer.
     per = int(scenario.config.timing.rounds_per_season)
-    disagree = [at for at in range(int(ship.path_length))
-                if mod._rounds_to_season_end(
-                    scenario.state.with_ship_position(at), scenario.config, eng)
-                != -at % per]
-    assert disagree, (
-        "the ship and the legacy cadence agree at every position on the path, so this test "
-        "cannot tell which one the recorder is using")
+    assert [number for number in range(1, max(drawn) + 1)
+            if mod._rounds_to_season_end(at_round(number), eng) != -number % per], (
+        "the drawn rounds and rounds_per_season agree at every round, so this test cannot tell "
+        "those two apart")
+
+
+def test_the_capture_carries_the_draw_and_whether_this_round_settles_a_season() -> None:
+    """THE ANSWER TRAVELS WITH ITS WORKING, because without the working the wrong answer was
+    unfalsifiable. For as long as this recorder walked configs/ship.json it published a countdown
+    and nothing a reader could check it against, and the number it published was right at the
+    round the recording happens to be taken at. The draw now travels beside the countdown, so
+    anyone looking at the file can do the subtraction themselves.
+
+    AND WHETHER THIS ROUND IS ITSELF A SEASON END, numbered as the engine numbers the sites --
+    1 to 4, with 4 the one _is_final_season_site ends the game on. That index is what the alms
+    table will draw its filled space from, so it has to be the engine's numbering rather than a
+    count the page keeps for itself.
+
+    Falsify: publish the countdown without the draw; publish the ship's configured sites as the
+    draw; number the sites from zero; report an index on every round rather than only on a drawn
+    one; report an index when nothing was drawn.
+    """
+    recorder = _recorder()
+    scenario = load_scenario("scenarios/playtest/conversions_2p.json")
+    drawn = [int(number) for number in scenario.state.pilgrimage_rounds]
+    assert len(drawn) == 4, "this scenario no longer carries four drawn rounds: %s" % (drawn,)
+
+    record = _capture(recorder, scenario.state, scenario.config)
+    assert record["pilgrimage_rounds"] == drawn, (
+        "the published draw is not the state's: %s against %s"
+        % (record["pilgrimage_rounds"], drawn))
+    # THE RECORDING'S OWN ROUND IS NOT A DRAWN ONE, which is the ordinary case and the one a
+    # page that always draws a settled season would get wrong.
+    assert int(scenario.state.timing.round_number) not in drawn
+    assert record["season_site_index"] is None, (
+        "an ordinary round is reported as settling a season: %r" % record["season_site_index"])
+
+    # ---- AND ON EACH DRAWN ROUND, THE SITE'S OWN NUMBER, ONE TO FOUR.
+    for ordinal, number in enumerate(drawn, start=1):
+        settled = _capture(
+            recorder,
+            scenario.state.with_timing(
+                dataclasses.replace(scenario.state.timing, round_number=number)),
+            scenario.config,
+        )
+        assert settled["season_site_index"] == ordinal, (
+            "round %d is the %d%s drawn round and is published as site %r"
+            % (number, ordinal, "st" if ordinal == 1 else "th", settled["season_site_index"]))
+        assert settled["rounds_to_season_end"] == 0, (
+            "round %d is a drawn round and is not reported as ending the season now" % number)
+
+    # ---- AND NOTHING EITHER WAY WHEN NOTHING WAS DRAWN, which is a real scenario and not a
+    # hypothetical: scenarios/playtest/pulpit_2p.json has an empty draw.
+    bare = load_scenario("scenarios/playtest/pulpit_2p.json")
+    assert not bare.state.pilgrimage_rounds
+    empty = _capture(recorder, bare.state, bare.config)
+    assert empty["pilgrimage_rounds"] == [], (
+        "a scenario with no draw published one anyway: %s" % empty["pilgrimage_rounds"])
+    assert empty["season_site_index"] is None, (
+        "a scenario with no draw settles a season: %r" % empty["season_site_index"])
+    assert empty["rounds_to_season_end"] is None, (
+        "a scenario with no draw is given a countdown: %r" % empty["rounds_to_season_end"])

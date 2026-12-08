@@ -75,7 +75,7 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route",
-                 "hire_window_names", "hire_windows", "ship_advance", "ship_is_site")
+                 "hire_window_names", "hire_windows", "season_site_index")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -95,9 +95,12 @@ def _engine() -> Engine:
             START_OF_TURN_BUILDING_IDS,
             building_ability_in_turn,
         )
-        # THE SHIP, BECAUSE THE SEASON IS ITS DOING AND NOT THE ROUND COUNTER'S. See
-        # _rounds_to_season_end for why these two and not config.rounds_per_season.
-        from pilgrim.rules.ship import advance_ship_position, is_pilgrimage_site
+        # WHICH ROUND ENDS A SEASON, ASKED OF THE ENGINE RATHER THAN WORKED OUT HERE. See
+        # _rounds_to_season_end for why this and not config.rounds_per_season, and not the
+        # ship's configured sites either. Private in the engine because the transition asks it
+        # of itself; borrowed rather than copied because the comparison has exactly one home,
+        # and a copy here is how the other two season rules came to disagree with this one.
+        from pilgrim.rules.transition import _pilgrimage_site_index_for_round_number
     except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -113,41 +116,51 @@ def _engine() -> Engine:
         route=frozenset(ROUTE_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
-        ship_advance=advance_ship_position,
-        ship_is_site=is_pilgrimage_site,
+        season_site_index=_pilgrimage_site_index_for_round_number,
     )
 
 
-def _rounds_to_season_end(state, config, eng: Engine) -> int:
-    """How many more rounds before the season ends, walked with the engine's own two functions.
+def _rounds_to_season_end(state, eng: Engine) -> int | None:
+    """How many more rounds before the season ends, asked of the rounds drawn at setup.
 
-    NOT config.rounds_per_season, WHICH WOULD BE WRONG AND LOOK RIGHT. timing.py's season check
-    carries the reason in its own docstring -- "Legacy round-cadence season check (ship-triggered
-    seasons are authoritative)" -- and the two disagree by more than a rounding. The ship walks
-    one step a round along a 26-step path and the season ends when it reaches a pilgrimage site;
-    configs/ship.json puts those at 4, 8, 13, 17, 21 and 0, so the seasons run 4, 4, 5, 4, 4, 5
-    rounds. rounds_per_season says 3. Measured on conversions_2p at round 2 with the ship on 1:
-    the ship says three more rounds and the legacy cadence says one.
+    THREE THINGS IN THIS ENGINE CLAIM TO END A SEASON AND ONLY THE THIRD DOES. configs/timing.json
+    carries `rounds_per_season: 3`, and pilgrim/rules/timing.py says in its own docstring what that
+    is worth -- "Legacy round-cadence season check (ship-triggered seasons are authoritative)".
+    configs/ship.json puts pilgrimage sites at 4, 8, 13, 17, 21 and 0 along a 26-step path, and
+    transition.py names the end that follows from them "Legacy full-loop game end". What actually
+    ends a season is transition.py's step 4: four rounds are drawn at setup into
+    state.pilgrimage_rounds, and when timing.round_number reaches one of them the season-end block
+    resolves and the fourth one ends the game. Four drawn rounds, four seasons, four spaces on the
+    alms table.
 
-    SO IT IS WALKED RATHER THAN SOLVED. advance_ship_position and is_pilgrimage_site are the
-    engine's; stepping one and asking the other is reading the rule rather than restating where
-    the sites are. A closed form here would be a second copy of configs/ship.json.
+    SO THE SHIP'S CONFIGURED SITES ARE A WRONG ANSWER THAT LOOKS LIKE THE RIGHT ONE, and looked
+    like it here for as long as this recorder walked them. On conversions_2p the draw is 1, 5, 13,
+    21 and the two agree up to round 5 -- at round 2, which is the round this recording is taken
+    at, both say three -- and disagree at every round from 6 onward: at round 9 the ship says the
+    season ends now while the draw has four rounds to run, and past round 21 the ship goes on
+    counting a game the draw has already ended.
 
-    AND ZERO MEANS THIS ROUND, which is what a board wants to say: the ship is standing on a
-    site now, so the season ends when this round does.
+    ASKED, NOT RESTATED. The engine answers "does this round end a season", so the walk puts that
+    question to each round in turn instead of comparing numbers here. The comparison has one home
+    and this is not it.
+
+    NONE MEANS NO SEASON IS COMING -- nothing was drawn, or the last drawn round is behind us and
+    the game is over -- and the board says nothing rather than counting down to a date that will
+    never arrive. ZERO MEANS THIS ROUND, which is what a board wants to say.
     """
-    ship = config.ship
-    at = int(state.ship_position)
-    if eng.ship_is_site(at, ship):
-        return 0
-    # THE PATH IS FINITE AND THE WALK IS CAPPED TO IT. A config with no sites on it at all would
-    # otherwise spin here; one lap is enough to find every site there is.
-    for step in range(1, int(ship.path_length) + 1):
-        at = eng.ship_advance(at, ship)
-        if eng.ship_is_site(at, ship):
+    drawn = tuple(int(number) for number in state.pilgrimage_rounds)
+    if not drawn:
+        return None
+    now = int(state.timing.round_number)
+    # THE CAP ONLY BOUNDS THE WALK AND DOES NOT DECIDE ANYTHING. Past the last drawn round
+    # there is no round left to find, so the loop would fall out to None at any length; what the
+    # cap rules out is an unbounded walk looking for a fifth season that _is_final_season_site
+    # has already made impossible. Widening it changes no answer, which is worth knowing before
+    # anyone widens it in the belief that it does.
+    for step in range(0, max(drawn) - now + 1):
+        if eng.season_site_index(state, now + step) is not None:
             return step
-    raise SystemExit(
-        "the ship's path has no pilgrimage site on it, so no season can ever end: %s" % (ship,))
+    return None
 
 
 def _owner_and_donated(state) -> tuple[dict[str, int], set[str]]:
@@ -287,11 +300,22 @@ def capture(state, config, eng: Engine) -> dict:
         "hire_windows": {name: sorted(eng.hire_windows[name]) for name in eng.hire_window_names},
         "player_count": len(state.players),
         # AND HOW LONG THIS SEASON HAS LEFT, IN ROUNDS. The board prints it under the controls;
-        # see _rounds_to_season_end for why it comes from the ship and not from the round
-        # counter. The ship's own position travels with it so a reader can check the arithmetic
-        # without loading the scenario.
+        # see _rounds_to_season_end for why it is the rounds drawn at setup and neither the round
+        # cadence nor the ship's configured sites. Null when nothing was drawn or the last drawn
+        # round is past, and the board then says nothing.
+        #
+        # THE DRAW TRAVELS WITH THE ANSWER so a reader can check the arithmetic without loading
+        # the scenario -- which is how the ship's answer went unchallenged, since the number it
+        # produced was right at this recording's round and wrong four rounds later.
         "ship_position": int(state.ship_position),
-        "rounds_to_season_end": _rounds_to_season_end(state, config, eng),
+        "pilgrimage_rounds": [int(number) for number in state.pilgrimage_rounds],
+        # AND WHETHER THIS ROUND IS ITSELF A SEASON END, numbered 1 to 4 as the engine numbers
+        # them, which is the season the alms table is about to settle. Null on every other round.
+        "season_site_index": (
+            None if (index := eng.season_site_index(state, int(state.timing.round_number))) is None
+            else int(index)
+        ),
+        "rounds_to_season_end": _rounds_to_season_end(state, eng),
         "buildings": rows,
     }
 
