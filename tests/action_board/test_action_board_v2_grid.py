@@ -6670,11 +6670,21 @@ def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo)
     assert "GEO.logo.height" in draw and "LIFT" in draw and "GEO.slots.actionA.y" in draw, (
         "the wordmark is sized or placed from something other than what is published for it, so "
         "it stands level with the cards only by luck:\n%s" % draw)
-    # ASKED OF THE STYLE KEY AND NOT OF THE WORD, because the free column is measured against
-    # `GEO.canvas.width` two lines up -- a read, not a size being set.
-    assert not re.search(r"\bwidth:\s", draw), (
-        "the wordmark is given a width, which is a second opinion about the drawing's own "
-        "shape:\n%s" % draw)
+    # A WIDTH MAY COME FROM THE PICTURE AND FROM NOWHERE ELSE. This used to refuse any `width:`
+    # at all, which was the same claim while the wordmark was one <img> that sized itself. It is
+    # two boxes now -- the picture, which still measures itself, and the ink masked by it, which
+    # has to be given the size the picture turned out to be. So what is refused is a width that
+    # does not come from naturalWidth: a number from geometry or a literal would be the second
+    # opinion this always existed to catch.
+    from_picture = {name for name, value
+                    in re.findall(r"var\s+(\w+)\s*=\s*([^;]*naturalWidth[^;]*);", draw)}
+    for setting in re.findall(r"width:\s*px\(([^)]*)\)", draw):
+        assert setting.strip() in from_picture or "naturalWidth" in setting, (
+            "the wordmark is given a width of %r, which is not the picture's own: the only "
+            "names taken from it here are %s\n%s"
+            % (setting.strip(), sorted(from_picture) or "none", draw))
+    assert "naturalWidth" in draw and "naturalHeight" in draw, (
+        "the wordmark no longer takes its shape from the picture:\n%s" % draw)
     assert 'e.alt = "Pilgrim"' in draw, "the name is a picture with no name on it"
 
     rule = _rule(tmpl, ".blogo")
@@ -6684,9 +6694,26 @@ def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo)
         "the wordmark's height is in the stylesheet as well as in geometry: %s" % rule)
     assert rule.get("pointer-events") == "none", (
         "the name answers the pointer, though nothing about it is a choice: %s" % rule)
+    # THE PICTURE IS NOT INKED; THE BOX BESIDE IT IS. The artwork is one tan colour with an
+    # alpha channel and is used as a mask over a flat fill, because a filter would land NEAR the
+    # seat table's grey and a mask lands ON it. This rule used to refuse a mask outright, which
+    # was right while nothing re-inked the name; what it was guarding against is an accidental
+    # re-ink, so what it asks now is that the one deliberate one uses the board's NAMED grey --
+    # a literal here would be the second nearly-identical grey the palette's own note warns of.
     assert "mask" not in str(rule), (
-        "the wordmark is painted through a mask, so something could re-ink the game's name: %s"
-        % rule)
+        "the picture itself is masked; the ink is a box of its own: %s" % rule)
+    ink = _rule(tmpl, "#logoink")
+    assert ink.get("mask-size") == "100% 100%", (
+        "the ink is not stretched to the box the picture measured, so its shape is a guess: %s"
+        % ink)
+    # THE MASK'S SOURCE IS SET IN THE DRAWING AND NOT IN THE STYLESHEET, because it is the same
+    # data URI the picture is given -- one source for both, so the ink cannot be masked by a
+    # different file than the one that sized it.
+    assert "maskImage" in draw and 'url(" + src + ")' in draw, (
+        "the ink is masked by something other than the picture's own source:\n%s" % draw)
+    assert ink.get("background") == "var(--caption)", (
+        "the wordmark is inked in %r rather than the board's own caption grey, which is the "
+        "colour it was asked to match" % ink.get("background"))
 
     # ---- AND EVERY CANVAS THE GAME IS PLAYED ON HAS ROOM FOR IT, asked of the real list
     # because geometry never sees it -- the canvases are a build input, which is exactly why the

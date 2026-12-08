@@ -24,6 +24,12 @@
      using one colour is exactly when it stops being a literal. Matching by eye is how a board
      ends up with two nearly-identical greys and no way to tell which is the mistake. */
   --edge:#6a6252; --edge-lit:#9d9079;
+  /* THE QUIETEST TYPE ON THE BOARD: a column heading in the seat table, the "Special activities"
+     line on a player board, a store's ceiling beside its name -- and the wordmark, which is
+     inked in it. Two things matching by eye is exactly when a literal should stop being one;
+     the wordmark was asked for in "the same gray as Piety in the seat table" and this is the
+     only way to say that and have it stay true. */
+  --caption:#5d6166;
   --panel:#0e0d0b; --panelline:#46413710;
   /* THE PLATE, AND NOW THE TILE'S. It was written once, in .seal.plate, while the tile under it
      was near-black -- so a cut-out icon sat on a visible coloured square. The tile carries the
@@ -818,29 +824,54 @@ body.measuring #canvaskeys{display:block}
    wide, which is not a whole number, and the box is border-box so it must also carry its padding
    and border. Rounding the figure down and forgetting the border left both boxes about 3px
    short of what they claim to hold. */
-#mine .pm-pools{display:flex;gap:14px;align-items:flex-end;margin:0 0 12px}
-#mine .pm-lab{font:14px/17.5px Georgia,serif;color:#879099;margin:0 0 4px}
-#mine .pm-figs{display:flex;align-items:flex-end;gap:2px;padding:4px;
-  border:1px solid #1d1a14;background:#0a0908;min-height:56px}
+/* THE ABBEY HANGS ON THE RIGHT EDGE, WHICH IS VESTRY'S. The activities grid spans the panel's
+   content box, so its last column ends where this row's content ends -- space-between is what
+   puts the abbey there without this row knowing anything about the grid below it. */
+#mine .pm-pools{display:flex;gap:14px;width:100%;justify-content:space-between;margin:0 0 4px}
+#mine .pm-pool{display:flex;flex-direction:column;gap:3px;flex:0 0 auto}
+/* ONE SIZE FOR EVERY NAME ON THIS PANEL -- the building rows' "Round 11", 14px Georgia -- and
+   CENTRED over whatever it names, which is what makes a label belong to its frame rather than
+   to the left edge of the panel. */
+#mine .pm-lab{font:14px/17.5px Georgia,serif;color:#a39c88;text-align:center;white-space:nowrap}
+#mine .pm-figs{height:56px;border:1px solid #232019;border-radius:8px;background:#0e0c09;
+  display:flex;align-items:center;justify-content:center;gap:2px;padding:0 5px}
 /* THE OVERFLOW CHIP IS THE WHEEL'S OWN `.ftag`, which is absolute there because it stands in a
    pile; here it is one more item in a row, so only its placement is overridden and its look --
    the border, the corner, the weight -- is the board's single answer to "there are more of
    these than fit". */
 #mine .pm-figs .ftag{position:static;flex:0 0 auto}
-#mine .pm-res{display:flex;gap:14px;align-items:flex-end;margin:0 0 12px}
-#mine .pm-side{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
-#mine .pm-rt,#mine .pm-slots{display:flex;align-items:center;gap:8px;height:34px;
-  padding:0 10px;border:1px solid #1d1a14;background:#0a0908;white-space:nowrap}
-#mine .pm-rt b{font:17.5px/1 var(--pm-num-face);color:#f2ead6;
+/* THE COUNTERS SIT ON THE ACTIVITIES' OWN GRID, in its last four columns, so Piety stands over
+   Stone Mason and Silver over Vestry. Six columns and a span of two for the pair on the left,
+   rather than four columns of their own -- that way they stay aligned whatever the row below
+   does, which is the whole reason the two rows share a grid instead of each flexing. */
+#mine .pm-res{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:14px}
+/* THE TWO ONE-LINE FACTS SIT IN THE COLUMNS THE RESOURCES LEAVE EMPTY, stacked, each the
+   height of a resource's icon band -- so the pair stands exactly as tall as an icon and its
+   number. NO FRAME ROUND EITHER: a box drawn about one line of type reads as a thing to press,
+   and these are two facts in a row of facts. */
+#mine .pm-side{grid-column:1 / span 2;display:flex;flex-direction:column;
+  justify-content:flex-start}
+#mine .pm-side > div{height:34px;display:flex;align-items:center;gap:9px}
+#mine .pm-rt{font:14px/17.5px Georgia,serif;color:#8d8775}
+#mine .pm-rt b{font:20px/1.1 var(--pm-num-face);color:#f2ead6;
   font-variant-numeric:lining-nums tabular-nums}
-#mine .pm-pips{display:flex;gap:3px}
-/* A SLOT HOLDS A BUILDING, A DONATED BUILDING OR A CARDINAL FAVOUR, and a donated one still
-   holds its slot -- which is why the pips are three fills and not two. The engine counts them
-   together against one limit; the colours only say which kind. */
-#mine .pm-pip{width:9px;height:9px;border-radius:2px;border:1px solid #2a261d;background:#0a0908}
-#mine .pm-pip.pm-active{background:var(--pm-seat);border-color:var(--pm-seat)}
-#mine .pm-pip.pm-donated{background:#b5503f;border-color:#b5503f}
-#mine .pm-pip.pm-favour{background:#B98354;border-color:#B98354}
+#mine .pm-pips{display:flex;gap:4px}
+/* WHAT ACTUALLY TAKES A SLOT, WHICH IS NOT EVERY BUILDING A PLAYER TOUCHES.
+   Constructing takes one: buildings.py refuses with "No available player-board slot for
+   constructing a building" and adds the building to active_buildings. HIRING TAKES NONE -- it
+   is the use of a building for a turn and the engine never puts a hired id in those slots, so
+   a hired building is a marked card in the stack and nothing on this board. A DONATED BUILDING
+   STILL TAKES ITS SLOT, which is why the pips are three fills and not two: the engine counts
+   active, donated and favours together against one limit.
+
+   AND THE THIRD IS A DISC. A constructed building and a donated one are both buildings and both
+   are squares; a cardinal favour is a different kind of thing in the same slot, so it is drawn
+   as a different shape rather than a third colour of the same one -- which is how the prototype
+   had it, and what the first port of this lost by making all three squares. */
+#mine .pm-pip{width:13px;height:13px;border-radius:3px;border:1px solid #2a2721;background:#0a0908}
+#mine .pm-pip.pm-built{background:var(--pm-seat);border-color:transparent}
+#mine .pm-pip.pm-donated{background:#b5503f;border-color:transparent}
+#mine .pm-pip.pm-favour{background:#e2d7bc;border-color:transparent;border-radius:999px}
 #mine .pm-r{flex:1 1 0;min-width:0;text-align:center}
 #mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
 #mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
@@ -849,16 +880,25 @@ body.measuring #canvaskeys{display:block}
 /* The ceiling beside the name, which is a rule and not a layout note: round_end.py loses wheat
    and stone above six and leaves silver alone. The recording publishes which, so the page states
    the difference rather than deciding it. */
-#mine .pm-cap{color:#5d6166}
-#mine .pm-acth{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
-  text-transform:uppercase;margin:0 0 6px}
-#mine .pm-acts{display:flex;gap:10px}
-#mine .pm-act{flex:1 1 0;min-width:0;text-align:center}
-#mine .pm-act .pm-k{display:block;font:14px/17.5px Georgia,serif;color:#879099;
-  margin:0 0 4px;white-space:normal}
-#mine .pm-act .pm-box{display:flex;align-items:flex-end;justify-content:center;gap:2px;
-  padding:4px;border:1px solid #1d1a14;background:#0a0908;min-height:56px}
-#mine .pm-act.pm-empty .pm-k{color:#5d6166}
+#mine .pm-cap{color:var(--caption)}
+#mine .pm-acth{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
+  text-transform:uppercase;margin:14px 0 7px}
+#mine .pm-slotcap{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
+  text-transform:uppercase}
+#mine .pm-acts{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+#mine .pm-act{display:flex;flex-direction:column;gap:3px;min-width:0}
+/* THE NAMES ARE CENTRED ON A FIXED PITCH and the band is held at two lines for all six,
+   bottom-aligned -- so the frames stay level whether a name wraps or not. "Road Engineer" is
+   83.6px of its own and wraps; widening the gutter barely moves the names apart, because the
+   pitch is (panel + gap) / 6. */
+#mine .pm-act .pm-k{font:14px/17.5px Georgia,serif;color:#a39c88;text-align:center;
+  height:35px;display:flex;align-items:flex-end;justify-content:center}
+#mine .pm-act .pm-box{height:56px;border:1px solid #232019;border-radius:8px;background:#0e0c09;
+  display:flex;align-items:center;justify-content:center;gap:2px}
+#mine .pm-act.pm-empty .pm-k{color:#4a4740}
+#mine .pm-act.pm-empty .pm-box{background:transparent;border-style:dashed;border-color:#262219}
+#mine .pm-pool.pm-empty .pm-figs{background:transparent;border-style:dashed;
+  border-color:#262219}
 /* ---- the seat table, standing in the canvas's free column --------------------------------
    The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
    canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
@@ -874,15 +914,18 @@ body.measuring #canvaskeys{display:block}
   padding:10px 18px 8px;font:14px/1.5 Georgia,serif;color:#e2d7bc}
 #seats *{box-sizing:border-box}
 #seats table{width:100%;border-collapse:collapse}
-#seats th{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+#seats th{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
   text-transform:uppercase;text-align:right;padding:0 0 6px;white-space:nowrap}
-#seats th.st-w{text-align:left}
+/* THE FIRST COLUMN IS INSET. A swatch on the panel's own content edge reads as the start of
+   the frame rather than as the start of a row, and the eye loses which colour belongs to which
+   name. The header moves with it so the two stay on one line. */
+#seats th.st-w{text-align:left;padding-left:8px}
 /* TABULAR FIGURES, because this is a column of numbers to compare down rather than words to
    read across -- and Georgia's own figures are old-style, so without this the counters in one
    column sit at four different heights. */
 #seats td{font:14px/17.5px Georgia,serif;color:#879099;font-variant-numeric:tabular-nums;
   text-align:right;padding:6px 0;border-top:1px solid #17150f}
-#seats td.st-w{text-align:left}
+#seats td.st-w{text-align:left;padding-left:8px}
 /* THE ACTING SEAT'S ROW IS LIT, and that is the only state this table has. The prototype let a
    row be clicked to choose whose board was shown below; there is one board drawn and it is the
    acting seat's, so a row that could be pressed and changed nothing would be a control that
@@ -1065,7 +1108,20 @@ __ORBIT_CSS__
 /* THE WORDMARK TAKES NO POINTER AND NO SELECTION. It is the only thing on this board that is
    purely a label -- nothing about it is a choice -- and a name you can drag-select is a name
    that looks like text rather than like a drawing. `width:auto` is the sizing: see drawLogo. */
-.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none}
+/* THE WORDMARK IS STILL THE PICTURE, AND IT IS STILL WHAT MEASURES ITSELF. The artwork is one
+   tan colour with an alpha channel, so it is INKED BY MASKING rather than by filtering: a
+   filter would land near the seat table's grey and this lands on it exactly. The <img> stays
+   because its own aspect is where the width comes from -- geometry publishes an inset and a
+   height and no width, so that a width cannot exist anywhere to go stale -- and the ink is a
+   box the same size, masked by the same file.
+
+   HIDDEN RATHER THAN REMOVED, for that reason: visibility:hidden leaves the element laid out
+   and measurable where display:none would take the aspect away with it. */
+.blogo{width:auto;pointer-events:none;user-select:none;-webkit-user-select:none;
+  visibility:hidden}
+#logoink{position:absolute;pointer-events:none;background:var(--caption);
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 /* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
    DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
    own type in gold; this is small and grey, like the go-live round under a building's name,
@@ -3553,13 +3609,19 @@ function drawPlayerBoard(){
 
   // THE TWO POOLS. Neither has a ceiling in the engine -- the recording publishes null for both
   // -- so the box is drawn to hold what geometry says it holds and the chip carries the rest.
+  // THE VILLAGE HOLDS SERFS AND THE ABBEY HOLDS ACOLYTES, which is why they are not the same
+  // colour. A serf is not this seat's acolyte yet -- Ordination is what makes one -- so drawing
+  // the village in the seat's robe would say the player has eleven acolytes when they have
+  // three. HOOD.dummy is the board's own neutral figure and is reused rather than a fifth
+  // colour being invented; the two never share a frame, the dummies being on the wheel.
   var pools = el("div", "pm-pools", null, box);
-  [["Village", seat.village, GEO.column.poolFigures.village],
-   ["Abbey", seat.abbey, GEO.column.poolFigures.abbey]].forEach(function(pool){
-    var cell = el("div", "pm-pool", null, pools);
+  [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy],
+   ["Abbey", seat.abbey, GEO.column.poolFigures.abbey, HOOD.order[seat.seat]]]
+  .forEach(function(pool){
+    var cell = el("div", "pm-pool" + (pool[1] ? "" : " pm-empty"), null, pools);
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = pool[0];
-    poolFigures(el("div", "pm-figs", null, cell), pool[1], pool[2], seat.seat);
+    poolFigures(el("div", "pm-figs", null, cell), pool[1], pool[2], pool[3]);
   });
 
   // TRADE ROUTES OVER THE SLOTS, in the two columns the four resources do not use.
@@ -3569,7 +3631,7 @@ function drawPlayerBoard(){
   el("span", null, null, rt).textContent = "Trade routes";
   el("b", null, null, rt).textContent = String(seat.tradeRoutes);
   var slots = el("div", "pm-slots", null, side);
-  el("span", null, null, slots).textContent = "Slots";
+  el("span", "pm-slotcap", null, slots).textContent = "Slots";
   var pips = el("div", "pm-pips", null, slots);
   for (var k = 0; k < L.slots; k++){
     pips.appendChild(el("span", "pm-pip" + slotKind(seat, k), null,
@@ -3614,18 +3676,24 @@ function drawPlayerBoard(){
     // A SPACE HOLDS ONE ACOLYTE, OR TWO WHILE A CHAPTER HOUSE IS ACTIVE. The max is what the box
     // is drawn for, because the second one can arrive.
     poolFigures(el("div", "pm-box", null, cell), act.acolytes,
-                L.activityAcolytes.max, seat.seat);
+                L.activityAcolytes.max, HOOD.order[seat.seat]);
   });
 }
 
-// WHICH KIND OF THING HOLDS SLOT k. A donated building keeps its slot, which is why there are
-// three fills and not two -- the engine counts all three against one limit and only the colour
-// says which kind.
+// WHICH KIND OF THING HOLDS SLOT k.
+//
+// THE ORDER IS CONSTRUCTED, THEN DONATED, THEN FAVOURS, and it is the order the names under the
+// pips are listed in too, so a name lines up with the pip that stands for it. `slots.active` is
+// player_board_slots.active_buildings -- the buildings this seat CONSTRUCTED. A hired building
+// is not among them and takes no slot at all.
+//
+// A DONATED ONE STILL TAKES ITS SLOT, and a favour takes one as well, which is why there are
+// three fills against one limit rather than a count of buildings.
 function slotKind(seat, k){
-  var active = seat.slots.active.length, donated = seat.slots.donated.length;
-  if (k < active) return " pm-active";
-  if (k < active + donated) return " pm-donated";
-  if (k < active + donated + seat.slots.favours) return " pm-favour";
+  var built = seat.slots.active.length, donated = seat.slots.donated.length;
+  if (k < built) return " pm-built";
+  if (k < built + donated) return " pm-donated";
+  if (k < built + donated + seat.slots.favours) return " pm-favour";
   return "";
 }
 
@@ -3636,7 +3704,7 @@ function slotKind(seat, k){
 // wheel already answers "there are more of these than fit" with a `+N` chip in the seat's
 // colour, so this is that answer and not a second one: the last place in the box becomes the
 // chip, exactly as drawFigures gives up its deepest row.
-function poolFigures(host, count, room, seat){
+function poolFigures(host, count, room, swatch){
   var fh = GEO.alms.figH, fw = Math.round(fh / HOOD.h);
   // THE BOX CARRIES ITS PADDING AND ITS BORDER AS WELL AS THE FIGURES, because it is border-box.
   // Rounding the figure's width down and forgetting the border left it short of what it claims.
@@ -3644,11 +3712,11 @@ function poolFigures(host, count, room, seat){
   var shown = count > room ? room - 1 : count;
   for (var i = 0; i < shown; i++){
     var cell = el("span", "handfig", {width: px(fw), height: px(fh)}, host);
-    cell.innerHTML = hoodSvg(HOOD.order[seat] || HOOD.order[0]);
+    cell.innerHTML = hoodSvg(swatch || HOOD.order[0]);
   }
   if (count > room){
     var tag = el("div", "ftag", {width: px(fw), height: px(Math.round(fh * HOOD.step)),
-                                 background: HOOD.swatch[HOOD.order[seat]] || "#8fae6a",
+                                 background: HOOD.swatch[swatch] || "#8fae6a",
                                  fontSize: px(Math.max(8, fh * HOOD.step * 0.62))}, host);
     tag.textContent = "+" + (count - shown);
   }
@@ -4118,11 +4186,40 @@ function drawLogo(){
   var src = IMAGES["logo"];
   if (!src) return;
   var free = freeColumnWidth();
+  var top = GEO.slots.actionA.y - LIFT;
   var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
-                              top: px(GEO.slots.actionA.y - LIFT)});
+                              top: px(top)});
   e.id = "logo";
   e.src = src;
   e.alt = "Pilgrim";
+
+  // AND THE INK, WHICH IS THE SAME BOX MASKED BY THE SAME FILE. See .blogo: the picture is one
+  // tan colour and is inked by masking rather than filtering, so the grey is the seat table's
+  // own and not an approximation of it.
+  //
+  // CENTRED ON THE TABLE BELOW IT AND NOT STOOD ON THE MARGIN. The column holds three things
+  // and two of them span it; a wordmark on the left margin reads as the start of a line that
+  // is not there. It still BEGINS from the column's own inset -- the same number the table and
+  // the player board are inset by -- and is then centred in what that inset leaves.
+  //
+  // AFTER THE PICTURE HAS DECODED, because the width is the drawing's: naturalWidth is 0 until
+  // then and a box of nothing is what the first version of this drew.
+  var ink = document.getElementById("logoink");
+  if (ink) ink.remove();
+  var place = function(){
+    if (!e.naturalHeight) return;
+    var w = GEO.logo.height * (e.naturalWidth / e.naturalHeight);
+    var inner = free - 2 * GEO.column.inset;
+    var left = (GEO.logo.x - free) + Math.max(0, (inner - w) / 2);
+    e.style.left = px(left);
+    var mark = el("div", null, {left: px(left), top: px(top),
+                                width: px(w), height: px(GEO.logo.height)});
+    mark.id = "logoink";
+    mark.style.webkitMaskImage = "url(" + src + ")";
+    mark.style.maskImage = "url(" + src + ")";
+  };
+  if (e.complete) place();
+  else e.onload = place;
 }
 
 function drawRound(){

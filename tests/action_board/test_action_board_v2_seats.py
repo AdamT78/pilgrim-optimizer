@@ -585,7 +585,7 @@ def test_the_pool_draws_what_fits_and_chips_the_rest(page, geo_dict):
     out = _node(_STUB + "var GEO = %s;\n" % json.dumps(geo_dict)
                 + _function(page, "poolFigures"),
                 "[[0,5],[4,5],[5,5],[6,5],[12,5],[8,8]].map(function(q){"
-                "  var h = host(); poolFigures(h, q[0], q[1], 0);"
+                "  var h = host(); poolFigures(h, q[0], q[1], 'green');"
                 "  return [q[0], q[1], counts(h)]; })")
     for count, room, got in out:
         shown = got["figs"]
@@ -621,8 +621,11 @@ def test_the_slot_pips_say_which_kind_holds_each_slot(page):
     seat = {"slots": {"active": ["a", "b"], "donated": ["c"], "favours": 1}}
     out = _node(_STUB + _function(page, "slotKind"),
                 "[0,1,2,3,4,5].map(function(k){ return slotKind(%s, k); })" % json.dumps(seat))
-    assert out == [" pm-active", " pm-active", " pm-donated", " pm-favour", "", ""], (
-        "two active, one donated and one favour fill six slots as %s" % out)
+    # pm-built AND NOT pm-active, WHICH IS A RENAME WORTH THE CHANGE HERE. `active` is the
+    # recording's field name -- player_board_slots.active_buildings -- and says nothing about
+    # what put the building there. CONSTRUCTING is what takes the slot; hiring takes none.
+    assert out == [" pm-built", " pm-built", " pm-donated", " pm-favour", "", ""], (
+        "two constructed, one donated and one favour fill six slots as %s" % out)
 
 
 def test_the_two_pools_have_no_ceiling_and_the_chip_carries_the_rest(page):
@@ -691,7 +694,7 @@ def test_the_slot_pips_are_three_kinds_against_one_limit(page):
     body = _draw_player_board(page) + page[page.index("function slotKind("):
                                            page.index("// A ROW OF FIGURES")]
     assert "L.slots" in body, "the number of pips is not the engine's limit"
-    for kind in ("pm-active", "pm-donated", "pm-favour"):
+    for kind in ("pm-built", "pm-donated", "pm-favour"):
         assert kind in body, "the pips do not distinguish %s" % kind
     assert "seat.slots.favours" in body, "the favour tiles do not take a slot"
     assert "6" not in _draw_player_board(page).split("L.slots")[0][-40:], (
@@ -741,3 +744,187 @@ def test_the_alms_row_holds_a_disc_for_every_seat_the_build_allows(page):
     gen_src = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
     assert "2 <= len(seats) <= 4" in gen_src, (
         "the build no longer holds the seat count to four, so the row above can overflow")
+
+
+def test_the_slot_pips_say_what_takes_a_slot_and_what_shape_it_is(page):
+    """THREE THINGS TAKE A SLOT AND ONE OF THEM IS NOT A BUILDING.
+
+    Constructing takes a slot -- buildings.py refuses with "No available player-board slot for
+    constructing a building" -- and a DONATED building keeps the one it took. HIRING TAKES NONE:
+    the engine tracks hires in BuildingHireTurnContext, which carries a tuple of ids and nothing
+    else, so a hired building is a marked card in the stack and nothing on this board at all.
+
+    AND THE FAVOUR IS A DISC. A constructed building and a donated one are both buildings, so
+    both are squares and the colour says which; a cardinal favour is a different kind of thing in
+    the same slot, so it takes a different shape rather than a third colour of the same one. The
+    first port of this made all three squares and lost that.
+
+    Falsify: draw the favour as a square; give the donated one the seat's colour, which hides the
+    difference that costs a slot; reorder the kinds so a pip stops lining up with its name;
+    count hires among them.
+    """
+    import re
+    block = page[page.index("#mine .pm-pips{"):page.index("#mine .pm-r{")]
+    radius = dict(re.findall(r"#mine \.pm-pip\.(pm-\w+)\{[^}]*border-radius:(\S+?)[;}]", block))
+    base = re.search(r"#mine \.pm-pip\{[^}]*border-radius:(\S+?)[;}]", block)
+    assert base, "the pip's own shape is no longer declared here"
+    assert "pm-favour" in radius and radius["pm-favour"] != base.group(1), (
+        "the cardinal favour is drawn in the pips' own shape, so nothing tells it from a "
+        "building: %s against the base %s" % (radius.get("pm-favour"), base.group(1)))
+    assert int(radius["pm-favour"].rstrip("px")) > 100, (
+        "the favour's corner is %s, which is a rounded square and not a disc"
+        % radius["pm-favour"])
+    for kind in ("pm-built", "pm-donated"):
+        assert kind not in radius or radius[kind] == base.group(1), (
+            "%s is no longer the pips' own shape, so the two buildings read as two kinds of "
+            "thing" % kind)
+
+    fills = dict(re.findall(r"#mine \.pm-pip\.(pm-\w+)\{background:(\S+?)[;}]", block))
+    assert fills.get("pm-built") == "var(--pm-seat)", (
+        "a constructed building is not drawn in the seat's own colour: %r" % fills.get("pm-built"))
+    assert fills.get("pm-donated") not in (None, "var(--pm-seat)"), (
+        "a donated building is drawn in the seat's colour, so the slot it still holds looks "
+        "like one the player can use")
+
+    # ---- AND THE ORDER, which is the order the names under the pips are listed in.
+    kinds = page[page.index("function slotKind("):page.index("// A ROW OF FIGURES")]
+    assert kinds.index("pm-built") < kinds.index("pm-donated") < kinds.index("pm-favour"), (
+        "the pips are filled in another order than the names beneath them are listed")
+    assert "hired" not in kinds, "a hired building is being counted against a slot"
+
+
+def test_the_village_is_not_drawn_in_the_seat_s_own_colour(page):
+    """A SERF IS NOT AN ACOLYTE, AND THE BOARD MUST NOT SAY IT IS.
+
+    The village holds serfs and the abbey holds this seat's acolytes; Ordination is what turns
+    one into the other. Drawing both in the seat's robe would say a player with eight serfs and
+    three acolytes has eleven acolytes -- a count the seat table, the wheel and the score all
+    disagree with, and nothing on screen would show which was wrong.
+
+    HOOD.dummy IS THE BOARD'S OWN NEUTRAL FIGURE and is reused rather than a fifth colour being
+    invented. The two never share a frame -- the dummies stand on the wheel -- so there is
+    nothing for the borrowed colour to be confused with.
+
+    Falsify: draw the village in the seat's robe; draw the abbey in the neutral one, which is the
+    same error pointing the other way; give the pools one colour between them.
+    """
+    body = _draw_player_board(page)
+    village = body[body.index('["Village"'):body.index('["Abbey"')]
+    abbey = body[body.index('["Abbey"'):body.index(".forEach(function(pool)")]
+    assert "HOOD.dummy" in village, (
+        "the village is drawn in a seat's colour, which says its serfs are acolytes")
+    assert "HOOD.order[seat.seat]" in abbey, (
+        "the abbey is not drawn in this seat's own colour")
+    assert "HOOD.dummy" not in abbey, "the abbey is drawn in the neutral figure's colour"
+
+
+def test_the_two_rows_of_six_are_one_grid(page):
+    """THE COUNTERS STAND ON THE ACTIVITIES' COLUMNS, which is what makes Piety sit over Stone
+    Mason and Silver over Vestry. Two rows each flexing to their own contents drift apart the
+    moment a name wraps or a number gains a digit -- which is what they did.
+
+    AND THE ABBEY HANGS ON THE RIGHT EDGE, which is Vestry's: the pools are spread to the
+    panel's content box, so the last activity column and the abbey end on one line without
+    either row knowing about the other.
+
+    Falsify: flex either row; give the resources four columns of their own; left-align the
+    pools, which puts the abbey wherever the village's width leaves it.
+    """
+    block = page[page.index("#mine{"):page.index("/* ---- the seat table")]
+
+    def rule(selector):
+        start = block.index(selector)
+        return block[start:block.index("}", start)]
+
+    for row in ("#mine .pm-res{", "#mine .pm-acts{"):
+        assert "grid-template-columns:repeat(6,1fr)" in rule(row), (
+            "%s is not on the six-column grid: %s" % (row, rule(row)))
+    assert "grid-column:1 / span 2" in rule("#mine .pm-side{"), (
+        "the two one-line facts do not take the columns the resources leave empty")
+    pools = rule("#mine .pm-pools{")
+    assert "justify-content:space-between" in pools and "width:100%" in pools, (
+        "the pools are not spread to the panel, so the abbey does not end on Vestry's edge")
+    assert "text-align:center" in rule("#mine .pm-lab{"), (
+        "the pool labels are not centred over the frames they name")
+
+
+def test_neither_one_line_fact_is_in_a_box(page):
+    """A BOX DRAWN ABOUT ONE LINE OF TYPE READS AS A THING TO PRESS, and these are two facts in
+    a row of facts -- the trade route count and the slot pips, standing in the columns the four
+    resources leave empty. Nothing else on this panel frames a single line either.
+
+    Falsify: frame either of them; give them a background, which is the same claim in a quieter
+    form.
+    """
+    block = page[page.index("#mine{"):page.index("/* ---- the seat table")]
+    for name in ("#mine .pm-rt{", "#mine .pm-side > div{"):
+        start = block.index(name)
+        body = block[start:block.index("}", start)]
+        assert "border:" not in body and "background:" not in body, (
+            "%s draws a frame or a fill round one line of type: %s" % (name, body))
+
+
+def test_the_wordmark_is_centred_on_the_table_and_inked_in_its_grey(page):
+    """TWO THINGS ASKED FOR TOGETHER, AND THEY ARE ONE IDEA: the wordmark belongs to the column,
+    not to its left margin.
+
+    CENTRED, because the column holds three things and two of them span it -- a name on the left
+    margin reads as the start of a line that is not there. It still BEGINS from the column's own
+    inset, the same number the table and the player board are inset by, and is then centred in
+    what that inset leaves.
+
+    AND INKED IN THE SEAT TABLE'S OWN GREY, which is `--caption` and not a literal: the board's
+    palette note says two things using one colour is exactly when it stops being a literal, and
+    "the same gray as Piety in the seat table" is only sayable once the grey has a name. The
+    masking is what makes it exact -- a filter would land near it.
+
+    Falsify: stand it on the margin; centre it on the free column rather than on the table, which
+    is 16px out; ink it with a filter; ink it with a second grey that matches by eye.
+    """
+    draw = page[page.index("function drawLogo(){"):page.index("function drawRound(){")]
+    assert "GEO.column.inset" in draw, (
+        "the wordmark is centred on something other than the table's own width")
+    assert "(inner - w) / 2" in draw, "the wordmark is not centred in what the inset leaves"
+    # ASKED OF THE CODE AND NOT OF THE PROSE. The note beside this says the word "filtering",
+    # which is what the first version of this guard matched on.
+    code = "\n".join(line for line in draw.split("\n") if not line.strip().startswith("//"))
+    assert "filter:" not in code and "style.filter" not in code, (
+        "the wordmark is inked by filtering, which lands near the grey rather than on it")
+
+    block = page[page.index(":root{"):page.index("}", page.index(":root{"))]
+    assert "--caption:" in block, (
+        "the caption grey has no name, so the wordmark and the table match only by eye")
+    ink = page[page.index("#logoink{"):page.index("}", page.index("#logoink{"))]
+    assert "var(--caption)" in ink, "the wordmark is inked in a literal: %s" % ink
+    seats = page[page.index("#seats th{"):page.index("}", page.index("#seats th{"))]
+    assert "var(--caption)" in seats, (
+        "the seat table's headings no longer read the named grey, so the two can drift apart")
+
+
+def test_the_seat_swatches_are_off_the_panel_s_edge(page):
+    """A SWATCH ON THE CONTENT EDGE READS AS THE START OF THE FRAME rather than the start of a
+    row, and the eye loses which colour belongs to which name.
+
+    THE HEADER MOVES WITH IT, so "Seat" and the swatches stay on one line -- insetting only the
+    cells would leave the heading hanging to the left of its own column.
+
+    Falsify: inset the cells and not the heading; move the swatch with a margin, which shifts the
+    colour and leaves the name where it was.
+    """
+    block = page[page.index("#seats{"):page.index("/* ---- the alms table")]
+    for selector in ("#seats th.st-w{", "#seats td.st-w{"):
+        start = block.index(selector)
+        rule = block[start:block.index("}", start)]
+        assert "padding-left:" in rule, (
+            "%s is not inset, so its swatch sits on the panel's edge: %s" % (selector, rule))
+    th = block[block.index("#seats th.st-w{"):block.index("}", block.index("#seats th.st-w{"))]
+    td = block[block.index("#seats td.st-w{"):block.index("}", block.index("#seats td.st-w{"))]
+    import re
+    def pad(rule_text):
+        # The slice stops before the closing brace, so the last declaration has no terminator.
+        found = re.search(r"padding-left:\s*([^;}]+)", rule_text)
+        assert found, "no padding-left in %r" % rule_text
+        return found.group(1).strip()
+    assert pad(th) == pad(td), (
+        "the heading is inset %s and the cells %s, so they are not on one line"
+        % (pad(th), pad(td)))
