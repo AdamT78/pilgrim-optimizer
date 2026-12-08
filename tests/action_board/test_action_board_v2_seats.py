@@ -443,18 +443,77 @@ def test_the_points_column_admits_what_is_not_in_it(page):
     assert "not counted yet" in body
 
 
-def test_the_acting_row_is_lit_and_nothing_in_the_table_can_be_pressed(page):
-    """THE PROTOTYPE'S ROWS COULD BE CLICKED to choose whose board was shown below. There is one
-    board drawn and it is the acting seat's, so a row that could be pressed and changed nothing
-    would be a control that lies -- worse than no control, because it invites a press.
+def test_a_row_chooses_whose_board_is_drawn(page):
+    """THIS TABLE WAS BUILT WITH NO CONTROL AT ALL, AND THAT WAS THE WRONG CALL.
 
-    Falsify: put the click handler back; light every row; light none.
+    The argument was that a row which could be pressed and changed nothing would be a control
+    that lies -- true while the player board could only ever draw the acting seat, and not true
+    once it can draw any of them. The press changes something, so it earns its cursor: the lit
+    row is the seat whose board is drawn, and pressing another draws theirs.
+
+    AND ONLY TWO THINGS ARE REDRAWN. A full render would rebuild the wheel and every figure on
+    it to move one highlight.
+
+    Falsify: light the acting row rather than the viewed one, which stops the press showing; put
+    the handler on the header row too; call render(), which redraws the board to move a
+    highlight; leave the cursor off a row that answers.
     """
     body = _draw_seat_table(page)
-    assert "onclick" not in body and "addEventListener" not in body, (
-        "the seat table has grown a control, and there is nothing for it to change")
-    assert "st-acting" in body, "no row is lit, so the table does not say whose turn it is"
-    assert "row.acting" in body, "the lit row is not the one the engine says is acting"
+    # ASKED WITH THE `=` ON IT. `"tr.onclick" in body` passes against `tr.onclickX`, which is a
+    # handler nothing ever calls -- a mutation of exactly that shape survived the first version.
+    import re
+    assert re.search(r"\btr\.onclick\s*=", body), (
+        "a row cannot be pressed, and the board below can draw any seat")
+    assert "VIEWED_SEAT = row.seat" in body, "pressing a row does not choose that seat"
+    assert "drawSeatTable();" in body and "drawPlayerBoard();" in body, (
+        "the press does not redraw the two things that depend on it")
+    assert "render()" not in body, (
+        "the press redraws the whole board, wheel and all, to move one highlight")
+    assert "st-viewed" in body and "row.seat === viewed" in body, (
+        "the lit row is not the one whose board is drawn, so the press shows nothing")
+
+    # ---- THE HEADER ROW IS NOT ONE OF THEM. It is built in the same loop's neighbourhood and
+    # carries no class, which is what keeps the cursor and the handler off it.
+    block = page[page.index("#seats{"):page.index("/* ---- the alms table")]
+    assert "#seats .st-row{cursor:pointer}" in block, (
+        "the rows that answer the pointer do not say so")
+    assert "#seats tbody" not in block, (
+        "the rows are selected through a tbody the DOM never inserted -- appendChild onto a "
+        "<table> makes no implicit tbody, so the rule would match nothing")
+
+
+def test_the_board_follows_the_turn_until_somebody_chooses(page):
+    """NULL MEANS "WHOEVER IS ACTING" AND NOT A SEAT NUMBER.
+
+    A default of 0 would open every recording on seat one's board even when another seat is
+    acting, and a choice remembered as a number would survive into a recording that has no such
+    seat -- a four-seat choice loaded against a two-seat game draws nothing at all.
+
+    Falsify: default to seat zero; keep the choice when it names no seat; reset the choice on
+    every redraw, which makes the press stick for one frame.
+    """
+    chooser = page[page.index("var VIEWED_SEAT = null;"):page.index("// THE SEAT TABLE,")]
+    assert "VIEWED_SEAT == null) return SEATS.actingSeat" in chooser, (
+        "the board does not follow the acting seat before a choice is made")
+    assert "SEATS.seats[VIEWED_SEAT] ? VIEWED_SEAT : SEATS.actingSeat" in chooser, (
+        "a choice that no longer names a seat is kept, and the board draws nothing")
+
+
+def test_the_board_says_whether_you_are_looking_or_playing(page):
+    """LOOKING AT AN OPPONENT'S BOARD IS A NORMAL THING TO DO and it must not read as though it
+    were yours to play. The line says which it is and names who is actually playing, so the way
+    back is obvious.
+
+    Falsify: say "playing" whatever is drawn; drop the name of the seat that is; decide it from
+    the viewed seat's own index rather than from what the engine says is acting.
+    """
+    body = _draw_player_board(page)
+    assert "seat.acting" in body, (
+        "the board decides what to say from something other than the engine's acting flag")
+    assert "playing" in body and "looking" in body, (
+        "the board does not say whether this seat is the one playing")
+    assert "SEATS.actingSeat" in body, (
+        "the line does not name the seat that is actually playing")
 
 
 def test_every_class_the_seat_table_adds_is_prefixed(page):
@@ -701,17 +760,22 @@ def test_the_slot_pips_are_three_kinds_against_one_limit(page):
         "the slot limit is typed beside the loop that reads it")
 
 
-def test_one_board_is_drawn_and_it_is_the_acting_seat_s(page):
+def test_one_board_is_drawn_and_it_opens_on_the_acting_seat(page):
     """SHOWING ALL FOUR WAS TRIED AND IS THE WRONG TRADE: three quarters of it is information
     about somebody else's engine that the seat table already summarises, and the repetition --
     not the space -- is what made it unreadable.
 
-    Falsify: draw a board per seat; draw seat zero's; let the board be chosen by something the
-    engine does not say.
+    ONE BOARD, AND WHOSE IS A CHOICE NOW. It was hard-wired to the acting seat, which is why the
+    seat table had no control; the table chooses it and the board opens on the acting seat until
+    it does. So what this asks is that there is still exactly ONE board, and that the seat it
+    draws comes from viewedSeat() rather than from a number.
+
+    Falsify: draw a board per seat; read SEATS.actingSeat directly again, which takes the choice
+    away without removing the control that appears to make it.
     """
     body = _draw_player_board(page)
-    assert "SEATS.seats[SEATS.actingSeat]" in body, (
-        "the drawn board is not the acting seat's")
+    assert "SEATS.seats[viewedSeat()]" in body, (
+        "the drawn board is not the one the seat table chose")
     assert body.count('box.id = "mine"') == 1, "more than one board is drawn"
 
 

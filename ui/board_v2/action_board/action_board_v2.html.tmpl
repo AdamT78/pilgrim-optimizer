@@ -943,11 +943,19 @@ body.measuring #canvaskeys{display:block}
 #seats td{font:14px/17.5px Georgia,serif;color:#879099;font-variant-numeric:tabular-nums;
   text-align:right;padding:6px 0;border-top:1px solid #17150f}
 #seats td.st-w{text-align:left;padding-left:8px}
-/* THE ACTING SEAT'S ROW IS LIT, and that is the only state this table has. The prototype let a
-   row be clicked to choose whose board was shown below; there is one board drawn and it is the
-   acting seat's, so a row that could be pressed and changed nothing would be a control that
-   lies. */
-#seats tr.st-acting td{color:#e2d7bc;background:#121009}
+/* THE LIT ROW IS THE ONE WHOSE BOARD IS DRAWN, which is the acting seat until you choose
+   another. This table was built with no control at all, on the argument that a row which could
+   be pressed and changed nothing would be a control that lies -- true while the player board
+   could only ever draw the acting seat, and not true once it can draw any of them. The press
+   changes something now, so it earns its cursor. */
+/* THE ROWS CARRY A CLASS RATHER THAN BEING SELECTED BY `tbody tr`. These are built with
+   appendChild onto the <table>, and the DOM inserts no implicit <tbody> for that -- only the
+   HTML parser does -- so a `tbody` selector matches nothing here and the cursor would never
+   appear. The header row has no class, which is what keeps it out. */
+#seats .st-row{cursor:pointer}
+#seats .st-row.st-viewed td{color:#e2d7bc;background:#121009}
+#seats .st-row:hover td{background:#17150f}
+#seats .st-row.st-viewed:hover td{background:#121009}
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
 /* The first-player marker rides the seat's own row, which is where Dune Imperium puts it and
@@ -3606,7 +3614,7 @@ function drawPlayerBoard(){
 
   var free = freeColumnWidth();
   if (free <= 2 * GEO.column.inset) return;
-  var seat = SEATS.seats[SEATS.actingSeat] || SEATS.seats[0];
+  var seat = SEATS.seats[viewedSeat()] || SEATS.seats[0];
   var L = SEATS.limits;
   var player = GEO.players[seat.seat];
   var box = el("div", null, {left: px(GEO.column.inset - free),
@@ -3620,8 +3628,16 @@ function drawPlayerBoard(){
   el("span", "pm-swatch", null, head);
   var name = el("span", "pm-nm", null, head);
   name.textContent = player ? player.label : "Seat " + (seat.seat + 1);
+  // AND WHETHER THIS IS THE SEAT WHOSE TURN IT IS. Looking at an opponent's board is a normal
+  // thing to do and the board must not read as though it were theirs to play -- the line says
+  // which it is, and names who is actually playing so the way back is obvious.
   var sub = el("span", "pm-sub", null, head);
-  sub.textContent = "\u00b7 playing";
+  if (seat.acting) sub.textContent = "\u00b7 playing";
+  else {
+    var who = GEO.players[SEATS.actingSeat];
+    sub.textContent = "\u00b7 looking \u2014 "
+                    + ((who && who.label) || "seat " + (SEATS.actingSeat + 1)) + " is playing";
+  }
   if (seat.firstPlayer) el("span", "pm-first", null, head);
 
   // THE TWO POOLS. Neither has a ceiling in the engine -- the recording publishes null for both
@@ -3763,6 +3779,19 @@ function poolFigures(host, count, room, swatch){
   }
 }
 
+// WHOSE BOARD IS DRAWN. Null means "whoever is acting" rather than a seat number, so the board
+// follows the turn until somebody chooses otherwise -- and a recording with a different acting
+// seat does not open on a stale choice.
+var VIEWED_SEAT = null;
+
+function viewedSeat(){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return 0;
+  if (VIEWED_SEAT == null) return SEATS.actingSeat;
+  // A CHOICE THAT NO LONGER NAMES A SEAT FALLS BACK rather than drawing nothing: a two-seat
+  // recording loaded after a four-seat one would otherwise leave the board blank.
+  return SEATS.seats[VIEWED_SEAT] ? VIEWED_SEAT : SEATS.actingSeat;
+}
+
 // THE SEAT TABLE, IN THE CANVAS'S FREE COLUMN. Who is at the table, what they are holding, and
 // what it is worth so far.
 //
@@ -3800,8 +3829,17 @@ function drawSeatTable(){
     if (pair[0] === "Points" && deferred) th.title = "not counted yet: " + deferred;
   });
 
+  var viewed = viewedSeat();
   SEATS.seats.forEach(function(row){
-    var tr = el("tr", row.acting ? "st-acting" : null, null, table);
+    var tr = el("tr", "st-row" + (row.seat === viewed ? " st-viewed" : ""), null, table);
+    // PRESSING A ROW DRAWS THAT SEAT'S BOARD. Only the two things that depend on the choice are
+    // redrawn -- this table's own lit row and the board below it -- because a full render would
+    // rebuild the wheel and every figure on it to move one highlight.
+    tr.onclick = function(){
+      VIEWED_SEAT = row.seat;
+      drawSeatTable();
+      drawPlayerBoard();
+    };
     var player = GEO.players[row.seat];
     tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
     var who = el("td", "st-w", null, tr);
