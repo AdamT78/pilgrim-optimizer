@@ -1701,7 +1701,17 @@ def building_stack() -> dict:
             # page has no windows to read and says nothing about a last chance -- which is the
             # behaviour this board had before the fields existed.
             "hireWindowNames": rec.get("hire_window_names") or [],
-            "hireWindows": rec.get("hire_windows") or {}}
+            "hireWindows": rec.get("hire_windows") or {},
+            # AND HOW MANY MORE ROUNDS THIS SEASON HAS, WHICH IS THE SHIP'S ANSWER.
+            #
+            # NOT WORKED OUT HERE AND NOT WORKED OUT ON THE PAGE. The season ends when the ship
+            # reaches a pilgrimage site, and configs/ship.json puts those at uneven spacings --
+            # 4, 4, 5, 4, 4, 5 rounds -- so there is no cadence to divide by. The one place that
+            # may walk it is the recorder, which has the engine; see _rounds_to_season_end.
+            #
+            # None RATHER THAN ZERO WHEN A RECORDING PREDATES THE FIELD, because zero is a real
+            # answer meaning "this round". A board handed nothing says nothing.
+            "roundsToSeasonEnd": rec.get("rounds_to_season_end")}
 
 
 def sow_offers() -> list:

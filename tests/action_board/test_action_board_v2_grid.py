@@ -6594,6 +6594,100 @@ def test_the_wheel_is_centred_on_the_gap_between_the_two_cards(geo, tmpl):
         % (wleft, left_column_end))
 
 
+@needs_node
+def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo, gen):
+    """TWO LINES IN THE RIGHT-HAND COLUMN: the game's clock, and what follows from it.
+
+    THE ROUND IS THE STATUS LINE'S OWN TYPE IN ITS OWN COLOUR. The same size and leading as the
+    sentence beside it, so the two read as one row of words rather than a heading and a caption;
+    gold, because this is the game's clock and not the turn's question.
+
+    AND IT IS LEFT-ALIGNED NOW, WHICH IS THE CHANGE. It used to end at the canvas edge inside a
+    box as wide as a frame the board stopped drawing, so where the WORDS began moved with how
+    long they were -- "Round: 9" and "Round: 12" started two characters apart. Pinned to the
+    control column's axis, the first letter sits over the map below it.
+
+    THE SEASON'S FOOTNOTE IS CARRIED, NOT COUNTED, AND THAT IS NOT PEDANTRY. The season ends
+    when the ship reaches a pilgrimage site; configs/ship.json puts those at 4, 8, 13, 17, 21
+    and 0, so the seasons run 4, 4, 5, 4, 4, 5 rounds. timing.json's `rounds_per_season` says 3,
+    and pilgrim/rules/timing.py calls its own round-cadence check legacy in the docstring -- so
+    a page that divided by a cadence would print a confident wrong number. Measured on
+    conversions_2p at round 2: the ship says three more rounds, the cadence says one.
+
+    AND NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer meaning THIS
+    round. A board printing "0" for "this recording predates the field" would be announcing a
+    season end nobody has reached.
+
+    Falsify: right-align the round again; size it from anything but the status line; divide a
+    round number by a cadence anywhere on the page; print a zero for a missing field.
+    """
+    draw = _code(_function(tmpl, "drawRound"))
+    # THE STATUS LINE'S OWN NUMBERS, not a size that happens to equal them today.
+    assert "S.size" in draw and "px(S.line)" in draw and "GEO.status" in draw, (
+        "the round is sized from something other than the status line, so the two agree only "
+        "while two numbers happen to match:\n%s" % draw)
+    assert 'color: "var(--line)"' in draw, "the round has stopped being the board's gold"
+    # AND NO LEFT OF ITS OWN, because the column's axis is placeControlColumn's to know.
+    assert "textAlign" not in draw and "GEO.buildings.width" not in draw, (
+        "the round is right-aligned inside a box again, so where its first letter falls moves "
+        "with how long the number is:\n%s" % draw)
+    place = _code(_function(tmpl, "placeControlColumn"))
+    assert 'getElementById("roundline")' in place and "round.style.left = box.style.left" in place, (
+        "the round is not pinned to the control column's own left edge:\n%s" % place)
+
+    # ---- THE SEASON IS READ AND NOT WORKED OUT. No cadence, no modulo, no division.
+    body = _code(tmpl)
+    for sum_it_up in ("roundsPerSeason", "rounds_per_season", "seasonLength"):
+        assert sum_it_up not in body, (
+            "the page carries `%s`, which is the legacy cadence the engine's own docstring "
+            "warns against" % sum_it_up)
+    assert "BUILDINGS.roundsToSeasonEnd" in draw, (
+        "the season line does not read the number the recording carries:\n%s" % draw)
+    assert not re.search(r"roundsToSeasonEnd[^;]*[%/]", draw), (
+        "the page is doing arithmetic on the season clock rather than printing it:\n%s" % draw)
+
+    # ---- AND THE THREE THINGS IT CAN SAY, RUN.
+    said = _node("\n".join([
+        "var SAID = [];",
+        "var BUILDINGS = {round: 2, roundsToSeasonEnd: 0};",
+        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22}};",
+        "function px(n){ return n + 'px'; }",
+        "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
+        "  SAID.push(e); return e; }",
+        "var document = {getElementById: function(){ return null; }};",
+        _function(tmpl, "drawRound"),
+        "function at(n){ SAID = []; BUILDINGS.roundsToSeasonEnd = n; drawRound();"
+        "  return SAID.map(function(e){ return e.textContent; }); }",
+    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3)})")
+
+    assert said["none"] == ["Round: 2"], (
+        "a recording with no season field still printed a footnote: %s" % said["none"])
+    assert said["zero"][1] == "Season ends this round", (
+        "zero prints as a number rather than as what it means: %r" % said["zero"][1])
+    assert said["one"][1] == "Season ends next round", (
+        "one prints as %r" % said["one"][1])
+    assert said["three"][1] == "Season ends in 3 rounds", (
+        "three prints as %r" % said["three"][1])
+
+    # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
+    stack = gen.building_stack()
+    assert "roundsToSeasonEnd" in stack, (
+        "the generator does not pass the season clock, so the footnote never draws: %s"
+        % sorted(stack))
+    rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
+                      / "building_state.json").read_text(encoding="utf-8"))
+    assert stack["roundsToSeasonEnd"] == rec["rounds_to_season_end"], (
+        "the generator changed the number on the way through: %s against %s"
+        % (stack["roundsToSeasonEnd"], rec["rounds_to_season_end"]))
+    # AND IT IS THE SHIP'S ANSWER AND NOT THE CADENCE'S, which is the whole point of carrying it.
+    cadence = json.loads((ROOT / "configs" / "timing.json").read_text(encoding="utf-8"))
+    naive = -rec["round"] % int(cadence["rounds_per_season"])
+    assert rec["rounds_to_season_end"] != naive, (
+        "the recorded answer (%s) equals what the legacy cadence would have said, so this "
+        "recording cannot tell the two apart -- pick a round where they differ"
+        % rec["rounds_to_season_end"])
+
+
 def test_looking_and_acting_are_in_two_frames(pool, geo, tmpl):
     """THE MAP IS A VIEW OF THE BOARD. REDO AND CONFIRM ARE THINGS YOU DO TO A TURN.
 
@@ -7356,7 +7450,8 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
     # AND THE FOUR REGIONS TAKE IT AND NAME NOTHING. A size written into one of these rules is a
     # fifth value the slider would not move, which is the failure the one number exists to avoid.
     for sel, what in ((".bwhen", "a site's go-live round"),
-                      (".binfo", "the panel the other three stand in")):
+                      (".binfo", "the panel the other three stand in"),
+                      (".seasonline", "the season's footnote under the controls")):
         rule = _rule(tmpl, sel)
         assert rule.get("font-size") == "var(--word-size)", (
             "%s sizes itself as %r instead of taking the one size"

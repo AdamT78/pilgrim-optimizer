@@ -75,7 +75,7 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route",
-                 "hire_window_names", "hire_windows")
+                 "hire_window_names", "hire_windows", "ship_advance", "ship_is_site")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -95,6 +95,9 @@ def _engine() -> Engine:
             START_OF_TURN_BUILDING_IDS,
             building_ability_in_turn,
         )
+        # THE SHIP, BECAUSE THE SEASON IS ITS DOING AND NOT THE ROUND COUNTER'S. See
+        # _rounds_to_season_end for why these two and not config.rounds_per_season.
+        from pilgrim.rules.ship import advance_ship_position, is_pilgrimage_site
     except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
         raise SystemExit(
             "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
@@ -110,7 +113,41 @@ def _engine() -> Engine:
         route=frozenset(ROUTE_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
+        ship_advance=advance_ship_position,
+        ship_is_site=is_pilgrimage_site,
     )
+
+
+def _rounds_to_season_end(state, config, eng: Engine) -> int:
+    """How many more rounds before the season ends, walked with the engine's own two functions.
+
+    NOT config.rounds_per_season, WHICH WOULD BE WRONG AND LOOK RIGHT. timing.py's season check
+    carries the reason in its own docstring -- "Legacy round-cadence season check (ship-triggered
+    seasons are authoritative)" -- and the two disagree by more than a rounding. The ship walks
+    one step a round along a 26-step path and the season ends when it reaches a pilgrimage site;
+    configs/ship.json puts those at 4, 8, 13, 17, 21 and 0, so the seasons run 4, 4, 5, 4, 4, 5
+    rounds. rounds_per_season says 3. Measured on conversions_2p at round 2 with the ship on 1:
+    the ship says three more rounds and the legacy cadence says one.
+
+    SO IT IS WALKED RATHER THAN SOLVED. advance_ship_position and is_pilgrimage_site are the
+    engine's; stepping one and asking the other is reading the rule rather than restating where
+    the sites are. A closed form here would be a second copy of configs/ship.json.
+
+    AND ZERO MEANS THIS ROUND, which is what a board wants to say: the ship is standing on a
+    site now, so the season ends when this round does.
+    """
+    ship = config.ship
+    at = int(state.ship_position)
+    if eng.ship_is_site(at, ship):
+        return 0
+    # THE PATH IS FINITE AND THE WALK IS CAPPED TO IT. A config with no sites on it at all would
+    # otherwise spin here; one lap is enough to find every site there is.
+    for step in range(1, int(ship.path_length) + 1):
+        at = eng.ship_advance(at, ship)
+        if eng.ship_is_site(at, ship):
+            return step
+    raise SystemExit(
+        "the ship's path has no pilgrimage site on it, so no season can ever end: %s" % (ship,))
 
 
 def _owner_and_donated(state) -> tuple[dict[str, int], set[str]]:
@@ -249,6 +286,12 @@ def capture(state, config, eng: Engine) -> dict:
         "hire_window_names": list(eng.hire_window_names),
         "hire_windows": {name: sorted(eng.hire_windows[name]) for name in eng.hire_window_names},
         "player_count": len(state.players),
+        # AND HOW LONG THIS SEASON HAS LEFT, IN ROUNDS. The board prints it under the controls;
+        # see _rounds_to_season_end for why it comes from the ship and not from the round
+        # counter. The ship's own position travels with it so a reader can check the arithmetic
+        # without loading the scenario.
+        "ship_position": int(state.ship_position),
+        "rounds_to_season_end": _rounds_to_season_end(state, config, eng),
         "buildings": rows,
     }
 

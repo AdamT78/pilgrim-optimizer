@@ -883,6 +883,15 @@ body.measuring #canvaskeys{display:block}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
+/* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
+   DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
+   own type in gold; this is small and grey, like the go-live round under a building's name,
+   because it is what follows from the round rather than a second fact of the same weight.
+   AND IT TAKES THE ONE WORD SIZE, which is the same argument that collapsed four numbers into
+   one: it is small type under a name in this region, so a size of its own here would be a
+   fifth value the words slider does not move. See the spend in paintBuildingSites(). */
+.seasonline{text-align:center;pointer-events:none;color:#879099;
+  font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);line-height:1.25}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -2655,6 +2664,18 @@ function placeControlColumn(){
   // the status line rather than where geometry puts them -- so the top is the slot's own y less
   // that lift, which is the same pair gridArea() uses.
   box.style.top = px(Math.round(GEO.slots.actionA.y - LIFT));
+
+  // AND THE TWO LINES THAT SHARE THIS COLUMN, placed from the same measurement rather than each
+  // working it out again. The round starts where the map does; the season's footnote is centred
+  // under the whole frame stack, across the building column it stands over.
+  var round = document.getElementById("roundline");
+  if (round) round.style.left = box.style.left;
+  var season = document.getElementById("seasonline");
+  if (season){
+    season.style.left = px(Math.round(centre - GEO.site.width / 2));
+    season.style.width = px(GEO.site.width);
+    season.style.top = px(Math.round(box.offsetTop + box.offsetHeight + GEO.gap));
+  }
 }
 
 
@@ -3566,19 +3587,45 @@ function seatSwatchKey(seat){
 function drawRound(){
   if (!BUILDINGS || !BUILDINGS.round) return;
   var S = GEO.status;
-  // IT SAT ON THE STACK'S EDGE, which is what GEO.buildings.x named while the stack was a column
-  // down the right. Nothing stands on that line now, so the round would float in open board. The
-  // right-hand column of sites is the object it belongs over, and that column ends one gap
-  // inside the canvas.
-  var right = GEO.canvas.width - GEO.gap;
+  // THE SAME TYPE AS THE SENTENCE BESIDE IT, ON THE SAME LINE, IN ITS OWN COLOUR. The status
+  // line's size and leading, so the two read as one row of words rather than a heading and a
+  // caption; gold, because this is the game's clock and not the turn's question.
+  //
+  // AND IT STARTS WHERE THE MAP DOES, WHICH IS WHY IT IS NOT RIGHT-ALIGNED ANY MORE. It used to
+  // end at the canvas edge inside a box as wide as a frame the board stopped drawing, so where
+  // the WORDS began moved with how long they were -- "Round: 9" and "Round: 12" started at two
+  // different places. Left-aligned on the control column's axis, the first letter is pinned and
+  // the mark below it lines up with it. The x is placeControlColumn()'s to set, for the reason
+  // it is the column's: three sliders move the grid both of them line up with.
   var e = el("div", "roundline",
-             {left: px(right - GEO.buildings.width), top: px(S.y),
-              width: px(GEO.buildings.width), height: px(S.height),
-              lineHeight: px(S.height), textAlign: "right",
+             {top: px(S.y), height: px(S.height), lineHeight: px(S.height),
+              whiteSpace: "nowrap",
               font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
               color: "var(--line)"});
   e.id = "roundline";
   e.textContent = "Round: " + BUILDINGS.round;
+
+  // AND HOW LONG THE SEASON HAS LEFT, UNDER THE CONTROLS.
+  //
+  // THE SHIP'S ANSWER, CARRIED RATHER THAN COUNTED. The season ends when the ship reaches a
+  // pilgrimage site and those sit at uneven spacings -- 4, 4, 5, 4, 4, 5 rounds -- so there is
+  // no cadence the page could divide by even if it were allowed to. The recorder walks it with
+  // the engine's own two functions; this prints the number.
+  //
+  // A FOOTNOTE TO THE ROUND AND DRESSED AS ONE. Small and grey, like the go-live round under a
+  // building's name: the round is the headline and this is what follows from it. A second gold
+  // line would be two headlines.
+  //
+  // NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer that means THIS
+  // round, and a board that printed "0" for "the recording is older than this field" would be
+  // announcing a season end that nobody has reached.
+  if (BUILDINGS.roundsToSeasonEnd === null || BUILDINGS.roundsToSeasonEnd === undefined) return;
+  var n = BUILDINGS.roundsToSeasonEnd;
+  var w = el("div", "seasonline", null);
+  w.id = "seasonline";
+  w.textContent = n === 0 ? "Season ends this round"
+                : n === 1 ? "Season ends next round"
+                          : "Season ends in " + n + " rounds";
 }
 
 function drawMarks(){
