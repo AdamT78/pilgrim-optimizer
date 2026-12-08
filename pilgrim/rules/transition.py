@@ -29,6 +29,7 @@ from pilgrim.model.special_activities import SPECIAL_ACTIVITY_IDS
 from pilgrim.model.state import GameState, PlayerState
 from pilgrim.rules.alms import (
     AlmsPayment,
+    alms_position_ceiling,
     resolve_alms_season_end,
     resolve_donate_building_alms,
     resolve_give_alms,
@@ -3186,6 +3187,11 @@ def _apply_full_turn_action(
                     ),
                     minority_silver_cost=silver_cost,
                     config=config.alms,
+                    # HOW FAR UP THE TRACK THIS PLAYER MAY GO, WHICH IS A QUESTION ABOUT THE
+                    # TABLE. The "1st" space above the last row holds one disc, so whether it is
+                    # on offer depends on whether anybody is standing there -- and the resolver
+                    # is handed one player's state and could not tell.
+                    ceiling=alms_position_ceiling(state_for_give_alms, player, config.alms),
                 )
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc
@@ -3257,6 +3263,9 @@ def _apply_full_turn_action(
                 donate_building_alms_resolution = resolve_donate_building_alms(
                     donated_player_state,
                     config=config.alms,
+                    # See the Give Alms call above: the final space is on offer only while it
+                    # is empty, and that is not a fact one player's state carries.
+                    ceiling=alms_position_ceiling(state_after_sow, player, config.alms),
                 )
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc

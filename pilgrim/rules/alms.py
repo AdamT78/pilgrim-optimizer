@@ -77,16 +77,69 @@ class _AlmsLeaderSelection:
     winning_piety: int
 
 
-def clamp_alms_position(position: int, config: AlmsConfig) -> int:
-    """Clamp an Alms row to the configured track range."""
-    return config.clamp(position)
+def clamp_alms_position(position: int, config: AlmsConfig, *, ceiling: int | None = None) -> int:
+    """Clamp an Alms row to the configured track range, or to a ceiling given for this move.
+
+    THE CEILING IS NOT THE TRACK'S. The track ends at max_position and every row on it holds any
+    number of discs; the "1st" space above it holds one, and whether a particular player may
+    reach it depends on whether anybody is already standing there. That is a question about the
+    whole table rather than about one player, so it is answered by alms_position_ceiling, which
+    has the state, and handed in here.
+
+    WITH NO CEILING THIS IS WHAT IT ALWAYS WAS, which is why every existing caller is unchanged:
+    the default is the track, and a player who is not being offered the final space cannot be
+    moved onto it by arithmetic.
+    """
+    limit = config.max_position if ceiling is None else int(ceiling)
+    if position < 0:
+        return 0
+    return min(position, limit)
 
 
-def move_alms_position(old_position: int, amount: int, config: AlmsConfig) -> int:
-    """Advance Alms by amount, capped by configured max row."""
+def move_alms_position(
+    old_position: int,
+    amount: int,
+    config: AlmsConfig,
+    *,
+    ceiling: int | None = None,
+) -> int:
+    """Advance Alms by amount, capped by the track's last row or by a ceiling for this move."""
     if amount < 0:
         raise ValueError("Alms movement amount cannot be negative.")
-    return clamp_alms_position(old_position + amount, config)
+    return clamp_alms_position(old_position + amount, config, ceiling=ceiling)
+
+
+def alms_first_place_holder(state: GameState, config: AlmsConfig) -> PlayerId | None:
+    """Who stands on the "1st" space, or None while it is empty.
+
+    ONE DISC AT MOST, WHICH IS THE WHOLE POINT OF THE SPACE, so two players standing there is
+    not a tie to be broken but a broken invariant, and it is raised rather than resolved. A
+    season end that quietly picked one of them would be the bug this function exists to prevent.
+    """
+    standing = tuple(
+        PlayerId(index)
+        for index in range(state.player_count)
+        if state.player_state(PlayerId(index)).alms_position >= config.first_place_position
+    )
+    if len(standing) > 1:
+        raise ValueError(
+            "The Alms track's first-place space holds one disc, and %d players are on it: %s"
+            % (len(standing), ", ".join(player.name.lower() for player in standing))
+        )
+    return standing[0] if standing else None
+
+
+def alms_position_ceiling(state: GameState, player: PlayerId, config: AlmsConfig) -> int:
+    """How far up the track this player may be moved right now.
+
+    THE TRACK'S LAST ROW, OR ONE HIGHER WHILE THE "1st" SPACE IS FREE. A player already standing
+    there keeps it -- movement that would take them past the top leaves them where they are
+    rather than pushing them off -- and anybody else is held to the track below.
+    """
+    holder = alms_first_place_holder(state, config)
+    if holder is None or holder == player:
+        return config.first_place_position
+    return config.max_position
 
 
 def crossed_alms_thresholds(
@@ -184,6 +237,7 @@ def resolve_give_alms(
     payment: AlmsPayment,
     minority_silver_cost: int,
     config: AlmsConfig,
+    ceiling: int | None = None,
 ) -> GiveAlmsResolution:
     """Resolve Give Alms where duty value is a payment ceiling and movement tracks paid total."""
     if duty_value <= 0:
@@ -201,8 +255,8 @@ def resolve_give_alms(
     if player.resources.wheat < payment.wheat:
         raise ValueError("Insufficient wheat for Alms payment.")
 
-    old_position = clamp_alms_position(player.alms_position, config)
-    new_position = move_alms_position(old_position, payment.total, config)
+    old_position = clamp_alms_position(player.alms_position, config, ceiling=ceiling)
+    new_position = move_alms_position(old_position, payment.total, config, ceiling=ceiling)
     total_silver_cost = minority_silver_cost + payment.silver
 
     resources = Resources(
@@ -234,10 +288,11 @@ def resolve_donate_building_alms(
     player: PlayerState,
     *,
     config: AlmsConfig,
+    ceiling: int | None = None,
 ) -> DonateBuildingAlmsResolution:
     """Resolve deterministic +1 Alms movement for give_alms_donate_building."""
-    old_position = clamp_alms_position(player.alms_position, config)
-    new_position = move_alms_position(old_position, 1, config)
+    old_position = clamp_alms_position(player.alms_position, config, ceiling=ceiling)
+    new_position = move_alms_position(old_position, 1, config, ceiling=ceiling)
     updated_player = replace(player, alms_position=new_position)
 
     outcomes: list[AlmsThresholdOutcome] = []
@@ -265,7 +320,12 @@ def resolve_alms_season_end(
     """
     Resolve season-end Alms reward with deterministic tie-breakers.
 
-    Tie-break model for this milestone:
+    REACHING THE "1st" SPACE SETTLES THE SEASON AND IS NOT A TIE-BREAK. Only one disc fits
+    there, so if anybody is standing on it there is nothing to compare: that player has the
+    season's alms outcome, whatever anybody else's position or piety. `tie_break` names how the
+    leader was decided rather than asserting that a tie occurred, and this is one of its values.
+
+    Tie-break model for this milestone, applied only when the "1st" space is empty:
     1) highest Alms position
     2) highest piety position
     3) earliest in current turn order (start player first)
@@ -371,6 +431,19 @@ def resolve_alms_season_end(
 
 def _determine_alms_leader(state: GameState, config: AlmsConfig) -> _AlmsLeaderSelection:
     players = tuple(PlayerId(index) for index in range(state.player_count))
+    # ---- THE "1st" SPACE FIRST, AND BEFORE ANY CLAMPING, WHICH IS WHY IT IS FIRST. Every
+    # comparison below runs positions through clamp_alms_position, and the track ends at
+    # max_position -- so a disc on the space above would be clamped down onto the last row and
+    # compared like any other, which is exactly the silent wrong answer this short-circuit
+    # exists to prevent.
+    first_place = alms_first_place_holder(state, config)
+    if first_place is not None:
+        return _AlmsLeaderSelection(
+            winner=first_place,
+            tie_break="reached_first_place",
+            winning_alms_position=state.player_state(first_place).alms_position,
+            winning_piety=state.player_state(first_place).piety,
+        )
     highest_alms = max(
         clamp_alms_position(state.player_state(player).alms_position, config) for player in players
     )

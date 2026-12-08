@@ -105,10 +105,21 @@ class AlmsConfig:
     max_position: int
     threshold_rewards: tuple[tuple[int, str], ...]
     alms_table_scoring: tuple[int, ...]
+    # THE SINGLE SPACE ABOVE THE TRACK, which is "1st" on the board. It is not row 7 of the
+    # track: the track's rows hold any number of discs and are compared against each other at
+    # season end, and this one holds ONE disc and ends the comparison. See
+    # pilgrim/rules/alms.py, which is where that difference is enforced -- a player may only
+    # advance onto it while it is empty, and whoever stands on it has won the season outright.
+    first_place_position: int
 
     def __post_init__(self) -> None:
         if self.max_position < 0:
             raise ValueError("Alms max_position cannot be negative.")
+        if self.first_place_position != self.max_position + 1:
+            raise ValueError(
+                "Alms first_place_position must be the row directly above the track "
+                f"({self.max_position + 1}), not {self.first_place_position}."
+            )
         if not self.alms_table_scoring:
             raise ValueError("Alms table scoring cannot be empty.")
         rows = [row for row, _ in self.threshold_rewards]
@@ -363,6 +374,10 @@ def alms_from_dict(raw: Mapping[str, Any]) -> AlmsConfig:
         max_position=max_position,
         threshold_rewards=threshold_rewards,
         alms_table_scoring=alms_table_scoring,
+        # DERIVED WHEN ABSENT rather than refused, because it is not a free choice: the space
+        # sits directly above the last row of the track and nowhere else, so a config that does
+        # not mention it is not under-specified.
+        first_place_position=int(raw.get("first_place_position", max_position + 1)),
     )
 
 

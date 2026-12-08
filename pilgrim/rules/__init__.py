@@ -2,6 +2,8 @@
 
 from pilgrim.rules.alms import (
     apply_alms_threshold_reward,
+    alms_first_place_holder,
+    alms_position_ceiling,
     clamp_alms_position,
     crossed_alms_thresholds,
     move_alms_position,
@@ -142,6 +144,8 @@ from pilgrim.rules.validation import TransitionValidationError, validate_state_i
 
 __all__ = [
     "apply_alms_threshold_reward",
+    "alms_first_place_holder",
+    "alms_position_ceiling",
     "clamp_alms_position",
     "crossed_alms_thresholds",
     "move_alms_position",

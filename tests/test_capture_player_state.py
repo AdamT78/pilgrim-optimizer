@@ -384,6 +384,14 @@ def test_the_alms_spaces_are_shared_and_counted_per_seat() -> None:
         assert _seat(record, seat)["alms_table_acolytes"] == (
             scenario.state.player_state(PlayerId(seat)).workforce.committed.alms_table)
 
+    # ---- AND THE SPACE ABOVE THE TRACK, which the table draws as its top row. It is one row
+    # above the last, holds one disc, and settles the season; a page handed only max_position
+    # would draw a track with no "1st" on it at all.
+    assert record["limits"]["alms_first_place"] == scenario.config.alms.first_place_position
+    assert record["limits"]["alms_first_place"] == record["limits"]["alms_position"] + 1, (
+        "the space is published at row %r and the track ends at %r"
+        % (record["limits"]["alms_first_place"], record["limits"]["alms_position"]))
+
     # ---- AND THE THREE MARKED ROWS ON THE TRACK, which are the arrows at 2, 4 and 6.
     assert record["alms_thresholds"] == {
         str(row): reward for row, reward in scenario.config.alms.threshold_rewards}

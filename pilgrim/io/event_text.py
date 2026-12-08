@@ -358,6 +358,9 @@ def format_event(event: GameEvent, config: GameConfig) -> str | None:
             "highest_alms_position": "highest Alms position",
             "higher_piety": "higher piety",
             "turn_order": "current turn order",
+            # NOT A TIE-BREAK AT ALL, which the wording has to carry: one disc fits on the
+            # "1st" space, so standing on it settles the season rather than winning a comparison.
+            "reached_first_place": "reaching 1st",
         }.get(tie_break, tie_break or "tie-break")
         return (
             f"{event_name}: round {round_number} reached pilgrimage{site_text}; "
@@ -1277,6 +1280,15 @@ def format_event_for_players(event: GameEvent, config: GameConfig) -> str | None
     if event_type is EventType.ALMS_PROGRESS:
         old_row = int(details.get("old_row", 0))
         new_row = int(details.get("new_row", 0))
+        # THE TOP SPACE IS CALLED "1st" AND NOT A ROW NUMBER, which is the whole of what it
+        # means: one disc fits, and whoever is on it has the season.
+        #
+        # ASKED OF THE CONFIG RATHER THAN CARRIED BY THE EVENT. The first attempt had the
+        # transition set a `reached_first_place` flag on the event, which was a second owner of
+        # something configs/alms.json already states -- and unnecessary, because this function
+        # is handed the config for exactly this kind of question.
+        if new_row == config.alms.first_place_position:
+            return f"{actor} moved on the Alms table from row {old_row} to 1st."
         return f"{actor} moved on the Alms table from row {old_row} to row {new_row}."
 
     if event_type is EventType.ALMS_THRESHOLD_REWARD:
