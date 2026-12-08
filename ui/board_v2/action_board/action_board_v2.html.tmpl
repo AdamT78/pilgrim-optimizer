@@ -872,6 +872,23 @@ body.measuring #canvaskeys{display:block}
 #mine .pm-pip.pm-built{background:var(--pm-seat);border-color:transparent}
 #mine .pm-pip.pm-donated{background:#b5503f;border-color:transparent}
 #mine .pm-pip.pm-favour{background:#e2d7bc;border-color:transparent;border-radius:999px}
+/* THE BUILDINGS THE STACK CANNOT SHOW. A building in the game's availability table is a card in
+   the column on the right, marked when its owner hires it; one that is not in that table has no
+   card anywhere, and the slot pip beside it is its only trace -- and a pip says how many, not
+   which. Named here, in the type the pools' own labels use, because otherwise this seat owns
+   things the board never says the names of.
+
+   "ALSO HELD" AND NOT "HELD, NEVER DEALT", WHICH IS WHAT THIS FIRST SAID. That asserted a
+   history the recording does not carry -- that the market had never offered these -- which is
+   not what absence from the availability table means, and which setup contradicts, since nobody
+   starts with a building. What is true is that this seat holds them and the stack has no card
+   for them, and that is all this says. */
+/* IT RUNS THE PANEL AND IS NOT ONE OF THE SIDE BLOCK'S ROWS. Those two are each the height of
+   a resource's icon band so the pair stands exactly as tall as an icon and its number; a third
+   row in there is squeezed to 34 and makes the block taller than the counters beside it. This
+   is a sentence about the slots above it, so it sits under the whole row and takes the width. */
+#mine .pm-own{font:14px/17.5px Georgia,serif;color:#879099;margin:-4px 0 0;white-space:normal}
+#mine .pm-own b{font-weight:normal;color:#B98354}
 #mine .pm-r{flex:1 1 0;min-width:0;text-align:center}
 #mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
 #mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
@@ -3636,6 +3653,30 @@ function drawPlayerBoard(){
   for (var k = 0; k < L.slots; k++){
     pips.appendChild(el("span", "pm-pip" + slotKind(seat, k), null,
                         document.createDocumentFragment()));
+  }
+
+  // AND THE NAMES OF THE BUILDINGS NO CARD STANDS FOR. BUILDINGS.offStack holds every building
+  // the stack has no row for, so this seat's own are the ones it has in common with it -- which
+  // is a question about two lists and not a rule, so the page may ask it.
+  //
+  // IN SLOT ORDER AND NOT ALPHABETICAL, so a name lines up with the pip that stands for it:
+  // active buildings fill the pips first and the donated follow, which is the order slotKind
+  // colours them in.
+  var offStack = (BUILDINGS && BUILDINGS.offStack) || {};
+  var unlisted = seat.slots.active.concat(seat.slots.donated)
+                     .filter(function(id){ return offStack[id]; });
+  if (unlisted.length){
+    // UNDER THE WHOLE ROW AND NOT INSIDE THE SIDE BLOCK. See .pm-own: that block is two rows
+    // each the height of an icon band, and a third one in it is squeezed and unbalances the
+    // counters beside it.
+    var own = el("div", "pm-own", null, box);
+    own.title = "Held by this seat and not in the game's building availability, so the market "
+              + "has no card for it";
+    own.appendChild(document.createTextNode("Also held: "));
+    unlisted.forEach(function(id, i){
+      if (i) own.appendChild(document.createTextNode(", "));
+      el("b", null, null, own).textContent = offStack[id];
+    });
   }
 
   // WHAT EACH STORE HOLDS, WITH ITS CEILING BESIDE ITS NAME. Which resources are capped is the

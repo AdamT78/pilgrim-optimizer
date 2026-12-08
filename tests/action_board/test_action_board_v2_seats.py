@@ -928,3 +928,98 @@ def test_the_seat_swatches_are_off_the_panel_s_edge(page):
     assert pad(th) == pad(td), (
         "the heading is inset %s and the cells %s, so they are not on one line"
         % (pad(th), pad(td)))
+
+# ---------------------------------------------------------------- the buildings no card shows
+
+
+@pytest.fixture(scope="module")
+def stack(gen):
+    return gen.building_stack()
+
+
+def test_the_stack_names_what_it_cannot_draw(stack, gen):
+    """A BUILDING WITH NO LIVE ROUND HAS NO ROW, AND SO HAS NO NAME ANYWHERE.
+
+    `live_round` is what `state.building_availability` says for a building: a round number, or
+    nothing at all when it is not in that table. The stack draws the ones with a round. Without
+    this the others appear NOWHERE -- not in the stack, which has no row for them, and not on
+    the player board, which knows their ids and cannot turn one into a name.
+
+    AND NOT BECAUSE THEY ARE "STARTING BUILDINGS". building_stack's note used to say so and it
+    was a guess: setup gives every player `active_buildings: []`, so nobody starts with one.
+    Absence from the availability table is the whole of what is known, which is why this guard
+    asks only that the two lists agree and that the names are names.
+
+    AS id -> NAME, because `stone_yard` is not what the building is called and the catalogue is
+    the only place that knows.
+
+    Falsify: drop them silently, which is where this started; publish the ids alone; publish
+    every building, which would put one with a row in both lists and let a card be drawn twice.
+    """
+    import json as _json
+    rec = _json.loads(gen.BUILDINGS_REC.read_text(encoding="utf-8"))
+    dropped = {row["id"] for row in rec["buildings"] if row["live_round"] is None}
+    assert stack["offStack"], (
+        "this recording deals every building into the market, so nothing here is exercised")
+    assert set(stack["offStack"]) == dropped, (
+        "the stack drops %s and names %s"
+        % (sorted(dropped), sorted(stack["offStack"])))
+    drawn = {row["id"] for row in stack["rows"]}
+    assert not (drawn & set(stack["offStack"])), (
+        "a building is both dealt and never dealt: %s" % sorted(drawn & set(stack["offStack"])))
+    for building_id, name in stack["offStack"].items():
+        assert name and name != building_id, (
+            "%s is published under its id rather than its name" % building_id)
+
+
+def test_the_owner_s_board_names_them_and_only_its_own(page, stack, tables):
+    """THE ONE PLACE THEY CAN BE DRAWN. A building in the availability table is a card in the
+    column on the right, marked when its owner hires it. One that is not in it has no card
+    anywhere, so the slot pip beside it is its only trace -- and a pip says how many, not which.
+
+    ONLY ITS OWN, which is the half that could go wrong quietly: the list is every building the
+    market never dealt, and a board that printed all of them would be naming the other seats'
+    starting buildings on this seat's board.
+
+    AND IN SLOT ORDER, so a name lines up with the pip that stands for it -- the active ones
+    fill the pips first and the donated follow, which is the order slotKind colours them in.
+
+    Falsify: print BUILDINGS.offStack whole; sort the names; print the ids; print nothing when
+    the seat holds none, which is the only case that should be silent.
+    """
+    body = _draw_player_board(page)
+    assert "BUILDINGS.offStack" in body, "the board has no names to draw these with"
+    assert "seat.slots.active.concat(seat.slots.donated)" in body, (
+        "the list is not this seat's own slots, in slot order")
+    assert ".filter(" in body, (
+        "the board does not narrow the list to what this seat holds, so it names the other "
+        "seats' starting buildings too")
+    # ---- AND WHAT IS PRINTED IS THE NAME. `offStack[id]` appears in the filter above as well,
+    # so its mere presence proves nothing -- a mutation that printed the id survived exactly
+    # that check. What is asserted is the assignment: the text put into the element.
+    import re
+    # SCOPED TO THE BLOCK THAT DRAWS THEM. Read of the whole function this first matched the
+    # trade-route count, which is the other `el("b", ...)` on this board -- a guard that passes
+    # or fails on something it was not asked about is worse than none.
+    block = body[body.index("var unlisted ="):]
+    printed = re.search(r'el\("b",[^)]*\)\.textContent = ([^;]+);', block)
+    assert printed, "the names are no longer written where this reads them"
+    assert printed.group(1).strip() == "offStack[id]", (
+        "the board prints %s, and `stone_yard` is not what the building is called"
+        % printed.group(1).strip())
+
+    # ---- AND THE WORDING CLAIMS NOTHING THE RECORDING CANNOT SUPPORT. This read "Held, never
+    # dealt", which asserted a history: that the market had never offered these. Absence from
+    # the availability table does not mean that, and setup contradicts it -- nobody starts with
+    # a building. The board may say the seat holds them and the stack has no card, and no more.
+    assert "never dealt" not in body, (
+        "the board claims these were never dealt, which is not what a missing live round means")
+    assert "Also held" in body, "the board no longer says what these are"
+
+    # ---- AND THE SAMPLE REALLY DOES EXERCISE IT: the acting seat holds both of the two with no
+    # row in the stack, which is why this recording is the one the board is built from.
+    acting = tables["seats"][tables["actingSeat"]]
+    held = set(acting["slots"]["active"]) | set(acting["slots"]["donated"])
+    assert held & set(stack["offStack"]), (
+        "the acting seat holds none of the undealt buildings, so this guard proves nothing: "
+        "%s against %s" % (sorted(held), sorted(stack["offStack"])))

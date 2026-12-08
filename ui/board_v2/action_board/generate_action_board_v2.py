@@ -1589,12 +1589,25 @@ def _payee_seat(payable_to) -> int | None:
 def building_stack() -> dict:
     """The market timeline as the stack draws it, named from the catalogue and checked for fit.
 
-    WHAT IS DRAWN IS WHAT THE MARKET DEALT, which is a rule and not a filter of convenience. A
-    recording holds every building the engine knows about for that game, and two kinds of thing
-    come back: the ones with a live round, which were drawn into this game's market and arrive as
-    the rounds pass, and the ones without, which a player simply has -- starting buildings that
-    the market never offered. The stack is the thing you shop from, so it draws the first kind;
-    the second belongs on its owner's board, which this page does not have yet.
+    WHAT IS DRAWN IS WHAT THE GAME'S AVAILABILITY TABLE HOLDS. A recording carries every
+    building the engine knows about for that game, and `live_round` is what
+    `state.building_availability` says for it: a round number, or nothing at all when the
+    building is not in that table. The stack draws the ones with a round, because a round is
+    what it counts down to.
+
+    AND THE REST ARE NOT "STARTING BUILDINGS", WHICH IS WHAT THIS NOTE USED TO CALL THEM. It
+    said "the ones without, which a player simply has -- starting buildings that the market
+    never offered", and that was a guess written before anything needed it to be true.
+    pilgrim/setup/generator.py gives every player `active_buildings: []`, so nobody starts with
+    one: a building is acquired by hiring or constructing it and no other way.
+
+    WHAT IS TRUE IS NARROWER AND IS ALL THE BOARD MAY SAY -- the building is not in this game's
+    availability table, so there is no row to draw it in. WHY it is not there is not a question
+    the recording answers. In conversions_2p, stone_yard and grain_store are in neither
+    availability nor the market and sit only on seat zero's board, while indulgences is owned by
+    seat one AND in availability at round 10, which is a building its owner holds eight rounds
+    before the market offers it. Those are properties of a hand-built fixture rather than of a
+    rule, and a board explaining them would be explaining the scenario file.
 
     AND IT REFUSES AN OVERFLOW RATHER THAN TRUNCATING ONE. The side can hold geometry's
     BUILDINGS_MAX_ROWS cards between the frame's foot and the canvas. A game that dealt more
@@ -1617,8 +1630,21 @@ def building_stack() -> dict:
     named = {entry["id"]: entry for entry in cat}
 
     rows = []
+    # AND THE ONES THE STACK CANNOT DRAW, NAMED RATHER THAN DROPPED. Without this a building
+    # with no live round appears nowhere on the board at all: not in the stack, which has no row
+    # for it, and not on the player board, which knows its id and has no way to turn one into a
+    # name. The catalogue is already open two lines down, which is the only place a name may be
+    # read.
+    #
+    # NAMED, AND NOT EXPLAINED. See the note above: absence from the availability table is the
+    # whole of what is known about these, so the board says only that the seat holds them and
+    # the stack has no card for them.
+    off_stack = {}
     for row in rec["buildings"]:
         if row["live_round"] is None:
+            entry = named.get(row["id"])
+            if entry is not None:
+                off_stack[row["id"]] = entry["name"]
             continue
         entry = named.get(row["id"])
         if entry is None:
@@ -1673,6 +1699,10 @@ def building_stack() -> dict:
 
     return {"scenario": rec["scenario"], "round": rec["round"], "season": rec["season"],
             "actingSeat": rec["acting_seat"], "rows": rows,
+            # THE BUILDINGS WITH NO ROW IN THE STACK, AS id -> NAME. Nothing but a player board
+            # can draw these, and it needs the name rather than the id -- `stone_yard` is not
+            # what the building is called.
+            "offStack": off_stack,
             # THE THREE MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to
             # one moment of a turn stops being eligible when that moment passes, and the page
             # has to grey it -- but which buildings those are is the engine's to say. An older
