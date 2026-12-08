@@ -2185,13 +2185,20 @@ def build() -> tuple[str, list]:
 
 
 def main() -> None:
-    global MERCHANT_AT, BUILDINGS_REC
+    global MERCHANT_AT, BUILDINGS_REC, SEATS_REC
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--open", action="store_true", help="open the page when it is built")
     ap.add_argument("--buildings", metavar="FILE", default=None,
                     help="building state recording to draw (default %s). Record one with "
                          "ui/board_v2/buildings/capture_building_state.py"
                          % BUILDINGS_REC.name)
+    # THE SEATS, FOR THE SAME REASON THE BUILDINGS HAVE ONE. Every scenario under
+    # scenarios/playtest has two seats, and the three tables in the column are drawn for two to
+    # four -- so looking at three and four means pointing the build at a recording made from a
+    # position that has them.
+    ap.add_argument("--seats", metavar="FILE", default=None,
+                    help="seat state recording to draw (default %s). Record one with "
+                         "ui/board_v2/players/capture_player_state.py" % SEATS_REC.name)
     ap.add_argument("--serve", nargs="?", type=int, const=8778, default=None, metavar="PORT",
                     help="serve the page on localhost so the ambient beds are read out of the "
                          "repository as they play (default port %(const)s, one above v1's, so "
@@ -2223,6 +2230,10 @@ def main() -> None:
         MERCHANT_AT = want
     if a.buildings is not None:
         BUILDINGS_REC = pathlib.Path(a.buildings)
+    if a.seats is not None:
+        chosen = pathlib.Path(a.seats)
+        SEATS_REC = chosen if chosen.is_absolute() or chosen.parent.parts else (
+            PLAYERS_DIR / chosen)
     if a.gap is not None:
         GRID_DEFAULTS["gap"] = a.gap
     if a.disp is not None:
