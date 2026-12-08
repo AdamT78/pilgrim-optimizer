@@ -1012,6 +1012,44 @@ BUILDING_ROUND_DROP = 20
 BUILDING_ROW_GAP = 3 * GAP                                   # 48
 
 
+# ---- THE ALMS TABLE, WHICH STANDS IN THE BOARD'S OWN LEFT COLUMN -------------------------------
+#
+# EVERY ONE OF THESE FOUR NUMBERS IS A RELATIONSHIP AND NOT A MEASUREMENT, which is the whole
+# reason the box is here rather than in the page. It is the LEFT BUILDING COLUMN widened by one
+# gap on each side -- so it reads as the head of the stack below it, which is what it was asked
+# for -- and it stands level with the card row at the top and at the foot.
+#
+# THE EXTRA WIDTH CAME OFF THE LEFT AND NOT THE RIGHT in the prototype, which is the same thing
+# said in pixels: the right edge stays over the stack and the room for the acolytes is taken from
+# the board's empty margin. Growing it symmetrically is what the arithmetic below does, and it
+# lands on the same two edges, because one gap each side is what the margin had to give.
+ALMS_X = BUILDING_LEFT_X - GAP                   # 44
+ALMS_W = SITE_W + GAP_WIDE                       # 160, the column's width and a gap each side
+ALMS_Y = ART_Y_LIFTED                            # 55, level with the drawn card row
+ALMS_H = ART_H                                   # 247, so its foot is the card row's foot
+# AN ACOLYTE ON THE TABLE IS SMALLER THAN ONE ON THE WHEEL, which was asked for in those words:
+# "these can/must be somewhat smaller compared to the acolytes on the board". 46 against the
+# wheel's own figures, which measure about 62. It is published here rather than typed in the page
+# because the four spaces are sized to hold it -- see check(), which asserts the figure fits the
+# space it is given.
+#
+# AND THE COMPARISON WITH THE WHEEL CANNOT BE MADE HERE. The wheel's figure height is PLATE_H,
+# which the page MEASURES at render time across the duty cells -- three sliders move it -- so
+# "smaller than one on the wheel" is a runtime fact and not an arithmetic one. There is nothing
+# static to assert it against, which is worth saying so nobody adds a constant to assert it with.
+ALMS_FIG_H = 46
+# THE TRACK'S RHYTHM AND THE SPACES BESIDE IT. Seven rows of 24 with 2 between them, and the
+# "1st" cap joining the same rhythm, so eight units tile as four acolyte boxes of two units
+# each: (24 + 2) * 2 = 52. Boxes of 50 were tried first and every box edge landed halfway down
+# a row, because the gaps had not been counted.
+ALMS_ROW_H = 24
+ALMS_ROW_GAP = 2
+ALMS_SPACE_H = (ALMS_ROW_H + ALMS_ROW_GAP) * 2   # 52
+ALMS = {"x": ALMS_X, "y": ALMS_Y, "width": ALMS_W, "height": ALMS_H,
+        "figH": ALMS_FIG_H, "rowH": ALMS_ROW_H, "rowGap": ALMS_ROW_GAP,
+        "spaceH": ALMS_SPACE_H}
+
+
 def building_grid_height() -> int:
     """The box the sites are centred in, which is the canvas below the grid less the round."""
     return CANVAS_H - BUILDING_GRID_Y - BUILDING_ROUND_DROP
@@ -1424,6 +1462,11 @@ def as_dict() -> dict:
         "marks": {"order": list(MARKS_ORDER), "row": list(MARKS_ROW), "pad": CONTROL_PAD,
                   "icon": dict(MARK_ICON)},
         "side": {"x": SIDE_X, "width": SIDE_W},
+        # THE ALMS TABLE'S BOX. Published with the drawing and not before it -- a rect published
+        # here that nothing draws is what test_every_rect_geometry_publishes_is_on_the_page
+        # exists to catch, and it is why this arrived with the table rather than with the
+        # anchors.
+        "alms": dict(ALMS),
         # NO HEIGHT AND NO y. The height is the drawing's own -- see LOGO_W -- and the top is the
         # card row's, which the page already works out from the slot and the lift it is drawn at.
         "logo": {"x": LOGO_X, "height": LOGO_H},
@@ -1653,6 +1696,43 @@ def check() -> list:
     if stack_foot > CANVAS_H:
         bad.append("the building stack ends at %d on a canvas %d deep"
                    % (stack_foot, CANVAS_H))
+    # ---- THE ALMS TABLE'S THREE EDGES, ASSERTED AGAINST WHAT THEY WERE ASKED TO MATCH rather
+    # than against the numbers they came out as. Its foot on the card row's foot was the request
+    # -- "the lower edge of the alms table should be on the same horizontal line as the lower
+    # edge of the large frame on the right" -- and its width was "extend it to the left until the
+    # acolytes show at full size", which came to one gap each side of the stack. A guard that
+    # said 302 and 160 would pass on a board where the card row had moved.
+    if ALMS["y"] + ALMS["height"] != ART_FOOT_LIFTED:
+        bad.append("the alms table ends at %d and the card row at %d, so they are not on one "
+                   "baseline" % (ALMS["y"] + ALMS["height"], ART_FOOT_LIFTED))
+    if ALMS["y"] != ART_Y_LIFTED:
+        bad.append("the alms table starts at %d and the card row at %d"
+                   % (ALMS["y"], ART_Y_LIFTED))
+    if ALMS["x"] + GAP != BUILDING_LEFT_X:
+        bad.append("the alms table's left edge is %d from the building column's, not one gap"
+                   % (BUILDING_LEFT_X - ALMS["x"]))
+    if ALMS["x"] + ALMS["width"] - GAP != BUILDING_LEFT_X + SITE_W:
+        bad.append("the alms table's right edge is %d from the building column's, not one gap"
+                   % (ALMS["x"] + ALMS["width"] - (BUILDING_LEFT_X + SITE_W)))
+    # ---- AND IT TOUCHES NEITHER NEIGHBOUR. The card row is to its right and the stack below it;
+    # overlapping either draws on top of something and raises nothing.
+    if ALMS["x"] + ALMS["width"] > ROW_X:
+        bad.append("the alms table ends at %d and the card row starts at %d"
+                   % (ALMS["x"] + ALMS["width"], ROW_X))
+    if ALMS["y"] + ALMS["height"] > building_site_y(12):
+        bad.append("the alms table ends at %d and the first building site starts at %d"
+                   % (ALMS["y"] + ALMS["height"], building_site_y(12)))
+    if ALMS["x"] < 0:
+        bad.append("the alms table starts at %d, which is off the canvas" % ALMS["x"])
+    # ---- AND THE FOUR SPACES ARE BUILT OUT OF THE TRACK'S OWN RHYTHM, which is what makes every
+    # box edge land on a row edge instead of halfway down one.
+    if ALMS_SPACE_H != 2 * (ALMS_ROW_H + ALMS_ROW_GAP):
+        bad.append("an acolyte space is %d tall and two rows of the track come to %d"
+                   % (ALMS_SPACE_H, 2 * (ALMS_ROW_H + ALMS_ROW_GAP)))
+    if ALMS_FIG_H > ALMS_SPACE_H - 2:
+        bad.append("an acolyte is %d tall in a space %d deep with a 1px border each side"
+                   % (ALMS_FIG_H, ALMS_SPACE_H))
+
     if BUILDING_GRID_Y < ART_FOOT_LIFTED:
         bad.append("the building grid starts at %d, which is inside the card row that ends at %d"
                    % (BUILDING_GRID_Y, ART_FOOT_LIFTED))
