@@ -56,6 +56,13 @@ ROOT = HERE.parents[2]
 OUT = HERE / "recordings" / "player_state.json"
 SCENARIOS = ROOT / "scenarios" / "playtest"
 
+# ONE HOP UP, FOR THE PREAMBLE THE THREE RECORDERS SHARE. The scenario and output lookups that
+# used to live in this file's main() are in ui/board_v2/recorders.py now, because the other two
+# recorders did not have them and could not be pointed at a three- or four-seat scenario.
+sys.path.insert(0, str(HERE.parent))
+
+from recorders import engine_on_path, out_path, scenario_path    # noqa: E402
+
 
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
@@ -71,8 +78,7 @@ class Engine:
 
 def _engine() -> Engine:
     """Import the engine, or say plainly why it could not be."""
-    sys.path.insert(0, str(ROOT))
-    try:
+    with engine_on_path(ROOT):
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.model.resources import Resources
         from pilgrim.model.special_activities import (
@@ -87,13 +93,6 @@ def _engine() -> Engine:
         from pilgrim.rules.round_end import EXCESS_RESOURCE_CAP, _resource_cap_updates
         from pilgrim.rules.scoring import score_all_players
         from pilgrim.rules.special_activities import special_activity_capacity
-    except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
-        raise SystemExit(
-            "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
-            "recorder is one of two things in ui/board_v2 that needs it, which is why it is a "
-            "separate script run when the state changes rather than part of the page build: %s"
-            % (sys.version_info[0], sys.version_info[1], bad)
-        ) from bad
     return Engine(
         load=load_scenario,
         scores=score_all_players,
@@ -289,36 +288,25 @@ def capture(state, config, eng: Engine) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--scenario", required=True, help="scenario name under %s" % SCENARIOS)
-    ap.add_argument("--out", default=None, help="where to write (default player_state.json)")
+    ap.add_argument("--scenario", required=True,
+                    help="a scenario name under %s, or a path from the repository root to one "
+                         "anywhere in scenarios/" % SCENARIOS)
+    ap.add_argument("--out", default=None,
+                    help="where to write; relative to %s (default %s)"
+                         % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
     eng = _engine()
-    # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE. The playtest folder is where the
-    # board's own recordings come from and a bare name still means that -- but every scenario in
-    # it has two seats, and the three tables have to be seen at three and four. The positions
-    # that have more seats live elsewhere in scenarios/, so this takes a path as well rather
-    # than asking anyone to copy one into playtest to look at it.
-    name = args.scenario if args.scenario.endswith(".json") else args.scenario + ".json"
-    path = pathlib.Path(name)
-    if not path.is_absolute() and not path.parent.parts:
-        path = SCENARIOS / name
-    elif not path.is_absolute():
-        path = ROOT / path
-    if not path.is_file():
-        raise SystemExit(
-            "no scenario at %s. A bare name is looked for under %s; anything with a directory "
-            "in it is read from the repository root." % (path, SCENARIOS))
+    # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
+    # The playtest folder is where the board's own recordings come from and a bare name still
+    # means that, but every scenario in it has two seats and the three tables have to be seen
+    # at three and four.
+    path = scenario_path(args.scenario, default_dir=SCENARIOS, root=ROOT)
     scenario = eng.load(str(path))
     record = capture(scenario.state, scenario.config, eng)
     record["scenario"] = path.stem
 
-    # RELATIVE --out LANDS IN recordings/ AND NOT IN THE CURRENT DIRECTORY, which the buildings
-    # recorder does not do and which left a stray recording at the repo root the first time this
-    # one was asked for a second file.
-    out = pathlib.Path(args.out) if args.out else OUT
-    if not out.is_absolute():
-        out = OUT.parent / out
+    out = out_path(args.out, default=OUT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print("%s: %d seats at round %d -- acting seat %d, first player %s"

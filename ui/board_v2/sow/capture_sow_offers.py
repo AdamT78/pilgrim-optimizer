@@ -122,6 +122,13 @@ ROOT = HERE.parents[2]
 OUT = HERE / "recordings" / "duty_sow_offers.json"
 SCENARIOS = ROOT / "scenarios" / "playtest"
 
+# ONE HOP UP, FOR THE PREAMBLE THE THREE RECORDERS SHARE. ui/board_v2/recorders.py holds the
+# engine import, the scenario lookup and the output lookup. The listing this file gave when a
+# scenario name missed is the one the shared lookup gives now, for all three.
+sys.path.insert(0, str(HERE.parent))
+
+from recorders import engine_on_path, out_path, scenario_path    # noqa: E402
+
 # EVERY DECISION A RECORDING MAY NAME, in the order a turn asks them. It is the recorder's own
 # vocabulary and not the engine's field list -- `omit` is `sow_route_omitted_location` and
 # `relocation` is a step's `selected_position`, neither of which is spelled that way anywhere in
@@ -146,8 +153,7 @@ class Engine:
 
 def _engine():
     """Import the engine, or say plainly why it could not be."""
-    sys.path.insert(0, str(ROOT))
-    try:
+    with engine_on_path(ROOT):
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.io.view import view_payload
         from pilgrim.model.actions import (
@@ -167,13 +173,6 @@ def _engine():
             legal_actions,
             turn_steps,
         )
-    except SyntaxError as bad:                       # the engine needs 3.12+; these tools do not
-        raise SystemExit(
-            "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
-            "recorder is the only thing here that needs it, which is why it is a separate "
-            "script run when the offers change rather than part of the page build: %s"
-            % (sys.version_info[0], sys.version_info[1], bad)
-        ) from bad
     return Engine(load=load_scenario, view=view_payload, FullTurnAction=FullTurnAction,
                   RelocationStep=BuildingRelocationStep, legal_actions=legal_actions,
                   turn_steps=turn_steps, apply_turn_step=apply_turn_step,
@@ -680,7 +679,8 @@ def main():
     # offers with another's -- and since both are valid nothing would have complained. Which
     # scenario a recording is of is the most important thing about it; it gets said out loud.
     ap.add_argument("--scenario", required=True,
-                    help="a file in scenarios/playtest, without the .json")
+                    help="a file in scenarios/playtest, without the .json; or a path from the "
+                         "repository root to a scenario anywhere in scenarios/")
     # THE SECOND HALF OF "WHICH RECORDING IS THIS". The scenario says which board; this says
     # which reach across it, and a recording of the wrong one is as silently wrong as a
     # recording of the wrong deal.
@@ -709,7 +709,9 @@ def main():
                     help="also record the end-of-turn relocation this building offers, which "
                          "the scenario must already own (e.g. library); omit to record the "
                          "sow alone")
-    ap.add_argument("--out", default=None, help="where to write (default %s)" % OUT.name)
+    ap.add_argument("--out", default=None,
+                    help="where to write; relative to %s (default %s)"
+                         % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
     # A SECOND BUILDING WITH NO FIRST IS NOT A REACH. The filter would ask for a primary of None
@@ -724,26 +726,27 @@ def main():
                          "two buildings is two different ones" % args.route_building)
 
     eng = _engine()
-    path = SCENARIOS / ("%s.json" % args.scenario)
-    if not path.is_file():
-        raise SystemExit("%s is not a scenario -- have %s"
-                         % (path, ", ".join(sorted(p.stem for p in SCENARIOS.glob("*.json")))))
+    # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
+    # This used to take the name alone, so a sow across a three- or four-seat board could not be
+    # recorded at all without first copying the scenario into playtest.
+    path = scenario_path(args.scenario, default_dir=SCENARIOS, root=ROOT)
     loaded = eng.load(str(path))
     rec = offers(loaded.state, loaded.config, eng,
                  route_building=args.route_building,
                  secondary_building=args.secondary_building,
                  start_turn_building=args.start_turn_building,
                  end_turn_building=args.end_turn_building)
-    rec["scenario"] = args.scenario
+    rec["scenario"] = path.stem
 
-    out = pathlib.Path(args.out) if args.out else OUT
+    out = out_path(args.out, default=OUT)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
 
     by = {}
     for n in rec["nodes"].values():
         by[n["decision"]] = by.get(n["decision"], 0) + 1
     root = rec["nodes"][rec["root"]]
-    print("recorded %s -> %s" % (args.scenario, out))
+    print("recorded %s -> %s" % (rec["scenario"], out))
     print("  seat %d  ·  %d nodes  ·  %s"
           % (rec["seat"], len(rec["nodes"]),
              ", ".join("%d asking %s" % (v, k) for k, v in sorted(by.items()))))

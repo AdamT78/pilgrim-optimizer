@@ -70,6 +70,14 @@ ROOT = HERE.parents[2]
 OUT = HERE / "recordings" / "building_state.json"
 SCENARIOS = ROOT / "scenarios" / "playtest"
 
+# ONE HOP UP, FOR THE PREAMBLE THE THREE RECORDERS SHARE. ui/board_v2/recorders.py holds the
+# engine import, the scenario lookup and the output lookup, because three copies of those had
+# already drifted into disagreeing about what --scenario and --out mean. Not on sys.path yet,
+# so this cannot be a plain top-of-file import.
+sys.path.insert(0, str(HERE.parent))
+
+from recorders import engine_on_path, out_path, scenario_path    # noqa: E402
+
 
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
@@ -84,8 +92,7 @@ class Engine:
 
 def _engine() -> Engine:
     """Import the engine, or say plainly why it could not be."""
-    sys.path.insert(0, str(ROOT))
-    try:
+    with engine_on_path(ROOT):
         from pilgrim.io.scenarios import load_scenario
         from pilgrim.rules.buildings import (
             END_OF_TURN_BUILDING_IDS,
@@ -101,13 +108,6 @@ def _engine() -> Engine:
         # of itself; borrowed rather than copied because the comparison has exactly one home,
         # and a copy here is how the other two season rules came to disagree with this one.
         from pilgrim.rules.transition import _pilgrimage_site_index_for_round_number
-    except SyntaxError as bad:                       # the engine needs 3.12+; the board does not
-        raise SystemExit(
-            "the engine will not import under Python %d.%d -- it needs 3.12 or newer. This "
-            "recorder is the only thing in ui/board_v2 that needs it, which is why it is a "
-            "separate script run when the state changes rather than part of the page build: %s"
-            % (sys.version_info[0], sys.version_info[1], bad)
-        ) from bad
     return Engine(
         load=load_scenario,
         source=building_ability_in_turn,
@@ -324,16 +324,24 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     # NO DEFAULT, for the reason the sow recorder gives: a default scenario means a recording can
     # be rewritten from a different game than the one it was made from, and nothing says so.
-    ap.add_argument("--scenario", required=True, help="scenario name under %s" % SCENARIOS)
-    ap.add_argument("--out", default=None, help="where to write (default %s)" % OUT.name)
+    ap.add_argument("--scenario", required=True,
+                    help="a scenario name under %s, or a path from the repository root to one "
+                         "anywhere in scenarios/" % SCENARIOS)
+    ap.add_argument("--out", default=None,
+                    help="where to write; relative to %s (default %s)"
+                         % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
     eng = _engine()
-    scenario = eng.load(SCENARIOS / ("%s.json" % args.scenario))
+    # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
+    # This used to take the name alone, which meant it could not be pointed at a three- or
+    # four-seat position at all, because every scenario under playtest has two seats.
+    path = scenario_path(args.scenario, default_dir=SCENARIOS, root=ROOT)
+    scenario = eng.load(str(path))
     record = capture(scenario.state, scenario.config, eng)
-    record["scenario"] = args.scenario
+    record["scenario"] = path.stem
 
-    out = pathlib.Path(args.out) if args.out else OUT
+    out = out_path(args.out, default=OUT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
@@ -347,7 +355,7 @@ def main() -> int:
     print(
         "%s: %d buildings at round %d -- %d usable by seat %d, %d not yet live, %d held"
         % (
-            args.scenario,
+            record["scenario"],
             len(record["buildings"]),
             record["round"],
             len(live),
