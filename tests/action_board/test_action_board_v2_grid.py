@@ -3063,7 +3063,8 @@ out.left = snap();
 """
     got = _node("\n".join([
         stub,
-        _function(tmpl, "stageBox"), _function(tmpl, "fit"),
+        _function(tmpl, "stageBox"), _function(tmpl, "freeColumnWidth"),
+        _function(tmpl, "fit"),
         _function(tmpl, "drawCanvas"), _function(tmpl, "pickCanvas"),
         _function(tmpl, "setFull"),
         drive]), "out")
@@ -6652,7 +6653,12 @@ def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo)
     assert 'el("img", "blogo"' in draw, (
         "the wordmark is not drawn as a picture, so it is either a mask to be inked or a "
         "background nothing can measure:\n%s" % draw)
-    assert "stageBox()" in draw and "GEO.canvas.width" in draw, (
+    # THE MEASUREMENT HAS ONE HOME NOW. This read `stageBox()` and `GEO.canvas.width` while the
+    # expression was written out here; four things stand in that column and they share
+    # freeColumnWidth(), which test_the_free_column_is_measured_in_one_place holds to being the
+    # only place the subtraction happens. So naming the helper is the same claim, not a looser
+    # one -- the helper cannot be anything else.
+    assert "freeColumnWidth()" in draw, (
         "the wordmark does not subtract the canvas's free column, so it stands 639 inside the "
         "table rather than at its edge:\n%s" % draw)
     assert "GEO.logo.x - free" in draw, (
@@ -8360,9 +8366,9 @@ def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl
     end = tmpl.index(";", end) + 1
     block = tmpl[start:end]
     assert tmpl.count("    var l = Math.min.apply(null, cs.map(") == 1, "the slice is not unique"
-    assert "stageBox" in block, (
-        "the readout no longer asks the stage how wide it is, so the left edge cannot know about "
-        "the free column")
+    assert "freeColumnWidth" in block, (
+        "the readout no longer asks how wide the free column is, so the left edge cannot know "
+        "about it")
 
     g = geo.as_dict()
     prelude = "\n".join([
@@ -8379,6 +8385,7 @@ def test_the_readout_measures_each_edge_against_what_actually_stops_it(geo, tmpl
         "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
         "var CANVAS_AT = -1;",
         _function(tmpl, "stageBox"),
+        _function(tmpl, "freeColumnWidth"),
         # The block reads `cs` and `a` out of the scope it was sliced from, so the harness binds
         # the same two names and slides the arrangement under it.
         "function over(dx, dy){",
@@ -8494,10 +8501,10 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
 
     # THE PAGE'S OWN CHECK, sliced from the loop that draws. It opens the forEach itself, so the
     # harness closes it and reads the counter the page's own line incremented.
-    start = tmpl.index("  var SPARE = (typeof stageBox")
+    start = tmpl.index("  var SPARE = freeColumnWidth();")
     end = tmpl.index("CELLS_OUTSIDE++;", start) + len("CELLS_OUTSIDE++;")
     check = tmpl[start:end]
-    assert tmpl.count("  var SPARE = (typeof stageBox") == 1, "the slice is no longer unique"
+    assert tmpl.count("  var SPARE = freeColumnWidth();") == 1, "the slice is no longer unique"
     assert "gridCells()" in check and "cellRect(c)" in check, (
         "the sliced check no longer runs over the cells drawGrid draws")
 
@@ -8529,6 +8536,8 @@ def test_what_is_drawn_outside_the_canvas_is_counted_rather_than_cropped(geo, tm
             "var CANVASES = %s;" % json.dumps(_canvas_check().canvases()),
             "var CANVAS_AT = -1;",
             _function(tmpl, "stageBox"),
+        _function(tmpl, "freeColumnWidth"),
+            _function(tmpl, "freeColumnWidth"),
             "var CELLS_OUTSIDE = 0;",
             "function count(){ CELLS_OUTSIDE = 0;\n" + check + "\n}); return CELLS_OUTSIDE; }",
         ]), "[count(), (CANVASES[0] = {w: GEO.canvas.width, h: GEO.canvas.height}, count())]")

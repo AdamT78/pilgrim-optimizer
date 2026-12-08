@@ -794,6 +794,42 @@ body.measuring #canvaskeys{display:block}
 /* ===== THE TWO BUILDING COLUMNS ==============================================================
    The grid is placed in board pixels by drawBuildings, which measures the wheel; everything here
    is what a site LOOKS like and never where it stands. */
+/* ---- the seat table, standing in the canvas's free column --------------------------------
+   The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
+   canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
+   already are, and only the foot and the inset come from geometry.
+
+   ITS FOOT IS THE ALMS TABLE'S, which is the card row's: one horizontal line under both, which
+   is what lets the eye read the two as a header over the board rather than as two floating
+   panels. geometry.check() holds it.
+
+   PREFIXED FOR THE REASON THE ALMS TABLE IS. `w`, `fp` and a bare `i` are all plausible names
+   and two of them are already taken on this board. */
+#seats{position:absolute;z-index:30;background:#0b0a08;border:1px solid #232019;border-radius:10px;
+  padding:10px 18px 8px;font:14px/1.5 Georgia,serif;color:#e2d7bc}
+#seats *{box-sizing:border-box}
+#seats table{width:100%;border-collapse:collapse}
+#seats th{font:600 10px/14px Georgia,serif;color:#5d6166;letter-spacing:.09em;
+  text-transform:uppercase;text-align:right;padding:0 0 6px;white-space:nowrap}
+#seats th.st-w{text-align:left}
+/* TABULAR FIGURES, because this is a column of numbers to compare down rather than words to
+   read across -- and Georgia's own figures are old-style, so without this the counters in one
+   column sit at four different heights. */
+#seats td{font:14px/17.5px Georgia,serif;color:#879099;font-variant-numeric:tabular-nums;
+  text-align:right;padding:6px 0;border-top:1px solid #17150f}
+#seats td.st-w{text-align:left}
+/* THE ACTING SEAT'S ROW IS LIT, and that is the only state this table has. The prototype let a
+   row be clicked to choose whose board was shown below; there is one board drawn and it is the
+   acting seat's, so a row that could be pressed and changed nothing would be a control that
+   lies. */
+#seats tr.st-acting td{color:#e2d7bc;background:#121009}
+#seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
+  background:var(--st-seat);margin-right:9px}
+/* The first-player marker rides the seat's own row, which is where Dune Imperium puts it and
+   for the same reason: it belongs to a player and not to the table. */
+#seats .st-first{display:inline-block;width:12px;height:12px;border-radius:999px;background:#e2d7bc;
+  box-shadow:inset 0 0 0 2.5px #0b0a08,inset 0 0 0 3.5px #e2d7bc;margin-left:9px;
+  vertical-align:-2px}
 /* ---- the alms table, standing in the board's own left column -----------------------------
    x 44 and y 55 are geometry's, and every one of its four edges is a relationship rather than a
    measurement: the left building column widened by one gap each side, level with the drawn card
@@ -3414,6 +3450,70 @@ function clearHires(){
 
 
 
+// THE SEAT TABLE, IN THE CANVAS'S FREE COLUMN. Who is at the table, what they are holding, and
+// what it is worth so far.
+//
+// ITS x AND WIDTH ARE MEASURED AND ITS FOOT IS GEOMETRY'S, which is the split the column forces:
+// how wide the room to the left of the module is depends on the canvas the board was dropped
+// into, and drawLogo() already works that out the only way it can be known. Its foot is the alms
+// table's, so the two read as one line across the top of the board.
+//
+// AND IT IS PLACED BY ITS FOOT AND NOT BY ITS TOP, because its height is its contents': two
+// seats make a shorter table than four, and the line that has to hold is the bottom one.
+function drawSeatTable(){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
+  var was = document.getElementById("seats");
+  if (was) was.remove();
+
+  var free = freeColumnWidth();
+  if (free <= 2 * GEO.column.inset) return;
+  var box = el("div", null, {left: px(GEO.column.inset - free),
+                             width: px(free - 2 * GEO.column.inset),
+                             bottom: px(GEO.canvas.height - GEO.column.footY)});
+  box.id = "seats";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Seats");
+
+  var table = el("table", null, null, box);
+  var head = el("tr", null, null, table);
+  // POINTS IS A SUBTOTAL AND THE HEADER SAYS SO. score_breakdown names the categories it has not
+  // implemented, and a column called Points with no such note reads as a final score -- which
+  // is the one thing a scoreboard must not do while four categories are missing from it.
+  var deferred = (SEATS.deferredScoring || []).join(", ");
+  [["Seat", "st-w"], ["Piety", null], ["Wheat", null], ["Stone", null], ["Silver", null],
+   ["Points", null]].forEach(function(pair){
+    var th = el("th", pair[1], null, head);
+    th.textContent = pair[0];
+    if (pair[0] === "Points" && deferred) th.title = "not counted yet: " + deferred;
+  });
+
+  SEATS.seats.forEach(function(row){
+    var tr = el("tr", row.acting ? "st-acting" : null, null, table);
+    var player = GEO.players[row.seat];
+    tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
+    var who = el("td", "st-w", null, tr);
+    el("span", "st-swatch", null, who);
+    who.appendChild(document.createTextNode(player ? player.label : "Seat " + (row.seat + 1)));
+    if (row.firstPlayer) el("span", "st-first", null, who);
+    [row.piety, row.resources.wheat, row.resources.stone, row.resources.silver,
+     row.score.implemented_total].forEach(function(value){
+      el("td", null, null, tr).textContent = String(value);
+    });
+  });
+}
+
+// HOW WIDE THE ROOM TO THE LEFT OF THE MODULE IS, ASKED IN ONE PLACE.
+//
+// This expression was written out four times before it was a function: the wordmark's placement,
+// the overflow counter's fair ground, the overhang report's left edge, and now the two tables
+// that stand in that column. Four copies of one measurement is four chances for the board to
+// disagree with itself about where the canvas begins -- and three of them were already there, so
+// this is a fold rather than a new idea.
+function freeColumnWidth(){
+  return (typeof stageBox === "function")
+       ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+}
+
 // THE ALMS TABLE, IN THE BOARD'S OWN LEFT COLUMN. Everything it draws is the engine's: the
 // track's length and its marked rows are configs/alms.json's, the "1st" space is
 // pilgrim/rules/alms.py's, and where each seat stands is the recording's.
@@ -3813,8 +3913,7 @@ function seatSwatchKey(seat){
 function drawLogo(){
   var src = IMAGES["logo"];
   if (!src) return;
-  var free = (typeof stageBox === "function")
-           ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+  var free = freeColumnWidth();
   var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
                               top: px(GEO.slots.actionA.y - LIFT)});
   e.id = "logo";
@@ -5168,8 +5267,7 @@ function drawGrid(){
   // overflow would have cut off ink that is meant to be seen. The check is against the CANVAS
   // the game is played on rather than the module, with the free column to the left of the board
   // counted as fair ground, and over the hang under the bottom row as well as the rectangle.
-  var SPARE = (typeof stageBox === "function")
-            ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+  var SPARE = freeColumnWidth();
   gridCells().forEach(function(c){
     var r = cellRect(c);
     if (r.x < -SPARE || r.x + r.width > GEO.canvas.width
@@ -5529,6 +5627,7 @@ function drawGrid(){
   // it stands in the empty column left of the wheel, at a rect geometry owns. It is here with
   // the other two so one function says what a render draws.
   drawAlmsTable();
+  drawSeatTable();
   placeControlColumn();
 }
 
@@ -6919,8 +7018,7 @@ function wireGrid(){
     var r = Math.max.apply(null, cs.map(function(k){ return k.x + k.width; }));
     var tp = Math.min.apply(null, cs.map(function(k){ return k.y; }));
     var bt = Math.max.apply(null, cs.map(function(k){ return k.y + k.height; }));
-    var free = (typeof stageBox === "function")
-             ? Math.max(0, stageBox().w - GEO.canvas.width) : 0;
+    var free = freeColumnWidth();
     // READ THE WAY gridArea READS IT, lift and all, so the two cannot disagree about where the
     // row above ends.
     var foot = (GEO.slots.actionA.y - LIFT) + GEO.slots.actionA.height;
