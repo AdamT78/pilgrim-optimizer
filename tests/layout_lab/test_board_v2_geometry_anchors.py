@@ -148,3 +148,47 @@ def test_the_row_rhythm_is_a_multiple_of_the_gap_and_stays_out_of_gaps(geo):
     assert "building rows" not in " ".join(geo.gaps()), (
         "the site rhythm has been added to gaps(), where check() will demand it be 16 or 32")
     assert geo.check() == [], "\n".join(geo.check())
+
+
+def test_geometry_publishes_nothing_the_board_ignores(geo, page):
+    """A NUMBER PUBLISHED AND READ BY NOBODY IS WORSE THAN NO NUMBER, which is this file's own
+    long-standing complaint about itself -- "a rect nobody reads is a number that goes quietly
+    wrong", said where the per-mark boxes were removed and again where the Tithe's token and
+    slots were.
+
+    Seven lived in the buildings block: colX, colW, rowH, rowGap, nameSize, maxRows and lift.
+    The stack moved from one column down the right to six and six flanking the wheel, and the
+    grid it is drawn in is placed by MEASURING the wheel's rendered cells -- so a reader asking
+    what the stack is laid out from would have found seven plausible answers and no sign the
+    page ignores all of them.
+
+    THIS CHECKS THE BLOCK AND NOT THE WHOLE FILE, deliberately. Some of what as_dict publishes is
+    read by the icon lab or the canvas check rather than by the board, and a sweep demanding
+    every key appear in the template would fail on those and teach nobody anything.
+
+    Falsify: publish one of them again; publish a new number the page does not read; delete a
+    key the page does read, which the template's own use of it would catch first.
+    """
+    published = geo.as_dict()["buildings"]
+    gone = {"colX", "colW", "rowH", "rowGap", "nameSize", "maxRows", "lift"}
+    back = sorted(gone & set(published))
+    assert not back, (
+        "the buildings block publishes %s again, and the page reads none of them" % back)
+    for key in published:
+        if key in {"x", "y", "width", "height", "hire"}:
+            continue                      # the rect itself, and the press, read as a whole
+        assert "buildings.%s" % key in page or "B.%s" % key in page, (
+            "geometry publishes buildings.%s and the page does not read it" % key)
+
+    # ---- AND THE OTHER DIRECTION, WHICH IS THE HALF THAT BITES. A key removed from the publish
+    # that the page still reads is `undefined` at the draw site -- no error, no console line, a
+    # size of NaN somewhere downstream. A mutation that dropped wordSize survived the sweep
+    # above, because that sweep can only look at what IS published.
+    import re
+    read = set(re.findall(r"GEO\.buildings\.(\w+)", page))
+    read |= set(re.findall(r"\bB\.(\w+)", page[page.index("var B = GEO.buildings"):]
+                           [:2000]))
+    missing = sorted(k for k in read if k not in published)
+    assert not missing, (
+        "the page reads buildings.%s and geometry does not publish it, so the draw site gets "
+        "undefined" % ", buildings.".join(missing))
