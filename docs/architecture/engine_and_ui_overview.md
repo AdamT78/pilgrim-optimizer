@@ -297,3 +297,6 @@ decision-generation paths. `search_and_pruning_model.md` for what exact search i
 pruning categories. `player_choice_model.md` for the inventory of real player choices.
 `design_principles.md` for the rules the code is held to. `ui/board_v2/docs/sow-marking.md` for
 what the board's marks mean. `ui/board_v2/docs/buildings_brief.md` for the buildings themselves.
+`playable_board_plan.md` for how the board stops reading recorded positions and starts steering
+the game -- a plan rather than a record, and the place the save format, playback and internet play
+are argued out.
