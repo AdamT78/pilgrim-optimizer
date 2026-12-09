@@ -22,6 +22,7 @@ import pathlib
 
 import pytest
 
+from pilgrim.io.board import capture_seats
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.enums import PlayerId
 from pilgrim.model.special_activities import (
@@ -68,7 +69,7 @@ def _recorder():
 
 def _capture(recorder, scenario):
     """Captured through the recorder's OWN `_engine()`, not through a wiring the test invents."""
-    return recorder.capture(scenario.state, scenario.config, recorder._engine())
+    return capture_seats(scenario.state, scenario.config)
 
 
 def _seat(record, seat):
@@ -131,14 +132,13 @@ def test_the_points_column_is_the_scoring_rule_and_not_the_inert_field() -> None
 
     Falsify: publish victory_points as the total; publish the total without the deferred list.
     """
-    recorder = _recorder()
     scenario = load_scenario(SCORING)
     seat_zero = PlayerId(0)
     lying = scenario.state.with_player_state(
         seat_zero,
         dataclasses.replace(scenario.state.player_state(seat_zero), victory_points=99),
     )
-    record = recorder.capture(lying, scenario.config, recorder._engine())
+    record = capture_seats(lying, scenario.config)
 
     wanted = score_breakdown(lying, seat_zero, scenario.config)
     got = _seat(record, 0)["score"]

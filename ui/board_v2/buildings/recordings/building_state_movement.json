@@ -65,6 +65,15 @@
     ]
   },
   "player_count": 2,
+  "ship_position": 7,
+  "pilgrimage_rounds": [
+    1,
+    5,
+    13,
+    21
+  ],
+  "season_site_index": null,
+  "rounds_to_season_end": 5,
   "buildings": [
     {
       "id": "cloisters",

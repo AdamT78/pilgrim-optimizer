@@ -17,6 +17,8 @@ import dataclasses
 import importlib.util
 import pathlib
 
+from pilgrim.io.board import buildings as buildings_payload
+from pilgrim.io.board import capture_buildings
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.enums import TurnResolutionType
 from pilgrim.rules.buildings import BuildingAbilityReason, building_ability_in_turn
@@ -48,12 +50,18 @@ def _recorder():
 
 
 def _capture(recorder, state, config):
-    """Captured through the recorder's OWN `_engine()`, not through a wiring the test invents.
+    """Captured through the projection itself, which is no longer inside the recorder.
 
-    An earlier version of this helper built the Engine itself, which meant every assertion below
-    held even when `_engine()` was handing the recorder the bare position lookup.
+    IT MOVED TO pilgrim/io/board/buildings.py so a served game could ask for the same payload
+    without writing a file first; the script is one caller of it now. The argument is kept so the
+    tests below read unchanged -- and because `_recorder()` still has a job: the guards further
+    down are about the command line, which did not move.
+
+    AN EARLIER VERSION OF THIS HELPER BUILT THE ENGINE FACADE ITSELF, which meant every assertion
+    below held even when the recorder was being handed the bare position lookup. The facade is
+    built once inside the projection now, so there is nothing left here to get wrong.
     """
-    return recorder.capture(state, config, recorder._engine())
+    return capture_buildings(state, config)
 
 
 def _row(record, building_id):
@@ -66,8 +74,7 @@ def test_the_recorder_is_wired_to_the_turn_aware_lookup() -> None:
 
     Falsify: wire `building_ability_source`; wire anything else of the same shape.
     """
-    recorder = _recorder()
-    assert recorder._engine().source is building_ability_in_turn, (
+    assert buildings_payload._ENGINE.source is building_ability_in_turn, (
         "the recorder is reading the bare position lookup, so a building this turn has already "
         "spent will be recorded as free to use"
     )
@@ -280,8 +287,10 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
 
     from pilgrim.rules.ship import is_pilgrimage_site
 
-    mod = _recorder()
-    eng = mod._engine()
+    # THE CLOCK IS ASKED OF THE PROJECTION, which is where it lives now -- the script that
+    # writes the file to disk never had an opinion about it.
+    mod = buildings_payload
+    eng = buildings_payload._ENGINE
     scenario = load_scenario("scenarios/playtest/conversions_2p.json")
     drawn = tuple(int(number) for number in scenario.state.pilgrimage_rounds)
     assert len(drawn) == 4, (
