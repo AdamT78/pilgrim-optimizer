@@ -122,3 +122,45 @@ def test_the_projections_import_without_a_board_in_the_room():
             if isinstance(node, ast.Import):
                 reached += [n.name for n in node.names if n.name.startswith("ui")]
         assert not reached, "%s imports from the board tree: %s" % (module, reached)
+
+
+# THE COMMAND LINES THEMSELVES, which the guards above do not touch.
+RECORDERS = (
+    (BOARD / "buildings" / "capture_building_state.py", capture_buildings),
+    (BOARD / "players" / "capture_player_state.py", capture_seats),
+)
+
+
+@pytest.mark.parametrize("script,project", [
+    pytest.param(script, project, id=script.name) for script, project in RECORDERS])
+def test_each_recorder_still_runs_and_writes_what_the_projection_says(script, project, tmp_path):
+    """Falsified by a script that imports a name the projection no longer has.
+
+    THIS IS THE HALF THE OTHER GUARDS DO NOT COVER, and it is the half that broke. Moving the
+    capture out of these scripts left the projection correct and every recording current, while
+    the scripts themselves could have stopped working entirely -- nothing here ran them. Two
+    guards in another file did, by loading the module and reaching for a function that had moved,
+    and they reported it from three files away.
+
+    SO THE SCRIPT IS RUN THE WAY A PERSON RUNS IT: a subprocess, a scenario name, an output path,
+    and the file it writes compared against what the projection says for that position.
+    """
+    import subprocess
+    import sys
+
+    out = tmp_path / "recorded.json"
+    done = subprocess.run(
+        [sys.executable, str(script), "--scenario", "conversions_2p", "--out", str(out)],
+        capture_output=True, text=True, cwd=str(ROOT),
+        env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
+    assert done.returncode == 0, (
+        "%s exited %d\n%s\n%s" % (script.name, done.returncode, done.stdout, done.stderr))
+    assert out.is_file(), "%s wrote nothing to the path it was given" % script.name
+
+    written = json.loads(out.read_text(encoding="utf-8"))
+    scenario = load_scenario(str(_scenario_path("conversions_2p")))
+    fresh = project(scenario.state, scenario.config)
+    fresh["scenario"] = "conversions_2p"
+    assert written == fresh, (
+        "%s writes something other than what the projection says for the same position"
+        % script.name)

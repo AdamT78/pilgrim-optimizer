@@ -79,8 +79,13 @@ sys.path.insert(0, str(HERE.parent))
 from recorders import engine_on_path, out_path, scenario_path    # noqa: E402
 
 
-def _engine():
-    """Import the engine, or say plainly why it could not be.
+def _tools():
+    """The two engine names this command line needs, or a plain word about Python.
+
+    NOT CALLED _engine() ANY MORE, AND THE RENAME IS THE POINT. It used to return the facade the
+    projection was handed; it returns a loader and a projection now, and a test that reached for
+    the old name got a tuple and an AttributeError three files away. A different shape deserves a
+    different name.
 
     THE PROJECTION ITSELF IS NOT HERE ANY MORE. It is pilgrim/io/board/buildings.py, so a
     served game can ask for the same payload without writing a file first. What is left
@@ -105,7 +110,7 @@ def main() -> int:
                          % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
-    load, project = _engine()
+    load, project = _tools()
     # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
     # This used to take the name alone, which meant it could not be pointed at a three- or
     # four-seat position at all, because every scenario under playtest has two seats.

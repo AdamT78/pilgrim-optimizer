@@ -64,8 +64,13 @@ sys.path.insert(0, str(HERE.parent))
 from recorders import engine_on_path, out_path, scenario_path    # noqa: E402
 
 
-def _engine():
-    """Import the engine, or say plainly why it could not be.
+def _tools():
+    """The two engine names this command line needs, or a plain word about Python.
+
+    NOT CALLED _engine() ANY MORE, AND THE RENAME IS THE POINT. It used to return the facade the
+    projection was handed; it returns a loader and a projection now, and a test that reached for
+    the old name got a tuple and an AttributeError three files away. A different shape deserves a
+    different name.
 
     THE PROJECTION ITSELF IS NOT HERE ANY MORE -- see pilgrim/io/board/seats.py. What is
     left here is the command line.
@@ -86,7 +91,7 @@ def main() -> int:
                          % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
-    load, project = _engine()
+    load, project = _tools()
     # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
     # The playtest folder is where the board's own recordings come from and a bare name still
     # means that, but every scenario in it has two seats and the three tables have to be seen

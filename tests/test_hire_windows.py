@@ -20,12 +20,13 @@ which is the whole reason it exists.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
 
+from pilgrim.io.board import buildings as buildings_payload
+from pilgrim.io.board import capture_buildings
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules.buildings import (
     HIRE_WINDOW_BEFORE_ACTION,
@@ -168,16 +169,11 @@ def test_the_recorder_puts_the_windows_in_what_it_writes() -> None:
     old one, so the guard below passes while the next recording made is silently missing them.
     Found exactly that way: the mutation that stopped the recorder emitting them survived.
 
-    Through the recorder's own `_engine()`, for the reason tests/test_capture_building_state.py
-    gives: a wiring the test invents proves the test's wiring.
+    ASKED OF THE PROJECTION, which is where the capture lives now -- pilgrim/io/board/buildings.py
+    rather than the script that writes its answer to disk.
     """
-    spec = importlib.util.spec_from_file_location(
-        "capture_building_state",
-        ROOT / "ui" / "board_v2" / "buildings" / "capture_building_state.py")
-    recorder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(recorder)
     scenario = load_scenario(ANY_SCENARIO)
-    record = recorder.capture(scenario.state, scenario.config, recorder._engine())
+    record = capture_buildings(scenario.state, scenario.config)
     assert record.get("hire_window_names") == list(HIRE_WINDOW_NAMES), (
         "the recorder writes the moments as %r" % (record.get("hire_window_names"),))
     for window in HIRE_WINDOW_NAMES:
@@ -200,20 +196,21 @@ def test_the_recorder_refuses_a_position_it_cannot_date() -> None:
 
     Falsify: drop the check; narrow it to a building the position does not hold.
     """
-    spec = importlib.util.spec_from_file_location(
-        "capture_building_state",
-        ROOT / "ui" / "board_v2" / "buildings" / "capture_building_state.py")
-    recorder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(recorder)
     scenario = load_scenario(ANY_SCENARIO)
-    engine = recorder._engine()
+    # A COPY OF THE FACADE AND NOT THE ONE THE MODULE HOLDS. The projection builds its Engine once
+    # at import now, so narrowing the shared object here would narrow it for every test that ran
+    # after this one -- in whatever order they happened to run.
+    engine = buildings_payload.Engine(**{
+        name: getattr(buildings_payload._ENGINE, name)
+        for name in buildings_payload.Engine.__slots__
+    })
     # KOGGE STANDS IN THIS POSITION, which is what makes its absence from the windows a fault
     # rather than a building nobody is drawing.
     engine.hire_windows = {
         name: frozenset(ids) - {"kogge"} for name, ids in engine.hire_windows.items()
     }
     with pytest.raises(SystemExit) as refused:
-        recorder.capture(scenario.state, scenario.config, engine)
+        buildings_payload.capture(scenario.state, scenario.config, engine)
     assert "kogge" in str(refused.value), (
         "the recorder refused without naming the building: %s" % refused.value)
 
