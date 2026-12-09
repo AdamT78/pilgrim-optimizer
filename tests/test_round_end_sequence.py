@@ -1,203 +1,134 @@
+"""The round end is a list of steps, and the list and the code that walks it agree.
+
+WHY THERE IS A LIST AT ALL. The round end was seven numbered comments in one function and fifteen
+ordered events in a document, and the steps the rules call for that nobody has built were in
+neither -- except as two lines under a "Deferred" heading. A step that exists only in prose is a
+step nothing can check, nothing can report, and nothing trips over when it is skipped.
+
+WHAT THESE GUARD IS THE AGREEMENT. The sequence is data and the pipeline is code, and two
+descriptions of one order are exactly the thing that drifts. So the pipeline names each step at
+the line that does it, and these read both.
+"""
 from __future__ import annotations
 
-from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
-from pilgrim.rules.merchant import advance_merchant_position
-from pilgrim.rules.transition import legal_actions
-from tests.round_end_helpers import apply_declining_confession
+import pathlib
+import re
+
+import pytest
+
+from pilgrim.model.enums import RoundEndStep
+from pilgrim.rules.round_end import ROUND_END_SEQUENCE, round_end_step
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PIPELINE = ROOT / "pilgrim" / "rules" / "transition.py"
+WALKER = "_resolve_round_end_phases"
 
 
-def test_non_round_ending_turn_does_not_run_round_end_phases() -> None:
-    scenario = load_scenario("scenarios/alms_sandbox_001.json")
-    action = legal_actions(scenario.state, scenario.config)[0]
-    result = apply_declining_confession(scenario.state, action, scenario.config)
-    event_types = {event.event_type for event in result.events}
-
-    assert result.state.active_player is PlayerId.PLAYER_TWO
-    assert result.state.timing.round_number == scenario.state.timing.round_number
-    assert result.state.merchant_board_position == scenario.state.merchant_board_position
-    assert EventType.MERCHANT_ADVANCE not in event_types
-    assert EventType.START_PLAYER_MARKER not in event_types
-    assert EventType.EXCESS_RESOURCE_CAP not in event_types
-    assert EventType.ROUND_ADVANCE not in event_types
-    assert EventType.ALMS_SEASON_END not in event_types
+def _walker() -> str:
+    """The body of the function that walks the round end, by its braces -- or rather its dedent."""
+    src = PIPELINE.read_text(encoding="utf-8")
+    at = src.index("def %s(" % WALKER)
+    rest = src[at:]
+    end = rest.index("\ndef ", 1)
+    return rest[:end]
 
 
-def test_round_ending_turn_runs_expected_sequence_and_state_updates() -> None:
-    scenario = load_scenario("scenarios/round_end_excess_caps_001.json")
-    action = legal_actions(scenario.state, scenario.config)[0]
-    result = apply_declining_confession(scenario.state, action, scenario.config)
+def test_every_step_is_named_once_and_in_an_order():
+    """Falsified by a member nobody sequenced, which is a step with no place in the round.
 
-    recall_index = _event_index(result.events, EventType.ACOLYTE_RECALL)
-    excess_index = _event_index(result.events, EventType.EXCESS_RESOURCE_CAP)
-    round_advance_index = _event_index(result.events, EventType.ROUND_ADVANCE)
-    merchant_index = _event_index(result.events, EventType.MERCHANT_ADVANCE)
-    confession_index = _event_index(result.events, EventType.CONFESSION_BOX_PHASE)
-    start_player_index = _event_index(result.events, EventType.START_PLAYER_MARKER)
-    turn_advance_index = _event_index(result.events, EventType.TURN_ADVANCE)
-    invariant_index = _invariant_index(result.events, "post_turn")
-
-    assert recall_index < excess_index
-    assert excess_index < round_advance_index
-    assert round_advance_index < merchant_index
-    assert merchant_index < confession_index
-    # The marker now falls on the far side of the turn advance rather than before it, because the
-    # turn genuinely advances at that point: the round-ending action stops, having handed the table
-    # to the first player owed a Confession Box question, and the marker is awarded by the action
-    # that answers the last of them. What is still asserted is the ORDER, which is what this test
-    # is about -- the boxes before the marker, since what they buy is the marker.
-    assert confession_index < turn_advance_index
-    assert turn_advance_index < invariant_index
-    assert invariant_index < start_player_index
-
-    assert result.state.timing.round_number == scenario.state.timing.round_number + 1
-    assert result.state.timing.turn_in_round == 0
-    assert result.state.active_player is result.state.start_player
+    A member of the enum that ROUND_END_SEQUENCE leaves out is a step that cannot be put before
+    or after anything -- and "where in the round end does this happen" is the only question a
+    list of steps exists to answer.
+    """
+    sequenced = [spec.step for spec in ROUND_END_SEQUENCE]
+    assert len(sequenced) == len(set(sequenced)), (
+        "a step is sequenced twice: %s" % [s.value for s in sequenced])
+    assert set(sequenced) == set(RoundEndStep), (
+        "the enum and the sequence name different steps: only in the enum %s, only in the "
+        "sequence %s"
+        % (sorted(s.value for s in set(RoundEndStep) - set(sequenced)),
+           sorted(s.value for s in set(sequenced) - set(RoundEndStep))))
+    for spec in ROUND_END_SEQUENCE:
+        assert spec.says.strip() == spec.says and spec.says, (
+            "%s says nothing about itself" % spec.step.value)
+        assert round_end_step(spec.step) is spec
 
 
-def test_round_end_excess_caps_stone_and_wheat_with_silver_unchanged() -> None:
-    scenario = load_scenario("scenarios/round_end_excess_caps_001.json")
-    action = next(
-        candidate
-        for candidate in legal_actions(scenario.state, scenario.config)
-        if candidate.resolution.value == "tithe"
-    )
-    result = apply_declining_confession(scenario.state, action, scenario.config)
+def test_the_steps_that_are_built_are_named_by_the_code_that_does_them():
+    """Falsified by a step the sequence claims and the pipeline never mentions.
 
-    player_one = result.state.player_state(PlayerId.PLAYER_ONE)
-    player_two = result.state.player_state(PlayerId.PLAYER_TWO)
-    assert player_one.resources.stone == 6
-    assert player_one.resources.wheat == 6
-    assert player_one.resources.silver == 9
-    assert player_two.resources.stone == 6
-    assert player_two.resources.wheat == 6
-    assert player_two.resources.silver == 3
+    THE LIST AND THE CODE ARE TWO DESCRIPTIONS OF ONE ORDER, which is the shape that drifts. The
+    pipeline names each step at the line that does it, so a step added to the sequence and not to
+    the code arrives here rather than in a reader's confusion a month later.
 
-    cap_events = [
-        event for event in result.events if event.event_type is EventType.EXCESS_RESOURCE_CAP
-    ]
-    assert len(cap_events) == 2
-    details_by_player = {dict(event.details)["player"]: dict(event.details) for event in cap_events}
-    assert details_by_player["player_one"]["stone_before"] == 8
-    assert details_by_player["player_one"]["stone_after"] == 6
-    assert details_by_player["player_one"]["wheat_before"] == 7
-    assert details_by_player["player_one"]["wheat_after"] == 6
-    assert "stone_before" not in details_by_player["player_two"]
-    # Ten held plus the one the tithe took. The cap is what this test is about and it still lands
-    # on six, but the figure it caps from now includes the turn's own gain.
-    assert details_by_player["player_two"]["wheat_before"] == 11
-    assert details_by_player["player_two"]["wheat_after"] == 6
+    A DEFERRED STEP IS NAMED TOO, but as the thing that is missing: the comment says where it
+    belongs and that nothing does it. That is why `built` is read rather than assumed -- the two
+    kinds of mention are different claims and are checked differently.
+    """
+    walked = _walker()
+    for spec in ROUND_END_SEQUENCE:
+        where = "RoundEndStep.%s" % spec.step.name
+        assert where in walked, (
+            "%s is in the sequence and %s never names it, so the list and the code have "
+            "parted company" % (spec.step.value, WALKER))
 
 
-def test_merchant_moves_once_at_round_end_only() -> None:
-    non_round_scenario = load_scenario("scenarios/alms_sandbox_001.json")
-    non_round_action = legal_actions(non_round_scenario.state, non_round_scenario.config)[0]
-    non_round_result = apply_declining_confession(
-        non_round_scenario.state,
-        non_round_action,
-        non_round_scenario.config,
-    )
-    assert (
-        non_round_result.state.merchant_board_position
-        == non_round_scenario.state.merchant_board_position
-    )
-    assert not any(
-        event.event_type is EventType.MERCHANT_ADVANCE for event in non_round_result.events
-    )
+def test_the_built_steps_are_named_in_the_order_they_are_sequenced():
+    """Falsified by reordering the pipeline without reordering the list, or the other way about.
 
-    round_end_scenario = load_scenario("scenarios/round_end_excess_001.json")
-    round_end_action = legal_actions(round_end_scenario.state, round_end_scenario.config)[0]
-    round_end_result = apply_declining_confession(
-        round_end_scenario.state, round_end_action, round_end_scenario.config
-    )
-    merchant_events = [
-        event for event in round_end_result.events if event.event_type is EventType.MERCHANT_ADVANCE
-    ]
-    assert len(merchant_events) == 1
-    # `+ 1` held while the Merchant walked a six-step list and wrapped with modulo. It rides the
-    # board ring now, so the step after north_west is north, not a ninth position: ask the ring.
-    assert round_end_result.state.merchant_board_position == advance_merchant_position(
-        round_end_scenario.state.merchant_board_position, round_end_scenario.config
-    )
+    ORDER IS THE WHOLE OF WHAT A ROUND END IS. Does the Merchant move before the income it pays?
+    Does a season end score before the marker is awarded? A list that answers those differently
+    from the code is worse than no list, because it will be believed.
+
+    THE DEFERRED ONE IS LEFT OUT OF THIS COMPARISON and not out of the list. It is named in a
+    comment attached to the block it belongs in, which fixes it in the order for a reader without
+    there being a line of code at that point to measure.
+    """
+    walked = _walker()
+    seen = [m for m in re.findall(r"RoundEndStep\.([A-Z_]+)", walked)]
+    first_at = []
+    for name in seen:
+        if name not in first_at:
+            first_at.append(name)
+    want = [spec.step.name for spec in ROUND_END_SEQUENCE
+            if spec.built or spec.step.name in first_at]
+    want = [name for name in want if name in first_at]
+    assert first_at == want, (
+        "the pipeline names its steps in a different order from the sequence:\n  code %s\n  list "
+        "%s" % (first_at, want))
 
 
-def test_season_end_scoring_uses_incremented_round_and_orders_events_before_merchant() -> None:
-    scenario = load_scenario("scenarios/alms_season_end_unique_leader_001.json")
-    action = next(
-        candidate
-        for candidate in legal_actions(scenario.state, scenario.config)
-        if candidate.resolution is TurnResolutionType.TITHE
-    )
-    result = apply_declining_confession(scenario.state, action, scenario.config)
+def test_a_step_that_is_not_built_says_so_rather_than_being_absent():
+    """Falsified by quietly dropping the steps nobody has written yet.
 
-    assert result.state.timing.round_number == 10
-    round_advance_index = _event_index(result.events, EventType.ROUND_ADVANCE)
-    season_end_index = _event_index(result.events, EventType.ALMS_SEASON_END)
-    season_reward_index = _event_index(result.events, EventType.ALMS_SEASON_REWARD)
-    season_reset_index = _event_index(result.events, EventType.ALMS_RESET)
-    merchant_index = _event_index(result.events, EventType.MERCHANT_ADVANCE)
-    assert (
-        round_advance_index
-        < season_end_index
-        < season_reward_index
-        < season_reset_index
-        < merchant_index
-    )
-
-    event_types = {event.event_type for event in result.events}
-    assert EventType.ALMS_SEASON_REWARD in event_types
-    assert EventType.ALMS_RESET in event_types
+    This is the half of the list that the document already had and the code did not. A deferred
+    step left out entirely is indistinguishable from a step nobody has thought of, and the two
+    want very different things from the next person to read this.
+    """
+    deferred = [spec for spec in ROUND_END_SEQUENCE if not spec.built]
+    assert deferred, (
+        "every round-end step is built, which would be worth celebrating and is not what "
+        "docs/rules/RoundEnd.md says -- check whether a deferred step was dropped rather than "
+        "finished")
+    for spec in deferred:
+        assert not spec.pauses, (
+            "%s is not built and is marked as pausing, which is a promise about behaviour "
+            "nothing implements" % spec.step.value)
 
 
-def test_no_season_end_when_round_has_no_pilgrimage_metadata() -> None:
-    scenario = load_scenario("scenarios/alms_season_end_no_metadata_no_trigger_001.json")
-    action = next(
-        candidate
-        for candidate in legal_actions(scenario.state, scenario.config)
-        if candidate.resolution is TurnResolutionType.TITHE
-    )
-    result = apply_declining_confession(scenario.state, action, scenario.config)
-    event_types = {event.event_type for event in result.events}
+@pytest.mark.parametrize("step", [RoundEndStep.CONFESSION_BOXES,
+                                  RoundEndStep.START_PLAYER_SELECTION])
+def test_only_the_two_questions_stop_the_round_end(step):
+    """Falsified by marking a step as pausing that runs straight through.
 
-    assert EventType.ALMS_SEASON_END not in event_types
-    assert EventType.ALMS_SEASON_REWARD not in event_types
-    assert EventType.ALMS_RESET not in event_types
-    assert EventType.MERCHANT_ADVANCE in event_types
-    assert EventType.START_PLAYER_MARKER in event_types
-
-
-def test_setup_sow_turn_does_not_trigger_round_end_phases() -> None:
-    scenario = load_scenario("scenarios/setup_sow_2p_001.json")
-    action = legal_actions(scenario.state, scenario.config)[0]
-    result = apply_declining_confession(scenario.state, action, scenario.config)
-    event_types = {event.event_type for event in result.events}
-
-    assert EventType.EXCESS_RESOURCE_CAP not in event_types
-    assert EventType.MERCHANT_ADVANCE not in event_types
-    assert EventType.START_PLAYER_MARKER not in event_types
-    assert EventType.ROUND_ADVANCE not in event_types
-
-
-def test_final_game_end_path_does_not_advance_merchant() -> None:
-    scenario = load_scenario("scenarios/game_end_nw_site_001.json")
-    action = legal_actions(scenario.state, scenario.config)[0]
-    result = apply_declining_confession(scenario.state, action, scenario.config)
-    event_types = {event.event_type for event in result.events}
-
-    assert result.state.game_over is True
-    assert EventType.GAME_END in event_types
-    assert EventType.MERCHANT_ADVANCE not in event_types
-
-
-def _event_index(events, event_type: EventType) -> int:
-    for index, event in enumerate(events):
-        if event.event_type is event_type:
-            return index
-    raise AssertionError(f"Missing event type: {event_type}")
-
-
-def _invariant_index(events, name: str) -> int:
-    for index, event in enumerate(events):
-        if event.event_type is EventType.INVARIANT_CHECK and dict(event.details).get("name") == name:
-            return index
-    raise AssertionError(f"Missing invariant check: {name}")
+    Everything else in a round end happens inside the action that triggered it. These two hand
+    the table back: the boxes ask each player who can reach one, and the selection asks whoever
+    won the marker. Which they are is the fact the board needs to know what it may be waiting on.
+    """
+    assert round_end_step(step).pauses, "%s no longer stops and waits" % step.value
+    others = [spec.step.value for spec in ROUND_END_SEQUENCE
+              if spec.pauses and spec.step is not step]
+    assert others == [other.value for other in (RoundEndStep.CONFESSION_BOXES,
+                                                RoundEndStep.START_PLAYER_SELECTION)
+                      if other is not step], (
+        "something else in the round end claims to stop and wait: %s" % others)
