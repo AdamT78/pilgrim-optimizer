@@ -1327,7 +1327,7 @@ __FIGURE_VARS__
      do not. -->
 <aside id=pane>
   <details open><summary>the table</summary>
-    <div class=row><span class=tag>players</span><select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select></div>
+    <div class=row id=rowCount><span class=tag>players</span><select id=rCount title="how many are at the table. Below four the rules put two neutral dummy groups on the duty tiles, which stand in the acolyte row as one more column in dark grey -- so two players is three columns and three is four. Demo state: v2 has no game behind it"></select></div>
     <div class=row><span class=tag>seat</span><select id=rSeat title="whose board this is: a tithe may be taken only where THIS seat's figures are standing. Demo state -- there is no turn order in v2"></select></div>
     <div class=row><span class=tag>tile</span><select id=rCell title="which rectangle the buttons beside this work on: the eight duties and the City. Demo state -- in play an acolyte arrives on a tile by being sown there and leaves when the tile's duty is used"></select></div>
     <div class=row><span class=tag>on that tile</span><span class=val id=vCell></span>
@@ -1503,6 +1503,81 @@ function dressBuildings(rec){
     // field, because zero is a real answer meaning "this round". A board handed nothing says
     // nothing.
     roundsToSeasonEnd: rec.rounds_to_season_end === undefined ? null : rec.rounds_to_season_end
+  };
+}
+
+// THE SEAT PICKER HOLDS THE PLAYERS THERE ARE, which is why it is rebuilt rather than filled
+// once. A seat list that kept four entries at a two-player table would offer a board belonging to
+// somebody who is not at it -- and standsOn would answer for them, so the mist and the pressable
+// counters would all be about a player with no figures anywhere.
+//
+// AND IT SITS OUT HERE RATHER THAN INSIDE THE CONTROLS. It was a closure, which was fine while
+// the only thing that could change the count was the control beside it. A served game is asked
+// for after the controls are built and answers with a table of its own, so the one function that
+// knows what a seat list is made of has to be reachable from that answer.
+function fillSeats(){
+  var seat = document.getElementById("rSeat");
+  if (!seat) return;
+  seat.innerHTML = "";
+  GEO.players.slice(0, S.players).forEach(function(pl){
+    var o = document.createElement("option");
+    o.value = pl.id; o.textContent = pl.name || pl.id;
+    seat.appendChild(o);
+  });
+  // AND THE SEAT FOLLOWS IT DOWN. Dropping from four players to two with p4 selected leaves
+  // S.seat naming somebody who has left the table; the board falls back to the first chair.
+  if (!GEO.players.slice(0, S.players).some(function(pl){ return pl.id === S.seat; }))
+    S.seat = GEO.players[0].id;
+  seat.value = S.seat;
+}
+
+function dressState(payload){
+  // WHO IS ON THE WHEEL, AND HOW MANY ARE AT THE TABLE, read off the engine's own view.
+  //
+  // THE OTHER TWO PAYLOADS ARE ABOUT THE COLUMNS BESIDE THE BOARD and this one is about the board
+  // itself: the acolytes standing on the duty tiles, the neutral groups that stand in for the
+  // empty chairs, and how many chairs there are. Until this existed a served game drew its
+  // buildings and its seat tables from the position and its WHEEL from the lab controls, so a
+  // two-player game showed two rows in the seat table and four colours of acolytes on the ring.
+  //
+  // THE ENGINE COUNTS POSITIONS AND THIS BOARD KEEPS TWO KEYS, which is the whole of what is
+  // delicate here. `board_positions` names a place on the ring -- `north` -- and that is what the
+  // neutral groups are keyed by, because a dummy stands on a PLACE. The acolytes are keyed by
+  // the DUTY standing there, because everything that draws a figure asks "who is on Clerical".
+  // The two are the same string only until a deal moves a duty, and a deal moves one every game.
+  //
+  // SO THE DEAL HAS TO BE THIS GAME'S BEFORE THIS RUNS. dutyAtFace reads DEAL, and DEAL is the
+  // recording's until the served position replaces it -- see findTheGame, which deals first and
+  // asks second. Keyed against the wrong deal, every acolyte lands on the tile that happens to
+  // carry the recording's duty, which is a board that looks entirely plausible and is wrong.
+  var s = (payload || {}).state || {}, at = payload.board_positions || [];
+  var occupancy = {}, dummies = {}, rows = s.acolytes || [], neutral = {};
+  var i, n, seat, who, here, slug;
+  for (seat = 0; seat < rows.length; seat++){
+    who = GEO.players[seat] && GEO.players[seat].id;
+    if (!who) continue;
+    for (i = 0; i < rows[seat].length; i++){
+      n = rows[seat][i];
+      if (!n || !at[i]) continue;
+      slug = at[i] === CITY_SLOT ? CITY_SLOT : dutyAtFace(at[i]);
+      if (!slug) continue;
+      here = occupancy[slug] || (occupancy[slug] = []);
+      while (n-- > 0) here.push(who);
+    }
+  }
+  // THE TOTAL AND NOT THE TWO GROUPS. The engine keeps a north group and a south group because
+  // the rules seed them separately; what stands on a tile is the sum, and the board has never
+  // drawn a neutral figure that belonged to one group rather than the other.
+  neutral = (s.dummy_acolytes || {}).total || [];
+  for (i = 0; i < neutral.length; i++) if (neutral[i] && at[i]) dummies[at[i]] = neutral[i];
+  return {
+    players: s.table_player_count,
+    // WHOSE TURN IT IS, as a chair rather than as an id. `player_two` is the engine's spelling
+    // and `p2` is this page's; payeeSeat is already the one place that knows both.
+    seat: payeeSeat(s.active_player),
+    phase: s.phase,
+    occupancy: occupancy,
+    dummies: dummies
   };
 }
 
@@ -1745,6 +1820,9 @@ var MERCHANT_STEPS = 500;
 // enough, and it is why the row never needs a fifth: two players is three columns and three
 // players is four, which is what the line already has room for.
 var DUMMY = __DUMMY__;
+// AND WHERE A SERVED GAME'S NEUTRAL GROUPS ACTUALLY STAND, which is null until one is
+// found behind the page. See dressState.
+var LIVE_DUMMIES = null;
 
 // AND HOW MANY PLAYERS ARE AT THE TABLE. Demo state, like the seat -- v2 has no game behind it
 // -- and the rules support exactly these three.
@@ -7705,23 +7783,6 @@ function wireGrid(){
   // arrangement -- no rectangle moves -- so it does not belong in apply(), which rebuilds the
   // nine and re-measures them. It changes WHOSE box is drawn, which is render()'s business.
   var seat = document.getElementById("rSeat");
-  // THE PICKER HOLDS THE PLAYERS THERE ARE, which is why it is rebuilt rather than filled once.
-  // A seat list that kept four entries at a two-player table would offer a board belonging to
-  // somebody who is not at it -- and standsOn would answer for them, so the mist and the
-  // pressable counters would all be about a player with no figures anywhere.
-  function fillSeats(){
-    seat.innerHTML = "";
-    GEO.players.slice(0, S.players).forEach(function(pl){
-      var o = document.createElement("option");
-      o.value = pl.id; o.textContent = pl.name || pl.id;
-      seat.appendChild(o);
-    });
-    // AND THE SEAT FOLLOWS IT DOWN. Dropping from four players to two with p4 selected leaves
-    // S.seat naming somebody who has left the table; the board falls back to the first chair.
-    if (!GEO.players.slice(0, S.players).some(function(pl){ return pl.id === S.seat; }))
-      S.seat = GEO.players[0].id;
-    seat.value = S.seat;
-  }
   fillSeats();
   seat.addEventListener("change", function(){
     S.seat = seat.value; reconcile(); render(); showStand();
@@ -8579,7 +8640,10 @@ function dummiesAt(slug){
   // duties" -- positions, both of them -- and it used to be read as a vector over the duties,
   // which was the same answer only while a duty and a tile were the same thing. Dealt from the
   // file, that would have had the two neutral groups follow a duty around the ring.
-  var v = DUMMY[String(S.players)];
+  // AND A SERVED GAME HAS ITS OWN, which is not an arrangement by player count at all. The seed
+  // below is the rules' opening placement for a table of that size; a game in progress has moved
+  // on from it, and the engine is the only thing that knows where to.
+  var v = LIVE_DUMMIES || DUMMY[String(S.players)];
   if (!v) return 0;
   var f = faceOfDuty(slug);
   return (f !== null && v[f]) || 0;
@@ -9104,7 +9168,7 @@ function askServer(path){
 
 function findTheGame(then){
   if (typeof fetch !== "function") return then(false);
-  askServer("/state.json").then(function(){
+  askServer("/state.json").then(function(position){
     return Promise.all([
       askServer("/buildings.json"),
       askServer("/seats.json"),
@@ -9112,19 +9176,34 @@ function findTheGame(then){
       // at a sow has no tree to project and the server says so with a refusal rather than an
       // empty one; the board keeps the recordings for the walk button in that case, because a
       // walk over a recording is still the only thing that button has ever done.
-      askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; })
+      askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; }),
+      position
     ]);
   }).then(function(got){
     BUILDINGS = dressBuildings(got[0]);
     SEATS = dressSeats(got[1]);
+    // AND THE BOARD ITSELF, WHICH THE TWO COLUMNS ABOVE ARE NOT. Without this a served game drew
+    // its buildings and its seat tables from the position and its wheel from the lab controls --
+    // two rows in the seat table, four colours of acolytes on the ring, and nothing on screen
+    // saying which of the two to believe.
+    // THE DEAL FIRST, AND FROM THE POSITION RATHER THAN FROM THE SOW. Which duty sits on which
+    // tile is dealt at setup and is a fact about the game, not about the sow -- and a position
+    // that is not at a sow has no tree to read it from. Everything below keys acolytes by the
+    // duty standing on their tile, so this line comes before all of it.
+    DEAL = dealFrom(got[3]);
+    S.merchant = MERCHANT_AT;
+    var here = dressState(got[3]);
+    if (here.players) S.players = here.players;
+    if (here.seat !== null && GEO.players[here.seat]) S.seat = GEO.players[here.seat].id;
+    S.occupancy = here.occupancy;
+    LIVE_DUMMIES = here.dummies;
     if (got[2]){
       got[2].label = "live";
       SOWS = [got[2]];
       SOW = SOWS[0];
-      // AND THE BOARD IS RE-DEALT WITH IT, because a position is a different game from the one
-      // the recordings were taken in and the Merchant starts on ITS Taxation tile.
-      DEAL = dealFrom(SOW);
-      S.merchant = MERCHANT_AT;
+      // AND THE BOARD IS NOT RE-DEALT HERE. The deal is taken from the position above, before
+      // anything is keyed against it; dealing again from the sow would be a second spelling of
+      // one fact, and the two would agree right up until they did not.
     }
     then(true);
   }, function(){ then(false); });
@@ -9138,6 +9217,17 @@ findTheGame(function(served){
     // one control on this page that can lie about which game you are looking at.
     var row = document.getElementById("rowSow");
     if (row) row.style.display = "none";
+    // AND SO IS THE PLAYER COUNT, for a harder reason: it is not a view, it is a fact of the
+    // game. A control that could drop a served three-player game to two would be asking the
+    // board to draw a table that does not exist, and the seat table beside it would go on
+    // reporting the one that does.
+    var count = document.getElementById("rowCount");
+    if (count) count.style.display = "none";
+    // THE SEAT PICKER STAYS, because WHICH BOARD YOU ARE LOOKING AT is a view and always was.
+    // It is rebuilt rather than merely re-selected: the table it was first filled from was the
+    // lab's four, and a served two-player game must not offer a board belonging to a chair that
+    // is not at it.
+    fillSeats();
   }
   firstDraw();
 });
