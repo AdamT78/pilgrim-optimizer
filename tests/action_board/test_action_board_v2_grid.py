@@ -1743,6 +1743,10 @@ def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl
         "var GEO = {faces: %s};" % json.dumps([{"face": f, "clock": i * 45}
                                                for i, f in enumerate(faces)]),
         "var RING_FACES = GEO.faces.map(function(f){ return f.face; });",
+        # NULL, WHICH IS WHAT A PAGE WITH NO GAME BEHIND IT HOLDS. dummiesAt prefers a served
+        # game's own neutral groups and falls back to the seeded arrangement below; a sandbox
+        # that did not declare it would fail on the name rather than on the answer.
+        "var LIVE_DUMMIES = null;",
         "var DUMMY = %s;" % json.dumps({"2": {"north": 1, "north_east": 1, "east": 1,
                                               "south": 1, "south_west": 1, "west": 1}}),
         "var FILMS = {offsets: %s};" % json.dumps(
@@ -3025,6 +3029,125 @@ def test_the_stand_control_puts_the_chosen_seats_people_on_any_of_the_nine(tmpl)
         "a dead button is not drawn as one, so it looks pressable and does nothing")
 
 
+def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_places(tmpl, gen):
+    """THE BOARD KEEPS TWO KEYS AND THE ENGINE KEEPS ONE, which is where this went wrong once.
+
+    The engine counts positions 0..8 over `board_positions` and names them -- `north`. The
+    neutral groups are keyed by that name, because a dummy stands on a PLACE and `dummiesAt`
+    looks its answer up by face. The acolytes are keyed by the DUTY standing there, because
+    everything that draws a figure asks "who is on Clerical". The two strings are the same only
+    until a deal moves a duty, and a deal moves one every game.
+
+    KEYED BY NAME, THE BOARD DREW THE NEUTRAL GROUPS AND NOT ONE PLAYER. That was the first
+    version of this and the screenshot is what caught it: six grey figures on an otherwise empty
+    ring, with the seat table beside it correctly reporting two players holding ten acolytes.
+    Nothing threw, nothing was logged, and every number in the payload was right.
+
+    SO THIS DEALS A RING WHERE THE TWO KEYS DISAGREE ON PURPOSE. `clerical` is put on `north`
+    and the acolytes are placed at position 1, which IS `north`: keyed by place the answer comes
+    back under `north`, and keyed by duty it comes back under `clerical`. One of those is a tile
+    the drawing can find.
+
+    Falsify: key the acolytes by place; key the dummies by duty; read the deal from the sow
+    instead of from the position.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    at = ["city", "north", "north_east", "east", "south_east", "south", "south_west", "west",
+          "north_west"]
+    # A DEAL THAT IS NOT THE IDENTITY. Clerical on north, and the duty whose name matches a face
+    # nowhere -- so a key taken from the wrong one of the two cannot pass by coincidence.
+    tiles = [{"position": i + 1, "position_name": at[i + 1], "duty": slug, "tithe": None}
+             for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
+                                       "allocation", "give_alms", "construct", "build_roads"])]
+    payload = {"board_positions": at,
+               "duty_tiles": tiles,
+               "state": {"table_player_count": 2,
+                         "active_player": "player_two",
+                         "phase": "sow",
+                         "acolytes": [[0, 2, 0, 0, 0, 0, 0, 0, 0],
+                                      [0, 0, 1, 0, 0, 0, 0, 0, 0]],
+                         "dummy_acolytes": {"total": [0, 0, 0, 1, 0, 0, 0, 0, 0]}}}
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
+                                                  for i in gen.G.as_dict()["players"]]}),
+        "var CITY_SLOT = \"city\";",
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var DEAL = null;",
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "payeeSeat"),
+        _function(tmpl, "dressState"),
+    ])
+    got = _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
+                % (json.dumps(payload), json.dumps(payload)))
+
+    assert got["occupancy"] == {"clerical": ["p1", "p1"], "produce": ["p2"]}, (
+        "the acolytes are not keyed by the duty standing on their tile, so nothing that draws a "
+        "figure can find them: %s" % got["occupancy"])
+    assert got["dummies"] == {"east": 1}, (
+        "the neutral groups are not keyed by the place they stand on, which is what dummiesAt "
+        "looks them up by: %s" % got["dummies"])
+    assert got["players"] == 2, "the table is not the one the position says"
+    assert got["seat"] == 1, (
+        "whose turn it is did not survive the engine's spelling: %r" % got["seat"])
+
+    # AND THE DRAWING ASKS THE SERVED PLACEMENT, NOT THE SEEDED ONE. dummiesAt falls back to the
+    # rules' opening arrangement for a table of that size, which is right for a page with no game
+    # behind it and wrong for every game that has taken a turn. Measured here rather than
+    # reasoned from: dropping the preference left every guard in this file green, because every
+    # other sandbox sets LIVE_DUMMIES to null and asks about the fallback.
+    seeded = gen.dummy_seed()["2"]
+    moved = {"north_west": 1}
+    assert not seeded.get("north_west"), (
+        "the seeded two-player arrangement already holds north_west, so this proves nothing")
+    live = "\n".join([
+        "var DEAL = dealFrom(%s);" % json.dumps(payload),
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "faceOfDuty"),
+        "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
+        "var S = {players: 2};",
+        "var LIVE_DUMMIES = %s;" % json.dumps(moved),
+        _function(tmpl, "dummiesAt"),
+    ])
+    where = _node(live, "({onNorthWest: dummiesAt(dutyAtFace(\"north_west\")), "
+                        "onNorth: dummiesAt(dutyAtFace(\"north\"))})")
+    assert where["onNorthWest"] == 1, (
+        "a served game's neutral groups are not what the ring draws, so the board shows the "
+        "rules' opening placement over a game that has moved on from it")
+    assert where["onNorth"] == 0, (
+        "the seeded arrangement is still showing through beside the served one: %s" % where)
+
+
+def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
+    """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
+
+    dressState keys every acolyte by the duty standing on its tile, and the duty standing on a
+    tile is DEAL. DEAL is the inlined recording's until the served position replaces it -- so
+    dressing before dealing keys the game's acolytes against another game's ring. Every figure
+    lands on a tile that exists, the board looks entirely plausible, and it is wrong.
+
+    AND THE DEAL COMES FROM THE POSITION, NOT FROM THE SOW. Which duty sits where is dealt at
+    setup and is a fact about the game; a position that is not at a sow has no tree to read it
+    from at all. Dealing from both would be two spellings of one fact, which agree until they
+    do not.
+
+    Falsify: deal after dressing; deal from the sow tree; deal twice.
+    """
+    found = _code(_function(tmpl, "findTheGame"))
+    deal = found.index("DEAL = dealFrom(")
+    dress = found.index("dressState(")
+    assert deal < dress, (
+        "the board is dressed before it is dealt, so the position's acolytes are keyed against "
+        "the recording's ring:\n%s" % found)
+    assert found.count("DEAL = dealFrom(") == 1, (
+        "the board is dealt more than once while it goes live, so two lines own one fact:\n%s"
+        % found)
+    assert "dealFrom(SOW)" not in found, (
+        "the deal is read from the sow tree, which a position that is not at a sow has not got")
+
+
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
     """THE ONE CONTROL HERE THAT CHANGES WHO IS ON THE BOARD rather than where anybody is.
 
@@ -3041,10 +3164,19 @@ def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
     decides the mist and which counters may be pressed, and a seat that has just left has to put
     down anything it had chosen -- which is reconcile's job and why it comes first.
 
-    Falsify: fill the seat list once, leave S.seat alone when the table shrinks, or redraw only
-    the figures.
+    AND THE FILLING IS NO LONGER THE CONTROL'S OWN. `fillSeats` was a closure inside wireGrid
+    while the only thing that could change the count was the control beside it. A served game
+    answers with a table of its own, after the controls have been built, so the one function that
+    knows what a seat list is made of sits at the top level where that answer can reach it -- and
+    the served page calls it rather than spelling the slice a second time.
+
+    Falsify: fill the seat list once, leave S.seat alone when the table shrinks, redraw only the
+    figures, or put fillSeats back inside the control so a served game cannot call it.
     """
     body = _code(_function(tmpl, "wireGrid"))
+    assert "function fillSeats(" not in body, (
+        "fillSeats is inside wireGrid again, so a served game has no way to narrow the seat "
+        "list to the table it was handed")
 
     for el in ("rCount",):
         assert 'getElementById("%s")' % el in body, "there is no %s control:\n%s" % (el, body)
@@ -3055,8 +3187,8 @@ def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
     assert "PLAYER_COUNTS.forEach" in body, (
         "the control's options are not read off PLAYER_COUNTS:\n%s" % body)
 
-    fill = body[body.index("function fillSeats("):]
-    fill = fill[:fill.index("\n  }")]
+    assert "fillSeats();" in body, "the control no longer refills the seat list"
+    fill = _code(_function(tmpl, "fillSeats"))
     # THE TWO LINES WHOLE, NOT THE PHRASE THEY SHARE. `GEO.players.slice(0, S.players)` appears
     # in both of them, so a membership test passes on either one while the other is gone --
     # which is how the list went back to four chairs with this guard green.
@@ -3067,6 +3199,18 @@ def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
         "nothing asks whether the chosen seat is still at the table:\n%s" % fill)
     assert "S.seat = GEO.players[0].id" in fill, (
         "a seat that has left the table is not put back to a chair that exists:\n%s" % fill)
+    # AND THE SERVED PAGE NARROWS THE LIST THE SAME WAY, which is the whole reason the function
+    # was lifted out of the control. A board handed a two-player game while the picker still
+    # offers four chairs is the exact failure above, arriving from the server instead of from a
+    # dropdown.
+    found = _code(_function(tmpl, "findTheGame"))
+    assert "S.players = here.players" in found, (
+        "a served game does not set how many are at the table:\n%s" % found)
+    served = tmpl[tmpl.index("findTheGame(function(served){"):]
+    served = served[:served.index("\n});")]
+    assert "fillSeats();" in served, (
+        "a served game does not narrow the seat list, so the picker keeps the lab's four "
+        "chairs over a table that has two:\n%s" % served)
 
     change = body[body.index('count.addEventListener("change"'):]
     change = change[:change.index("\n  });")]
@@ -8691,6 +8835,7 @@ def test_a_short_table_grows_one_neutral_column_and_never_a_fifth(tmpl, gen):
         "var GEO = %s;" % json.dumps({"players": [{"id": i} for i in players],
                                       "duties": [{"slug": s} for s, _n, _d in gen.G.DUTIES]}),
         "var HOOD = %s;" % json.dumps({"order": hood["order"], "dummy": hood["dummy"]}),
+        "var LIVE_DUMMIES = null;",
         "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
         "var S = {players: 4};",
         _function(tmpl, "columnsNow"),
