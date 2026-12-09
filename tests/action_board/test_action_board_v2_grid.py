@@ -11780,6 +11780,10 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         'function lastChanceNow(b){ return !!LIT[b.id]; }',
         'function heldBy(){ return false; }',
         'function hiredThisTurn(){ return false; }',
+        # AND THE SENTENCE UNDER THE NAME IS STUBBED SILENT, because this pass is about the
+        # light. siteWhen has guards of its own in test_the_line_under_the_name.py; what it
+        # returns here would only decide which of two no-op branches writes the label.
+        'function siteWhen(){ return ""; }',
         'function setSweep(one){ SWEPT.push(one.dataset.building); }',
         # A SITE WITH THE FOUR THINGS THE PASS TOUCHES: a name to class, a round to write, an
         # attribute to set and a property to hang the ink on.

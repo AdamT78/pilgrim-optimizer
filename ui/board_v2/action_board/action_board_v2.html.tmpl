@@ -2282,10 +2282,22 @@ function endTurnLine(){
   // phase has gone; the reason has not, so it moved to the sentence that replaced it.
   if (WALK.at === null && WALK.why) return GEO.lines.endTurn + " \u2014 " + WALK.why;
   var ends = (BUILDINGS && BUILDINGS.endOfTurn) || [], lib = ends.length ? buildingById(ends[0]) : null;
-  if (!lib) return GEO.lines.endTurn;
-  if (inEffectFor(lib, S.seat) === true) return GEO.lines.endTurnUseLibrary;
-  if (hireableNow(lib)) return GEO.lines.endTurnHireLibrary;
-  return GEO.lines.endTurn;
+  if (lib && inEffectFor(lib, S.seat) === true) return GEO.lines.endTurnUseLibrary;
+  if (lib && hireableNow(lib)) return GEO.lines.endTurnHireLibrary;
+  // AND A FOURTH FORM, WHICH IS THE SENTENCE TWELVE SITES NO LONGER EACH PRINT.
+  //
+  // The line under a building's name answers "when can I have this?" and at the end of a turn
+  // the answer is the same for nearly every building on the board: measured across the 117
+  // positions in scenarios/ that deal a full board, 10 to 12 of the 12 would print "Not this
+  // turn" together. That is not a fact about any one building -- it is a fact about the moment,
+  // and a fact about the moment belongs on the one line that describes the moment.
+  //
+  // GATED ON NOTHING BEING HIREABLE AND NOT ON LIBRARY. Three others may still be taken here --
+  // Guild, Confession Box and Wagon Yard are in the engine's end_of_turn window -- so "nothing
+  // more to hire" has to ask the whole board or it is a lie in the position where one of them is
+  // on offer. Which is also why this could not simply be the else of the two clauses above: they
+  // ask about Library, and Library is not the only thing left.
+  return anythingHireable() ? GEO.lines.endTurn : GEO.lines.endTurnNoHire;
 }
 
 function phaseLine(){
@@ -3162,6 +3174,58 @@ function windowOpenNow(b){
 function lastChanceNow(b){
   var open = hireWindowsOf(b);
   return open.length > 0 && open[open.length - 1] === hireMoment();
+}
+
+// WHAT THE LINE UNDER A NAME SAYS, WHICH IS ONE QUESTION ASKED TWELVE TIMES: when can I have this?
+//
+// IT USED TO ANSWER ONLY THE FIRST FORM. The slot printed the go-live round and nothing else, so
+// the moment a building arrived it fell silent for the rest of the game -- and a building whose
+// last hire window had passed looked exactly like one whose window was still ahead. The panel's
+// title does grey for both, through windowPassed, but the panel shows ONE building and the
+// question is asked of twelve.
+//
+// AND THE SILENCE IS AN ANSWER IN FOUR CASES rather than a hole where a fifth sentence belongs.
+// A window open NOW is said by the hire press standing there; a building already yours needs no
+// answer; a donated one is red, which outranks everything; and at the end of a turn the closed
+// windows are said ONCE on the status line instead of twelve times here.
+//
+// THAT LAST ONE IS MEASURED AND NOT A PREFERENCE. Across the 117 positions in scenarios/ that
+// deal a full board, the end of a turn has 10 to 12 of the 12 sites printing "Not this turn"
+// together once the buildings have arrived -- 11.5 of 12 on average at round 13 -- while the
+// same sentence before the action never passes 4 of 12 and is usually 1. So it is kept where it
+// is news and dropped where it is wallpaper, and endTurnNoHire says it for the board.
+//
+// THE ARRIVAL FORM IS NOT GATED ON THE MOMENT. "Round 7" answers when a building reaches the
+// board, which is a fact about the game rather than about this turn, so it survives the sow --
+// the same reasoning that kept the countdown on the round rather than on the colour.
+//
+// AND IT ASSUMES EVERY BUILDING HAS A WINDOW, which the engine's three sets do: all 24 are in at
+// least one. Written without a branch for the empty case on purpose -- this file has carried
+// conditions that could not fail and been trusted for protection they were not giving -- and
+// test_every_building_can_be_hired_in_some_window fails if that stops being true.
+function siteWhen(b){
+  if (!b) return "";
+  if (b.liveRound > BUILDINGS.round)
+    return GEO.lines.siteWhenRound.replace("%s", b.liveRound);
+  if (b.donated) return "";
+  if (heldBy(b, S.seat)) return "";
+  // A SOW UNDER WAY IS NOT A MOMENT AT ALL, and nothing may be hired during one -- the same
+  // null hireMoment() returns for the shimmer, and for the same reason. There is no answer to
+  // give about a moment the turn is not standing in.
+  var now = hireMoment();
+  if (now === null) return "";
+  var names = (BUILDINGS && BUILDINGS.hireWindowNames) || [], open = hireWindowsOf(b);
+  if (open.indexOf(now) >= 0) return "";
+  // THE NEXT ONE, IN THE TURN'S ORDER. hireWindowsOf returns them in that order, so the first
+  // past where the turn stands is the next moment this building can be taken in.
+  var here = names.indexOf(now);
+  for (var i = 0; i < open.length; i++){
+    if (names.indexOf(open[i]) > here)
+      return open[i] === WINDOW_BEFORE_ACTION ? GEO.lines.siteWhenAfterSow
+                                              : GEO.lines.siteWhenEndOfTurn;
+  }
+  if (now === WINDOW_END_OF_TURN) return "";
+  return GEO.lines.siteWhenNotThisTurn;
 }
 
 function buildingInk(b){
@@ -4067,9 +4131,17 @@ function paintBuildingSites(){
     one.classList.toggle("upcoming", waiting);
     one.classList.toggle("donated", !!b.donated);
     one.style.setProperty("--engraving-ink", waiting ? ENGRAVING_WAITING : engravingInk(b));
-    // THE ROUND IS DRAWN ONLY WHILE A BUILDING HAS NOT ARRIVED, which is the stack's own rule
-    // and gated on the ROUND rather than on a colour, for the reason it always was.
-    one.querySelector(".bwhen").textContent = waiting ? "Round " + b.liveRound : "";
+    // AND THE SLOT UNDER THE NAME ANSWERS WHEN THIS CAN BE HAD, which is more than the round it
+    // used to print. siteWhen owns the whole of that rule, including the four reasons to say
+    // nothing; the round is still gated on the ROUND rather than on a colour, for the reason it
+    // always was, and that gate now lives in there with the rest.
+    var said = siteWhen(b);
+    one.querySelector(".bwhen").textContent = said;
+    // AND THE SENTENCE REACHES A SCREEN READER, which the slot by itself does not. .bwhen is
+    // aria-hidden so the button's name is not read twice over -- which cost nothing while the
+    // slot held a round nobody was told about, and costs an answer now that it holds one. The
+    // button's own label carries it beside the name.
+    one.setAttribute("aria-label", said ? b.name + " \u2014 " + said : b.name);
     // HIRED THIS TURN WEARS YOUR COLOUR, AND WEARS IT ALL TURN. Not while it can still be used
     // -- a hire is paid for once and the fact that you hold it does not expire when the ability
     // is spent. The engraving keeps saying who OWNS it, so a building hired off an opponent
