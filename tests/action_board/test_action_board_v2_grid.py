@@ -2150,41 +2150,52 @@ def test_the_phase_strip_is_a_readout_and_the_confirm_is_the_only_door(tmpl):
         "between phases at all")
 
 
-def test_a_reach_of_two_buildings_is_a_reach_of_its_own(gen):
-    """Kogge, Cloisters and the two together are three reaches, and the picker names all three.
+def test_a_reach_of_two_buildings_is_covered_rather_than_named(gen):
+    """Kogge, Cloisters and the two together are three reaches, and one recording holds them all.
 
     THEY COMPOSE INTO SOMETHING NEITHER OF THEM REACHES ALONE. Kogge makes the City spokes
     passable both ways; Cloisters lets one tile be stepped over; together they reach tiles neither
-    does -- the capture's own filter comment has said so since it was written: "from Construct in
-    kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches `south_west`, and
-    kogge+cloisters reaches `city`". What it could not do was record that, because the filter
-    demanded a secondary of None, so those turns were counted among the ones left out.
+    does -- the capture's own filter comment said so from the day it was written: "from Construct
+    in kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches `south_west`,
+    and kogge+cloisters reaches `city`". What it could not do was RECORD that, because the filter
+    demanded one named reach and counted every turn reaching another way among the ones left out.
 
-    AND THE LABEL IS WHAT KEEPS THEM APART. The picker names a recording from its own buildings,
-    and a combined recording that reported only its primary would read "kogge" beside the Kogge
-    one -- which the duplicate refusal would throw out as though one of them were a mistake.
+    THE FILTER IS GONE AND THE TREE IS THE BETTER ANSWER. A reach is never asked of a player:
+    across all 327 positions and 7,981 legal turns in the corpus there is no position holding two
+    turns that differ only in which buildings their route used -- the reach always arrives with
+    another difference, chiefly the tile a Cloisters walk stepped over. So the reach is a
+    CONSEQUENCE of the walk and not a question about it, and a recording covers every reach its
+    position offers and says which they were. kogge_and_cloisters_2p offers four.
 
-    A MISSING KEY IS A REACH OF ONE. Every recording written before the capture could name a
-    secondary has no such key, and all of them are single reaches, so absent and null mean the
-    same thing here and nothing had to be recorded again. That is asked of the recordings on
-    disk, not assumed.
+    AND THE NAME NO LONGER CARRIES IT, because a name that said "kogge" would be naming a filter
+    that is not there. What tells two recordings apart is the relocation asked before or after
+    the sow, and failing that the board they were taken on.
 
-    Falsify: drop the secondary from the label; make a missing key anything but a single reach.
+    Falsify: drop a reach from the tree; name a reach in the label; let two recordings read alike.
     """
-    assert gen.sow_label({"route_building": "kogge",
-                          "route_secondary_building": "cloisters"}) == "kogge + cloisters", (
-        "a reach of two buildings is not named as one, so it cannot be told from either half")
-    assert gen.sow_label({"route_building": "kogge"}) == "kogge", (
-        "a reach of one building picked up a second name")
-    assert gen.sow_label({"route_building": "cloisters"}) == "cloisters"
-    assert gen.sow_label({}) == "plain", "a sow with no reach is no longer the plain one"
-    # THE ORDER IS THE ORDER A TURN HAPPENS IN: what the sow reaches with, then what was asked
-    # before it, then what is asked after.
-    assert gen.sow_label({"route_building": "kogge", "route_secondary_building": "cloisters",
-                          "start_turn_building": "dormitory",
-                          "end_turn_building": "library"}) == \
-        "kogge + cloisters + dormitory + library", (
-        "the parts of a reach are not named in the order the turn takes them")
+    combined = [rec for rec in gen.sow_offers()
+                if {"route_building": "kogge", "secondary_building": "cloisters"}
+                in rec["reaches"]]
+    assert len(combined) == 1, (
+        "the reach that needs both buildings is covered by %d recordings rather than the one: %s"
+        % (len(combined), [rec["label"] for rec in combined]))
+    covered = {(one["route_building"], one["secondary_building"])
+               for one in combined[0]["reaches"]}
+    assert covered == {(None, None), ("cloisters", None), ("kogge", None),
+                       ("kogge", "cloisters")}, (
+        "the recording that reaches with both buildings no longer holds every reach its position "
+        "offers, so the page would light a tile and then refuse the turn that gets there: %s"
+        % sorted(covered, key=lambda pair: (pair[0] or "", pair[1] or "")))
+
+    # THE LABEL IS THE RELOCATIONS, IN THE ORDER A TURN TAKES THEM: what was asked before the
+    # acolytes set off, then what is asked once they have landed.
+    assert gen.sow_label({}) == "plain", "a sow with nothing asked around it is not the plain one"
+    assert gen.sow_label({"start_turn_building": "dormitory",
+                          "end_turn_building": "library"}) == "dormitory + library", (
+        "the parts of a recording are not named in the order the turn takes them")
+    assert gen.sow_label({"route_building": "kogge"}) == "plain", (
+        "the label names a reach again, which is a filter the capture no longer applies -- and a "
+        "recording covering four reaches cannot honestly be called by one of them")
 
     # AND NO TWO RECORDINGS ON DISK SHARE A NAME, which is what the label is for.
     labels = [r["label"] for r in gen.sow_offers()]
@@ -2192,391 +2203,105 @@ def test_a_reach_of_two_buildings_is_a_reach_of_its_own(gen):
         "two recordings read the same in the picker: %s" % labels)
 
 
-def test_the_capture_can_ask_for_a_reach_of_two_and_refuses_half_a_one(gen):
-    """The filter takes both halves, and a secondary with no primary is refused before anything.
+def test_the_capture_asks_for_no_reach_because_a_reach_is_not_a_question(gen):
+    """Neither the projection nor the command line can be asked to narrow a tree to one reach.
 
     THIS GUARD READS TWO FILES IT CANNOT RUN, and it is two because the tree moved. The filter
-    is pilgrim/io/board/sow.py now, so a served game can be asked for a reach; the command line
-    and its refusals stayed in ui/board_v2/sow/capture_sow_offers.py. Both import the engine,
-    which wants Python 3.12 while this board builds under whatever is to hand -- the same split
-    that keeps the dummy seed restated rather than imported.
+    lives in pilgrim/io/board/sow.py, so a served game projects the same sow the board does; the
+    command line is ui/board_v2/sow/capture_sow_offers.py. Both import the engine, which wants
+    Python 3.12 while this board builds under whatever is to hand -- the same split that keeps the
+    dummy seed restated here rather than imported.
 
-    So what is checked is the SHAPE of the ask: the filter compares the secondary rather than
-    demanding None, the flag exists, and the two ways of asking for half a reach are refused with
-    a sentence rather than by the filter quietly matching nothing and the refusal blaming the
-    scenario for it.
+    SO WHAT IS CHECKED IS THE SHAPE: no reach flag to pass, no comparison against a named reach,
+    and the reaches the kept turns actually used gathered AS THEY ARE KEPT rather than asked for.
+    A flag that came back would be a question put to the player that the engine never asks, and
+    the filter behind it would drop most of the position's turns again -- 989 of 1,044 on the
+    board that owns both buildings, which is what it used to drop.
 
-    Falsify: put `is None` back in the filter; drop the flag; let a secondary stand alone.
+    Falsify: put the comparison back in the filter; add either flag back to the command line;
+    stop gathering what the engine attributed the kept turns to.
     """
     script = _py_code(
         (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8"))
     projection = _py_code(
         (ROOT / "pilgrim" / "io" / "board" / "sow.py").read_text(encoding="utf-8"))
 
-    assert "a.sow_route_secondary_building_id == secondary_building" in projection, (
-        "the filter still demands a secondary of None, so a reach of two buildings is counted "
-        "among the turns left out and can never be recorded")
+    assert "sow_route_building_id == route_building" not in projection, (
+        "the filter compares the route against a named building again, so every turn that "
+        "reaches another way is counted among the ones left out")
+    assert "sow_route_secondary_building_id == secondary_building" not in projection, (
+        "the filter compares the second half of a reach again")
     assert "sow_route_secondary_building_id is None" not in projection, (
-        "the old single-reach filter is still in place somewhere")
-    assert '"route_secondary_building": secondary_building' in projection, (
-        "the tree does not carry the second half, so the page cannot name it")
-    assert '"--secondary-building"' in script, "there is no way to ask for the second half"
+        "the oldest single-reach filter is back in place")
+    assert "reach_name" not in projection, (
+        "a reach is spelled into a message again, which only the refusal of an ask ever needed")
 
-    # THE TWO WAYS OF ASKING FOR HALF A REACH, each refused in words, and both at the command
-    # line: they are about what somebody typed, not about the position.
-    assert "if args.secondary_building and not args.route_building:" in script, (
-        "a secondary with no primary is not refused, and the filter would ask for a primary of "
-        "None beside a named secondary -- which no action carries")
-    assert "args.secondary_building == args.route_building" in script, (
-        "the same building may be given as both halves of a reach")
+    # AND WHAT THE ENGINE ATTRIBUTED THE KEPT TURNS TO IS STILL WRITTEN DOWN. It is the one
+    # thing a reader of the tree cannot work out from the nodes: a node says which tiles were
+    # walked, never which building made that walk legal.
+    assert "reaches_covered.add((one.sow_route_building_id," in projection, (
+        "the projection no longer gathers the reaches its kept turns used")
+    assert '"reaches": [{"route_building": one, "secondary_building": two}' in projection, (
+        "the tree does not say which reaches it covers")
 
-    # AND EVERY MESSAGE NAMES THE REACH THE SAME WAY, so a refusal can be matched to the ask.
-    # EACH SITE BY NAME, NOT A COUNT. `>= 3` counted the definition among the callers, so
-    # reverting ONE refusal to its old spelling still left three and passed -- which a mutation
-    # found. The two refusals and the summary are asked for individually.
-    # THE DEFINITION HAS THE SAME SHAPE AS A CALL, which is why it is taken out first -- counting
-    # it among the callers is how `>= 3` came to pass with one refusal reverted.
-    assert "def reach_name(route_building, secondary_building):" in projection, (
-        "the reach has no one name any more, so each message can spell it differently")
-    calls = projection.replace("def reach_name(route_building, secondary_building):", "")
-    assert calls.count("reach_name(route_building, secondary_building)") == 2, (
-        "the two refusals do not both name the reach they were asked for, so one of them blames "
-        "the scenario for a reach it was never asked about: %d of 2"
-        % calls.count("reach_name(route_building, secondary_building)"))
-    # AND THE SUMMARY IS THE COMMAND LINE'S, because it is a sentence printed at a person rather
-    # than a fact about the position.
-    assert 'reach_name(rec["route_building"], rec["route_secondary_building"])' in script, (
-        "the summary does not say which reach was recorded, so a combined recording reads as "
-        "though it were its primary alone")
+    for flag in ('"--route-building"', '"--secondary-building"'):
+        assert flag not in script, (
+            "%s is back on the command line, so a recording can be narrowed to one reach again "
+            "-- and most of the position's legal turns go missing with it" % flag)
+    assert "args.secondary_building" not in script, (
+        "the command line still reads a reach it can no longer be given")
 
 
-def test_a_building_only_ever_adds_and_the_plain_routes_are_folded_in(gen):
-    """Every reach offers the plain routes of its own position as well as the ones it reaches.
+def test_a_building_only_ever_adds_and_no_legal_turn_is_left_out(gen):
+    """Every recording covers the plain sow as well as whatever its buildings reach.
 
-    THE BUG THIS EXISTS FOR WAS A SOW THAT FINISHED ITSELF. Load the Kogge scenario, lift the two
-    Acolytes at Construct, and the whole sow ran into the City without being asked. At the node
-    after the first Acolyte landed the plain route offers one tile and Kogge offers another, and a
-    recording holding only the Kogge half had ONE answer there -- which the board reads as no
-    choice at all and takes on your behalf. Using the extra movement is not mandatory; it only
-    gives you the option, and a tree that has lost the plain option has lost the player's choice.
+    A BUILDING ONLY EVER ADDS. Kogge makes the City spokes passable both ways; Cloisters lets a
+    tile be stepped over; neither takes a route AWAY. So a position holding those buildings still
+    offers every plain route, and a tree of it that lacked them would be a board where owning a
+    building lost you moves -- which is how this went wrong before: a sow that had to use the
+    building it was recorded for finished itself with no plain route in sight.
 
-    FOLDED HERE RATHER THAN RECORDED THAT WAY. The capture keeps only turns whose sow USES the
-    building it is about, which is the right thing to ask the engine -- one reach per recording,
-    cleanly. The union is a question about a PLAYER rather than about a sow: what may somebody
-    holding this building do. The two trees are the same tree up to the point the reach diverges,
-    so laying them over each other invents nothing.
+    THE FOLD IS GONE BECAUSE THE FILTER IS. The generator used to merge a plain recording into a
+    reach recording, subset by subset, to put those routes back: about five hundred lines of
+    apparatus to rebuild what the filter had thrown away. Dropping the filter puts every route in
+    the one tree and the fold has nothing left to do.
 
-    ASKED OF THE RECORDINGS ON DISK, AND OF THEM BEFORE AND AFTER. The widening is measured by
-    reading the same file twice -- raw off disk, and as sow_offers() hands it over -- because a
-    superset check alone passes just as well when the fold does nothing at all.
+    SO THE RULE IS NOW READ OFF THE FILES RATHER THAN RELIED ON. Each recording carries the
+    reaches its kept turns used, and the plain reach -- no route building at all -- is in every
+    one of them. And nothing is left out: the counters say so position by position.
 
-    Falsify: drop the fold; fold the nodes but not their steps; let a reach narrow a plain step.
+    THE ONE EXCEPTION IS A RECORDING THAT NAMES A RELOCATION TAKEN AFTER THE SOW. Its tree is of
+    the board BEFORE that is committed, so a turn that commits it belongs to a different board
+    and is left out on purpose. That is the only filter the capture still applies, besides
+    hiring, and it is asked for by name here rather than excused by a count.
+
+    Falsify: drop the plain reach from a recording; leave a legal turn out of one; let the
+    end-of-turn recording leave nothing out.
     """
-    sows = gen.sow_offers()
-    # EVERY RECORDED REACH OF EVERY POSITION, keyed by the SET of buildings its sow uses. The
-    # rule is about sets: holding Kogge and Cloisters does not oblige you to use both, so what
-    # the combined sow may offer includes everything each of them reaches alone. Keyed on the
-    # plain sow alone, this guard watched the fold restore the plain routes and said nothing
-    # about North-East and South-West, which were Cloisters' own and missing from the board.
-    def reach_of(rec):
-        """THE TEST'S OWN READING of which buildings a sow uses, spelled out here rather than
-        borrowed from the generator.
+    for rec in gen.sow_offers():
+        covered = {(one["route_building"], one["secondary_building"])
+                   for one in rec["reaches"]}
+        assert (None, None) in covered, (
+            "%s does not cover the plain sow, so owning a building took routes away: %s"
+            % (rec["label"], sorted(covered, key=lambda pair: (pair[0] or "", pair[1] or ""))))
+        assert rec["steps_left_out"] == 0, (
+            "%s leaves %d turn steps out of the tree" % (rec["label"], rec["steps_left_out"]))
+        if not rec.get("end_turn_building"):
+            assert rec["turns_left_out"] == 0, (
+                "%s leaves %d of its %d legal turns out of the tree, so the page would walk a "
+                "route and then be refused a turn the engine allows"
+                % (rec["label"], rec["turns_left_out"], rec["turns_recorded"]))
 
-        A GUARD THAT ASKS THE FUNCTION UNDER TEST WHAT TO EXPECT AGREES WITH IT BY CONSTRUCTION,
-        and this one did: dropping the second building from buildings_of left every assertion
-        below green, because the guard then also thought the combined sow was a reach of one and
-        looked for nothing more. So the set is read off the recording here, and the build's
-        version of it is checked against this one rather than trusted as it.
-        """
-        return frozenset(b for b in (rec.get("route_building"),
-                                     rec.get("route_secondary_building")) if b)
-
-    byset = {}
-    for r in sows:
-        assert gen.buildings_of(r) == reach_of(r), (
-            "the build reads the %s recording as a reach of %s while its own keys say %s, so "
-            "which trees fold into which is decided by the wrong set"
-            % (gen.sow_label(r), sorted(gen.buildings_of(r)), sorted(reach_of(r))))
-        byset.setdefault(gen.position_of(r), {})[reach_of(r)] = r
-    reaches = [r for r in sows if reach_of(r)]
-    assert reaches, "no reach is recorded at all, so this guard is asking nothing"
-
-    folded = declinable = 0
-    for rec in reaches:
-        for smaller, base in sorted(byset[gen.position_of(rec)].items(),
-                                    key=lambda kv: len(kv[0])):
-            if not smaller < reach_of(rec):
-                continue
-            folded += 1
-            for nid, node in base["nodes"].items():
-                mine = rec["nodes"].get(nid)
-                assert mine is not None, (
-                    "the %s sow has no node %s, which the %s sow of its own position has -- so a "
-                    "route reachable with less than it holds cannot be walked while holding more"
-                    % (gen.sow_label(rec), nid, gen.spell_reach(smaller)))
-                if mine["decision"] != node["decision"]:
-                    # THE ONE MISMATCH THAT IS AN OFFER RATHER THAN A DISAGREEMENT. Kogge only adds
-                    # routes on the shared part of the tree, so it asks the same question at every
-                    # node the two share; Cloisters adds a STEP -- one tile further, paid for by an
-                    # acolyte already standing -- where the plain sow is already finished. Both are
-                    # the engine's answers about one path, so the longer one keeps its tiles and
-                    # gains `skip`, pointing at the plain leaf kept beside it. Without that the
-                    # extra step is compulsory, and a sow that must use the building is the
-                    # auto-completed sow wearing a different hat.
-                    #
-                    # EITHER SPELLING, because the tree is keyed on the candidate route now: the
-                    # extra tile is walked, so the node asks `route`. Keyed on the route the sow
-                    # KEPT it asked `omit`, which a fold can still land on -- a plain sow with more
-                    # acolytes can run out where a Cloisters one is choosing what to give up.
-                    assert (node["decision"] == "selected_duty"
-                            and mine["decision"] in ("omit", "route")), (
-                        "%s asks %r in the %s sow of %s and %r in the %s one"
-                        % (nid, node["decision"], gen.spell_reach(smaller), rec["scenario"],
-                           mine["decision"], gen.sow_label(rec)))
-                    done = mine.get("skip")
-                    assert done, (
-                        "%s of the %s sow asks which tile was stepped over where the %s sow is "
-                        "FINISHED, and offers no way to decline it -- so holding the building makes "
-                        "the extra step compulsory"
-                        % (nid, gen.sow_label(rec), gen.spell_reach(smaller)))
-                    assert set(node.get("lit") or []) <= set(rec["nodes"].get(done, {}).get("lit")
-                                                             or []), (
-                        "declining the skip at %s does not offer what the %s sow finishes with: %s"
-                        % (nid, gen.spell_reach(smaller), rec["nodes"].get(done)))
-                    assert rec["nodes"].get(done, {}).get("decision") == "selected_duty", (
-                        "declining the skip at %s does not land on a finished sow: %s"
-                        % (nid, rec["nodes"].get(done)))
-                    declinable += 1
-                    continue
-                for where, to in (node.get("next") or {}).items():
-                    assert (mine.get("next") or {}).get(where) == to, (
-                        "%s on %r goes to %r in the %s sow and to %r in the %s one, so holding more "
-                        "buildings has taken a route away"
-                        % (nid, where, to, gen.spell_reach(smaller),
-                           (mine.get("next") or {}).get(where), gen.sow_label(rec)))
-                assert set(node.get("lit") or []) <= set(mine.get("lit") or []), (
-                    "%s lights fewer tiles in the %s sow than in the %s sow of the same position"
-                    % (nid, gen.sow_label(rec), gen.spell_reach(smaller)))
-    assert folded, (
-        "no reach has a smaller reach of its own position, so nothing was folded and every "
-        "assertion above asked nothing")
-    # AND EVERY SUBSET THAT IS MISSING IS NAMED, with the capture to run. A reach whose smaller
-    # reaches are not all recorded cannot offer everything a player holding it may do -- that is
-    # how lifting from the City came to pulse every tile but North-East and South-West -- and a
-    # board that is quietly short of options is the hardest kind of wrong to notice.
-    told = " ".join(gen.SOW_NOTES)
-    for rec in reaches:
-        here = byset[gen.position_of(rec)]
-        for sub in gen.subsets_of(reach_of(rec)):
-            if sub == reach_of(rec) or sub in here:
-                continue
-            assert "no %s sow of %s" % (gen.spell_reach(sub), rec["scenario"]) in told, (
-                "the %s sow has no %s sow of %s to fold in and the build does not say so, so "
-                "the board is short of options and silent about it: %s"
-                % (gen.sow_label(rec), gen.spell_reach(sub), rec["scenario"], gen.SOW_NOTES))
-    # AND ONE OF THEM IS A QUESTION THAT MAY BE DECLINED, which is the Cloisters half of this and
-    # has its own branch above. It holds because a Cloisters reach is recorded on a position that
-    # also has a plain sow -- duty_sow_offers_kogge_cloisters.json beside duty_sow_offers.json.
-    assert declinable, (
-        "no skip anywhere may be declined, so either no Cloisters reach shares a position with a "
-        "plain sow or the fold stopped making its question optional")
-
-    # AND SOMEWHERE THE CHOICE COMES BACK. Read off disk, the Kogge tree has one step at the node
-    # Adam's sow ran through; read as the page gets it, that node has two. Without this the fold
-    # could be a no-op and the superset above would still hold, because a tree is a superset of
-    # itself.
-    # KEYED ON THE RECORDING AND NOT ON ITS REACH NAME, because a reach name is not a key: the
-    # Cloisters sow of cloisters_loop_2p and the Cloisters sow of kogge_and_cloisters_2p are both
-    # "cloisters", so a dict keyed that way holds one of them and this guard then looked up the
-    # other one's nodes in it and raised. Position plus reach is what the fold itself keys on and
-    # is unique by construction.
-    after = {(gen.position_of(r), reach_of(r)): r for r in sows}
-    gained = []
-    for path in sorted(gen.SOW_DIR.glob(gen.SOW_GLOB)):
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if not reach_of(raw):
-            continue
-        if not any(s < reach_of(raw) for s in byset[gen.position_of(raw)]):
-            continue
-        for nid, node in raw["nodes"].items():
-            was = set(node.get("next") or {})
-            now = set(after[(gen.position_of(raw), reach_of(raw))]["nodes"][nid]
-                      .get("next") or {})
-            if now > was:
-                gained.append((raw["scenario"], sorted(reach_of(raw)), nid, sorted(now - was)))
-    assert gained, (
-        "no node of any reach gained a step it did not have on disk, so the extra movement is "
-        "still the only thing on offer where it applies and the sow has no choice left to make")
-
-
-def test_two_recordings_merge_only_if_they_are_of_the_same_board(gen):
-    """The position is what keeps two boards apart, and the fold refuses where they disagree.
-
-    THE CLOISTERS RECORDING IS OF A DIFFERENT BOARD. It was taken on `cloisters_loop_2p` and the
-    plain one on `kogge_and_cloisters_2p`, with different Acolytes on the tiles -- laid over each
-    other their trees disagree about what several nodes are even asking. So a merge is conditional
-    on the position, and the build SAYS which recordings it could not help: the note names the
-    reach and the scenario a plain sow is wanted of.
-
-    AND WHERE TWO OF ONE POSITION DISAGREE IT STOPS. A node asking a different question, a step
-    going somewhere else, a different building committed, a different starting place: each one is
-    the build refusing rather than preferring a half, because silently preferring one would be
-    this file inventing a rule about a game it does not referee.
-
-    Falsify: drop a field from the position; let any disagreement through; make a refusal a note.
-    """
-    def rec(**kw):
-        made = {"scenario": "s", "seat": 0, "acolytes": {"a": 1}, "dummies": None,
-                "duty_tiles": {"north": "clerical"}, "start_turn_building": None,
-                "end_turn_building": None, "root": "0", "positions": {"a": 1},
-                "nodes": {"0": {"decision": "origin", "next": {"a": "1"}, "lit": ["a"],
-                                "took": 2}}}
-        made.update(kw)
-        return made
-
-    # EVERY FIELD OF THE POSITION HAS TO COUNT, or two different boards are laid over each other.
-    for field, other in (("scenario", "t"), ("seat", 1), ("acolytes", {"a": 2}),
-                         ("dummies", {"d": 1}), ("duty_tiles", {"north": "taxation"}),
-                         ("start_turn_building", "dormitory"), ("end_turn_building", "library")):
-        assert gen.position_of(rec()) != gen.position_of(rec(**{field: other})), (
-            "%r does not count towards what board a recording was taken on, so a reach would be "
-            "folded into a plain sow of a different board" % field)
-    assert gen.position_of(rec()) == gen.position_of(rec()), "a position is not even its own"
-
-    # A REACH WITH NO PLAIN SOW OF ITS POSITION IS A NOTE: not a fold, and not a failure either.
-    notes = gen.fold_in_the_smaller_reaches([rec(route_building="kogge", scenario="t"), rec()])
-    assert len(notes) == 1 and "has no plain sow of" in notes[0], (
-        "a reach of a position nothing else was recorded on is not reported: %s" % notes)
-    assert "kogge" in notes[0] and "t" in notes[0], (
-        "the note does not say which reach or which scenario to record: %s" % notes[0])
-    assert "--scenario t" in notes[0], (
-        "the note does not say what to run to fix it, which is the whole use of noticing: %s"
-        % notes[0])
-
-    # AND ONE THAT HAS A PLAIN SOW OF ITS POSITION GAINS ITS STEPS, ITS LIGHTS AND ITS KEYS.
-    reach = rec(route_building="kogge",
-                nodes={"0": {"decision": "origin", "next": {"b": "2"}, "lit": ["b"]},
-                       "7": {"decision": "leaf", "next": {}}})
-    notes = gen.fold_in_the_smaller_reaches([rec(), reach])
-    assert reach["nodes"]["0"]["next"] == {"a": "1", "b": "2"}, (
-        "the plain step was not folded in: %s" % reach["nodes"]["0"])
-    assert reach["nodes"]["0"]["lit"] == ["a", "b"], (
-        "the two trees' lit tiles were not unioned: %s" % reach["nodes"]["0"])
-    assert reach["nodes"]["0"]["took"] == 2, (
-        "a key the plain tree carries and the reach does not was dropped rather than copied")
-    assert "7" in reach["nodes"], "the reach lost a node of its own"
-    assert notes and "only ever adds" in notes[0], (
-        "the fold does not say what it folded: %s" % notes)
-
-    # EVERY WAY THE TWO CAN DISAGREE, EACH REFUSED IN WORDS.
-    for says, bad in (
-            ("do not start in the same place", rec(route_building="kogge", root="9")),
-            ("not of the same board",
-             rec(route_building="kogge", nodes={"0": {"decision": "leaf", "next": {}}})),
-            ("goes to",
-             rec(route_building="kogge", nodes={"0": {"decision": "origin",
-                                                      "next": {"a": "9"}}})),
-            ("disagrees about",
-             rec(route_building="kogge", nodes={"0": {"decision": "origin",
-                                                      "next": {"a": "1"}, "took": 3}}))):
-        with pytest.raises(SystemExit) as stopped:
-            gen.fold_in_the_smaller_reaches([rec(), bad])
-        assert says in str(stopped.value), (
-            "the fold stopped for the wrong reason, or not where it should: %r is not in %r"
-            % (says, str(stopped.value)))
-
-    # AND THE ONE MISMATCH THAT IS AN OFFER: a question where the plain sow is finished. The
-    # plain leaf is kept beside the question under an id saying nothing was omitted, and `skip`
-    # points at it -- which is what the confirm then follows.
-    def leafed(**kw):
-        """A sow of this position that is FINISHED at node 0, which is what makes the question
-        asked there declinable. Its nodes may be given, because two smaller sows finishing at one
-        point with different duties is a case nothing on disk covers."""
-        made = rec(**kw)
-        if "nodes" not in kw:
-            made["nodes"] = {"0": {"decision": "selected_duty", "lit": [1], "next": {}}}
-        return made
-
-    asked = rec(route_building="kogge",
-                nodes={"0": {"decision": "omit", "lit": [3], "next": {"3": "0|3"}},
-                       "0|3": {"decision": "selected_duty", "lit": [1], "next": {}}})
-    gen.fold_in_the_smaller_reaches([leafed(), asked])
-    assert asked["nodes"]["0"].get("skip") == "0|none", (
-        "the question offers no way out, so holding the building makes the extra step "
-        "compulsory: %s" % asked["nodes"]["0"])
-    assert asked["nodes"].get("0|none") == {"decision": "selected_duty", "lit": [1], "next": {}}, (
-        "declining does not land on the plain sow's own leaf: %s"
-        % asked["nodes"].get("0|none"))
-    assert asked["nodes"]["0"]["lit"] == [3], (
-        "the question lost its own tiles when it gained a way out: %s" % asked["nodes"]["0"])
-
-    # AND TWO SMALLER SOWS CAN BOTH FINISH WHERE THE QUESTION IS ASKED. The plain sow of a
-    # position is folded in before the Kogge one, so the second arrival finds the way out already
-    # made -- and what it finishes with has to be added to it rather than dropped. On the
-    # recordings as they stand the two agree, so nothing on disk asks this; a mutation that threw
-    # one of them away was invisible until this drove it.
-    both = rec(route_building="kogge", route_secondary_building="cloisters",
-               nodes={"0": {"decision": "omit", "lit": [3], "next": {"3": "0|3"}},
-                      "0|3": {"decision": "selected_duty", "lit": [1], "next": {}}})
-    gen.fold_in_the_smaller_reaches([
-        leafed(),
-        leafed(route_building="kogge",
-               nodes={"0": {"decision": "selected_duty", "lit": [2], "next": {}}}),
-        both])
-    assert both["nodes"]["0"].get("skip") == "0|none", (
-        "the question offers no way out: %s" % both["nodes"]["0"])
-    assert both["nodes"]["0|none"]["lit"] == [1, 2], (
-        "declining lands on what ONE smaller sow finishes with and not on both, so a duty the "
-        "plain sow resolves there or one the Kogge sow resolves there is lost: %s"
-        % both["nodes"]["0|none"])
-
-    # AND THE SAME FACT MET FROM THE OTHER SIDE. The fold is a union and a union has no order:
-    # at `7/0` the smaller sow is finished and the bigger one asks which tile was stepped over,
-    # and at `0/1/2` the Cloisters sow asks while the tree it is folded into is ALREADY finished
-    # there -- because the plain sow went in first and left its leaf behind. Reading one
-    # direction only made the second a flat refusal, and the build stopped on a recording that
-    # was perfectly good. So whichever of the two carries the question is what the node becomes.
-    mirror = rec(route_building="kogge", route_secondary_building="cloisters",
-                 nodes={"0": {"decision": "selected_duty", "lit": [1], "next": {}}})
-    gen.fold_in_the_smaller_reaches([
-        leafed(route_building="cloisters",
-               nodes={"0": {"decision": "omit", "lit": [3], "next": {"3": "0|3"}},
-                      "0|3": {"decision": "selected_duty", "lit": [2], "next": {}}}),
-        mirror])
-    assert mirror["nodes"]["0"]["decision"] == "omit", (
-        "the question a smaller sow asks was dropped because the tree it folds into was already "
-        "finished there, so stepping a tile over became unreachable: %s" % mirror["nodes"]["0"])
-    assert mirror["nodes"]["0"].get("skip") == "0|none", (
-        "the adopted question offers no way out, so it is compulsory: %s" % mirror["nodes"]["0"])
-    assert mirror["nodes"].get("0|none") == {"decision": "selected_duty", "lit": [1],
-                                            "next": {}}, (
-        "the finished sow that was already there did not move beside the question: %s"
-        % mirror["nodes"].get("0|none"))
-    assert "0|3" in mirror["nodes"], (
-        "the question was adopted without the answers it leads to: %s" % sorted(mirror["nodes"]))
-
-    # AND IT WILL NOT WRITE OVER A NODE OF ANOTHER KIND on that id, because one already there is
-    # a real answer and keeping the finished sow by losing it would trade one for the other. Two
-    # FINISHED sows on that id are not this -- they are unioned, just above. Nothing on disk has
-    # such a clash; this is the only thing that asks.
-    with pytest.raises(SystemExit) as stopped:
-        gen.fold_in_the_smaller_reaches([
-            leafed(),
-            rec(route_building="kogge",
-                nodes={"0": {"decision": "omit", "lit": [3], "next": {"3": "0|3"}},
-                       "0|3": {"decision": "selected_duty", "lit": [1], "next": {}},
-                       "0|none": {"decision": "route", "lit": [5], "next": {"5": "0|3"}}})])
-    assert "already has a" in str(stopped.value), (
-        "a node of another kind is written over to keep the finished sow, so a recorded answer "
-        "is thrown away: %s" % stopped.value)
-
-    # AND THE BUILD READS THE NOTES OUT, because a reach folded not at all is otherwise silent.
-    src = _py_code((TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8"))
-    assert "SOW_NOTES[:] = fold_in_the_smaller_reaches(out)" in src, (
-        "the fold is not run over the recordings the page is handed")
-    assert "for n in SOW_NOTES:" in src, (
-        "the build never prints the notes, so a reach with no plain sow of its position would "
-        "ship with the extra movement as the only thing on offer and say nothing about it")
+    named = [rec for rec in gen.sow_offers() if rec.get("end_turn_building")]
+    assert named, (
+        "no recording asks for a relocation after the sow any more, so the exception below is "
+        "asking nothing")
+    for rec in named:
+        assert rec["turns_left_out"] > 0, (
+            "%s names %r as taken after the sow but leaves no turn out -- either the position "
+            "never offered that relocation, which makes the recording pointless, or the one "
+            "filter the capture still applies has stopped applying"
+            % (rec["label"], rec["end_turn_building"]))
 
 
 def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
@@ -2730,59 +2455,59 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         "abandoned mid-question: %s" % got["confirmed"])
 
 
-def test_two_recordings_of_one_reach_are_told_apart_by_their_scenario(gen):
-    """A reach is not a unique name, and the scenario is added only where it has to be.
+def test_two_recordings_of_one_name_are_told_apart_by_their_scenario(gen):
+    """A name is not unique, and the scenario is added only where it has to be.
 
-    TWO POSITIONS CAN HOLD THE SAME REACH. The Cloisters sow of cloisters_loop_2p and the
-    Cloisters sow of kogge_and_cloisters_2p are both "cloisters" and are different boards, and
-    both have to exist -- the second is what the combined Kogge+Cloisters sow needs folded into
-    it, because stepping a tile over without using Kogge is a thing a player holding both may do.
-    Lifting from the City in that scenario pulsed every tile but North-East and South-West for
-    exactly that reason.
+    THREE BOARDS NOW ASK THE SAME QUESTION. A recording is named for the relocation asked before
+    or after its sow, and three of the five ask for neither -- kogge_and_cloisters_2p,
+    cloisters_loop_2p and kogge_2p all read "plain" and are three different boards. All three
+    have to exist: they are the positions those scenarios were built to test, and what they offer
+    differs because what their players own differs.
 
-    SO THE SCENARIO IS ADDED WHERE A NAME WOULD BE SHOWN TWICE, TO BOTH OF THEM, AND NOWHERE
+    SO THE SCENARIO IS ADDED WHERE A NAME WOULD BE SHOWN TWICE, TO EVERY ONE OF THEM, AND NOWHERE
     ELSE. A picker whose entries all grew a scenario would be a worse picker, and one that
-    disambiguated only the second of a pair would hide which board the first was of.
+    disambiguated all but the first of a group would hide which board the first was of.
 
     AND IT SAYS THE SCENARIO IS A BOARD. With a dot between them -- "cloisters \u00b7
-    kogge_and_cloisters_2p" -- the entry read as the reach that uses BOTH buildings, because the
-    scenario is named after the buildings it owns and the reader is left to guess which half of
-    the label is which. Two readers out of two picked it over "kogge + cloisters" and reported
-    the Kogge routes as missing; they were not missing, that entry is the Cloisters reach. So the
-    reach comes first and the board is parenthesised behind the word "on".
+    kogge_and_cloisters_2p" -- the entry read as a reach of two buildings, because the scenario is
+    named after the buildings it owns and the reader was left to guess which half of the label was
+    which. Two readers out of two picked it over "kogge + cloisters" and reported the Kogge routes
+    as missing; they were not missing. So the name comes first and the board is parenthesised
+    behind the word "on".
 
-    Falsify: name every recording with its scenario; name only the second of a pair; leave two
-    of one reach reading alike; put the board where it could be read as part of the reach.
+    Falsify: name every recording with its scenario; disambiguate all but one of a group; leave
+    two of one name reading alike; put the board where it could be read as part of the name.
     """
-    def rec(name, scenario, **kw):
-        made = {"scenario": scenario, "route_building": name}
+    def rec(scenario, **kw):
+        made = {"scenario": scenario}
         made.update(kw)
         return made
 
-    one = [rec("cloisters", "a"), rec("kogge", "b"), rec(None, "c")]
+    one = [rec("a", start_turn_building="dormitory"), rec("b", end_turn_building="library"),
+           rec("c")]
     gen.sow_labels(one)
-    assert [r["label"] for r in one] == ["cloisters", "kogge", "plain"], (
-        "a reach that reads once is not left alone: %s" % [r["label"] for r in one])
+    assert [r["label"] for r in one] == ["dormitory", "library", "plain"], (
+        "a name that reads once is not left alone: %s" % [r["label"] for r in one])
 
-    # AND THE BOARD CANNOT BE READ AS PART OF THE REACH. "cloisters + kogge_and_cloisters_2p"
-    # or "cloisters \u00b7 kogge_and_cloisters_2p" both read as a reach of two things, which is
-    # how this entry came to be chosen instead of "kogge + cloisters".
-    pair = [rec("cloisters", "kogge_and_cloisters_2p"), rec("cloisters", "cloisters_loop_2p")]
+    # AND THE BOARD CANNOT BE READ AS PART OF THE NAME. "plain + kogge_2p" or
+    # "plain \u00b7 kogge_2p" both read as a recording of two things.
+    pair = [rec("kogge_and_cloisters_2p"), rec("cloisters_loop_2p"), rec("kogge_2p")]
     gen.sow_labels(pair)
     for r in pair:
         shown = r["label"]
-        assert shown.startswith("cloisters ("), (
-            "the reach is not the first thing the entry says, so the board can be read as part "
+        assert shown.startswith("plain ("), (
+            "the name is not the first thing the entry says, so the board can be read as part "
             "of it: %r" % shown)
         assert shown.endswith(")") and ("on %s" % r["scenario"]) in shown, (
             "the board is not marked as a board: %r" % shown)
         assert " + " not in shown, (
-            "the entry reads as a reach of two things: %r" % shown)
+            "the entry reads as a recording of two things: %r" % shown)
 
-    two = [rec("cloisters", "a"), rec("cloisters", "b"), rec("kogge", "b")]
+    two = [rec("a", start_turn_building="dormitory"), rec("b", start_turn_building="dormitory"),
+           rec("b", end_turn_building="library")]
     gen.sow_labels(two)
-    assert [r["label"] for r in two] == ["cloisters (on a)", "cloisters (on b)", "kogge"], (
-        "two recordings of one reach are not told apart, or the one that reads once was dragged "
+    assert [r["label"] for r in two] == ["dormitory (on a)", "dormitory (on b)", "library"], (
+        "two recordings of one name are not told apart, or the one that reads once was dragged "
         "along with them: %s" % [r["label"] for r in two])
 
     # AND IT IS THE SHOWN NAME THE BUILD REFUSES COLLISIONS ON, which the build's own refusal
@@ -2792,69 +2517,6 @@ def test_two_recordings_of_one_reach_are_told_apart_by_their_scenario(gen):
     assert len(set(shown)) == len(shown), "two recordings read alike in the picker: %s" % shown
     assert all(r.get("label") for r in found), (
         "a recording reached the page with no name at all: %s" % shown)
-
-
-def test_a_building_you_do_not_use_changes_nothing(gen):
-    """Two boards differing only in a building the sow does not use answer the same sow.
-
-    THIS IS THE RULE THE WHOLE SUBSET FOLD RESTS ON, and it was an inference until the board
-    that owns Kogge alone was recorded. kogge_2p is kogge_and_cloisters_2p with Cloisters taken
-    off player one and nothing else changed -- same deal, same Acolytes, same dummies -- so its
-    plain sow and its Kogge sow are the same questions asked of a player who owns one more
-    building they are not using. The engine answers them identically, node for node. "A building
-    only ever adds" is measured here rather than reasoned from, which matters because every
-    reach on this board is assembled out of smaller reaches on the strength of it.
-
-    READ RAW OFF DISK, because sow_offers() folds and a fold is perfectly capable of making two
-    trees agree where the engine did not. What is checked is what the ENGINE said.
-
-    AND IT IS NOT A CLAIM THAT THE TWO POSITIONS ARE IDENTICAL. The plain capture recorded 55
-    turns on the board that owns both and 54 on the board that owns one, so a turn exists on the
-    first that the second has not got; it projects to the same sow decisions. The rule holds for
-    the PROJECTION, which is all this board draws, and the turn counts are left out of the
-    comparison deliberately rather than by oversight.
-
-    Falsify: change one of the two boards' deal or Acolytes; compare the folded trees instead of
-    the recorded ones; let a node differ.
-    """
-    raw = [json.loads(p.read_text(encoding="utf-8"))
-           for p in sorted(gen.SOW_DIR.glob(gen.SOW_GLOB))]
-
-    def board_but_for_the_scenario(rec):
-        """Everything that makes two recordings the same question, except which board it was."""
-        return (rec["seat"],
-                json.dumps(rec["acolytes"], sort_keys=True),
-                json.dumps(rec.get("dummies"), sort_keys=True),
-                json.dumps(rec.get("duty_tiles"), sort_keys=True),
-                rec.get("start_turn_building"), rec.get("end_turn_building"),
-                json.dumps(sorted(b for b in (rec.get("route_building"),
-                                              rec.get("route_secondary_building")) if b)))
-
-    groups = {}
-    for rec in raw:
-        groups.setdefault(board_but_for_the_scenario(rec), []).append(rec)
-    twins = [g for g in groups.values() if len(g) > 1]
-    assert twins, (
-        "no two recordings are the same sow on two boards, so this guard is asking nothing -- "
-        "the pair is the plain and Kogge sows of kogge_2p beside those of "
-        "kogge_and_cloisters_2p, and it exists to measure the rule the fold is built on")
-
-    for group in twins:
-        first = group[0]
-        for other in group[1:]:
-            where = "the %s sow of %s and of %s" % (gen.sow_label(first), first["scenario"],
-                                                    other["scenario"])
-            assert first["root"] == other["root"], "%s do not start in the same place" % where
-            assert first["positions"] == other["positions"], "%s are not the same ring" % where
-            assert set(first["nodes"]) == set(other["nodes"]), (
-                "%s offer different nodes: %s"
-                % (where, sorted(set(first["nodes"]) ^ set(other["nodes"]))))
-            for nid in sorted(first["nodes"]):
-                assert first["nodes"][nid] == other["nodes"][nid], (
-                    "%s disagree at %s, so owning a building the sow DOES NOT USE changes what "
-                    "the engine offers -- and every reach on this board is assembled out of "
-                    "smaller reaches on the strength of that not happening:\n  %s\n  %s"
-                    % (where, nid, first["nodes"][nid], other["nodes"][nid]))
 
 
 def test_the_status_line_is_as_wide_as_the_two_cards_it_stands_over(geo):
@@ -12398,14 +12060,17 @@ def test_a_cloisters_omit_names_a_tile_the_sow_stood_on(gen):
     placed during sow should pulsate".
 
     ASKED OF THE RECORDINGS ON DISK, over every Cloisters path in each of them, because this is a
-    property of the capture and not of the page.
+    property of the capture and not of the page. A recording is picked by the REACHES it covers
+    rather than by the buildings it was recorded for: it is no longer recorded for any, and the
+    reaches are what the engine attributed its kept turns to.
 
     Falsify: key the tree on `a.route` again; drop the extra tile from the walk; let a skip offer
     a tile the walk never reached.
     """
     looked = 0
     for rec in gen.sow_offers():
-        if "cloisters" not in gen.buildings_of(rec):
+        if not any("cloisters" in (one["route_building"], one["secondary_building"])
+                   for one in rec["reaches"]):
             continue
         nodes = rec["nodes"]
 

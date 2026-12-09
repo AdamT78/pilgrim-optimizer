@@ -116,23 +116,236 @@
       "decision": "route",
       "lit": [
         1,
-        5
+        3,
+        5,
+        7
       ],
       "next": {
         "1": "0/1",
-        "5": "0/5"
+        "3": "0/3",
+        "5": "0/5",
+        "7": "0/7"
       }
     },
     "0/1": {
       "decision": "route",
       "lit": [
+        0,
         2
       ],
       "next": {
+        "0": "0/1/0",
         "2": "0/1/2"
       }
     },
+    "0/1/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "0/1/0/1",
+        "3": "0/1/0/3",
+        "5": "0/1/0/5",
+        "7": "0/1/0/7"
+      }
+    },
+    "0/1/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1
+      ],
+      "next": {
+        "0": "0/1/0/1|0",
+        "1": "0/1/0/1|1"
+      }
+    },
+    "0/1/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        3
+      ],
+      "next": {
+        "0": "0/1/0/3|0",
+        "1": "0/1/0/3|1",
+        "3": "0/1/0/3|3"
+      }
+    },
+    "0/1/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/3|1": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        5
+      ],
+      "next": {
+        "0": "0/1/0/5|0",
+        "1": "0/1/0/5|1",
+        "5": "0/1/0/5|5"
+      }
+    },
+    "0/1/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/5|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        7
+      ],
+      "next": {
+        "0": "0/1/0/7|0",
+        "1": "0/1/0/7|1",
+        "7": "0/1/0/7|7"
+      }
+    },
+    "0/1/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/7|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/0/7|7": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
     "0/1/2": {
+      "decision": "route",
+      "lit": [
+        3
+      ],
+      "next": {
+        "3": "0/1/2/3"
+      }
+    },
+    "0/1/2/3": {
+      "decision": "omit",
+      "lit": [
+        1,
+        2,
+        3
+      ],
+      "next": {
+        "1": "0/1/2/3|1",
+        "2": "0/1/2/3|2",
+        "3": "0/1/2/3|3"
+      }
+    },
+    "0/1/2/3|1": {
+      "decision": "selected_duty",
+      "lit": [
+        2,
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/2/3|2": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/2/3|3": {
       "decision": "selected_duty",
       "lit": [
         1,
@@ -142,21 +355,674 @@
       ],
       "next": {}
     },
+    "0/3": {
+      "decision": "route",
+      "lit": [
+        0,
+        4
+      ],
+      "next": {
+        "0": "0/3/0",
+        "4": "0/3/4"
+      }
+    },
+    "0/3/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "0/3/0/1",
+        "3": "0/3/0/3",
+        "5": "0/3/0/5",
+        "7": "0/3/0/7"
+      }
+    },
+    "0/3/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        3
+      ],
+      "next": {
+        "0": "0/3/0/1|0",
+        "1": "0/3/0/1|1",
+        "3": "0/3/0/1|3"
+      }
+    },
+    "0/3/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/1|3": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3
+      ],
+      "next": {
+        "0": "0/3/0/3|0",
+        "3": "0/3/0/3|3"
+      }
+    },
+    "0/3/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3,
+        5
+      ],
+      "next": {
+        "0": "0/3/0/5|0",
+        "3": "0/3/0/5|3",
+        "5": "0/3/0/5|5"
+      }
+    },
+    "0/3/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/5|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3,
+        7
+      ],
+      "next": {
+        "0": "0/3/0/7|0",
+        "3": "0/3/0/7|3",
+        "7": "0/3/0/7|7"
+      }
+    },
+    "0/3/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/7|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/0/7|7": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/4": {
+      "decision": "route",
+      "lit": [
+        5
+      ],
+      "next": {
+        "5": "0/3/4/5"
+      }
+    },
+    "0/3/4/5": {
+      "decision": "omit",
+      "lit": [
+        3,
+        4,
+        5
+      ],
+      "next": {
+        "3": "0/3/4/5|3",
+        "4": "0/3/4/5|4",
+        "5": "0/3/4/5|5"
+      }
+    },
+    "0/3/4/5|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/4/5|4": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/3/4/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
     "0/5": {
       "decision": "route",
       "lit": [
+        0,
         6
       ],
       "next": {
+        "0": "0/5/0",
         "6": "0/5/6"
       }
     },
+    "0/5/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "0/5/0/1",
+        "3": "0/5/0/3",
+        "5": "0/5/0/5",
+        "7": "0/5/0/7"
+      }
+    },
+    "0/5/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        5
+      ],
+      "next": {
+        "0": "0/5/0/1|0",
+        "1": "0/5/0/1|1",
+        "5": "0/5/0/1|5"
+      }
+    },
+    "0/5/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/1|5": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3,
+        5
+      ],
+      "next": {
+        "0": "0/5/0/3|0",
+        "3": "0/5/0/3|3",
+        "5": "0/5/0/3|5"
+      }
+    },
+    "0/5/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/3|5": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5
+      ],
+      "next": {
+        "0": "0/5/0/5|0",
+        "5": "0/5/0/5|5"
+      }
+    },
+    "0/5/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5,
+        7
+      ],
+      "next": {
+        "0": "0/5/0/7|0",
+        "5": "0/5/0/7|5",
+        "7": "0/5/0/7|7"
+      }
+    },
+    "0/5/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/7|5": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/0/7|7": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
     "0/5/6": {
+      "decision": "route",
+      "lit": [
+        7
+      ],
+      "next": {
+        "7": "0/5/6/7"
+      }
+    },
+    "0/5/6/7": {
+      "decision": "omit",
+      "lit": [
+        5,
+        6,
+        7
+      ],
+      "next": {
+        "5": "0/5/6/7|5",
+        "6": "0/5/6/7|6",
+        "7": "0/5/6/7|7"
+      }
+    },
+    "0/5/6/7|5": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        6,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/6/7|6": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/6/7|7": {
       "decision": "selected_duty",
       "lit": [
         4,
         5,
         6,
+        7
+      ],
+      "next": {}
+    },
+    "0/7": {
+      "decision": "route",
+      "lit": [
+        0,
+        8
+      ],
+      "next": {
+        "0": "0/7/0",
+        "8": "0/7/8"
+      }
+    },
+    "0/7/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "0/7/0/1",
+        "3": "0/7/0/3",
+        "5": "0/7/0/5",
+        "7": "0/7/0/7"
+      }
+    },
+    "0/7/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        7
+      ],
+      "next": {
+        "0": "0/7/0/1|0",
+        "1": "0/7/0/1|1",
+        "7": "0/7/0/1|7"
+      }
+    },
+    "0/7/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/1|7": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3,
+        7
+      ],
+      "next": {
+        "0": "0/7/0/3|0",
+        "3": "0/7/0/3|3",
+        "7": "0/7/0/3|7"
+      }
+    },
+    "0/7/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/3|7": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5,
+        7
+      ],
+      "next": {
+        "0": "0/7/0/5|0",
+        "5": "0/7/0/5|5",
+        "7": "0/7/0/5|7"
+      }
+    },
+    "0/7/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/5|7": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        7
+      ],
+      "next": {
+        "0": "0/7/0/7|0",
+        "7": "0/7/0/7|7"
+      }
+    },
+    "0/7/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/0/7|7": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/7/8": {
+      "decision": "route",
+      "lit": [
+        1
+      ],
+      "next": {
+        "1": "0/7/8/1"
+      }
+    },
+    "0/7/8/1": {
+      "decision": "omit",
+      "lit": [
+        1,
+        7,
+        8
+      ],
+      "next": {
+        "1": "0/7/8/1|1",
+        "7": "0/7/8/1|7",
+        "8": "0/7/8/1|8"
+      }
+    },
+    "0/7/8/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7,
+        8
+      ],
+      "next": {}
+    },
+    "0/7/8/1|7": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
+        7,
+        8
+      ],
+      "next": {}
+    },
+    "0/7/8/1|8": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4,
         7
       ],
       "next": {}
@@ -173,13 +1039,207 @@
     "4/5": {
       "decision": "route",
       "lit": [
+        0,
         6
       ],
       "next": {
+        "0": "4/5/0",
         "6": "4/5/6"
       }
     },
+    "4/5/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "4/5/0/1",
+        "3": "4/5/0/3",
+        "5": "4/5/0/5",
+        "7": "4/5/0/7"
+      }
+    },
+    "4/5/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1,
+        5
+      ],
+      "next": {
+        "0": "4/5/0/1|0",
+        "1": "4/5/0/1|1",
+        "5": "4/5/0/1|5"
+      }
+    },
+    "4/5/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/1|5": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3,
+        5
+      ],
+      "next": {
+        "0": "4/5/0/3|0",
+        "3": "4/5/0/3|3",
+        "5": "4/5/0/3|5"
+      }
+    },
+    "4/5/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/3|5": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5
+      ],
+      "next": {
+        "0": "4/5/0/5|0",
+        "5": "4/5/0/5|5"
+      }
+    },
+    "4/5/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5,
+        7
+      ],
+      "next": {
+        "0": "4/5/0/7|0",
+        "5": "4/5/0/7|5",
+        "7": "4/5/0/7|7"
+      }
+    },
+    "4/5/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/7|5": {
+      "decision": "selected_duty",
+      "lit": [
+        7
+      ],
+      "next": {}
+    },
+    "4/5/0/7|7": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
     "4/5/6": {
+      "decision": "route",
+      "lit": [
+        7
+      ],
+      "next": {
+        "7": "4/5/6/7"
+      }
+    },
+    "4/5/6/7": {
+      "decision": "omit",
+      "lit": [
+        5,
+        6,
+        7
+      ],
+      "next": {
+        "5": "4/5/6/7|5",
+        "6": "4/5/6/7|6",
+        "7": "4/5/6/7|7"
+      }
+    },
+    "4/5/6/7|5": {
+      "decision": "selected_duty",
+      "lit": [
+        6,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/6/7|6": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        7
+      ],
+      "next": {}
+    },
+    "4/5/6/7|7": {
       "decision": "selected_duty",
       "lit": [
         5,
@@ -200,6 +1260,118 @@
       }
     },
     "7/0": {
+      "decision": "route",
+      "lit": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "next": {
+        "1": "7/0/1",
+        "3": "7/0/3",
+        "5": "7/0/5",
+        "7": "7/0/7"
+      }
+    },
+    "7/0/1": {
+      "decision": "omit",
+      "lit": [
+        0,
+        1
+      ],
+      "next": {
+        "0": "7/0/1|0",
+        "1": "7/0/1|1"
+      }
+    },
+    "7/0/1|0": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4
+      ],
+      "next": {}
+    },
+    "7/0/1|1": {
+      "decision": "selected_duty",
+      "lit": [
+        4
+      ],
+      "next": {}
+    },
+    "7/0/3": {
+      "decision": "omit",
+      "lit": [
+        0,
+        3
+      ],
+      "next": {
+        "0": "7/0/3|0",
+        "3": "7/0/3|3"
+      }
+    },
+    "7/0/3|0": {
+      "decision": "selected_duty",
+      "lit": [
+        3,
+        4
+      ],
+      "next": {}
+    },
+    "7/0/3|3": {
+      "decision": "selected_duty",
+      "lit": [
+        4
+      ],
+      "next": {}
+    },
+    "7/0/5": {
+      "decision": "omit",
+      "lit": [
+        0,
+        5
+      ],
+      "next": {
+        "0": "7/0/5|0",
+        "5": "7/0/5|5"
+      }
+    },
+    "7/0/5|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5
+      ],
+      "next": {}
+    },
+    "7/0/5|5": {
+      "decision": "selected_duty",
+      "lit": [
+        4
+      ],
+      "next": {}
+    },
+    "7/0/7": {
+      "decision": "omit",
+      "lit": [
+        0,
+        7
+      ],
+      "next": {
+        "0": "7/0/7|0",
+        "7": "7/0/7|7"
+      }
+    },
+    "7/0/7|0": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "7/0/7|7": {
       "decision": "selected_duty",
       "lit": [
         4
@@ -207,20 +1379,64 @@
       "next": {}
     },
     "7/8": {
+      "decision": "route",
+      "lit": [
+        1
+      ],
+      "next": {
+        "1": "7/8/1"
+      }
+    },
+    "7/8/1": {
+      "decision": "omit",
+      "lit": [
+        1,
+        8
+      ],
+      "next": {
+        "1": "7/8/1|1",
+        "8": "7/8/1|8"
+      }
+    },
+    "7/8/1|1": {
       "decision": "selected_duty",
       "lit": [
         4,
         8
       ],
       "next": {}
+    },
+    "7/8/1|8": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        4
+      ],
+      "next": {}
     }
   },
-  "route_building": null,
-  "route_secondary_building": null,
+  "reaches": [
+    {
+      "route_building": null,
+      "secondary_building": null
+    },
+    {
+      "route_building": "cloisters",
+      "secondary_building": null
+    },
+    {
+      "route_building": "kogge",
+      "secondary_building": null
+    },
+    {
+      "route_building": "kogge",
+      "secondary_building": "cloisters"
+    }
+  ],
   "start_turn_building": null,
   "end_turn_building": null,
-  "turns_recorded": 55,
-  "turns_left_out": 989,
+  "turns_recorded": 1044,
+  "turns_left_out": 0,
   "steps_left_out": 0,
   "scenario": "kogge_and_cloisters_2p"
 }

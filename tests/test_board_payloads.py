@@ -39,13 +39,12 @@ SOURCES = (
     (BOARD / "sow" / "recordings", capture_sow),
 )
 
-# THE SOW IS THE ONE PROJECTION WITH ARGUMENTS: which reach the tree is for, and which relocation
-# was asked alongside it. Every recording carries the ones it was made with, so the guard reads
-# them back rather than being configured, and the keys below are the only place the recording's
-# spelling and the projection's differ.
+# THE SOW IS THE ONE PROJECTION WITH ARGUMENTS: which relocation was asked alongside the sow.
+# Every recording carries the ones it was made with, so the guard reads them back rather than
+# being configured. THE REACH IS NOT AMONG THEM ANY MORE -- a tree covers every reach its
+# position offers, because the engine attributes a reach to a walk and never asks for one -- and
+# a flag returning here would be the filter returning with it.
 SOW_FLAGS = {
-    "route_building": "route_building",
-    "route_secondary_building": "secondary_building",
     "start_turn_building": "start_turn_building",
     "end_turn_building": "end_turn_building",
 }

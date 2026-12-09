@@ -1290,8 +1290,12 @@
       }
     }
   },
-  "route_building": null,
-  "route_secondary_building": null,
+  "reaches": [
+    {
+      "route_building": null,
+      "secondary_building": null
+    }
+  ],
   "start_turn_building": null,
   "end_turn_building": "library",
   "turns_recorded": 43,

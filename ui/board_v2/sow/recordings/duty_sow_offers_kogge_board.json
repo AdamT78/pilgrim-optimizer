@@ -103,11 +103,13 @@
       "decision": "origin",
       "lit": [
         0,
-        4
+        4,
+        7
       ],
       "next": {
         "0": "0",
-        "4": "4"
+        "4": "4",
+        "7": "7"
       }
     },
     "0": {
@@ -128,16 +130,28 @@
     "0/1": {
       "decision": "route",
       "lit": [
-        0
+        0,
+        2
       ],
       "next": {
-        "0": "0/1/0"
+        "0": "0/1/0",
+        "2": "0/1/2"
       }
     },
     "0/1/0": {
       "decision": "selected_duty",
       "lit": [
         1,
+        4,
+        7
+      ],
+      "next": {}
+    },
+    "0/1/2": {
+      "decision": "selected_duty",
+      "lit": [
+        1,
+        2,
         4,
         7
       ],
@@ -175,10 +189,12 @@
     "0/5": {
       "decision": "route",
       "lit": [
-        0
+        0,
+        6
       ],
       "next": {
-        "0": "0/5/0"
+        "0": "0/5/0",
+        "6": "0/5/6"
       }
     },
     "0/5/0": {
@@ -186,6 +202,16 @@
       "lit": [
         4,
         5,
+        7
+      ],
+      "next": {}
+    },
+    "0/5/6": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        5,
+        6,
         7
       ],
       "next": {}
@@ -230,10 +256,12 @@
     "4/5": {
       "decision": "route",
       "lit": [
-        0
+        0,
+        6
       ],
       "next": {
-        "0": "4/5/0"
+        "0": "4/5/0",
+        "6": "4/5/6"
       }
     },
     "4/5/0": {
@@ -243,14 +271,57 @@
         7
       ],
       "next": {}
+    },
+    "4/5/6": {
+      "decision": "selected_duty",
+      "lit": [
+        5,
+        6,
+        7
+      ],
+      "next": {}
+    },
+    "7": {
+      "decision": "route",
+      "lit": [
+        0,
+        8
+      ],
+      "next": {
+        "0": "7/0",
+        "8": "7/8"
+      }
+    },
+    "7/0": {
+      "decision": "selected_duty",
+      "lit": [
+        4
+      ],
+      "next": {}
+    },
+    "7/8": {
+      "decision": "selected_duty",
+      "lit": [
+        4,
+        8
+      ],
+      "next": {}
     }
   },
-  "route_building": "kogge",
-  "route_secondary_building": null,
+  "reaches": [
+    {
+      "route_building": null,
+      "secondary_building": null
+    },
+    {
+      "route_building": "kogge",
+      "secondary_building": null
+    }
+  ],
   "start_turn_building": null,
   "end_turn_building": null,
-  "turns_recorded": 80,
-  "turns_left_out": 54,
+  "turns_recorded": 134,
+  "turns_left_out": 0,
   "steps_left_out": 0,
   "scenario": "kogge_2p"
 }

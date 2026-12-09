@@ -243,7 +243,11 @@ def test_the_sow_tree_is_served_for_the_position_the_game_is_in(call):
         call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
     assert code == 200, sow
     assert sow["nodes"] and "root" in sow, sow
-    assert sow["route_building"] is None, "saying nothing should mean the plain sow"
+    # AND IT SAYS WHICH REACHES IT COVERS, which is the one thing a reader of the tree cannot
+    # work out from the nodes: a node says which tiles were walked, never which building made
+    # that walk legal. The plain sow is in every tree, because a building only ever adds.
+    assert {"route_building": None, "secondary_building": None} in sow["reaches"], (
+        "the served tree does not cover the plain sow: %s" % sow["reaches"])
 
 
 def test_a_reach_no_legal_turn_uses_is_answered_rather_than_dropped(call):
@@ -265,12 +269,20 @@ def test_a_reach_no_legal_turn_uses_is_answered_rather_than_dropped(call):
     assert "no legal turn here sows" in said["error"], said
 
 
-def test_the_reach_is_chosen_by_the_caller_until_the_board_can_ask(call):
-    """Falsified by ignoring the query, which would serve the plain sow whatever was asked for.
+def test_the_reach_is_not_a_query_because_the_engine_attributes_it(call):
+    """Falsified by reading a reach off the query again, which narrows the tree to one of them.
 
-    Which building a sow uses is a question nobody can put yet -- legal_actions returns whole
-    turns and different reaches walk different distances, so one tree cannot hold them all. Until
-    the board can ask, the caller says, and the answer records which reach it is for.
+    IT LOOKED LIKE A QUESTION FOR A LONG TIME. Different reaches walk different distances, so a
+    tree holding them all seemed bound to light tiles the acolytes cannot reach, and the caller
+    was asked to say which one it wanted. Measured across all 327 positions and 7,981 legal turns
+    in the corpus, no position offers two turns differing ONLY in which buildings their route
+    used: the reach always arrives with another difference, chiefly the tile a Cloisters walk
+    stepped over. So the reach is a consequence of the walk, the engine attributes it, and asking
+    for one only threw turns away -- 989 of 1,044 on the board that owns both buildings.
+
+    SO THE QUERY IS IGNORED AND THE TWO TREES ARE THE SAME TREE, byte for byte. That is the shape
+    of this guard rather than a count of nodes, because a parameter quietly honoured again would
+    serve a smaller tree that still looks perfectly well-formed.
     """
     call("/start", {"player_count": 2, "seed": 1234})
     for _ in range(8):
@@ -278,9 +290,14 @@ def test_the_reach_is_chosen_by_the_caller_until_the_board_can_ask(call):
             break
         offered = call("/actions.json")[1]["action"]
         call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
-    code, said = call("/sow.json?route_building=kogge")
-    assert code in (200, 409), said
-    if code == 200:
-        assert said["route_building"] == "kogge"
-    else:
-        assert "kogge" in said["error"], said
+    code, plain = call("/sow.json")
+    assert code == 200, plain
+    asked_code, asked = call("/sow.json?route_building=kogge&secondary_building=cloisters")
+    assert asked_code == 200, asked
+    assert asked == plain, (
+        "naming a reach in the query changed the tree, so the filter is back and most of the "
+        "position's legal turns went with it: %d nodes asked for against %d served plain"
+        % (len(asked.get("nodes") or {}), len(plain["nodes"])))
+    # AND THE TREE COVERS MORE THAN ONE REACH WHERE THE POSITION OFFERS MORE THAN ONE, which is
+    # what the parameter used to make impossible.
+    assert plain["reaches"], "the served tree does not say which reaches it covers"

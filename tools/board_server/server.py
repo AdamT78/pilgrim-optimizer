@@ -7,7 +7,7 @@ framework for six routes would be the first one.
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
-    GET  /sow.json       the offer tree for this turn, for one reach
+    GET  /sow.json       the offer tree for this turn: every route, and every reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     POST /decide         {kind, decision_id, token?}               -- take one
     GET  /transcript.json the whole game as a setup and a list: the save file
@@ -169,15 +169,18 @@ class BoardHandler(BaseHTTPRequestHandler):
         elif route == "/seats.json":
             self._answer(lambda: capture_seats(server.game().state, server.game().config))
         elif route == "/sow.json":
-            # THE REACH IS STILL A PARAMETER AND NOT YET A QUESTION. legal_actions returns whole
-            # turns and different route buildings walk different distances, so a tree merging
-            # them lights tiles the acolytes cannot reach. Until the board can ask which building
-            # a sow uses, a caller says -- and saying nothing means the plain sow, which is what
-            # every recording defaulted to.
+            # THE REACH IS NOT A PARAMETER, BECAUSE IT WAS NEVER A QUESTION. It read as one:
+            # different route buildings walk different distances, so a tree merging them looked
+            # like a tree lighting tiles the acolytes cannot reach. Measured across all 327
+            # positions in the corpus, no position offers two turns differing ONLY in which
+            # buildings their route used -- the reach always arrives with another difference,
+            # chiefly the tile a Cloisters walk stepped over. So the engine attributes a reach to
+            # a walk and never asks for one, and the tree holds every reach the position offers.
+            # WHAT A CALLER MAY STILL SAY IS WHICH RELOCATION WAS ASKED AROUND THE SOW, which is
+            # a real question and asked of the player elsewhere in the turn.
             asked = urllib.parse.parse_qs(self.path.partition("?")[2])
             chosen = {name: asked[name][-1] for name in
-                      ("route_building", "secondary_building",
-                       "start_turn_building", "end_turn_building") if name in asked}
+                      ("start_turn_building", "end_turn_building") if name in asked}
             self._answer(lambda: capture_sow(
                 server.game().state, server.game().config, **chosen))
         elif route == "/actions.json":

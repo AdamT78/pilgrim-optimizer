@@ -811,12 +811,20 @@
       "next": {}
     }
   },
-  "route_building": "cloisters",
-  "route_secondary_building": null,
+  "reaches": [
+    {
+      "route_building": null,
+      "secondary_building": null
+    },
+    {
+      "route_building": "cloisters",
+      "secondary_building": null
+    }
+  ],
   "start_turn_building": null,
   "end_turn_building": null,
-  "turns_recorded": 753,
-  "turns_left_out": 117,
+  "turns_recorded": 870,
+  "turns_left_out": 0,
   "steps_left_out": 0,
   "scenario": "cloisters_loop_2p"
 }
