@@ -768,10 +768,39 @@ the position where one of those IS on offer the line says the plain thing and th
 stay silent with nothing saying why. And the line still names only Library among the four. Both
 are smaller than what was there before, and neither is this question.
 
-**Conditional hire windows.** A building that swaps one resource for another can put a price in
-reach that was not, so whether a hire is offered is not only a question of the moment. The list
-in `pilgrim/rules/buildings.py` is unconditional today and was built that way deliberately, to be
-revisited once the static version was on screen. It now is.
+**~~Conditional hire windows.~~** Revisited, and two of the three are answered against the
+condition. The list in `pilgrim/rules/buildings.py` stays unconditional; the third is still open
+and now has a reason it cannot be closed yet.
+
+**Indulgences and the Stone Yard: closed, and the draft condition was backwards.** It read "only
+when the hire price is silver and there is something to spend it on" — only when the purse holds
+silver. Both buildings trade in *both* directions: Indulgences buys **or sells** piety for a
+silver each, the Stone Yard buys or sells stone. A player holding no silver and three stone has
+the best reason in the game to want the Stone Yard, and the condition would have taken it off the
+board exactly there. Measured: across `scenarios/`, the Stone Yard is live with an empty purse in
+5 positions and all 5 hold stone to sell; Indulgences in 2, which hold piety. Seven of seven —
+and three of them are named `stone_yard_*_sell_stone_001` and two `indulgences_*_sell_piety_001`,
+fixtures written for the trade the condition would have hidden.
+
+That is also the second time this argument has been had. Section 11 settled that a window closing
+is a fact about the **turn** and not about the purse: the hire press is absent when the engine
+would refuse the price, which is what says you cannot pay, while the light says you are running
+out of time to. A condition on holding silver is an affordability gate wearing a window's
+clothes, and it would have made the exception the rule was written against.
+
+**The Wagon Yard: a different shape, and still open.** It frees a hire, so its claim on the last
+moment turns on whether anything can be hired there at all — a fact about the board rather than
+about the purse, which is why section 11 does not dispose of it. What stops it being settled is
+evidence. It is live in 23 positions across `scenarios/` and 19 of those deal two buildings, so
+the 22 with nothing to free are mostly a fixture being small; of the 117 positions that deal a
+full board it is live in **2**. Unlike the status-line question above, where every full deal
+exercised the board, this corpus cannot answer it. It wants positions from play.
+
+**And the cost of leaving it open has gone up**, which is the one thing that has changed. The
+original note said an unconditional membership "only ever offers a reminder that turns out not to
+help". True while a window was a shimmer. The line under a building's name now answers the
+question in words, so at the end of a turn a Wagon Yard with nothing to free says nothing at all
+— and on that line, nothing means *take it now*.
 
 **~~How the in-effect light is drawn.~~** Overtaken rather than answered: the light no longer
 means *in effect*. Section 11 records what replaced it and why. The iron sprite sheet it once

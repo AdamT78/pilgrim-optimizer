@@ -112,14 +112,39 @@ HIRE_WINDOW_NAMES: tuple[str, str, str] = (
     HIRE_WINDOW_END_OF_TURN,
 )
 
-# AND A FEW MEMBERSHIPS ARE CONDITIONAL AND ARE RECORDED HERE AS UNCONDITIONAL, DELIBERATELY.
-# Indulgences and the Stone Yard belong to the first moment only when the hire price is silver
-# and there is something standing there to spend it on; the Wagon Yard belongs to the last only
-# when the Library or the Confession Box can be hired at all. Both depend on the Merchant's named
-# resource and on what else is live, which is a question for the position rather than for a set.
-# Listed without the condition until the static version has been played with: an unconditional
-# membership only ever offers a reminder that turns out not to help, where leaving it out would
-# hide a hire that does.
+# THREE MEMBERSHIPS WERE RECORDED HERE AS CONDITIONAL-BUT-UNCONDITIONAL, PENDING THE BOARD. The
+# board exists now, the question was asked again, and two of the three are closed against the
+# condition rather than for it.
+#
+# INDULGENCES AND THE STONE YARD ARE NOT CONDITIONAL, AND THE DRAFT CONDITION WAS BACKWARDS. It
+# read "only when the hire price is silver and there is something to spend it on" -- so, only
+# when the purse holds silver. Both buildings trade in BOTH directions: Indulgences buys or sells
+# piety for a silver each, the Stone Yard buys or sells stone. A player with no silver and three
+# stone has the best reason in the game to want the Stone Yard, and the condition would have
+# taken it off the board exactly there. Measured rather than argued: across scenarios/, the Stone
+# Yard is live with an empty purse in 5 positions and all 5 hold stone to sell, and Indulgences
+# in 2 which hold piety -- 7 of 7, three of them named stone_yard_*_sell_stone_001 and two
+# indulgences_*_sell_piety_001, fixtures written for the trade the condition would have hidden.
+#
+# AND THE BOARD HAD ALREADY SETTLED THE PRINCIPLE. A window closing is a fact about the TURN and
+# not about the purse -- the hire press is simply absent when the price would be refused, which
+# is what says you cannot pay, while the window says you are running out of time to. See section
+# 11 of ui/board_v2/docs/buildings_brief.md. A condition on holding silver is an affordability
+# gate wearing a window's clothes.
+#
+# THE WAGON YARD'S IS A DIFFERENT SHAPE AND IS STILL OPEN. It frees a hire, so its claim on the
+# last moment turns on whether anything can be hired there at all -- a fact about the board, not
+# about the purse, which is why section 11 does not dispose of it. What stops it being settled is
+# evidence: it is live in 23 positions across scenarios/ and 19 of those deal two buildings, so
+# the 22 that have nothing to free are mostly a fixture being small. Of the 117 positions that
+# deal a full board it is live in 2. The corpus is unit-test fixtures, and this one wants
+# positions from play.
+#
+# WHAT HAS CHANGED SINCE IT WAS FIRST LEFT OPEN is the cost of leaving it. The note used to say
+# an unconditional membership "only ever offers a reminder that turns out not to help". That was
+# true while a window was a shimmer. The line under a building's name now answers "when can I
+# have this?" in words, so at the end of a turn a Wagon Yard with nothing to free says nothing at
+# all -- which on that line means "take it now".
 HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
     HIRE_WINDOW_BEFORE_SOW: frozenset({
         "bank",
