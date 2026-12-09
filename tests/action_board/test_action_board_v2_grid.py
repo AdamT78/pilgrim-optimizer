@@ -50,6 +50,12 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BOARD = ROOT / "ui" / "board_v2"
 TOOL = BOARD / "action_board"
+
+# THE DRESSING RUNS ON THE PAGE NOW, so a guard asking what the column draws asks the page. See
+# page_dressing: the join between a payload and the catalogue has one spelling and it is
+# JavaScript, because a served game is dealt after this build has finished.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import page_dressing                                            # noqa: E402
 TMPL = TOOL / "action_board_v2.html.tmpl"
 UPSTREAM_HOOD = ROOT / "ui" / "render" / "population_sets.py"
 # Kept in the tree, drawn by nothing. See test_no_rectangle_carries_a_name_any_more.
@@ -290,7 +296,9 @@ def _building_rows():
     file; what the page draws is what building_stack() made of the two of them, including the
     filter that drops buildings the market never dealt.
     """
-    return tuple(_load("generate_action_board_v2").building_stack()["rows"])
+    gen = _load("generate_action_board_v2")
+    return tuple(page_dressing.dress(gen, "Buildings", gen.building_stack())
+                 ["made"]["rows"])
 
 
 @functools.lru_cache(maxsize=None)
@@ -6482,7 +6490,7 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         "three prints as %r" % said["three"][1])
 
     # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
-    stack = gen.building_stack()
+    stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]
     assert "roundsToSeasonEnd" in stack, (
         "the generator does not pass the season clock, so the footnote never draws: %s"
         % sorted(stack))
@@ -7667,7 +7675,7 @@ def test_a_hire_wears_your_colour_all_turn_and_the_light_is_not_about_money(tmpl
         "the hired name does not take the per-site property, so every seat's hire is one hue")
 
     # ---- AND THE PAGE IS HANDED THE WINDOWS AT ALL.
-    stack = gen.building_stack()
+    stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]
     for key in ("hireWindowNames", "hireWindows"):
         assert key in stack, (
             "the generator does not hand the page `%s`, so no building has a window and nothing "

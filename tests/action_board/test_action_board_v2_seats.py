@@ -29,6 +29,12 @@ import pytest
 HERE = pathlib.Path(__file__).resolve().parents[1]
 ROOT = HERE.parent
 TOOL = ROOT / "ui" / "board_v2" / "action_board"
+
+# THE DRESSING RUNS ON THE PAGE NOW, so a guard asking what the column draws asks the page. See
+# page_dressing: the join between a payload and the catalogue has one spelling and it is
+# JavaScript, because a served game is dealt after this build has finished.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import page_dressing                                            # noqa: E402
 TMPL = TOOL / "action_board_v2.html.tmpl"
 
 
@@ -58,7 +64,7 @@ def geo_dict(gen):
 
 @pytest.fixture(scope="module")
 def tables(gen):
-    return gen.seat_tables()
+    return page_dressing.dress(gen, "Seats", gen.seat_tables())["made"]
 
 
 @pytest.fixture(scope="module")
@@ -234,12 +240,18 @@ def test_the_page_receives_the_seats_as_json_and_not_as_a_token(gen, tables):
     lies -- the board would open with `var SEATS = __SEATS__;` and die on the first read, which
     is at least loud; the quieter failure is a page built before the token existed.
 
+    AND IT GOES THROUGH THE DRESSING ON ITS WAY IN. The recording is the engine's own spelling,
+    and what the three tables read is `dressSeats` of it -- the same function a served game's
+    payload goes through. A page handed the raw recording would find no `actingSeat` and no
+    activity names on it and would draw empty boxes, which is the quietest failure of the three.
+
     Falsify: forget the token in the generator; spell it differently in the template; publish the
-    object under another name.
+    object under another name; hand the raw payload to the page undressed.
     """
     page = TMPL.read_text(encoding="utf-8")
-    assert "var SEATS = __SEATS__;" in page, (
-        "the template does not receive the seats, so seat_tables() is built and dropped")
+    assert "var SEATS = dressSeats(__SEATS__);" in page, (
+        "the template does not receive the seats through the dressing, so either seat_tables() "
+        "is built and dropped or the page is handed the engine's spelling to draw")
     assert '"__SEATS__"' in (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
     # AND IT IS JSON-ABLE, which is the one property json.dumps in the generator needs.
     assert json.loads(json.dumps(tables))["seats"], "the payload does not survive a round trip"
@@ -998,7 +1010,7 @@ def test_the_seat_swatches_are_off_the_panel_s_edge(page):
 
 @pytest.fixture(scope="module")
 def stack(gen):
-    return gen.building_stack()
+    return page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]
 
 
 def test_the_stack_names_what_it_cannot_draw(stack, gen):

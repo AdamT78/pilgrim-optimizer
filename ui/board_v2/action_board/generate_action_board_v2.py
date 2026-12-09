@@ -1361,18 +1361,43 @@ def _in_words(description: str) -> str:
 _SEAT_ORDINALS = ("one", "two", "three", "four")
 
 
-def _payee_seat(payable_to) -> int | None:
-    """`player_two` -> 1. The bank, nothing, or any other shape -> None."""
-    if not isinstance(payable_to, str):
-        return None
-    if not payable_to.startswith("player_"):
-        return None
-    tail = payable_to[len("player_"):]
-    return _SEAT_ORDINALS.index(tail) if tail in _SEAT_ORDINALS else None
+def catalogue_cards() -> dict:
+    """What every building in the game is called, what it costs and what it does, by id.
+
+    THE SAME 24 IN EVERY GAME, SO IT IS INLINED ONCE RATHER THAN CARRIED BY A PAYLOAD. A game
+    deals twelve of them and a different twelve next time, but the catalogue itself does not
+    move: `configs/buildings.json` is the same file for every position the board will ever be
+    handed. So the page carries it and joins a payload to it by id, and the join is the one
+    spelling there is -- the board does it for a recording and for a live game alike.
+
+    IT USED TO BE DONE HERE AND THE PAGE WAS HANDED THE RESULT, which was fine while the only
+    payload was a file this build reads. A served game arrives after the build has finished and
+    would have had no names at all.
+
+    WHAT IT DOES, IN WORDS AND NOT IN TOKENS, and still spelled out here. The catalogue writes
+    `{wheat}` because the play view draws a picture for it; this frame has no symbols in it at
+    all, by decision -- see the brief's section 5 -- so the tokens are resolved where the
+    catalogue is read. Putting it on the page would move a refusal (an unknown token stops the
+    build) into a place that cannot stop anything.
+    """
+    cat = json.loads(BUILDINGS_CATALOGUE.read_text(encoding="utf-8"))["catalogue"]
+    return {entry["id"]: {"name": entry["name"],
+                          "text": _in_words(entry["description"]),
+                          # AND WHAT IT COSTS TO PUT UP. The level is not carried with it: across
+                          # all 24 the stone cost IS the level, so the two are one number and the
+                          # one in the player's own units is the one worth drawing.
+                          "stone": int(entry["stone_cost"]),
+                          "level": entry["level"]}
+            for entry in cat}
 
 
 def building_stack() -> dict:
-    """The market timeline as the stack draws it, named from the catalogue and checked for fit.
+    """The market recording, checked for fit and handed on as the engine wrote it.
+
+    THE DRESSING MOVED TO THE PAGE AND THE CHECKS STAYED HERE. What this returns is the
+    recording's own payload in the engine's own spelling; `dressBuildings` on the page turns it
+    into rows the stack draws, joins the catalogue for the names, and sorts it. That function
+    runs over a live position too, which is the whole reason it is there and not here.
 
     WHAT IS DRAWN IS WHAT THE GAME'S AVAILABILITY TABLE HOLDS. A recording carries every
     building the engine knows about for that game, and `live_round` is what
@@ -1398,6 +1423,11 @@ def building_stack() -> dict:
     BUILDINGS_MAX_ROWS cards between the frame's foot and the canvas. A game that dealt more
     than that has to lose the row height or the frame, and a stack that quietly dropped the
     remainder would be the one outcome with nothing on screen saying so.
+
+    A SERVED GAME CANNOT BE REFUSED HERE, which is the one thing these checks no longer cover.
+    It is dealt after this build has run, so the page says so on screen instead; see
+    `dressBuildings`. A refusal that stops a build and a note that appears on a board are not
+    the same strength and are not pretended to be.
     """
     if not BUILDINGS_REC.exists():
         raise SystemExit(
@@ -1411,176 +1441,61 @@ def building_stack() -> dict:
                 "%s has no %r, so it predates the fields the stack reads. Re-record it."
                 % (BUILDINGS_REC.name, key))
 
-    cat = json.loads(BUILDINGS_CATALOGUE.read_text(encoding="utf-8"))["catalogue"]
-    named = {entry["id"]: entry for entry in cat}
-
-    rows = []
-    # AND THE ONES THE STACK CANNOT DRAW, NAMED RATHER THAN DROPPED. Without this a building
-    # with no live round appears nowhere on the board at all: not in the stack, which has no row
-    # for it, and not on the player board, which knows its id and has no way to turn one into a
-    # name. The catalogue is already open two lines down, which is the only place a name may be
-    # read.
-    #
-    # NAMED, AND NOT EXPLAINED. See the note above: absence from the availability table is the
-    # whole of what is known about these, so the board says only that the seat holds them and
-    # the stack has no card for them.
-    off_stack = {}
+    named = catalogue_cards()
+    drawn = 0
     for row in rec["buildings"]:
         if row["live_round"] is None:
-            entry = named.get(row["id"])
-            if entry is not None:
-                off_stack[row["id"]] = entry["name"]
             continue
-        entry = named.get(row["id"])
-        if entry is None:
+        drawn += 1
+        if row["id"] not in named:
             raise SystemExit(
                 "%s names %r and configs/buildings.json does not, so the recording and the "
                 "catalogue are out of step. Re-record against the current config."
                 % (BUILDINGS_REC.name, row["id"]))
-        rows.append({
-            "id": row["id"],
-            "name": entry["name"],
-            # WHAT IT DOES, IN WORDS AND NOT IN TOKENS. The catalogue writes `{wheat}` because
-            # the play view draws a picture for it; this frame has no symbols in it at all, by
-            # decision -- see the brief's section 5 -- so the tokens are spelled out here, where
-            # the catalogue is already being read, rather than in the page.
-            "text": _in_words(entry["description"]),
-            # AND WHAT IT COSTS TO PUT UP. The level is not carried with it: across all 24 the
-            # stone cost IS the level, so the two are one number and the one in the player's own
-            # units is the one worth drawing.
-            "stone": int(entry["stone_cost"]),
-            "level": entry["level"],
-            "liveRound": row["live_round"],
-            "owner": row["owner"],
-            # WHO HIRED IT THIS TURN, which is a seat now and was null in every recording
-            # until the engine could derive it. `in effect` is owned OR hired-this-turn, and the
-            # second half used to be unrecoverable: a turn folded its hires into `used_buildings`
-            # and the engine afterwards knew a building had been USED without knowing somebody
-            # had paid to borrow it. `TurnProgress.hired_buildings` reads the turn's own
-            # BUILDING_HIRED events, so this line now carries the answer it was left here for.
-            "hiredBy": row.get("hired_by"),
-            "donated": bool(row["donated"]),
-            "usable": bool(row["usable"]),
-            "reason": row["reason"],
-            "sourceType": row["source_type"],
-            "hireCost": row["hire_cost"],
-            "hireResource": row["hire_resource"],
-            "payableTo": row["payable_to"],
-            # AND WHICH CHAIR THAT IS, when it is a chair at all; see _payee_seat.
-            "payableToSeat": _payee_seat(row["payable_to"]),
-        })
-
-    # SORTED BY ARRIVAL, which is the one order that makes the stack readable. The states it
-    # draws split on whether a building has arrived, so an unsorted list scatters the countdowns
-    # through the live ones and the column reads as noise; in arrival order it reads as what it
-    # is -- what you can act on, above what you are waiting for, in the order it will come.
-    rows.sort(key=lambda r: (r["liveRound"], r["name"]))
-
-    if len(rows) > G.BUILDINGS_MAX_ROWS:
+    if drawn > G.BUILDINGS_MAX_ROWS:
         raise SystemExit(
             "%s deals %d buildings into the market and the side holds %d between the frame's "
             "foot and the canvas. The stack will not truncate itself: either the card height or "
-            "the frame has to give." % (BUILDINGS_REC.name, len(rows), G.BUILDINGS_MAX_ROWS))
-
-    return {"scenario": rec["scenario"], "round": rec["round"], "season": rec["season"],
-            "actingSeat": rec["acting_seat"], "rows": rows,
-            # THE BUILDINGS WITH NO ROW IN THE STACK, AS id -> NAME. Nothing but a player board
-            # can draw these, and it needs the name rather than the id -- `stone_yard` is not
-            # what the building is called.
-            "offStack": off_stack,
-            # THE THREE MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to
-            # one moment of a turn stops being eligible when that moment passes, and the page
-            # has to grey it -- but which buildings those are is the engine's to say. An older
-            # recording has none of these keys, so each defaults to empty and nothing greys,
-            # which is the behaviour this board had before the fields existed.
-            #
-            # IT WAS TWO AND THAT WAS NOT ENOUGH. The start and the end of a turn were written
-            # first because they are printed on the cards; the sow was missed because nothing
-            # prints it. Kogge and Cloisters shape where acolytes may GO, so their moment ends
-            # when the last one is put down -- and with only two lists they stayed live through
-            # the action phase, offering a route decision that was already over.
-            "startOfTurn": rec.get("start_of_turn_buildings") or [],
-            "endOfTurn": rec.get("end_of_turn_buildings") or [],
-            "routes": rec.get("route_buildings") or [],
-            # AND THE HIRE'S OWN WINDOWS, WHICH ARE A DIFFERENT QUESTION FROM THE THREE ABOVE.
-            #
-            # THE THREE LISTS SAY WHEN AN ABILITY MAY BE TAKEN. These say when a BUILDING MAY BE
-            # HIRED, and the two come apart on exactly the buildings that make the distinction
-            # worth drawing: Kogge and Cloisters shape where the acolytes go, so their effect
-            # runs THROUGH the sow -- but a hire is refused from the first acolyte lifted, so
-            # the moment to take them into service is before the sow begins. One list cannot
-            # answer both without being wrong about one of them.
-            #
-            # PER BUILDING AND NOT PER CLASS, which is the other half. The three lists above are
-            # classes a building belongs to; this is a list of moments each building has, and a
-            # building may have more than one -- Guild has all three, Bank has two. "Which is
-            # its LAST moment" is a question only the per-building form can answer, and that is
-            # what the board needs to say "this is your last chance".
-            #
-            # NAMES AS WELL AS SETS, because the ORDER is load-bearing and a dict is not ordered
-            # by anything the page can trust. An older recording has neither key, and then the
-            # page has no windows to read and says nothing about a last chance -- which is the
-            # behaviour this board had before the fields existed.
-            "hireWindowNames": rec.get("hire_window_names") or [],
-            "hireWindows": rec.get("hire_windows") or {},
-            # AND HOW MANY MORE ROUNDS THIS SEASON HAS, WHICH IS THE DRAWN ROUNDS' ANSWER.
-            #
-            # NOT WORKED OUT HERE AND NOT WORKED OUT ON THE PAGE. The season ends when the round
-            # reaches one of the four rounds rolled at setup, which live in the state and differ
-            # from game to game, so there is no cadence to divide by and no config to read. The
-            # one place that may ask is the recorder, which has the engine; see
-            # _rounds_to_season_end, which also says why this is neither the round cadence nor
-            # the ship's configured sites, both of which answer confidently and wrongly.
-            #
-            # None RATHER THAN ZERO WHEN A RECORDING PREDATES THE FIELD, because zero is a real
-            # answer meaning "this round". A board handed nothing says nothing.
-            "roundsToSeasonEnd": rec.get("rounds_to_season_end")}
+            "the frame has to give." % (BUILDINGS_REC.name, drawn, G.BUILDINGS_MAX_ROWS))
+    return rec
 
 
 def seat_tables() -> dict:
-    """Every seat's own numbers, as the three tables beside the board draw them.
+    """The seats recording, checked against the limits it publishes and handed on unchanged.
 
     THE SAME SEAM AS THE BUILDINGS AND FOR THE SAME REASON. One script with the engine records
-    it, this build reads the recording, and the page draws what it is handed -- so the tables
-    are a projection of the engine's decisions and never a second place that decides them. The
+    it, this build checks it, and the page draws what it is handed -- so the tables are a
+    projection of the engine's decisions and never a second place that decides them. The
     recorder's own docstring says which facts deliberately do NOT cross: the nine mancala
     positions are the duty wheel's and four of the five committed pools are the map's.
 
+    THE RESHAPING MOVED TO THE PAGE. `dressSeats` turns this into the three tables' own
+    vocabulary and joins the Special Activity wording; it runs over a live position too, which
+    is why it is there. What stayed here is every refusal that can be made before a board
+    exists, because a build that stops is worth more than a board that draws something wrong.
+
     AND THE WORDS COME FROM THE GAME'S DATA, NOT FROM THE RECORDING. The six Special Activity
     names are in duty_text.json beside the duty wording, read through board_assets like every
-    other string on this board. The recording carries the engine's ids and their ORDER, which is
-    the row they are drawn in; the wording is looked up against exactly those ids, so a space
-    renamed in the engine fails the build rather than drawing a name under the wrong box.
-
-    IT REFUSES RATHER THAN DRAWING SOMETHING PLAUSIBLE. Every check below is a thing the page
-    cannot notice: a seat count the tables have no room for, an Alms disc off the end of the
-    track, more acolytes on the Alms table than it has spaces. Each of those draws beautifully
-    and says something false.
+    other string on this board. The recording carries the engine's ids and their ORDER, and the
+    wording for exactly those ids is inlined for the page to join -- so an id the engine renames
+    stops the build here rather than drawing an unnamed box.
     """
-    if not SEATS_REC.exists():
-        raise SystemExit(
-            "no seat state at %s, so the three tables would have nothing to draw. Record one "
-            "with ui/board_v2/players/capture_player_state.py --scenario <name>, which needs "
-            "Python 3.12 because it imports the engine." % SEATS_REC)
     rec = json.loads(SEATS_REC.read_text(encoding="utf-8"))
     for key in ("scenario", "round", "season", "acting_seat", "player_count", "limits",
-                "special_activity_ids", "special_activity_boosts", "alms_table_scoring",
-                "alms_thresholds", "deferred_scoring_categories", "seats"):
+                "seats", "special_activity_ids", "alms_table_scoring", "alms_thresholds",
+                "special_activity_boosts", "deferred_scoring_categories", "first_player_seat"):
         if key not in rec:
             raise SystemExit(
                 "%s has no %r, so it predates the fields the tables read. Re-record it."
                 % (SEATS_REC.name, key))
-
     limits = rec["limits"]
     for key in ("slots", "piety", "alms_position", "alms_first_place", "alms_spaces",
-                "special_activity_acolytes", "resources"):
+                "special_activity_acolytes", "resources", "abbey", "village"):
         if key not in limits:
             raise SystemExit(
                 "%s publishes no %r among its limits, and a table that guessed one would draw a "
                 "box the engine does not keep to." % (SEATS_REC.name, key))
 
-    # ---- THE SEATS THE TABLES HAVE ROOM FOR. Two to four is what the game is; the seat table
-    # draws a column each and the Alms track a disc each per row.
     seats = rec["seats"]
     if not 2 <= len(seats) <= 4:
         raise SystemExit(
@@ -1597,8 +1512,6 @@ def seat_tables() -> dict:
                 "%s puts seat %d on Alms row %d, and the track runs 0 to %d with the last the "
                 "\"1st\" space." % (SEATS_REC.name, row["seat"], row["alms_position"],
                                     first_place))
-    # ---- ONE DISC FITS ON "1st", which is a rule and not a drawing convenience: the engine
-    # raises on two, so a recording holding two is from before the rule or from a broken state.
     on_first = [row["seat"] for row in seats
                 if int(row["alms_position"]) == first_place]
     if len(on_first) > 1:
@@ -1610,60 +1523,11 @@ def seat_tables() -> dict:
         raise SystemExit(
             "%s holds %d acolytes on an Alms table with %d spaces."
             % (SEATS_REC.name, held, limits["alms_spaces"]))
-
-    ids = list(rec["special_activity_ids"])
-    wording = assets.activity_text(ids)
-
-    def seat(row: dict) -> dict:
-        return {
-            "seat": int(row["seat"]),
-            "acting": bool(row["acting"]),
-            "firstPlayer": bool(row["first_player"]),
-            "village": int(row["village"]),
-            "abbey": int(row["abbey"]),
-            "resources": dict(row["resources"]),
-            "piety": int(row["piety"]),
-            "tradeRoutes": int(row["trade_routes"]),
-            "slots": {"active": list(row["slots"]["active"]),
-                      "donated": list(row["slots"]["donated"]),
-                      "favours": int(row["slots"]["cardinal_favor_tiles"]),
-                      "used": int(row["slots"]["used"]),
-                      "free": int(row["slots"]["free"])},
-            # IN THE ENGINE'S ORDER, AS A LIST AND NOT AN OBJECT. The six boxes are a row, and a
-            # row is a list; handing the page an object would ask it to re-impose the order it
-            # was given, which is the one thing that can go wrong here without looking wrong.
-            "activities": [{"id": key, "name": wording[key]["name"],
-                            "shortLabel": wording[key]["shortLabel"],
-                            "acolytes": int(row["special_activities"][key])}
-                           for key in ids],
-            "almsPosition": int(row["alms_position"]),
-            "almsTable": int(row["alms_table_acolytes"]),
-            "score": dict(row["score"]),
-        }
-
-    return {
-        "scenario": rec["scenario"],
-        "round": int(rec["round"]),
-        "season": int(rec["season"]),
-        "actingSeat": int(rec["acting_seat"]),
-        "firstPlayerSeat": rec["first_player_seat"],
-        "limits": {"slots": int(limits["slots"]),
-                   "piety": int(limits["piety"]),
-                   "almsPosition": int(limits["alms_position"]),
-                   "almsFirstPlace": first_place,
-                   "almsSpaces": int(limits["alms_spaces"]),
-                   "activityAcolytes": dict(limits["special_activity_acolytes"]),
-                   "resources": dict(limits["resources"]),
-                   # NULL AND NOT ABSENT. The abbey has no ceiling in the engine at all, and a
-                   # missing key reads as an oversight where a null reads as the answer.
-                   "abbey": limits["abbey"],
-                   "village": limits["village"]},
-        "almsTableScoring": list(rec["alms_table_scoring"]),
-        "almsThresholds": {str(k): str(v) for k, v in rec["alms_thresholds"].items()},
-        "activityBoosts": rec["special_activity_boosts"],
-        "deferredScoring": list(rec["deferred_scoring_categories"]),
-        "seats": [seat(row) for row in seats],
-    }
+    # AND EVERY BOX HAS A NAME, asked here where it can still stop something. activity_text
+    # refuses an id it has no wording for, which is the check; what is kept is the table, so the
+    # page can join a live payload's ids to it without asking this build anything.
+    assets.activity_text(list(rec["special_activity_ids"]))
+    return rec
 
 
 def sow_offers() -> list:
@@ -1946,6 +1810,18 @@ def build() -> tuple[str, list]:
         # THE TWELVE, AND WHICH ROUND THE BOARD IS STANDING IN. See building_stack().
         "__BUILDINGS__": json.dumps(building_stack()),
         "__SEATS__": json.dumps(seat_tables()),
+        # THE TWO STATIC TABLES THE PAGE JOINS A PAYLOAD TO. Neither depends on the
+        # position: the catalogue is the same 24 buildings in every game, and the six
+        # Special Activity names are the board's own wording. Inlining them is what lets
+        # one function dress a recording and a served game alike.
+        "__CATALOGUE__": json.dumps(catalogue_cards()),
+        "__ACTIVITIES__": json.dumps(assets.activity_text(
+            list(seat_tables()["special_activity_ids"]))),
+        "__SEAT_ORDINALS__": json.dumps(list(_SEAT_ORDINALS)),
+        # AND THE CEILING GEOMETRY OWNS. The build refuses a recording that deals more
+        # cards than the column holds; a served game is dealt too late to be refused, so
+        # the page needs the same number to say so on screen instead.
+        "__MAX_ROWS__": json.dumps(G.BUILDINGS_MAX_ROWS),
         # AND WHAT A CARD WEARS WHILE IT IS IN EFFECT. A whole stylesheet rather than a picture;
         # see bundled_orbit(). Empty when the pack is absent or unrecorded, which leaves every
         # card its plate and is said in the notes.
