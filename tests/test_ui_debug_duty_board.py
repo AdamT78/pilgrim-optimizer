@@ -2318,10 +2318,13 @@ def _recorder_decisions(mod):
     guard that holds every recording to this tuple reads it the same way, so there is one
     spelling of the vocabulary and three readers of it.
     """
-    src = (mod.ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(
+    # THE LIST MOVED WITH THE TREE. DECISIONS is pilgrim/io/board/sow.py now, because it names
+    # the kinds of question the tree holds and the tree is built from a position rather than
+    # written to a file.
+    src = (mod.ROOT / "pilgrim" / "io" / "board" / "sow.py").read_text(
         encoding="utf-8")
     found = re.search(r"^DECISIONS = \(([^)]*)\)", src, re.M)
-    assert found, "capture_sow_offers.py no longer declares DECISIONS"
+    assert found, "pilgrim/io/board/sow.py no longer declares DECISIONS"
     names = tuple(re.findall(r'"([a-z_]+)"', found.group(1)))
     assert names, "DECISIONS is declared but names nothing"
     return names

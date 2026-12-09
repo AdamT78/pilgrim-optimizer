@@ -8,5 +8,7 @@ ui/board_v2/ as long as a command-line recorder was the only caller; a served ga
 
 from pilgrim.io.board.buildings import capture_buildings
 from pilgrim.io.board.seats import capture_seats
+from pilgrim.io.board.sow import capture_sow
+from pilgrim.io.board.refusal import CannotProject
 
-__all__ = ["capture_buildings", "capture_seats"]
+__all__ = ["CannotProject", "capture_buildings", "capture_seats", "capture_sow"]

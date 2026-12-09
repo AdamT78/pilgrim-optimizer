@@ -7,6 +7,7 @@ framework for six routes would be the first one.
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
+    GET  /sow.json       the offer tree for this turn, for one reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     POST /decide         {kind, decision_id, token?}               -- take one
     GET  /transcript.json the whole game as a setup and a list: the save file
@@ -26,10 +27,16 @@ from __future__ import annotations
 
 import json
 import random
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from pilgrim.io.board import capture_buildings, capture_seats
+from pilgrim.io.board import (
+    CannotProject,
+    capture_buildings,
+    capture_seats,
+    capture_sow,
+)
 from pilgrim.io.transcript import KINDS, ROLE_HUMAN, ROLES, Session, Transcript
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
@@ -146,6 +153,11 @@ class BoardHandler(BaseHTTPRequestHandler):
             self._send(409, {"error": str(empty)})
         except Refused as no:
             self._send(400, {"error": str(no)})
+        except CannotProject as no:
+            # A POSITION THAT CANNOT BE PROJECTED AS ASKED IS AN ANSWER, not a crash. Asking for
+            # a reach no legal turn uses is the common one, and before this it closed the
+            # connection without a word.
+            self._send(409, {"error": str(no)})
 
     def do_GET(self) -> None:                    # noqa: N802 -- the base class's spelling
         route = self.path.split("?", 1)[0]
@@ -156,6 +168,18 @@ class BoardHandler(BaseHTTPRequestHandler):
             self._answer(lambda: capture_buildings(server.game().state, server.game().config))
         elif route == "/seats.json":
             self._answer(lambda: capture_seats(server.game().state, server.game().config))
+        elif route == "/sow.json":
+            # THE REACH IS STILL A PARAMETER AND NOT YET A QUESTION. legal_actions returns whole
+            # turns and different route buildings walk different distances, so a tree merging
+            # them lights tiles the acolytes cannot reach. Until the board can ask which building
+            # a sow uses, a caller says -- and saying nothing means the plain sow, which is what
+            # every recording defaulted to.
+            asked = urllib.parse.parse_qs(self.path.partition("?")[2])
+            chosen = {name: asked[name][-1] for name in
+                      ("route_building", "secondary_building",
+                       "start_turn_building", "end_turn_building") if name in asked}
+            self._answer(lambda: capture_sow(
+                server.game().state, server.game().config, **chosen))
         elif route == "/actions.json":
             self._answer(server.actions)
         elif route == "/transcript.json":

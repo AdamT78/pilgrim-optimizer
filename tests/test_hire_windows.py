@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from pilgrim.io.board import CannotProject
 from pilgrim.io.board import buildings as buildings_payload
 from pilgrim.io.board import capture_buildings
 from pilgrim.io.scenarios import load_scenario
@@ -209,7 +210,10 @@ def test_the_recorder_refuses_a_position_it_cannot_date() -> None:
     engine.hire_windows = {
         name: frozenset(ids) - {"kogge"} for name, ids in engine.hire_windows.items()
     }
-    with pytest.raises(SystemExit) as refused:
+    # A REFUSAL IS AN EXCEPTION NOW AND NOT AN EXIT. The projection is a library: a served
+    # game has to be able to answer this, and a SystemExit would take the request's
+    # thread with it. The command line still turns it back into an exit.
+    with pytest.raises(CannotProject) as refused:
         buildings_payload.capture(scenario.state, scenario.config, engine)
     assert "kogge" in str(refused.value), (
         "the recorder refused without naming the building: %s" % refused.value)

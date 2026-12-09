@@ -53,7 +53,8 @@ def call():
         server.server_close()
 
 
-READS = ("/state.json", "/buildings.json", "/seats.json", "/actions.json", "/transcript.json")
+READS = ("/state.json", "/buildings.json", "/seats.json", "/sow.json",
+         "/actions.json", "/transcript.json")
 
 
 def test_before_a_game_every_question_says_there_is_no_game(call):
@@ -220,3 +221,66 @@ def test_the_server_holds_no_rules(call):
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("pilgrim.rules"):
             reached.append(node.module)
     assert not reached, "the server imports %s" % reached
+
+
+def test_the_sow_tree_is_served_for_the_position_the_game_is_in(call):
+    """Falsified by serving the committed recording, which is a different game entirely.
+
+    THE TREE IS THE SAME SHAPE A RECORDING HAS -- nodes, a root, and what each one lights -- so
+    the board walks a live game exactly as it walks a file. What changed is who builds it.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    # WALKED INTO A REAL TURN FIRST. A game opens on the start-player choice and then the setup
+    # sow, and neither is the turn this tree is about -- measured, the plain sow first answers at
+    # the third decision. Walked rather than counted to, so the guard survives the opening
+    # changing shape.
+    for _ in range(8):
+        code, sow = call("/sow.json")
+        if code == 200:
+            break
+        offered = call("/actions.json")[1]["action"]
+        assert offered, "the game ran out of actions before a sow was offered"
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+    assert code == 200, sow
+    assert sow["nodes"] and "root" in sow, sow
+    assert sow["route_building"] is None, "saying nothing should mean the plain sow"
+
+
+def test_a_reach_no_legal_turn_uses_is_answered_rather_than_dropped(call):
+    """Falsified by letting the refusal out of the handler, which closes the connection.
+
+    THIS IS NOT A CORNER. Fourteen decisions into seed 404 every legal turn hires something, so
+    neither the plain sow nor Kogge's has anything in it -- and before the refusal became an
+    exception the request simply died, which a board cannot tell apart from the server being
+    gone.
+    """
+    call("/start", {"player_count": 2, "seed": 404})
+    for _ in range(14):
+        offered = call("/actions.json")[1]["action"]
+        if not offered:
+            break
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+    code, said = call("/sow.json")
+    assert code == 409, said
+    assert "no legal turn here sows" in said["error"], said
+
+
+def test_the_reach_is_chosen_by_the_caller_until_the_board_can_ask(call):
+    """Falsified by ignoring the query, which would serve the plain sow whatever was asked for.
+
+    Which building a sow uses is a question nobody can put yet -- legal_actions returns whole
+    turns and different reaches walk different distances, so one tree cannot hold them all. Until
+    the board can ask, the caller says, and the answer records which reach it is for.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    for _ in range(8):
+        if call("/sow.json")[0] == 200:
+            break
+        offered = call("/actions.json")[1]["action"]
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+    code, said = call("/sow.json?route_building=kogge")
+    assert code in (200, 409), said
+    if code == 200:
+        assert said["route_building"] == "kogge"
+    else:
+        assert "kogge" in said["error"], said

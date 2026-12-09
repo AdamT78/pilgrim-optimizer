@@ -216,6 +216,7 @@
     }
   },
   "route_building": null,
+  "route_secondary_building": null,
   "start_turn_building": null,
   "end_turn_building": null,
   "turns_recorded": 55,
