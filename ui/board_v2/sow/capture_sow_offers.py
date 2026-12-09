@@ -144,9 +144,16 @@ def _tools():
     """
     with engine_on_path(ROOT):
         from pilgrim.io.board import CannotProject, capture_sow
-        from pilgrim.io.board.sow import reach_name
         from pilgrim.io.scenarios import load_scenario
-    return load_scenario, capture_sow, reach_name, CannotProject
+    return load_scenario, capture_sow, CannotProject
+
+
+def _reach_label(one):
+    """What to call one reach in the summary line: a sentence, not a payload."""
+    first, second = one["route_building"], one["secondary_building"]
+    if first is None:
+        return "plain"
+    return first if second is None else "%s + %s" % (first, second)
 
 
 def main():
@@ -158,19 +165,10 @@ def main():
     ap.add_argument("--scenario", required=True,
                     help="a file in scenarios/playtest, without the .json; or a path from the "
                          "repository root to a scenario anywhere in scenarios/")
-    # THE SECOND HALF OF "WHICH RECORDING IS THIS". The scenario says which board; this says
-    # which reach across it, and a recording of the wrong one is as silently wrong as a
-    # recording of the wrong deal.
-    ap.add_argument("--route-building", default=None,
-                    help="record the sow as it stands using this route building, which the "
-                         "scenario must already own (e.g. cloisters); omit for the plain sow")
-    # AND THE SECOND HALF OF A REACH THAT HAS ONE. Kogge and Cloisters compose into a reach that
-    # is neither of them alone, and the engine answers it as such; without this the filter asks
-    # for a secondary of None and those turns are counted among the ones left out.
-    ap.add_argument("--secondary-building", default=None,
-                    help="record the reach this building makes TOGETHER with --route-building, "
-                         "which the scenario must already own as well (e.g. cloisters beside "
-                         "kogge); omit for a reach of one building")
+    # NO REACH FLAG ANY MORE, AND THAT IS THE WHOLE OF WHAT CHANGED HERE. This used to take
+    # --route-building and --secondary-building, because the tree covered one reach at a time.
+    # It covers all of them now -- see the note at the top of pilgrim/io/board/sow.py -- so the
+    # scenario and the relocation are the whole of "which recording is this".
     # AND THE DECISION THAT COMES BEFORE THE SOW. A relocation building is committed as a step
     # rather than carried on the sow, so this is not another reach: it is a question asked first,
     # whose answer is a different board to sow across.
@@ -194,15 +192,7 @@ def main():
     # A SECOND BUILDING WITH NO FIRST IS NOT A REACH. The filter would ask for a primary of None
     # beside a named secondary, which no action carries, and the refusal further down would blame
     # the scenario for it.
-    if args.secondary_building and not args.route_building:
-        raise SystemExit("--secondary-building names the SECOND half of a reach; give "
-                         "--route-building as well (e.g. --route-building kogge "
-                         "--secondary-building cloisters)")
-    if args.secondary_building and args.secondary_building == args.route_building:
-        raise SystemExit("--route-building and --secondary-building are both %r, and a reach of "
-                         "two buildings is two different ones" % args.route_building)
-
-    load, project, reach_name, CannotProject = _tools()
+    load, project, CannotProject = _tools()
     # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
     # This used to take the name alone, so a sow across a three- or four-seat board could not be
     # recorded at all without first copying the scenario into playtest.
@@ -211,8 +201,6 @@ def main():
     # A REFUSAL IS STILL AN EXIT HERE; see the same note in the buildings recorder.
     try:
         rec = project(loaded.state, loaded.config,
-                      route_building=args.route_building,
-                      secondary_building=args.secondary_building,
                       start_turn_building=args.start_turn_building,
                       end_turn_building=args.end_turn_building)
     except CannotProject as no:
@@ -237,13 +225,13 @@ def main():
                  ", or decline" if "skip" in root else " (and may not decline)"))
     else:
         print("  origins offered: %s" % [rec["positions"][i] for i in root["lit"]])
-    # WHAT 'LEFT OUT' COVERS, said in full, because it is now two things. A turn can be left out
-    # for sowing with a building this recording is not about, for hiring one mid-turn, or -- when
-    # an end-of-turn building is being recorded -- for giving that very building away as alms.
-    print("  %s: %d turns recorded, %d left out (a different reach, a hire%s)"
-          % (reach_name(rec["route_building"], rec["route_secondary_building"])
-             if rec["route_building"] else "plain sow", rec["turns_recorded"],
-             rec["turns_left_out"],
+    # WHAT 'LEFT OUT' COVERS, said in full, and it is one thing shorter than it was: a turn is
+    # no longer left out for using a reach this recording is not about, because there is no such
+    # thing now. What remains is a hire mid-turn and -- when an end-of-turn building is being
+    # recorded -- giving that very building away as alms.
+    print("  %s: %d turns recorded, %d left out (a hire%s)"
+          % (", ".join(_reach_label(one) for one in rec["reaches"]) or "no sow",
+             rec["turns_recorded"], rec["turns_left_out"],
              ", or donating the %s" % rec["end_turn_building"]
              if rec["end_turn_building"] else ""))
     if rec["end_turn_building"]:

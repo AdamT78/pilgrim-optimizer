@@ -58,9 +58,13 @@ MARK_JS = HERE / "duty_mark_rules.js"
 # draws from this file rather than working out what is legal; the long note at the top of
 # that script says why, and corrects what the first version of this comment claimed.
 #
-# IT MOVED UNDER ui/board_v2/ WITH THE RECORDER, which routes both to the lab lane. This
-# page reads the PLAIN recording and no other: the folder holds one per reach now, and the
-# ones with a route building in play light tiles further than a plain sow can walk.
+# IT MOVED UNDER ui/board_v2/ WITH THE RECORDER, which routes both to the lab lane. This page
+# reads ONE recording and no other. That used to be the plain one, chosen because the folder
+# held one per reach and the ones with a route building in play lit tiles further than a plain
+# sow can walk. There is no plain one any more: a reach is never asked of a player, so the
+# filter that made single-reach trees is gone and a recording covers every reach its board
+# offers. This file is the kogge_and_cloisters board, and the tiles it lights are every tile
+# that board's player can reach -- which is what the engine offers them.
 OFFERS = ROOT / "ui" / "board_v2" / "sow" / "recordings" / "duty_sow_offers.json"
 # The set dropdown, shared with the placement sheet so the two group the sets the same way.
 PICKER_JS = HERE / "duty_set_picker.js"

@@ -2333,11 +2333,13 @@ def _recorder_decisions(mod):
 def test_the_recording_the_sow_page_reads_is_walkable_and_speaks_the_recorders_vocabulary(mod):
     """Every node names a kind the recorder writes, lights something, and leads somewhere real.
 
-    ONE RECORDING, DELIBERATELY. The duty-sow page reads the plain one and no other, which
-    generate_duty_sow.py says in as many words. The folder's other recordings are held to this
-    same vocabulary over every one of their nodes by the lab lane, which also checks the shapes
-    only they have -- a relocation's `skip` target and what its `moves` conserves. Widening this
-    walk would duplicate that, and the vocabulary is the part that was wrong here.
+    ONE RECORDING, DELIBERATELY. The duty-sow page reads one of them and no other, which
+    generate_duty_sow.py says in as many words. It used to be the PLAIN recording, back when the
+    folder held one per reach; the folder holds one per BOARD now, each covering every reach its
+    position offers, and this is the kogge_and_cloisters one. The folder's others are held to
+    this same vocabulary over every one of their nodes by the lab lane, which also checks the
+    shapes only they have -- a relocation's `skip` target and what its `moves` conserves.
+    Widening this walk would duplicate that, and the vocabulary is the part that was wrong here.
 
     A recording is a snapshot: nothing in the page build can tell that the engine has moved on
     since it was taken. So what CAN be checked is checked -- that it is internally whole, and
@@ -2375,12 +2377,24 @@ def test_the_recording_the_sow_page_reads_is_walkable_and_speaks_the_recorders_v
 
 
 def test_the_two_vocabularies_differ_by_the_names_that_are_written_down(mod):
-    """Why the sow page can draw this recording at all, and what it would take to draw another.
+    """What the recorder writes, what the engine decides as a turn field, and the gap both ways.
 
-    Every node kind in the PLAIN recording is also a field of the engine's FullTurnAction, which
-    is what DECISION_FIELDS names -- so for that recording the marks vocabulary and the
-    recorder's happen to agree, and that agreement is why a marking can hang on what the page
-    lights. It is a fact about THIS recording, not about recordings.
+    THE FIRST HALF OF THIS WAS A COINCIDENCE, AND THE COINCIDENCE HAS ENDED. It asserted that
+    every node kind in duty_sow_offers.json was also a field of the engine's FullTurnAction --
+    true while that file was the PLAIN recording of a board that owns Cloisters, and true only
+    because the capture's reach filter kept every Cloisters turn out of it. The docstring said as
+    much: a fact about THAT recording, not about recordings. A recording covers every reach its
+    board offers now, so the file carries `omit` nodes -- the question Cloisters asks, which tile
+    the walk stepped over -- and the coincidence is gone.
+
+    NOTHING BROKE WITH IT. This page has always drawn `origin` and `route` and nothing else;
+    `selected_duty` has sat in the recording undrawn since the recording existed, and the page
+    says "(not shown here)" rather than going quiet. An `omit` node is one more of those.
+
+    SO WHAT IS CHECKED INSTEAD IS THE ADMISSION. The recording carries at least one kind this
+    page does not draw, and the page says which question it is declining -- because a sow that
+    stops lighting tiles with no word about why is indistinguishable from a broken page, and
+    that is the failure this file exists to catch.
 
     The gap is pinned in both directions so that a new name on either side arrives as a question
     rather than as a silent widening: `omit` and `relocation` are recorded and are not turn
@@ -2390,9 +2404,15 @@ def test_the_two_vocabularies_differ_by_the_names_that_are_written_down(mod):
     path = mod.ROOT / "ui" / "board_v2" / "sow" / "recordings" / "duty_sow_offers.json"
     rec = json.loads(path.read_text(encoding="utf-8"))
     kinds = {n["decision"] for n in rec["nodes"].values()}
-    assert kinds <= set(mod.DECISION_FIELDS), (
-        "the plain recording asks for %s, which the engine does not decide as a turn field"
-        % sorted(kinds - set(mod.DECISION_FIELDS)))
+    undrawn = kinds - set(mod.DRAWABLE_DECISIONS)
+    assert undrawn, (
+        "the recording asks nothing this page leaves undrawn, so the line below is about a "
+        "state nothing reaches -- it asks for %s and the page draws %s"
+        % (sorted(kinds), sorted(mod.DRAWABLE_DECISIONS)))
+    page = (mod.ROOT / "tools" / "ui_debug" / "duty_sow.html.tmpl").read_text(encoding="utf-8")
+    assert "(not shown here)" in page, (
+        "the page no longer says which question it is declining to draw, and it declines %s -- "
+        "so a sow that stops lighting tiles reads as the page being broken" % sorted(undrawn))
     recorded = set(_recorder_decisions(mod))
     assert recorded - set(mod.DECISION_FIELDS) == {"omit", "relocation"}, (
         "the recorder writes %s, which the engine does not decide as a turn field -- a new one "

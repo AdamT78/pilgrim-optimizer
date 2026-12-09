@@ -406,8 +406,12 @@
       "skip": "r-:"
     }
   },
-  "route_building": null,
-  "route_secondary_building": null,
+  "reaches": [
+    {
+      "route_building": null,
+      "secondary_building": null
+    }
+  ],
   "start_turn_building": "dormitory",
   "end_turn_building": null,
   "turns_recorded": 118,

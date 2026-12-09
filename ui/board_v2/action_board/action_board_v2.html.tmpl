@@ -1619,8 +1619,11 @@ var CITY_SLOT = "city";
 // running -- and that null is what tells every other path that the offers belong to the
 // lab toggle rather than to the engine.
 var SOWS = __SOW__;
-// WHICH ONE THE BUTTON WALKS. One recording covers one reach, because a page cannot ask which
-// building a sow is using and a union of several reaches is a lie about every one of them.
+// WHICH ONE THE BUTTON WALKS. A recording covers one BOARD, and every reach that board offers.
+// It used to cover one reach, on the grounds that a page cannot ask which building a sow is
+// using -- which is true, and the wrong conclusion. Nobody is ever asked: measured over every
+// position in the corpus, no position offers two turns differing only in the buildings their
+// route used, so the engine attributes a reach to a walk and the tree holds them all.
 var SOW = SOWS[0];
 
 // ============ WHICH DUTY IS ON WHICH TILE, AND WHICH COUNTER THE TILE CARRIES ==================
@@ -1779,7 +1782,7 @@ function sowLabel(rec){
   // Kogge+Cloisters recordings both read "kogge" and choosing the second entry loaded the first.
   // Every one of those was caught by the guard that ran both spellings over the real recordings,
   // and every one of them had already shipped. The build settles the name -- including the
-  // scenario, where two recordings of one reach would otherwise read alike -- and the picker
+  // scenario, where two recordings of one name would otherwise read alike -- and the picker
   // shows what it settled, which is one spelling and nothing to keep in step.
   return rec.label || "a recording the build did not name";
 }

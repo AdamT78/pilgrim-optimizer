@@ -8,13 +8,22 @@ MOVED OUT OF THE RECORDER so the tree can be built for the position a game is ac
 is the whole of what "steering the game from the board" needs from the sow. The script in
 ui/board_v2/sow/ is one caller of this now, and the one that writes the answer to a file.
 
-AND ONE THING DID NOT MOVE WITH IT, DELIBERATELY. `route_building` and `secondary_building` still
-filter the tree to ONE reach, because legal_actions returns whole turns and different reaches walk
-different distances -- merging them lights tiles the acolytes cannot reach, measured on
-kogge_and_cloisters_2p where the plain sow reaches `south`, Cloisters also `south_west`, and
-Kogge with Cloisters the City. Which building a sow uses is a question, and the page has no way to
-ask it yet. Until it does, a live board gets the plain sow the same way a recording did, and the
-turns left out are counted rather than quietly dropped.
+AND THE REACH IS NOT A QUESTION, WHICH IS WHY THERE IS NO LONGER A FILTER FOR IT. This recorded
+one reach at a time for most of its life -- plain, or Kogge, or Cloisters, or both -- on the
+reasoning that legal_actions returns whole turns and the page has no way to ask which building a
+sow uses. The second half of that is true and the conclusion was wrong.
+
+MEASURED ACROSS EVERY POSITION IN scenarios/: of 327 positions and 7,981 legal turns, 24 positions
+offer more than one reach and NOT ONE of them holds two turns that differ only in which reach the
+engine attributes the sow to. The reach always arrives with something else -- above all
+`sow_route_omitted_location`, because Cloisters works by stepping over a tile. So a player who
+walks a path and says which tile to give up has already decided which buildings the sow used.
+They never choose it; the engine attributes it.
+
+SO THE TREE HOLDS EVERY LEGAL TURN and the reach falls out of the path. On kogge_and_cloisters_2p
+that is 1,044 turns in 131 nodes with none left out, where the filtered tree held 55 and dropped
+989. The plain sow is still in there: it is the branch that gives up the tile just placed, which
+the `omit` question already asks.
 """
 
 from __future__ import annotations
@@ -106,25 +115,7 @@ def _moved_out(before, after):
     return gone[0]
 
 
-def reach_name(route_building, secondary_building):
-    """What to call the reach being recorded, in the one form every message here uses.
-
-    A REACH CAN BE TWO BUILDINGS. Kogge and Cloisters compose -- Kogge reverses the City spokes
-    and Cloisters lets one tile be stepped over -- and the engine answers that as a third reach,
-    distinct from either alone: from Construct in kogge_and_cloisters_2p the plain sow reaches
-    `south`, Cloisters also reaches `south_west`, and the two together reach `city`. The comment
-    on the filter below has said so since the filter was written; what it could not do was record
-    it, because the filter demanded a secondary of None.
-    """
-    if route_building is None:
-        return "no route building"
-    if secondary_building is None:
-        return route_building
-    return "%s + %s" % (route_building, secondary_building)
-
-
-def offers(state, config, eng, seat=None, route_building=None, start_turn_building=None,
-           end_turn_building=None, secondary_building=None):
+def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_building=None):
     """The offer tree for the active player's turn, as nodes a page can walk.
 
     A node id is the decisions taken to reach it: "" is before anything is chosen, "4" after
@@ -133,6 +124,7 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
     """
     nodes: dict[str, dict] = {}
     kept = left_out = 0
+    reaches_covered: set = set()
 
     # ---- THE QUESTION AFTER THE TURN -------------------------------------------------------
     # LIBRARY IS DORMITORY'S MIRROR, and the engine says so in one line: turn_steps offers a
@@ -322,38 +314,22 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         nonlocal kept, left_out
         every = [a for a in eng.legal_actions(st, config) if isinstance(a, eng.FullTurnAction)]
 
-        # ONE REACH AT A TIME, which is what `route_building` picks.
-        #
-        # legal_actions returns WHOLE TURNS, and a whole turn may sow with Kogge or Cloisters,
-        # which extend how far the acolytes travel. Projecting the next position without
-        # separating those unions three different offers into one lit set: from Construct in
-        # kogge_and_cloisters_2p the plain sow reaches `south`, cloisters also reaches
-        # `south_west`, and kogge+cloisters reaches `city` -- and the page lit all three as
-        # though they were equally free, two tiles further than the acolytes can actually walk.
-        #
-        # WHICH BUILDING A SOW USES IS NOT A QUESTION ABOUT A TILE, and the page has no way to
-        # ask it. So one recording covers one reach and says which; how many turns that leaves
-        # out is counted and written down rather than quietly dropped, or in a year the file
-        # reads as though the engine only ever offered one step.
-        #
-        # AND NOTHING IS HIRED IN ANY OF IT. The scenarios own their route buildings, so the
-        # filter is on what the sow USES. Turns that hire a building mid-turn are excluded as
-        # well, for the same reason the building choice is: the page cannot ask.
-        # AND NOT A TURN THAT GIVES THE BUILDING AWAY. give_alms may donate a building as its
-        # resolution, and donating the one this recording is about ends with the player not
-        # holding it -- so the engine offers no step and the question the recording exists to ask
-        # cannot be asked. Excluded and COUNTED, exactly like a hire: both are turns the page has
-        # no way to ask about, and a recording that dropped them in silence would read as the
-        # engine refusing a move it in fact allows.
-        # AND A REACH MAY BE TWO BUILDINGS, which is what `secondary_building` picks. It is
-        # `None` for every reach that is one building or none, so the three recordings that
-        # predate this ask exactly what they asked before: a secondary of None.
+        # EVERY LEGAL TURN, BECAUSE THE REACH IS NOT A QUESTION. See the note at the top of
+        # this file: no position in scenarios/ holds two turns that differ only in which route
+        # building the sow is attributed to, so a player walking a path and answering the omit
+        # question has already decided it. What is still left out is a turn that HIRES mid-sow,
+        # which is a question the board asks with the hire press rather than on the wheel, and a
+        # turn that donates the building a relocation is about -- both counted, never dropped in
+        # silence.
         actions = [a for a in every
-                   if a.sow_route_building_id == route_building
-                   and a.sow_route_secondary_building_id == secondary_building
-                   and a.hired_building_id is None
+                   if a.hired_building_id is None
                    and (end_turn_building is None
                         or a.donate_building_id != end_turn_building)]
+        # AND WHAT THE ENGINE ATTRIBUTED THEM TO, gathered as they are kept rather than asked
+        # for. It is the one thing a reader of the tree cannot work out from the nodes.
+        for one in actions:
+            reaches_covered.add((one.sow_route_building_id,
+                                 one.sow_route_secondary_building_id))
         kept += len(actions)
         left_out += len(every) - len(actions)
         if not actions:
@@ -459,9 +435,9 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
     if start_turn_building is None:
         if not sow_tree(state, ""):
             raise CannotProject(
-                "no legal turn here sows with %s and hires nothing -- the scenario has to own "
-                "the building already, because this page cannot ask which one to use"
-                % reach_name(route_building, secondary_building))
+                "no legal turn here sows without hiring something, so there is no tree to walk "
+                "-- every turn the engine offers here buys a building first, which the board "
+                "asks with the hire press rather than on the wheel")
         steps_left_out = len(eng.turn_steps(state, config))
     else:
         every_step = eng.turn_steps(state, config)
@@ -488,10 +464,9 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
             stage = "r%d:" % step.selected_position
             if not sow_tree(after, stage):
                 raise CannotProject(
-                    "taking %s at %d leaves no legal turn that sows with %s, so the page would "
-                    "light a tile that leads nowhere"
-                    % (start_turn_building, step.selected_position,
-                       reach_name(route_building, secondary_building)))
+                    "taking %s at %d leaves no legal turn that sows without hiring, so the page "
+                    "would light a tile that leads nowhere"
+                    % (start_turn_building, step.selected_position))
             lit.append(step.selected_position)
             moves[str(step.selected_position)] = {"from": frm, "to": to}
             nxt[str(step.selected_position)] = stage
@@ -533,14 +508,12 @@ def offers(state, config, eng, seat=None, route_building=None, start_turn_buildi
         "duty_tiles": payload["duty_tiles"],
         "root": "",
         "nodes": nodes,
-        # WHICH REACH THIS IS. None is the plain sow; a building id is that building's. The
-        # page labels the recording with it, so the name a reader picks from comes from the
-        # recording rather than from a filename somebody can rename.
-        "route_building": route_building,
-        # AND THE SECOND BUILDING OF THE REACH, when the reach is two. `None` on every recording
-        # of a single reach, which is what the ones written before this all are -- so the page
-        # reads a missing key and a null as the same thing, and nothing had to be re-recorded.
-        "route_secondary_building": secondary_building,
+        # THE REACHES THIS TREE COVERS, WHICH IS ALL OF THEM. Published as what the engine
+        # attributed rather than as what somebody asked for: a reader can see at a glance that a
+        # position offered Kogge, Cloisters and the two together, and the tree holds every one.
+        "reaches": [{"route_building": one, "secondary_building": two}
+                    for one, two in sorted(reaches_covered,
+                                           key=lambda pair: (pair[0] or "", pair[1] or ""))],
         # AND WHICH START-OF-TURN STEP IT COVERS, which is the other half of what makes two
         # recordings different. A plain sow and a plain sow with Dormitory in front of it reach
         # exactly as far as each other, so the reach alone cannot tell them apart and the picker
@@ -565,7 +538,7 @@ _ENGINE = _engine()
 def capture_sow(state, config, **chosen) -> dict:
     """The offer tree the board walks, projected from a position.
 
-    The reach arguments are passed through untouched: `route_building`, `secondary_building`,
-    `start_turn_building`, `end_turn_building`, `seat`.
+    `start_turn_building`, `end_turn_building` and `seat` are passed through. There is no reach
+    argument: the tree holds every reach the position offers, because the reach is not a question.
     """
     return offers(state, config, _ENGINE, **chosen)
