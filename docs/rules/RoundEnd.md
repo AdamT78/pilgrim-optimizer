@@ -52,10 +52,20 @@ Implemented now:
   start player, which is the rule.
 - Start-player selection as a real decision by the marker holder, in its own phase
 
-Deferred:
+Not happening, in two different ways. `ROUND_END_SEQUENCE` in `pilgrim/rules/round_end.py` is
+where this lives now, step by step and in order; what follows is the same thing in prose.
 
-- Dummy-acolyte automatic season-end movement in transition pipeline
-- Spatial board geometry and map-space calculations
+- **Unwired** -- dummy-acolyte season-end movement. `move_dummy_acolytes_end_of_season` is
+  written and has its own tests, and nothing in the round end calls it, so no played game has
+  ever moved a neutral group. What is missing is one call. Where inside the season-end block it
+  belongs is the part that is genuinely undecided.
+- **Inert** -- trade-route income. The step runs every round and pays nobody: a trade route is
+  built on the map, and `resolve_trade_route_income` says so itself -- every `trade_routes_count`
+  is 0 until map tile placement lands. The cornucopia case is the visible edge of it, a
+  per-player choice deliberately not built for a step with no income to choose about. What is
+  missing is a part of the game.
+- Spatial board geometry and map-space calculations, which is the part of the game above and is
+  not a round-end step.
 
 ## Round-end event order
 
