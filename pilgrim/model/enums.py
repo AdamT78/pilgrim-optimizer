@@ -83,6 +83,51 @@ class TurnPhase(Enum):
             raise ValueError(f"Unknown turn phase: {value}") from exc
 
 
+class RoundEndStep(Enum):
+    """The round end, named step by step, including the steps that do not exist yet.
+
+    THE ROUND END IS A LIST AND WAS ONLY EVER A RUN OF CODE. `_resolve_round_end_phases` walks
+    seven numbered comments; `docs/rules/RoundEnd.md` describes fifteen ordered events; and the
+    steps the rules call for that nobody has built are in neither, except as two lines under a
+    "Deferred" heading in the document. A step that exists only in prose is a step nothing can
+    check, nothing can report, and nothing trips over when it is skipped.
+
+    SO EVERY STEP IS NAMED HERE, implemented or not, and `ROUND_END_SEQUENCE` in
+    pilgrim/rules/round_end.py says which is which and in what order they run.
+
+    THE SHIP IS NOT A STEP OF ITS OWN. The engine advances a Ship marker and then advances the
+    round, which is one event told twice: in the physical game the ship marker IS how the table
+    keeps track of which round it is. The position is still kept, because the season ends and
+    the game ends are read off it, but what it means is the round number -- so it is named once,
+    as ROUND_ADVANCE. If a ship marker is later put on the map, it moves at round end.
+
+    TWO OF THESE STOP AND WAIT, and the rest run start to finish inside one action: the
+    Confession Boxes ask each player who can reach one, and the start-player selection asks
+    whoever won the marker. See ROUND_END_SEQUENCE, which says which.
+    """
+
+    EXCESS_CAP = "excess_cap"
+    ROUND_ADVANCE = "round_advance"
+    ALMS_SEASON_END = "alms_season_end"
+    # The two neutral groups move at a season end and nothing moves them. Placed beside the Alms
+    # scoring it belongs with rather than at the end where unbuilt things collect, and the
+    # position within the season-end block is the part that is NOT established -- see its entry
+    # in ROUND_END_SEQUENCE, which says so rather than implying a decision nobody made.
+    DUMMY_SEASON_MOVE = "dummy_season_move"
+    MERCHANT_ADVANCE = "merchant_advance"
+    TRADE_ROUTE_INCOME = "trade_route_income"
+    CONFESSION_BOXES = "confession_boxes"
+    FIRST_PLAYER_MARKER = "first_player_marker"
+    START_PLAYER_SELECTION = "start_player_selection"
+
+    @classmethod
+    def from_string(cls, value: str) -> RoundEndStep:
+        try:
+            return cls(value)
+        except ValueError as exc:
+            raise ValueError(f"Unknown round-end step: {value}") from exc
+
+
 class DutyStrength(Enum):
     """Relative control level at a duty position."""
 

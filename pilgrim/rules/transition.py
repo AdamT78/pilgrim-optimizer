@@ -4724,7 +4724,7 @@ def _resolve_round_end_phases(
     events: list[GameEvent] = []
     next_state = state
 
-    # 1) Excess cap
+    # RoundEndStep.EXCESS_CAP
     next_state, excess_events = apply_excess_resource_caps(
         next_state,
         actor=actor,
@@ -4732,7 +4732,13 @@ def _resolve_round_end_phases(
     )
     events.extend(excess_events)
 
-    # 2) Ship (round-marker) advance and completed-rounds tracking.
+    # RoundEndStep.ROUND_ADVANCE -- first half.
+    #
+    # THE SHIP IS HOW THE ROUND IS COUNTED, not a step beside the round. Its position is
+    # kept because the season ends and both game ends are read off it, and advancing it is
+    # the same event as advancing the round -- told twice in the engine and once at a real
+    # table, where the marker IS the round counter. The two halves stay apart in code only
+    # because a game end can land between them.
     from_ship = next_state.ship_position
     to_ship = advance_ship_position(from_ship, config.ship)
     next_state = next_state.with_ship_position(to_ship)
@@ -4777,7 +4783,7 @@ def _resolve_round_end_phases(
         )
         return next_state, tuple(events)
 
-    # 3) Round advance.
+    # RoundEndStep.ROUND_ADVANCE -- second half, and the one the players see.
     next_state = resolve_round_end(next_state, config.timing)
     events.append(
         GameEvent(
@@ -4791,7 +4797,12 @@ def _resolve_round_end_phases(
         )
     )
 
-    # 4) Season-end Alms scoring from metadata pilgrimage rounds.
+    # RoundEndStep.ALMS_SEASON_END
+    #
+    # AND RoundEndStep.DUMMY_SEASON_MOVE BELONGS IN THIS BLOCK AND IS NOT BUILT. The two
+    # neutral groups move at a season end and nothing here moves them. Named in
+    # ROUND_END_SEQUENCE so that it is visible in the order it belongs in rather than
+    # found missing by somebody reading the rulebook against this function.
     season_site_index = _pilgrimage_site_index_for_round(next_state)
     if season_site_index is not None:
         alms_result = resolve_alms_season_end(
@@ -4833,7 +4844,7 @@ def _resolve_round_end_phases(
         )
         return next_state, tuple(events)
 
-    # 5) Merchant advances once at round end.
+    # RoundEndStep.MERCHANT_ADVANCE
     if config.merchant.advance_at_round_end:
         from_duty = current_merchant_duty(next_state, config)
         next_merchant_position = advance_merchant_position(
@@ -4854,7 +4865,7 @@ def _resolve_round_end_phases(
             )
         )
 
-    # 6) Trade-route income from Merchant's current resource.
+    # RoundEndStep.TRADE_ROUTE_INCOME
     next_state, trade_route_income_events = resolve_trade_route_income(
         next_state,
         config=config,
@@ -4863,8 +4874,9 @@ def _resolve_round_end_phases(
     )
     events.extend(trade_route_income_events)
 
-    # 7) The Confession Boxes, if anyone has one, and then the marker. The round STOPS at whichever
-    # of those comes first, and everything above it has already run.
+    # RoundEndStep.CONFESSION_BOXES, then RoundEndStep.FIRST_PLAYER_MARKER, and the turn ends
+    # in RoundEndStep.START_PLAYER_SELECTION. These are the only steps that stop and wait --
+    # ROUND_END_SEQUENCE says which, and everything above runs start to finish right here.
     #
     # Nothing here needs to be resumable, which is why this pauses cheaply: steps 1 to 6 finish
     # before the first question is asked, so no half-run pipeline is ever left standing. What IS

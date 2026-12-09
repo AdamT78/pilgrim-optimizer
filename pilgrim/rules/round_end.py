@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from pilgrim.model.config import GameConfig
-from pilgrim.model.enums import EventType, PlayerId, TurnPhase
+from pilgrim.model.enums import EventType, PlayerId, RoundEndStep, TurnPhase
 from pilgrim.model.events import GameEvent, make_event_details
 from pilgrim.model.resources import Resources
 from pilgrim.model.state import GameState
@@ -143,6 +143,112 @@ def resolve_trade_route_income(
             )
         )
     return next_state, tuple(events)
+
+
+#: A step the pipeline runs and which changes the game.
+RUNS = "runs"
+#: A step the pipeline runs that can change nothing yet, because its input is always empty until
+#: a part of the game nobody has built arrives. The code is right and does nothing.
+INERT = "inert"
+#: A step whose rule IS written, and which the pipeline never calls. Not the same as unbuilt, and
+#: worth telling apart: what is missing is one line, not a rule.
+UNWIRED = "unwired"
+_STATUSES = (RUNS, INERT, UNWIRED)
+
+
+@dataclass(frozen=True)
+class RoundEndStepSpec:
+    """One step of the round end: what it is, whether it happens, and whether it stops.
+
+    `status` IS THREE THINGS AND NOT TWO, which a boolean hid. A step can be doing its job; it
+    can be running and incapable of changing anything, because what it reads is always empty
+    until a deferred part of the game lands; or its rule can be written and nothing can call it.
+    Those are three different pieces of work for whoever picks this up, and "built: False" said
+    the same word to the last two.
+
+    `waiting_on` is required of anything that is not RUNS. A step that is not doing its job and
+    does not say why is the shape of thing somebody deletes as dead code.
+
+    `pauses` says the step hands the table back and waits for an answer. Only two do, and
+    everything else in a round end runs start to finish inside the action that triggered it.
+    """
+
+    step: RoundEndStep
+    status: str
+    pauses: bool
+    says: str
+    waiting_on: str = ""
+
+    def __post_init__(self) -> None:
+        if self.status not in _STATUSES:
+            raise ValueError(f"{self.step.value} has status {self.status!r}, not one of "
+                             f"{', '.join(_STATUSES)}")
+        if self.status != RUNS and not self.waiting_on:
+            raise ValueError(f"{self.step.value} is {self.status} and does not say what for")
+        if self.status != RUNS and self.pauses:
+            raise ValueError(f"{self.step.value} is {self.status} and claims to pause, which is "
+                             "a promise about behaviour nothing makes good on")
+
+
+#: THE ROUND END, IN ORDER, AS DATA. What walks it today is `_resolve_round_end_phases` in
+#: pilgrim/rules/transition.py, which names each of these at the step that does it; a guard holds
+#: the two together, so a step added here and not there is a failure rather than a silence.
+#:
+#: ORDER IS THE POINT OF THE TABLE. A list of steps nobody can put in sequence answers none of the
+#: questions anybody asks of a round end -- does the Merchant move before the income it pays, does
+#: a season end score before the marker -- and those are exactly the questions that got written
+#: into a document and then drifted from the code.
+ROUND_END_SEQUENCE: tuple[RoundEndStepSpec, ...] = (
+    RoundEndStepSpec(
+        RoundEndStep.EXCESS_CAP, status=RUNS, pauses=False,
+        says="stone and wheat above six are reduced to six, for every real player"),
+    RoundEndStepSpec(
+        RoundEndStep.ROUND_ADVANCE, status=RUNS, pauses=False,
+        says="the round number goes up, which the Ship marker's position is how we count"),
+    RoundEndStepSpec(
+        RoundEndStep.ALMS_SEASON_END, status=RUNS, pauses=False,
+        says="on a pilgrimage round, the Alms leader scores and every marker returns to row 0"),
+    RoundEndStepSpec(
+        RoundEndStep.DUMMY_SEASON_MOVE, status=UNWIRED, pauses=False,
+        says="the two neutral groups move at a season end: the rearmost acolyte of each group "
+             "steps to the next unoccupied duty tile",
+        waiting_on="one call. move_dummy_acolytes_end_of_season in pilgrim/rules/dummy.py is "
+                   "written and has its own tests; nothing in the round end calls it, so no "
+                   "played game has ever moved a neutral group. Where inside the season-end "
+                   "block it goes is the part that is genuinely undecided"),
+    RoundEndStepSpec(
+        RoundEndStep.MERCHANT_ADVANCE, status=RUNS, pauses=False,
+        says="the Merchant moves one tile clockwise, once a round and not once a turn"),
+    RoundEndStepSpec(
+        RoundEndStep.TRADE_ROUTE_INCOME, status=INERT, pauses=False,
+        says="every player with trade routes takes the Merchant's new resource, which is why "
+             "this follows the move rather than preceding it",
+        waiting_on="the map. A trade route is built on it, and resolve_trade_route_income says "
+                   "so itself -- every trade_routes_count is 0 until map tile placement lands, "
+                   "so the step runs every round and pays nobody. The cornucopia case is the "
+                   "visible edge of it: paying in a wildcard would need a per-player choice at "
+                   "round end, and that choice is deliberately not built for a step with no "
+                   "income to choose about"),
+    RoundEndStepSpec(
+        RoundEndStep.CONFESSION_BOXES, status=RUNS, pauses=True,
+        says="each player who can reach a Confession Box decides whether to spend on two piety "
+             "they do not keep, in the turn order the round was played in"),
+    RoundEndStepSpec(
+        RoundEndStep.FIRST_PLAYER_MARKER, status=RUNS, pauses=False,
+        says="the marker goes to the highest effective piety; a tie walks clockwise from the "
+             "seat the round was played from, which is where the marker sits on the table"),
+    RoundEndStepSpec(
+        RoundEndStep.START_PLAYER_SELECTION, status=RUNS, pauses=True,
+        says="whoever won the marker names who begins the next round, and may name anyone"),
+)
+
+
+def round_end_step(step: RoundEndStep) -> RoundEndStepSpec:
+    """One step's entry, by name. Raises rather than returning None: every member has one."""
+    for spec in ROUND_END_SEQUENCE:
+        if spec.step is step:
+            return spec
+    raise KeyError(f"{step} is not in ROUND_END_SEQUENCE")
 
 
 def start_player_confession_order(state: GameState) -> tuple[PlayerId, ...]:
