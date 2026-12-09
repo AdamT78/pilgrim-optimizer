@@ -93,9 +93,9 @@ def _tools():
     what it found.
     """
     with engine_on_path(ROOT):
-        from pilgrim.io.board import capture_buildings
+        from pilgrim.io.board import CannotProject, capture_buildings
         from pilgrim.io.scenarios import load_scenario
-    return load_scenario, capture_buildings
+    return load_scenario, capture_buildings, CannotProject
 
 
 def main() -> int:
@@ -110,13 +110,18 @@ def main() -> int:
                          % (OUT.parent.name, OUT.name))
     args = ap.parse_args()
 
-    load, project = _tools()
+    load, project, CannotProject = _tools()
     # A NAME UNDER scenarios/playtest, OR A PATH TO ANYWHERE -- see recorders.scenario_path.
     # This used to take the name alone, which meant it could not be pointed at a three- or
     # four-seat position at all, because every scenario under playtest has two seats.
     path = scenario_path(args.scenario, default_dir=SCENARIOS, root=ROOT)
     scenario = load(str(path))
-    record = project(scenario.state, scenario.config)
+    # A REFUSAL IS STILL AN EXIT HERE. The projection raises CannotProject so a
+    # server can answer it; at a command line, saying why and stopping is right.
+    try:
+        record = project(scenario.state, scenario.config)
+    except CannotProject as no:
+        raise SystemExit(str(no)) from no
     record["scenario"] = path.stem
 
     out = out_path(args.out, default=OUT)

@@ -2195,32 +2195,39 @@ def test_a_reach_of_two_buildings_is_a_reach_of_its_own(gen):
 def test_the_capture_can_ask_for_a_reach_of_two_and_refuses_half_a_one(gen):
     """The filter takes both halves, and a secondary with no primary is refused before anything.
 
-    THIS GUARD READS A TOOL IT CANNOT RUN. capture_sow_offers.py imports the engine, which wants
-    Python 3.12 while this board builds under whatever is to hand -- the same split that keeps
-    the dummy seed restated rather than imported. So what is checked is the SHAPE of the ask: the
-    filter compares the secondary rather than demanding None, the flag exists, and the two ways
-    of asking for half a reach are refused with a sentence rather than by the filter quietly
-    matching nothing and the refusal blaming the scenario for it.
+    THIS GUARD READS TWO FILES IT CANNOT RUN, and it is two because the tree moved. The filter
+    is pilgrim/io/board/sow.py now, so a served game can be asked for a reach; the command line
+    and its refusals stayed in ui/board_v2/sow/capture_sow_offers.py. Both import the engine,
+    which wants Python 3.12 while this board builds under whatever is to hand -- the same split
+    that keeps the dummy seed restated rather than imported.
+
+    So what is checked is the SHAPE of the ask: the filter compares the secondary rather than
+    demanding None, the flag exists, and the two ways of asking for half a reach are refused with
+    a sentence rather than by the filter quietly matching nothing and the refusal blaming the
+    scenario for it.
 
     Falsify: put `is None` back in the filter; drop the flag; let a secondary stand alone.
     """
-    src = (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8")
-    code = _py_code(src)
+    script = _py_code(
+        (ROOT / "ui" / "board_v2" / "sow" / "capture_sow_offers.py").read_text(encoding="utf-8"))
+    projection = _py_code(
+        (ROOT / "pilgrim" / "io" / "board" / "sow.py").read_text(encoding="utf-8"))
 
-    assert "a.sow_route_secondary_building_id == secondary_building" in code, (
+    assert "a.sow_route_secondary_building_id == secondary_building" in projection, (
         "the filter still demands a secondary of None, so a reach of two buildings is counted "
         "among the turns left out and can never be recorded")
-    assert "sow_route_secondary_building_id is None" not in code, (
+    assert "sow_route_secondary_building_id is None" not in projection, (
         "the old single-reach filter is still in place somewhere")
-    assert '"--secondary-building"' in code, "there is no way to ask for the second half"
-    assert '"route_secondary_building": secondary_building' in code, (
-        "the recording does not carry the second half, so the page cannot name it")
+    assert '"route_secondary_building": secondary_building' in projection, (
+        "the tree does not carry the second half, so the page cannot name it")
+    assert '"--secondary-building"' in script, "there is no way to ask for the second half"
 
-    # THE TWO WAYS OF ASKING FOR HALF A REACH, each refused in words.
-    assert "if args.secondary_building and not args.route_building:" in code, (
+    # THE TWO WAYS OF ASKING FOR HALF A REACH, each refused in words, and both at the command
+    # line: they are about what somebody typed, not about the position.
+    assert "if args.secondary_building and not args.route_building:" in script, (
         "a secondary with no primary is not refused, and the filter would ask for a primary of "
         "None beside a named secondary -- which no action carries")
-    assert "args.secondary_building == args.route_building" in code, (
+    assert "args.secondary_building == args.route_building" in script, (
         "the same building may be given as both halves of a reach")
 
     # AND EVERY MESSAGE NAMES THE REACH THE SAME WAY, so a refusal can be matched to the ask.
@@ -2229,14 +2236,16 @@ def test_the_capture_can_ask_for_a_reach_of_two_and_refuses_half_a_one(gen):
     # found. The two refusals and the summary are asked for individually.
     # THE DEFINITION HAS THE SAME SHAPE AS A CALL, which is why it is taken out first -- counting
     # it among the callers is how `>= 3` came to pass with one refusal reverted.
-    assert "def reach_name(route_building, secondary_building):" in code, (
+    assert "def reach_name(route_building, secondary_building):" in projection, (
         "the reach has no one name any more, so each message can spell it differently")
-    calls = code.replace("def reach_name(route_building, secondary_building):", "")
+    calls = projection.replace("def reach_name(route_building, secondary_building):", "")
     assert calls.count("reach_name(route_building, secondary_building)") == 2, (
         "the two refusals do not both name the reach they were asked for, so one of them blames "
         "the scenario for a reach it was never asked about: %d of 2"
         % calls.count("reach_name(route_building, secondary_building)"))
-    assert 'reach_name(rec["route_building"], rec["route_secondary_building"])' in code, (
+    # AND THE SUMMARY IS THE COMMAND LINE'S, because it is a sentence printed at a person rather
+    # than a fact about the position.
+    assert 'reach_name(rec["route_building"], rec["route_secondary_building"])' in script, (
         "the summary does not say which reach was recorded, so a combined recording reads as "
         "though it were its primary alone")
 

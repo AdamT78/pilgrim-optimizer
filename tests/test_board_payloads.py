@@ -23,7 +23,7 @@ import pathlib
 
 import pytest
 
-from pilgrim.io.board import capture_buildings, capture_seats
+from pilgrim.io.board import capture_buildings, capture_seats, capture_sow
 from pilgrim.io.scenarios import load_scenario
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -36,7 +36,19 @@ SCENARIOS = ROOT / "scenarios"
 SOURCES = (
     (BOARD / "buildings" / "recordings", capture_buildings),
     (BOARD / "players" / "recordings", capture_seats),
+    (BOARD / "sow" / "recordings", capture_sow),
 )
+
+# THE SOW IS THE ONE PROJECTION WITH ARGUMENTS: which reach the tree is for, and which relocation
+# was asked alongside it. Every recording carries the ones it was made with, so the guard reads
+# them back rather than being configured, and the keys below are the only place the recording's
+# spelling and the projection's differ.
+SOW_FLAGS = {
+    "route_building": "route_building",
+    "route_secondary_building": "secondary_building",
+    "start_turn_building": "start_turn_building",
+    "end_turn_building": "end_turn_building",
+}
 
 
 def _scenario_path(stem: str) -> pathlib.Path:
@@ -76,10 +88,19 @@ def test_every_recording_is_what_the_projection_says_today(path, project):
     assert stem, "%s does not say which scenario it was taken from" % path.name
     scenario = load_scenario(str(_scenario_path(stem)))
 
-    fresh = project(scenario.state, scenario.config)
-    assert "scenario" in fresh and fresh["scenario"] is None, (
-        "the projection should publish an empty scenario field for the command line to fill; it "
-        "has %r" % fresh.get("scenario"))
+    # THE SOW IS THE ONE PROJECTION WITH ARGUMENTS, and the recording carries the ones it was
+    # made with. Read back out of the file rather than configured here: a recording whose flags
+    # were lost could not be checked at all, which is a good reason for them to be in it.
+    chosen = {argument: recorded.get(key) for key, argument in SOW_FLAGS.items()
+              if key in recorded}
+    fresh = project(scenario.state, scenario.config, **chosen)
+    # ABSENT OR EMPTY, BOTH OF WHICH MEAN "THE COMMAND LINE FILLS IT". The buildings and seats
+    # payloads publish the key and leave it null so the shape never changes; the sow payload does
+    # not publish it at all. What matters either way is that the projection does not NAME the
+    # scenario, because a payload is about a position and the file it came from is not.
+    assert fresh.get("scenario") is None, (
+        "the projection names the scenario itself (%r), so the field means two things"
+        % fresh.get("scenario"))
     fresh["scenario"] = stem
     assert recorded == fresh, (
         "%s was taken from %s and no longer matches what that position projects to -- re-record "
@@ -128,6 +149,7 @@ def test_the_projections_import_without_a_board_in_the_room():
 RECORDERS = (
     (BOARD / "buildings" / "capture_building_state.py", capture_buildings),
     (BOARD / "players" / "capture_player_state.py", capture_seats),
+    (BOARD / "sow" / "capture_sow_offers.py", capture_sow),
 )
 
 
@@ -164,3 +186,69 @@ def test_each_recorder_still_runs_and_writes_what_the_projection_says(script, pr
     assert written == fresh, (
         "%s writes something other than what the projection says for the same position"
         % script.name)
+
+
+def test_a_projection_refuses_with_an_exception_and_never_with_an_exit():
+    """Falsified by leaving a `raise SystemExit` in a payload module.
+
+    THEY WERE ALL SystemExit, because a command line was the only caller and ending the process
+    WAS the error report. A served game has exactly the same refusals and has to answer them: a
+    projection that exits takes the request's thread with it, which is how asking for a reach no
+    legal turn uses closed the connection without a word.
+
+    THE SCRIPTS STILL EXIT, and that is right at a command line -- they catch this and raise it.
+    What matters is that the choice belongs to the caller.
+    """
+    import ast
+
+    for module in ("buildings", "seats", "sow", "refusal"):
+        source = (ROOT / "pilgrim" / "io" / "board" / ("%s.py" % module)).read_text(
+            encoding="utf-8")
+        exits = [node.lineno for node in ast.walk(ast.parse(source))
+                 if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
+                 and isinstance(node.exc.func, ast.Name) and node.exc.func.id == "SystemExit"]
+        assert not exits, "pilgrim/io/board/%s.py exits at lines %s" % (module, exits)
+
+
+def test_a_reach_no_legal_turn_uses_is_refused_and_says_so():
+    """Falsified by returning an empty tree, which the board would draw as a turn with no moves.
+
+    AND IT IS NOT A RARE CASE. Fourteen decisions into a two-player game at seed 404, every legal
+    turn hires something -- so the plain sow has nothing in it and neither does Kogge's. A board
+    that is going to be played on has to be told that, which is the whole reason this is a
+    sentence rather than an empty dictionary.
+    """
+    from pilgrim.io.board import CannotProject, capture_sow
+    from pilgrim.io.transcript import Session
+
+    session = Session.start(player_count=2, seed=404)
+    for _ in range(14):
+        offered = session.legal()["action"]
+        if not offered:
+            break
+        session.decide("action", offered[0]["decision_id"])
+
+    with pytest.raises(CannotProject) as refused:
+        capture_sow(session.state, session.config)
+    assert "no legal turn here sows" in str(refused.value), refused.value
+
+
+@pytest.mark.parametrize("script", [
+    pytest.param(script, id=script.name) for script, _ in RECORDERS])
+def test_a_refusal_is_still_an_exit_at_the_command_line(script, tmp_path):
+    """Falsified by letting the exception out of a script, which prints a traceback at a person.
+
+    The projection raises so a server can answer; the script catches so a person gets a sentence
+    and a non-zero exit. Both halves, or the move has taken something away.
+    """
+    import subprocess
+    import sys
+
+    source = script.read_text(encoding="utf-8")
+    assert "except CannotProject" in source, (
+        "%s does not catch the refusal, so a person gets a traceback" % script.name)
+    done = subprocess.run(
+        [sys.executable, str(script), "--scenario", "nonesuch-scenario"],
+        capture_output=True, text=True, cwd=str(ROOT),
+        env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
+    assert done.returncode != 0 and "Traceback" not in done.stderr, done.stderr[-400:]

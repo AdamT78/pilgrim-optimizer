@@ -13,6 +13,8 @@ re-recording?
 
 from __future__ import annotations
 
+from pilgrim.io.board.refusal import CannotProject
+
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules.buildings import (
     END_OF_TURN_BUILDING_IDS,
@@ -147,7 +149,7 @@ def capture(state, config, eng: Engine) -> dict:
     windowed = set().union(*eng.hire_windows.values())
     missing = sorted(ids - windowed)
     if missing:
-        raise SystemExit(
+        raise CannotProject(
             "%s stands in this position and no hire window names %s -- see "
             "HIRE_WINDOW_BUILDING_IDS in pilgrim/rules/buildings.py, which has to name every "
             "building the board may draw"
@@ -155,7 +157,7 @@ def capture(state, config, eng: Engine) -> dict:
     catalogue = {str(entry.id) for entry in config.buildings.catalogue}
     stray = sorted(windowed - catalogue)
     if stray:
-        raise SystemExit(
+        raise CannotProject(
             "the hire windows name %s, which the building catalogue does not contain -- a "
             "renamed building leaves its old name behind in a window" % ", ".join(stray))
 
