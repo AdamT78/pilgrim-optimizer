@@ -1397,6 +1397,20 @@ LINES = {
     # stack actually holds something this player may take. Offering a hire that will be refused
     # is the board promising what it cannot do, which is the whole fault the windows were
     # written against.
+    # AND THE TWO THE CHIPS CANNOT NAME, which is a different kind of line from the rest of these.
+    #
+    # THE STRIP DESCRIBES A TURN -- sow, then act -- and the engine has two phases that are not
+    # part of one. Naming the start player is the clearest: the engine says so where the phase is
+    # declared, "a phase rather than a step inside a turn, because the player who answers is not
+    # the player whose turn just ended and may not be either of them". So neither chip lights and
+    # the line carries the question instead, which is the true thing to show -- no turn is
+    # happening.
+    #
+    # WITHOUT THE NAME IN THEM, because which player is asked is a fact of the position and this
+    # file has never known one. The page puts the chair in front of the phrase, the way the payee
+    # line already does.
+    "startPlayer": "choose who begins the round",
+    "confession": "may spend two piety at the Confession Box",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
