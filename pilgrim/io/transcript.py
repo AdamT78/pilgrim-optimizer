@@ -1,0 +1,324 @@
+"""A game as a setup and the decisions taken from it, in the order they were taken.
+
+ONE SENTENCE IS THE WHOLE IDEA: a game is a setup and an ordered list of decisions, and everything
+else is derived. The position after any number of them is `position_at`; a save is the transcript
+itself; a playback is the same projection at a different index; and a line a search chose is a
+list of this shape, so a human can read it on the board that plays the game.
+
+NOT `write_replay_log`, WHICH IS A DIFFERENT THING WITH A SIMILAR NAME. That writes a state
+snapshot and the events a turn produced -- the engine's OUTPUT, a record of what happened. This is
+the engine's INPUT: what was chosen. The distinction is the point rather than a nicety. Replaying
+events re-applies effects and goes stale the moment a rule changes; replaying decisions asks the
+engine again and is still right afterwards, or fails loudly where the rule moved under it.
+
+WHY IT IS SAFE TO BUILD ON. Every use of `random` in this package is in `pilgrim/setup/generator`,
+seeded; nothing in `pilgrim/rules/` touches it. So a position IS a function of its setup and its
+decisions, and `test_a_transcript_replays_to_the_position_it_came_from` holds that after EVERY
+decision rather than at the end of a game, because a spine resting on determinism and not testing
+it is resting on a hope.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import enum
+import json
+import pathlib
+import tempfile
+from dataclasses import dataclass, field
+from typing import Any
+
+from pilgrim.io.scenarios import load_scenario
+from pilgrim.model.actions import action_id
+from pilgrim.rules.transition import (
+    apply_action,
+    apply_turn_step,
+    legal_actions,
+    turn_step_id,
+    turn_steps,
+)
+from pilgrim.setup.generator import generate_setup_scenario
+
+# THE TWO KINDS OF INPUT A TURN TAKES, AND WHY THEY SHARE ONE LIST.
+#
+# The engine is asked two different questions by two different functions: `apply_action` takes the
+# turn's action and `apply_turn_step` takes a committed building step -- a relocation, a hire --
+# and a turn can interleave them, a hire first and the action after. Two lists would have to be
+# zipped back together in the right order to replay, and the order is the only thing that cannot
+# be recovered afterwards. So: one list in the order things happened, each entry saying which kind
+# it is, and replay is a fold rather than a merge.
+KIND_ACTION = "action"
+KIND_TURN_STEP = "turn_step"
+KINDS = (KIND_ACTION, KIND_TURN_STEP)
+
+# WHO MAY HOLD A SEAT. Taken from the vocabulary the old play server already used rather than
+# invented here, because a transcript that calls them something else makes two names for one idea.
+ROLE_HUMAN = "human"
+ROLE_BOT = "bot"
+ROLES = (ROLE_HUMAN, ROLE_BOT)
+
+
+@dataclass(frozen=True, slots=True)
+class Setup:
+    """Where a game started, said twice on purpose.
+
+    BOTH THE SEED AND THE POSITION IT GREW INTO. The seed alone is small and regenerable and would
+    have broken every old save the day `generate_setup_scenario` changed -- quietly, by replaying
+    into a different game. The generated scenario alone is durable and says nothing about where it
+    came from. Keeping both costs a few kilobytes and buys a guard: replay starts from the stored
+    `scenario`, and `regenerates()` asks whether the seed still produces it, so generator drift is
+    a loud failure instead of a corrupted history.
+
+    THE SEED IS ALSO THE PLAYER'S. It is chosen beside the player count when a game is started,
+    which makes it something somebody picked rather than an implementation detail, and something
+    they will want to see again.
+    """
+
+    player_count: int
+    seed: int
+    scenario: dict[str, Any]
+
+    def regenerates(self) -> bool:
+        """Does the seed still produce the position stored beside it?"""
+        return generate_setup_scenario(
+            player_count=self.player_count, seed=self.seed
+        ) == self.scenario
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """One thing somebody chose, named the way the engine names it.
+
+    THE ID IS THE DURABLE PART and `fields` is the audit trail. `action_id` is readable and is
+    deliberately not a position in a list -- a menu index means nothing once the list is
+    regenerated -- so quoting it back survives the options being generated in another order. The
+    fields are kept beside it because a transcript nobody can read is a transcript nobody checks.
+
+    AND IT SAYS WHO. Nothing in the first milestone needs the seat and the role, and both are one
+    field now and a migration later: a server deciding whose submission to accept needs them, and
+    so does anyone reading a search's line who wants to know which decisions were a person's.
+    """
+
+    kind: str
+    decision_id: str
+    seat: str
+    role: str = ROLE_HUMAN
+    fields: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise ValueError("a decision is %s, not %r" % (" or ".join(KINDS), self.kind))
+        if self.role not in ROLES:
+            raise ValueError("a seat is held by %s, not %r" % (" or ".join(ROLES), self.role))
+
+
+@dataclass(frozen=True, slots=True)
+class Transcript:
+    """A setup and the decisions taken from it. The whole of a saved game."""
+
+    setup: Setup
+    decisions: tuple[Decision, ...] = ()
+
+    def with_decision(self, decision: Decision) -> Transcript:
+        return dataclasses.replace(self, decisions=self.decisions + (decision,))
+
+    def truncated_to(self, count: int) -> Transcript:
+        """The same game with the last decisions taken back.
+
+        UNDO IS TRUNCATION, which is the one place this list is not append-only. The old server's
+        reset-turn is this with a count that walks back to the start of a turn. Playback has to
+        know a game it is reading may have had moves taken back -- what it cannot see is a move
+        that was taken back, because it is not here.
+        """
+        if not 0 <= count <= len(self.decisions):
+            raise ValueError("cannot keep %d of %d decisions" % (count, len(self.decisions)))
+        return dataclasses.replace(self, decisions=self.decisions[:count])
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "setup": {
+                "player_count": self.setup.player_count,
+                "seed": self.setup.seed,
+                "scenario": self.setup.scenario,
+            },
+            "decisions": [
+                {
+                    "kind": d.kind,
+                    "decision_id": d.decision_id,
+                    "seat": d.seat,
+                    "role": d.role,
+                    "fields": d.fields,
+                }
+                for d in self.decisions
+            ],
+        }
+
+    @classmethod
+    def from_json(cls, raw: dict[str, Any]) -> Transcript:
+        setup_raw = raw["setup"]
+        return cls(
+            setup=Setup(
+                player_count=int(setup_raw["player_count"]),
+                seed=int(setup_raw["seed"]),
+                scenario=dict(setup_raw["scenario"]),
+            ),
+            decisions=tuple(
+                Decision(
+                    kind=str(d["kind"]),
+                    decision_id=str(d["decision_id"]),
+                    seat=str(d["seat"]),
+                    role=str(d.get("role", ROLE_HUMAN)),
+                    fields=dict(d.get("fields") or {}),
+                )
+                for d in raw.get("decisions") or ()
+            ),
+        )
+
+
+def _plain(value: Any) -> Any:
+    """JSON-able, and structured all the way down -- enums by value, tuples as lists."""
+    if isinstance(value, enum.Enum):
+        return value.value
+    if isinstance(value, (tuple, list)):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    return value
+
+
+# WHERE THE CONFIG FILES ARE, FOUND FROM THIS PACKAGE. The same way `_default_buildings_path`
+# in scenarios.py finds them, and for the same reason: a scenario written to a temporary
+# directory has no repository above it to resolve `configs/board.json` against.
+_CONFIGS = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _loaded(setup: Setup, workspace: pathlib.Path):
+    """The setup's scenario, as the engine's loader wants it.
+
+    A FILE BECAUSE THE LOADER TAKES A PATH. `load_scenario` resolves the board, duty and config
+    files against the scenario it was handed, so a dictionary has nowhere to resolve from.
+    Written once per load rather than once per decision: replaying a hundred decisions writes one
+    file, not a hundred. A `load_scenario_from_mapping` would remove even that and is the obvious
+    next tidy-up; it is not done here because it changes the loader for everybody.
+
+    AND THE COPY IS WHAT GETS THE ABSOLUTE PATHS, not the stored scenario. `setup.scenario` has to
+    stay exactly what the generator produced, or `regenerates()` compares a rewritten dictionary
+    against a fresh one and reports drift that is this function's doing.
+    """
+    raw = dict(setup.scenario)
+    for key, value in list(raw.items()):
+        if key.endswith("_file") and isinstance(value, str) and not pathlib.Path(value).is_absolute():
+            raw[key] = str(_CONFIGS / value)
+    path = workspace / "setup.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    return load_scenario(str(path))
+
+
+def _match(options, wanted_id: str, naming) -> Any:
+    for option in options:
+        if naming(option) == wanted_id:
+            return option
+    raise LookupError(
+        "no option here is %r; the engine offers %s"
+        % (wanted_id, ", ".join(sorted(naming(o) for o in options)) or "nothing")
+    )
+
+
+def position_at(transcript: Transcript, index: int | None = None):
+    """The position after the first `index` decisions, or after all of them.
+
+    THE IDS ARE RE-DERIVED AND NEVER TRUSTED. Each decision quotes an id; this asks the engine for
+    what is legal HERE and matches the id against it. A transcript therefore cannot describe a move
+    the rules do not allow -- not when it was written and not years later -- and a rule that moved
+    under an old transcript fails here, by name, rather than producing a position nobody ever
+    played. That is the whole reason to store decisions rather than positions.
+    """
+    taken = transcript.decisions if index is None else transcript.decisions[:index]
+    with tempfile.TemporaryDirectory(prefix="pilgrim-transcript-") as tmp:
+        loaded = _loaded(transcript.setup, pathlib.Path(tmp))
+        state, config = loaded.state, loaded.config
+        for number, decision in enumerate(taken, start=1):
+            try:
+                if decision.kind == KIND_ACTION:
+                    action = _match(legal_actions(state, config), decision.decision_id, action_id)
+                    state = apply_action(state, action, config).state
+                else:
+                    step = _match(turn_steps(state, config), decision.decision_id, turn_step_id)
+                    state = apply_turn_step(state, config, step)
+            except LookupError as miss:
+                raise LookupError(
+                    "decision %d of %d (%s %r) cannot be taken from the position the ones before "
+                    "it produced: %s"
+                    % (number, len(taken), decision.kind, decision.decision_id, miss)
+                ) from miss
+    return state
+
+
+class Session:
+    """A game being played: a transcript, and the position it has reached.
+
+    IT HOLDS THE POSITION AS A CACHE AND NOT AS THE TRUTH. The truth is the transcript, which is
+    why `position_at` exists beside this and why the guard compares the two after every decision.
+    A process that lost the cache could rebuild it; a process that lost the transcript has lost
+    the game.
+    """
+
+    def __init__(self, transcript: Transcript) -> None:
+        self.transcript = transcript
+        self._workspace = tempfile.TemporaryDirectory(prefix="pilgrim-session-")
+        loaded = _loaded(transcript.setup, pathlib.Path(self._workspace.name))
+        self.config = loaded.config
+        self.state = loaded.state
+        for decision in transcript.decisions:
+            self._advance(decision)
+
+    @classmethod
+    def start(cls, *, player_count: int, seed: int) -> Session:
+        """A new game, from the two things a player chooses."""
+        scenario = generate_setup_scenario(player_count=player_count, seed=seed)
+        return cls(Transcript(setup=Setup(player_count, seed, scenario)))
+
+    def legal(self) -> dict[str, list[dict[str, Any]]]:
+        """Everything that may be decided here, each with the id to quote back."""
+        return {
+            KIND_ACTION: [
+                {"decision_id": action_id(a), "type": type(a).__name__,
+                 "fields": _plain(dataclasses.asdict(a))}
+                for a in legal_actions(self.state, self.config)
+            ],
+            KIND_TURN_STEP: [
+                {"decision_id": turn_step_id(s), "type": type(s).__name__,
+                 "fields": _plain(dataclasses.asdict(s))}
+                for s in turn_steps(self.state, self.config)
+            ],
+        }
+
+    def decide(self, kind: str, decision_id: str, *, role: str = ROLE_HUMAN) -> Decision:
+        """Take one decision: match it, apply it, and write it down.
+
+        THE SEAT IS NOT AN ARGUMENT. It is the acting player, the way it is for every action the
+        engine takes, and letting a caller name one would let a transcript record a chooser the
+        position does not agree with.
+        """
+        seat = self.state.active_player.name.lower()
+        decision = Decision(kind=kind, decision_id=decision_id, seat=seat, role=role,
+                            fields=self._fields_of(kind, decision_id))
+        self._advance(decision)
+        self.transcript = self.transcript.with_decision(decision)
+        return decision
+
+    def _fields_of(self, kind: str, decision_id: str) -> dict[str, Any]:
+        options = self.legal()[kind]
+        for option in options:
+            if option["decision_id"] == decision_id:
+                return option["fields"]
+        raise LookupError("nothing legal here is %r" % decision_id)
+
+    def _advance(self, decision: Decision) -> None:
+        if decision.kind == KIND_ACTION:
+            action = _match(legal_actions(self.state, self.config), decision.decision_id,
+                            action_id)
+            self.state = apply_action(self.state, action, self.config).state
+        else:
+            step = _match(turn_steps(self.state, self.config), decision.decision_id, turn_step_id)
+            self.state = apply_turn_step(self.state, self.config, step)
