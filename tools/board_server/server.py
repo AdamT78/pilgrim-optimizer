@@ -4,6 +4,7 @@ STANDARD LIBRARY ONLY, like the server before it: pyproject declares `dependenci
 framework for six routes would be the first one.
 
     POST /start          {player_count, seed?}  or  {transcript}   -- new game, or resume a saved one
+    GET  /              the board itself, so its payloads are same-origin
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
@@ -26,6 +27,7 @@ player pressing buttons on one page does not need protecting from themselves.
 from __future__ import annotations
 
 import json
+import pathlib
 import random
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +42,12 @@ from pilgrim.io.board import (
 from pilgrim.io.transcript import KINDS, ROLE_HUMAN, ROLES, Session, Transcript
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
+
+#: The built board. Named here rather than passed in: there is one board_v2 and a server
+#: that could be pointed at any page would be a way to serve a board the payloads are not
+#: about.
+PAGE = (pathlib.Path(__file__).resolve().parents[2]
+        / "ui" / "board_v2" / "action_board" / "generated" / "action_board_v2.html")
 
 
 class NoGame(Exception):
@@ -162,7 +170,9 @@ class BoardHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:                    # noqa: N802 -- the base class's spelling
         route = self.path.split("?", 1)[0]
         server = self.server
-        if route == "/state.json":
+        if route in ("/", "/index.html"):
+            self._page()
+        elif route == "/state.json":
             self._answer(lambda: view_payload(server.game().state, server.game().config))
         elif route == "/buildings.json":
             self._answer(lambda: capture_buildings(server.game().state, server.game().config))
@@ -189,6 +199,34 @@ class BoardHandler(BaseHTTPRequestHandler):
             self._answer(lambda: server.game().transcript.to_json())
         else:
             self._send(404, {"error": "no route %s" % route})
+
+    def _page(self) -> None:
+        """The board, served from the same origin as the JSON it will go on to ask for.
+
+        WHY THE SERVER HANDS OUT THE PAGE AT ALL. The board asks `/state.json` once when it opens
+        and draws a live position if something answers. Opened from disk that fetch fails before
+        it leaves the machine, which is the static board and is the point -- but it also fails
+        across origins, so a page loaded from a file and a server running on a port would never
+        meet. Serving the page is what puts them on the same origin.
+
+        BUILT, NOT BUILDABLE FROM HERE. The page is 7.8 MB of inlined art and this process has no
+        business building it; it says where the builder is instead of serving nothing and letting
+        a blank tab be the error message.
+        """
+        if not PAGE.is_file():
+            self._send(503, {"error": "the board has not been built. Run "
+                                      "ui/board_v2/action_board/generate_action_board_v2.py, "
+                                      "which writes %s" % PAGE.name})
+            return
+        body = PAGE.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        # NOTHING CACHED, because the board is rebuilt while somebody has it open and a stale one
+        # draws a position the server is no longer in.
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self) -> None:                   # noqa: N802
         route = self.path.split("?", 1)[0]

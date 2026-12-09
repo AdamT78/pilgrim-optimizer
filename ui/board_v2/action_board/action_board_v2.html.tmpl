@@ -1334,7 +1334,7 @@ __FIGURE_VARS__
       <div class=btns><button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button> <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button></div></div>
   </details>
   <details open><summary>the sow</summary>
-    <div class=row><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording is captured per reach -- the plain sow, or the sow as it stands with route buildings the scenario already owns -- because the engine is asked one reach at a time. The build then folds every SMALLER reach of the same position into each of them, since holding a building never obliges you to use it: the Kogge sow offers the plain routes as well, and where a smaller sow is already finished the question a bigger one asks may be declined with the confirm. Two recordings of one reach on different boards are told apart by their scenario. Choosing here loads nothing; the button does"></select></div>
+    <div class=row id=rowSow><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording is captured per BOARD and holds every reach that board offers -- the plain routes, and the further ones its route buildings open -- because a reach is never asked of a player: the engine attributes one to a walk. Recordings are named for the relocation asked around the sow, and two of one name are told apart by their scenario. Choosing here loads nothing; the button does"></select></div>
     <div class=btns><button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button></div>
     <label class=chk><input type=checkbox id=cAuto checked title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
   </details>
@@ -9064,13 +9064,82 @@ document.addEventListener("keydown", function(e){
 });
 
 window.addEventListener("resize", fit);
-drawPhases();
-draw();
-drawCanvas();        // sizes the stage round the board, and ends in fit()
-// DECODE NOW SO THE FIRST CLICK CAN SOUND. The context is born suspended and the first gesture
-// resumes it; what cannot be hurried is the decoding, so it happens here rather than on a click.
-sfxWake();
-sfxBadge();
-if (BUILD.notes && BUILD.notes.length) note(BUILD.notes.join("  ·  "));
+
+// ============ IS THERE A GAME BEHIND THIS PAGE? ================================================
+//
+// THE SAME FILE IS OPENED BOTH WAYS AND THE BUILD CANNOT KNOW WHICH. Served by the board server
+// it has a position to draw; opened from disk it has the recordings inlined above and nothing
+// else. Nothing written at build time can tell the two apart, so the page asks once.
+//
+// `/state.json` IS THE QUESTION BECAUSE IT IS THE CHEAPEST ONE THE SERVER ANSWERS. From a file://
+// page the fetch fails before it leaves the machine -- there is no host to look up and no socket
+// to open -- so the static board pays a rejected promise and not a round trip.
+//
+// AND THE BOARD IS DRAWN ONCE, AFTER THE ANSWER. Drawing the recordings first and swapping them
+// out would show a board that is not the game, briefly, every single time -- and "briefly" is
+// exactly how long somebody looks before they click.
+var SERVED = false;
+
+function firstDraw(){
+  drawPhases();
+  draw();
+  drawCanvas();        // sizes the stage round the board, and ends in fit()
+  // DECODE NOW SO THE FIRST CLICK CAN SOUND. The context is born suspended and the first gesture
+  // resumes it; what cannot be hurried is the decoding, so it happens here rather than on a click.
+  sfxWake();
+  sfxBadge();
+  // AND WHAT THE DRESSING COULD NOT SAY IN A BUILD GOES OUT WITH THE BUILD'S OWN NOTES. A served
+  // game is dealt too late to be refused, so an unnamed building or a deal that overflows the
+  // column arrives here as a line rather than as a stopped build. See DRESS_NOTES.
+  var said = (BUILD.notes || []).concat(DRESS_NOTES);
+  if (said.length) note(said.join("  ·  "));
+}
+
+function askServer(path){
+  return fetch(path, {cache: "no-store"}).then(function(answer){
+    if (!answer.ok) throw new Error(path + " answered " + answer.status);
+    return answer.json();
+  });
+}
+
+function findTheGame(then){
+  if (typeof fetch !== "function") return then(false);
+  askServer("/state.json").then(function(){
+    return Promise.all([
+      askServer("/buildings.json"),
+      askServer("/seats.json"),
+      // AND THE SOW IS ALLOWED TO BE ABSENT, which the other two are not. A position that is not
+      // at a sow has no tree to project and the server says so with a refusal rather than an
+      // empty one; the board keeps the recordings for the walk button in that case, because a
+      // walk over a recording is still the only thing that button has ever done.
+      askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; })
+    ]);
+  }).then(function(got){
+    BUILDINGS = dressBuildings(got[0]);
+    SEATS = dressSeats(got[1]);
+    if (got[2]){
+      got[2].label = "live";
+      SOWS = [got[2]];
+      SOW = SOWS[0];
+      // AND THE BOARD IS RE-DEALT WITH IT, because a position is a different game from the one
+      // the recordings were taken in and the Merchant starts on ITS Taxation tile.
+      DEAL = dealFrom(SOW);
+      S.merchant = MERCHANT_AT;
+    }
+    then(true);
+  }, function(){ then(false); });
+}
+
+findTheGame(function(served){
+  SERVED = served;
+  if (served){
+    // THE PICKER IS PUT AWAY RATHER THAN LEFT LYING. It chooses between recordings and there is
+    // one position here; an entry that loaded a recorded board over a live game would be the
+    // one control on this page that can lie about which game you are looking at.
+    var row = document.getElementById("rowSow");
+    if (row) row.style.display = "none";
+  }
+  firstDraw();
+});
 </script>
 </html>
