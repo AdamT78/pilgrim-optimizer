@@ -1713,7 +1713,7 @@ def test_a_corrected_plate_can_be_re_derived_from_its_source(checker, metrics):
         % (len(corrected), len(filed_plates)))
 
 
-def test_a_recorded_camera_keeps_the_ring_it_was_read_from(checker, metrics):
+def test_a_recorded_camera_keeps_the_ring_it_was_read_from(checker, metrics, needs_ring_fitting):
     """A hand-recorded angle has to keep its evidence, or it is only testimony.
 
     A plate may record a camera read off the measuring ring its generation carried, because a
@@ -2994,6 +2994,50 @@ def checker():
     return m
 
 
+
+# THE TWO NAMES THAT MEAN "THIS IS MEASURING A RING", WRITTEN ONCE. They were written twice --
+# the guard below searched for one pair and checked a second pair still existed -- so renaming
+# one upstream would have left the search matching nothing while the check that was supposed to
+# notice went on passing against its own copy.
+RING_READERS = ("ring_ellipse", "has_measuring_ring")
+
+
+def ring_fitting_is_available(metrics):
+    """The whole of what `needs_ring_fitting` does, as a function something can test.
+
+    A FIXTURE'S ASSERTION IS HARD TO FALSIFY FROM INSIDE A GREEN ENVIRONMENT, which is the one
+    place it never fires. Pulled out here so a guard can hand it a module that says it has no
+    scipy and watch it refuse, rather than the suite trusting a line that only runs on the days
+    somebody's install is incomplete.
+    """
+    assert metrics.HAVE_SCIPY, (
+        "scipy is not installed, so every ring refuses to fit and these guards blame the plate. "
+        "It is declared in the dev extra -- install it with `pip install -e '.[dev]'` or "
+        "`uv pip install scipy`.")
+
+
+@pytest.fixture
+def needs_ring_fitting(metrics):
+    """Fail with the cause rather than with the symptom when scipy is not installed.
+
+    EVERY RING MEASUREMENT GOES THROUGH scipy AND THE MODULE IS WRITTEN TO DEGRADE WITHOUT IT.
+    That is right for the asset checker, which simply stops offering what it cannot compute, and
+    it made `None` mean two things here: "this ring is open or occluded" and "the library that
+    would have told you is absent". A good plate then reported that its ring does not fit, which
+    sends the reader to the artwork and costs an afternoon.
+
+    AND ONE GUARD IN THIS FILE WAS SATISFIED BY THE ABSENCE. test_a_plate_without_a_ring_takes_
+    the_path_it_always_took asserts ring_ellipse is None for every committed plate -- true
+    without scipy for every image there has ever been, so it passed while proving nothing.
+
+    IT FAILS RATHER THAN SKIPPING, which is the position pyproject.toml already takes about this
+    dependency in as many words: a guard that skips when its subject is missing is a guard that
+    reports green on the days it has nothing to say.
+    """
+    ring_fitting_is_available(metrics)
+    return metrics
+
+
 @pytest.fixture(scope="module")
 def metrics():
     spec = importlib.util.spec_from_file_location(
@@ -4221,7 +4265,7 @@ def _band_ring(metrics, degrees, a=690, t=9, W=1600, H=900):
     return Image.fromarray(px, "RGBA"), b / a
 
 
-def test_the_ring_is_fitted_and_not_merely_bounded(metrics):
+def test_the_ring_is_fitted_and_not_merely_bounded(metrics, needs_ring_fitting):
     """The bias that was there from the start, and is larger than a plate's whole tolerance.
 
     Filling a ring recovers its OUTER edge, and an outer edge is a fatter ellipse than the
@@ -4272,7 +4316,7 @@ def test_the_ring_is_fitted_and_not_merely_bounded(metrics):
         "exercise the bias the fit exists to remove" % err)
 
 
-def test_a_ring_measures_the_camera_a_ragged_plate_cannot_show(metrics, ragged):
+def test_a_ring_measures_the_camera_a_ragged_plate_cannot_show(metrics, ragged, needs_ring_fitting):
     """The point of the ring: the tile inside it can be any shape at all.
 
     This plate's own outline reads 27.5 degrees and the number is meaningless -- it is a ragged
@@ -4320,7 +4364,7 @@ def test_stripping_the_ring_returns_the_tile_untouched(metrics, ragged):
     assert np.array(metrics.crop_to_art(plain)).shape == before.shape
 
 
-def test_the_ring_takes_its_own_soft_edge_with_it(metrics, ragged):
+def test_the_ring_takes_its_own_soft_edge_with_it(metrics, ragged, needs_ring_fitting):
     """The bug the hard-edged fixture above cannot see.
 
     _ringed() draws with ImageDraw.ellipse, which has NO antialiasing at all -- every ring
@@ -4375,7 +4419,7 @@ def test_the_ring_takes_its_own_soft_edge_with_it(metrics, ragged):
         "the fixture's ring is not clear of the tile, so this test proves nothing")
 
 
-def test_a_plate_without_a_ring_takes_the_path_it_always_took(checker, metrics):
+def test_a_plate_without_a_ring_takes_the_path_it_always_took(checker, metrics, needs_ring_fitting):
     """The guard on the blast radius. Nothing on file carries a ring, so nothing on file may
     be routed through the ring code -- the five committed plates must read exactly as before."""
     from PIL import Image
@@ -4427,7 +4471,7 @@ def test_the_key_is_not_a_colour_this_game_uses(metrics, checker):
         % (metrics.RING_TOLERANCE, worst, closest))
 
 
-def test_an_occluded_ring_refuses_rather_than_reporting_the_wrong_number(metrics, ragged):
+def test_an_occluded_ring_refuses_rather_than_reporting_the_wrong_number(metrics, ragged, needs_ring_fitting):
     """THE WAY THIS FAILS QUIETLY. A ring's height is 2 x radius x sin(theta), so at a shallow
     camera a ring that looks generous side to side is still shorter than the tile it encircles,
     and the tile sits on top of it. Measured, a 32 degree ring at 1.04 times the tile's height
@@ -4574,3 +4618,73 @@ def test_the_tint_leaves_alpha_and_lightness_alone(tray):
     solid = a[..., 3] > 250
     drift = np.abs((a[..., :3] @ w) - (b[..., :3] @ w))[solid].max()
     assert drift <= 2.0, "lightness moved by %.1f of 255, so the blend is not `color`" % drift
+
+
+def test_every_guard_that_measures_a_ring_says_so_in_its_arguments(metrics):
+    """Falsified by writing a seventh ring test without `needs_ring_fitting`.
+
+    THE FIXTURE IS ONLY WORTH HAVING IF NOBODY CAN FORGET IT, and six call sites is exactly the
+    number that acquires a seventh. This reads the file rather than being told: anything calling
+    ring_ellipse or has_measuring_ring is measuring a ring, and a test that measures one without
+    scipy does not fail -- it reports the plate is broken, or, if it was asserting a refusal,
+    reports success for the reason that everything refuses.
+
+    IT CHECKS ITSELF TOO, by insisting the names it searches for are the ones the module still
+    exports. A rename upstream would otherwise leave this matching nothing and passing for ever.
+    """
+    import ast
+    body = pathlib.Path(__file__).read_text(encoding="utf-8")
+    for name in RING_READERS:
+        assert hasattr(metrics, name), (
+            "sculpt_metrics no longer exports %s, so this guard searches for nothing" % name)
+    # ATTRIBUTE ACCESSES AND NOT TEXT, which is not fussiness: this guard NAMES both functions in
+    # its own body, so a text search finds itself and reports that the guard forgot the fixture.
+    # Reading the tree asks what a test DOES rather than what it says, which is the same reason
+    # the board's own guards run their functions in node instead of matching their source.
+    missing = []
+    for node in ast.parse(body).body:
+        if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
+            continue
+        used = any(isinstance(n, ast.Attribute) and n.attr in RING_READERS
+                   for n in ast.walk(node))
+        if not used:
+            continue
+        if "needs_ring_fitting" not in [a.arg for a in node.args.args]:
+            missing.append(node.name)
+    assert not missing, (
+        "these measure a ring and do not take needs_ring_fitting, so without scipy they blame "
+        "the plate or pass on an empty answer: %s" % ", ".join(missing))
+    # AND THE FIXTURE HAS TO DO THE ONE THING IT IS FOR. On a machine that HAS scipy, deleting
+    # the call from it changes nothing any test can see -- the six go on passing, because they
+    # were going to pass anyway. The only way to hold a line that never runs here is to look at
+    # it.
+    fixture = next(n for n in ast.parse(body).body
+                   if isinstance(n, ast.FunctionDef) and n.name == "needs_ring_fitting")
+    calls = {n.func.id for n in ast.walk(fixture)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    assert "ring_fitting_is_available" in calls, (
+        "needs_ring_fitting no longer asks whether the ring fitting is available, so every test "
+        "that takes it is taking nothing")
+
+
+def test_the_fixture_refuses_when_the_ring_fitting_is_not_installed():
+    """Falsified by loosening the assertion inside needs_ring_fitting.
+
+    THE ONE LINE THE SUITE CANNOT OTHERWISE EXERCISE. Every run that has scipy takes the branch
+    where the fixture does nothing, so the assertion it exists for is never executed and could be
+    deleted without a single test moving. This hands it a module that reports no scipy.
+    """
+    class _NoScipy:
+        HAVE_SCIPY = False
+
+    with pytest.raises(AssertionError) as refused:
+        ring_fitting_is_available(_NoScipy())
+    said = str(refused.value)
+    assert "scipy" in said, said
+    assert "dev extra" in said, "the refusal does not say where to get it: %s" % said
+    # AND HOW, NOT ONLY WHERE. "It is in the dev extra" is a fact about pyproject.toml; what the
+    # reader wants at that moment is the line to paste.
+    assert "pip install" in said, "the refusal names no way to install it: %s" % said
+    # AND IT MUST NOT BLAME THE ARTWORK, which is the whole fault being fixed.
+    assert "plate" in said and "ring" in said, (
+        "the refusal should name the symptom it is explaining away: %s" % said)
