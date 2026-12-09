@@ -3077,6 +3077,7 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         _function(tmpl, "dealFrom"),
         _function(tmpl, "dutyAtFace"),
         _function(tmpl, "payeeSeat"),
+        tmpl[tmpl.index("var BOARD_PHASE = {"):tmpl.index("function dressState(")],
         _function(tmpl, "dressState"),
     ])
     got = _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
@@ -3089,8 +3090,11 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         "the neutral groups are not keyed by the place they stand on, which is what dummiesAt "
         "looks them up by: %s" % got["dummies"])
     assert got["players"] == 2, "the table is not the one the position says"
-    assert got["seat"] == 1, (
-        "whose turn it is did not survive the engine's spelling: %r" % got["seat"])
+    # `asked` AND NOT `seat`, which is the same fact under a truer name. It was whose turn it is;
+    # it is now whose question it is, and the two differ between turns -- see the guard above,
+    # which is where that difference is measured. This payload is a sow, so they agree.
+    assert got["asked"] == 1, (
+        "whose turn it is did not survive the engine's spelling: %r" % got["asked"])
 
     # AND THE DRAWING ASKS THE SERVED PLACEMENT, NOT THE SEEDED ONE. dummiesAt falls back to the
     # rules' opening arrangement for a table of that size, which is right for a page with no game
@@ -3146,6 +3150,188 @@ def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(
         % found)
     assert "dealFrom(SOW)" not in found, (
         "the deal is read from the sow tree, which a position that is not at a sow has not got")
+
+
+def test_every_phase_the_engine_has_is_one_the_strip_can_account_for(tmpl):
+    """A phase added to the engine arrives here as a question rather than as a blank board.
+
+    THE STRIP DESCRIBES A TURN -- sow, then act -- and the engine has five phases, two of which
+    are not part of one. BOARD_PHASE is where that is written down: a chip for the three that are
+    a turn, and null for the two that are not. What this guards is COVERAGE. A phase the table
+    has never heard of lights no chip and says "waiting on the game: <name>", which is honest and
+    is not a board anybody wants to meet.
+
+    READ AS TEXT, for the reason the sow's vocabulary is: this lane runs on whatever Python a
+    laptop has and the engine wants 3.12. The enum is the one spelling, and this is one of three
+    readers of it.
+
+    Falsify: add a phase to the engine and not to the table; drop one from the table.
+    """
+    enums = (ROOT / "pilgrim" / "model" / "enums.py").read_text(encoding="utf-8")
+    block = enums[enums.index("class TurnPhase(Enum):"):]
+    block = block[:block.index("\n    @classmethod")]
+    engine = set(re.findall(r'^    [A-Z_]+ = "([a-z_]+)"$', block, re.M))
+    assert len(engine) >= 5, "the engine's phases were not read: %s" % sorted(engine)
+
+    table = _code(tmpl[tmpl.index("var BOARD_PHASE = {"):])
+    table = table[:table.index("};") + 2]
+    named = set(re.findall(r"^  ([a-z_]+):", table, re.M))
+    assert engine <= named, (
+        "the engine has %s and the strip accounts for %s -- the board would meet a phase it "
+        "cannot name and say so on the line, which is honest and is not a board anybody wants"
+        % (sorted(engine), sorted(engine - named)))
+
+    # AND THE TWO THAT ARE NOT A TURN LIGHT NOTHING. The engine says so itself where the phase is
+    # declared: the player who answers is not the player whose turn just ended.
+    assert re.search(r"^  start_player_selection: null,?$", table, re.M), (
+        "naming the start player lights a chip, so the strip says a turn is happening when the "
+        "engine is between two of them:\n%s" % table)
+    assert re.search(r"^  start_player_confession: null,?$", table, re.M), (
+        "the Confession Box question lights a chip:\n%s" % table)
+    # AND A SOW IS A SOW whichever of the two the engine calls it.
+    assert re.search(r'^  setup_sow: "sow",?$', table, re.M), (
+        "the setup sow does not light Sowing, which is the phase it is:\n%s" % table)
+    assert re.search(r'^  duty: "action",?$', table, re.M), (
+        "the duty phase does not light Action:\n%s" % table)
+
+    # AND EVERY PHASE THAT LIGHTS NOTHING HAS SOMETHING TO SAY. A blank strip over a blank line
+    # is indistinguishable from the page having broken.
+    lines = _code(tmpl[tmpl.index("var BETWEEN_LINE = {"):])
+    lines = lines[:lines.index("};") + 2]
+    for name in re.findall(r"^  ([a-z_]+): null,?$", table, re.M):
+        assert re.search(r"^  %s: " % name, lines, re.M), (
+            "%s lights no chip and has no line either, so the board would stand empty with "
+            "nothing saying what it is waiting for" % name)
+
+
+def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(tmpl, gen):
+    """WHOSE QUESTION IT IS, which between turns is not whose turn it was.
+
+    The active player at the end of a round is whoever just finished. The marker holder is the
+    one with a question in front of them, and they are different players about as often as they
+    are the same -- the marker decides who DECIDES, and the player it names may be neither of the
+    two the last turn involved. A board showing one player while the line asks another to choose
+    is the kind of wrong that reads as the board being broken.
+
+    Falsify: read the active player between turns; light a chip for a phase that is not a turn;
+    drop the chair from the line.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    at = ["city", "north", "north_east", "east", "south_east", "south", "south_west", "west",
+          "north_west"]
+    tiles = [{"position": i + 1, "position_name": at[i + 1], "duty": slug, "tithe": None}
+             for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
+                                       "allocation", "give_alms", "construct", "build_roads"])]
+
+    def payload(phase, active, marker):
+        return {"board_positions": at, "duty_tiles": tiles,
+                "state": {"table_player_count": 3, "phase": phase, "active_player": active,
+                          "first_player_marker": marker,
+                          "acolytes": [[0] * 9, [0] * 9, [0] * 9],
+                          "dummy_acolytes": {"total": [0] * 9}}}
+
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
+                                                  for i in gen.G.as_dict()["players"]]}),
+        "var CITY_SLOT = \"city\";",
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var DEAL = null;",
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "payeeSeat"),
+        tmpl[tmpl.index("var BOARD_PHASE = {"):tmpl.index("function dressState(")],
+        _function(tmpl, "dressState"),
+    ])
+
+    def ask(phase, active, marker):
+        body = json.dumps(payload(phase, active, marker))
+        return _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
+                     % (body, body))
+
+    # BETWEEN TURNS: player three has just finished and the marker is player two's.
+    between = ask("start_player_selection", "player_three", "player_two")
+    assert between["boardPhase"] is None, (
+        "naming the start player lights a chip: %r" % between["boardPhase"])
+    assert between["betweenLine"] == "startPlayer", (
+        "the board has no line for the question it is waiting on: %s" % between)
+    assert between["asked"] == 1, (
+        "the board asks seat %r, and the marker is player two's -- so it would show one player's "
+        "board while the line asks a different one to choose" % between["asked"])
+
+    # AND DURING A TURN IT IS THE ACTIVE PLAYER, marker or no marker.
+    during = ask("sow", "player_three", "player_two")
+    assert during["boardPhase"] == "sow", "a sow does not light Sowing: %r" % during["boardPhase"]
+    assert during["betweenLine"] is None, "a sow has a between-turns line: %s" % during
+    assert during["asked"] == 2, (
+        "the board is not showing the player whose turn it is: %r" % during["asked"])
+    assert ask("setup_sow", "player_one", "player_two")["boardPhase"] == "sow"
+    assert ask("duty", "player_one", "player_two")["boardPhase"] == "action"
+
+    # AND A PHASE NOBODY HAS HEARD OF LIGHTS NOTHING rather than guessing at one.
+    unknown = ask("harvest", "player_one", "player_two")
+    assert unknown["boardPhase"] is None, (
+        "a phase this board has never heard of lights a chip, so the board claims to know where "
+        "the game is when it does not: %r" % unknown["boardPhase"])
+    assert unknown["betweenLine"] is None, "an unknown phase was given a line it has not got"
+
+
+def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
+    """The strip is about a turn, so between two of them the sentence is all there is.
+
+    A BLANK STRIP OVER A BLANK LINE IS A BROKEN PAGE, as far as anybody looking at it can tell.
+    The one state where no chip lights is also the one state where the board most needs to say
+    something, because what it is waiting for is a press nobody has been told to make.
+
+    AND IT NAMES THE CHAIR, for the reason the whole phase exists: the player who must answer is
+    not the player whose turn just ended. "Choose who begins" with no name on it is an
+    instruction to whoever happens to be looking.
+
+    Falsify: drop the chair; drop the phrase; return an empty line for a phase with no chip.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    said = gen.G.as_dict()["lines"]
+    assert "startPlayer" in said and "confession" in said, (
+        "geometry has no wording for the phases that light no chip: %s" % sorted(said))
+    for key in ("startPlayer", "confession"):
+        assert "%s" not in said[key] and "Player" not in said[key], (
+            "%r carries a player's name, and which player is asked is a fact of the position "
+            "that geometry has never known: %r" % (key, said[key]))
+
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"], "label": i["label"]}
+                                                  for i in gen.G.as_dict()["players"]],
+                                      "lines": said, "phases": gen.G.as_dict()["phases"],
+                                      "sowPhase": gen.G.as_dict()["sowPhase"],
+                                      "livePhase": gen.G.as_dict()["livePhase"]}),
+        # THE LINE HAS FOUR ANSWERS BEFORE IT REACHES THIS ONE -- a running walk, a declared
+        # tithe, the sow's opening and the end of a turn -- and each is stubbed into the state
+        # that does not claim the question, so what is measured is the clause under test.
+        "var S = {phase: null, lifted: true, resolved: false, slot: null, tithe: null};",
+        "var BETWEEN = null;",
+        "var WALK = {at: null};",
+        "var TITHE_SLOT = \"tithe\";",
+        "function askedIn(){ return null; }",
+        "function sowNode(){ return {}; }",
+        "function sowLine(){ return \"a walk is running\"; }",
+        "function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; }",
+        "function endTurnLine(){ return \"\"; }",
+        _function(tmpl, "phaseLine"),
+    ])
+    shown = _node(pre, "(function(){ BETWEEN = {phase: \"start_player_selection\", "
+                       "line: \"startPlayer\", seat: 1}; return phaseLine(); })()")
+    assert "Player 2" in shown, (
+        "the line does not name the chair being asked, so it is an instruction to whoever "
+        "happens to be looking: %r" % shown)
+    assert said["startPlayer"] in shown, "the line does not carry the question: %r" % shown
+
+    # AND A PHASE WITH NO WORDING SAYS SO rather than leaving the board silent.
+    lost = _node(pre, "(function(){ BETWEEN = {phase: \"harvest\", line: null, seat: 0}; "
+                      "return phaseLine(); })()")
+    assert "harvest" in lost, (
+        "a phase with no line of its own leaves the board saying nothing at all: %r" % lost)
 
 
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
@@ -5101,9 +5287,24 @@ def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     # stopped refusing an empty pool, and sat here looking exactly like wording in use. A
     # sentence nothing reads is worse than a missing one: it reads as a decision somebody made.
     page = _code(_rule_free(tmpl))
+    # READ IN ONE OF TWO WAYS, AND NAMED IN BOTH. Most lines are reached by their own name --
+    # `GEO.lines.sowOpen`. The two that belong to a phase with no chip are reached through
+    # BETWEEN_LINE, which maps an engine phase to the key to say, so the key is spelled there
+    # instead of at the lookup. Both are a reader; neither is a string nobody names. What is NOT
+    # allowed is a key that appears in neither, which is the hole this clause was written for.
+    named = set(re.findall(r"^  [a-z_]+: \"([A-Za-z]+)\",?$",
+                           tmpl[tmpl.index("var BETWEEN_LINE = {"):
+                                tmpl.index("var BETWEEN_LINE = {") + 400], re.M))
     for key in sorted(lines):
-        assert "GEO.lines.%s" % key in page, (
-            "geometry publishes `%s` (%r) and the page never reads it" % (key, lines[key]))
+        assert "GEO.lines.%s" % key in page or key in named, (
+            "geometry publishes `%s` (%r) and the page never reads it, by name or through "
+            "BETWEEN_LINE" % (key, lines[key]))
+    # AND EVERY KEY BETWEEN_LINE NAMES IS ONE GEOMETRY HAS. A phase pointing at a line that does
+    # not exist draws the board's "waiting on the game" fallback, which is the honest answer to a
+    # phase nobody has worded and the wrong one for a typo.
+    for key in sorted(named):
+        assert key in lines, (
+            "BETWEEN_LINE names `%s` and geometry publishes %s" % (key, sorted(lines)))
     for gone in ("noAcolytes", "noTithe", "titheResource"):
         assert gone not in lines, (
             "`%s` is back in the table; the status line does not describe what the pointer is "

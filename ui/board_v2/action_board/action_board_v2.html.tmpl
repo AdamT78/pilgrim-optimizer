@@ -1531,6 +1531,34 @@ function fillSeats(){
   seat.value = S.seat;
 }
 
+// WHICH CHIP AN ENGINE PHASE LIGHTS, AND WHICH TWO LIGHT NEITHER.
+//
+// THE STRIP DESCRIBES A TURN and the engine has five phases, two of which are not part of one.
+// `setup_sow` is a sow, so it lights Sowing; `duty` is where an action is chosen, so it lights
+// Action. Naming the start player and spending at the Confession Box are asked BETWEEN turns --
+// the engine says so where START_PLAYER_SELECTION is declared, "a phase rather than a step
+// inside a turn, because the player who answers is not the player whose turn just ended and may
+// not be either of them" -- so they light nothing and the line above the board carries the
+// question instead. A chip lit through one of those would say a turn is happening when none is.
+//
+// AND AN UNKNOWN PHASE LIGHTS NOTHING RATHER THAN GUESSING. A phase this board has never heard
+// of is a board that does not know where the game is, and a lit chip would be it claiming
+// otherwise. The line says so in as many words; see phaseLine.
+var BOARD_PHASE = {
+  setup_sow: "sow",
+  sow: "sow",
+  duty: "action",
+  start_player_selection: null,
+  start_player_confession: null
+};
+
+// AND WHAT THE LINE SAYS WHILE NO CHIP IS LIT. Keyed the same way, so a phase added to one and
+// not the other is a missing line rather than a wrong one.
+var BETWEEN_LINE = {
+  start_player_selection: "startPlayer",
+  start_player_confession: "confession"
+};
+
 function dressState(payload){
   // WHO IS ON THE WHEEL, AND HOW MANY ARE AT THE TABLE, read off the engine's own view.
   //
@@ -1570,12 +1598,20 @@ function dressState(payload){
   // drawn a neutral figure that belonged to one group rather than the other.
   neutral = (s.dummy_acolytes || {}).total || [];
   for (i = 0; i < neutral.length; i++) if (neutral[i] && at[i]) dummies[at[i]] = neutral[i];
+  // WHO IS ASKED, WHICH IS NOT ALWAYS WHOSE TURN IT IS. Between turns the active player is the
+  // one who just finished; the marker holder is the one with a question in front of them, and
+  // the two are different players about as often as they are the same.
+  var asked = BOARD_PHASE[s.phase] === null && s.first_player_marker
+    ? payeeSeat(s.first_player_marker) : payeeSeat(s.active_player);
   return {
     players: s.table_player_count,
-    // WHOSE TURN IT IS, as a chair rather than as an id. `player_two` is the engine's spelling
-    // and `p2` is this page's; payeeSeat is already the one place that knows both.
-    seat: payeeSeat(s.active_player),
-    phase: s.phase,
+    // THE ENGINE'S WORD AND THE BOARD'S, BOTH, because the two are not the same vocabulary and
+    // the board needs its own while anything that reports or guards this needs the engine's.
+    enginePhase: s.phase,
+    boardPhase: Object.prototype.hasOwnProperty.call(BOARD_PHASE, s.phase)
+      ? BOARD_PHASE[s.phase] : null,
+    betweenLine: BETWEEN_LINE[s.phase] || null,
+    asked: asked,
     occupancy: occupancy,
     dummies: dummies
   };
@@ -2626,6 +2662,18 @@ function phaseLine(){
     // before anything has happened and false the moment somebody has been sent out; the phase's
     // own line is the whole of what is left to say.
     return line;
+  }
+  // AND WHEN NO CHIP IS LIT, THE QUESTION ITSELF. The strip is about a turn and this is not one,
+  // so the sentence is the only thing on screen that can say what the game is waiting for -- and
+  // it names the chair, because between turns the player who must answer is not the player whose
+  // turn just ended.
+  if (BETWEEN) {
+    var who = GEO.players[BETWEEN.seat];
+    var said = GEO.lines[BETWEEN.line];
+    if (said) return (who ? (who.label || who.id) + " \u2014 " : "") + said;
+    // A PHASE WITH NO LINE IS A BOARD THAT DOES NOT KNOW WHERE THE GAME IS, and saying so beats
+    // an empty strip above an empty sentence, which reads as the page having broken.
+    return "waiting on the game: " + BETWEEN.phase;
   }
   return "";
 }
@@ -9144,6 +9192,11 @@ window.addEventListener("resize", fit);
 // exactly how long somebody looks before they click.
 var SERVED = false;
 
+// AND WHAT THE GAME IS WAITING FOR WHILE NO CHIP IS LIT: the phase, the line to say, and the
+// chair being asked. Null whenever a chip IS lit, which is every state a page with no game
+// behind it can be in.
+var BETWEEN = null;
+
 function firstDraw(){
   drawPhases();
   draw();
@@ -9194,7 +9247,17 @@ function findTheGame(then){
     S.merchant = MERCHANT_AT;
     var here = dressState(got[3]);
     if (here.players) S.players = here.players;
-    if (here.seat !== null && GEO.players[here.seat]) S.seat = GEO.players[here.seat].id;
+    // THE PHASE IS THE ENGINE'S. Without this a served board opened a brand-new game lighting
+    // Sowing while the engine was waiting for somebody to name the start player -- which is the
+    // very first thing a game asks, and asks again at every round boundary.
+    S.phase = here.boardPhase;
+    BETWEEN = here.boardPhase === null
+      ? {phase: here.enginePhase, line: here.betweenLine, seat: here.asked} : null;
+    // THE BOARD ON SCREEN IS THE ONE BEING ASKED. During a turn that is the active player;
+    // between turns it is the marker holder, who may be neither of the two players the turn that
+    // just ended involved. Showing one board while the line asks a different player to decide is
+    // the kind of wrong that reads as the board being broken.
+    if (here.asked !== null && GEO.players[here.asked]) S.seat = GEO.players[here.asked].id;
     S.occupancy = here.occupancy;
     LIVE_DUMMIES = here.dummies;
     if (got[2]){
