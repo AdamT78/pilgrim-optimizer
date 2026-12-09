@@ -33,17 +33,21 @@ def call():
     thread.start()
     base = "http://127.0.0.1:%d" % server.server_address[1]
 
-    def speak(path, body=None):
+    def speak(path, body=None, raw=False):
+        """`raw` asks for the bytes as text: every route but the page answers in JSON."""
         request = urllib.request.Request(
             base + path,
             data=None if body is None else json.dumps(body).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="GET" if body is None else "POST")
+        read = (lambda b: b.decode("utf-8")) if raw else json.loads
         try:
             with urllib.request.urlopen(request, timeout=10) as answer:
-                return answer.status, json.loads(answer.read())
+                return answer.status, read(answer.read())
         except urllib.error.HTTPError as refused:
-            return refused.code, json.loads(refused.read())
+            seen = refused.read()
+            # A REFUSAL IS ALWAYS JSON, even when what was asked for was not.
+            return refused.code, json.loads(seen)
 
     speak.server = server
     try:
@@ -301,3 +305,41 @@ def test_the_reach_is_not_a_query_because_the_engine_attributes_it(call):
     # AND THE TREE COVERS MORE THAN ONE REACH WHERE THE POSITION OFFERS MORE THAN ONE, which is
     # what the parameter used to make impossible.
     assert plain["reaches"], "the served tree does not say which reaches it covers"
+
+
+def test_the_board_is_served_from_the_same_origin_as_its_payloads(call):
+    """Falsified by leaving the page off the server, which makes the probe unreachable.
+
+    THE BOARD ASKS `/state.json` ONCE WHEN IT OPENS and draws a live position if something
+    answers. From a file:// page that fetch fails before it leaves the machine, which is the
+    static board and is the point -- but it also fails ACROSS ORIGINS, so a page loaded off disk
+    and a server on a port can never meet however hard either tries. Serving the page is the
+    whole of what puts them on one origin, and without it the live path is not merely untested,
+    it is unreachable.
+
+    THE BYTES ARE THE BUILT BOARD'S, asked for rather than assumed: the page carries the probe,
+    so a server that answered with some other HTML would serve a board that never asks.
+    """
+    code, _ = call("/start", {"player_count": 2, "seed": 1234})
+    assert code == 200
+    code, body = call("/", raw=True)
+    if code == 503:
+        pytest.skip("the board has not been built in this checkout")
+    assert code == 200, body
+    assert body.lstrip().startswith("<!doctype html>"), body[:80]
+    assert "askServer(\"/state.json\")" in body, (
+        "the served page does not ask whether there is a game behind it, so serving it from the "
+        "server buys nothing")
+
+
+def test_an_unbuilt_board_says_where_the_builder_is(monkeypatch, call):
+    """Falsified by serving nothing, which makes a blank tab the error message.
+
+    The page is 7.8 MB of inlined art and this process has no business building it. What it can
+    do is say which script does.
+    """
+    import tools.board_server.server as mod
+    monkeypatch.setattr(mod, "PAGE", mod.PAGE.with_name("no_such_board.html"))
+    code, said = call("/")
+    assert code == 503, said
+    assert "generate_action_board_v2.py" in said["error"], said

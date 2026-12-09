@@ -1334,7 +1334,7 @@ __FIGURE_VARS__
       <div class=btns><button id=bLess title="take one of the chosen seat's acolytes off that rectangle">&#8722;</button> <button id=bMore title="put one more of the chosen seat's acolytes on that rectangle. There is no ceiling: past what the rectangle holds the extra are counted on a tag in the seat's colour, which is the thing this control exists to let you see">+</button></div></div>
   </details>
   <details open><summary>the sow</summary>
-    <div class=row><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording is captured per reach -- the plain sow, or the sow as it stands with route buildings the scenario already owns -- because the engine is asked one reach at a time. The build then folds every SMALLER reach of the same position into each of them, since holding a building never obliges you to use it: the Kogge sow offers the plain routes as well, and where a smaller sow is already finished the question a bigger one asks may be declined with the confirm. Two recordings of one reach on different boards are told apart by their scenario. Choosing here loads nothing; the button does"></select></div>
+    <div class=row id=rowSow><span class=tag>recording</span><select id=rSow title="which recorded sow the button beside this walks. One recording is captured per BOARD and holds every reach that board offers -- the plain routes, and the further ones its route buildings open -- because a reach is never asked of a player: the engine attributes one to a walk. Recordings are named for the relocation asked around the sow, and two of one name are told apart by their scenario. Choosing here loads nothing; the button does"></select></div>
     <div class=btns><button id=bSow title="walk a sow the engine already answered. The recording in duty_sow_offers.json holds one real position and every decision in it -- which tiles may be lifted from, where each acolyte may go, and which duties are left to resolve. Pressing this loads that position and lights what the engine offered; clicking a lit tile takes the step. No sowing rules are in this page">recorded sow</button></div>
     <label class=chk><input type=checkbox id=cAuto checked title="take the steps that have only one answer, one every half second, with an acolyte landing each time. Six of the nine shapes have a single successor, so most of a sow is a sequence with nothing to decide; this walks those and stops the moment there is a branch or a skip worth asking about. Off, every step is a click"> auto</label>
   </details>
@@ -1383,12 +1383,194 @@ var BUILD  = __BUILD__;
 // THE TWELVE, AND THE ROUND THE BOARD IS STANDING IN. Recorded from the engine by
 // ui/board_v2/buildings/capture_building_state.py and named from configs/buildings.json --
 // see building_stack() in the generator for why those are two files and not one.
-var BUILDINGS = __BUILDINGS__;
+// ============ FROM A PAYLOAD TO WHAT THE COLUMN DRAWS ==========================================
+//
+// A PAYLOAD IS WHAT THE ENGINE SAYS ABOUT THIS POSITION AND NOTHING ELSE. It names a building by
+// id and never by name, because what a building is CALLED is the same in every game and a payload
+// that repeated it would be repeating it every turn. The two tables below carry the parts that do
+// not move -- the catalogue's 24 entries, and the six Special Activity names -- and the page joins
+// them to whichever payload it has.
+//
+// AND THAT IS THE WHOLE REASON THIS IS HERE AND NOT IN THE BUILD. It used to be done in Python
+// while the generated file was written, which was fine while the only payload was a recording the
+// build reads. A served game arrives after the build has finished: dressed in the build it would
+// have had no names, no order and no wording at all. One function, two callers -- the recording
+// inlined below, and the server when there is a game behind this page.
+var CATALOGUE = __CATALOGUE__;
+var ACTIVITIES = __ACTIVITIES__;
+var SEAT_ORDINALS = __SEAT_ORDINALS__;
+var MAX_ROWS = __MAX_ROWS__;
+
+// `player_two` -> 1. The bank, nothing, or any other shape -> null.
+function payeeSeat(payableTo){
+  if (typeof payableTo !== "string") return null;
+  if (payableTo.indexOf("player_") !== 0) return null;
+  var at = SEAT_ORDINALS.indexOf(payableTo.slice("player_".length));
+  return at >= 0 ? at : null;
+}
+
+// WHAT THE BOARD CANNOT DRAW AND CANNOT REFUSE. The build stops on a recording the catalogue does
+// not name, or one that deals more cards than the column holds. A served game is dealt after the
+// build has run, so there is nothing left to stop -- and a board that quietly drew 11 of 13 rows
+// would be the one outcome with nothing on screen saying so. These are collected while dressing
+// and shown in the note line, which is where this page says everything else it has to say.
+var DRESS_NOTES = [];
+
+function dressBuildings(rec){
+  var rows = [], offStack = {}, i, row, card;
+  for (i = 0; i < (rec.buildings || []).length; i++){
+    row = rec.buildings[i];
+    card = CATALOGUE[row.id] || null;
+    // THE ONES THE STACK CANNOT DRAW, NAMED RATHER THAN DROPPED. Without this a building with no
+    // live round appears nowhere on the board at all: not in the stack, which has no row for it,
+    // and not on the player board, which knows its id and has no way to turn one into a name.
+    //
+    // NAMED, AND NOT EXPLAINED. Absence from the availability table is the whole of what is known
+    // about these, so the board says only that the seat holds them and the stack has no card.
+    if (row.live_round === null || row.live_round === undefined){
+      if (card) offStack[row.id] = card.name;
+      continue;
+    }
+    if (!card){
+      DRESS_NOTES.push("the game deals " + row.id + " and the catalogue does not name it");
+      continue;
+    }
+    rows.push({
+      id: row.id,
+      name: card.name,
+      text: card.text,
+      stone: card.stone,
+      level: card.level,
+      liveRound: row.live_round,
+      owner: row.owner,
+      // WHO HIRED IT THIS TURN, which is a seat and was null in every recording until the engine
+      // could derive it. `in effect` is owned OR hired-this-turn, and the second half used to be
+      // unrecoverable: a turn folded its hires into `used_buildings` and the engine afterwards
+      // knew a building had been USED without knowing somebody had paid to borrow it.
+      hiredBy: row.hired_by === undefined ? null : row.hired_by,
+      donated: !!row.donated,
+      usable: !!row.usable,
+      reason: row.reason,
+      sourceType: row.source_type,
+      hireCost: row.hire_cost,
+      hireResource: row.hire_resource,
+      payableTo: row.payable_to,
+      // AND WHICH CHAIR THAT IS, when it is a chair at all; see payeeSeat.
+      payableToSeat: payeeSeat(row.payable_to)
+    });
+  }
+  // SORTED BY ARRIVAL, which is the one order that makes the stack readable. The states it draws
+  // split on whether a building has arrived, so an unsorted list scatters the countdowns through
+  // the live ones and the column reads as noise; in arrival order it reads as what it is -- what
+  // you can act on, above what you are waiting for, in the order it will come. Ties by name, so
+  // two buildings arriving together do not swap places between one draw and the next.
+  rows.sort(function(a, b){
+    return (a.liveRound - b.liveRound) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  });
+  if (rows.length > MAX_ROWS){
+    DRESS_NOTES.push("the game deals " + rows.length + " buildings and the column holds "
+                     + MAX_ROWS + "; the stack is not truncating itself");
+  }
+  return {
+    scenario: rec.scenario, round: rec.round, season: rec.season, actingSeat: rec.acting_seat,
+    rows: rows,
+    // THE BUILDINGS WITH NO ROW IN THE STACK, AS id -> NAME. Nothing but a player board can draw
+    // these, and it needs the name rather than the id -- `stone_yard` is not what it is called.
+    offStack: offStack,
+    // THE THREE MOMENTS, CARRIED RATHER THAN KNOWN. A building whose effect belongs to one moment
+    // of a turn stops being eligible when that moment passes, and the page has to grey it -- but
+    // which buildings those are is the engine's to say. An older payload has none of these keys,
+    // so each defaults to empty and nothing greys.
+    //
+    // IT WAS TWO AND THAT WAS NOT ENOUGH. The start and the end of a turn were written first
+    // because they are printed on the cards; the sow was missed because nothing prints it. Kogge
+    // and Cloisters shape where acolytes may GO, so their moment ends when the last one is put
+    // down -- and with only two lists they stayed live through the action phase, offering a route
+    // decision that was already over.
+    startOfTurn: rec.start_of_turn_buildings || [],
+    endOfTurn: rec.end_of_turn_buildings || [],
+    routes: rec.route_buildings || [],
+    // AND THE HIRE'S OWN WINDOWS, WHICH ARE A DIFFERENT QUESTION FROM THE THREE ABOVE. Those say
+    // when an ability may be TAKEN; these say when a building may be HIRED, and the two come
+    // apart on exactly the buildings that make the distinction worth drawing: Kogge and Cloisters
+    // run THROUGH the sow, but a hire is refused from the first acolyte lifted.
+    //
+    // NAMES AS WELL AS SETS, because the ORDER is load-bearing and an object is not ordered by
+    // anything the page can trust.
+    hireWindowNames: rec.hire_window_names || [],
+    hireWindows: rec.hire_windows || {},
+    // AND HOW MANY MORE ROUNDS THIS SEASON HAS. Null and not zero when a payload predates the
+    // field, because zero is a real answer meaning "this round". A board handed nothing says
+    // nothing.
+    roundsToSeasonEnd: rec.rounds_to_season_end === undefined ? null : rec.rounds_to_season_end
+  };
+}
+
+function dressSeats(rec){
+  var limits = rec.limits, ids = rec.special_activity_ids || [];
+  function one(row){
+    return {
+      seat: row.seat,
+      acting: !!row.acting,
+      firstPlayer: !!row.first_player,
+      village: row.village,
+      abbey: row.abbey,
+      resources: row.resources,
+      piety: row.piety,
+      tradeRoutes: row.trade_routes,
+      slots: {active: row.slots.active, donated: row.slots.donated,
+              favours: row.slots.cardinal_favor_tiles,
+              used: row.slots.used, free: row.slots.free},
+      // IN THE ENGINE'S ORDER, AS A LIST AND NOT AN OBJECT. The six boxes are a row, and a row is
+      // a list; handing the drawing an object would ask it to re-impose the order it was given,
+      // which is the one thing that can go wrong here without looking wrong.
+      activities: ids.map(function(key){
+        var said = ACTIVITIES[key];
+        // A BOX WITH NO NAME DRAWS AS AN EMPTY BOX AND NOTHING SAYS SO, which is the invisible
+        // loss the build refuses when it can. A served game can rename an id under this page, and
+        // then the note line is the only thing left that can tell anybody.
+        if (!said){
+          DRESS_NOTES.push("the game names the Special Activity " + key
+                           + " and this board has no wording for it");
+          said = {name: key, shortLabel: key};
+        }
+        return {id: key, name: said.name, shortLabel: said.shortLabel,
+                acolytes: (row.special_activities || {})[key]};
+      }),
+      almsPosition: row.alms_position,
+      almsTable: row.alms_table_acolytes,
+      score: row.score
+    };
+  }
+  var thresholds = {}, key;
+  for (key in (rec.alms_thresholds || {})){
+    if (Object.prototype.hasOwnProperty.call(rec.alms_thresholds, key)){
+      thresholds[String(key)] = String(rec.alms_thresholds[key]);
+    }
+  }
+  return {
+    scenario: rec.scenario, round: rec.round, season: rec.season,
+    actingSeat: rec.acting_seat, firstPlayerSeat: rec.first_player_seat,
+    limits: {slots: limits.slots, piety: limits.piety, almsPosition: limits.alms_position,
+             almsFirstPlace: limits.alms_first_place, almsSpaces: limits.alms_spaces,
+             activityAcolytes: limits.special_activity_acolytes, resources: limits.resources,
+             // NULL AND NOT ABSENT. The abbey has no ceiling in the engine at all, and a missing
+             // key reads as an oversight where a null reads as the answer.
+             abbey: limits.abbey, village: limits.village},
+    almsTableScoring: rec.alms_table_scoring,
+    almsThresholds: thresholds,
+    activityBoosts: rec.special_activity_boosts,
+    deferredScoring: rec.deferred_scoring_categories,
+    seats: (rec.seats || []).map(one)
+  };
+}
+
+var BUILDINGS = dressBuildings(__BUILDINGS__);
 // EVERY SEAT'S OWN NUMBERS, for the three tables in the column beside the board: the Alms
 // table, the seat table and the acting seat's player board. Recorded by
 // ui/board_v2/players/capture_player_state.py and shaped by seat_tables(), which refuses a
 // recording the tables cannot draw rather than letting the page draw something plausible.
-var SEATS = __SEATS__;
+var SEATS = dressSeats(__SEATS__);
 // NO WHEEL DRAWING IN v2. Nine rectangles stand where it stood, so the 59 KB of borrowed
 // markup is not inlined and geometry.WHEEL_ASSET is never read. What arrives instead is the
 // two numbers the sliders start at, so the defaults live in the generator with every other
@@ -8882,13 +9064,82 @@ document.addEventListener("keydown", function(e){
 });
 
 window.addEventListener("resize", fit);
-drawPhases();
-draw();
-drawCanvas();        // sizes the stage round the board, and ends in fit()
-// DECODE NOW SO THE FIRST CLICK CAN SOUND. The context is born suspended and the first gesture
-// resumes it; what cannot be hurried is the decoding, so it happens here rather than on a click.
-sfxWake();
-sfxBadge();
-if (BUILD.notes && BUILD.notes.length) note(BUILD.notes.join("  ·  "));
+
+// ============ IS THERE A GAME BEHIND THIS PAGE? ================================================
+//
+// THE SAME FILE IS OPENED BOTH WAYS AND THE BUILD CANNOT KNOW WHICH. Served by the board server
+// it has a position to draw; opened from disk it has the recordings inlined above and nothing
+// else. Nothing written at build time can tell the two apart, so the page asks once.
+//
+// `/state.json` IS THE QUESTION BECAUSE IT IS THE CHEAPEST ONE THE SERVER ANSWERS. From a file://
+// page the fetch fails before it leaves the machine -- there is no host to look up and no socket
+// to open -- so the static board pays a rejected promise and not a round trip.
+//
+// AND THE BOARD IS DRAWN ONCE, AFTER THE ANSWER. Drawing the recordings first and swapping them
+// out would show a board that is not the game, briefly, every single time -- and "briefly" is
+// exactly how long somebody looks before they click.
+var SERVED = false;
+
+function firstDraw(){
+  drawPhases();
+  draw();
+  drawCanvas();        // sizes the stage round the board, and ends in fit()
+  // DECODE NOW SO THE FIRST CLICK CAN SOUND. The context is born suspended and the first gesture
+  // resumes it; what cannot be hurried is the decoding, so it happens here rather than on a click.
+  sfxWake();
+  sfxBadge();
+  // AND WHAT THE DRESSING COULD NOT SAY IN A BUILD GOES OUT WITH THE BUILD'S OWN NOTES. A served
+  // game is dealt too late to be refused, so an unnamed building or a deal that overflows the
+  // column arrives here as a line rather than as a stopped build. See DRESS_NOTES.
+  var said = (BUILD.notes || []).concat(DRESS_NOTES);
+  if (said.length) note(said.join("  ·  "));
+}
+
+function askServer(path){
+  return fetch(path, {cache: "no-store"}).then(function(answer){
+    if (!answer.ok) throw new Error(path + " answered " + answer.status);
+    return answer.json();
+  });
+}
+
+function findTheGame(then){
+  if (typeof fetch !== "function") return then(false);
+  askServer("/state.json").then(function(){
+    return Promise.all([
+      askServer("/buildings.json"),
+      askServer("/seats.json"),
+      // AND THE SOW IS ALLOWED TO BE ABSENT, which the other two are not. A position that is not
+      // at a sow has no tree to project and the server says so with a refusal rather than an
+      // empty one; the board keeps the recordings for the walk button in that case, because a
+      // walk over a recording is still the only thing that button has ever done.
+      askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; })
+    ]);
+  }).then(function(got){
+    BUILDINGS = dressBuildings(got[0]);
+    SEATS = dressSeats(got[1]);
+    if (got[2]){
+      got[2].label = "live";
+      SOWS = [got[2]];
+      SOW = SOWS[0];
+      // AND THE BOARD IS RE-DEALT WITH IT, because a position is a different game from the one
+      // the recordings were taken in and the Merchant starts on ITS Taxation tile.
+      DEAL = dealFrom(SOW);
+      S.merchant = MERCHANT_AT;
+    }
+    then(true);
+  }, function(){ then(false); });
+}
+
+findTheGame(function(served){
+  SERVED = served;
+  if (served){
+    // THE PICKER IS PUT AWAY RATHER THAN LEFT LYING. It chooses between recordings and there is
+    // one position here; an entry that loaded a recorded board over a live game would be the
+    // one control on this page that can lie about which game you are looking at.
+    var row = document.getElementById("rowSow");
+    if (row) row.style.display = "none";
+  }
+  firstDraw();
+});
 </script>
 </html>
