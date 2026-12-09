@@ -740,14 +740,33 @@ and the pipeline open, because the frame that fixed those numbers is gone.
 **The engravings are placeholders.** All 24 are recorded as such. Replacing one is filing a
 better cut at the same name with a higher version; nothing in the generator changes.
 
-**No mark for a window that has gone.** A name greys only when a building has not arrived. Once
-it has, a building whose last hire window has passed looks exactly like one whose window is still
-ahead — the light is simply off. That was fine while the light meant *in effect for you*; now
-that it means *last chance*, there is an argument the board should also say *and you missed it*.
-The leading proposal is to use the line under the name, the slot that prints the go-live round:
-one question — *when can I have this?* — answered "Round 15", or "After the sow", or "Not this
-turn", or nothing when it is open now. The objection is that at the end of a turn twenty of the
-twenty-four would print the same sentence, which a colour tolerates and a word does not.
+**~~No mark for a window that has gone.~~** Answered, and the objection was answered first,
+because it turned out to be right and to be right about one answer only.
+
+The proposal was the line under the name: one question — *when can I have this?* — answered
+"Round 15", or "After the sow", or "Not this turn", or nothing when it is open now. The objection
+was that at the end of a turn twenty of the twenty-four would print the same sentence, which a
+colour tolerates and a word does not.
+
+**Measured before anything was built**, over the 117 positions in `scenarios/` that deal a full
+board. The objection understates it as a proportion and overstates the population: a game deals
+twelve, not twenty-four, and at the end of a turn **10 to 12 of those 12** print "Not this turn"
+together once the buildings have arrived — 11.5 of 12 on average at round 13. But the shape is
+not constant. At round 1 all twelve print twelve *different* rounds and nothing ties at all;
+round 9 averages 6 of 12. And the other three answers never go near it: before the sow the
+largest group is 7 of 12 and before the action 4 of 12, both usually 1.
+
+So the failure is one answer at one moment, and that is what was dropped. The line prints the
+round, "After the sow", "At end of turn" and "Not this turn" — but at the end of a turn, where
+the answer is true of nearly everything, the sites fall silent and the status line says it once:
+`endTurnNoHire`, "Confirm End of Turn — nothing more to hire this turn". A fact about the moment
+belongs on the line that describes the moment, not on twelve sites.
+
+Two things left behind. The sentence is gated on nothing at all being hireable rather than on
+Library, because Guild, Confession Box and Wagon Yard are in the end-of-turn window too — so in
+the position where one of those IS on offer the line says the plain thing and the closed sites
+stay silent with nothing saying why. And the line still names only Library among the four. Both
+are smaller than what was there before, and neither is this question.
 
 **Conditional hire windows.** A building that swaps one resource for another can put a price in
 reach that was not, so whether a hire is offered is not only a question of the moment. The list
@@ -783,7 +802,6 @@ donated building cannot be used by its owner or hired by anyone. `BUILDING_DONAT
 false, so nothing lights it, and the grid tests pin both the owned-and-donated and
 hired-and-donated cases to that one constant.
 
-**Dead geometry.** The old buildings-frame rect and its column keys — `colX`, `colW`, `rowH`,
-`rowGap`, `nameSize`, `maxRows`, `lift` — are still published by `geometry.py` and read by
-nothing, now that the wordmark took the last reader of `width`. Removing them touches `set_seal`'s
-derivation chain, so it is a change of its own.
+**~~Dead geometry.~~** Done as its own change. The buildings-frame rect and the seven column
+keys are gone from `geometry.py`, along with `BUILDINGS_COL_X` and `BUILDINGS_NAME_SIZE`. The
+`rowH` and `rowGap` still published belong to the site grid and are read by `drawBuildings`.

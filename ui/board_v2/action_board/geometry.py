@@ -1408,6 +1408,20 @@ LINES = {
     "endTurn": "Confirm End of Turn",
     "endTurnHireLibrary": "Confirm End of Turn, or hire Library",
     "endTurnUseLibrary": "Confirm End of Turn, or send one out from the City",
+    # AND A FOURTH, WHICH IS THE ONE SENTENCE TWELVE SITES WERE GOING TO SAY EACH.
+    #
+    # The line under a building's name answers "when can I have this?", and at the end of a turn
+    # the answer is "not this turn" for very nearly everything: measured over the 117 positions in
+    # scenarios/ that deal a full board, 10 to 12 of the 12 sites would print it together once the
+    # buildings have arrived, averaging 11.5 of 12 at round 13. A word that every site prints is
+    # wallpaper, and the thing it is describing is not a fact about any one building -- it is a
+    # fact about the MOMENT. So the sites fall silent and the moment says it once, here.
+    #
+    # AND ONLY WHEN IT IS TRUE OF EVERYTHING. Three buildings besides Library may still be taken
+    # at the end of a turn -- Guild, Confession Box, Wagon Yard -- so this is gated on nothing at
+    # all being hireable rather than on Library alone, which is the gate the three lines above
+    # were written with and the reason the fourth could not simply be their else.
+    "endTurnNoHire": "Confirm End of Turn \u2014 nothing more to hire this turn",
     # AND WHEN A TURN HAS BEEN CONFIRMED AND THE ENGINE STILL OFFERS NOTHING, which is a real
     # answer and not a failure. The board used to confirm the turn and do nothing visible at all:
     # no phase change, no tiles, no sentence. "Correct and silent" is indistinguishable from
@@ -1425,6 +1439,25 @@ LINES = {
     # Rather than explain that, the board shows one of the questions the recording holds and
     # says which turn it belongs to.
     "endTurnShown": "shown for",
+    # WHAT THE LINE UNDER A BUILDING'S NAME SAYS, IN FOUR FORMS AND A SILENCE.
+    #
+    # ONE QUESTION: when can I have this? The slot used to answer only the first form -- the round
+    # a building arrives in -- and said nothing once it had, so a building whose last moment had
+    # passed looked exactly like one whose moment was still ahead.
+    #
+    # AND THE SILENCE IS THE FIFTH ANSWER, not a gap where one is missing. A hire that is open NOW
+    # is said by the press being there, a building that is already yours needs no answer, a
+    # donated one says so in red, and at the end of a turn the closed windows are said once on the
+    # status line -- see endTurnNoHire. Four sentences and four reasons to say nothing.
+    #
+    # SHORT ENOUGH FOR A 128px SITE AT --word-size, which is measured rather than hoped: the slot
+    # is one line hanging below the site and the grid gives back exactly `roundDrop` for it, so a
+    # sentence that wraps puts the bottom row's second line on the canvas edge. Held by
+    # test_every_sentence_the_line_can_say_fits_one_line_in_a_site.
+    "siteWhenRound": "Round %s",
+    "siteWhenAfterSow": "After the sow",
+    "siteWhenEndOfTurn": "At end of turn",
+    "siteWhenNotThisTurn": "Not this turn",
 }
 
 
