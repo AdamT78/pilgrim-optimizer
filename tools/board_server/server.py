@@ -3,7 +3,7 @@
 STANDARD LIBRARY ONLY, like the server before it: pyproject declares `dependencies = []` and a
 framework for six routes would be the first one.
 
-    POST /start          {player_count, seed?}  or  {transcript}   -- new game, or resume a saved one
+    POST /start          {player_count, seed?, deterministic?} or {transcript}  -- new or resumed
     GET  /              the board itself, so its payloads are same-origin
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
@@ -69,7 +69,8 @@ class BoardServer(ThreadingHTTPServer):
 
     # ---------------------------------------------------------------- starting
 
-    def start_game(self, *, player_count: int, seed: int | None = None) -> dict:
+    def start_game(self, *, player_count: int, seed: int | None = None,
+                   deterministic: bool = False) -> dict:
         if player_count not in SUPPORTED_PLAYER_COUNTS:
             raise Refused("player_count is one of %s, not %r"
                           % (", ".join(str(n) for n in SUPPORTED_PLAYER_COUNTS), player_count))
@@ -77,7 +78,11 @@ class BoardServer(ThreadingHTTPServer):
         # nobody knows it: the transcript stores it and the page shows it, so a game worth playing
         # again can be.
         chosen = random.randrange(0, 2 ** 31) if seed is None else int(seed)
-        self.session = Session.start(player_count=player_count, seed=chosen)
+        # AND A SEED IS STILL CHOSEN FOR A DETERMINISTIC GAME, which is not a contradiction: the
+        # flag fixes the timeline the rulebook prints -- which buildings arrive and when -- and
+        # the duty wheel under it is still the seed's.
+        self.session = Session.start(player_count=player_count, seed=chosen,
+                                     deterministic=bool(deterministic))
         return self.described()
 
     def resume_game(self, raw: dict) -> dict:
@@ -98,6 +103,9 @@ class BoardServer(ThreadingHTTPServer):
         return {
             "player_count": setup.player_count,
             "seed": setup.seed,
+            # AND WHICH TIMELINE IT WAS DEALT FROM, so a page that offered the choice can say
+            # which one it got rather than the player having to read the stack and work it out.
+            "deterministic": setup.deterministic,
             "decisions": len(session.transcript.decisions),
             "token": session.transcript.token(),
             "phase": session.state.phase.value,
@@ -245,6 +253,7 @@ class BoardHandler(BaseHTTPRequestHandler):
             else:
                 self._answer(lambda: server.start_game(
                     player_count=int(body.get("player_count", 0)),
+                    deterministic=bool(body.get("deterministic", False)),
                     seed=body.get("seed")))
         else:
             self._answer(lambda: server.decide(

@@ -10,6 +10,8 @@ from typing import Any
 from pilgrim.model.duties import DUTY_CATEGORIES, DUTY_POSITIONS
 from pilgrim.rules.dummy import seed_dummy_groups
 from pilgrim.setup.timeline import (
+    DETERMINISTIC_BUILDING_MARKET,
+    DETERMINISTIC_PILGRIMAGE_ROLLS,
     assign_building_live_rounds,
     build_abstract_setup_timeline,
     generate_pilgrimage_rolls,
@@ -33,8 +35,21 @@ def generate_setup_scenario(
     player_count: int,
     seed: int,
     scenario_name: str | None = None,
+    *,
+    deterministic: bool = False,
 ) -> dict[str, Any]:
-    """Return one deterministic generated setup scenario dictionary."""
+    """Return one deterministic generated setup scenario dictionary.
+
+    `deterministic` IS ABOUT THE TIMELINE AND NOTHING ELSE: which buildings are dealt and when
+    they and the pilgrimage sites arrive. The rulebook prints that schedule for a game set up
+    without dice, and it is the whole of what the flag fixes -- the duty tiles, the counters on
+    them and everything else the seed decides are still the seed's. A game is "deterministic"
+    here in the sense a player means it, not in the sense a test does.
+
+    THE SEED STILL MATTERS and is still recorded, which is why this is a flag beside it rather
+    than a sentinel value in place of it. Two deterministic games at different seeds are dealt
+    the same twelve buildings in the same rounds and a different wheel.
+    """
     if player_count not in SUPPORTED_PLAYER_COUNTS:
         raise ValueError(
             f"Unsupported player count {player_count}. Supported: {SUPPORTED_PLAYER_COUNTS}."
@@ -45,8 +60,21 @@ def generate_setup_scenario(
     tithe_counters = _generate_tithe_counters(rng, duty_tiles)
     building_ids_by_level = _building_ids_by_level_from_default_catalogue()
     building_level_lookup = _building_level_lookup_from_grouped_ids(building_ids_by_level)
-    building_market = _generate_building_market(rng, by_level=building_ids_by_level)
-    pilgrimage_rolls = generate_pilgrimage_rolls(rng)
+    # THE WHEEL IS ALREADY DEALT BY THE TIME THE TIMELINE IS CHOSEN, which is what keeps a
+    # deterministic game and a rolled one at the same seed looking alike everywhere the flag is
+    # not about. The two draws below are the last two in this function, so not making them
+    # cannot move anything.
+    #
+    # AN EARLIER VERSION DREW AND DISCARDED THEM "to keep the rng aligned", and that was
+    # apparatus protecting nothing -- the alignment it claimed to preserve is a consequence of
+    # the order above it. A mutation found it: skipping the draws entirely changed no outcome
+    # and no guard. What protects the property is the order, and a guard says so.
+    if deterministic:
+        building_market = list(DETERMINISTIC_BUILDING_MARKET)
+        pilgrimage_rolls = dict(DETERMINISTIC_PILGRIMAGE_ROLLS)
+    else:
+        building_market = _generate_building_market(rng, by_level=building_ids_by_level)
+        pilgrimage_rolls = generate_pilgrimage_rolls(rng)
     pilgrimage_rounds = pilgrimage_rounds_from_rolls(pilgrimage_rolls)
     setup_timeline = build_abstract_setup_timeline(
         pilgrimage_rounds=pilgrimage_rounds,
