@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import replace
 
 from pilgrim.model.actions import AllocationMove
+from pilgrim.model.enums import TurnResolutionType
 from pilgrim.model.special_activities import MAX_SPECIAL_ACTIVITY_ACOLYTES, SPECIAL_ACTIVITY_IDS
 from pilgrim.model.state import PlayerState
 
@@ -225,12 +226,23 @@ def produce_stone_mason_bonus(player_state: PlayerState) -> int:
 
 
 def road_engineer_duty_value_bonus_hook(player_state: PlayerState, *, action_key: str) -> int:
-    """
-    Placeholder hook for Road Engineer.
+    """+1 effective Duty Value per Road Engineer acolyte, on the resolution that builds roads.
 
-    Road-building / construct systems are not yet implemented in the sandbox runtime.
+    THE KEY IS THE RESOLUTION'S OWN VALUE AND NOT A STRING TYPED TWICE. It was `"build_roads"`,
+    written here and again at the one call site in transition.py -- inside the branch for
+    TurnResolutionType.BUILD_ROADS_DEFERRED, whose value is `"build_roads_deferred"`. The bonus
+    was applied correctly, because the two literals agreed with each other; what they did not
+    agree with was the resolution they sat in, or the registry record describing them, which has
+    always said `build_roads_deferred`.
+
+    SO IT WORKED AND WAS A TRAP. A second caller passing `action.resolution.value`, which is the
+    obvious thing to pass, would have got nothing back and lost the bonus in silence -- and
+    anyone wiring something up from duty_enhancements.py would have used the key the registry
+    names, which is the one this used to refuse.
+
+    Held by test_the_road_engineer_bonus_answers_to_the_resolution_that_asks_for_it.
     """
-    if action_key == "build_roads":
+    if action_key == TurnResolutionType.BUILD_ROADS_DEFERRED.value:
         return special_activity_count(player_state, "road_engineer")
     return 0
 

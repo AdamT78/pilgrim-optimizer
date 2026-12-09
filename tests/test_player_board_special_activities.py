@@ -187,10 +187,24 @@ def test_special_activity_hooks_exist() -> None:
     player_one = scenario.state.player_state(PlayerId.PLAYER_ONE)
     assert produce_wheat_fields_bonus(player_one) == 0
     assert produce_stone_mason_bonus(player_one) == 0
-    assert road_engineer_duty_value_bonus_hook(player_one, action_key="build_roads") == 0
+    assert road_engineer_duty_value_bonus_hook(
+        player_one, action_key=TurnResolutionType.BUILD_ROADS_DEFERRED.value
+    ) == 0
 
 
-def test_road_engineer_hook_applies_to_build_roads_only() -> None:
+def test_the_road_engineer_bonus_answers_to_the_resolution_that_asks_for_it() -> None:
+    """The key is the resolution's own value, and the three places that name it now agree.
+
+    IT USED TO ANSWER TO `"build_roads"`, a literal written here, in the hook, and at the single
+    call site in transition.py -- which sits inside the branch for BUILD_ROADS_DEFERRED. The
+    bonus was applied, because the two literals agreed with each other; they disagreed with the
+    resolution around them and with the registry record in duty_enhancements.py, which has
+    always said `build_roads_deferred`.
+
+    SO THE OLD SPELLING IS ASSERTED TO GIVE NOTHING, rather than dropped. A hook that answered to
+    both would keep the trap open: the point is that there is one key, and it is the one the
+    runtime and the registry both already name.
+    """
     scenario = load_scenario("scenarios/special_activity_clerical_001.json")
     player_one = scenario.state.player_state(PlayerId.PLAYER_ONE)
     player_with_road_engineer = replace(
@@ -198,14 +212,48 @@ def test_road_engineer_hook_applies_to_build_roads_only() -> None:
         special_activities=player_one.special_activities.with_activity("road_engineer", True),
     )
     assert road_engineer_duty_value_bonus_hook(
-        player_with_road_engineer, action_key="build_roads"
+        player_with_road_engineer,
+        action_key=TurnResolutionType.BUILD_ROADS_DEFERRED.value,
     ) == 1
-    assert road_engineer_duty_value_bonus_hook(
-        player_with_road_engineer, action_key="construct"
-    ) == 0
-    assert road_engineer_duty_value_bonus_hook(
-        player_with_road_engineer, action_key="produce"
-    ) == 0
+    for other in ("build_roads", "construct", "produce"):
+        assert road_engineer_duty_value_bonus_hook(
+            player_with_road_engineer, action_key=other
+        ) == 0, "%r still buys a bonus, so there are two keys again" % other
+
+
+def test_the_registry_and_the_hook_name_the_same_key() -> None:
+    """Falsified by renaming one of the three and leaving the other two.
+
+    THE REGISTRY IS METADATA AND THE HOOK IS THE RULE, which is exactly why they have to agree:
+    its own docstring says the hooks remain the source of truth, so a record naming a key the
+    hook refuses describes a bonus nobody can reach. All three are checked against each other --
+    the enum the runtime branches on, the key the registry publishes, and the key the hook pays
+    out for -- because agreeing in pairs is how they came to disagree in the first place.
+    """
+    from pilgrim.rules.duty_enhancements import enhancements_by_source, enhancements_for_action
+
+    records = [e for e in enhancements_by_source("road_engineer") if e.duty == "build_roads"]
+    assert len(records) == 1, "expected one Road Engineer record for build_roads"
+    key = records[0].action_key
+    assert key == TurnResolutionType.BUILD_ROADS_DEFERRED.value, (
+        "the registry names %r and the runtime resolves %r"
+        % (key, TurnResolutionType.BUILD_ROADS_DEFERRED.value))
+
+    scenario = load_scenario("scenarios/special_activity_clerical_001.json")
+    player_one = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    with_engineer = replace(
+        player_one,
+        special_activities=player_one.special_activities.with_activity("road_engineer", True),
+    )
+    assert road_engineer_duty_value_bonus_hook(with_engineer, action_key=key) == 1, (
+        "the registry publishes action_key %r and the hook pays nothing for it" % key)
+
+    # AND THE LOOKUP THE REGISTRY EXISTS FOR FINDS IT. enhancements_for_action is how anything
+    # asks "what enhances this resolution"; a record filed under a key the runtime never uses
+    # answers that question for nobody.
+    found = [e.source_key for e in enhancements_for_action(key)]
+    assert "road_engineer" in found, (
+        "nothing looking up %r finds the Road Engineer record: %s" % (key, found))
 
 
 def test_special_activity_model_rejects_non_boolean_flags() -> None:
