@@ -20,6 +20,12 @@ Implemented now:
 
 - Excess resource cap (`stone` and `wheat` capped at 6 for each player)
 - Round increment at round end (`ROUND_ADVANCE`)
+
+  THE SHIP AND THE ROUND ARE ONE STEP, NOT TWO. The engine advances a Ship marker and then
+  advances the round, and they are the same event told twice: in the physical game and in the
+  previous UI the ship marker IS how the table keeps track of which round it is. There is no map
+  for it to be on yet, so what it carries is the round number and nothing else. Counted as one
+  step -- round advance -- and if a ship marker is later put on the map, it moves at round end.
 - Season-end pilgrimage check from metadata rounds with Alms leader scoring
 - Abstract Ship marker movement on a 26-step path
 - Game-end trigger on fourth season-end pilgrimage site
@@ -30,6 +36,20 @@ Implemented now:
   the marker is awarded
 - First Player marker awarded on highest effective piety, ties walking clockwise from the
   current `start_player`
+
+  WHICH IS WHAT THE RULES CALL "THE CURRENT HOLDER", and the two names are worth holding
+  together because they look like different seats and are not. The rule reads: *if more than one
+  player shares the highest piety, the start player marker moves clockwise away from the current
+  holder to the first tied player, who then decides who will be start player for the next round.*
+  In the physical game the marker sits with whoever begins the round, so "the current holder" is
+  the seat the round was played from -- `state.start_player`, which is what the tie-break walks
+  from.
+
+  `state.first_player_marker` is NOT that seat. It records who won the last comparison and
+  therefore who gets to CHOOSE, and the two part company the moment a holder names somebody else:
+  with four players, a marker won by p1 who then named p3, and a tie between p1 and p2, walking
+  from the holder gives p2 and walking from the start player gives p1. The engine walks from the
+  start player, which is the rule.
 - Start-player selection as a real decision by the marker holder, in its own phase
 
 Deferred:
