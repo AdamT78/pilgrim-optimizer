@@ -1,0 +1,12 @@
+"""What the board draws, projected from a position.
+
+ONE PACKAGE BECAUSE THEY ARE ONE KIND OF THING. Each of these takes a state and a config and
+returns the plain dictionary one region of the board is drawn from -- no engine objects, nothing
+the page has to interpret, and nothing it could have worked out for itself. They lived under
+ui/board_v2/ as long as a command-line recorder was the only caller; a served game is the second.
+"""
+
+from pilgrim.io.board.buildings import capture_buildings
+from pilgrim.io.board.seats import capture_seats
+
+__all__ = ["capture_buildings", "capture_seats"]
