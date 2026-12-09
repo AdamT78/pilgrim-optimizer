@@ -1,0 +1,194 @@
+"""JSON over HTTP in front of a Session. No page, no rules, no decision model.
+
+STANDARD LIBRARY ONLY, like the server before it: pyproject declares `dependencies = []` and a
+framework for six routes would be the first one.
+
+    POST /start          {player_count, seed?}  or  {transcript}   -- new game, or resume a saved one
+    GET  /state.json     the engine's own view of the position
+    GET  /buildings.json the building column's payload
+    GET  /seats.json     every seat's numbers
+    GET  /actions.json   everything that may be decided here, each with an id, and a token
+    POST /decide         {kind, decision_id, token?}               -- take one
+    GET  /transcript.json the whole game as a setup and a list: the save file
+
+ONE GAME IN MEMORY, AND THAT IS NO LONGER THE SAME LIMITATION IT WAS. The old server said losing
+the process lost the position, and it did. Here the position is a cache of the transcript, so
+/transcript.json is a save and POST /start takes one back. What a restart loses is a game nobody
+saved, which is a different sentence.
+
+THE TOKEN IS HOW A STALE PRESS IS REFUSED. A client reads the actions, somebody else moves, and
+the press that arrives was chosen from a board that no longer exists. Quoting the token the list
+was read with is the only honest way to say so -- and it is optional, because a single local
+player pressing buttons on one page does not need protecting from themselves.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from pilgrim.io.board import capture_buildings, capture_seats
+from pilgrim.io.transcript import KINDS, ROLE_HUMAN, ROLES, Session, Transcript
+from pilgrim.io.view import view_payload
+from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
+
+
+class NoGame(Exception):
+    """Asked about a game before one exists."""
+
+
+class Refused(Exception):
+    """The submission was understood and is not allowed."""
+
+
+class BoardServer(ThreadingHTTPServer):
+    """One game, and the four ways to ask about it."""
+
+    allow_reuse_address = True
+
+    def __init__(self, address, handler):
+        super().__init__(address, handler)
+        self.session: Session | None = None
+
+    # ---------------------------------------------------------------- starting
+
+    def start_game(self, *, player_count: int, seed: int | None = None) -> dict:
+        if player_count not in SUPPORTED_PLAYER_COUNTS:
+            raise Refused("player_count is one of %s, not %r"
+                          % (", ".join(str(n) for n in SUPPORTED_PLAYER_COUNTS), player_count))
+        # A SEED IS ALWAYS CHOSEN AND ALWAYS SAID BACK. "Random" means nobody picked it, not that
+        # nobody knows it: the transcript stores it and the page shows it, so a game worth playing
+        # again can be.
+        chosen = random.randrange(0, 2 ** 31) if seed is None else int(seed)
+        self.session = Session.start(player_count=player_count, seed=chosen)
+        return self.described()
+
+    def resume_game(self, raw: dict) -> dict:
+        self.session = Session(Transcript.from_json(raw))
+        return self.described()
+
+    # ---------------------------------------------------------------- reading
+
+    def game(self) -> Session:
+        if self.session is None:
+            raise NoGame("no game is loaded; POST /start first")
+        return self.session
+
+    def described(self) -> dict:
+        """What a client wants the moment a game begins or resumes."""
+        session = self.game()
+        setup = session.transcript.setup
+        return {
+            "player_count": setup.player_count,
+            "seed": setup.seed,
+            "decisions": len(session.transcript.decisions),
+            "token": session.transcript.token(),
+            "phase": session.state.phase.value,
+            "acting_seat": session.state.active_player.name.lower(),
+        }
+
+    def actions(self) -> dict:
+        session = self.game()
+        return {"token": session.transcript.token(), **session.legal()}
+
+    # ---------------------------------------------------------------- deciding
+
+    def decide(self, *, kind: str, decision_id: str, token: str | None = None,
+               role: str = ROLE_HUMAN) -> dict:
+        session = self.game()
+        if kind not in KINDS:
+            raise Refused("kind is %s, not %r" % (" or ".join(KINDS), kind))
+        if role not in ROLES:
+            raise Refused("role is %s, not %r" % (" or ".join(ROLES), role))
+        if token is not None and token != session.transcript.token():
+            raise Refused(
+                "that was chosen from a position this game has moved on from -- read "
+                "/actions.json again")
+        try:
+            session.decide(kind, decision_id, role=role)
+        except LookupError as miss:
+            raise Refused(str(miss)) from miss
+        return self.described()
+
+
+def _body(handler) -> dict:
+    length = int(handler.headers.get("Content-Length", "0"))
+    raw = handler.rfile.read(length) if length > 0 else b"{}"
+    try:
+        parsed = json.loads(raw or b"{}")
+    except ValueError as bad:
+        raise Refused("the body is not JSON: %s" % bad) from bad
+    if not isinstance(parsed, dict):
+        raise Refused("the body is a JSON object")
+    return parsed
+
+
+class BoardHandler(BaseHTTPRequestHandler):
+    """Routes, and nothing else. Every answer below is a dict somebody else built."""
+
+    def log_message(self, *args) -> None:        # noqa: D102 -- quiet by default
+        pass
+
+    def _send(self, code: int, payload: Any) -> None:
+        body = json.dumps(payload, indent=1).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _answer(self, build) -> None:
+        try:
+            self._send(200, build())
+        except NoGame as empty:
+            self._send(409, {"error": str(empty)})
+        except Refused as no:
+            self._send(400, {"error": str(no)})
+
+    def do_GET(self) -> None:                    # noqa: N802 -- the base class's spelling
+        route = self.path.split("?", 1)[0]
+        server = self.server
+        if route == "/state.json":
+            self._answer(lambda: view_payload(server.game().state, server.game().config))
+        elif route == "/buildings.json":
+            self._answer(lambda: capture_buildings(server.game().state, server.game().config))
+        elif route == "/seats.json":
+            self._answer(lambda: capture_seats(server.game().state, server.game().config))
+        elif route == "/actions.json":
+            self._answer(server.actions)
+        elif route == "/transcript.json":
+            self._answer(lambda: server.game().transcript.to_json())
+        else:
+            self._send(404, {"error": "no route %s" % route})
+
+    def do_POST(self) -> None:                   # noqa: N802
+        route = self.path.split("?", 1)[0]
+        server = self.server
+        if route not in ("/start", "/decide"):
+            self._send(404, {"error": "no route %s" % route})
+            return
+        try:
+            body = _body(self)
+        except Refused as no:
+            self._send(400, {"error": str(no)})
+            return
+        if route == "/start":
+            if "transcript" in body:
+                self._answer(lambda: server.resume_game(body["transcript"]))
+            else:
+                self._answer(lambda: server.start_game(
+                    player_count=int(body.get("player_count", 0)),
+                    seed=body.get("seed")))
+        else:
+            self._answer(lambda: server.decide(
+                kind=str(body.get("kind", "")),
+                decision_id=str(body.get("decision_id", "")),
+                token=body.get("token"),
+                role=str(body.get("role", ROLE_HUMAN))))
+
+
+def serve(port: int = 8779) -> BoardServer:
+    """A server bound and ready; the caller decides whether to block on it."""
+    return BoardServer(("127.0.0.1", port), BoardHandler)

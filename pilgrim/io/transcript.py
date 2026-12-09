@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import hashlib
 import json
 import pathlib
 import tempfile
@@ -133,6 +134,18 @@ class Transcript:
         if not 0 <= count <= len(self.decisions):
             raise ValueError("cannot keep %d of %d decisions" % (count, len(self.decisions)))
         return dataclasses.replace(self, decisions=self.decisions[:count])
+
+    def token(self) -> str:
+        """A short name for exactly this game, as far as it has been played.
+
+        FOR REJECTING A SUBMISSION THAT QUOTED A LIST THAT HAS SINCE MOVED. Two clients looking at
+        the same board, or one that double-pressed, both send a decision read off a position that
+        is no longer the position -- and the only honest way to refuse that is to name the state
+        the list came from. A digest of the transcript rather than a count of it: two games of the
+        same length are not the same game, and a count can be guessed.
+        """
+        encoded = json.dumps(self.to_json(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:16]
 
     def to_json(self) -> dict[str, Any]:
         return {

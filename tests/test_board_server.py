@@ -1,0 +1,222 @@
+"""The board's server, driven over real HTTP.
+
+IT IS ASKED THE WAY A BOARD WILL ASK IT -- a socket, a route, a JSON body -- rather than by
+calling its methods, because the routes are the thing being added and a test that skips them
+proves the methods. The server is bound on port 0 so these can run anywhere and at once.
+
+WHAT IS NOT BEING TESTED HERE IS THE ENGINE. Every number served comes from pilgrim/io/board/ and
+every decision from pilgrim/io/transcript.py, both of which have guards of their own. What these
+hold is the shell: that a game can be started and resumed, that a position is served as the
+payloads the board draws, that a decision is taken and written down, and that a press chosen from
+a board which has since moved is refused rather than applied.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from pilgrim.io.board import capture_buildings, capture_seats
+from tools.board_server import serve
+
+
+@pytest.fixture
+def call():
+    """A running server, and one function that speaks to it."""
+    server = serve(0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = "http://127.0.0.1:%d" % server.server_address[1]
+
+    def speak(path, body=None):
+        request = urllib.request.Request(
+            base + path,
+            data=None if body is None else json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="GET" if body is None else "POST")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status, json.loads(answer.read())
+        except urllib.error.HTTPError as refused:
+            return refused.code, json.loads(refused.read())
+
+    speak.server = server
+    try:
+        yield speak
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+READS = ("/state.json", "/buildings.json", "/seats.json", "/actions.json", "/transcript.json")
+
+
+def test_before_a_game_every_question_says_there_is_no_game(call):
+    """Falsified by serving an empty board, which reads as a game with nothing on it.
+
+    A 409 AND A SENTENCE, not a 200 with nulls in it. The board would draw the second one.
+    """
+    for route in READS:
+        code, said = call(route)
+        assert code == 409, "%s answered %d before a game existed" % (route, code)
+        assert "no game" in said.get("error", ""), said
+    code, said = call("/decide", {"kind": "action", "decision_id": "x"})
+    assert code == 409 and "no game" in said["error"]
+
+
+def test_a_game_starts_from_a_player_count_and_a_seed(call):
+    """Falsified by ignoring either of the two things the setup page asks for."""
+    code, said = call("/start", {"player_count": 3, "seed": 99})
+    assert code == 200, said
+    assert said["player_count"] == 3 and said["seed"] == 99
+    assert said["phase"] == "start_player_selection"
+    assert said["acting_seat"] == "player_one", (
+        "a fresh game opens on the marker holder's decision")
+
+
+def test_the_same_seed_twice_is_the_same_game(call):
+    """Falsified by anything random left outside the seed."""
+    first = call("/start", {"player_count": 2, "seed": 4242})[1]
+    second = call("/start", {"player_count": 2, "seed": 4242})[1]
+    assert first["token"] == second["token"]
+
+
+def test_a_game_with_no_seed_still_has_one_and_says_which(call):
+    """Falsified by treating "random" as "unknowable".
+
+    Nobody picked it; that does not mean nobody may know it. The seed is in the transcript and in
+    the answer, so a game worth playing again can be.
+    """
+    said = call("/start", {"player_count": 2})[1]
+    assert isinstance(said["seed"], int)
+    again = call("/start", {"player_count": 2, "seed": said["seed"]})[1]
+    assert again["token"] == said["token"]
+
+
+def test_a_player_count_the_rules_do_not_have_is_refused_by_name(call):
+    """Falsified by starting a five-player game, or by failing without saying what is allowed."""
+    code, said = call("/start", {"player_count": 7})
+    assert code == 400
+    assert "2, 3, 4" in said["error"] and "7" in said["error"], said
+
+
+def test_what_is_served_is_what_the_projection_says(call):
+    """Falsified by the server building a payload of its own.
+
+    THE WHOLE POINT OF THE MOVE INTO pilgrim/io/board/ was that a file on disk and a live game are
+    handed the same thing. A server that assembled its own would be a second answer to a question
+    that already has one, and the board would have no way to tell which it was looking at.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    session = call.server.session
+    assert call("/buildings.json")[1] == capture_buildings(session.state, session.config)
+    assert call("/seats.json")[1] == capture_seats(session.state, session.config)
+
+
+def test_the_actions_carry_both_kinds_and_the_token_they_were_read_with(call):
+    """Falsified by serving a list a client cannot quote back from."""
+    call("/start", {"player_count": 2, "seed": 1234})
+    code, said = call("/actions.json")
+    assert code == 200
+    assert "action" in said and "turn_step" in said, said
+    assert all("decision_id" in one for one in said["action"]), said["action"]
+    # STABLE WHILE NOTHING MOVES, which is what makes it usable as the thing a press quotes.
+    # That it CHANGES when something moves is held by the stale-press guard below.
+    assert call("/actions.json")[1]["token"] == said["token"]
+
+
+def test_the_marker_holder_names_the_start_player_and_the_turn_moves(call):
+    """The first decision in a game, end to end over HTTP.
+
+    THE ENGINE ALREADY OFFERED THIS and nothing could press it. A fresh game opens with player one
+    holding the marker and two legal actions -- name either seat -- and naming the other one hands
+    them the turn.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    actions = call("/actions.json")[1]
+    chosen = next(a for a in actions["action"]
+                  if a["decision_id"].endswith("player_two"))
+    code, said = call("/decide", {"kind": "action", "decision_id": chosen["decision_id"],
+                                  "token": actions["token"]})
+    assert code == 200, said
+    assert said["decisions"] == 1
+    assert said["acting_seat"] == "player_two", (
+        "the start player was named and did not get the turn")
+    assert said["token"] != actions["token"], "the token did not move with the game"
+
+
+def test_a_press_chosen_from_a_board_that_has_moved_is_refused(call):
+    """Falsified by applying it anyway, which is how a double-press takes two turns.
+
+    AND THE TOKEN IS OPTIONAL, because one person pressing buttons on one page does not need
+    protecting from themselves. It is for the second client and the second press.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    actions = call("/actions.json")[1]
+    stale = actions["token"]
+    call("/decide", {"kind": "action", "decision_id": actions["action"][0]["decision_id"]})
+    code, said = call("/decide", {"kind": "action",
+                                  "decision_id": actions["action"][1]["decision_id"],
+                                  "token": stale})
+    assert code == 400 and "moved on" in said["error"], said
+
+
+def test_a_decision_that_is_not_legal_here_is_refused_and_named(call):
+    """Falsified by a 500, which tells a client nothing it can act on."""
+    call("/start", {"player_count": 2, "seed": 1234})
+    code, said = call("/decide", {"kind": "action", "decision_id": "nonsense"})
+    assert code == 400 and "nonsense" in said["error"], said
+    code, said = call("/decide", {"kind": "whatever", "decision_id": "x"})
+    assert code == 400, said
+    # AND IT SAYS WHAT A KIND MAY BE. Without the check the lookup still fails and still answers
+    # 400 -- a KeyError is a LookupError -- so the only thing separating a refusal that helps
+    # from one that does not is whether the allowed kinds are in the sentence.
+    assert "action" in said["error"] and "turn_step" in said["error"], said
+
+
+def test_the_transcript_is_the_save_and_start_takes_one_back(call):
+    """Falsified by a server whose game dies with the process.
+
+    THE OLD SERVER SAID LOSING THE PROCESS LOST THE POSITION, and it did. Here the position is a
+    cache of the transcript, so what a restart loses is a game nobody saved.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    actions = call("/actions.json")[1]
+    call("/decide", {"kind": "action", "decision_id": actions["action"][1]["decision_id"]})
+    moved = call("/transcript.json")[1]
+    assert len(moved["decisions"]) == 1
+    assert moved["setup"]["seed"] == 1234
+
+    call("/start", {"player_count": 4, "seed": 7})          # some other game entirely
+    assert call("/transcript.json")[1]["decisions"] == []
+    back = call("/start", {"transcript": moved})[1]
+    assert back["decisions"] == 1 and back["seed"] == 1234
+    assert call("/transcript.json")[1] == moved
+
+
+def test_a_route_that_does_not_exist_says_so(call):
+    for route, body in (("/nope", None), ("/nope", {})):
+        code, said = call(route, body)
+        assert code == 404 and "/nope" in said["error"]
+
+
+def test_the_server_holds_no_rules(call):
+    """Falsified by the shell reaching for the rules directly.
+
+    The engine answers what is legal, the transcript applies one, the projections draw it. A
+    server importing pilgrim.rules would be a fourth place with an opinion, and the first thing it
+    would do is disagree with one of the other three.
+    """
+    import ast
+
+    source = pathlib.Path("tools/board_server/server.py").read_text(encoding="utf-8")
+    reached = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("pilgrim.rules"):
+            reached.append(node.module)
+    assert not reached, "the server imports %s" % reached
