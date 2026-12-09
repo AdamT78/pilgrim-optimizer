@@ -476,12 +476,16 @@ def test_the_boost_each_space_gives_is_the_engine_s_registry_and_not_a_pairing_h
     hooks" a claim worth holding rather than assuming: an acolyte is placed on each space in turn
     and the live hook for its action is asked what it now gives.
 
-    A FINDING THIS TURNED UP, RECORDED RATHER THAN FIXED: Road Engineer's registry record names
-    action_key `build_roads_deferred`, while road_engineer_duty_value_bonus_hook answers only to
-    `build_roads`. The two spellings do not meet. Both of Road Engineer's records are
-    implemented_scaffolded, so nothing reads either one yet, and the board's own behaviour is to
-    draw the space and say nothing about its effect -- which is why this is asserted as the
-    scaffolded state it is, and not papered over with a passing comparison.
+    A FINDING THIS TURNED UP, SINCE FIXED: Road Engineer's registry record named action_key
+    `build_roads_deferred` while road_engineer_duty_value_bonus_hook answered only to
+    `build_roads` -- a literal written in the hook and again at its one call site, which sits
+    inside the branch for BUILD_ROADS_DEFERRED. The bonus was paid, because the two literals
+    agreed with each other; what they disagreed with was the resolution around them and the
+    record describing them. All three name the resolution's own value now, and
+    test_the_registry_and_the_hook_name_the_same_key holds them together. Both of Road
+    Engineer's records remain implemented_scaffolded, so the board still draws the space and
+    says nothing about its effect, which is why the comparison below is asserted as the
+    scaffolded state it is rather than papered over.
 
     Falsify: pair the spaces to actions in the recorder; publish only the first boost per space;
     drop the status, which is the difference between a band drawn and a band withheld; let a

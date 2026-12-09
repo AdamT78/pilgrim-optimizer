@@ -3287,9 +3287,12 @@ def _apply_full_turn_action(
                 )
             )
         elif action.resolution is TurnResolutionType.BUILD_ROADS_DEFERRED:
+            # THE RESOLUTION NAMES ITSELF, rather than a literal that happened to match the
+            # one in the hook and nothing else. Both said "build_roads" while this branch is
+            # BUILD_ROADS_DEFERRED and the registry record says so too.
             road_engineer_bonus = road_engineer_duty_value_bonus_hook(
                 state_after_sow.player_state(player),
-                action_key="build_roads",
+                action_key=action.resolution.value,
             )
             effective_duty_value += road_engineer_bonus
             if road_engineer_bonus:
