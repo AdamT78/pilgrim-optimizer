@@ -32,6 +32,7 @@ stands in front of.
 Every ratio is against the base's OWN width, so a figure drawn larger or smaller compares
 directly with the rest of the set.
 """
+import importlib.util
 import math
 
 import numpy as np
@@ -225,6 +226,25 @@ def has_measuring_ring(im, least=0.0005):
     and certain: a plate with no ring must take exactly the path it took before rings existed."""
     m, _ = _ring_mask(im)
     return bool(m.mean() >= least)
+
+
+# WHETHER THE OPTIONAL HALF OF THE MEASURING IS HERE, ASKED ONCE AND SAID OUT LOUD.
+#
+# scipy is in the `dev` extra and the asset checker is written to degrade without it: it simply
+# stops offering the background estimate, and ring_ellipse refuses rather than guessing. That is
+# right for the checker and was quietly wrong for everything else, because `None` then meant two
+# different things wearing one face -- "this ring is open or occluded" and "the library that
+# would have told you is not installed".
+#
+# IT COST AN AFTERNOON AND IT COST A GUARD. A plate whose ring is perfectly good reported
+# "planks_rough_ringed.png's ring does not fit -- an open or occluded loop", which sends the
+# reader to the artwork; and in the other direction a guard asserting ring_ellipse(im) IS None
+# for every unringed plate passed without scipy for the reason that it passes for ANY image,
+# which is a guard satisfied by its own dependency being missing.
+#
+# The import stays lazy at the two use sites below -- importing scipy costs real time and most
+# callers of this module never touch a ring -- so this asks the question without paying for it.
+HAVE_SCIPY = importlib.util.find_spec("scipy") is not None
 
 
 def _fit_ellipse(mask):

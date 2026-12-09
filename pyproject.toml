@@ -31,6 +31,13 @@ dev = [
   # for a screenshot that arrived with no alpha. The TEST of that estimate cannot degrade: it
   # asserts the estimate lands within a couple of degrees of the truth, and with scipy absent it
   # fails rather than skips. Declared so the guard actually guards.
+  #
+  # AND IT NOW FAILS SAYING scipy. The same degradation runs through ring_ellipse, which returns
+  # None both for a ring that will not fit and for a scipy that is not there -- so an install
+  # missing this line reported that a perfectly good plate's ring was "open or occluded", and a
+  # guard asserting that unringed plates fit NOTHING passed for the reason that everything does.
+  # tools/ui_debug/sculpt_metrics.py publishes HAVE_SCIPY and the ring guards take a fixture that
+  # refuses by name; see needs_ring_fitting in tests/test_ui_debug_duty_board.py.
   "scipy",
   "pytest>=8.0.0",
   # THE ENGINE LANE IS CPU-BOUND AND WAS USING ONE CORE OF FOUR. ~2,700 tests, run one
