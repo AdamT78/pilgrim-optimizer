@@ -7689,6 +7689,22 @@ var PHASE_SEEN = null;
 // from the top of this phase" and "again from the top of this turn" stopped being different
 // enough to be two controls -- and the copy the phase one fed went with it.
 function restartTurn(){
+  // A SERVED GAME IS ASKED, NOT REMEMBERED.
+  //
+  // NOTHING HAS BEEN SENT YET, WHICH IS THE WHOLE REASON THIS IS SMALL. A whole turn is ONE
+  // decision and the board sends it at the confirm, so while a turn is being assembled the
+  // engine is still standing exactly where that turn began. There is no transcript to truncate,
+  // nothing to take back and no way for this to reach another seat: "how did this look when my
+  // turn started" is the position the server is already holding, and the answer is to ask for it
+  // again. Measured by counting the sends: four of them, every one a whole decision -- the start
+  // player, a setup sow, a whole turn, and the end of one.
+  //
+  // AND THE PAGE'S OWN SNAPSHOT IS THE WRONG ANSWER FOR A SERVED GAME. `TURN_OPENED` is taken
+  // when the SOW PHASE opens, which over a recording is the top of a turn and over a served game
+  // is whenever the page was last in Sowing -- so a restart during the opening put all five
+  // acolytes back in the City under a board still reading Round 1, with the seats before this
+  // one un-sown. Reported as exactly that.
+  if (SERVED) return restartFromTheGame();
   // NOTHING TO GO BACK TO IS NOT A FAILURE. Before the first draw there is no copy; the mark
   // does nothing rather than putting the board somewhere nobody has been.
   if (!TURN_OPENED) return false;
@@ -7696,6 +7712,30 @@ function restartTurn(){
   if (!restoreTurn(TURN_OPENED)) return false;
   drawGrid();
   sowDraw();
+  return true;
+}
+
+// AND ASKING FOR IT IS THE READ THE BOARD ALREADY DOES AFTER A DECISION IS SENT.
+//
+// The position, the three payloads and the offers, taken together -- so the board never draws
+// half of one position beside half of another. takeThePosition() puts the hand down, the slot
+// back, the walk at the root and every resource an action was holding; there is no second reset
+// here and there must not be, because a restart that cleared one more thing than a new position
+// does would be a third opinion about what a turn starts as.
+//
+// NOT WHILE ONE IS IN FLIGHT. A press arriving between a decision being sent and the board being
+// redrawn would read the position the decision has already moved.
+function restartFromTheGame(){
+  if (SENDING) return false;
+  sowStopRun();
+  findTheGame(function(found){
+    if (!found) return note("the game is no longer there");
+    becomeTheGame();
+    // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
+    drawPhases();
+    draw();
+    drawCanvas();
+  });
   return true;
 }
 
