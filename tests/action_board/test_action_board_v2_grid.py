@@ -14349,3 +14349,101 @@ def test_the_confirm_is_greyed_rather_than_taken_away(tmpl):
     # AND IT IS STILL DRAWN FROM THE ONE CONDITION, which is the half that must not drift.
     assert re.search(r'toggle\("off", !confirmable\(\)\)', _code(_function(tmpl, "render"))), (
         "the confirm is no longer drawn from whether this phase may be left")
+
+
+@needs_node
+def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
+    """RUN, NOT READ: the restart, over a game and over a recording.
+
+    `TURN_OPENED` is taken when the SOW PHASE opens. Over a recording that is the top of a turn,
+    because the page IS the game there. Over a served one it is whenever the page last happened
+    to be in Sowing -- so the restart put all five acolytes back in the City under a board still
+    reading Round 1, with the seats before this one un-sown. Reported as exactly that.
+
+    AND THE POSITION IS THE ANSWER, because nothing has been sent. A whole turn is ONE decision
+    and the board sends it at the confirm, so while a turn is being assembled the engine stands
+    where the turn began -- no transcript to truncate, nothing to take back, and no way to reach
+    another seat.
+
+    Falsify: restore the snapshot over a served game; ask the game over a recording; read the
+    position while a decision is in flight.
+    """
+    pre = "\n".join([
+        "var SERVED = false, SENDING = false, TURN_OPENED = null;",
+        "var did = [];",
+        "function sowStopRun(){ did.push('stopped'); }",
+        "function restoreTurn(s){ did.push('restored:' + s); return true; }",
+        "function drawGrid(){ did.push('grid'); } function sowDraw(){ did.push('sow'); }",
+        "function becomeTheGame(){ did.push('became'); }",
+        "function drawPhases(){ did.push('phases'); } function draw(){ did.push('draw'); }",
+        "function drawCanvas(){ did.push('canvas'); } function note(t){ did.push('note:' + t); }",
+        "var FOUND = true;",
+        "function findTheGame(then){ did.push('asked'); then(FOUND); }",
+        _function(tmpl, "restartTurn"),
+        _function(tmpl, "restartFromTheGame"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    served = ask("SERVED = true; TURN_OPENED = 'a stale snapshot';"
+                 " var out = restartTurn(); return {out: out, did: did};")
+    assert served["out"] is True, "the restart refused over a served game: %s" % served
+    assert "asked" in served["did"], (
+        "the restart did not read the position back: %s" % served["did"])
+    assert not [d for d in served["did"] if d.startswith("restored")], (
+        "the restart put a page snapshot back over a served game, which is how a board reading "
+        "Round 1 lost every seat's opening sow: %s" % served["did"])
+    assert served["did"].index("stopped") < served["did"].index("asked"), (
+        "the walk was still running while the position was read, so a tick can land on the "
+        "board after it has been put back: %s" % served["did"])
+
+    # ---- AND A RECORDING IS STILL PUT BACK FROM THE SNAPSHOT, which is all it has.
+    recorded = ask("SERVED = false; TURN_OPENED = 'the turn as it opened';"
+                   " var out = restartTurn(); return {out: out, did: did};")
+    assert recorded["out"] is True and "restored:the turn as it opened" in recorded["did"], (
+        "a board with no game behind it no longer restores its own snapshot: %s" % recorded)
+    assert "asked" not in recorded["did"], (
+        "a board with no game behind it asked a server that is not there: %s" % recorded["did"])
+
+    # ---- NOTHING TO GO BACK TO IS NOT A FAILURE.
+    empty = ask("SERVED = false; TURN_OPENED = null;"
+                " var out = restartTurn(); return {out: out, did: did};")
+    assert empty["out"] is False and empty["did"] == [], (
+        "a restart with no snapshot and no game did something: %s" % empty)
+
+    # ---- AND NOT WHILE A DECISION IS IN FLIGHT.
+    sending = ask("SERVED = true; SENDING = true;"
+                  " var out = restartTurn(); return {out: out, did: did};")
+    assert sending["out"] is False and sending["did"] == [], (
+        "the restart read the position while a decision was still in flight, so it would draw "
+        "the position that decision has already moved: %s" % sending)
+
+    # ---- AND A GAME THAT HAS GONE SAYS SO RATHER THAN DRAWING.
+    gone = ask("SERVED = true; FOUND = false;"
+               " var out = restartTurn(); return {out: out, did: did};")
+    assert [d for d in gone["did"] if d.startswith("note:")], (
+        "a restart against a game that is no longer there said nothing: %s" % gone["did"])
+    assert "became" not in gone["did"], (
+        "the board redrew itself from a game it could not read: %s" % gone["did"])
+
+
+def test_the_restart_clears_nothing_a_new_position_does_not(tmpl):
+    """The restart holds no opinion about what a turn starts as.
+
+    takeThePosition() puts the hand down, the slot back, the walk at its root and every resource
+    an action was holding, because that is what arriving at a position means. A restart that
+    cleared one more thing than that would be a third opinion about the top of a turn -- and the
+    two that already exist, the snapshot and the position, have disagreed once already.
+
+    Falsify: reset state inside the restart; reach for TURN_OPENED on a served board.
+    """
+    body = _code(_function(tmpl, "restartFromTheGame"))
+    assert "findTheGame" in body, (
+        "the served restart no longer reads the position back:\n%s" % body)
+    assert "TURN_OPENED" not in body, (
+        "the served restart reaches for the page's own snapshot:\n%s" % body)
+    for field in ("S.hand", "S.slot", "S.lifted", "putResourcesDown", "setWalk"):
+        assert field not in body, (
+            "the served restart puts %s back itself, which takeThePosition already does -- two "
+            "answers to what a turn starts as:\n%s" % (field, body))
