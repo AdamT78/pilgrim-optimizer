@@ -11,6 +11,7 @@ framework for six routes would be the first one.
     GET  /seats.json     every seat's numbers
     GET  /sow.json       the offer tree for this turn: every route, and every reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
+    GET  /duty.json      the duty strength and value one offered turn would settle on
     POST /decide         {kind, decision_id, token?}               -- take one
     GET  /transcript.json the whole game as a setup and a list: the save file
 
@@ -37,6 +38,7 @@ from typing import Any
 from pilgrim.io.board import (
     CannotProject,
     capture_buildings,
+    capture_duty,
     capture_seats,
     capture_sow,
 )
@@ -119,6 +121,18 @@ class BoardServer(ThreadingHTTPServer):
     def actions(self) -> dict:
         session = self.game()
         return {"token": session.transcript.token(), **session.legal()}
+
+    def duty(self, decision_id: str) -> dict:
+        """What one offered turn would settle on its duty tile, without taking it.
+
+        A DUTY VALUE BELONGS TO A TURN AND NOT TO THE POSITION, because strength is read after
+        the sow. So there is nothing here to answer without being told which turn is meant, and
+        an unnamed one is a refusal rather than a reading of the first turn on the list.
+        """
+        session = self.game()
+        if not decision_id:
+            raise Refused("decision_id names the offered turn to read")
+        return capture_duty(session.state, session.config, decision_id=decision_id)
 
     # ---------------------------------------------------------------- deciding
 
@@ -217,6 +231,14 @@ class BoardHandler(BaseHTTPRequestHandler):
                 server.game().state, server.game().config, **chosen))
         elif route == "/actions.json":
             self._answer(server.actions)
+        elif route == "/duty.json":
+            # READ ONCE THE BOARD HAS NARROWED, AND NEVER HUNG ON THE OFFERS THEMSELVES. The
+            # duty value is derived, so /actions.json would have carried it on all 83 turns of an
+            # opening position for the sake of the one a player picks -- and a search walking the
+            # same offers never reads it at all.
+            asked = urllib.parse.parse_qs(self.path.partition("?")[2])
+            wanted = asked.get("decision_id", [""])[-1]
+            self._answer(lambda: server.duty(wanted))
         elif route == "/transcript.json":
             self._answer(lambda: server.game().transcript.to_json())
         else:

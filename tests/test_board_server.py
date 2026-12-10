@@ -17,6 +17,7 @@ import json
 import pathlib
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -77,7 +78,7 @@ def call():
 
 
 READS = ("/state.json", "/buildings.json", "/seats.json", "/sow.json",
-         "/actions.json", "/transcript.json")
+         "/actions.json", "/duty.json", "/transcript.json")
 
 
 def test_before_a_game_every_question_says_there_is_no_game(call):
@@ -172,6 +173,70 @@ def test_the_marker_holder_names_the_start_player_and_the_turn_moves(call):
     assert said["acting_seat"] == "player_two", (
         "the start player was named and did not get the turn")
     assert said["token"] != actions["token"], "the token did not move with the game"
+
+
+def _walked_into_a_turn(call):
+    """A position offering whole turns, walked to rather than counted to.
+
+    A game opens on the start-player choice and then the setup sow, and neither offers a turn
+    with a duty on the end of it. Walked, so this survives the opening changing shape.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    for _ in range(8):
+        offered = call("/actions.json")[1]["action"]
+        turns = [one for one in offered if one["type"] == "FullTurnAction"
+                 and one["fields"]["resolution"] != "tithe"]
+        if turns:
+            return turns
+        assert offered, "the game ran out of actions before a whole turn was offered"
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+    raise AssertionError("no whole turn was offered in the first eight decisions")
+
+
+def test_the_duty_value_is_served_for_the_one_turn_it_was_asked_about(call):
+    """Falsified by hanging the number on /actions.json, or by the server working it out.
+
+    THIS IS THE ONE READ THAT TAKES AN ARGUMENT, because a duty value belongs to a turn and not
+    to a position: strength is a comparison made after the sow. The opening position here offers
+    seventy-seven whole turns and the board asks about the one a player narrowed to.
+    """
+    from pilgrim.io.board import capture_duty
+
+    turns = _walked_into_a_turn(call)
+    wanted = turns[0]["decision_id"]
+
+    code, said = call("/duty.json?decision_id=%s" % urllib.parse.quote(wanted, safe=""))
+    assert code == 200, said
+    session = call.server.session
+    assert said == capture_duty(session.state, session.config, decision_id=wanted), (
+        "the server assembled an answer of its own")
+    assert said["decision_id"] == wanted
+    assert said["duty_value"] in (1, 2), said
+    assert said["strength"] in ("majority", "parity", "minority"), said
+
+
+def test_a_duty_value_asked_for_without_a_turn_is_refused_and_says_what_is_missing(call):
+    """Falsified by answering about the first turn on the list, which nobody chose."""
+    _walked_into_a_turn(call)
+    code, said = call("/duty.json")
+    assert code == 400, said
+    assert "decision_id" in said["error"], said
+
+
+def test_a_turn_this_position_does_not_offer_is_refused_rather_than_answered(call):
+    """Falsified by a 500, and worse by a 200 about some other turn.
+
+    A press chosen from a board the game has moved on from is already refused by the token. This
+    is the same mistake made while only READING, where there is no token to quote -- so the id
+    is matched against what the engine offers here and a miss is an answer.
+    """
+    turns = _walked_into_a_turn(call)
+    stale = turns[0]["decision_id"]
+    call("/decide", {"kind": "action", "decision_id": stale})
+
+    code, said = call("/duty.json?decision_id=%s" % urllib.parse.quote(stale, safe=""))
+    assert code == 409, said
+    assert "no turn offered here" in said["error"], said
 
 
 def test_a_press_chosen_from_a_board_that_has_moved_is_refused(call):

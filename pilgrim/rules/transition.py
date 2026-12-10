@@ -186,6 +186,22 @@ class TaxationMajorityUnlock:
 
 
 @dataclass(frozen=True, slots=True)
+class DutyValueReading:
+    """The duty strength and value one offered turn settles on before its resolution runs.
+
+    Duty value follows from strength alone -- 2 on a majority, 1 on a parity, 1 and a silver on a
+    minority -- and strength is read after the sow.  The screen may name these numbers, but must
+    not re-derive them from acolyte counts: the engine owns the comparison.
+    """
+
+    duty_position: int
+    duty_category: str
+    strength: DutyStrength
+    duty_value: int
+    silver_cost: int
+
+
+@dataclass(frozen=True, slots=True)
 class _SowRouteOption:
     """One legal sow-route option with optional route-modifier metadata."""
 
@@ -433,76 +449,47 @@ def taxation_majority_unlocks_for_action(
     if action.resolution is not TurnResolutionType.TAXATION:
         raise ValueError("Taxation majority explanations require a Taxation action.")
 
-    player = state.active_player
-    state_for_sow = state
-    relation_context = _DutyRelationModifierContext(acting_player=player)
-    wagon_yard_free_hire = _resolved_wagon_yard_free_hire_for_action(
-        state=state_for_sow,
-        config=config,
-        player=player,
-        action=action,
-    )
-    if wagon_yard_free_hire is not None:
-        state_for_sow, _ = _state_with_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
-        )
-
-    cloisters_route = _resolved_cloisters_route_for_action(
-        state=state_for_sow,
-        config=config,
-        player=player,
-        action=action,
-    )
-    kogge_source = _resolved_kogge_source_for_action(
-        state=state_for_sow,
-        config=config,
-        player=player,
-        action=action,
-    )
-    if _resolved_scriptorium_effective_acolyte_for_action(
-        state=state_for_sow,
-        config=config,
-        player=player,
-        action=action,
-    ) is not None:
-        relation_context = replace(relation_context, uses_scriptorium=True)
-    if _resolved_customs_house_taxation_for_action(
-        state=state_for_sow,
-        config=config,
-        player=player,
-        action=action,
-    ) is not None:
-        relation_context = replace(relation_context, uses_customs_house=True)
-
-    if wagon_yard_free_hire is not None and wagon_yard_free_hire.target_was_temporary_added:
-        state_for_sow = _state_without_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
-        )
-
-    player_vector = state_for_sow.player_vector(player)
-    sowed_vector = _sow_vector_with_optional_city_kogge(
-        player_vector,
-        origin=action.origin,
-        route=action.route,
-        board=config.board,
-        allows_kogge_city_spokes=kogge_source is not None and kogge_source.usable,
-        cloisters_omitted_location=(
-            cloisters_route.omitted_location if cloisters_route is not None else None
-        ),
-        cloisters_with_kogge=kogge_source is not None and cloisters_route is not None,
-    )
-    state_after_sow = state_for_sow.with_player_vector(player, sowed_vector)
+    sown = _sown_reading_for_action(state, config, action)
     return _taxation_majority_unlocks(
-        state_after_sow,
+        sown.state_after_sow,
         config,
-        player=player,
-        sowed_vector=sowed_vector,
+        player=sown.player,
+        sowed_vector=sown.sowed_vector,
         selected_duty=action.selected_duty,
-        relation_context=relation_context,
+        relation_context=sown.relation_context,
+    )
+
+
+def duty_value_for_action(
+    state: GameState,
+    config: GameConfig,
+    action: FullTurnAction,
+) -> DutyValueReading:
+    """Read the duty strength and value one offered turn would settle on.
+
+    This is the read-only counterpart of the duty-value block inside resolution, and it shares
+    that block rather than restating it: both reach the numbers through `_duty_value_reading`
+    after the same pre-sowing modifier walk.  Strength is a property of the sow and not of the
+    tile, so there is no answer before an origin and a route are known -- which is why this takes
+    a whole action rather than a duty position.
+
+    The reading stops where resolution starts.  Give Alms, Build Roads, ordination and allocation
+    each raise their effective duty value inside their own branch, from a building hire or from
+    the action's own step count, so those additions belong to the resolution that makes them and
+    are deliberately absent here.
+    """
+    if action.resolution is TurnResolutionType.TITHE:
+        raise ValueError("A tithe takes its counter without settling a duty value.")
+
+    sown = _sown_reading_for_action(state, config, action)
+    return _duty_value_reading(
+        sown.state_after_sow,
+        config,
+        player=sown.player,
+        selected_duty=action.selected_duty,
+        resolution=action.resolution,
+        sowed_vector=sown.sowed_vector,
+        relation_context=sown.relation_context,
     )
 
 
@@ -2706,25 +2693,18 @@ def _apply_full_turn_action(
             )
             raise TransitionValidationError(message)
 
-        if action.resolution is TurnResolutionType.TAXATION:
-            strength = _taxation_duty_strength_for_position(
-                state,
-                config,
-                player=player,
-                duty_position=action.selected_duty,
-                sowed_vector=sowed_vector,
-                relation_context=duty_relation_context,
-            )
-        else:
-            strength = _duty_strength_for_position(
-                state,
-                config,
-                player=player,
-                duty_position=action.selected_duty,
-                sowed_vector=sowed_vector,
-                relation_context=duty_relation_context,
-            )
-        duty_value, silver_cost = duty_value_and_silver_cost(strength)
+        duty_reading = _duty_value_reading(
+            state,
+            config,
+            player=player,
+            selected_duty=action.selected_duty,
+            resolution=action.resolution,
+            sowed_vector=sowed_vector,
+            relation_context=duty_relation_context,
+        )
+        strength = duty_reading.strength
+        duty_value = duty_reading.duty_value
+        silver_cost = duty_reading.silver_cost
         available_silver = state_after_sow.player_state(player).resources.silver
         ensure_affordable_minority(available_silver=available_silver, silver_cost=silver_cost)
         special_bonus_events: list[GameEvent] = []
@@ -8368,6 +8348,144 @@ def _taxation_duty_strength_for_position(
         duty_position=duty_position,
         sowed_vector=sowed_vector,
         relation_context=relation_context,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _SownReading:
+    """One action's pre-sowing modifiers, resolved, with the vector its sow would leave."""
+
+    player: PlayerId
+    state_after_sow: GameState
+    sowed_vector: tuple[int, ...]
+    relation_context: _DutyRelationModifierContext
+
+
+def _sown_reading_for_action(
+    state: GameState,
+    config: GameConfig,
+    action: FullTurnAction,
+) -> _SownReading:
+    """Walk one action's pre-sowing modifiers and sow it, applying nothing else.
+
+    Every read-only explanation of a duty needs the post-sowing picture, and each must reach it
+    the way application does -- the Wagon Yard, the Cloisters, the Kogge, the Scriptorium and the
+    Customs House all change either the route or the comparison that follows it.  One walk, so
+    two explanations cannot drift apart from each other or from resolution.
+    """
+    player = state.active_player
+    state_for_sow = state
+    relation_context = _DutyRelationModifierContext(acting_player=player)
+    wagon_yard_free_hire = _resolved_wagon_yard_free_hire_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    )
+    if wagon_yard_free_hire is not None:
+        state_for_sow, _ = _state_with_temporary_active_building(
+            state_for_sow,
+            player=player,
+            building_id=wagon_yard_free_hire.target_building_id,
+        )
+
+    cloisters_route = _resolved_cloisters_route_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    )
+    kogge_source = _resolved_kogge_source_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    )
+    if _resolved_scriptorium_effective_acolyte_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    ) is not None:
+        relation_context = replace(relation_context, uses_scriptorium=True)
+    if _resolved_customs_house_taxation_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    ) is not None:
+        relation_context = replace(relation_context, uses_customs_house=True)
+
+    if wagon_yard_free_hire is not None and wagon_yard_free_hire.target_was_temporary_added:
+        state_for_sow = _state_without_temporary_active_building(
+            state_for_sow,
+            player=player,
+            building_id=wagon_yard_free_hire.target_building_id,
+        )
+
+    player_vector = state_for_sow.player_vector(player)
+    sowed_vector = _sow_vector_with_optional_city_kogge(
+        player_vector,
+        origin=action.origin,
+        route=action.route,
+        board=config.board,
+        allows_kogge_city_spokes=kogge_source is not None and kogge_source.usable,
+        cloisters_omitted_location=(
+            cloisters_route.omitted_location if cloisters_route is not None else None
+        ),
+        cloisters_with_kogge=kogge_source is not None and cloisters_route is not None,
+    )
+    state_after_sow = state_for_sow.with_player_vector(player, sowed_vector)
+    return _SownReading(
+        player=player,
+        state_after_sow=state_after_sow,
+        sowed_vector=sowed_vector,
+        relation_context=relation_context,
+    )
+
+
+def _duty_value_reading(
+    state: GameState,
+    config: GameConfig,
+    *,
+    player: PlayerId,
+    selected_duty: int,
+    resolution: TurnResolutionType,
+    sowed_vector: tuple[int, ...],
+    relation_context: _DutyRelationModifierContext,
+) -> DutyValueReading:
+    """Settle the strength and duty value a resolution reads before entering its own branch.
+
+    Taxation asks the Customs House question first, so it reads strength through its own helper;
+    every other duty compares acolytes directly.  The state supplies the opponents and the dummy
+    while `sowed_vector` supplies the acting player, so a state from either side of the sow
+    answers alike -- sowing moves nobody else.
+    """
+    if resolution is TurnResolutionType.TAXATION:
+        strength = _taxation_duty_strength_for_position(
+            state,
+            config,
+            player=player,
+            duty_position=selected_duty,
+            sowed_vector=sowed_vector,
+            relation_context=relation_context,
+        )
+    else:
+        strength = _duty_strength_for_position(
+            state,
+            config,
+            player=player,
+            duty_position=selected_duty,
+            sowed_vector=sowed_vector,
+            relation_context=relation_context,
+        )
+    duty_value, silver_cost = duty_value_and_silver_cost(strength)
+    return DutyValueReading(
+        duty_position=selected_duty,
+        duty_category=config.duty_category_for_position(selected_duty),
+        strength=strength,
+        duty_value=duty_value,
+        silver_cost=silver_cost,
     )
 
 
