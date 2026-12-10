@@ -610,15 +610,27 @@ body.measuring #canvaskeys{display:block}
    without inventing a second treatment, and it goes away by itself the moment a cut is filed. */
 .mark.stand-in{filter:brightness(.55)}
 .mark.stand-in:hover{filter:brightness(.75)}
-/* NOTHING CHOSEN, NOTHING TO COMMIT. The three Confirm buttons this column replaced were drawn
-   `display:none` until their own slot was selected, and the commit mark inherits that rule: it is
-   the same control, so it appears at the same moment. Map and Hire are standing offers and are
-   always there.
-   display, NOT visibility: the mark should not be a dark square the pointer can find. The column
-   is absolutely positioned at geometry's own slots, so the two above it do not move to fill the
-   gap -- which is right, since they would otherwise shift under the pointer every time a duty was
-   chosen. */
-.mark.off{display:none}
+/* NOTHING TO CONFIRM, AND THE CONTROL SAYS SO RATHER THAN LEAVING.
+   IT USED TO GO. `display:none` was inherited from the three Confirm buttons this column
+   replaced -- each drawn only while its own slot was selected -- and a control that disappears
+   teaches nothing about why: a board with nothing chosen looked like a board with no confirm on
+   it, and the press a player was waiting for simply was not there to be waited for.
+   GREYED THE WAY EVERYTHING ELSE UNAVAILABLE ON THIS BOARD IS, which is `.tmark.dim`'s
+   treatment: the ink down and the colour out of it. One language for "not now", so a greyed
+   confirm and a greyed resource counter say the same thing in the same way.
+   AND THE POINTER STILL CANNOT FIND IT, which was the whole reason for `display` over
+   `visibility`. `pointer-events:none` answers it without taking the control away: no cursor and
+   no hover, so there is nothing to aim at and nothing that brightens under the pointer.
+   THE SLOT WAS ALREADY KEPT, so nothing moves. The column is absolutely positioned at geometry's
+   own rows and the two marks above it never slid down to fill the gap -- buttons that move when
+   a third appears are buttons you cannot aim at. */
+.mark.off{filter:grayscale(1) brightness(.4);cursor:default}
+/* AND THE POINTER IS TAKEN BACK AT THE REACH IT WAS GIVEN AT. `#controls .mark` below hands the
+   column its presses, and an id beats two classes -- so a bare `.mark.off{pointer-events:none}`
+   loses to it and the greyed control goes on answering the pointer. Measured on the built page:
+   it computed to `auto` until this was written. The look needs no such help, because nothing
+   else declares a filter on a mark. */
+#controls .mark.off{pointer-events:none}
 .mark img{width:100%;height:100%;object-fit:contain;display:block}
 @media (prefers-reduced-motion:reduce){.mark{transition:none}}
 /* THE `#tithe` RULES ARE GONE WITH THE BOX. There was a label tracked like the two action
@@ -1256,6 +1268,19 @@ __ORBIT_CSS__
    says which of them the board is wearing. display, NOT visibility: a hidden face must not be a
    target the pointer can find, which is the same reason `.mark.off` is written that way. */
 .tmark.away{display:none}
+/* AND AN .iplate CAN GO AWAY TOO, which only Taxation's frame ever does: it is laid out on every
+   rebuild and shown when step I is asked, so it needs the same switch its three have. */
+.iplate.away{display:none}
+/* AND GREYED WHILE SOMETHING ELSE IS ASKING, WHICH IS THE ONE EXCEPTION TO THE RULE ABOVE.
+   "AND IT IS STILL NOT GREYED" a few rules up is about the tithe and stays true: a counter on a
+   tile you do not stand on is not waiting to become pressable, it is telling you what the tile
+   carries. Taxation's step II is the other case entirely -- every counter on the board is either
+   an answer to the question in front of you or not one, so the ones that are not are unavailable
+   rather than merely unrelated, and that is what a disabled look means.
+   NOT WHERE IT IS ALREADY AN ANSWER. A counter whose resource has been taken keeps the lit face
+   the marks wear, including after the step closes: it is the only record of what was pressed. */
+.tmark.dim:not(.on){filter:brightness(.4) saturate(.3);cursor:default}
+.tmark.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
 .tmark img{width:100%;height:100%;object-fit:contain;display:block}
 /* AN EMPTY FRAME SAYS SO. A resource whose cut is not on disk draws the frame with a faint
    outline in it rather than nothing: a frame with a hole in it is visibly unfinished, where a
@@ -2438,6 +2463,12 @@ var S = {
   // THE OTHER HALF OF A TITHE. `slot` says you are taking one; this says which resource, and the
   // commit waits for it. Null while an action is chosen, and put down by select() when one is.
   tithe: null,
+  // AND TAXATION'S TWO ANSWERS. Step I is the resource taken freely, step II the resources taken
+  // from the tiles paying this seat -- a LIST, because the duty value may ask for two and the
+  // same resource may answer twice. Both are put down with the tithe whenever an action is
+  // chosen; see putResourcesDown.
+  tax1: null,
+  tax2: [],
   // WHOSE BOARD THIS IS. Demo state -- see V2_SEAT.
   seat: null,
   // AND HOW MANY ARE PLAYING. The board opens on a full table, which is the arrangement the
@@ -2596,6 +2627,22 @@ function colourOf(id){
 function whoseRound(){ return S.seat; }
 function dutyOf(slug){ return DUTIES[slug]; }
 
+// WHICH TILE TAXATION IS STANDING ON, BY THE ENGINE ACTION ITS BOXES NAME.
+//
+// NOT A SLUG TYPED HERE. One tile carries Taxation and the deal does not move a duty between
+// categories, so a literal would be correct -- and this board has never named a duty in its own
+// code, because every such name is a second place the duty text has to agree with.
+function taxationSlug(){
+  var duties = GEO.duties, box, i, j, slots = ["actionA", "actionB"];
+  for (i = 0; i < duties.length; i++){
+    box = dutyOf(duties[i].slug) || {};
+    for (j = 0; j < slots.length; j++){
+      if (box[slots[j]] && box[slots[j]].engineAction === "taxation") return duties[i].slug;
+    }
+  }
+  return null;
+}
+
 // WHICH DUTY THE POINTER IS OVER, AND THAT IS THE WHOLE OF WHAT IT IS FOR.
 //
 // It used to be a small record of whatever was under the pointer -- a duty and its slot, a
@@ -2666,6 +2713,16 @@ function phaseLine(){
   // AND A TURN THE ENGINE HAS TAKEN IS WAITING TO BE ENDED, which is the whole of what is
   // left to say about it: there is no choice in the press and nothing else on offer.
   if (LIVE_END) return GEO.lines.endTurn;
+  // AND A DUTY ACTION WITH QUESTIONS OF ITS OWN ASKS THEM BY NAME, ANSWERED OR NOT.
+  //
+  // "Something in this turn is still to be chosen" was the whole answer while no duty action
+  // could be completed; it is the fallback now, for the ones that still cannot. Asked BEFORE the
+  // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
+  // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
+  if (LIVE_TURN && S.slot){
+    var asking = taxLine();
+    if (asking) return asking;
+  }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
     var said = chosenResolution();
     return said && said.unbuilt ? GEO.lines.turnActionUnbuilt : GEO.lines.turnStillOpen;
@@ -4459,6 +4516,27 @@ function almsFigure(seat){
   return cell;
 }
 
+// THE WHEEL'S OWN EDGES, FROM THE PLATES THAT ARE ACTUALLY ON IT.
+//
+// A PLATE THAT IS NOT DISPLAYED HAS NO EDGES, and `offsetLeft` answers 0 for one -- which is not
+// a left edge, it is the absence of one. Taxation's own frame is laid out on every rebuild and
+// shown only while its first step is being asked, so a hidden one dragged the measured left edge
+// to the canvas and took BOTH building columns with it: the first column landed under the
+// player's own panel, from the moment a game opened and before anything was pressed.
+//
+// A FUNCTION OF ITS OWN, so the one thing that went wrong can be asked without a board in the
+// room. It takes anything with a length and offsets, which is what a NodeList is.
+function wheelEdges(tiles){
+  var left = Infinity, right = -Infinity, i, one;
+  for (i = 0; i < tiles.length; i++){
+    one = tiles[i];
+    if (!one.offsetWidth) continue;
+    left = Math.min(left, one.offsetLeft);
+    right = Math.max(right, one.offsetLeft + one.offsetWidth);
+  }
+  return {left: left, right: right};
+}
+
 function drawBuildings(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [];
   // IT SWEEPS ITS OWN GRID, for the reason the stack swept its own cards: drawGrid sweeps the
@@ -4475,11 +4553,7 @@ function drawBuildings(){
   // inside a duty frame, and sweeping the class would count that plate as part of the wheel and
   // push both columns outward.
   var tiles = board.querySelectorAll(":scope > .dcell, :scope > .iplate");
-  var left = Infinity, right = -Infinity;
-  for (var t = 0; t < tiles.length; t++){
-    left = Math.min(left, tiles[t].offsetLeft);
-    right = Math.max(right, tiles[t].offsetLeft + tiles[t].offsetWidth);
-  }
+  var edges = wheelEdges(tiles), left = edges.left, right = edges.right;
   if (!isFinite(left)) return;
   var site = GEO.site, flank = site.width + GEO.gapWide;
   // THE FRAME'S FOOT AND THE BOARD'S MARGIN, worked out in geometry.py and read here. It is
@@ -5049,7 +5123,18 @@ function confirmable(){
   // resource, a Tithe without one -- each leaves several of the engine's turns still
   // matching, and the press would have to pick between them. So it waits until one is
   // left, and the line says why.
-  if (LIVE_TURN) return !!liveTurnMade();
+  // AND A TURN IS NOT CHOSEN UNTIL A DUTY ACTION OR THE TITHE HAS BEEN PRESSED.
+  //
+  // ONE TURN LEFT IS NOT THE SAME AS THE PLAYER HAVING NAMED IT, which is the second time that
+  // pair has come apart. A sow can land somewhere the engine offers exactly ONE whole turn, and
+  // the confirm read "is there one turn left" -- so it lit over a board nobody had pressed an
+  // action on, and the press would have taken a duty, or a tithe and its resource, that was
+  // never chosen. MEASURED: ten decisions into seed 808, sowing from 7 over 0 to 5 leaves one
+  // turn, a Tithe on duty 5.
+  //
+  // THE SAME ANSWER TAXATION'S STEP II GOT one level in: the press asks whether every question
+  // has been answered, and the first of them is which duty action this is.
+  if (LIVE_TURN) return !!chosenResolution() && !!liveTurnMade() && !taxStillAsking();
   // AND ONCE THE TURN IS RESOLVED THE PRESS IS ALWAYS THERE. What is left is ending the turn,
   // which needs nothing chosen -- and Library's offer, if there is one, is an offer rather than
   // something to wait for.
@@ -5214,6 +5299,11 @@ function advancePhase(){
   // the duty's own answers as one decision, so there is nothing to resolve first and
   // nothing to end afterwards: the press that names the last of them is the press that
   // plays the turn, and the next seat comes back from the server.
+  //
+  // AND IT ASKS ONLY WHETHER ONE TURN IS LEFT, because confirmable() asked the rest at the top
+  // of this function -- including whether a duty action is still asking something of its own,
+  // which is not the same question. A second test here could not fail and so would be a fourth
+  // condition in this file trusted for protection it was not giving.
   var turn = LIVE_TURN && liveTurnMade();
   if (turn){ sendDecision("action", turn.id); return true; }
   // AND ACTION HOLDS BOTH ENDS OF WHAT USED TO BE TWO PHASES. The first press takes the duty
@@ -6154,6 +6244,11 @@ function placeFor(r, nAct, hasTithe, shapes, line){
   // its slot. The slot stays where it is for the acolyte above it; the drawing moves to the
   // middle of the frame, which is what closes the hole the merchant left.
   var tfr = hasT ? {x: x + P.frameW + FRAME_GAP, y: y, w: P.frameW, h: P.height} : null;
+  // AND WHERE IT *WOULD* SIT ON THE ONE TILE THAT IS DEALT NO COUNTER. Taxation pays no tithe,
+  // so the space every other tile keeps its resource in is bare ground there -- and that is
+  // exactly the room Taxation's own step I needs. The rect is the same arithmetic as the frame
+  // above and is published rather than worked out a second time in the drawing.
+  var tbox = has ? {x: x + P.frameW + FRAME_GAP, y: y, w: P.frameW, h: P.height} : null;
   if (tfr) tm = {x: tfr.x + (P.frameW - tm.w) / 2, y: tm.y, w: tm.w, h: tm.h};
   // AND THE MERCHANT'S WAGON, WHICH IS INSIDE THE TILE rather than on the line. Refused when
   // the drawing no longer fits the cell: the sliders take a tile to 215 x 107, and a wagon
@@ -6177,7 +6272,8 @@ function placeFor(r, nAct, hasTithe, shapes, line){
     for (var j = 0; j < P.line.w.length; j++)
       seats.push(x + P.line.at[j] + P.line.box / 2);
   }
-  return {p: P, x: x, y: y, has: has, titheMark: tm, titheFrame: tfr, merchant: mer,
+  return {p: P, x: x, y: y, has: has, titheMark: tm, titheFrame: tfr, titheBox: tbox,
+          merchant: mer,
           seats: seats, width: P.rowBox, frameW: P.frameW, hasTithe: hasT,
           // THE ROW THE CITY SPREADS ITS PEOPLE ACROSS -- the eight duties stand them over their
           // slots instead -- and what caps how big a figure may be.
@@ -6534,6 +6630,43 @@ function drawGrid(){
       }
     }
 
+
+    // AND TAXATION'S OWN FRAME, EMPTY BECAUSE TAXATION PAYS NO TITHE.
+    //
+    // THE ROOM IS ALREADY THERE. Seven positions are dealt a counter and this one is not, so the
+    // space where every other tile keeps its resource is bare ground on this one -- and step I
+    // belongs to no tile, which is why it can stand there. "Take any resource" is not something
+    // Taxation provides; it is a question Taxation asks, and this is where it asks it.
+    //
+    // LAID OUT ONCE AND HIDDEN, EXACTLY AS THE CORNUCOPIA'S THREE ARE. drawExpansion says when
+    // they are shown, so the layout happens on a rebuild and never on a click, and a guard can
+    // ask the page for all four rectangles without driving it through a press to see three.
+    if (hasPlate && !L.hasTithe && L.titheBox && d.slug === taxationSlug()){
+      var txf = el("div", "iplate tframe taxframe away",
+                   {left: px(L.titheBox.x), top: px(L.titheBox.y),
+                    width: px(L.titheBox.w), height: px(L.titheBox.h),
+                    borderRadius: px(GEO.ribbon.radius)});
+      txf.dataset.duty = d.slug;
+      var txshapes = TITHE.order.map(function(k){ return SHAPES["tithe:" + k] || 1; });
+      titheTrio(L.titheBox, txshapes, L.titheMark.h).forEach(function(t, ti){
+        var txkey = TITHE.order[ti];
+        var txp = el("div", "tmark pick taxpick away",
+                     {left: px(t.x), top: px(t.y), width: px(t.w), height: px(t.h)});
+        var txsrc = IMAGES["tithe:" + txkey];
+        if (txsrc){
+          var txi = document.createElement("img"); txi.src = txsrc;
+          txp.appendChild(txi); txp.classList.add("filled");
+        } else txp.classList.add("empty");
+        txp.dataset.tithe = txkey;
+        txp.dataset.duty = d.slug;
+        // THE STEP IT ANSWERS FOR, so a guard and a handler can tell these three from the
+        // cornucopia's without asking which tile they happen to be on.
+        txp.dataset.taxStep = "1";
+        txp.addEventListener("click", taxPress1);
+        txp.dataset.hoverDuty = d.slug;
+        txp.dataset.hoverTithe = txkey;
+      });
+    }
 
     // THE MERCHANT, ON THE SAME LINE AND BELONGING TO NEITHER END OF IT.
     //
@@ -8027,7 +8160,12 @@ function liveTurnOffers(){
               // AND THE TWO ANSWERS A RESOLUTION CAN CARRY WITH IT, which is what tells
               // an ordaining turn from a missioning one and a wheat tithe from a stone.
               steps: (one.fields.ordination_steps || []).slice(),
-              tithe: one.fields.tithe_resource});
+              tithe: one.fields.tithe_resource,
+              // AND TAXATION'S TWO, WHICH ARE WHAT MAKES ITS TURNS DIFFER FROM EACH OTHER. The
+              // resource step I takes, and the EXACT combination step II takes -- exactly the
+              // duty value of them, with repeats, because a gain is always taken in full.
+              tax1: one.fields.taxation_step1_resource || null,
+              tax2: (one.fields.taxation_step2_resources || []).slice()});
   }
   return out.length ? out : null;
 }
@@ -8117,6 +8255,11 @@ function liveStillOffered(){
         if (!same) continue;
       }
       if (said.tithe && t.tithe !== said.tithe) continue;
+      // AND TAXATION'S TWO ANSWERS, WHICH NARROW LIKE EVERY OTHER. Step I is one resource and
+      // matches exactly. Step II is a MULTISET and what has been pressed so far is part of it,
+      // not the whole: two stone is still on offer after one stone has been taken.
+      if (S.tax1 && t.tax1 !== S.tax1) continue;
+      if (S.tax2.length && !taxHoldsAll(t.tax2, S.tax2)) continue;
     }
     out.push(t);
   }
@@ -8127,6 +8270,264 @@ function liveStillOffered(){
 function liveTurnMade(){
   var live = liveStillOffered();
   return live.length === 1 ? live[0] : null;
+}
+
+// =================================================================================================
+// TAXATION'S TWO QUESTIONS, which are the first a duty action has asked of its own.
+//
+// THE OFFERS ARE THE ANSWER SHEET AND THE BOARD IS NARROWING THEM, exactly as it does a tithe's
+// resource and an ordination's steps. Every Taxation turn the engine offers carries the resource
+// step I takes and the exact combination step II takes, so a press removes the turns it rules out
+// and the confirm lights when one is left. Nothing here works out what is legal.
+//
+// WHAT THE OFFERS CANNOT SAY IS THE DUTY VALUE, and the line has to name it: it is a comparison
+// of acolytes made after the sow, so no field of an action carries it. Nor can it be inferred
+// from how many resources step II takes. MEASURED ACROSS THE CORPUS: 51 groups of Taxation offers
+// and 38 of them take NOTHING in step II, 17 of those 38 with a duty value of two. A tile that
+// pays no bonus at all is the common case and not a corner -- so the duty value is read from the
+// server for the turn the board has narrowed to, and the count beside it comes from the offers.
+
+// WHETHER ONE LIST HOLDS EVERY MEMBER OF ANOTHER, COUNTING REPEATS.
+//
+// NOT A SUBSET AND NOT A PREFIX. Step II is a combination with repeats and the engine spells it
+// in its own order, so "stone, stone" must not be satisfied by one stone and the order the player
+// presses in cannot matter. Members are struck off as they are matched.
+function taxHoldsAll(have, want){
+  var pool = have.slice(), i, at;
+  for (i = 0; i < want.length; i++){
+    at = pool.indexOf(want[i]);
+    if (at < 0) return false;
+    pool.splice(at, 1);
+  }
+  return true;
+}
+
+// THE TAXATION QUESTION THE BOARD IS STANDING IN, or null for none.
+//
+// IT REFUSES WHILE THE SOW IS STILL OPEN, because a duty value belongs to a sow and not to a
+// tile: two routes onto one tile can leave different numbers of acolytes standing there and read
+// different strengths. So this answers only once every remaining turn agrees about where the
+// acolytes went -- which is the same condition that makes any one of them safe to ask the server
+// about, since they would all get the same answer.
+function taxQuestion(){
+  var said = chosenResolution();
+  if (!LIVE_TURN || !said || said.unbuilt || said.resolution !== "taxation") return null;
+  var live = liveStillOffered(), first, i, j;
+  if (!live.length) return null;
+  first = live[0];
+  for (i = 1; i < live.length; i++){
+    if (live[i].origin !== first.origin) return null;
+    if (live[i].route.length !== first.route.length) return null;
+    for (j = 0; j < first.route.length; j++)
+      if (live[i].route[j] !== first.route[j]) return null;
+  }
+  return {live: live, id: first.id, duty: first.duty,
+          // THE SOW AND THE TILE, WHICH IS WHAT THE READING IS ABOUT. Keyed by these and not by
+          // a decision id: narrowing step I changes which offer is first in the list and the
+          // reading does not change at all, so an id would refetch the same answer.
+          at: first.duty + "@" + first.origin + ":" + first.route.join(","),
+          want: first.tax2.length};
+}
+
+// WHAT THE SERVER SAID ABOUT THE SOW AND TILE THE BOARD HAS NARROWED TO.
+//
+// ONE READING HELD AT A TIME, and only answered for while it is about the question in front of
+// the board. A stale one would name the duty value of a turn the player has moved off.
+var TAX = null;
+var TAX_ASKING = null;
+
+function taxReading(){
+  var q = taxQuestion();
+  return (q && TAX && TAX.at === q.at) ? TAX : null;
+}
+
+// AND ASKING FOR IT, ONCE, AT A HUMAN-SPEED MOMENT.
+//
+// NOT FROM render(), WHICH ONLY SETS CLASSES. This is called from the three presses that can
+// choose a duty action, which is every way into the question; a render that fetched would fetch
+// on every slider nudge and on every redraw of a board nobody had touched.
+function taxAsk(){
+  if (!SERVED) return;
+  var q = taxQuestion();
+  if (!q || (TAX && TAX.at === q.at) || TAX_ASKING === q.at) return;
+  TAX_ASKING = q.at;
+  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
+    TAX_ASKING = null;
+    // WHICH TILE PAYS WHICH RESOURCE, BY SLUG. The engine answers in duty POSITIONS, which is
+    // the sow's own numbering -- sowSlug is the same lookup every acolyte on this board goes
+    // through, so the deal is read in one place rather than two.
+    var pays = {}, i, one, slug, unlocks = said.majority_unlocks || [];
+    for (i = 0; i < unlocks.length; i++){
+      one = unlocks[i];
+      slug = sowSlug(one.duty_position);
+      if (slug) pays[slug] = (one.resources || []).slice();
+    }
+    TAX = {at: q.at, value: said.duty_value, silver: said.silver_cost, pays: pays};
+    render();
+  }, function(trouble){
+    TAX_ASKING = null;
+    // A REFUSAL IS SHOWN AND NOT SWALLOWED, for the reason sendDecision gives: a board that
+    // quietly said nothing looks exactly like a board that missed the press.
+    note(String((trouble && trouble.message) || trouble));
+  });
+}
+
+function taxStep1Open(){ return !!(taxQuestion() && !S.tax1); }
+
+function taxStep2Open(){
+  var q = taxQuestion();
+  return !!(q && S.tax1 && S.tax2.length < q.want);
+}
+
+// WHETHER ONE MORE OF THIS RESOURCE IS STILL ON OFFER, asked of the offers and nothing else.
+function taxAllows(key){
+  var q = taxQuestion();
+  if (!q) return false;
+  var want = S.tax2.concat([key]), i;
+  for (i = 0; i < q.live.length; i++) if (taxHoldsAll(q.live[i].tax2, want)) return true;
+  return false;
+}
+
+// WHICH COUNTER MAY BE PRESSED FOR STEP II, WHICH IS TWO QUESTIONS AND NOT ONE.
+//
+// WHETHER THE RESOURCE IS STILL ON OFFER is the offers' own answer: a second stone where only
+// one is paid for is not among them. WHICH TILE IT COMES FROM is the server's, and the board must
+// not work it out -- two tiles can carry the same resource with a majority on only one of them,
+// and comparing acolytes to tell them apart is the engine's job and has a route of its own.
+//
+// AND THE CORNUCOPIA'S OWN FACE IS REFUSED BY THE SAME TEST, with no clause of its own. It is
+// not a resource anybody gains and the engine never names it as one, so a tile's paid resources
+// cannot contain it -- a `key === TITHE.wild` test here would be a fourth condition that cannot
+// fail, and this file has carried three of those and trusted each for protection it was not
+// giving. On a paying tile its three stand in front of it anyway; see markSpreadAt.
+function taxPressable(slug, key){
+  var held = taxReading();
+  if (!taxStep2Open() || !held || !key) return false;
+  var pays = held.pays[slug];
+  return !!pays && pays.indexOf(key) >= 0 && taxAllows(key);
+}
+
+// A STEP WITH ONE ANSWER IS STILL ASKED, WHICH IS THE SOW'S OWN RULE AND NOT AN EXCEPTION TO IT.
+//
+// THE SOW DRAWS THE LINE AT WHETHER ANYTHING MOVES. A forced SKIP is taken on the way through --
+// "a question with one answer is a click that teaches nothing" -- and in the same breath: "AND
+// ONLY THE SKIP. A forced route step is not taken for you: that is the step where the hand
+// visibly empties, which is most of what there is to watch." A lone skip lost its auto-take for
+// the same reason, once the candidate was one that lifts an acolyte off the board.
+//
+// TAKING A RESOURCE MOVES SOMETHING. It is a gain, and the press is where the player learns which
+// tile paid it -- so it stays a press even where the board could have answered it. Measured: of
+// the 13 groups that pay anything at all, 6 offer a single combination, so this is the commonest
+// shape step II has and the one worth being legible. The greying is what makes the press obvious:
+// one bright counter on one tile, and everything else on the board stood down.
+
+// WHETHER TAXATION IS STILL ASKING, WHICH IS NOT THE SAME QUESTION AS WHETHER ONE TURN IS LEFT.
+//
+// THEY USED TO COINCIDE AND DO NOT ANY MORE. Where only one combination is on offer -- 6 of the
+// 13 groups that pay anything -- answering step I narrows the engine's turns to exactly ONE while
+// the player has pressed nothing in step II. The confirm reads "is there one turn left", so it lit
+// there, and the press would have sent resources nobody chose out of a board that was still
+// asking for them. It was the auto-take that hid this: taking the forced step closed the question
+// in the same breath as it narrowed the turns.
+//
+// SO THE PRESS ASKS BOTH THINGS NOW. One turn left, and nothing still being asked about it.
+//
+// STEP I IS IN HERE AS A STATEMENT OF THE RULE AND NOT AS TODAY'S PROTECTION. It offers all three
+// resources in every group in the corpus -- pinned by
+// tests/test_duty_value_readings.py::test_step_one_offers_every_resource_in_every_group -- so
+// three turns always remain while it is open and the confirm could not light there anyway. Named
+// because the rule is "nothing still being asked", not "step II is answered": a step I that ever
+// narrowed would otherwise lose the gate silently.
+function taxStillAsking(){ return taxStep1Open() || taxStep2Open(); }
+
+// THE PRESSES THEMSELVES, which answer one step each and say whether they took the click.
+function taxTake1(key){
+  if (!taxStep1Open() || TITHE.order.indexOf(key) < 0) return false;
+  sfxWake(); sfx("select");
+  S.tax1 = key;
+  render();
+  return true;
+}
+
+function taxTake2(slug, key){
+  if (!taxPressable(slug, key)) return false;
+  sfxWake(); sfx("select");
+  S.tax2 = S.tax2.concat([key]);
+  render();
+  return true;
+}
+
+// WHAT ONE COUNTER IS WHILE A QUESTION IS OPEN: pressable, already an answer, or greyed.
+//
+// A FUNCTION AND NOT THREE TESTS INSIDE render(), so it can be asked without a board in the
+// room. The loop in render() sets classes from what this says and decides nothing itself, which
+// is the promise every other cue on this board keeps.
+//
+// `lit` IS NULL WHERE THIS IS NOT THE ONE ASKING. With no question open a counter is lit by its
+// duty and its slot like every other mark, and an answer of false here would fight that loop.
+//
+// ONE RULE, BOTH STEPS: WHAT YOU CANNOT PRESS RIGHT NOW IS GREY. Step I leaves Taxation's own
+// three as the only live things on the board and greys every counter round it, which is how the
+// grey POINTS at them rather than merely darkening the board. Step II greys those three -- step I
+// takes one resource and has taken it, so none of them can be pressed again, and a single bright
+// pick among two greyed ones would read as the only one still available -- and leaves the tiles
+// paying you live instead.
+//
+// WHICH MAKES THE GREY MEAN ONE THING EVERYWHERE, and that is the whole argument for it. It is the
+// one exception to the rule above `.tmark`, where a resource on a tile you do not stand on is
+// TELLING you what that tile carries and is never greyed. Here every counter is either an answer
+// to the question in front of you or it is not.
+//
+// AND IT EARNS ITS KEEP HARDEST WHERE THERE IS NO CHOICE AT ALL. A step II with one resource on
+// offer is still asked, so the grey is what points at the single counter that answers it --
+// without it, a press with one answer would be a press with nothing saying where to make it.
+//
+// `lit` IS NULL WHERE THIS IS NOT THE ONE ASKING, so the loop that lights a mark by its duty and
+// its slot is not fought over; and it is never true for Taxation's own three, because the frame
+// says which step the board is on and not what was chosen in it.
+function taxMarkState(slug, key, mine){
+  if (!taxQuestion()) return {press: canTitheAt(slug), lit: null, dim: false};
+  if (mine){
+    var open1 = taxStep1Open();
+    return {press: open1, lit: false, dim: !open1};
+  }
+  var press = taxPressable(slug, key), held = taxReading();
+  // AND A COUNTER IS AN ANSWER ONLY WHERE IT WAS PRESSED. The same resource can sit on a tile
+  // that pays nothing; lighting that one too would credit a tile for a resource it did not give.
+  // Asked of the reading, which is the only thing that knows who is paying. It outlives the step:
+  // once both are in, the two that paid are the only bright things left.
+  return {press: press, lit: S.tax2.indexOf(key) >= 0 && !!(held && held.pays[slug]),
+          dim: !press};
+}
+
+// THE LINE TAXATION'S QUESTIONS PUT, which no other duty action has needed.
+//
+// THE DUTY VALUE IS NAMED AND THE COUNT IS NOT TAKEN FROM IT. "DV 2" is what the tile is worth;
+// "choose 1" is what the tiles paying you have to give. The two differ whenever fewer resources
+// are unlocked than the duty value would allow, and a line that printed the duty value twice
+// would promise resources that are not on offer.
+function taxLine(){
+  var q = taxQuestion();
+  if (!q) return null;
+  var step1 = taxStep1Open(), step2 = taxStep2Open();
+  // AND IT KEEPS SPEAKING ONCE STEP II IS FULL, which is the state the count exists to reach:
+  // (2/2) is what says the question is answered, and the press waiting is the confirm. A step
+  // that was never asked at all -- no other tile paying anything -- has nothing to show and
+  // falls silent rather than counting to nought.
+  var full = !step1 && !step2 && q.want > 0 && S.tax2.length === q.want;
+  if (!step1 && !step2 && !full) return null;
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  var held = taxReading();
+  // AND IT SAYS SO WHILE THE READING IS IN THE AIR. One fetch at a press, but a line that said
+  // nothing would leave the board looking as though the press had missed.
+  if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
+  var dv = (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
+             .replace("%s", String(held.value));
+  var ask = step1
+    ? GEO.lines.taxStep1
+    : GEO.lines.taxStep2 + " (" + S.tax2.length + "/" + q.want + ")";
+  return name + " (" + dv + ") \u2014 " + ask;
 }
 
 function sowClick(slug){
@@ -8901,10 +9302,33 @@ function pickDuty(slug){
   // duty you cannot take would put the commit mark up for a choice the board then refuses -- it
   // did, in Beginning of Turn, where eligible() alone answers true for every tile on the board.
   S.slot = takeable(slug) ? onlySlot(slug) : null;
-  S.tithe = null;
+  putResourcesDown();
   sfxWake(); sfx("select");
   render();
+  taxAsk();
 }
+// THE RESOURCES AN ACTION DOES NOT OWN, PUT DOWN IN ONE PLACE.
+//
+// THERE ARE THREE ROUTES INTO CHOOSING AN ACTION -- the card, the mark and picking a duty -- and
+// they have disagreed about this once already: select() cleared the tithe's resource and
+// pickAction did not, so choosing by picture and choosing by mark left different state behind.
+// Taxation's two answers would make it three facts down each of three routes.
+function putResourcesDown(){
+  S.tithe = null;
+  S.tax1 = null;
+  S.tax2 = [];
+}
+
+// AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.
+//
+// ASKED OF THE QUESTION AND NOT OF THE SEAT. They are answers about a turn, and a turn belongs to
+// the seat taking it -- but every other way of losing the question takes them too: the tile
+// stops being one of yours, the action is no longer Taxation, the position moves on. One test
+// covers all of them because they are all the same test.
+function reconcileTaxation(){
+  if (!taxQuestion()){ S.tax1 = null; S.tax2 = []; }
+}
+
 function slotClick(ev){
   ev.stopPropagation();
   var d = ev.currentTarget.dataset;
@@ -8966,7 +9390,7 @@ function select(slot){
   // panel that needed its x pressed first would be a modal, which it is not: choosing an action
   // is a statement about the pictures, and the pictures are where the building's words stand.
   BUILDING_SEL = null;
-  sfxWake(); sfx("select"); S.slot = slot; S.tithe = null; render();
+  sfxWake(); sfx("select"); S.slot = slot; putResourcesDown(); render(); taxAsk();
 }
 
 
@@ -9018,7 +9442,7 @@ function reconcileDuty(){
 // invalidated by exactly the same events, so a call site that remembered one and forgot the other
 // would leave half the board stale -- and that is not a hypothetical: the tithe half shipped
 // first and the seat picker called it alone.
-function reconcile(){ reconcileTithe(); reconcileDuty(); }
+function reconcile(){ reconcileTithe(); reconcileDuty(); reconcileTaxation(); }
 
 // TAKING THE TITHE AT A TILE, which is the mirror of pickAction and is written to look like it.
 //
@@ -9041,10 +9465,30 @@ function reconcile(){ reconcileTithe(); reconcileDuty(); }
 // titheClick() IS GONE WITH THE BOX. It was this function's other half -- the wildcard's answer
 // arriving from a panel that had no tile to name -- and now that the answer is given on the tile
 // there is one gesture and one handler for it.
+// STEP I'S PRESS, WHICH ANSWERS FOR ONE RESOURCE AND NOTHING ELSE.
+function taxPress1(ev){
+  ev.stopPropagation();
+  var el = ev.currentTarget;
+  if (taxTake1(el.dataset.tithe)) return;
+  // AND A PRESS WITH NOTHING LEFT TO ANSWER IS SILENT RATHER THAN A ROUTE BACK TO THE TILE.
+  // These three stay standing through step II, showing what was taken; falling through to
+  // pickDuty would put the whole turn down because somebody pressed their own answer twice.
+  if (taxQuestion()) return;
+  pickDuty(el.dataset.duty);
+}
+
 function titheAtTile(ev){
   ev.stopPropagation();
   var el = ev.currentTarget;
   var duty = el.dataset.duty;
+  // A TAXATION STEP II ANSWERS FIRST, BECAUSE THESE COUNTERS ARE NOT OFFERING A TITHE WHILE ONE
+  // IS OPEN. They are the resources the turn may take, and which of them may be pressed is the
+  // engine's answer rather than this tile's standing. A refused press is silent: the greying is
+  // what says why, and it says it before the press rather than after.
+  if (taxQuestion()){
+    taxTake2(duty, el.dataset.tithe);
+    return;
+  }
   // THE RESOURCE IS PART OF THE TILE TOO, for the reason pickAction states. It is the same hole:
   // a dead patch over a tile that is perfectly worth looking at.
   if (!canTitheAt(duty)) return pickDuty(duty);
@@ -9076,14 +9520,51 @@ function titheAtTile(ev){
 // the things you may gain -- tithe.py's wildcard resolves to wheat, stone or silver and never to
 // itself -- so a board that left it standing among the three would be offering a resource that
 // does not exist.
+// WHETHER A COUNTER'S FRAME IS SHOWING ITS THREE RATHER THAN ITS OWN FACE.
+//
+// TWO REASONS AND ONE ANSWER. A cornucopia spreads when it is the tithe being chosen; and while
+// Taxation is asking, a PAYING cornucopia spreads because the three behind it are what may be
+// pressed -- the cornucopia itself is not a resource anybody gains. A function of its own, so the
+// two reasons can be driven apart without a board in the room.
+//
+// AND TAXATION'S REASON ARRIVES WITH STEP II, which is the same gate the greying has and for the
+// same reason: until step II is asked the counters are not being chosen from, so a cornucopia
+// standing its three up would be answering a question nobody had reached. When step II does
+// arrive the swap is automatic -- a paying cornucopia shows its three exactly as though it had
+// been clicked, because those three are what may be pressed and the cornucopia is not one of
+// them.
+function markSpreadAt(slug){
+  if (taxQuestion()){
+    var held = taxReading(), pays = held && held.pays[slug], i;
+    if (!pays) return false;
+    if (taxStep2Open()) return true;
+    // AND IT STAYS SPREAD ON A TILE THAT PAID, after the step closes. The lit resource is what
+    // says what was taken, and a cornucopia standing back up in front of it would hide it.
+    for (i = 0; i < pays.length; i++) if (S.tax2.indexOf(pays[i]) >= 0) return true;
+    return false;
+  }
+  return S.slot === TITHE_SLOT && titheAt(S.duty) === TITHE.wild && slug === S.duty;
+}
+
 function drawExpansion(){
-  var open = S.slot === TITHE_SLOT && titheAt(S.duty) === TITHE.wild;
   Array.prototype.forEach.call(document.querySelectorAll("#board .tmark.wild"), function(m){
-    m.classList.toggle("away", open && m.dataset.duty === S.duty);
+    m.classList.toggle("away", markSpreadAt(m.dataset.duty));
   });
   Array.prototype.forEach.call(document.querySelectorAll("#board .tmark.pick"), function(m){
-    m.classList.toggle("away", !(open && m.dataset.duty === S.duty));
+    // TAXATION'S OWN THREE ARE NOT PART OF THIS QUESTION. They are not a face of a counter's
+    // frame; they are a question standing where no counter was dealt, and the sweep below says
+    // when they are shown.
+    if (m.classList.contains("taxpick")) return;
+    m.classList.toggle("away", !markSpreadAt(m.dataset.duty));
   });
+  // AND TAXATION'S THREE WITH THE FRAME THEY STAND IN, which appear and go together: a question
+  // arriving as an object rather than as three pictures on bare ground. They stay through step
+  // II, because the one that was pressed is the only record of what step I took.
+  var asking = !!taxQuestion();
+  Array.prototype.forEach.call(
+    document.querySelectorAll("#board .taxpick, #board .taxframe"), function(m){
+      m.classList.toggle("away", !asking);
+    });
 }
 // ONE RENDER, NOT TWO. pickDuty followed by select() would do the same work -- pickDuty sets the
 // duty and answers the slot for it, then select overwrites that answer -- and draw the whole
@@ -9108,8 +9589,9 @@ function pickAction(duty, slot){
   // select() was given the line and pickAction was not: choosing an action by its MARK left the
   // tithe resource set underneath it while choosing the same action by its PICTURE cleared it --
   // two routes to one fact disagreeing, which is the exact failure both of them exist to avoid.
-  S.tithe = null;
+  putResourcesDown();
   render();
+  taxAsk();
 }
 
 // WHAT "CHOSEN" MEANS, ASKED IN ONE PLACE BY EVERYTHING THAT DRAWS IT.
@@ -9290,7 +9772,21 @@ function render(){
   // here rather than in drawGrid. It is the same standing the mist draws, so the two cues cannot
   // disagree: a tile with smoke on it has a takeable resource, and one without has not.
   Array.prototype.forEach.call(document.querySelectorAll("#board .tmark"), function(m){
-    m.classList.toggle("takeable", canTitheAt(m.dataset.duty));
+    // WHILE TAXATION IS ASKING, A COUNTER IS NOT OFFERING A TITHE AT ALL, so the tithe's own
+    // question is not the one asked of it. Step I is answered on Taxation's own three and step
+    // II on the tiles paying for it; everything else on the board is greyed, which this board
+    // does nowhere else and does here for a reason it can state: a resource on a tile you merely
+    // do not stand on is TELLING you what that tile carries, where a resource that cannot answer
+    // the question in front of you is a button that is not available. See .tmark.dim.
+    //
+    // AND THE ANSWERS ALREADY GIVEN ARE LIT WHERE THEY WERE PRESSED. The loop above lights a
+    // mark by its duty and its slot, and neither of Taxation's answers is on the tile whose
+    // action was chosen -- so it cannot reach them and this does.
+    var was = taxMarkState(m.dataset.duty, m.dataset.tithe,
+                           m.classList.contains("taxpick"));
+    if (was.lit !== null) m.classList.toggle("on", was.lit);
+    m.classList.toggle("takeable", was.press);
+    m.classList.toggle("dim", was.dim);
   });
   drawExpansion();
   markStanding();
@@ -9879,7 +10375,7 @@ function takeThePosition(got){
   // still to be chosen -- over a sow nobody had started. Seen on the board the moment a
   // whole round could be played.
   S.slot = null;
-  S.tithe = null;
+  putResourcesDown();
   S.resolved = false;
   setupOffers();
 }

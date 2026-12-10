@@ -274,3 +274,122 @@ def test_a_tithe_has_no_duty_value_to_read() -> None:
 
     with pytest.raises(ValueError, match="without settling a duty value"):
         duty_value_for_action(scenario.state, scenario.config, tithe)
+
+
+def _taxation_groups():
+    """Every Taxation offer in the corpus, grouped by the sow and the modifiers it was made with.
+
+    A GROUP IS ONE QUESTION. The turns in it agree about where the acolytes went and which
+    buildings the sow used, and differ only in the two answers Taxation itself takes -- which is
+    exactly what the board has in front of it once it has narrowed to a tile and an action.
+    """
+    import os
+
+    groups: list[tuple[str, tuple[FullTurnAction, ...]]] = []
+    for name in sorted(path for path in os.listdir("scenarios") if path.endswith(".json")):
+        scenario = load_scenario("scenarios/" + name)
+        offers = [
+            action
+            for action in legal_actions(scenario.state, scenario.config)
+            if isinstance(action, FullTurnAction)
+            and action.resolution is TurnResolutionType.TAXATION
+        ]
+        if not offers:
+            continue
+        by_question: dict[tuple, list[FullTurnAction]] = {}
+        for action in offers:
+            by_question.setdefault(
+                (
+                    action.selected_duty,
+                    action.origin,
+                    action.route,
+                    action.taxation_majority_building_id,
+                    action.effective_acolyte_building_id,
+                ),
+                [],
+            ).append(action)
+        for question in by_question.values():
+            groups.append((name, tuple(question)))
+    return tuple(groups)
+
+
+def test_step_one_offers_every_resource_in_every_group() -> None:
+    """Step I is a free choice of all three, which is why the board never asks who pays for it.
+
+    THE BOARD RESTS ON THIS. Step I's three stand in Taxation's own empty counter frame, offered
+    to anybody who takes the duty -- no tile pays for them and no majority unlocks them. If a
+    rule ever narrowed step I, that frame would be offering resources the turn cannot take, and
+    the failure would show up as a refused decision rather than as a board that asked wrongly.
+    So it is pinned here, where it is a fact about the engine.
+    """
+    groups = _taxation_groups()
+    offered = {
+        tuple(sorted({action.taxation_step1_resource for action in question}))
+        for _name, question in groups
+    }
+
+    assert len(groups) == 51
+    assert offered == {("silver", "stone", "wheat")}
+
+
+def test_step_two_takes_the_duty_value_and_only_from_the_tiles_that_pay() -> None:
+    """What step II takes is the duty value, or nothing at all, and nothing between.
+
+    TWO FACTS, AND THE BOARD READS THEM DIFFERENTLY. Where other tiles pay, step II takes exactly
+    the duty value of their resources -- a gain is taken in full, so there is no legal way to take
+    fewer. Where no other tile pays, step II takes nothing, and the duty value says only what the
+    tile was worth.
+
+    WHICH IS WHY A COUNT TAKEN FROM THE DUTY VALUE WOULD BE WRONG MOST OF THE TIME. 38 of the 51
+    groups pay no bonus, and 17 of those 38 have a duty value of two: a board counting "(0/2)"
+    off the duty value would wait there for two presses that cannot be made. The count comes from
+    the offers, and the duty value is named beside it.
+    """
+    groups = _taxation_groups()
+    empty, paying, forced = 0, 0, 0
+    for name, question in groups:
+        combinations = {tuple(action.taxation_step2_resources) for action in question}
+        reading = duty_value_for_action(
+            load_scenario("scenarios/" + name).state,
+            load_scenario("scenarios/" + name).config,
+            question[0],
+        )
+        if combinations == {()}:
+            empty += 1
+            continue
+        paying += 1
+        if len(combinations) == 1:
+            forced += 1
+        assert {len(one) for one in combinations} == {reading.duty_value}, (
+            f"{name} offers step II combinations that are not the duty value: {combinations}"
+        )
+
+    assert (empty, paying) == (38, 13)
+    # AND A SINGLE COMBINATION IS NO CHOICE, which is what the board takes for the player rather
+    # than asking. Pinned because it is the measurement that rule was written from.
+    assert forced == 6
+
+
+def test_the_duty_value_a_group_reads_is_one_answer_for_all_of_its_turns() -> None:
+    """Every turn in a group reads the same duty value, which is what lets the board ask once.
+
+    THE BOARD QUOTES THE FIRST OFFER IT HAS LEFT. It narrows to a tile and a sow, then asks the
+    server about one of the turns still standing -- and that is only honest if they would all
+    answer the same. They differ in the resources Taxation takes and in nothing the comparison
+    reads, so they do; this says so rather than leaving the board to assume it.
+    """
+    for name, question in _taxation_groups():
+        scenario = load_scenario("scenarios/" + name)
+        readings = {
+            (
+                reading.duty_position,
+                reading.strength,
+                reading.duty_value,
+                reading.silver_cost,
+            )
+            for reading in (
+                duty_value_for_action(scenario.state, scenario.config, action)
+                for action in question
+            )
+        }
+        assert len(readings) == 1, f"{name} reads {readings} across one group of offers"
