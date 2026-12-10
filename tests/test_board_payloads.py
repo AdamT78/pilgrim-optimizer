@@ -23,7 +23,12 @@ import pathlib
 
 import pytest
 
-from pilgrim.io.board import capture_buildings, capture_seats, capture_sow
+from pilgrim.io.board import (
+    capture_buildings,
+    capture_duty,
+    capture_seats,
+    capture_sow,
+)
 from pilgrim.io.scenarios import load_scenario
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -121,6 +126,16 @@ def test_a_projection_takes_a_position_and_nothing_else():
             "%s takes %s; a served game has a state and a config and nothing else"
             % (project.__name__, names))
 
+    # AND THE TWO THAT ASK SOMETHING ELSE STILL BEGIN THE SAME WAY. The sow is told which
+    # relocation was asked around it and the duty reading is told which turn it is about -- real
+    # questions, both of them -- but a position is still the first thing either one takes, which
+    # is what lets the server hand all four the same two arguments.
+    for project in (capture_duty, capture_sow):
+        names = list(inspect.signature(project).parameters)
+        assert names[:2] == ["state", "config"], (
+            "%s takes %s; a position is the first thing a projection is handed"
+            % (project.__name__, names))
+
 
 def test_the_projections_import_without_a_board_in_the_room():
     """Falsified by pilgrim/ reaching back into ui/, which would make the engine need the board.
@@ -130,7 +145,8 @@ def test_the_projections_import_without_a_board_in_the_room():
     """
     import ast
 
-    for module in ("pilgrim.io.board.buildings", "pilgrim.io.board.seats"):
+    for module in ("pilgrim.io.board.buildings", "pilgrim.io.board.seats",
+                   "pilgrim.io.board.duty"):
         source = pathlib.Path(
             ROOT, *module.split(".")).with_suffix(".py").read_text(encoding="utf-8")
         # IMPORTS AND NOT PROSE. The docstrings here say where these came FROM, which is worth
@@ -200,7 +216,7 @@ def test_a_projection_refuses_with_an_exception_and_never_with_an_exit():
     """
     import ast
 
-    for module in ("buildings", "seats", "sow", "refusal"):
+    for module in ("buildings", "seats", "sow", "duty", "refusal"):
         source = (ROOT / "pilgrim" / "io" / "board" / ("%s.py" % module)).read_text(
             encoding="utf-8")
         exits = [node.lineno for node in ast.walk(ast.parse(source))
