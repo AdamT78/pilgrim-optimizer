@@ -3139,7 +3139,10 @@ def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(
 
     Falsify: deal after dressing; deal from the sow tree; deal twice.
     """
-    found = _code(_function(tmpl, "findTheGame"))
+    # IT LIVES IN takeThePosition NOW, which is the same body under a name. It was inline in
+    # findTheGame while a position was taken exactly once; a decision sent from the board is a
+    # new position, so the body that applies one had to become callable again.
+    found = _code(_function(tmpl, "takeThePosition"))
     deal = found.index("DEAL = dealFrom(")
     dress = found.index("dressState(")
     assert deal < dress, (
@@ -3150,6 +3153,16 @@ def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(
         % found)
     assert "dealFrom(SOW)" not in found, (
         "the deal is read from the sow tree, which a position that is not at a sow has not got")
+    # AND IT IS CALLED FROM BOTH PLACES A POSITION ARRIVES. Once when the page opens, and once
+    # per decision the board sends -- a redraw from a stale position would show the game as it
+    # was before the press, which is the failure this split exists to prevent.
+    whole = _code(tmpl)
+    assert whole.count("takeThePosition(got)") >= 1, (
+        "nothing applies a position, so the board draws whatever it last had")
+    sending = _code(_function(tmpl, "sendDecision"))
+    assert "findTheGame(" in sending, (
+        "a decision does not ask for the position it produced, so the board would redraw the "
+        "one it pressed from:\n%s" % sending)
 
 
 def test_every_phase_the_engine_has_is_one_the_strip_can_account_for(tmpl):
@@ -3389,11 +3402,13 @@ def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
     # was lifted out of the control. A board handed a two-player game while the picker still
     # offers four chairs is the exact failure above, arriving from the server instead of from a
     # dropdown.
-    found = _code(_function(tmpl, "findTheGame"))
+    found = _code(_function(tmpl, "takeThePosition"))
     assert "S.players = here.players" in found, (
         "a served game does not set how many are at the table:\n%s" % found)
-    served = tmpl[tmpl.index("findTheGame(function(served){"):]
-    served = served[:served.index("\n});")]
+    # AND THE PICKER IS REBUILT WHEREVER A SERVED BOARD IS MADE. That is becomeTheGame now, which
+    # runs when the page opens AND after every decision -- naming a start player can end a round,
+    # and what a round end changes the seat list has to follow.
+    served = _code(_function(tmpl, "becomeTheGame"))
     assert "fillSeats();" in served, (
         "a served game does not narrow the seat list, so the picker keeps the lab's four "
         "chairs over a table that has two:\n%s" % served)

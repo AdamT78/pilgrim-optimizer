@@ -956,6 +956,13 @@ body.measuring #canvaskeys{display:block}
 #seats .st-row.st-viewed td{color:#e2d7bc;background:#121009}
 #seats .st-row:hover td{background:#17150f}
 #seats .st-row.st-viewed:hover td{background:#121009}
+/* A ROW THAT SENDS SOMETHING IS NOT A ROW THAT CHANGES A VIEW, and the two must not look alike.
+   While the marker holder is being asked who begins, pressing a seat NAMES that player -- a
+   decision that goes to the engine and cannot be taken back -- where every other moment it only
+   decides whose board is drawn. Same gesture, same place, two different weights, so the lit edge
+   says which one is live. */
+#seats .st-row.st-choose td{box-shadow:inset 0 -1px 0 var(--line)}
+#seats .st-row.st-choose:hover td{background:#1d1a12}
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
 /* The first-player marker rides the seat's own row, which is where Dune Imperium puts it and
@@ -4213,15 +4220,33 @@ function drawSeatTable(){
   var viewed = viewedSeat();
   SEATS.seats.forEach(function(row){
     var tr = el("tr", "st-row" + (row.seat === viewed ? " st-viewed" : ""), null, table);
-    // PRESSING A ROW DRAWS THAT SEAT'S BOARD. Only the two things that depend on the choice are
-    // redrawn -- this table's own lit row and the board below it -- because a full render would
-    // rebuild the wheel and every figure on it to move one highlight.
+    // PRESSING A ROW DRAWS THAT SEAT'S BOARD -- UNLESS IT NAMES THE START PLAYER.
+    //
+    // The seat table already knew which seat holds the marker and already took a press; what it
+    // could not do was send one. While the engine waits on `start_player_selection` the press
+    // NAMES that player and the game moves on; every other moment it decides whose board is
+    // drawn and nothing leaves the page.
+    //
+    // THE ROW SAYS WHICH IT WILL DO rather than leaving it to be discovered. One gesture in one
+    // place with two very different weights is exactly the arrangement that needs a word on it.
+    var player = GEO.players[row.seat];
+    var choice = startPlayerChoice(row.seat);
+    if (choice){
+      tr.classList.add("st-choose");
+      tr.title = "name " + (player ? player.label : "seat " + (row.seat + 1))
+               + " as the player who begins the round";
+    } else {
+      tr.title = "draw this seat's board";
+    }
     tr.onclick = function(){
+      if (choice) return sendDecision("action", choice.decision_id);
+      // Only the two things that depend on the choice are redrawn -- this table's own lit row
+      // and the board below it -- because a full render would rebuild the wheel and every figure
+      // on it to move one highlight.
       VIEWED_SEAT = row.seat;
       drawSeatTable();
       drawPlayerBoard();
     };
-    var player = GEO.players[row.seat];
     tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
     var who = el("td", "st-w", null, tr);
     el("span", "st-swatch", null, who);
@@ -9211,6 +9236,29 @@ var SERVED = false;
 // behind it can be in.
 var BETWEEN = null;
 
+// EVERYTHING THE SERVER SAYS MAY BE DECIDED FROM THIS POSITION, and the token it was read at.
+//
+// THE TOKEN IS WHY THIS IS STORED RATHER THAN FETCHED AT THE MOMENT OF A PRESS. A decision is
+// taken from a position, and between reading the board and pressing it the game may have moved
+// -- another player acting, a reload elsewhere. Sending the token back with the press lets the
+// server refuse a stale one in words instead of applying it to a position it was never about.
+var LEGAL = null;
+
+// WHICH DECISION NAMES THIS SEAT AS THE ONE TO BEGIN, or null when that is not the question.
+//
+// MATCHED ON THE FIELD AND NOT ON THE ID. `start_player_selection:player_two` is readable and is
+// still a spelling; `chosen_start_player` is the engine's own answer to "which chair", and the
+// board already counts chairs that way everywhere else.
+function startPlayerChoice(seat){
+  if (!LEGAL || !LEGAL.action) return null;
+  for (var i = 0; i < LEGAL.action.length; i++){
+    var one = LEGAL.action[i];
+    if (one.type !== "StartPlayerSelectionAction") continue;
+    if (one.fields && one.fields.chosen_start_player === seat) return one;
+  }
+  return null;
+}
+
 function firstDraw(){
   drawPhases();
   draw();
@@ -9244,73 +9292,134 @@ function findTheGame(then){
       // empty one; the board keeps the recordings for the walk button in that case, because a
       // walk over a recording is still the only thing that button has ever done.
       askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; }),
-      position
+      position,
+      askServer("/actions.json")
     ]);
   }).then(function(got){
-    BUILDINGS = dressBuildings(got[0]);
-    SEATS = dressSeats(got[1]);
-    // AND THE BOARD ITSELF, WHICH THE TWO COLUMNS ABOVE ARE NOT. Without this a served game drew
-    // its buildings and its seat tables from the position and its wheel from the lab controls --
-    // two rows in the seat table, four colours of acolytes on the ring, and nothing on screen
-    // saying which of the two to believe.
-    // THE DEAL FIRST, AND FROM THE POSITION RATHER THAN FROM THE SOW. Which duty sits on which
-    // tile is dealt at setup and is a fact about the game, not about the sow -- and a position
-    // that is not at a sow has no tree to read it from. Everything below keys acolytes by the
-    // duty standing on their tile, so this line comes before all of it.
-    DEAL = dealFrom(got[3]);
-    S.merchant = MERCHANT_AT;
-    var here = dressState(got[3]);
-    if (here.players) S.players = here.players;
-    // THE PHASE IS THE ENGINE'S. Without this a served board opened a brand-new game lighting
-    // Sowing while the engine was waiting for somebody to name the start player -- which is the
-    // very first thing a game asks, and asks again at every round boundary.
-    S.phase = here.boardPhase;
-    BETWEEN = here.boardPhase === null
-      ? {phase: here.enginePhase, line: here.betweenLine, seat: here.asked} : null;
-    // THE BOARD ON SCREEN IS THE ONE BEING ASKED. During a turn that is the active player;
-    // between turns it is the marker holder, who may be neither of the two players the turn that
-    // just ended involved. Showing one board while the line asks a different player to decide is
-    // the kind of wrong that reads as the board being broken.
-    if (here.asked !== null && GEO.players[here.asked]) S.seat = GEO.players[here.asked].id;
-    S.occupancy = here.occupancy;
-    LIVE_DUMMIES = here.dummies;
-    if (got[2]){
-      got[2].label = "live";
-      SOWS = [got[2]];
-      SOW = SOWS[0];
-      // AND THE BOARD IS NOT RE-DEALT HERE. The deal is taken from the position above, before
-      // anything is keyed against it; dealing again from the sow would be a second spelling of
-      // one fact, and the two would agree right up until they did not.
-    }
+    takeThePosition(got);
     then(true);
   }, function(){ then(false); });
 }
 
+// WHAT A POSITION DOES TO THE BOARD, written once because it happens more than once now. It ran
+// when the page opened and had no reason to run again; a decision sent from the board is a new
+// position, and redrawing from a stale one would show the game as it was before the press.
+function takeThePosition(got){
+  BUILDINGS = dressBuildings(got[0]);
+  SEATS = dressSeats(got[1]);
+  // AND THE BOARD ITSELF, WHICH THE TWO COLUMNS ABOVE ARE NOT. Without this a served game drew
+  // its buildings and its seat tables from the position and its wheel from the lab controls --
+  // two rows in the seat table, four colours of acolytes on the ring, and nothing on screen
+  // saying which of the two to believe.
+  // THE DEAL FIRST, AND FROM THE POSITION RATHER THAN FROM THE SOW. Which duty sits on which
+  // tile is dealt at setup and is a fact about the game, not about the sow -- and a position
+  // that is not at a sow has no tree to read it from. Everything below keys acolytes by the
+  // duty standing on their tile, so this line comes before all of it.
+  DEAL = dealFrom(got[3]);
+  S.merchant = MERCHANT_AT;
+  var here = dressState(got[3]);
+  if (here.players) S.players = here.players;
+  // THE PHASE IS THE ENGINE'S. Without this a served board opened a brand-new game lighting
+  // Sowing while the engine was waiting for somebody to name the start player -- which is the
+  // very first thing a game asks, and asks again at every round boundary.
+  S.phase = here.boardPhase;
+  BETWEEN = here.boardPhase === null
+    ? {phase: here.enginePhase, line: here.betweenLine, seat: here.asked} : null;
+  // THE BOARD ON SCREEN IS THE ONE BEING ASKED. During a turn that is the active player;
+  // between turns it is the marker holder, who may be neither of the two players the turn that
+  // just ended involved. Showing one board while the line asks a different player to decide is
+  // the kind of wrong that reads as the board being broken.
+  if (here.asked !== null && GEO.players[here.asked]) S.seat = GEO.players[here.asked].id;
+  S.occupancy = here.occupancy;
+  LIVE_DUMMIES = here.dummies;
+  if (got[2]){
+  got[2].label = "live";
+  SOWS = [got[2]];
+  SOW = SOWS[0];
+  // AND THE BOARD IS NOT RE-DEALT HERE. The deal is taken from the position above, before
+  // anything is keyed against it; dealing again from the sow would be a second spelling of
+  // one fact, and the two would agree right up until they did not.
+  }
+  LEGAL = got[4] || null;
+}
+
+// SENDING A DECISION, WHICH IS THE ONE THING THIS BOARD COULD NOT DO.
+//
+// THE TOKEN GOES WITH IT. A decision is taken from a position, and between the board being drawn
+// and the press being made the game may have moved -- another player acting, a new game started
+// in another tab. The server compares the token against the position it holds and refuses a
+// stale one in words, which is a far better answer than applying a choice to a game it was never
+// about.
+//
+// AND THE BOARD IS REDRAWN FROM WHAT COMES BACK rather than from what was pressed. The press
+// knows which seat was named; it does not know that naming them ended the round-end, moved the
+// phase, and handed the turn to somebody else. Only the server knows that, so the board asks
+// again rather than guessing.
+var SENDING = false;
+
+function sendDecision(kind, decisionId){
+  if (SENDING) return;
+  SENDING = true;
+  fetch("/decide", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({kind: kind, decision_id: decisionId,
+                          token: LEGAL && LEGAL.token})
+  }).then(function(answer){
+    return answer.json().then(function(said){
+      if (!answer.ok) throw new Error(said.error || ("the server answered " + answer.status));
+      return said;
+    });
+  }).then(function(){
+    return new Promise(function(done){
+      findTheGame(function(found){
+        SENDING = false;
+        if (!found) return note("the game is no longer there");
+        becomeTheGame();
+        drawPhases();
+        draw();
+        done();
+      });
+    });
+  }).catch(function(trouble){
+    SENDING = false;
+    // A REFUSAL IS SHOWN AND NOT SWALLOWED. The commonest one is the stale token, and a board
+    // that quietly did nothing would look exactly like a board that had not registered the click.
+    note(String(trouble.message || trouble));
+  });
+}
+
+// WHAT A SERVED BOARD LOOKS LIKE, as opposed to a page with recordings in it. Separated from
+// the first draw because it runs again after every decision: the seat list follows the table and
+// the line follows the phase, and both can change when somebody names a start player.
+function becomeTheGame(){
+  if (!SERVED) return;
+  // AND THE WAY BACK APPEARS, for the same reason the pickers go: it is about a game, and
+  // there is one. On a file opened off disk /setup is nowhere, so the control stays hidden
+  // rather than offering a journey that ends in a 404.
+  var fresh = document.getElementById("rowNew");
+  if (fresh) fresh.hidden = false;
+  // THE PICKER IS PUT AWAY RATHER THAN LEFT LYING. It chooses between recordings and there is
+  // one position here; an entry that loaded a recorded board over a live game would be the
+  // one control on this page that can lie about which game you are looking at.
+  var row = document.getElementById("rowSow");
+  if (row) row.style.display = "none";
+  // AND SO IS THE PLAYER COUNT, for a harder reason: it is not a view, it is a fact of the
+  // game. A control that could drop a served three-player game to two would be asking the
+  // board to draw a table that does not exist, and the seat table beside it would go on
+  // reporting the one that does.
+  var count = document.getElementById("rowCount");
+  if (count) count.style.display = "none";
+  // THE SEAT PICKER STAYS, because WHICH BOARD YOU ARE LOOKING AT is a view and always was.
+  // It is rebuilt rather than merely re-selected: the table it was first filled from was the
+  // lab's four, and a served two-player game must not offer a board belonging to a chair that
+  // is not at it.
+  fillSeats();
+}
+
 findTheGame(function(served){
   SERVED = served;
-  if (served){
-    // AND THE WAY BACK APPEARS, for the same reason the pickers go: it is about a game, and
-    // there is one. On a file opened off disk /setup is nowhere, so the control stays hidden
-    // rather than offering a journey that ends in a 404.
-    var fresh = document.getElementById("rowNew");
-    if (fresh) fresh.hidden = false;
-    // THE PICKER IS PUT AWAY RATHER THAN LEFT LYING. It chooses between recordings and there is
-    // one position here; an entry that loaded a recorded board over a live game would be the
-    // one control on this page that can lie about which game you are looking at.
-    var row = document.getElementById("rowSow");
-    if (row) row.style.display = "none";
-    // AND SO IS THE PLAYER COUNT, for a harder reason: it is not a view, it is a fact of the
-    // game. A control that could drop a served three-player game to two would be asking the
-    // board to draw a table that does not exist, and the seat table beside it would go on
-    // reporting the one that does.
-    var count = document.getElementById("rowCount");
-    if (count) count.style.display = "none";
-    // THE SEAT PICKER STAYS, because WHICH BOARD YOU ARE LOOKING AT is a view and always was.
-    // It is rebuilt rather than merely re-selected: the table it was first filled from was the
-    // lab's four, and a served two-player game must not offer a board belonging to a chair that
-    // is not at it.
-    fillSeats();
-  }
+  becomeTheGame();
   firstDraw();
 });
 </script>
