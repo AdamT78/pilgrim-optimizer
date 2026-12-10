@@ -197,8 +197,10 @@ def test_the_board_offers_the_way_back_and_only_when_there_is_one():
         "would offer a press that goes nowhere")
     assert 'id=bNew' in tmpl, "there is no control to press"
 
-    served = tmpl[tmpl.index("findTheGame(function(served){"):]
-    served = served[:served.index("\n});")]
+    # becomeTheGame IS WHERE A SERVED BOARD IS MADE, and it runs again after every decision --
+    # so the way back survives a round ending rather than being shown once at startup.
+    at = tmpl.index("function becomeTheGame(){")
+    served = tmpl[at:tmpl.index("\n}", tmpl.index("fillSeats();", at))]
     assert "rowNew" in served, (
         "nothing reveals the way back when a game is found, so it stays hidden on the one page "
         "that has somewhere to go:\n%s" % served)
@@ -210,3 +212,163 @@ def test_the_board_offers_the_way_back_and_only_when_there_is_one():
     assert "fetch(" not in wiring, (
         "the press asks the server something, and leaving a game is a navigation -- a second way "
         "to end a game is a second place that decision is taken")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_a_seat_is_named_by_the_field_the_engine_answers_with():
+    """Falsified by matching on the decision's id, which is a spelling and not an answer.
+
+    `start_player_selection:player_two` is readable and is still a spelling -- it would survive a
+    rename of the action and stop matching, silently, leaving every row unpressable with nothing
+    saying why. `chosen_start_player` is the engine's own answer to "which chair", and the board
+    counts chairs that way everywhere else.
+
+    AND A DECISION OF ANOTHER KIND IS NOT ONE OF THESE. The legal list holds whatever may be
+    decided here; a row that matched the first action with a seat-shaped field in it would send
+    something else entirely the day two kinds are offered at once.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    at = tmpl.index("function startPlayerChoice(")
+    body = tmpl[at:tmpl.index("\n}", at) + 2]
+    offered = {"token": "a1b2", "action": [
+        {"decision_id": "start_player_selection:player_one", "type": "StartPlayerSelectionAction",
+         "fields": {"chosen_start_player": 0}},
+        {"decision_id": "start_player_selection:player_three",
+         "type": "StartPlayerSelectionAction", "fields": {"chosen_start_player": 2}},
+        {"decision_id": "sow:0:1->2", "type": "FullTurnAction",
+         "fields": {"chosen_start_player": 1}},
+    ]}
+    script = "\n".join([
+        "var LEGAL = %s;" % json.dumps(offered),
+        body,
+        "var out = [0, 1, 2, 3].map(function(seat){",
+        "  var got = startPlayerChoice(seat);",
+        "  return got ? got.decision_id : null;",
+        "});",
+        "LEGAL = null;",
+        "out.push(startPlayerChoice(0));",
+        "process.stdout.write(JSON.stringify(out));",
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr.strip()
+    got = json.loads(done.stdout)
+    assert got[0] == "start_player_selection:player_one", got
+    assert got[2] == "start_player_selection:player_three", got
+    assert got[1] is None, (
+        "seat two was matched to a FullTurnAction that happens to carry the field, so a board "
+        "would send a sow when asked for a start player: %r" % got[1])
+    assert got[3] is None, "a seat nobody offered was matched to something"
+    assert got[4] is None, "with nothing legal read yet, a row still thinks it can send"
+
+
+def test_a_row_that_sends_something_does_not_look_like_a_row_that_changes_a_view():
+    """Falsified by one gesture with two weights and nothing saying which is live.
+
+    Pressing a seat NAMES the player who begins -- a decision that goes to the engine and cannot
+    be taken back -- where every other moment it only decides whose board is drawn. Same gesture,
+    same place, two different consequences, so the row carries a lit edge and says in its title
+    which one it is about to do.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    assert "#seats .st-row.st-choose td{" in tmpl, (
+        "a row that will send a decision is drawn exactly like one that changes a view")
+    at = tmpl.index("var choice = startPlayerChoice(row.seat);")
+    wiring = tmpl[at:at + 900]
+    assert 'tr.classList.add("st-choose")' in wiring, "the lit edge is never put on"
+    assert "as the player who begins the round" in wiring, (
+        "the row does not say what pressing it will do:\n%s" % wiring[:300])
+    assert "draw this seat's board" in wiring, (
+        "the row says nothing in the ordinary case, so the two states are told apart only by a "
+        "colour")
+    assert "if (choice) return sendDecision(" in wiring, (
+        "a press does not send the decision it advertised:\n%s" % wiring[:400])
+
+
+def test_a_press_carries_the_token_and_redraws_from_what_comes_back():
+    """Falsified by sending without one, or by redrawing from the position pressed FROM.
+
+    THE TOKEN IS THE POINT. A decision is taken from a position, and between the board being
+    drawn and the press being made the game may have moved -- another player acting, a new game
+    started in another tab. The server compares it and refuses a stale one in words, which beats
+    applying a choice to a game it was never about.
+
+    AND THE BOARD ASKS AGAIN RATHER THAN GUESSING. The press knows which seat was named; it does
+    not know that naming them ended the round-end, moved the phase and handed the turn to
+    somebody else. Only the server knows that.
+
+    A REFUSAL IS SHOWN. The commonest one is the stale token, and a board that quietly did
+    nothing would look exactly like a board that had not registered the click.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    at = tmpl.index("function sendDecision(")
+    body = tmpl[at:tmpl.index("\n}\n", at)]
+    assert "token: LEGAL && LEGAL.token" in body, (
+        "the press does not carry the position it was taken from:\n%s" % body[:400])
+    assert '"/decide"' in body and 'method: "POST"' in body, body[:300]
+    assert "findTheGame(" in body, (
+        "the board does not ask for the position the decision produced, so it would redraw the "
+        "one it pressed from")
+    assert "note(String(trouble" in body, (
+        "a refusal is swallowed, so a stale press looks like a click that never registered")
+    # AND ONE PRESS AT A TIME. Two clicks before the first answer would send the same decision
+    # twice, and the second would be refused on a token the board had already replaced.
+    assert "if (SENDING) return;" in body, (
+        "nothing stops a second press while the first is in flight")
+
+
+def test_a_builder_takes_its_own_last_output_down_before_it_runs():
+    """Falsified by a second round line, a second logo, and art frames that go black.
+
+    `el` APPENDS, ALWAYS. For most of this board's life that was simply true: drawStatus,
+    drawArt, drawMarks, drawRound and drawLogo were called once, at the bottom of the file, and
+    nothing ever called them again. They are builders, not redraws, and nothing said so because
+    nothing needed to.
+
+    THEN THE BOARD STARTED SENDING DECISIONS. A decision produces a new position and the board
+    has to draw it, which means running those five again -- and simply calling them appended a
+    SECOND round line, a second season note, a second control stack, a second logo and a second
+    pair of art frames over the first. The art went black because the new frames were empty and
+    sat on top of the old; the round and the season note appeared twice at two different places,
+    because the free column had been re-measured between the two.
+
+    REPORTED FROM THE BOARD, not caught here. The drive that was supposed to prove the press
+    worked took a screenshot CLIPPED to the seat table, so it saw three rows change and missed a
+    wrecked board six inches to the right.
+
+    AND THE SWEEP IS BY WHAT THE BUILDER ITSELF NAMES. Clearing `board.innerHTML` would take the
+    grid and the figures down too, which other functions own and no one asked to redraw.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    owns = {
+        "drawStatus": ["#status"],
+        "drawArt": [".art"],
+        "drawMarks": ["#controls"],
+        "drawRound": ["#roundline", "#seasonline"],
+        "drawLogo": ["#logo"],
+    }
+    for name, selectors in owns.items():
+        at = tmpl.index("function %s(" % name)
+        head = tmpl[at:at + 240]
+        assert "unbuild(" in head, (
+            "%s appends without taking its last output down, so drawing a second position "
+            "doubles what it makes:\n%s" % (name, head[:200]))
+        for selector in selectors:
+            assert selector in head, (
+                "%s does not sweep %s, which it puts on the board" % (name, selector))
+
+    # AND NOBODY SWEEPS THE WHOLE BOARD, which would take down what these do not own.
+    at = tmpl.index("function unbuild(")
+    body = tmpl[at:tmpl.index("\n}", at)]
+    assert "innerHTML" not in body, (
+        "the sweep empties its container rather than removing what was named:\n%s" % body)
+    assert "querySelectorAll" in body, body[:200]
+
+    # AND THE REDRAW AFTER A DECISION DOES WHAT THE FIRST DRAW DOES. drawCanvas sizes the stage
+    # round the board and ends in fit(); leaving it out is why the duplicate round line landed
+    # at a different x from the original rather than on top of it.
+    at = tmpl.index("function sendDecision(")
+    send = tmpl[at:tmpl.index("\n}\n", at)]
+    for call in ("drawPhases();", "draw();", "drawCanvas();"):
+        assert call in send, (
+            "a decision does not %s, so the board it draws is not the board the page opens "
+            "with:\n%s" % (call[:-2], send))
