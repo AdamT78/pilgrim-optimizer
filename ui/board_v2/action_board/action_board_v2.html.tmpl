@@ -1611,11 +1611,15 @@ function dressState(payload){
   // drawn a neutral figure that belonged to one group rather than the other.
   neutral = (s.dummy_acolytes || {}).total || [];
   for (i = 0; i < neutral.length; i++) if (neutral[i] && at[i]) dummies[at[i]] = neutral[i];
-  // WHO IS ASKED, WHICH IS NOT ALWAYS WHOSE TURN IT IS. Between turns the active player is the
-  // one who just finished; the marker holder is the one with a question in front of them, and
-  // the two are different players about as often as they are the same.
-  var asked = BOARD_PHASE[s.phase] === null && s.first_player_marker
-    ? payeeSeat(s.first_player_marker) : payeeSeat(s.active_player);
+  // WHO IS ASKED, WHICH THE ENGINE HAS ALWAYS SAID IN ONE FIELD.
+  //
+  // IT USED TO READ THE MARKER BETWEEN TURNS, and that worked only while the marker was
+  // written to whoever won the choice. The marker is the thing in front of the player who
+  // is going FIRST now; the player with a question in front of them is `active_player`,
+  // which is what the engine sets at every award and what it has meant on this state since
+  // there was one. Reading the marker here would name the player who began the LAST round,
+  // and at a game just dealt there is no marker to read at all.
+  var asked = payeeSeat(s.active_player);
   // AND WHETHER THE GAME HAS BEGUN AT ALL, WHICH NO PHASE ANSWERS.
   //
   // THE OPENING IS TWO PHASES AND BOTH OF THEM HAPPEN AGAIN LATER. A game opens at
