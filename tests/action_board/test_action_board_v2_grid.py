@@ -3237,12 +3237,17 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
              for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
                                        "allocation", "give_alms", "construct", "build_roads"])]
 
-    def payload(phase, active, marker):
-        return {"board_positions": at, "duty_tiles": tiles,
-                "state": {"table_player_count": 3, "phase": phase, "active_player": active,
-                          "first_player_marker": marker,
-                          "acolytes": [[0] * 9, [0] * 9, [0] * 9],
-                          "dummy_acolytes": {"total": [0] * 9}}}
+    def payload(phase, active, marker, setup=None):
+        state = {"table_player_count": 3, "phase": phase, "active_player": active,
+                 "first_player_marker": marker,
+                 "acolytes": [[0] * 9, [0] * 9, [0] * 9],
+                 "dummy_acolytes": {"total": [0] * 9}}
+        # THE SETUP BLOCK IS WRITTEN ONLY WHEN THE CASE IS ABOUT IT, so every other case
+        # here also measures what the board does with a payload that carries none -- which
+        # is every recording it draws when it is opened with no game behind it.
+        if setup is not None:
+            state["setup"] = setup
+        return {"board_positions": at, "duty_tiles": tiles, "state": state}
 
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
@@ -3257,8 +3262,8 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
         _function(tmpl, "dressState"),
     ])
 
-    def ask(phase, active, marker):
-        body = json.dumps(payload(phase, active, marker))
+    def ask(phase, active, marker, setup=None):
+        body = json.dumps(payload(phase, active, marker, setup))
         return _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
                      % (body, body))
 
@@ -3287,6 +3292,32 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
         "a phase this board has never heard of lights a chip, so the board claims to know where "
         "the game is when it does not: %r" % unknown["boardPhase"])
     assert unknown["betweenLine"] is None, "an unknown phase was given a line it has not got"
+
+    # ---- AND WHETHER THE GAME HAS BEGUN AT ALL, WHICH IS A PAIR AND NOT A PHASE.
+    #
+    # Both phases of the opening happen again later: `start_player_selection` is every round
+    # boundary, and `setup_sow` is a sow as far as the strip is concerned. So the board reads
+    # the engine's own pair -- a setup sow is required, and not every seat has taken one --
+    # rather than inferring the opening from a phase or from a null start player.
+    opening = {"setup_sow_required": True, "setup_sow_complete": False,
+               "setup_sow_completed_by": []}
+    done = {"setup_sow_required": True, "setup_sow_complete": True,
+            "setup_sow_completed_by": ["player_one", "player_two", "player_three"]}
+    assert ask("start_player_selection", "player_one", "player_one", opening)["setup"] is True, (
+        "the board does not know that a game just dealt is still being set up")
+    # AND STILL AFTER SOMEBODY HAS BEEN NAMED, which is the case a null start player gets
+    # wrong: it is true for exactly the first of these states, with a sow per seat to come.
+    assert ask("setup_sow", "player_two", "player_one", opening)["setup"] is True, (
+        "the board stops saying Setup the moment a start player is named, with every setup "
+        "sow still ahead of it")
+    assert ask("sow", "player_one", "player_one", done)["setup"] is False, (
+        "the board still says Setup once every seat has sown and the first real turn is open")
+    assert ask("sow", "player_one", "player_one",
+               {"setup_sow_required": False, "setup_sow_complete": False,
+                "setup_sow_completed_by": []})["setup"] is False, (
+        "a game that needs no setup sow reads as one whose setup never finished")
+    assert ask("sow", "player_one", "player_one")["setup"] is False, (
+        "a payload with no setup block at all reads as a game still being set up")
 
 
 def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
@@ -3345,6 +3376,88 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
                       "return phaseLine(); })()")
     assert "harvest" in lost, (
         "a phase with no line of its own leaves the board saying nothing at all: %r" % lost)
+
+
+def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, gen):
+    """THE SENTENCE SAYS WHICH GAME IT IS ASKING ABOUT, while there is not a round yet.
+
+    "Player 1 -- choose who begins the round" is the same words at the opening of a game and
+    at every round boundary after it, and the only other thing on screen that could tell the
+    two apart was the round number -- which reads 1 for the whole of the opening. So the
+    board asked its very first question in words indistinguishable from its hundredth.
+
+    AND THE CHAIR IS NAMED ONCE. phaseLine already puts it in front of a question no chip is
+    lit for, so a prefix that named it again would read "Player 1 -- Player 1 -- choose who
+    begins". Where a chip IS lit the line is an instruction with no name on it, and during
+    the opening the name is the point: the seats sow one after another and the board swaps
+    to each of theirs as they do, with nothing until now saying whose it was.
+
+    Falsify: drop the prefix; put it on a game under way; name the chair twice; name none at
+    a setup sow; return the prefix without the line.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    said = gen.G.as_dict()["lines"]
+    word = said["setup"]
+    assert word and "Player" not in word and "%s" not in word, (
+        "the opening's word carries a chair or a placeholder, and which seat is asked is a "
+        "fact of the position that geometry has never known: %r" % word)
+
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"], "label": i["label"]}
+                                                  for i in gen.G.as_dict()["players"]],
+                                      "lines": said, "phases": gen.G.as_dict()["phases"],
+                                      "sowPhase": gen.G.as_dict()["sowPhase"],
+                                      "livePhase": gen.G.as_dict()["livePhase"]}),
+        # THE FOUR ANSWERS phaseLine REACHES FIRST are stubbed out of the way, exactly as
+        # they are where the question-carrying clause is measured: what is under test here
+        # is the wrapper around whatever phaseLine decided.
+        "var S = {phase: null, lifted: false, resolved: false, slot: null, tithe: null};",
+        "var BETWEEN = null;",
+        "var SETUP = null;",
+        "var WALK = {at: null};",
+        "var TITHE_SLOT = \"tithe\";",
+        "function askedIn(){ return null; }",
+        "function sowNode(){ return {}; }",
+        "function sowLine(){ return \"a walk is running\"; }",
+        "function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; }",
+        "function endTurnLine(){ return \"\"; }",
+        _function(tmpl, "phaseLine"),
+        _function(tmpl, "statusLine"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s return statusLine(); })()" % js)
+
+    naming = ("BETWEEN = {phase: \"start_player_selection\", line: \"startPlayer\", "
+              "seat: 0}; S.phase = null; ")
+    opening = ask(naming + "SETUP = {seat: 0};")
+    assert opening.startswith(word + " \u00b7 "), (
+        "the opening is not named in front of the line: %r" % opening)
+    assert said["startPlayer"] in opening, (
+        "the prefix arrived and the question it belongs to did not: %r" % opening)
+    assert opening.count("Player 1") == 1, (
+        "the chair is named twice, because phaseLine already names it when no chip is lit: "
+        "%r" % opening)
+
+    # THE SAME QUESTION AT A ROUND BOUNDARY IS NOT THE OPENING, and says so by not saying it.
+    boundary = ask(naming + "SETUP = null;")
+    assert word not in boundary, "a round boundary is announced as the opening: %r" % boundary
+    assert said["startPlayer"] in boundary and "Player 1" in boundary, (
+        "the round-boundary line lost the chair or the question: %r" % boundary)
+
+    # AND A SETUP SOW LIGHTS A CHIP, so its line is an instruction with nobody in it and the
+    # chair is this prefix's to name. Seat two, so a prefix hard-coded to the first chair
+    # cannot pass.
+    sowing = ask("S.phase = GEO.sowPhase; SETUP = {seat: 1};")
+    assert sowing.startswith(word + " \u00b7 Player 2 \u2014 "), (
+        "a setup sow does not say whose sow it is: %r" % sowing)
+    assert said["sowOpen"] in sowing, "the sow's own instruction has gone: %r" % sowing
+
+    # AND A SOW IN A GAME UNDER WAY IS THE INSTRUCTION AND NOTHING ELSE.
+    live = ask("S.phase = GEO.sowPhase; SETUP = null;")
+    assert live == said["sowOpen"], "a sow in round 9 is dressed as the opening: %r" % live
 
 
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
@@ -5195,6 +5308,11 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         "var hoveredDuty = %s;" % _decl(tmpl, "hoveredDuty"),
         "var BOX = {textContent: \"\"};",
         "var LIT = [], FETCHED = [];",
+        # AND WHETHER THE GAME HAS BEGUN, which statusLine reads. Null is a game under way,
+        # which is what every sweep below is about: what the POINTER can do to the line.
+        # The opening's own prefix is measured where it is written. A lifted function that
+        # reads a global nobody declared throws rather than answering undefined.
+        "var SETUP = null;",
         "var document = {getElementById: function(){ return BOX; }};",
         "function titheName(k){ return k; }",
         # setStatus PUTS THE HAND ON THE LINE NOW, and the subject here is the sentence.
@@ -5211,6 +5329,7 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         _function(tmpl, "phaseAsks"), _function(tmpl, "declinableSkip"),
         "function buildingById(){ return null; }",
         _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
+        _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
         """
@@ -5264,10 +5383,17 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
     # functions existed only to describe what the pointer was over, and they are gone rather
     # than left unreachable.
     says = _code(_function(tmpl, "setStatus"))
-    assert "phaseLine()" in says, "the line is no longer the phase's:\n%s" % says
+    assert "statusLine()" in says, "the line is no longer the state's:\n%s" % says
+    # AND statusLine IS phaseLine WITH THE OPENING NAMED IN FRONT, which is the whole of
+    # what it adds. A wrapper that stopped calling phaseLine would leave a prefix with no
+    # instruction after it, and the sweep above would not notice: the line would simply
+    # never change as the pointer moved, which is exactly what it is checking for.
+    wrap = _code(_function(tmpl, "statusLine"))
+    assert "phaseLine()" in wrap, "the status line is no longer the phase's:\n%s" % wrap
     for dead in ("hovered", "hoveredDuty", "lineFor", "titheLine", "controlLine"):
-        assert dead not in says, (
-            "the status line reads %s again, so the pointer can move it:\n%s" % (dead, says))
+        assert dead not in says and dead not in wrap, (
+            "the status line reads %s again, so the pointer can move it:\n%s\n%s"
+            % (dead, says, wrap))
     for dead in ("function lineFor", "function titheLine", "function reasonFor",
                  "function say(", "function explain(", "function explainWhy"):
         assert dead not in _code(tmpl), (
@@ -6830,7 +6956,12 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
     said = _node("\n".join([
         "var SAID = [];",
         "var BUILDINGS = {round: 2, roundsToSeasonEnd: 0};",
-        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22}};",
+        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22},"
+        " lines: {setup: %s}};" % json.dumps(gen.G.as_dict()["lines"]["setup"]),
+        # WHETHER THE GAME HAS BEGUN, which this builder has to ask now. The opening sits
+        # inside round 1, so the number alone cannot say that a round has started. Null is
+        # a game under way, which is every case below but the last.
+        "var SETUP = null;",
         "function px(n){ return n + 'px'; }",
         "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
         "  SAID.push(e); return e; }",
@@ -6841,9 +6972,12 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         # sweep is a no-op rather than the sandbox growing a document.
         "function unbuild(){}",
         _function(tmpl, "drawRound"),
-        "function at(n){ SAID = []; BUILDINGS.roundsToSeasonEnd = n; drawRound();"
+        "function at(n){ SAID = []; SETUP = null; BUILDINGS.roundsToSeasonEnd = n;"
+        "  drawRound(); return SAID.map(function(e){ return e.textContent; }); }",
+        "function opening(){ SAID = []; SETUP = {seat: 0};"
+        "  BUILDINGS.roundsToSeasonEnd = 3; drawRound();"
         "  return SAID.map(function(e){ return e.textContent; }); }",
-    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3)})")
+    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3), setup: opening()})")
 
     assert said["none"] == ["Round: 2"], (
         "a recording with no season field still printed a footnote: %s" % said["none"])
@@ -6853,6 +6987,23 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         "one prints as %r" % said["one"][1])
     assert said["three"][1] == "Season ends in 3 rounds", (
         "three prints as %r" % said["three"][1])
+
+    # ---- AND BEFORE THE FIRST TURN IT DOES NOT ANNOUNCE A ROUND AT ALL.
+    #
+    # The opening -- name a start player, then one sow per seat -- happens inside round 1,
+    # so this line read "Round: 1" from the moment the game was dealt: a round whose first
+    # turn nobody had taken, announced as under way. The word REPLACES the number rather
+    # than joining it, because "Setup -- Round: 1" is two answers to one question.
+    assert said["setup"][0] == gen.G.as_dict()["lines"]["setup"], (
+        "the round line says %r during the opening rather than geometry's one word for it"
+        % said["setup"][0])
+    assert "Round" not in said["setup"][0], (
+        "the opening still announces a round beside the word for not having started: %r"
+        % said["setup"][0])
+    # AND THE SEASON FOOTNOTE STAYS UNDER IT, because how far the ship has to go is true of
+    # the game from the moment it is dealt -- it is not a claim about a round having begun.
+    assert said["setup"][1] == "Season ends in 3 rounds", (
+        "the opening lost the season footnote: %s" % said["setup"])
 
     # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
     stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]

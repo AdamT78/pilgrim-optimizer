@@ -1411,6 +1411,18 @@ LINES = {
     # line already does.
     "startPlayer": "choose who begins the round",
     "confession": "may spend two piety at the Confession Box",
+    # AND THE ONE WORD FOR A GAME THAT HAS NOT BEGUN, said in two places and spelled here.
+    #
+    # THE OPENING IS TWO PHASES AND IT SITS INSIDE ROUND 1. A game opens by asking who
+    # begins and then takes one sow per seat, and the round number is 1 for all of it -- so
+    # the board printed "Round: 1" while announcing a round whose first turn nobody had
+    # taken. This goes where the round number sits, and in front of the instruction, which
+    # is two places reading one word rather than two spellings of it.
+    #
+    # WITHOUT A CHAIR OR A STEP IN IT, for the same reason the two lines above carry
+    # neither: which seat is being asked is a fact of the position, and this file has never
+    # known one.
+    "setup": "Setup",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been

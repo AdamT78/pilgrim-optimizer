@@ -1616,6 +1616,20 @@ function dressState(payload){
   // the two are different players about as often as they are the same.
   var asked = BOARD_PHASE[s.phase] === null && s.first_player_marker
     ? payeeSeat(s.first_player_marker) : payeeSeat(s.active_player);
+  // AND WHETHER THE GAME HAS BEGUN AT ALL, WHICH NO PHASE ANSWERS.
+  //
+  // THE OPENING IS TWO PHASES AND BOTH OF THEM HAPPEN AGAIN LATER. A game opens at
+  // `start_player_selection`, which is also every round boundary, and then takes one
+  // `setup_sow` per seat, which is a sow like any other as far as the strip is concerned.
+  // So neither phase on its own means "the game has not started", and the board cannot
+  // tell from the phase alone.
+  //
+  // THE ENGINE PUBLISHES THE ANSWER AS A PAIR and the pair is read rather than rebuilt: a
+  // setup sow is required, and not every seat has taken one. A null `start_player_id` is
+  // true at the same moment and is NOT what is asked here -- it is true for exactly one
+  // state of the several, and a board that inferred the opening from it would stop saying
+  // so the instant somebody was named, with three setup sows still to come.
+  var opening = s.setup || {};
   return {
     players: s.table_player_count,
     // THE ENGINE'S WORD AND THE BOARD'S, BOTH, because the two are not the same vocabulary and
@@ -1624,6 +1638,7 @@ function dressState(payload){
     boardPhase: Object.prototype.hasOwnProperty.call(BOARD_PHASE, s.phase)
       ? BOARD_PHASE[s.phase] : null,
     betweenLine: BETWEEN_LINE[s.phase] || null,
+    setup: !!opening.setup_sow_required && !opening.setup_sow_complete,
     asked: asked,
     occupancy: occupancy,
     dummies: dummies
@@ -2714,6 +2729,28 @@ function phaseLine(){
   }
   return "";
 }
+
+// AND THE SAME SENTENCE WITH THE OPENING NAMED IN FRONT OF IT.
+//
+// WHY IT IS NOT INSIDE phaseLine. That function answers "what is being asked here", and
+// every one of its eight answers is the same during the opening as it is in round 9 -- the
+// start player question, the sow's opening line. What the opening changes is not the
+// question but the heading over it, so it is added once, outside, rather than threaded
+// through eight returns that have nothing to do with it.
+//
+// AND THE CHAIR IS NAMED ONCE, NOT TWICE. phaseLine already puts it in front of the
+// question whenever no chip is lit -- which is the branch the start player question takes
+// -- so naming it here as well would read "Setup - Player 1 - Player 1 - choose who
+// begins". A LIT chip means the line is an instruction with nobody's name on it, and
+// during the opening the name is the point: the seats sow one after another and the board
+// swaps to each of their boards as they do, with nothing until now saying whose it was.
+function statusLine(){
+  var said = phaseLine();
+  if (!SETUP || !said) return said;
+  var who = S.phase === null ? null : GEO.players[SETUP.seat];
+  return GEO.lines.setup + " \u00b7 "
+       + (who ? (who.label || who.id) + " \u2014 " : "") + said;
+}
 // WHAT A CONTROL IS CALLED, from the same wording the tooltip and the icon lab read.
 // AND THE CONFIRM SAYS WHICH BOUNDARY IT CROSSES. The other two marks are one thing each and
 // their name is the whole of it; this one does a different job in every phase, and "Confirm" on
@@ -2746,7 +2783,7 @@ function controlLine(name){
 // AND THE TILE STILL LIGHTS. Hovering has lost its voice, not its effect: lightFace follows the
 // pointer exactly as it did. What it no longer does is talk.
 function setStatus(){
-  document.getElementById("statusText").textContent = phaseLine();
+  document.getElementById("statusText").textContent = statusLine();
   paintHandOnStatus();
 }
 
@@ -4762,7 +4799,18 @@ function drawRound(){
               font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
               color: "var(--line)"});
   e.id = "roundline";
-  e.textContent = "Round: " + BUILDINGS.round;
+  // AND BEFORE THE FIRST TURN IT IS NOT A ROUND YET, SO IT DOES NOT SAY ONE.
+  //
+  // The opening sits inside round 1 -- name a start player, then one sow per seat -- so the
+  // number here was 1 from the moment the game was dealt, which is the board announcing a
+  // round whose first turn nobody has taken. The word replaces the number rather than
+  // joining it: "Setup -- Round: 1" would be two answers to one question, and the number is
+  // the one of them nobody needs yet.
+  //
+  // THE SEASON LINE UNDER IT IS LEFT ALONE. How many rounds the ship has before the season
+  // ends is true of the game the moment it is dealt; it is not a claim about a round having
+  // started.
+  e.textContent = SETUP ? GEO.lines.setup : "Round: " + BUILDINGS.round;
 
   // AND HOW LONG THE SEASON HAS LEFT, UNDER THE CONTROLS.
   //
@@ -9265,6 +9313,13 @@ var SERVED = false;
 // behind it can be in.
 var BETWEEN = null;
 
+// AND WHETHER THE GAME HAS BEGUN, with the chair the opening is waiting on.
+//
+// NULL ON A PAGE WITH NO GAME BEHIND IT, which is a board drawing its recordings. A
+// recording is a position from the middle of a game and nothing in it is a setup; saying
+// "Setup" over one would be the board announcing an opening that finished long ago.
+var SETUP = null;
+
 // EVERYTHING THE SERVER SAYS MAY BE DECIDED FROM THIS POSITION, and the token it was read at.
 //
 // THE TOKEN IS WHY THIS IS STORED RATHER THAN FETCHED AT THE MOMENT OF A PRESS. A decision is
@@ -9354,6 +9409,11 @@ function takeThePosition(got){
   S.phase = here.boardPhase;
   BETWEEN = here.boardPhase === null
     ? {phase: here.enginePhase, line: here.betweenLine, seat: here.asked} : null;
+  // AND WHETHER ANY OF THIS IS STILL THE OPENING. Taken beside the phase because it is the
+  // same kind of fact and arrives in the same payload; kept apart from it because the two
+  // are not the same question -- the opening spans a phase with no chip AND a phase with
+  // one, which is precisely why the chip could not answer it.
+  SETUP = here.setup ? {seat: here.asked} : null;
   // THE BOARD ON SCREEN IS THE ONE BEING ASKED. During a turn that is the active player;
   // between turns it is the marker holder, who may be neither of the two players the turn that
   // just ended involved. Showing one board while the line asks a different player to decide is
