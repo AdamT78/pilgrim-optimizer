@@ -136,7 +136,17 @@ jobs:
     # that every asset still has a licence on record. Both are seconds, and until now nothing in
     # CI ran them at all.
     needs: changes
-    runs-on: ubuntu-latest
+    # A NAMED IMAGE, BECAUSE THIS LANE INSTALLS A BROWSER. `ubuntu-latest` moved to Ubuntu
+    # 26.04 between 19 October and 19 November 2026 and the Playwright install stopped
+    # working there: `--with-deps` could not install the system libraries, and versions
+    # before 1.61.0 refused Chromium outright. The five lanes that need no browser are
+    # still on `ubuntu-latest` and should stay there -- this is not a reason to pin the
+    # whole file.
+    #
+    # TO GO BACK: run this lane once on `ubuntu-latest` and check the browser install step
+    # passes. Playwright has supported 26.04 since 1.61.0 and `dev` carries no upper bound,
+    # so the version half of this is already fixed; what has to hold is the apt step.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -173,7 +183,7 @@ jobs:
         if: needs.changes.outputs.ui == 'true'
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-chromium
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-24.04-chromium
       - name: Install the browser the picker guards drive
         if: needs.changes.outputs.ui == 'true'
         run: python -m playwright install --with-deps chromium
@@ -334,7 +344,17 @@ jobs:
 
   browser:
     needs: changes
-    runs-on: ubuntu-latest
+    # A NAMED IMAGE, BECAUSE THIS LANE INSTALLS A BROWSER. `ubuntu-latest` moved to Ubuntu
+    # 26.04 between 19 October and 19 November 2026 and the Playwright install stopped
+    # working there: `--with-deps` could not install the system libraries, and versions
+    # before 1.61.0 refused Chromium outright. The five lanes that need no browser are
+    # still on `ubuntu-latest` and should stay there -- this is not a reason to pin the
+    # whole file.
+    #
+    # TO GO BACK: run this lane once on `ubuntu-latest` and check the browser install step
+    # passes. Playwright has supported 26.04 since 1.61.0 and `dev` carries no upper bound,
+    # so the version half of this is already fixed; what has to hold is the apt step.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -354,7 +374,7 @@ jobs:
         if: needs.changes.outputs.engine == 'true'
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-chromium
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-24.04-chromium
       - if: needs.changes.outputs.engine == 'true'
         run: python -m playwright install --with-deps chromium
       - name: Run browser click guards
