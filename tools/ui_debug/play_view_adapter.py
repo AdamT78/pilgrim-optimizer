@@ -68,18 +68,25 @@ def player_ids_in_engine_order(payload: dict) -> list[str]:
 
 
 def first_player_seat(payload: dict) -> int | None:
-    """Which chair the First Player seal is struck on, or None when the position does not say.
+    """Which chair the First Player seal is struck on, or None when nobody is holding it.
 
-    The seal belongs to whoever HOLDS the marker, which is not whoever begins the round. They part
-    company the moment a holder names somebody else, and that is the one thing about this rule a
-    screenshot can show -- so reading `start_player_id` here would draw the seal on the wrong board
-    exactly when it finally had something to say.
+    The seal belongs to whoever holds the marker, and the marker belongs to whoever is
+    PLAYING FIRST. It is read rather than derived from `start_player_id` because the two
+    are maintained separately, and a page that recomputed one of them would be a second
+    place for this rule to live.
 
-    Through the seating order, like every other per-player value on this page. The seal is a chair
-    and the marker is a player, and this keeps that join in one place.
+    THIS NOTE USED TO SAY THE OPPOSITE. The marker was written to whoever WON the choice at
+    a round end, so the seal and the player beginning the round came apart the moment a
+    winner named somebody else -- and that was described here as the one thing a screenshot
+    could show about the rule. It was the wrong rule: winning the choice and going first
+    are different things and only the second is what the marker is for.
 
-    None means the state does not know its holder, which is what a scenario written before the
-    engine kept one looks like. Nothing is drawn, because a marker put on the likeliest seat is a
+    Through the seating order, like every other per-player value on this page. The seal is a
+    chair and the marker is a player, and this keeps that join in one place.
+
+    None means nobody holds it. That is a freshly dealt game, where no turn has been played
+    and so no seat has gone first, as well as a scenario written before the engine kept a
+    marker at all. Nothing is drawn either way, because a seal on the likeliest seat is a
     guess with a seal on it.
     """
     holder = payload["state"].get("first_player_marker")
