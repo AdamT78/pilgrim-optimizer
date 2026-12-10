@@ -5,6 +5,7 @@ framework for six routes would be the first one.
 
     POST /start          {player_count, seed?, deterministic?} or {transcript}  -- new or resumed
     GET  /              the board itself, so its payloads are same-origin
+    GET  /setup         the page a game is started from, and where / sends you without one
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
@@ -48,6 +49,9 @@ from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
 #: about.
 PAGE = (pathlib.Path(__file__).resolve().parents[2]
         / "ui" / "board_v2" / "action_board" / "generated" / "action_board_v2.html")
+#: And the page a game is started from, which is where a board with no game behind it goes.
+SETUP_PAGE = (pathlib.Path(__file__).resolve().parents[2]
+              / "ui" / "board_v2" / "setup" / "generated" / "setup.html")
 
 
 class NoGame(Exception):
@@ -179,7 +183,17 @@ class BoardHandler(BaseHTTPRequestHandler):
         route = self.path.split("?", 1)[0]
         server = self.server
         if route in ("/", "/index.html"):
-            self._page()
+            # NO GAME MEANS THE SETUP PAGE, and a redirect rather than the board drawing
+            # something. A board with nothing behind it used to fall back to its recordings,
+            # which is right for a file opened off disk and wrong here: a server was asked for a
+            # board and has no game to put in one, and the honest answer is the page that starts
+            # one.
+            if server.session is None:
+                self._redirect("/setup")
+            else:
+                self._page(PAGE, "the board")
+        elif route == "/setup":
+            self._page(SETUP_PAGE, "the setup page")
         elif route == "/state.json":
             self._answer(lambda: view_payload(server.game().state, server.game().config))
         elif route == "/buildings.json":
@@ -208,8 +222,16 @@ class BoardHandler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "no route %s" % route})
 
-    def _page(self) -> None:
-        """The board, served from the same origin as the JSON it will go on to ask for.
+    def _redirect(self, where: str) -> None:
+        """A plain 303, which is what a GET that should have been another GET deserves."""
+        self.send_response(303)
+        self.send_header("Location", where)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def _page(self, which, called: str) -> None:
+        """A built page, served from the same origin as the JSON it will go on to ask for.
 
         WHY THE SERVER HANDS OUT THE PAGE AT ALL. The board asks `/state.json` once when it opens
         and draws a live position if something answers. Opened from disk that fetch fails before
@@ -221,12 +243,11 @@ class BoardHandler(BaseHTTPRequestHandler):
         business building it; it says where the builder is instead of serving nothing and letting
         a blank tab be the error message.
         """
-        if not PAGE.is_file():
-            self._send(503, {"error": "the board has not been built. Run "
-                                      "ui/board_v2/action_board/generate_action_board_v2.py, "
-                                      "which writes %s" % PAGE.name})
+        if not which.is_file():
+            self._send(503, {"error": "%s has not been built. Run the generator under "
+                                      "ui/board_v2/, which writes %s" % (called, which.name)})
             return
-        body = PAGE.read_bytes()
+        body = which.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
