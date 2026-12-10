@@ -81,6 +81,23 @@ def _rounds_to_season_end(state, eng: Engine) -> int | None:
     question to each round in turn instead of comparing numbers here. The comparison has one home
     and this is not it.
 
+    AND THE DRAWN ROUND IS WHERE THE NEXT SEASON BEGINS, NOT WHERE THIS ONE ENDS. The engine
+    asks its question of the round it is moving INTO -- `completed_round_number + 1` in
+    transition.py -- so a season resolves as the round BEFORE a drawn one finishes. This
+    walked from step 0 and so answered with the drawn round itself, which was one too many
+    everywhere and plain nonsense at round 1: site 1 is always round 1, for every roll, and
+    the board announced "Season ends this round" over a game nobody had played a turn of.
+
+    SITE 1 IS WHERE THE SHIP STARTS. `pilgrimage_rounds_from_rolls` normalises the four
+    rolls against the NW one, so site_1 lands on round 1 whatever was rolled, and the
+    engine can never fire it: the round being entered is `completed + 1` and completed is
+    never zero. Four sites, four seasons -- the first marks the opening and the other three
+    close one each, with the fourth ending the game.
+
+    SO THE WALK STARTS AT THE NEXT ROUND AND ANSWERS ONE SHORT. With a draw of 1, 7, 14, 20:
+    round 1 has five rounds to go, round 6 is the last of its season, round 7 opens the next
+    with six to go, and round 19 closes the game's last.
+
     NONE MEANS NO SEASON IS COMING -- nothing was drawn, or the last drawn round is behind us and
     the game is over -- and the board says nothing rather than counting down to a date that will
     never arrive. ZERO MEANS THIS ROUND, which is what a board wants to say.
@@ -94,9 +111,9 @@ def _rounds_to_season_end(state, eng: Engine) -> int | None:
     # cap rules out is an unbounded walk looking for a fifth season that _is_final_season_site
     # has already made impossible. Widening it changes no answer, which is worth knowing before
     # anyone widens it in the belief that it does.
-    for step in range(0, max(drawn) - now + 1):
+    for step in range(1, max(drawn) - now + 1):
         if eng.season_site_index(state, now + step) is not None:
-            return step
+            return step - 1
     return None
 
 

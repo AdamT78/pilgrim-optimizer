@@ -2414,12 +2414,16 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
         # confirmable() now also answers a waiting hire. These harnesses are about phases
         # and sows, so the state is declared empty; without it the first clause throws.
-        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
-        # has to say whether one is being offered. None of these are about a setup sow,
-        # and a lifted function reading a global nobody declared throws rather than
-        # answering undefined.
+        # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
+        # two presses, so a harness that lifts any of them has to say whether either is
+        # being offered. None of these are about a setup sow or a whole turn, and a lifted
+        # function reading a global nobody declared throws rather than answering undefined.
         "var SETUP_SOW = null;",
         "function setupSowMade(){ return null; }",
+        "var LIVE_TURN = null;",
+        "var LIVE_END = null;",
+        "function liveTurnMade(){ return null; }",
+        "function chosenResolution(){ return null; }",
         _function(tmpl, "committable"), _function(tmpl, "confirmable"),
         _function(tmpl, "advancePhase"),
         "var out = {};",
@@ -3406,12 +3410,16 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "function titheName(x){ return x; }",
         "function anythingHireable(){ return false; }",
         "function endTurnLine(){ return \"\"; }",
-        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
-        # has to say whether one is being offered. None of these are about a setup sow,
-        # and a lifted function reading a global nobody declared throws rather than
-        # answering undefined.
+        # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
+        # two presses, so a harness that lifts any of them has to say whether either is
+        # being offered. None of these are about a setup sow or a whole turn, and a lifted
+        # function reading a global nobody declared throws rather than answering undefined.
         "var SETUP_SOW = null;",
         "function setupSowMade(){ return null; }",
+        "var LIVE_TURN = null;",
+        "var LIVE_END = null;",
+        "function liveTurnMade(){ return null; }",
+        "function chosenResolution(){ return null; }",
         _function(tmpl, "phaseLine"),
     ])
     shown = _node(pre, "(function(){ BETWEEN = {phase: \"start_player_selection\", "
@@ -3473,12 +3481,16 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
         "function titheName(x){ return x; }",
         "function anythingHireable(){ return false; }",
         "function endTurnLine(){ return \"\"; }",
-        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
-        # has to say whether one is being offered. None of these are about a setup sow,
-        # and a lifted function reading a global nobody declared throws rather than
-        # answering undefined.
+        # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
+        # two presses, so a harness that lifts any of them has to say whether either is
+        # being offered. None of these are about a setup sow or a whole turn, and a lifted
+        # function reading a global nobody declared throws rather than answering undefined.
         "var SETUP_SOW = null;",
         "function setupSowMade(){ return null; }",
+        "var LIVE_TURN = null;",
+        "var LIVE_END = null;",
+        "function liveTurnMade(){ return null; }",
+        "function chosenResolution(){ return null; }",
         _function(tmpl, "phaseLine"),
         _function(tmpl, "statusLine"),
     ])
@@ -3516,7 +3528,7 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
     assert live == said["sowOpen"], "a sow in round 9 is dressed as the opening: %r" % live
 
 
-def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
+def test_a_served_board_crosses_only_inside_a_turn_it_is_assembling(tmpl, gen):
     """THE ENGINE LEAVES A PHASE WHEN A DECISION IS SENT TO IT, and this page is not the engine.
 
     The turn machinery was written for the recordings, where the page IS the game: the last
@@ -3532,8 +3544,16 @@ def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
     AND THE SOW ITSELF IS NOT REFUSED. The acolytes still move and the board still redraws; what
     stops is the claim that the game went with them.
 
-    Falsify: cross while served; refuse the redraw along with the crossing; walk a served board
-    back into Sowing from the Action the engine lit; stop a recorded board crossing at all.
+    BUT ONE CROSSING IS STILL THE BOARD'S, and the rule is narrower than it first looked.
+    The engine's `sow` phase is a WHOLE TURN -- a FullTurnAction carries the sow, the tile
+    being resolved and what that duty does, and the engine stays in `sow` until the lot
+    arrives as one decision. So while the board is assembling such a turn its two chips are
+    a finer view of one engine phase, and moving between them claims nothing. A setup sow
+    has no turn to assemble, which is why that crossing was a lie and this one is not.
+
+    Falsify: cross while served with no turn to assemble; refuse to cross inside one;
+    refuse the redraw along with the crossing; walk a served board back into Sowing from
+    the Action the engine lit; stop a recorded board crossing at all.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -3542,8 +3562,10 @@ def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"sowPhase": sowing, "livePhase": action}),
         "var S = {phase: null, lifted: true, resolved: true, hand: []};",
-        # THE PAGE'S OWN FLAG, which is the whole of what this rule reads.
+        # THE TWO THE RULE READS: whether a game is behind the page at all, and whether a
+        # whole turn is being put together on it.
         "var SERVED = false;",
+        "var LIVE_TURN = null;",
         "var DREW = 0;",
         "function sowDraw(){ DREW++; }",
         # THE RECORDING'S OWN QUESTION, answered "nothing to decline" so that what is measured
@@ -3572,8 +3594,21 @@ def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
     served = ask("SERVED = true; S.phase = GEO.sowPhase; crossToAction();"
                  " return {phase: S.phase, drew: DREW};")
     assert served["phase"] == sowing, (
-        "a served board crossed into Action by itself, so the strip, the line and the film all "
-        "describe a phase the engine has not reached: %r" % served["phase"])
+        "a served board with no turn to assemble crossed into Action by itself, so the "
+        "strip, the line and the film all describe a phase the engine has not reached: %r"
+        % served["phase"])
+
+    # ---- AND INSIDE A TURN IT IS ASSEMBLING, IT DOES. Sowing and Action are two halves of
+    # the engine's one `sow` phase there, so crossing between them says nothing about where
+    # the game is -- and refusing would strand the player in Sowing with the duty still to
+    # choose and nothing asking for it.
+    inside = ask("SERVED = true; LIVE_TURN = [{id: 'turn:x'}];"
+                 " S.phase = GEO.sowPhase; crossToAction();"
+                 " return {phase: S.phase, drew: DREW};")
+    assert inside["phase"] == action, (
+        "a served board will not cross into Action while it is assembling a whole turn, so "
+        "the sow ends with the duty still to choose and nothing asking for it: %r"
+        % inside["phase"])
     assert served["drew"] == 1, (
         "refusing the crossing lost the redraw with it, and the redraw is a change to the board "
         "that has nothing to do with the phase: %s" % served)
@@ -3749,6 +3784,12 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "var S = {phase: GEO.sowPhase, hand: [], lifted: false, resolved: false,"
         " slot: null, tithe: null};",
         "var SETUP = null, BETWEEN = null, WALK = {at: null};",
+        # A WHOLE TURN IS THE OTHER THING THESE THREE ASK ABOUT, and this guard is about a
+        # setup sow, which is a position that offers no turn at all.
+        "var LIVE_TURN = null;",
+        "var LIVE_END = null;",
+        "function liveTurnMade(){ return null; }",
+        "function chosenResolution(){ return null; }",
         "var TITHE_SLOT = 'tithe';",
         "var MADE = null;",
         "function setupSowMade(){ return MADE; }",
@@ -3804,6 +3845,243 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
     assert plain["sent"] == [], "a board with no setup sow offered still sent one"
     assert plain["line"] == said["sowOpen"], (
         "the setup sow's line reached a board that is not being offered one: %r" % plain["line"])
+
+
+def _whole_turns():
+    """A handful of whole turns in the shape /actions.json hands them over.
+
+    Two sows, two tiles, and on one tile the same engine action twice with different steps --
+    which is the case the slot-to-action join exists for, because those two are one tile's two
+    pictures and nothing but `engineStep` tells them apart.
+    """
+    def turn(origin, route, duty, resolution, steps=(), tithe=None):
+        name = "turn:sow:%d:%s:duty:%d:action:%s" % (
+            origin, ":".join(str(p) for p in route), duty, resolution)
+        if steps:
+            name += ":steps:" + ",".join(steps)
+        if tithe:
+            name += ":gain:" + tithe
+        return {"decision_id": name, "type": "FullTurnAction",
+                "fields": {"origin": origin, "route": list(route), "selected_duty": duty,
+                           "resolution": resolution, "ordination_steps": list(steps),
+                           "tithe_resource": tithe}}
+    return {"token": "tok", "action": [
+        # NOT A TURN, and first in the list, so a board that read everything legal as one would
+        # walk a sow out of it.
+        {"decision_id": "end_turn", "type": "EndTurnAction", "fields": {}},
+        turn(1, [2], 2, "ordination", steps=("ordain",)),
+        turn(1, [2], 2, "ordination", steps=("mission",)),
+        turn(1, [2], 2, "tithe", tithe="wheat"),
+        turn(1, [2], 3, "produce_wheat"),
+        turn(1, [2], 3, "tithe", tithe="stone"),
+        turn(1, [2, 3], 3, "produce_wheat"),
+        turn(5, [6], 2, "ordination", steps=("ordain",)),
+    ]}
+
+
+def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
+    """A WHOLE TURN IS ONE DECISION AND THE BOARD ASKS IT AS FOUR QUESTIONS.
+
+    The engine offers `FullTurnAction`s carrying `origin`, `route`, `selected_duty` and
+    `resolution` -- where you lifted, where you put them, whose duty you are resolving and what
+    that duty does. Every answer removes the turns it rules out, and the press sends what is left
+    when one is. Nothing here works out what is legal: the list came from the engine and only
+    ever gets shorter.
+
+    THE NODE ID IS THE SOW, ALREADY SPELLED. A recording's nodes are keyed by the path walked to
+    reach them -- "1/2" lifted from 1 and put one down on 2 -- which is exactly `origin` and
+    `route`. So the join needs no bookkeeping of its own.
+
+    AND THE PRESSED PICTURE IS MATCHED ON `engineAction`, NEVER ON WHICH SIDE IT IS DRAWN.
+    duty_text.json has carried that id since the boxes were worded, and
+    tests/layout_lab/test_duty_text.py holds every one of them to the canonical table in
+    docs/rules/DutyTiles.md. Where one action is drawn twice -- Ordination ordaining and
+    missioning -- `engineStep` says which.
+
+    Falsify: read every legal action as a turn; match the route whole rather than as a prefix;
+    let a finished sow match a longer route; take the tile as an answer before an action is
+    pressed on it; ignore engineAction; ignore engineStep; call a turn made while two remain.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var LEGAL = %s;" % json.dumps(_whole_turns()),
+        "var LIVE_TURN = null;",
+        "var TITHE_SLOT = \"tithe\";",
+        # THE TWO BOXES OF A TILE, as the page is handed them -- the engine's own name for what
+        # each draws, and the step where one action is drawn twice.
+        "var DUTIES = {ordination: {actionA: {engineAction: \"ordination\", engineStep: "
+        "\"ordain\"}, actionB: {engineAction: \"ordination\", engineStep: \"mission\"}},"
+        " produce: {actionA: {engineAction: \"produce_wheat\"}, actionB: null},"
+        " build_roads: {actionA: {engineAction: null}, actionB: null}};",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        # POSITION AND TILE, stubbed to each other so what is measured is which turns survive.
+        "function sowPos(slug){ return {ordination: 2, produce: 3, build_roads: 4}[slug]; }",
+        "var S = {duty: null, slot: null, tithe: null};",
+        "var WALK = {at: null, leaf: null};",
+        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "walkedSoFar"),
+        _function(tmpl, "chosenResolution"),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "liveTurnMade"),
+        "LIVE_TURN = liveTurnOffers();",
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- ONLY THE TURNS, and the end_turn beside them is not one.
+    start = ask("return {read: LIVE_TURN.length, still: liveStillOffered().length,"
+                " made: liveTurnMade()};")
+    assert start["read"] == 7, (
+        "the board read %r entries as whole turns; seven of the eight offered are"
+        % start["read"])
+    assert start["still"] == 7 and start["made"] is None, (
+        "a board that has been told nothing has already made its mind up: %s" % start)
+
+    # ---- THE SOW NARROWS AS IT IS WALKED, and a prefix is enough while it is being walked.
+    mid = ask("WALK.at = \"1\"; return {walked: walkedSoFar(), still: liveStillOffered().length};")
+    assert mid["walked"] == {"origin": 1, "route": []}, (
+        "the sow was not read off the node the walk is standing on: %s" % mid["walked"])
+    assert mid["still"] == 6, (
+        "lifting from 1 left %r turns, and six of the seven start there" % mid["still"])
+
+    # ---- AND A FINISHED SOW IS THE WHOLE ROUTE AND NOT A PREFIX OF A LONGER ONE.
+    done = ask("WALK.leaf = \"1/2\"; return liveStillOffered().length;")
+    assert done == 5, (
+        "a sow that has run out still matches a turn that sows further: %r left" % done)
+
+    # ---- THE TILE IS NOT AN ANSWER UNTIL A PICTURE ON IT IS PRESSED.
+    looked = ask("WALK.leaf = \"1/2\"; S.duty = \"ordination\";"
+                 " return liveStillOffered().length;")
+    assert looked == 5, (
+        "looking at a tile narrowed the turns, and the board carries a tile from its first "
+        "frame -- so this would answer for a player who has pressed nothing: %r" % looked)
+
+    # ---- AND THE PRESSED PICTURE IS MATCHED ON THE ENGINE'S NAME, STEP AND ALL.
+    ordain = ask("WALK.leaf = \"1/2\"; S.duty = \"ordination\"; S.slot = \"actionA\";"
+                 " return {said: chosenResolution(), still: liveStillOffered().length,"
+                 "         made: (liveTurnMade() || {}).id || null};")
+    assert ordain["said"] == {"resolution": "ordination", "step": "ordain", "tithe": None}, (
+        "the pressed box was not read as the engine action it draws: %s" % ordain["said"])
+    assert ordain["made"] == "turn:sow:1:2:duty:2:action:ordination:steps:ordain", (
+        "ordaining and missioning are one tile's two pictures and the same engine action, so a "
+        "board that matched on the action alone cannot tell them apart: %s" % ordain)
+
+    mission = ask("WALK.leaf = \"1/2\"; S.duty = \"ordination\"; S.slot = \"actionB\";"
+                  " return (liveTurnMade() || {}).id || null;")
+    assert mission == "turn:sow:1:2:duty:2:action:ordination:steps:mission", (
+        "the other picture on the same tile sends the same turn: %r" % mission)
+
+    # ---- A TITHE IS A RESOLUTION TOO, and carries its own resource.
+    tithe = ask("WALK.leaf = \"1/2\"; S.duty = \"ordination\"; S.slot = TITHE_SLOT;"
+                " S.tithe = \"wheat\"; return (liveTurnMade() || {}).id || null;")
+    assert tithe == "turn:sow:1:2:duty:2:action:tithe:gain:wheat", (
+        "a declared tithe does not reach its turn: %r" % tithe)
+
+    # ---- AND WHERE NO STEP TELLS TWO TURNS APART, THE ENGINE ACTION DOES. Produce's
+    # tile offers the duty action and a Tithe, neither carrying a step -- so this is the
+    # case that measures the action being matched at all, and the ordaining one above is
+    # not: a mutation that dropped the action entirely left that one pinned by its step.
+    produce = ask("WALK.leaf = \"1/2\"; S.duty = \"produce\";"
+                  " S.slot = \"actionA\";"
+                  " return {still: liveStillOffered().length,"
+                  "         made: (liveTurnMade() || {}).id || null};")
+    assert produce["made"] == "turn:sow:1:2:duty:3:action:produce_wheat", (
+        "the duty action and the Tithe on one tile are told apart by nothing, so pressing "
+        "the picture leaves both still matching: %s" % produce)
+
+    # ---- AND A BOX THE ENGINE HAS NO ACTION FOR SAYS SO rather than matching everything.
+    unbuilt = ask("WALK.leaf = \"1/2\"; S.duty = \"build_roads\"; S.slot = \"actionA\";"
+                  " return {said: chosenResolution(), made: liveTurnMade()};")
+    assert unbuilt["said"] == {"unbuilt": True}, (
+        "a box with no engine action is read as one that has one: %s" % unbuilt["said"])
+    assert unbuilt["made"] is None, (
+        "a box the engine has no action for still sent a turn")
+
+
+def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
+    """A TURN IS TWO DECISIONS, and the second is not a question about a phase.
+
+    Sending a whole turn leaves the engine in `sow` with the same seat active and exactly one
+    thing on offer: `end_turn`. The board is still standing in whatever phase it was in when it
+    sent, so a press that consulted the phase first never reached the send at all -- the sow
+    branch answered it and redrew the board. Found by driving a whole round against the engine:
+    the line read "Confirm End of Turn", the press did nothing, and the seat never changed.
+
+    Falsify: ask the phase before the end of the turn; offer the press while two turns still
+    match; send a turn that is not the one the board assembled; leave the end of the turn to the
+    board's own machinery.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = gen.G.as_dict()
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": geo["sowPhase"], "livePhase": geo["livePhase"],
+                                      "lines": geo["lines"], "phases": geo["phases"],
+                                      "players": [{"id": i["id"], "label": i["label"]}
+                                                  for i in geo["players"]]}),
+        "var S = {phase: GEO.sowPhase, hand: [], lifted: true, resolved: false,"
+        " slot: null, tithe: null, duty: null};",
+        "var SETUP = null, BETWEEN = null, WALK = {at: null}, SETUP_SOW = null;",
+        "var TITHE_SLOT = 'tithe';",
+        "var LIVE_TURN = null, LIVE_END = null, MADE = null;",
+        "function setupSowMade(){ return null; }",
+        "function liveTurnMade(){ return MADE; }",
+        "function chosenResolution(){ return null; }",
+        "var SENT = [];",
+        "function sendDecision(kind, id){ SENT.push({kind: kind, id: id}); }",
+        "function sowRefusable(){ return false; }",
+        "function declineReturn(){ return false; } function declineSkip(){}",
+        "function sowFinishedItself(){ return false; }",
+        "function crossToAction(){ return 'crossed'; }",
+        "function commitTurn(){ return 'committed'; } function endTurn(){ return 'ended'; }",
+        "function committable(){ return false; } function sowDraw(){ SENT.push('redrew'); }",
+        "function askedIn(){ return null; } function sowNode(){ return {}; }",
+        "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        "function boardMayMoveThePhase(){ return true; }",
+        _function(tmpl, "confirmable"),
+        _function(tmpl, "phaseLine"),
+        _function(tmpl, "advancePhase"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- THE END OF A TURN IS SENT FROM THE SOW PHASE, which is where the board is left.
+    ended = ask("LIVE_END = {id: 'end_turn'}; S.phase = GEO.sowPhase;"
+                " var answered = advancePhase();"
+                " return {answered: answered, sent: SENT, line: phaseLine(),"
+                "         press: confirmable()};")
+    assert ended["sent"] == [{"kind": "action", "id": "end_turn"}], (
+        "the press did not send the end of the turn: %s" % ended["sent"])
+    assert ended["press"] is True, "the end of a turn cannot be confirmed"
+    assert ended["line"] == geo["lines"]["endTurn"], (
+        "the line does not ask for the press that ends the turn: %r" % ended["line"])
+
+    # ---- AND FROM THE ACTION PHASE TOO, because which phase the board is in is not the question.
+    other = ask("LIVE_END = {id: 'end_turn'}; S.phase = GEO.livePhase; advancePhase();"
+                " return SENT;")
+    assert other == [{"kind": "action", "id": "end_turn"}], (
+        "the end of a turn is sent from one phase and not the other: %s" % other)
+
+    # ---- A WHOLE TURN IS SENT WHEN IT IS ONE OF THE ENGINE'S, and not before.
+    half = ask("LIVE_TURN = [1, 2]; MADE = null; S.phase = GEO.livePhase; S.slot = 'actionA';"
+               " return {press: confirmable(), answered: advancePhase(), sent: SENT,"
+               "         line: phaseLine()};")
+    assert half["press"] is False and half["sent"] == [], (
+        "the press is offered and taken while two of the engine's turns still match: %s" % half)
+    assert half["line"] == geo["lines"]["turnStillOpen"], (
+        "the dark confirm is left without a reason: %r" % half["line"])
+
+    whole = ask("LIVE_TURN = [1]; MADE = {id: 'turn:sow:1:2:duty:2:action:produce_wheat'};"
+                " S.phase = GEO.livePhase; S.slot = 'actionA';"
+                " return {press: confirmable(), answered: advancePhase(), sent: SENT};")
+    assert whole["press"] is True, "a turn the engine is offering cannot be confirmed"
+    assert whole["sent"] == [{"kind": "action",
+                              "id": "turn:sow:1:2:duty:2:action:produce_wheat"}], (
+        "the press did not send the turn the board assembled: %s" % whole["sent"])
 
 
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
@@ -5659,6 +5937,14 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # The opening's own prefix is measured where it is written. A lifted function that
         # reads a global nobody declared throws rather than answering undefined.
         "var SETUP = null;",
+        # AND THE SAME FOR THE SOW AND THE TURN THE ENGINE MAY BE OFFERING: neither is what
+        # this sweep is about, and both are read before the phase line gets its say.
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
+        "var LIVE_TURN = null;",
+        "var LIVE_END = null;",
+        "function liveTurnMade(){ return null; }",
+        "function chosenResolution(){ return null; }",
         "var document = {getElementById: function(){ return BOX; }};",
         "function titheName(k){ return k; }",
         # setStatus PUTS THE HAND ON THE LINE NOW, and the subject here is the sentence.
