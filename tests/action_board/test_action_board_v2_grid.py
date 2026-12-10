@@ -1967,22 +1967,33 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
     third -- both are empty in either -- so `WALK.leaf` is what answers: set exactly where a walk
     reaches its last node, null before one begins.
 
-    AND A HAND SOW KEEPS ITS MIST, which is not an oversight. Nothing can say when a sow driven by
-    hand is finished -- an empty hand reads as done before you have started, which is the fact
-    sowDone() is built around -- so the question stays on the board.
+    AND A HAND SOW HAS THE SAME TWO STATES, read off the hand instead of the recording. This
+    used to say nothing could tell when one was finished, and the board behaved that way:
+    reported from a setup sow, where placing the last acolyte brought the haze up on the
+    tile they had just landed on. An empty hand alone genuinely cannot say it -- a turn
+    nobody has started reads exactly the same -- but `S.lifted` with an empty hand can, and
+    sowFinishedItself has read that same pair since it was written.
+
+    AND THE GUARD BELOW USED TO PASS ON A FIELD IT NEVER SET. `S.lifted` was missing from
+    the stub state, so a clause reading it saw undefined and the hand case went green
+    whatever the page did. It is declared now, and set in both directions.
 
     THE ACTION SELECTION FILM IS NOT TOUCHED. It asks a different question of the same tiles, and
     the leaf is still set when you arrive there, so a test that was not scoped to the sowing film
     would have taken that one down with it.
 
-    Falsify: drop the leaf test; widen it past the sowing film; bring back the hand-only gate.
+    Falsify: drop the leaf test; drop the lift test; widen either past the sowing film;
+    invert the lift so a sow loses its mist before it begins.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     sow, live = geo.SOW_PHASE, geo.LIVE_PHASE
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({"sowPhase": sow, "livePhase": live}),
-        "var S = {hand: [], phase: %s};" % json.dumps(sow),
+        # DECLARED, AND NOT ONLY BECAUSE JAVASCRIPT WOULD READ UNDEFINED. A sow driven by
+        # hand says it is over by what it picked up, so a stub without this field measures
+        # nothing at all in the two cases at the bottom.
+        "var S = {hand: [], lifted: false, phase: %s};" % json.dumps(sow),
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         "var NODE = {decision: null};",
         "function sowNode(){ return NODE; }",
@@ -2003,8 +2014,13 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
         "WALK.at = null; WALK.leaf = '0/1/2'; NODE = {decision: null}; out.walkedOut = look();",
         # ---- and in Action Selection afterwards, with the leaf still set
         "S.phase = GEO.livePhase; out.afterwards = look();",
-        # ---- a sow driven by hand never sets a leaf
-        "S.phase = GEO.sowPhase; WALK.leaf = null; out.byHand = look();",
+        # ---- a sow driven by hand never sets a leaf, and has two states of its own
+        "S.phase = GEO.sowPhase; WALK.leaf = null; out.byHandNotBegun = look();",
+        "S.lifted = true; out.byHandDone = look();",
+        # ---- AND THE ACTION FILM AFTER ONE, which the lift must not reach: it asks where
+        # you may ACT, and a turn sown by hand has certainly lifted by the time you are
+        # there.
+        "S.phase = GEO.livePhase; out.byHandAfterwards = look();",
         ]), "out")
 
     assert got["notBegun"]["sowFilm"] is True, (
@@ -2029,9 +2045,19 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
         "Action Selection's film is taken down with the sowing one; it asks a different question "
         "of the same tiles and the leaf is still set when you get there")
 
-    # ---- a hand sow has no finish, so the question stays put
-    assert got["byHand"]["sowFilm"] is True, (
-        "a sow driven by hand loses its mist, and nothing can say when one is over")
+    # ---- A HAND SOW BEFORE IT BEGINS IS A QUESTION, exactly like a recorded one.
+    assert got["byHandNotBegun"]["sowFilm"] is True, (
+        "a sow driven by hand has no mist before it begins, so the one moment the board is "
+        "asking where you may lift from is the moment it says nothing")
+    # ---- AND ONCE IT IS MADE, IT IS NOT. The reported fault, in the half the leaf cannot
+    # reach: place the last acolyte by hand and the haze came up on the tile they had just
+    # landed on, saying "you may lift from here" about a sow that had just finished.
+    assert got["byHandDone"]["sowFilm"] is False, (
+        "the mist comes back when a sow made by hand empties, marking the tiles it has just "
+        "sown TO as though they were tiles to lift from")
+    assert got["byHandAfterwards"]["actionFilm"] is True, (
+        "the lift took Action Selection's film down with the sowing one, and every turn "
+        "sown by hand has lifted by the time it gets there")
 
     # ---- and a tile this seat is not on never wears one, in any state
     assert not any(v["elsewhere"] for v in got.values()), (

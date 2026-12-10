@@ -6640,10 +6640,22 @@ function buildFilms(cell, slug){
 // saying "you may lift from here" about a question nobody was asking any more. Reported as the
 // mist still being there after the sow. Being over is a reason to stop marking, not to start.
 //
-// THE RECORDING IS WHAT KNOWS. `WALK.leaf` is set exactly where a walk reaches its last node and
-// is null before one begins, so it tells "finished" from "not started" -- which the hand and the
-// walk cannot, both being empty in either. A sow driven BY HAND has no such moment and keeps its
-// mist throughout: nothing can say when it is done, which is the fact sowDone() is built around.
+// AND EACH KIND OF SOW KNOWS IT IN ITS OWN WAY, which is two answers to one question.
+//
+// THE RECORDING KNOWS BY ITS LEAF. `WALK.leaf` is set exactly where a walk reaches its last
+// node and is null before one begins, so it tells "finished" from "not started".
+//
+// AND A SOW MADE BY HAND KNOWS BY WHAT IT PICKED UP. This note used to say it had no such
+// moment and kept its mist throughout -- and that was wrong, as reported from a setup sow:
+// place the last acolyte and the haze came up on the tile they had just landed on, saying
+// "you may lift from here" about a sow that had just finished. The moment is `S.lifted`
+// with an empty hand -- somebody was picked up and nobody is in the air -- which is the
+// same pair sowFinishedItself has read since it was written. An empty hand ALONE cannot
+// say it, because a turn nobody has started yet reads exactly the same way; the lift is
+// what separates the two.
+//
+// AND IT IS PUT DOWN AGAIN AT THE END OF A TURN, where endTurn clears `S.lifted` -- so the
+// next sow opens with its mist back on the tiles it may lift from.
 //
 // SCOPED TO THE SOWING FILM. Action Selection's film asks a different question of the same tiles
 // -- where you may ACT -- and the leaf is still set when you arrive there, so a blanket test
@@ -6652,7 +6664,7 @@ function filmOn(slug, phase, here){
   if (!here || phase !== S.phase) return false;
   if (S.hand.length > 0) return false;
   if (WALK.at !== null && sowNode().decision !== "origin") return false;
-  if (phase === GEO.sowPhase && WALK.leaf !== null) return false;
+  if (phase === GEO.sowPhase && (WALK.leaf !== null || S.lifted)) return false;
   return true;
 }
 
