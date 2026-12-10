@@ -39,7 +39,11 @@ MIME = {".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac":
 # THE GAINS ARE THE BOARD'S, read from the template rather than typed here -- the page is where
 # they live, and a second copy would be the one that went stale.
 def board_gains() -> dict:
-    page = (BOARD / "action_board" / "action_board.html.tmpl").read_text(encoding="utf-8")
+    # THE BOARD IT READS IS THE BOARD THERE IS. This named `action_board.html.tmpl` until
+    # 241a573 deleted the v1 board, and went on naming it afterwards -- so the bench stopped
+    # building at all rather than falling back to the defaults below, because a missing file
+    # raises where an absent `SFX_GAIN` would merely return nothing.
+    page = (BOARD / "action_board" / "action_board_v2.html.tmpl").read_text(encoding="utf-8")
     m = re.search(r"var SFX_GAIN = \{([^}]*)\}", page)
     if not m:
         return {"hover": 0.12, "select": 0.5, "confirm": 0.7}
