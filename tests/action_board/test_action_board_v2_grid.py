@@ -1873,6 +1873,12 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
         _function(tmpl, "takeable"), _function(tmpl, "pickDuty"),
         _function(tmpl, "pickAction"),
+        # THE RESOURCES GO DOWN FOR REAL, because this is one of the three routes that has to
+        # put them down and a stub would be the guard agreeing with itself.
+        _function(tmpl, "putResourcesDown"),
+        # AND TAXATION'S OWN QUESTION IS NOT WHAT IS BEING ASKED HERE. The press asks the server
+        # for a duty value when it lands on one, which this harness has no server for.
+        "function taxAsk(){}",
         "function look(){ return {duty: S.duty, slot: S.slot, sowClicked: SOWCLICKED}; }",
         "var out = {};",
         # ---- a mark on a tile you stand on, in Action Selection: it chooses
@@ -3917,8 +3923,12 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         "function dutyOf(slug){ return DUTIES[slug]; }",
         # POSITION AND TILE, stubbed to each other so what is measured is which turns survive.
         "function sowPos(slug){ return {ordination: 2, produce: 3, build_roads: 4}[slug]; }",
-        "var S = {duty: null, slot: null, tithe: null};",
+        # TAXATION'S TWO ANSWERS ARE PART OF THE SELECTION NOW, and an undeclared one would
+        # read as `undefined` and quietly stop narrowing -- which is how the mist guard went
+        # green for a round while measuring nothing.
+        "var S = {duty: null, slot: null, tithe: null, tax1: null, tax2: []};",
         "var WALK = {at: null, leaf: null};",
+        _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
         _function(tmpl, "walkedSoFar"),
         _function(tmpl, "chosenResolution"),
@@ -4028,7 +4038,10 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "var LIVE_TURN = null, LIVE_END = null, MADE = null;",
         "function setupSowMade(){ return null; }",
         "function liveTurnMade(){ return MADE; }",
-        "function chosenResolution(){ return null; }",
+        # WHAT HAS BEEN PRESSED, which the confirm now asks about: one turn left is not the
+        # same as the player having named it.
+        "var CHOSEN = {resolution: 'produce_wheat', step: null};",
+        "function chosenResolution(){ return CHOSEN; }",
         "var SENT = [];",
         "function sendDecision(kind, id){ SENT.push({kind: kind, id: id}); }",
         "function sowRefusable(){ return false; }",
@@ -4041,6 +4054,13 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
         "function boardMayMoveThePhase(){ return true; }",
+        # NO TAXATION QUESTION IN THIS ONE. The line asks whether a duty action has questions of
+        # its own before falling back; here there is no duty action at all.
+        "function taxLine(){ return null; }",
+        # AND WHETHER A DUTY ACTION IS STILL ASKING SOMETHING, which is not the same question as
+        # whether one turn is left -- see taxStillAsking.
+        "var ASKING = false;",
+        "function taxStillAsking(){ return ASKING; }",
         _function(tmpl, "confirmable"),
         _function(tmpl, "phaseLine"),
         _function(tmpl, "advancePhase"),
@@ -4059,6 +4079,49 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
     assert ended["press"] is True, "the end of a turn cannot be confirmed"
     assert ended["line"] == geo["lines"]["endTurn"], (
         "the line does not ask for the press that ends the turn: %r" % ended["line"])
+
+    # ---- AND A TURN WITH ONE OFFER LEFT IS NOT A TURN WITH EVERY ANSWER IN.
+    #
+    # Taxation's step II can have a single combination on offer -- 6 of the 13 groups that pay
+    # anything -- so answering step I narrows the engine's turns to ONE while the player has
+    # pressed nothing in step II. The confirm reads "is there one turn left", so it lit there,
+    # and the press would have sent resources nobody chose out of a board still asking for them.
+    asking = ask("LIVE_END = null; LIVE_TURN = [{id: 'whole_turn'}];"
+                 " MADE = {id: 'whole_turn'}; ASKING = true;"
+                 " S.phase = GEO.livePhase; SENT = [];"
+                 " var answered = advancePhase();"
+                 " return {press: confirmable(), sent: SENT, answered: answered};")
+    assert asking["press"] is False, (
+        "the confirm is lit over a duty action that is still asking something: %s" % asking)
+    assert asking["sent"] == [], (
+        "the press sent a turn while the board was still asking about it: %s" % asking)
+    # ---- AND A TURN NOBODY HAS PRESSED AN ACTION ON IS NOT CONFIRMABLE EITHER.
+    #
+    # A sow can land somewhere the engine offers exactly ONE whole turn -- measured, ten
+    # decisions into seed 808, sowing from 7 over 0 to 5 leaves a single Tithe on duty 5. The
+    # confirm read "is there one turn left", so it lit over a board nobody had pressed anything
+    # on, and the press would have taken a tithe and its resource that was never chosen.
+    unchosen = ask("LIVE_END = null; LIVE_TURN = [{id: 'whole_turn'}];"
+                   " MADE = {id: 'whole_turn'}; ASKING = false; CHOSEN = null;"
+                   " S.phase = GEO.livePhase; SENT = [];"
+                   " var answered = advancePhase();"
+                   " return {press: confirmable(), sent: SENT, answered: answered};")
+    assert unchosen["press"] is False, (
+        "the confirm is lit over a turn nobody has pressed a duty action or the tithe on: %s"
+        % unchosen)
+    assert unchosen["sent"] == [], (
+        "the press sent a turn the player never chose: %s" % unchosen)
+
+    # AND IT GOES BACK THE MOMENT THE ANSWERS ARE IN.
+    answered = ask("LIVE_END = null; LIVE_TURN = [{id: 'whole_turn'}];"
+                   " MADE = {id: 'whole_turn'}; ASKING = false;"
+                   " S.phase = GEO.livePhase; SENT = [];"
+                   " var answered = advancePhase();"
+                   " return {press: confirmable(), sent: SENT, answered: answered};")
+    assert answered["press"] is True, (
+        "a turn with every answer in cannot be confirmed: %s" % answered)
+    assert answered["sent"] == [{"kind": "action", "id": "whole_turn"}], (
+        "the press does not send a turn with every answer in: %s" % answered)
 
     # ---- AND FROM THE ACTION PHASE TOO, because which phase the board is in is not the question.
     other = ask("LIVE_END = {id: 'end_turn'}; S.phase = GEO.livePhase; advancePhase();"
@@ -5062,17 +5125,26 @@ def test_the_wildcard_is_the_only_counter_that_asks_which_resource(pool, tmpl):
     wild = _tithe_token()["wild"]
     order = _tithe_token()["order"]
 
-    # THE PAGE'S OWN RULE FOR WHEN THE THREE ARE THERE, read rather than re-derived.
+    # THE PAGE'S OWN RULE FOR WHEN THE THREE ARE THERE, read rather than re-derived. It is a
+    # function of its own now, because Taxation gave the spread a second reason: step II is paid
+    # by other tiles, so on a PAYING cornucopia the three behind it are what may be pressed.
     draw = _code(_function(tmpl, "drawExpansion"))
-    assert "titheAt(S.duty) === TITHE.wild" in draw, (
-        "the three no longer appear for the wildcard alone:\n%s" % draw)
+    spread = _code(_function(tmpl, "markSpreadAt"))
+    assert "titheAt(S.duty) === TITHE.wild" in spread, (
+        "the three no longer appear for the wildcard alone:\n%s" % spread)
     # BOTH SWEEPS, WHICH THE COUNT IS WHAT HOLDS. The function hides the counter and shows the
     # three, and a membership test passes while either one of them still names the tile -- so
     # dropping the test from the counter's sweep would leave every wildcard tile on the board
     # standing its cornucopia down whenever any one of them was chosen. There is one such tile
     # in today's deal, which is exactly the kind of fact that stops being true in a ring edit.
-    assert draw.count("m.dataset.duty === S.duty") == 2, (
-        "the expansion is not tied to the tile it belongs to on both sweeps:\n%s" % draw)
+    # BOTH SWEEPS ASK ONE QUESTION NOW, because Taxation gave them a second reason to spread:
+    # step II is paid by other tiles, so on a PAYING cornucopia the three behind it are what may
+    # be pressed. The tie to the tile moved into spreadAt and both sweeps go through it -- so
+    # this counts the calls, and dropping the test from either sweep drops one of them.
+    assert "slug === S.duty" in spread, (
+        "the expansion is no longer tied to the tile it belongs to:\n%s" % spread)
+    assert draw.count("markSpreadAt(m.dataset.duty)") == 2, (
+        "the expansion is not asked per tile on both sweeps:\n%s" % draw)
     # AND THEY ARE BUILT STANDING DOWN. drawGrid runs after render() at boot and on every slider
     # event, so a pick created without `away` is on the board for as long as it takes something
     # else to happen -- which at boot is until the first click.
@@ -5355,8 +5427,8 @@ def test_a_control_is_drawn_at_the_height_the_duty_line_draws_a_resource(tmpl):
     assert not typed, "a size is typed into a call instead of coming from the line: %s" % typed
 
 
-def test_choosing_an_action_puts_the_resource_down(tmpl):
-    """S.slot AND S.tithe ARE TWO HALVES OF ONE ANSWER, so one cannot outlive the other.
+def test_choosing_an_action_puts_every_resource_down(tmpl):
+    """S.slot AND THE RESOURCES BESIDE IT ARE HALVES OF ONE ANSWER, so none can outlive it.
 
     "I am taking a tithe, and it is stone" is one sentence. Choose an action afterwards and the
     resource has to go with it, or the board keeps a resource chosen underneath an action and the
@@ -5367,12 +5439,23 @@ def test_choosing_an_action_puts_the_resource_down(tmpl):
     so clicking a mark left the resource set while clicking the picture cleared it. Two ways to
     make one choice, disagreeing. Found by driving the page rather than by reading it.
 
-    Falsify: drop `S.tithe = null` from any of select, pickAction or pickDuty.
+    AND THERE ARE THREE RESOURCES TO PUT DOWN NOW, not one: Taxation asks for a resource freely
+    and then for the ones other tiles are paying. Three facts down each of three routes is nine
+    places to forget, so the three routes name one function and this asks what that one does.
+
+    Falsify: drop the call from any of select, pickAction or pickDuty; drop any of the three
+    fields from putResourcesDown.
     """
     for fn in ("select", "pickAction", "pickDuty"):
         body = _code(_function(tmpl, fn))
-        assert re.search(r"S\.tithe = null;", body), (
-            "%s does not put the resource down, so it can outlive the action:\n%s" % (fn, body))
+        assert re.search(r"putResourcesDown\(\);", body), (
+            "%s does not put the resources down, so they can outlive the action:\n%s"
+            % (fn, body))
+    down = _code(_function(tmpl, "putResourcesDown"))
+    for field in ("S.tithe = null;", "S.tax1 = null;", "S.tax2 = [];"):
+        assert field in down, (
+            "putResourcesDown leaves %r standing, so it outlives the action it was chosen "
+            "under:\n%s" % (field, down))
 
 
 @needs_node
@@ -5742,6 +5825,11 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         "function sowClick(){ throw new Error('a walk took the click'); }",
         "function dutyOf(slug){ return DUTIES[slug]; }",
         "function standsOn(seat, slug){ return (S.occupancy[slug] || []).indexOf(seat) >= 0; }",
+        # THE RESOURCES GO DOWN FOR REAL, because the tithe this asserts about is one of them.
+        _function(tmpl, "putResourcesDown"),
+        # AND NO SERVER IS ASKED FOR A DUTY VALUE. A press that lands on Taxation asks for one,
+        # and there is nothing here to answer.
+        "function taxAsk(){}",
         _function(tmpl, "actionPhase"),
         _function(tmpl, "eligible"),
         _function(tmpl, "takeable"),
@@ -13510,3 +13598,754 @@ def test_the_frame_keeps_the_hand_until_the_sow_stops_asking(tmpl, geo):
         "to prevent: %s" % got)
     assert got["noFigures"] is False, (
         "the frame draws a hand before the board has a figure size to draw it at: %s" % got)
+
+
+# =================================================================================================
+# TAXATION'S TWO QUESTIONS.
+
+#: The tile Taxation stands on in these harnesses, and the sow that reaches it.
+_TAX_POS = {"taxation": 2, "produce": 3, "allocation": 4, "construct": 5}
+_TAX_ORIGIN = 1
+_TAX_ROUTE = [2]
+
+
+def _tax_offer(step1, step2, origin=_TAX_ORIGIN, route=None, duty=2, resolution="taxation"):
+    """One FullTurnAction as /actions.json spells it, with Taxation's two answers on it."""
+    route = _TAX_ROUTE if route is None else route
+    return {
+        "type": "FullTurnAction",
+        "decision_id": "turn:%s:%s:duty:%s:%s:%s:%s"
+                       % (origin, "-".join(str(r) for r in route), duty, resolution,
+                          step1 or "-", ",".join(step2)),
+        "fields": {"origin": origin, "route": list(route), "selected_duty": duty,
+                   "resolution": resolution, "taxation_step1_resource": step1,
+                   "taxation_step2_resources": list(step2), "ordination_steps": [],
+                   "tithe_resource": None},
+    }
+
+
+def _tax_offers(step2s, order):
+    """Every Taxation turn for one sow: all three step-I resources against each step-II combination.
+
+    MEASURED, NOT INVENTED. Step I is a free choice of all three in all 51 groups of Taxation
+    offers in the corpus, and step II is a combination with repeats of exactly the duty value
+    drawn from whatever other tiles pay -- so the product below is the shape the engine offers.
+    Both halves are pinned by tests/test_duty_value_readings.py, so a rules change that took one
+    of them away would fail there rather than quietly here.
+    """
+    return [_tax_offer(one, combo) for combo in step2s for one in order]
+
+
+def _tax_prelude(tmpl, geo, offers, extra=()):
+    g = geo.as_dict()
+    tithe = _tithe_token()
+    return "\n".join([
+        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
+                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"],
+                                      "lines": g["lines"]}),
+        "var TITHE = %s;" % json.dumps(tithe),
+        'var TITHE_SLOT = "tithe";',
+        "var POS = %s;" % json.dumps(_TAX_POS),
+        "function sowPos(slug){ return POS[slug] === undefined ? -1 : POS[slug]; }",
+        # THE BOX NAMES ITS ENGINE ACTION, which is the only thing a press is matched on.
+        'var DUTIES = {taxation: {actionA: {name: "Taxation", engineAction: "taxation",'
+        ' engineStep: null}},'
+        ' produce: {actionA: {name: "Produce Wheat", engineAction: "produce_wheat",'
+        ' engineStep: null}}};',
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        # A TITHE IS TAKEABLE EVERYWHERE HERE, so a greyed counter can only be Taxation's doing.
+        "function canTitheAt(){ return true; }",
+        "var SERVED = true, drawn = 0, sounded = 0;",
+        "function render(){ drawn++; } function sfx(){ sounded++; } function sfxWake(){}",
+        "var TAX = null, TAX_ASKING = null;",
+        'var S = {duty: "taxation", slot: "actionA", tithe: null, tax1: null, tax2: []};',
+        'var WALK = {at: null, leaf: "%s"};' % "/".join(
+            [str(_TAX_ORIGIN)] + [str(r) for r in _TAX_ROUTE]),
+        "var LEGAL = {action: %s};" % json.dumps(offers),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "walkedSoFar"),
+        _function(tmpl, "chosenResolution"),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "liveTurnMade"),
+        _function(tmpl, "taxQuestion"),
+        _function(tmpl, "taxReading"),
+        _function(tmpl, "taxStep1Open"),
+        _function(tmpl, "taxStep2Open"),
+        _function(tmpl, "taxStillAsking"),
+        _function(tmpl, "taxAllows"),
+        _function(tmpl, "taxPressable"),
+        _function(tmpl, "taxTake1"),
+        _function(tmpl, "taxTake2"),
+        _function(tmpl, "taxMarkState"),
+        _function(tmpl, "taxLine"),
+        "var LIVE_TURN = liveTurnOffers();",
+        # THE READING THE SERVER WOULD HAVE SENT, keyed off the question itself so the harness
+        # cannot disagree with the page about what a reading is about.
+        "function reading(value, silver, pays){"
+        " TAX = {at: taxQuestion().at, value: value, silver: silver, pays: pays}; }",
+    ] + list(extra))
+
+
+@needs_node
+def test_taxations_two_answers_narrow_the_turns_like_every_other(tmpl, geo):
+    """RUN, NOT READ: a whole Taxation turn answered a press at a time.
+
+    THE OFFERS ARE THE ANSWER SHEET. Every Taxation turn the engine offers carries the resource
+    step I takes and the exact combination step II takes, so the board removes the turns a press
+    rules out and the confirm lights when one is left. Nothing in the page works out what is legal
+    -- which is the whole reason Taxation could be built at all without a second rules engine.
+
+    AND STEP II IS A MULTISET, NOT A SET. Two stone is a legal combination, so pressing the same
+    counter twice has to be allowed and "stone" already taken must not rule out "stone" again.
+    A containment test over a set would narrow to nothing at the second press.
+
+    Falsify: match step II exactly instead of as a part; drop either filter; use indexOf on the
+    whole list so repeats collapse.
+    """
+    order = _tithe_token()["order"]
+    offers = _tax_offers([("stone", "stone"), ("stone", "silver"), ("silver", "silver")], order)
+    # AND A TURN ON ANOTHER TILE, so a filter that leaked would be measured rather than assumed.
+    offers.append(_tax_offer(None, [], duty=3, resolution="produce_wheat"))
+    pre = _tax_prelude(tmpl, geo, offers)
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    start = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                " var q = taxQuestion();"
+                " return {want: q.want, live: q.live.length, step1: taxStep1Open(),"
+                "         step2: taxStep2Open(), made: liveTurnMade(),"
+                "         asking: taxStillAsking()};")
+    assert start["live"] == 9, (
+        "the board read %r Taxation turns; nine were offered and the tenth is another tile's"
+        % start["live"])
+    assert start["want"] == 2, "step II asks for %r resources, and the offers take two" % start[
+        "want"]
+    assert start["step1"] is True and start["step2"] is False, (
+        "step II is open before step I has been answered: %s" % start)
+    assert start["made"] is None, "a turn was made before anything was pressed"
+    assert start["asking"] is True, "the board does not know step I is still open"
+    # AND STEP I CAN NEVER BE THE STEP THAT LETS A PRESS THROUGH, because it offers all three
+    # resources in every group in the corpus -- so three turns always remain while it is open.
+    # That is why `taxStillAsking` naming step I is a statement of the rule rather than today's
+    # protection, and this is the measurement that makes it so.
+    while_open = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                     " var out = [], i;"
+                     " for (i = 0; i < TITHE.order.length; i++){"
+                     "   S.tax1 = null; S.tax2 = [];"
+                     "   out.push(taxQuestion().live.length); }"
+                     " return out;")
+    assert min(while_open) >= 3, (
+        "fewer than three turns remain while step I is open, so a confirm could light over an "
+        "unanswered step I: %s" % while_open)
+
+    step1 = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                " var took = taxTake1('wheat');"
+                " return {took: took, tax1: S.tax1, live: taxQuestion().live.length,"
+                "         step1: taxStep1Open(), step2: taxStep2Open(),"
+                "         made: liveTurnMade()};")
+    assert step1["took"] is True and step1["tax1"] == "wheat", (
+        "step I did not take the press: %s" % step1)
+    assert step1["live"] == 3, (
+        "naming wheat for step I left %r turns, and three of the nine take wheat" % step1["live"])
+    assert step1["step1"] is False and step1["step2"] is True, (
+        "the board is not asking step II once step I is answered: %s" % step1)
+    assert step1["made"] is None, "a turn was made with step II still open"
+
+    # ---- THE SAME RESOURCE TWICE, which is what a multiset means.
+    twice = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                " taxTake1('wheat');"
+                " var first = taxTake2('produce', 'stone');"
+                " var mid = {took: first, tax2: S.tax2.slice(),"
+                "            live: taxQuestion().live.length, made: liveTurnMade()};"
+                " var again = taxTake2('produce', 'stone');"
+                " return {mid: mid, again: again, tax2: S.tax2.slice(),"
+                "         made: !!liveTurnMade(), id: (liveTurnMade() || {}).id};")
+    assert twice["mid"]["took"] is True and twice["mid"]["tax2"] == ["stone"], (
+        "the first step II press did not land: %s" % twice["mid"])
+    assert twice["mid"]["live"] == 2, (
+        "one stone left %r turns, and two of the three still take a stone"
+        % twice["mid"]["live"])
+    assert twice["mid"]["made"] is None, "a turn was made with one of two resources chosen"
+    assert twice["again"] is True, (
+        "a second stone was refused, so two stone cannot be taken at all: %s" % twice)
+    assert twice["tax2"] == ["stone", "stone"], (
+        "the second press did not go down beside the first: %s" % twice["tax2"])
+    assert twice["made"] is True, (
+        "every answer is in and the turn is still not one of the engine's: %s" % twice)
+    assert "stone,stone" in twice["id"], (
+        "the turn left is not the one that takes two stone: %r" % twice["id"])
+
+    # ---- AND TWO DIFFERENT RESOURCES, from the two different tiles paying them.
+    mixed = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                " taxTake1('wheat'); taxTake2('produce', 'stone');"
+                " var second = taxTake2('allocation', 'silver');"
+                " return {took: second, tax2: S.tax2.slice(),"
+                "         id: (liveTurnMade() || {}).id};")
+    assert mixed["took"] is True and mixed["tax2"] == ["stone", "silver"], (
+        "a resource from the second paying tile was refused: %s" % mixed)
+    assert mixed["id"] and "stone,silver" in mixed["id"], (
+        "the turn left is not the one taking a stone and a silver: %r" % mixed["id"])
+
+    # ---- AND THE LINE NAMES ITS STEP AND COUNTS TO IT, through all three of its states.
+    #
+    # (0/2) THEN (1/2) THEN (2/2), and the last is the one the count exists to reach: it is what
+    # says the question is answered, so the line goes on speaking after the press that fills it
+    # rather than handing the board back to "Select a Duty Action".
+    lines = geo.as_dict()["lines"]
+    dv2 = lines["dutyValue"].replace("%s", "2")
+    said = ask("reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+               " var naught = taxLine(); taxTake1('wheat');"
+               " var first = taxLine(); taxTake2('produce', 'stone');"
+               " var second = taxLine(); taxTake2('allocation', 'silver');"
+               " return {naught: naught, first: first, second: second, third: taxLine(),"
+               "         made: !!liveTurnMade()};")
+    assert said["naught"] == "Taxation (%s) \u2014 %s" % (dv2, lines["taxStep1"]), (
+        "the line does not ask step I by name: %r" % said["naught"])
+    assert said["first"] == "Taxation (%s) \u2014 %s (0/2)" % (dv2, lines["taxStep2"]), (
+        "the line does not ask step II with none taken: %r" % said["first"])
+    assert said["second"] == "Taxation (%s) \u2014 %s (1/2)" % (dv2, lines["taxStep2"]), (
+        "the line does not count up as resources are pressed: %r" % said["second"])
+    assert said["third"] == "Taxation (%s) \u2014 %s (2/2)" % (dv2, lines["taxStep2"]), (
+        "the line stops speaking at the press that answers it, so nothing says the count was "
+        "reached: %r" % said["third"])
+    assert said["made"] is True, "the turn is not made with every answer in"
+
+
+@needs_node
+def test_only_the_engine_says_which_tile_is_paying(tmpl, geo):
+    """RUN, NOT READ: the same resource on a paying tile and on one that is not.
+
+    THE BOARD MUST NOT COMPARE ACOLYTES. Which other tiles unlock a step II resource is a
+    majority comparison made after the sow -- the engine's, and it has a read-only route of its
+    own. Two tiles can carry the same resource with a majority on only one of them, so a board
+    that decided pressability from the resource alone would offer a stone the turn cannot take
+    and then be refused by the server.
+
+    AND EVERYTHING THAT CANNOT ANSWER IS GREYED. This board greys nothing else -- a counter on a
+    tile you do not stand on is telling you what the tile carries, not waiting to become
+    pressable -- and step II is the other case: every counter is either an answer to the question
+    in front of you or it is not.
+
+    Falsify: drop the `pays` test from taxPressable; grey by resource rather than by tile; leave
+    the counters ungreyed while a question is open.
+    """
+    order = _tithe_token()["order"]
+    offers = _tax_offers([("stone", "stone"), ("stone", "silver"), ("silver", "silver")], order)
+    # THE SPREAD IS ASKED HERE TOO, because greying a tile and standing its three up are the same
+    # question twice -- and they were out of step once already, the swap arriving a step before
+    # the press it is about.
+    pre = _tax_prelude(tmpl, geo, offers,
+                       extra=["function titheAt(){ return 'stone'; }",
+                              _function(tmpl, "markSpreadAt")])
+
+    got = _node(pre, "(function(){"
+                     " reading(2, 0, {produce: ['stone']});"
+                     " var one = {payer: taxMarkState('produce', 'stone', false),"
+                     "            other: taxMarkState('construct', 'stone', false),"
+                     "            spread: markSpreadAt('produce'),"
+                     "            own: taxMarkState('taxation', 'wheat', true)};"
+                     " taxTake1('wheat');"
+                     " var before = {paying: taxMarkState('produce', 'stone', false),"
+                     "               notPaying: taxMarkState('construct', 'stone', false),"
+                     "               wild: taxMarkState('produce', TITHE.wild, false),"
+                     "               own: taxMarkState('taxation', 'wheat', true),"
+                     "               unchosen: taxMarkState('taxation', 'stone', true),"
+                     "               allows: taxAllows('stone'),"
+                     "               refused: taxTake2('construct', 'stone'),"
+                     "               tax2: S.tax2.slice()};"
+                     " taxTake2('produce', 'stone');"
+                     " return {paying: before.paying, notPaying: before.notPaying,"
+                     "         wild: before.wild, own: before.own,"
+                     "         unchosen: before.unchosen, allows: before.allows,"
+                     "         refused: before.refused, tax2: before.tax2,"
+                     "         litPayer: taxMarkState('produce', 'stone', false).lit,"
+                     "         litOther: taxMarkState('construct', 'stone', false).lit,"
+                     "         one: one};"
+                     " })()")
+    assert got["paying"] == {"press": True, "lit": False, "dim": False}, (
+        "the tile the engine says is paying cannot be pressed: %s" % got["paying"])
+    assert got["notPaying"] == {"press": False, "lit": False, "dim": True}, (
+        "a stone on a tile paying nothing is pressable or ungreyed: %s" % got["notPaying"])
+    assert got["wild"]["press"] is False, (
+        "the cornucopia itself is offered as a resource, and it is not one anybody gains: %s"
+        % got["wild"])
+    # AND ALL THREE OF STEP I'S OWN GO GREY TOGETHER once it is answered, the pressed one with
+    # the rest: none of them can be pressed again, and one bright pick among two greyed ones
+    # would read as the only one still available.
+    assert got["own"] == {"press": False, "lit": False, "dim": True}, (
+        "the resource step I took is still lit or pressable once step II is open: %s"
+        % got["own"])
+    assert got["unchosen"] == {"press": False, "lit": False, "dim": True}, (
+        "a resource step I did not take is not greyed with the one it did: %s" % got["unchosen"])
+    assert got["allows"] is True, (
+        "the offers no longer allow a stone at all, so this measures nothing: %s" % got)
+    assert got["refused"] is False and got["tax2"] == [], (
+        "a press on a tile paying nothing went down anyway: %s" % got)
+    # AND A RESOURCE IS SHOWN AS TAKEN WHERE IT WAS TAKEN FROM, which is the same question again.
+    # Two tiles carry a stone here; lighting the one that paid nothing would credit it for a
+    # resource it did not give, and the player would read the board as owing them four.
+    assert got["litPayer"] is True, (
+        "the stone that was taken is not lit on the tile that paid it: %s" % got)
+    assert got["litOther"] is False, (
+        "a stone on a tile paying nothing is lit as though it had been taken: %s" % got)
+
+    # ---- AND THE GREY POINTS AT WHATEVER MAY BE PRESSED, IN BOTH STEPS.
+    #
+    # ONE RULE AND NOT TWO. While step I is the question, Taxation's own three are the only live
+    # things on the board and every counter round them is greyed -- so the grey points at the
+    # three rather than merely darkening the board. Step II greys the three and lights the tiles
+    # paying you instead. A board that greyed nothing during step I left seven counters looking
+    # pressable while the only presses on offer were somewhere else entirely.
+    one = got["one"]
+    assert one["own"] == {"press": True, "lit": False, "dim": False}, (
+        "step I's own three are not what is pressable while step I is the question: %s" % one)
+    assert one["payer"] == {"press": False, "lit": False, "dim": True}, (
+        "the tile that pays step II is pressable or ungreyed while step I is the question, so "
+        "it is offering a press that would be refused: %s" % one)
+    assert one["other"] == {"press": False, "lit": False, "dim": True}, (
+        "a counter that answers nothing is ungreyed while a question is open: %s" % one)
+    assert one["spread"] is False, (
+        "a paying cornucopia stands its three up before step II is asked, so the swap answers a "
+        "question nobody has reached: %s" % one)
+
+
+@needs_node
+def test_the_count_comes_from_the_offers_and_never_from_the_duty_value(tmpl, geo):
+    """RUN, NOT READ: a duty value of two that pays no bonus at all.
+
+    MEASURED ACROSS THE CORPUS: of the 51 groups of Taxation offers, 38 take NOTHING in step II,
+    and 17 of those 38 have a duty value of two. A tile paying no bonus is the common case and
+    not a corner -- the duty value says what the tile is worth, and what step II takes is
+    whatever the other tiles are paying.
+
+    SO A LINE THAT PRINTED THE DUTY VALUE TWICE WOULD PROMISE RESOURCES THAT ARE NOT ON OFFER,
+    and a counter reading "(0/2)" would wait for two presses that can never be made: step II is
+    not a question here at all, and the turn is complete the moment step I is answered.
+
+    Falsify: take the count from the reading's duty value; open step II when nothing is paid.
+    """
+    order = _tithe_token()["order"]
+    pre = _tax_prelude(tmpl, geo, _tax_offers([()], order))
+
+    got = _node(pre, "(function(){"
+                     " reading(2, 0, {});"
+                     " var before = {want: taxQuestion().want, dv: taxReading().value,"
+                     "               line: taxLine(), step2: taxStep2Open()};"
+                     " taxTake1('wheat');"
+                     " return {before: before, step2: taxStep2Open(), line: taxLine(),"
+                     "         made: !!liveTurnMade()};"
+                     " })()")
+    assert got["before"]["dv"] == 2, "the reading no longer says the duty value is two"
+    assert got["before"]["want"] == 0, (
+        "step II is asking for %r resources where the offers take none" % got["before"]["want"])
+    assert got["before"]["step2"] is False, "step II is open before step I is even answered"
+    assert got["step2"] is False, (
+        "step II opened on a tile paying nothing, so the board waits for a press that cannot "
+        "be made")
+    assert got["made"] is True, (
+        "the turn is not complete once step I is answered, and there is nothing else to answer")
+    assert got["line"] is None, (
+        "the board is still asking a question after the last one was answered: %r" % got["line"])
+    # AND THE LINE NAMES THE DUTY VALUE WHILE STEP I IS OPEN, which is the number's own job.
+    said = got["before"]["line"]
+    assert geo.as_dict()["lines"]["dutyValue"].replace("%s", "2") in said, (
+        "the line does not name the duty value: %r" % said)
+    assert geo.as_dict()["lines"]["taxStep1"] in said, (
+        "the line does not ask step I's question: %r" % said)
+    assert said.endswith(geo.as_dict()["lines"]["taxStep1"]), (
+        "step I's question is not the last thing the line says: %r" % said)
+
+
+@needs_node
+def test_a_step_with_one_answer_is_still_asked(tmpl, geo):
+    """RUN, NOT READ: one paying resource and a duty value of two, pressed twice.
+
+    THE SOW DRAWS THIS LINE AT WHETHER ANYTHING MOVES, and so does this. A forced SKIP is taken
+    for the player on the way through -- "a question with one answer is a click that teaches
+    nothing" -- and in the same breath the walk says "AND ONLY THE SKIP. A forced route step is
+    not taken for you: that is the step where the hand visibly empties, which is most of what
+    there is to watch." A lone skip lost its own auto-take for the same reason, once the
+    candidate was one that lifts an acolyte off the board.
+
+    TAKING A RESOURCE MOVES SOMETHING, so it stays a press even where the board could answer it:
+    the press is where a player learns which tile paid them. Measured: of the 13 groups that pay
+    anything at all, 6 offer a single combination, so this is the commonest shape step II has.
+
+    AND THE GREYING IS WHAT MAKES THAT PRESS FINDABLE -- one bright counter on one tile, with
+    every other counter on the board stood down.
+
+    Falsify: take a forced step for the player; leave the single answer ungreyed among the rest;
+    let the step close before it has been pressed.
+    """
+    order = _tithe_token()["order"]
+    pre = _tax_prelude(tmpl, geo, _tax_offers([("stone", "stone")], order))
+
+    forced = _node(pre, "(function(){"
+                        " reading(2, 0, {produce: ['stone']});"
+                        " taxTake1('wheat');"
+                        " var opened = {tax2: S.tax2.slice(), step2: taxStep2Open(),"
+                        "               made: !!liveTurnMade(), line: taxLine(),"
+                        "               only: taxMarkState('produce', 'stone', false),"
+                        "               other: taxMarkState('construct', 'stone', false),"
+                        "               asking: taxStillAsking()};"
+                        " var first = taxTake2('produce', 'stone');"
+                        " var second = taxTake2('produce', 'stone');"
+                        " return {opened: opened, first: first, second: second,"
+                        "         tax2: S.tax2.slice(), step2: taxStep2Open(),"
+                        "         made: !!liveTurnMade(), line: taxLine()};"
+                        " })()")
+    opened = forced["opened"]
+    assert opened["tax2"] == [] and opened["step2"] is True, (
+        "the only resource on offer was taken for the player instead of asked: %s" % opened)
+    # THE ENGINE HAS ONE TURN LEFT HERE AND THE BOARD IS STILL ASKING, which is the pair that
+    # used to be the same fact. Only one combination is on offer, so answering step I narrows
+    # the turns to one -- and a confirm that read "is there one turn left" lit over a step II
+    # nobody had pressed, which would have sent resources the player never chose.
+    assert opened["made"] is True, (
+        "this position no longer narrows to one turn at step I, so the guard below measures "
+        "nothing: %s" % opened)
+    assert opened["asking"] is True, (
+        "the board does not know it is still asking step II: %s" % opened)
+    # THE CONFIRM'S OWN HALF OF THIS IS HELD BY test_the_press_sends_the_turn_and_then_ends_it,
+    # which drives confirmable() and advancePhase() with everything they read.
+    assert opened["line"] == "Taxation (%s) \u2014 %s (0/2)" % (
+        geo.as_dict()["lines"]["dutyValue"].replace("%s", "2"),
+        geo.as_dict()["lines"]["taxStep2"]), (
+        "the line does not ask for the two it is owed: %r" % opened["line"])
+    assert opened["only"] == {"press": True, "lit": False, "dim": False}, (
+        "the single resource on offer is not what may be pressed: %s" % opened["only"])
+    assert opened["other"] == {"press": False, "lit": False, "dim": True}, (
+        "the grey does not point at the single press on offer: %s" % opened["other"])
+    assert forced["first"] is True and forced["second"] is True, (
+        "the same counter could not be pressed twice for two of one resource: %s" % forced)
+    assert forced["tax2"] == ["stone", "stone"], (
+        "two presses on one counter did not take two of its resource: %s" % forced["tax2"])
+    assert forced["step2"] is False and forced["made"] is True, (
+        "the step is still open with both resources pressed: %s" % forced)
+
+    # AND A STEP WITH TWO ANSWERS IS NO DIFFERENT, which is the point: there is one rule now.
+    asked = _node(_tax_prelude(tmpl, geo, _tax_offers(
+        [("stone", "stone"), ("stone", "silver"), ("silver", "silver")], order)),
+        "(function(){"
+        " reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+        " taxTake1('wheat');"
+        " return {tax2: S.tax2.slice(), step2: taxStep2Open()};"
+        " })()")
+    assert asked["tax2"] == [] and asked["step2"] is True, (
+        "a step with two answers answered itself: %s" % asked)
+
+
+@needs_node
+def test_the_duty_value_is_not_read_until_the_sow_is_settled(tmpl, geo):
+    """RUN, NOT READ: two routes onto one tile, and no question until one is walked.
+
+    A DUTY VALUE BELONGS TO A SOW AND NOT TO A TILE. Two routes can leave different numbers of
+    acolytes standing on the same tile and read different strengths, so there is no reading to
+    ask for while both are still on offer -- and asking about either one would name a number that
+    belongs to a turn the player has not chosen.
+
+    IT IS ALSO WHAT MAKES ANY ONE OFFER SAFE TO ASK ABOUT. Once every remaining turn agrees about
+    where the acolytes went, they would all get the same answer, so the board quotes the first.
+
+    Falsify: answer the question while the routes still differ; key the reading by a decision id,
+    which changes as step I narrows and would refetch the same answer.
+    """
+    order = _tithe_token()["order"]
+    offers = _tax_offers([("stone", "stone")], order)
+    offers += [_tax_offer(one, ("stone", "stone"), route=[2, 3]) for one in order]
+    pre = _tax_prelude(tmpl, geo, offers, extra=['WALK = {at: "1", leaf: null};'])
+
+    got = _node(pre, "(function(){"
+                     " var open = taxQuestion();"
+                     " WALK.leaf = '1/2';"
+                     " var settled = taxQuestion();"
+                     " var before = {at: settled.at, id: settled.id};"
+                     " taxTake1(TITHE.order[TITHE.order.length - 1]);"
+                     " var after = taxQuestion();"
+                     " return {open: open, at: before.at, id: before.id,"
+                     "         after: after.at, afterId: after.id,"
+                     "         live: settled.live.length};"
+                     " })()")
+    assert got["open"] is None, (
+        "the board asked for a duty value while two sows were still on offer: %s" % got["open"])
+    assert got["live"] == 3, (
+        "walking the sow left %r turns, and three of the six end at that tile" % got["live"])
+    # THE FIRST OFFER REALLY DOES MOVE, which is what makes the test above worth making. A
+    # harness where it happened to stay put would pass whatever the page keyed the reading to.
+    assert got["id"] != got["afterId"], (
+        "the first offer left is the same one before and after step I, so this measures "
+        "nothing: %r" % got["id"])
+    assert got["at"] == got["after"], (
+        "the reading is keyed to something step I changes, so answering step I would fetch the "
+        "same duty value again: %r then %r" % (got["at"], got["after"]))
+
+
+@needs_node
+def test_a_paying_cornucopia_shows_its_three_and_an_unpaying_one_does_not(tmpl, geo):
+    """RUN, NOT READ: the spread, for both of the reasons it has.
+
+    A CORNUCOPIA IS NOT A RESOURCE ANYBODY GAINS. tithe.py's wildcard resolves to wheat, stone or
+    silver and never to itself, so a tile paying step II with a cornucopia on it has to show the
+    three behind it -- and a board that left the cornucopia standing would be offering a resource
+    that does not exist.
+
+    AND WHILE TAXATION IS ASKING, THE SPREAD FOLLOWS WHO IS PAYING AND NOT WHAT IS SELECTED. A
+    tithe is not being chosen then. The two reasons live in one function so neither can quietly
+    answer for the other.
+
+    Falsify: spread by the selection while a question is open; spread every tile; keep the
+    tithe's reason while Taxation is asking.
+    """
+    order = _tithe_token()["order"]
+    pre = _tax_prelude(tmpl, geo, _tax_offers(
+        [("stone", "stone"), ("stone", "silver"), ("silver", "silver")], order),
+        extra=["function titheAt(slug){ return slug === 'give_alms' ? TITHE.wild : 'stone'; }",
+               _function(tmpl, "markSpreadAt")])
+
+    asking = _node(pre, "(function(){"
+                        " reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                        " var before = markSpreadAt('produce');"
+                        " taxTake1('wheat');"
+                        " return {payer: markSpreadAt('produce'),"
+                        "         other: markSpreadAt('construct'),"
+                        "         chosen: markSpreadAt('taxation'),"
+                        "         beforeStepTwo: before};"
+                        " })()")
+    assert asking["payer"] is True, (
+        "a tile paying step II does not show the resources it is paying: %s" % asking)
+    assert asking["other"] is False, (
+        "a tile paying nothing spreads anyway: %s" % asking)
+    assert asking["chosen"] is False, (
+        "the tile whose action was chosen spreads, so the selection is still answering while "
+        "Taxation is asking: %s" % asking)
+    # AND NOT ONE STEP EARLIER. The swap is what says "these are the three you may press", so it
+    # arrives with the press that may be made and not with the one before it.
+    assert asking["beforeStepTwo"] is False, (
+        "a paying cornucopia spreads while step I is still the question: %s" % asking)
+
+    # ---- AND IT STAYS SPREAD ON A TILE THAT PAID, after the step has closed.
+    #
+    # The lit resource is the only thing on the board that says what step II took, and a
+    # cornucopia standing back up in front of it would hide it. A tile that was ASKED and gave
+    # nothing stands its own face back up, because there is nothing of its to show.
+    after = _node(pre, "(function(){"
+                       " reading(2, 0, {produce: ['stone'], allocation: ['silver']});"
+                       " taxTake1('wheat');"
+                       " taxTake2('produce', 'stone'); taxTake2('produce', 'stone');"
+                       " return {open2: taxStep2Open(), tax2: S.tax2.slice(),"
+                       "         gave: markSpreadAt('produce'),"
+                       "         gaveNothing: markSpreadAt('allocation')};"
+                       " })()")
+    assert after["open2"] is False and after["tax2"] == ["stone", "stone"], (
+        "the step did not close on two stone, so this measures nothing: %s" % after)
+    assert after["gave"] is True, (
+        "the tile that paid stands its cornucopia back up, hiding the resource it gave: %s"
+        % after)
+    assert after["gaveNothing"] is False, (
+        "a tile that was asked and paid nothing is still spread: %s" % after)
+
+    # AND WITH NO QUESTION OPEN THE TITHE'S OWN REASON IS BACK, unchanged.
+    tithe = _node(pre, "(function(){"
+                       " S.slot = TITHE_SLOT; S.duty = 'give_alms';"
+                       " return {wild: markSpreadAt('give_alms'),"
+                       "         plain: markSpreadAt('produce')};"
+                       " })()")
+    assert tithe["wild"] is True and tithe["plain"] is False, (
+        "the wildcard's own spread no longer works where no Taxation question is open: %s"
+        % tithe)
+
+
+@needs_node
+def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
+    """RUN, NOT READ: the phase line, over a turn the engine would take.
+
+    THE COUNT EXISTS TO REACH (2/2), and a turn with every answer in IS one of the engine's -- so
+    a line asked only for a turn that is NOT yet one of them falls silent at the press that
+    answers it, and hands the board back to "Select a Duty Action where your Acolytes stand".
+    That is the shape of the bug that cost a whole round once already: the end-of-turn send was
+    written below the phase branching and the sow branch answered the press instead.
+
+    SO IT IS ASKED BEFORE THAT GATE and the gate keeps the fallback for duty actions that still
+    cannot be completed.
+
+    Falsify: move the call below the `!liveTurnMade()` gate; drop it; let it answer for a board
+    with no action chosen.
+    """
+    g = geo.as_dict()
+    pre = "\n".join([
+        # PHASES EMPTY AND NOTHING BETWEEN, so the tail of the function has somewhere to land:
+        # the last case here presses on with no action chosen, which falls through everything.
+        "var GEO = %s;" % json.dumps({"lines": g["lines"], "sowPhase": g["sowPhase"],
+                                      "livePhase": g["livePhase"], "phases": [],
+                                      "players": g["players"]}),
+        'var TITHE_SLOT = "tithe";',
+        "var BETWEEN = null;",
+        'var S = {phase: GEO.livePhase, duty: "taxation", slot: "actionA", tithe: null,'
+        ' lifted: true, resolved: false};',
+        "var WALK = {at: null, leaf: null, why: \"\"};",
+        "var LIVE_TURN = [{id: 'one'}], LIVE_END = null, SETUP_SOW = null, MADE = {id: 'one'};",
+        "function liveTurnMade(){ return MADE; }",
+        "function setupSowMade(){ return null; }",
+        "function chosenResolution(){ return {resolution: 'taxation', step: null}; }",
+        "function taxLine(){ return 'TAXATION SAID THIS'; }",
+        "function askedIn(){ return null; } function sowNode(){ return {}; }",
+        "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        _function(tmpl, "phaseLine"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    assert ask("return phaseLine();") == "TAXATION SAID THIS", (
+        "the line does not speak for Taxation over a turn the engine would take")
+    assert ask("MADE = null; return phaseLine();") == "TAXATION SAID THIS", (
+        "the line does not speak for Taxation over a turn still being assembled")
+    # AND THE FALLBACK IS STILL THERE for the duty actions that cannot be completed.
+    assert ask("MADE = null; taxLine = function(){ return null; };"
+               " return phaseLine();") == g["lines"]["turnStillOpen"], (
+        "a half-answered turn with no questions of its own lost its line")
+    # AND NOTHING IS SAID FOR A BOARD WITH NO ACTION CHOSEN, which is the sow's own question.
+    assert ask("S.slot = null; MADE = null;"
+               " return phaseLine();") != "TAXATION SAID THIS", (
+        "the line speaks for a duty action nobody has chosen")
+
+
+def test_the_duty_value_is_asked_for_once_and_not_from_render(tmpl):
+    """THE FETCH BELONGS TO THE PRESS, because render() only sets classes.
+
+    Every cue on this board is a function of the state and render() is where classes are set from
+    it -- it runs on every slider nudge and on every redraw of a board nobody has touched. A fetch
+    in there would ask the server for a duty value because somebody moved a rectangle.
+
+    AND IT IS GUARDED AGAINST ASKING TWICE. One reading is held and one request is in the air, so
+    a redraw between the press and the answer cannot start a second.
+
+    Falsify: call taxAsk from render; drop either guard; ask a route other than the duty one.
+    """
+    body = _code(_function(tmpl, "taxAsk"))
+    assert "/duty.json?decision_id=" in body, (
+        "the board no longer asks the server for the reading:\n%s" % body)
+    assert "TAX.at === q.at" in body and "TAX_ASKING === q.at" in body, (
+        "the fetch is not guarded against being made twice:\n%s" % body)
+    assert "encodeURIComponent" in body, (
+        "the decision id goes into a query string unescaped, and the ids carry ':' and ',':\n%s"
+        % body)
+    render = _code(_function(tmpl, "render"))
+    assert "taxAsk" not in render, (
+        "render() asks the server for a duty value, so a slider nudge fetches one:\n%s" % render)
+    for fn in ("pickDuty", "select", "pickAction"):
+        assert "taxAsk();" in _code(_function(tmpl, fn)), (
+            "%s can choose a duty action without the reading ever being asked for" % fn)
+
+
+@needs_node
+def test_the_wheel_is_measured_from_the_plates_that_are_on_it(tmpl):
+    """RUN, NOT READ: a hidden plate among the wheel's own.
+
+    THE BUILDING COLUMNS ARE PLACED OFF MEASURED EDGES, because three sliders move the
+    rectangles and a number worked out from geometry would line up at the opening settings and
+    nowhere else. The edges come from the board's own `.dcell` and `.iplate` children.
+
+    AND A PLATE THAT IS NOT DISPLAYED HAS NO EDGES. `offsetLeft` answers 0 for one, which is not
+    a left edge -- it is the absence of one. Taxation's own frame is laid out on every rebuild
+    and shown only while its first step is being asked, so counting it while hidden measured the
+    wheel as starting at the canvas edge and moved BOTH columns with it: the first column landed
+    under the player's own panel, at game start, before anything had been pressed. Reported from
+    a screenshot of exactly that.
+
+    Falsify: count a plate with no box; take the left edge from the first plate rather than the
+    smallest; answer a finite edge when nothing is displayed.
+    """
+    plate = "function p(x, w){ return {offsetLeft: x, offsetWidth: w}; }"
+    got = _node("\n".join([plate, _function(tmpl, "wheelEdges")]),
+                "(function(){"
+                " var on = [p(100, 100), p(300, 100), p(500, 100)];"
+                " var hidden = p(0, 0);"
+                " var plain = wheelEdges(on);"
+                " var shuffled = wheelEdges([on[2], on[0], on[1]]);"
+                " var withHidden = wheelEdges([hidden].concat(on).concat([hidden]));"
+                " var none = wheelEdges([hidden, hidden]);"
+                " return {plain: plain, withHidden: withHidden,"
+                "         shuffled: shuffled,"
+                "         noneFinite: isFinite(none.left) || isFinite(none.right)};"
+                " })()")
+
+    assert got["plain"] == {"left": 100, "right": 600}, (
+        "the wheel's own plates are no longer measured from their outermost edges: %s"
+        % got["plain"])
+    # AND THEY ARE THE OUTERMOST AND NOT THE FIRST, which the order above cannot tell apart:
+    # the plates are built face by face round a ring, so the one drawn first is not the one on
+    # the left at every slider setting.
+    assert got["shuffled"] == got["plain"], (
+        "the edges follow the order the plates were built in rather than where they are: %s "
+        "against %s" % (got["shuffled"], got["plain"]))
+    assert got["withHidden"] == got["plain"], (
+        "a plate with no box moved the wheel's edges, which is what put the first building "
+        "column under the player's panel: %s against %s" % (got["withHidden"], got["plain"]))
+    assert got["noneFinite"] is False, (
+        "edges were answered for a wheel with nothing displayed on it, so the caller's "
+        "`isFinite` gate cannot refuse to draw: %s" % got)
+
+
+def test_taxations_frame_and_its_three_are_built_standing_down(tmpl):
+    """They are laid out on every rebuild and shown only when step I is asked.
+
+    THE SAME RULE THE CORNUCOPIA'S THREE FOLLOW, and for the same reason: drawGrid runs after
+    render() at boot and on every slider event, so anything created without `away` is on the
+    board until something else happens to re-render it.
+
+    AND THE FRAME IS WHY THE MEASUREMENT ABOVE MATTERS. It is a direct `.iplate` child of the
+    board -- which is exactly what drawBuildings measures the wheel from -- so it being hidden at
+    rest is not a detail of appearance, it is the state the edges are read in.
+
+    Falsify: build either of them showing; drop `iplate` from the frame, which would take its
+    ground and its border with it.
+    """
+    grid = _code(_function(tmpl, "drawGrid"))
+    assert '"iplate tframe taxframe away"' in grid, (
+        "Taxation's frame is not built standing down, so it flashes on every rebuild -- and is "
+        "measured as part of the wheel while it does:\n%s"
+        % grid[max(0, grid.find("taxframe") - 400):grid.find("taxframe") + 400])
+    assert '"tmark pick taxpick away"' in grid, (
+        "Taxation's three are built showing, so they flash on every rebuild")
+
+
+def test_the_confirm_is_greyed_rather_than_taken_away(tmpl):
+    """A control that disappears teaches nothing about why it is not there.
+
+    IT USED TO GO. `display:none` was inherited from the three Confirm buttons this column
+    replaced, each drawn only while its own slot was selected -- so a board with nothing chosen
+    looked like a board with no confirm on it, and the press a player was waiting for was not
+    there to be waited for.
+
+    GREYED THE WAY EVERYTHING ELSE UNAVAILABLE ON THIS BOARD IS. `.tmark.dim` takes the ink down
+    and the colour out of a resource that cannot answer the question in front of you; this says
+    the same thing the same way, so the board has one language for "not now" rather than two.
+
+    AND THE POINTER STILL CANNOT FIND IT, which was the whole reason the rule used `display`
+    rather than `visibility`: a dark square that answers the pointer is a press that is not
+    there. `pointer-events:none` keeps that and keeps the control.
+
+    Falsify: hide it again; leave it pressable; let it brighten under the pointer.
+    """
+    said = re.search(r"\n\.mark\.off\{([^}]*)\}", _tmpl_text())
+    assert said, "the commit mark has no rule for having nothing to confirm"
+    rule = said.group(1).replace(" ", "")
+    assert "display:none" not in rule, (
+        "the confirm is taken away rather than greyed, so nothing says why it is not pressable: "
+        "%r" % rule)
+    assert "filter:" in rule, "the greyed confirm is not actually greyed: %r" % rule
+    # AND THE POINTER IS TAKEN BACK AT THE REACH IT WAS GIVEN AT. `#controls .mark` hands the
+    # column its presses, and an id beats two classes -- so a bare `.mark.off` rule loses to it
+    # and the greyed control goes on answering the pointer. It computed to `auto` on the built
+    # page until the off rule answered at the same reach, which no amount of reading the rule in
+    # isolation would have shown.
+    assert re.search(r"#controls\s+\.mark\.off\{[^}]*pointer-events:none", _tmpl_text()), (
+        "the greyed confirm answers the pointer, because the rule that takes it away is "
+        "outranked by `#controls .mark`")
+    # AND IT IS STILL DRAWN FROM THE ONE CONDITION, which is the half that must not drift.
+    assert re.search(r'toggle\("off", !confirmable\(\)\)', _code(_function(tmpl, "render"))), (
+        "the confirm is no longer drawn from whether this phase may be left")

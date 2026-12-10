@@ -1440,6 +1440,31 @@ LINES = {
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark
     # with the same sentence a half-answered turn gets.
     "turnActionUnbuilt": "This duty action is not wired to the engine yet",
+    # AND TAXATION'S TWO QUESTIONS, WHICH ARE THE FIRST A DUTY ACTION HAS ASKED OF ITS OWN.
+    # Step I is always a free choice of all three resources, measured across every position
+    # in the corpus: 51 groups of Taxation offers and all 51 name all three. Step II takes
+    # the duty value again, but only from the resources other tiles are paying -- so it is a
+    # question some of the time and silence the rest of it.
+    # AND EACH STEP NAMES ITSELF, because there are two of them and they are answered in
+    # different places -- the first in Taxation's own frame, the second on the tiles paying
+    # for it. A line that said only "choose" left the player to work out which was which.
+    "taxStep1": "step 1: Choose any resource",
+    # AND THE NUMBER STEP II IS ASKING FOR, WHICH IS NOT ALWAYS THE DUTY VALUE. A duty value
+    # of two with no other majority pays no bonus at all: 38 of the 51 groups ask for
+    # nothing in step II, and 17 of those 38 have a duty value of two. So the count comes
+    # from what the engine is offering and never from the duty value, which the line beside
+    # it is still right to name.
+    # AND THE COUNT IS APPENDED RATHER THAN SUBSTITUTED, because it is two numbers and one
+    # of them is reached: (0/2), (1/2), (2/2), where the last is what says the question is
+    # answered.
+    "taxStep2": "step 2: Choose eligible resources",
+    # AND THE DUTY VALUE ITSELF, which no offer carries: it is a comparison of acolytes made
+    # after the sow, so the board reads it from the server for the turn it has narrowed to.
+    "dutyValue": "DV %s",
+    "dutyValueSilver": "DV %s, 1 silver",
+    # AND THE MOMENT BEFORE THAT READING ARRIVES. One fetch, at a human-speed moment, but a
+    # line that said nothing would leave the board looking as though the press had missed.
+    "dutyValueReading": "reading the duty value",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
