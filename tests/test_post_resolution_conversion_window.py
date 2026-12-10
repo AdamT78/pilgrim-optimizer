@@ -121,7 +121,12 @@ def test_round_end_effects_wait_for_end_turn_and_award_the_marker_at_the_pass() 
     passed_event_types = [event.event_type for event in passed.events]
     assert EventType.ROUND_ADVANCE in passed_event_types
     assert EventType.START_PLAYER_MARKER in passed_event_types
-    assert passed.state.first_player_marker is not None
+    # THE AWARD NAMES A DECIDER AND MOVES NOTHING. The marker belongs to whoever is playing
+    # first, so it waits with the outgoing start player until one is named -- which in this
+    # scenario means it is still absent, exactly as it was before the pass.
+    assert passed.state.phase is TurnPhase.START_PLAYER_SELECTION
+    assert passed.state.active_player is not None
+    assert passed.state.first_player_marker is resolution.state.first_player_marker
     assert all(event.action_id == action_id(EndTurnAction()) for event in passed.events)
     assert passed_event_types.index(EventType.START_PLAYER_MARKER) < passed_event_types.index(
         EventType.TURN_ADVANCE

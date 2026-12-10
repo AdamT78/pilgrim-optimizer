@@ -531,11 +531,23 @@ def award_first_player_marker(
     #
     # The Confession Box tallies are cleared in the same breath they are last read. They were about
     # this award and no other, and the next round end builds its own.
+    # WHO DECIDES IS NOT WHO HOLDS THE MARKER, and this used to write both.
+    #
+    # The marker belongs to the player who GOES FIRST: it is placed in front of whoever
+    # begins the round, play runs clockwise from them, and that is the whole of what it
+    # says. Winning the choice is a different thing that happens to the same table -- the
+    # highest effective piety, or the first tied player clockwise away from the holder --
+    # and the winner may well name somebody else, at which point they have chosen a first
+    # player and are not one.
+    #
+    # SO THE MARKER DOES NOT MOVE HERE. It stays with the outgoing start player, who is the
+    # last player to have actually gone first, until a new one is named -- and then it goes
+    # to them, in apply_start_player_selection. `active_player` is what carries the decider,
+    # which is what being asked a question has always meant on this state.
     next_state = replace(
         state,
         phase=TurnPhase.START_PLAYER_SELECTION,
         active_player=deciding_player,
-        first_player_marker=deciding_player,
         start_player_confession_pending=(),
         start_player_confession_used=(),
     )
@@ -577,16 +589,25 @@ def apply_start_player_selection(
     action_id: str,
     next_phase: TurnPhase,
 ) -> tuple[GameState, tuple[GameEvent, ...]]:
-    """Set who begins, and hand the table to them.
+    """Set who begins, hand the table to them, and put the marker in front of them.
 
-    Two writes, both meant: `start_player` is the seat the next round is played from and the seat a
-    future tie-break walks from, and `active_player` is who moves now. They agree here because the
-    round is about to start with the player who was chosen, and they are still not the same fact.
+    THREE WRITES, AND THEY AGREE HERE WITHOUT BEING ONE FACT. `start_player` is the seat the
+    round is played from and the seat a future tie-break walks from; `active_player` is who
+    moves now; `first_player_marker` is the thing on the table that says who went first.
+    All three name the chosen player at this moment, and they come apart at different
+    moments later in the round -- `active_player` on the very next turn, and the marker not
+    until somebody else is named a round later.
 
-    `first_player_marker` is NOT among them, and must not become one. The holder keeps the marker
-    through the round they have just given away, and a line here that moved it along to the chosen
-    player would delete the only occasion on which the two ever visibly differ -- which is to say,
-    it would delete the rule.
+    THE MARKER USED TO STAY BEHIND, AND THAT WAS THE WRONG RULE. It was written to the
+    DECIDER at the award and left there, so a player who won the choice and handed the round
+    to somebody else kept the marker through a round they did not begin -- and the player
+    who actually went first had nothing in front of them. Reported from the board as the
+    marker not moving to the player who was chosen.
+
+    AND IT MOVES HERE RATHER THAN AT THE AWARD, so that it is never on a seat that has not
+    gone first. Between the award and this call the old round is over and nobody has been
+    named yet; the marker waits with the outgoing start player, who is the last player the
+    table actually began with.
     """
     if chosen_start_player not in choosable_start_players(state):
         raise TransitionValidationError(
@@ -596,6 +617,7 @@ def apply_start_player_selection(
         state,
         start_player=chosen_start_player,
         active_player=chosen_start_player,
+        first_player_marker=chosen_start_player,
         phase=next_phase,
     )
     return next_state, (

@@ -1,8 +1,14 @@
-"""Which seat the First Player marker opens on, asserted by the COLOUR of that board.
+"""Which seat is ASKED at game open, asserted by the COLOUR of that board.
 
-The rule names a colour: at game open the marker sits on the first player board, and the first
-player board is red. Player ids are UI mapping and may be remapped again; colour is what the rule
-itself says, so this file keeps asserting through colour even when id order and seat order align.
+The rule names a colour: the opening question goes to the first player board, and the first
+player board is red. Player ids are UI mapping and may be remapped again; colour is what the
+rule itself says, so this file keeps asserting through colour even when id order and seat
+order align.
+
+AND NOBODY HOLDS THE MARKER THERE. It used to be seeded onto that same seat, which read as
+the marker opening on red -- but the marker belongs to whoever is PLAYING first, and at a
+game just dealt nobody has played. Being asked and holding it are two different things, and
+at game open only the first is true of anybody.
 """
 
 from __future__ import annotations
@@ -88,18 +94,26 @@ def test_all_four_layout_files_share_one_id_to_colour_mapping() -> None:
 
 
 @pytest.mark.parametrize("player_count", [2, 3, 4])
-def test_a_generated_game_opens_with_the_marker_on_the_red_board(player_count: int) -> None:
+def test_a_generated_game_opens_by_asking_the_red_board_and_holding_no_marker(
+    player_count: int,
+) -> None:
     """Red at two, three and four players, because the colour does not move when a seat empties.
 
     Two players is the count that separates the readings hardest: the engine seats `player_one` and
     `player_two`, white and red, which are seats 4 and 1 -- the two ENDS of the row. Anything that
     reached for "the first two seats" would name red and yellow, and yellow is not playing.
     """
-    holder = _opening_holder(player_count)
+    asked = _opening_holder(player_count)
 
-    assert BOARD_COLOUR[holder] == "red"
-    assert holder == SEATED_PLAYERS[0]
-    assert int(PlayerId.from_string(holder)) < player_count
+    assert BOARD_COLOUR[asked] == "red"
+    assert asked == SEATED_PLAYERS[0]
+    assert int(PlayerId.from_string(asked)) < player_count
+    # AND THE MARKER IS NOT WRITTEN AT ALL, because nobody has gone first yet. Seeding it
+    # onto the asked seat would put a first player on the table before there is one.
+    generated = generate_setup_scenario(player_count=player_count, seed=7)
+    assert "first_player_marker" not in generated["initial_state"], (  # type: ignore[index]
+        "a freshly dealt game names a first player before anybody has played a turn"
+    )
 
 
 @pytest.mark.parametrize("player_count", [2, 3, 4])

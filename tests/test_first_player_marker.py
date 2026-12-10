@@ -1,18 +1,31 @@
-"""The First Player marker as a thing a player HOLDS, rather than a phase they are briefly in.
+"""The First Player marker as the thing in front of whoever is playing first.
 
-The marker is won at a round end on effective piety and then sits with that player for the whole
-round that follows. The state used to know that only while the holder was being asked who begins --
-they were `active_player`, and the moment they answered, the fact was gone. So the marker could not
-be drawn, and the one occasion it means anything, when a holder hands the round to somebody else,
-was the exact occasion nothing recorded it.
+It sits with the player who BEGINS a round. Play runs clockwise from them, and that is the
+whole of what the marker says.
 
-Two facts that are allowed to disagree therefore need two fields, and the tests that matter most
-here are the ones that would pass if they were secretly one.
+IT USED TO SAY SOMETHING ELSE, AND THIS FILE ARGUED FOR IT. The marker was written to the
+player who WON THE CHOICE at a round end -- the highest effective piety, or the first tied
+player clockwise away from the holder -- and left there. So a player who won the choice and
+handed the round to somebody else kept the marker through a round they did not begin, and
+the player who actually went first had nothing in front of them. The old docstring called
+that case "the payoff", and `apply_start_player_selection` carried a comment saying that
+moving the marker there "would delete the rule".
+
+IT WAS THE WRONG RULE. Winning the choice and going first are two different things that
+happen to the same table, and only the second is what the marker is for. So the award names
+a decider and moves nothing; the selection is where the marker goes, to the player who was
+named. Between the two it waits with the outgoing start player, who is the last player the
+table actually began with.
+
+WHICH MAKES `active_player` THE DECIDER, and it always was: being asked a question is what
+that field has meant on this state since there was one. The marker was never needed to
+carry it.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -62,19 +75,24 @@ def _generated(tmp_path: Path, player_count: int):
     return load_scenario(path)
 
 
-def test_a_holder_who_gives_the_round_away_keeps_the_marker() -> None:
-    """THE PAYOFF. Two values that finally say different things, in the one position where they can.
+def test_a_decider_who_gives_the_round_away_does_not_keep_the_marker() -> None:
+    """THE CASE THE OLD RULE GOT WRONG, asserted the other way round.
 
-    Everything before this could have been one field wearing two names, because the holder and the
-    start player agreed in every state anybody looked at. Here the holder names somebody else and
-    the two come apart: the marker stays, the round goes. Any line that "kept them in step" -- a
-    tidy-looking `first_player_marker=chosen_start_player` in the selection -- would make this the
-    only failing test in the suite, which is what it is for.
+    The decider names somebody else. The round goes to that player and so does the marker,
+    because the marker is what says who is going first and the decider is not. Under the old
+    rule the marker stayed behind on the decider, and this was the test that defended it.
+
+    THE DECIDER IS READ BEFORE THE ANSWER, because answering is what stops them being it:
+    `active_player` is the decider while the question is open and the chosen player
+    immediately after.
     """
     scenario = load_scenario("scenarios/round_end_excess_caps_001.json")
     waiting = _waiting_on_the_holder(scenario, start_player=PlayerId.PLAYER_TWO)
-    holder = waiting.active_player
-    assert waiting.first_player_marker is holder
+    decider = waiting.active_player
+    assert decider is not PlayerId.PLAYER_TWO, (
+        "this position no longer separates the decider from the player they name, so it "
+        "cannot show the marker going to one rather than the other"
+    )
 
     given_away = apply_declining_confession(
         waiting,
@@ -82,26 +100,36 @@ def test_a_holder_who_gives_the_round_away_keeps_the_marker() -> None:
         scenario.config,
     ).state
 
-    assert given_away.first_player_marker is holder
     assert given_away.start_player is PlayerId.PLAYER_TWO
     assert given_away.active_player is PlayerId.PLAYER_TWO
-    assert given_away.first_player_marker is not given_away.start_player
+    assert given_away.first_player_marker is PlayerId.PLAYER_TWO
+    assert given_away.first_player_marker is not decider, (
+        "the marker stayed with the player who CHOSE, so the table shows a first player "
+        "who is not the one about to go first"
+    )
 
 
-def test_a_holder_who_keeps_the_round_is_not_a_different_code_path() -> None:
-    """The marker is not moved TO them either, because nothing moves it here at all."""
+def test_a_decider_who_keeps_the_round_is_not_a_different_code_path() -> None:
+    """Naming yourself is the same write as naming anybody else.
+
+    AND THE MARKER IS PUT SOMEWHERE ELSE FIRST, so that landing on the decider is the write
+    happening rather than the field already being right. Without that this passes on a
+    selection that touches nothing, which is exactly the shape of the rule it replaced.
+    """
     scenario = load_scenario("scenarios/round_end_excess_caps_001.json")
     waiting = _waiting_on_the_holder(scenario, start_player=PlayerId.PLAYER_TWO)
-    holder = waiting.active_player
+    decider = waiting.active_player
+    elsewhere = replace(waiting, first_player_marker=PlayerId.PLAYER_TWO)
+    assert elsewhere.first_player_marker is not decider
 
     kept = apply_declining_confession(
-        waiting,
-        StartPlayerSelectionAction(chosen_start_player=holder),
+        elsewhere,
+        StartPlayerSelectionAction(chosen_start_player=decider),
         scenario.config,
     ).state
 
-    assert kept.first_player_marker is holder
-    assert kept.start_player is holder
+    assert kept.start_player is decider
+    assert kept.first_player_marker is decider
 
 
 def test_the_marker_sits_still_through_the_round_and_moves_only_at_the_end_of_it() -> None:
@@ -113,24 +141,32 @@ def test_the_marker_sits_still_through_the_round_and_moves_only_at_the_end_of_it
     """
     scenario = load_scenario("scenarios/round_end_excess_caps_001.json")
     waiting = _waiting_on_the_holder(scenario, start_player=PlayerId.PLAYER_TWO)
-    holder = waiting.active_player
+    decider = waiting.active_player
+    began = PlayerId.PLAYER_TWO
+    assert decider is not began, (
+        "the decider named themselves here, so this walk cannot tell the marker following "
+        "the chosen player from it following the one who chose"
+    )
 
     state = apply_declining_confession(
         waiting,
-        StartPlayerSelectionAction(chosen_start_player=PlayerId.PLAYER_TWO),
+        StartPlayerSelectionAction(chosen_start_player=began),
         scenario.config,
     ).state
 
     turns = 0
     while state.phase is not TurnPhase.START_PLAYER_SELECTION:
-        assert state.first_player_marker is holder, "the marker moved in the middle of a round"
+        assert state.first_player_marker is began, "the marker moved in the middle of a round"
         state = _one_turn(state, scenario.config)
         turns += 1
         assert turns < 10, "the round never ended, so nothing was really checked"
 
     assert turns == state.player_count, "the walk did not cover a whole round"
-    # And at the round end it is settled again, from the piety as it stands now.
-    assert state.first_player_marker is state.active_player
+    # AND AT THE NEXT ROUND END IT HAS STILL NOT MOVED. The award names a decider and leaves
+    # the marker where it is: it waits with the player who began the round that is ending,
+    # until somebody is named to begin the next one.
+    assert state.first_player_marker is began
+    assert state.first_player_marker is state.start_player
 
 
 def test_a_scenario_written_before_the_marker_existed_does_not_acquire_one() -> None:
@@ -166,16 +202,35 @@ def test_the_committed_scenarios_all_load_and_none_of_them_invent_a_holder() -> 
 
 
 @pytest.mark.parametrize("player_count", [2, 3, 4])
-def test_a_generated_game_always_knows_who_holds_the_marker(
+def test_a_generated_game_holds_no_marker_until_a_first_player_is_named(
     tmp_path: Path,
     player_count: int,
 ) -> None:
-    """New games are never in the unknown case, so the seal is drawn from the first frame."""
+    """A game that has just been dealt has no first player, so nothing holds the marker.
+
+    IT USED TO BE SEEDED ONTO player_one, and this test said so: "new games are never in
+    the unknown case, so the seal is drawn from the first frame". That was the marker being
+    made to mean "who is asked" -- which `active_player` already says, and says here too.
+    A seal on the table before anybody has played is a first player who does not exist.
+    """
     scenario = _generated(tmp_path, player_count)
 
-    assert scenario.state.first_player_marker is PlayerId.PLAYER_ONE
+    assert scenario.state.first_player_marker is None
     assert scenario.state.phase is TurnPhase.START_PLAYER_SELECTION
-    assert scenario.state.first_player_marker is not scenario.state.start_player
+    # AND THE SEAT BEING ASKED IS STILL STATED, because somebody has to answer the opening
+    # question and no piety has been earned to decide it.
+    assert scenario.state.active_player is PlayerId.PLAYER_ONE
+
+    # AND THE FIRST SELECTION IS WHAT PLACES IT, on the seat that was named rather than on
+    # the seat that named them.
+    named = PlayerId((int(PlayerId.PLAYER_ONE) + 1) % player_count)
+    begun = apply_declining_confession(
+        scenario.state,
+        StartPlayerSelectionAction(chosen_start_player=named),
+        scenario.config,
+    ).state
+    assert begun.first_player_marker is named
+    assert begun.start_player is named
 
 
 def test_the_record_says_who_holds_the_marker_and_says_so_when_it_does_not_know() -> None:
@@ -186,7 +241,14 @@ def test_the_record_says_who_holds_the_marker_and_says_so_when_it_does_not_know(
     assert unknown["first_player_marker"] is None
 
     waiting = _waiting_on_the_holder(scenario, start_player=PlayerId.PLAYER_TWO)
-    known = state_to_record(waiting)
-    assert known["first_player_marker"] == waiting.active_player.name.lower()
+    named = apply_declining_confession(
+        waiting,
+        StartPlayerSelectionAction(chosen_start_player=PlayerId.PLAYER_TWO),
+        scenario.config,
+    ).state
+    known = state_to_record(named)
+    assert known["first_player_marker"] == "player_two"
     assert known["start_player_id"] == "player_two"
-    assert known["first_player_marker"] != known["start_player_id"]
+    # AND THE DECIDER IS STILL IN THE RECORD UNDER ITS OWN NAME, which is the field that has
+    # always carried "who is being asked".
+    assert state_to_record(waiting)["active_player"] == waiting.active_player.name.lower()
