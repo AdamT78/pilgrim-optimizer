@@ -173,3 +173,40 @@ def test_a_seed_that_is_not_a_number_never_leaves_the_page(gen, page):
     for typo in ("twelve", "7.5", "-1", "12a"):
         assert got[typo] == "refused", "%r was sent to the server rather than refused: %r" % (
             typo, got[typo])
+
+
+def test_the_board_offers_the_way_back_and_only_when_there_is_one():
+    """Falsified by a control that goes nowhere, or by no control at all.
+
+    A BOARD WITH NO GAME IS SENT TO /setup BY THE SERVER, and once a game exists there was no way
+    back except typing the address -- a hole in the setup page rather than a missing feature of
+    the board. So THE SESSION gains a press.
+
+    HIDDEN UNTIL THERE IS A SERVER BEHIND THE PAGE, which is the half worth guarding. The same
+    file is opened off disk, where /setup is nowhere at all, and a control that offers a journey
+    ending in a 404 is worse than one that is not there. It starts hidden in the markup and is
+    shown by the same branch that puts the lab pickers away.
+
+    AND IT NAVIGATES RATHER THAN FETCHES. Asking the server to forget this game from here would
+    be a second way to end one; a game ends when another is started, which is the one place that
+    decision is taken.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    assert re.search(r"<div class=btns id=rowNew hidden>", tmpl), (
+        "the way back is not in the pane, or does not start hidden -- a file opened off disk "
+        "would offer a press that goes nowhere")
+    assert 'id=bNew' in tmpl, "there is no control to press"
+
+    served = tmpl[tmpl.index("findTheGame(function(served){"):]
+    served = served[:served.index("\n});")]
+    assert "rowNew" in served, (
+        "nothing reveals the way back when a game is found, so it stays hidden on the one page "
+        "that has somewhere to go:\n%s" % served)
+
+    at = tmpl.index('var fresh = document.getElementById("bNew");')
+    wiring = tmpl[at:at + 400]
+    assert 'window.location.href = "/setup"' in wiring, (
+        "the press does not go to the setup page: %s" % wiring[:200])
+    assert "fetch(" not in wiring, (
+        "the press asks the server something, and leaving a game is a navigation -- a second way "
+        "to end a game is a second place that decision is taken")

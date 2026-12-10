@@ -1366,6 +1366,12 @@ __FIGURE_VARS__
   </details>
   <details open><summary>the session</summary>
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button></div>
+    <!-- THE WAY BACK TO THE PAGE THAT STARTS A GAME. A board with no game behind it is sent to
+         /setup by the server; once one exists there was no way back at all except typing the
+         address, which is a hole in the setup page rather than a missing feature of the board.
+         HIDDEN WITHOUT A SERVER, because a file opened off disk has nothing at that address and
+         a control that goes nowhere is worse than one that is not there. -->
+    <div class=btns id=rowNew hidden><button id=bNew title="leave this game and set up another">new game</button></div>
   </details>
 </aside>
 <div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
@@ -9177,6 +9183,14 @@ document.addEventListener("keydown", function(e){
 
 window.addEventListener("resize", fit);
 
+// LEAVING THIS GAME FOR ANOTHER. A plain navigation and not a fetch: the setup page is a page,
+// and asking the server to forget this game from here would be a second way to end one -- the
+// game ends when a new one is started, which is the only place that decision is taken.
+(function(){
+  var fresh = document.getElementById("bNew");
+  if (fresh) fresh.addEventListener("click", function(){ window.location.href = "/setup"; });
+})();
+
 // ============ IS THERE A GAME BEHIND THIS PAGE? ================================================
 //
 // THE SAME FILE IS OPENED BOTH WAYS AND THE BUILD CANNOT KNOW WHICH. Served by the board server
@@ -9275,6 +9289,11 @@ function findTheGame(then){
 findTheGame(function(served){
   SERVED = served;
   if (served){
+    // AND THE WAY BACK APPEARS, for the same reason the pickers go: it is about a game, and
+    // there is one. On a file opened off disk /setup is nowhere, so the control stays hidden
+    // rather than offering a journey that ends in a 404.
+    var fresh = document.getElementById("rowNew");
+    if (fresh) fresh.hidden = false;
     // THE PICKER IS PUT AWAY RATHER THAN LEFT LYING. It chooses between recordings and there is
     // one position here; an entry that loaded a recorded board over a live game would be the
     // one control on this page that can lie about which game you are looking at.
