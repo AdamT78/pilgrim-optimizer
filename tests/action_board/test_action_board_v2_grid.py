@@ -1967,22 +1967,33 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
     third -- both are empty in either -- so `WALK.leaf` is what answers: set exactly where a walk
     reaches its last node, null before one begins.
 
-    AND A HAND SOW KEEPS ITS MIST, which is not an oversight. Nothing can say when a sow driven by
-    hand is finished -- an empty hand reads as done before you have started, which is the fact
-    sowDone() is built around -- so the question stays on the board.
+    AND A HAND SOW HAS THE SAME TWO STATES, read off the hand instead of the recording. This
+    used to say nothing could tell when one was finished, and the board behaved that way:
+    reported from a setup sow, where placing the last acolyte brought the haze up on the
+    tile they had just landed on. An empty hand alone genuinely cannot say it -- a turn
+    nobody has started reads exactly the same -- but `S.lifted` with an empty hand can, and
+    sowFinishedItself has read that same pair since it was written.
+
+    AND THE GUARD BELOW USED TO PASS ON A FIELD IT NEVER SET. `S.lifted` was missing from
+    the stub state, so a clause reading it saw undefined and the hand case went green
+    whatever the page did. It is declared now, and set in both directions.
 
     THE ACTION SELECTION FILM IS NOT TOUCHED. It asks a different question of the same tiles, and
     the leaf is still set when you arrive there, so a test that was not scoped to the sowing film
     would have taken that one down with it.
 
-    Falsify: drop the leaf test; widen it past the sowing film; bring back the hand-only gate.
+    Falsify: drop the leaf test; drop the lift test; widen either past the sowing film;
+    invert the lift so a sow loses its mist before it begins.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     sow, live = geo.SOW_PHASE, geo.LIVE_PHASE
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({"sowPhase": sow, "livePhase": live}),
-        "var S = {hand: [], phase: %s};" % json.dumps(sow),
+        # DECLARED, AND NOT ONLY BECAUSE JAVASCRIPT WOULD READ UNDEFINED. A sow driven by
+        # hand says it is over by what it picked up, so a stub without this field measures
+        # nothing at all in the two cases at the bottom.
+        "var S = {hand: [], lifted: false, phase: %s};" % json.dumps(sow),
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         "var NODE = {decision: null};",
         "function sowNode(){ return NODE; }",
@@ -2003,8 +2014,13 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
         "WALK.at = null; WALK.leaf = '0/1/2'; NODE = {decision: null}; out.walkedOut = look();",
         # ---- and in Action Selection afterwards, with the leaf still set
         "S.phase = GEO.livePhase; out.afterwards = look();",
-        # ---- a sow driven by hand never sets a leaf
-        "S.phase = GEO.sowPhase; WALK.leaf = null; out.byHand = look();",
+        # ---- a sow driven by hand never sets a leaf, and has two states of its own
+        "S.phase = GEO.sowPhase; WALK.leaf = null; out.byHandNotBegun = look();",
+        "S.lifted = true; out.byHandDone = look();",
+        # ---- AND THE ACTION FILM AFTER ONE, which the lift must not reach: it asks where
+        # you may ACT, and a turn sown by hand has certainly lifted by the time you are
+        # there.
+        "S.phase = GEO.livePhase; out.byHandAfterwards = look();",
         ]), "out")
 
     assert got["notBegun"]["sowFilm"] is True, (
@@ -2029,9 +2045,19 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
         "Action Selection's film is taken down with the sowing one; it asks a different question "
         "of the same tiles and the leaf is still set when you get there")
 
-    # ---- a hand sow has no finish, so the question stays put
-    assert got["byHand"]["sowFilm"] is True, (
-        "a sow driven by hand loses its mist, and nothing can say when one is over")
+    # ---- A HAND SOW BEFORE IT BEGINS IS A QUESTION, exactly like a recorded one.
+    assert got["byHandNotBegun"]["sowFilm"] is True, (
+        "a sow driven by hand has no mist before it begins, so the one moment the board is "
+        "asking where you may lift from is the moment it says nothing")
+    # ---- AND ONCE IT IS MADE, IT IS NOT. The reported fault, in the half the leaf cannot
+    # reach: place the last acolyte by hand and the haze came up on the tile they had just
+    # landed on, saying "you may lift from here" about a sow that had just finished.
+    assert got["byHandDone"]["sowFilm"] is False, (
+        "the mist comes back when a sow made by hand empties, marking the tiles it has just "
+        "sown TO as though they were tiles to lift from")
+    assert got["byHandAfterwards"]["actionFilm"] is True, (
+        "the lift took Action Selection's film down with the sowing one, and every turn "
+        "sown by hand has lifted by the time it gets there")
 
     # ---- and a tile this seat is not on never wears one, in any state
     assert not any(v["elsewhere"] for v in got.values()), (
@@ -2388,6 +2414,12 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
         # confirmable() now also answers a waiting hire. These harnesses are about phases
         # and sows, so the state is declared empty; without it the first clause throws.
+        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
+        # has to say whether one is being offered. None of these are about a setup sow,
+        # and a lifted function reading a global nobody declared throws rather than
+        # answering undefined.
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
         _function(tmpl, "committable"), _function(tmpl, "confirmable"),
         _function(tmpl, "advancePhase"),
         "var out = {};",
@@ -3237,12 +3269,17 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
              for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
                                        "allocation", "give_alms", "construct", "build_roads"])]
 
-    def payload(phase, active, marker):
-        return {"board_positions": at, "duty_tiles": tiles,
-                "state": {"table_player_count": 3, "phase": phase, "active_player": active,
-                          "first_player_marker": marker,
-                          "acolytes": [[0] * 9, [0] * 9, [0] * 9],
-                          "dummy_acolytes": {"total": [0] * 9}}}
+    def payload(phase, active, marker, setup=None):
+        state = {"table_player_count": 3, "phase": phase, "active_player": active,
+                 "first_player_marker": marker,
+                 "acolytes": [[0] * 9, [0] * 9, [0] * 9],
+                 "dummy_acolytes": {"total": [0] * 9}}
+        # THE SETUP BLOCK IS WRITTEN ONLY WHEN THE CASE IS ABOUT IT, so every other case
+        # here also measures what the board does with a payload that carries none -- which
+        # is every recording it draws when it is opened with no game behind it.
+        if setup is not None:
+            state["setup"] = setup
+        return {"board_positions": at, "duty_tiles": tiles, "state": state}
 
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
@@ -3257,8 +3294,8 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
         _function(tmpl, "dressState"),
     ])
 
-    def ask(phase, active, marker):
-        body = json.dumps(payload(phase, active, marker))
+    def ask(phase, active, marker, setup=None):
+        body = json.dumps(payload(phase, active, marker, setup))
         return _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
                      % (body, body))
 
@@ -3287,6 +3324,32 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
         "a phase this board has never heard of lights a chip, so the board claims to know where "
         "the game is when it does not: %r" % unknown["boardPhase"])
     assert unknown["betweenLine"] is None, "an unknown phase was given a line it has not got"
+
+    # ---- AND WHETHER THE GAME HAS BEGUN AT ALL, WHICH IS A PAIR AND NOT A PHASE.
+    #
+    # Both phases of the opening happen again later: `start_player_selection` is every round
+    # boundary, and `setup_sow` is a sow as far as the strip is concerned. So the board reads
+    # the engine's own pair -- a setup sow is required, and not every seat has taken one --
+    # rather than inferring the opening from a phase or from a null start player.
+    opening = {"setup_sow_required": True, "setup_sow_complete": False,
+               "setup_sow_completed_by": []}
+    done = {"setup_sow_required": True, "setup_sow_complete": True,
+            "setup_sow_completed_by": ["player_one", "player_two", "player_three"]}
+    assert ask("start_player_selection", "player_one", "player_one", opening)["setup"] is True, (
+        "the board does not know that a game just dealt is still being set up")
+    # AND STILL AFTER SOMEBODY HAS BEEN NAMED, which is the case a null start player gets
+    # wrong: it is true for exactly the first of these states, with a sow per seat to come.
+    assert ask("setup_sow", "player_two", "player_one", opening)["setup"] is True, (
+        "the board stops saying Setup the moment a start player is named, with every setup "
+        "sow still ahead of it")
+    assert ask("sow", "player_one", "player_one", done)["setup"] is False, (
+        "the board still says Setup once every seat has sown and the first real turn is open")
+    assert ask("sow", "player_one", "player_one",
+               {"setup_sow_required": False, "setup_sow_complete": False,
+                "setup_sow_completed_by": []})["setup"] is False, (
+        "a game that needs no setup sow reads as one whose setup never finished")
+    assert ask("sow", "player_one", "player_one")["setup"] is False, (
+        "a payload with no setup block at all reads as a game still being set up")
 
 
 def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
@@ -3331,6 +3394,12 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "function titheName(x){ return x; }",
         "function anythingHireable(){ return false; }",
         "function endTurnLine(){ return \"\"; }",
+        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
+        # has to say whether one is being offered. None of these are about a setup sow,
+        # and a lifted function reading a global nobody declared throws rather than
+        # answering undefined.
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
         _function(tmpl, "phaseLine"),
     ])
     shown = _node(pre, "(function(){ BETWEEN = {phase: \"start_player_selection\", "
@@ -3345,6 +3414,384 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
                       "return phaseLine(); })()")
     assert "harvest" in lost, (
         "a phase with no line of its own leaves the board saying nothing at all: %r" % lost)
+
+
+def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, gen):
+    """THE SENTENCE SAYS WHICH GAME IT IS ASKING ABOUT, while there is not a round yet.
+
+    "Player 1 -- choose who begins the round" is the same words at the opening of a game and
+    at every round boundary after it, and the only other thing on screen that could tell the
+    two apart was the round number -- which reads 1 for the whole of the opening. So the
+    board asked its very first question in words indistinguishable from its hundredth.
+
+    AND THE CHAIR IS NAMED ONCE. phaseLine already puts it in front of a question no chip is
+    lit for, so a prefix that named it again would read "Player 1 -- Player 1 -- choose who
+    begins". Where a chip IS lit the line is an instruction with no name on it, and during
+    the opening the name is the point: the seats sow one after another and the board swaps
+    to each of theirs as they do, with nothing until now saying whose it was.
+
+    Falsify: drop the prefix; put it on a game under way; name the chair twice; name none at
+    a setup sow; return the prefix without the line.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    said = gen.G.as_dict()["lines"]
+    word = said["setup"]
+    assert word and "Player" not in word and "%s" not in word, (
+        "the opening's word carries a chair or a placeholder, and which seat is asked is a "
+        "fact of the position that geometry has never known: %r" % word)
+
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"], "label": i["label"]}
+                                                  for i in gen.G.as_dict()["players"]],
+                                      "lines": said, "phases": gen.G.as_dict()["phases"],
+                                      "sowPhase": gen.G.as_dict()["sowPhase"],
+                                      "livePhase": gen.G.as_dict()["livePhase"]}),
+        # THE FOUR ANSWERS phaseLine REACHES FIRST are stubbed out of the way, exactly as
+        # they are where the question-carrying clause is measured: what is under test here
+        # is the wrapper around whatever phaseLine decided.
+        "var S = {phase: null, lifted: false, resolved: false, slot: null, tithe: null};",
+        "var BETWEEN = null;",
+        "var SETUP = null;",
+        "var WALK = {at: null};",
+        "var TITHE_SLOT = \"tithe\";",
+        "function askedIn(){ return null; }",
+        "function sowNode(){ return {}; }",
+        "function sowLine(){ return \"a walk is running\"; }",
+        "function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; }",
+        "function endTurnLine(){ return \"\"; }",
+        # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
+        # has to say whether one is being offered. None of these are about a setup sow,
+        # and a lifted function reading a global nobody declared throws rather than
+        # answering undefined.
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
+        _function(tmpl, "phaseLine"),
+        _function(tmpl, "statusLine"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s return statusLine(); })()" % js)
+
+    naming = ("BETWEEN = {phase: \"start_player_selection\", line: \"startPlayer\", "
+              "seat: 0}; S.phase = null; ")
+    opening = ask(naming + "SETUP = {seat: 0};")
+    assert opening.startswith(word + " \u00b7 "), (
+        "the opening is not named in front of the line: %r" % opening)
+    assert said["startPlayer"] in opening, (
+        "the prefix arrived and the question it belongs to did not: %r" % opening)
+    assert opening.count("Player 1") == 1, (
+        "the chair is named twice, because phaseLine already names it when no chip is lit: "
+        "%r" % opening)
+
+    # THE SAME QUESTION AT A ROUND BOUNDARY IS NOT THE OPENING, and says so by not saying it.
+    boundary = ask(naming + "SETUP = null;")
+    assert word not in boundary, "a round boundary is announced as the opening: %r" % boundary
+    assert said["startPlayer"] in boundary and "Player 1" in boundary, (
+        "the round-boundary line lost the chair or the question: %r" % boundary)
+
+    # AND A SETUP SOW LIGHTS A CHIP, so its line is an instruction with nobody in it and the
+    # chair is this prefix's to name. Seat two, so a prefix hard-coded to the first chair
+    # cannot pass.
+    sowing = ask("S.phase = GEO.sowPhase; SETUP = {seat: 1};")
+    assert sowing.startswith(word + " \u00b7 Player 2 \u2014 "), (
+        "a setup sow does not say whose sow it is: %r" % sowing)
+    assert said["sowOpen"] in sowing, "the sow's own instruction has gone: %r" % sowing
+
+    # AND A SOW IN A GAME UNDER WAY IS THE INSTRUCTION AND NOTHING ELSE.
+    live = ask("S.phase = GEO.sowPhase; SETUP = null;")
+    assert live == said["sowOpen"], "a sow in round 9 is dressed as the opening: %r" % live
+
+
+def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
+    """THE ENGINE LEAVES A PHASE WHEN A DECISION IS SENT TO IT, and this page is not the engine.
+
+    The turn machinery was written for the recordings, where the page IS the game: the last
+    acolyte lands, the sow is over, and nothing but the board is going to say so. Over a served
+    position the same line is a second rules engine.
+
+    REPORTED FROM A SETUP SOW, which is where it shows plainest. Placing the fifth acolyte by
+    hand lit Action, put "Select a Duty Action where your Acolytes stand, or take a Tithe" on the
+    line and brought the action film up on the tile they had just landed on -- three claims about
+    a phase the engine does not reach until every seat has had its setup sow, over a server that
+    had been told nothing and would have wiped the sow on the next read.
+
+    AND THE SOW ITSELF IS NOT REFUSED. The acolytes still move and the board still redraws; what
+    stops is the claim that the game went with them.
+
+    Falsify: cross while served; refuse the redraw along with the crossing; walk a served board
+    back into Sowing from the Action the engine lit; stop a recorded board crossing at all.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = gen.G.as_dict()
+    sowing, action = geo["sowPhase"], geo["livePhase"]
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": sowing, "livePhase": action}),
+        "var S = {phase: null, lifted: true, resolved: true, hand: []};",
+        # THE PAGE'S OWN FLAG, which is the whole of what this rule reads.
+        "var SERVED = false;",
+        "var DREW = 0;",
+        "function sowDraw(){ DREW++; }",
+        # THE RECORDING'S OWN QUESTION, answered "nothing to decline" so that what is measured
+        # is the phase move and not the branch in front of it.
+        "function declineReturn(){ return false; }",
+        "function setWalk(){}",
+        "function offersFrom(){}",
+        _function(tmpl, "boardMayMoveThePhase"),
+        _function(tmpl, "crossToAction"),
+        _function(tmpl, "endTurn"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- A PAGE WITH NO GAME BEHIND IT IS THE GAME, and crosses exactly as it always has.
+    loose = ask("S.phase = GEO.sowPhase; crossToAction();"
+                " return {phase: S.phase, drew: DREW};")
+    assert loose["phase"] == action, (
+        "a board drawing its recordings no longer crosses into Action when the sow finishes "
+        "itself, so the recorded boards have lost their only way out of Sowing: %r"
+        % loose["phase"])
+    assert loose["drew"] == 1, "the crossing no longer redraws: %s" % loose
+
+    # ---- AND A SERVED ONE DOES NOT, because the server has not been told anything.
+    served = ask("SERVED = true; S.phase = GEO.sowPhase; crossToAction();"
+                 " return {phase: S.phase, drew: DREW};")
+    assert served["phase"] == sowing, (
+        "a served board crossed into Action by itself, so the strip, the line and the film all "
+        "describe a phase the engine has not reached: %r" % served["phase"])
+    assert served["drew"] == 1, (
+        "refusing the crossing lost the redraw with it, and the redraw is a change to the board "
+        "that has nothing to do with the phase: %s" % served)
+
+    # ---- AND THE OTHER BOUNDARY, WHICH A SERVED BOARD REALLY DOES REACH. `duty` is a phase the
+    # engine stops in, so Action is lit there honestly -- and a confirm pressed under it used to
+    # walk the board back into Sowing while the server still had that seat choosing.
+    back = ask("SERVED = true; S.phase = GEO.livePhase; endTurn();"
+               " return {phase: S.phase, lifted: S.lifted};")
+    assert back["phase"] == action, (
+        "a confirm on a served board ended the turn into Sowing by itself: %r" % back["phase"])
+    kept = ask("S.phase = GEO.livePhase; endTurn(); return {phase: S.phase};")
+    assert kept["phase"] == sowing, (
+        "a recorded board no longer ends its turn into Sowing: %r" % kept["phase"])
+
+
+def _setup_offers(**kinds):
+    """The six setup sows an opening position offers, in the shape /actions.json hands over."""
+    routes = kinds.pop("routes", [[1, 2, 3, 4, 5], [1, 2, 3, 0, 1], [5, 6, 7, 8, 1]])
+    # AND SOMETHING THAT IS NOT ONE, because the engine's list is not all setup sows even
+    # here -- and a board that read every legal action as a route would walk a sow out of
+    # whatever happened to be first in it.
+    other = {"decision_id": "start_player_selection:player_two",
+             "type": "StartPlayerSelectionAction",
+             "fields": {"chosen_start_player": 1, "origin": 7, "route": [7, 7, 7]}}
+    return {"token": "abc123", "action": [other] + [
+        {"decision_id": "setup_sow:sow:0:" + "->".join(str(p) for p in r),
+         "type": "SetupSowAction",
+         "fields": {"origin": 0, "route": r, "action_type": "setup_sow"}}
+        for r in routes]}
+
+
+def test_the_setup_sow_is_the_engines_offers_and_the_hand_may_not_wander(tmpl, gen):
+    """THE BY-HAND SOW PUT PEOPLE DOWN ANYWHERE, and was right to while nothing had told it.
+
+    Its own note said so: with no recording the page knows nothing about where a sow may go, so
+    it does not get to refuse a tile either. `/actions.json` tells it. A setup sow arrives as
+    `{origin, route}` and there are six of them, so the board refuses what the engine did not
+    offer -- from the engine's list, not from a rule written on the page.
+
+    AND THE SECOND LIFT IS WHAT THIS WAS WRITTEN FOR. A seat sows once at setup and the engine
+    will not take another, but the by-hand sow had nothing to stop one: reported from the board
+    as player one picking their Acolytes back up and carrying on after their setup sow was made,
+    while the seat after them waited for a decision that was never sent.
+
+    Falsify: take a tile no offer names; take a second lift; lift from somewhere that is not an
+    origin; call a walk made before its route is run out; match an offer on a prefix it does not
+    have.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var LEGAL = %s;" % json.dumps(_setup_offers()),
+        "var SETUP_SOW = null, SETUP_WALK = [];",
+        "var CITY_SLOT = \"city\";",
+        "var S = {hand: [], lifted: false, seat: 'p1', offers: {},"
+        " occupancy: {city: ['p1','p1','p1','p1','p1'], tile4: ['p1']}};",
+        # THE TWO THAT MAP A POSITION TO A TILE, stubbed to the identity so what is measured is
+        # which POSITIONS the offers allow, not the deal that happens to be on the wheel.
+        "function sowSlug(pos){ return 'tile' + pos; }",
+        "function sowPos(slug){ return slug === CITY_SLOT ? 0 : Number(String(slug).slice(4)); }",
+        "function sfx(){} function sfxWake(){} function sowDraw(){} function sowStopRun(){}",
+        "function lessMotion(){ return true; }",
+        "var SOWTOKEN = 0, SOWRUN = null, SOW_STEP_MS = 1;",
+        _function(tmpl, "liftFrom"),
+        _function(tmpl, "dropAt"),
+        _function(tmpl, "setupSowOffers"),
+        _function(tmpl, "setupStillOffered"),
+        _function(tmpl, "setupNext"),
+        _function(tmpl, "setupSowMade"),
+        _function(tmpl, "setupOffers"),
+        _function(tmpl, "setupPlace"),
+        _function(tmpl, "setupRunOn"),
+        _function(tmpl, "setupSowClick"),
+        "SETUP_SOW = setupSowOffers();",
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- THE OFFERS ARE READ, AND THE CITY IS WHERE THEY START.
+    start = ask("return {routes: SETUP_SOW.routes.length, origins: SETUP_SOW.origins,"
+                " next: setupNext(), made: setupSowMade()};")
+    assert start["routes"] == 3, "the offers were not read off the legal list: %s" % start
+    assert start["origins"] == [0], (
+        "the board lifts from somewhere the offers do not name: %s" % start["origins"])
+    assert sorted(start["next"]) == [1, 5], (
+        "the first step is not the set of first steps the offers allow: %s" % start["next"])
+    assert start["made"] is None, (
+        "a sow with nothing placed reads as one the engine would accept")
+
+    # ---- A LIFT FROM A TILE NO OFFER NAMES IS REFUSED, and there is somebody standing on
+    # it, so what refuses it is the origin test rather than an empty tile.
+    wrong_lift = ask("var took = setupSowClick('tile4');"
+                     " return {took: took, hand: S.hand.length,"
+                     "         left: S.occupancy.tile4.length, lifted: S.lifted};")
+    assert wrong_lift["took"] is False, (
+        "the board lifted from a tile that is not an origin of any offer")
+    assert wrong_lift["hand"] == 0 and wrong_lift["left"] == 1, (
+        "the refused lift still took somebody off the board: %s" % wrong_lift)
+    assert wrong_lift["lifted"] is False, (
+        "a refused lift still counted as this seat having sown")
+
+    # ---- THE WALK NARROWS WITH EVERY PLACEMENT.
+    walked = ask("setupSowClick(CITY_SLOT);"
+                 " var lifted = {hand: S.hand.length, next: setupNext()};"
+                 " var wrong = setupSowClick('tile4');"
+                 " setupSowClick('tile1');"
+                 " return {lifted: lifted, wrong: wrong, walk: SETUP_WALK,"
+                 "         next: setupNext(), hand: S.hand.length};")
+    assert walked["lifted"]["hand"] == 5, (
+        "lifting the City did not take the seat's Acolytes: %s" % walked["lifted"])
+    assert walked["wrong"] is False, (
+        "a placement was taken on a tile none of the offers allow next")
+    # AND THE FORCED STEPS WENT WITH IT. From position 1 every offer runs 1,2,3 before it
+    # branches, so one click is one click and the board takes the rest.
+    assert walked["walk"][:3] == [1, 2, 3], (
+        "the walk did not follow the only route the offers left: %s" % walked["walk"])
+    assert sorted(walked["next"]) == [0, 4], (
+        "the walk did not stop where the offers actually branch: %s" % walked["next"])
+
+    # ---- AND A SOW THAT IS RUN OUT IS ONE OF THE ENGINE'S, by its own id.
+    made = ask("setupSowClick(CITY_SLOT); setupSowClick('tile1'); setupSowClick('tile4');"
+               " return {made: setupSowMade(), walk: SETUP_WALK, hand: S.hand.length,"
+               "         lit: Object.keys(S.offers)};")
+    assert made["walk"] == [1, 2, 3, 4, 5], "the walk is not the offer's route: %s" % made["walk"]
+    assert made["made"]["id"] == "setup_sow:sow:0:1->2->3->4->5", (
+        "the walk did not become the offer it ran out into: %s" % made["made"])
+    assert made["lit"] == [], (
+        "tiles are still lit once the sow is made, so the board is asking a question that has "
+        "no answer left: %s" % made["lit"])
+
+    # ---- THE SECOND LIFT, WHICH IS THE REPORTED FAULT.
+    again = ask("setupSowClick(CITY_SLOT); setupSowClick('tile1'); setupSowClick('tile4');"
+                " S.occupancy.city = ['p1'];"
+                " var took = setupSowClick(CITY_SLOT);"
+                " return {took: took, hand: S.hand.length, walk: SETUP_WALK,"
+                "         city: S.occupancy.city.length};")
+    assert again["took"] is False, (
+        "the seat picked its Acolytes back up after its setup sow was made, so it can sow twice "
+        "over a position the engine has not moved")
+    assert again["hand"] == 0 and again["walk"] == [1, 2, 3, 4, 5], (
+        "the refused lift still changed the board: %s" % again)
+    assert again["city"] == 1, (
+        "the second lift emptied the City, so it was refused by the arithmetic and not by "
+        "the rule: %s" % again)
+
+
+def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
+    """A SETUP SOW IS SENT, NOT CROSSED, because the engine is what moves next.
+
+    Every other sow on this board ends at a boundary the page may walk over by itself. This one
+    ends at a decision: the engine holds the position, the seat after this one is waiting on it,
+    and nothing moves until the decision arrives.
+
+    AND THE LINE ASKS FOR THE PRESS FIRST. "Pick up Acolytes and Sow" under a sow already walked
+    is an instruction to do the one thing the engine will refuse.
+
+    Falsify: offer the press before the sow is made; cross instead of sending; send something
+    that is not the offer the walk became; leave the line on the sow's opening instruction.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    said = gen.G.as_dict()["lines"]
+    assert said.get("setupSowConfirm"), "geometry has no wording for the setup sow's press"
+
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"lines": said, "phases": gen.G.as_dict()["phases"],
+                                      "sowPhase": gen.G.as_dict()["sowPhase"],
+                                      "livePhase": gen.G.as_dict()["livePhase"],
+                                      "players": [{"id": i["id"], "label": i["label"]}
+                                                  for i in gen.G.as_dict()["players"]]}),
+        "var S = {phase: GEO.sowPhase, hand: [], lifted: false, resolved: false,"
+        " slot: null, tithe: null};",
+        "var SETUP = null, BETWEEN = null, WALK = {at: null};",
+        "var TITHE_SLOT = 'tithe';",
+        "var MADE = null;",
+        "function setupSowMade(){ return MADE; }",
+        "var SENT = [];",
+        "function sendDecision(kind, id){ SENT.push({kind: kind, id: id}); }",
+        "function sowRefusable(){ return false; }",
+        "function declineReturn(){ return false; } function declineSkip(){}",
+        "function sowFinishedItself(){ return false; } function crossToAction(){ return 'crossed'; }",
+        "function commitTurn(){ return 'committed'; } function endTurn(){ return 'ended'; }",
+        "function committable(){ return false; } function sowDraw(){}",
+        "function askedIn(){ return null; } function sowNode(){ return {}; }",
+        "function sowLine(){ return 'a walk is running'; } function titheName(x){ return x; }",
+        "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        "var SETUP_SOW = null;",
+        _function(tmpl, "confirmable"),
+        _function(tmpl, "phaseLine"),
+        _function(tmpl, "advancePhase"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- BEFORE THE SOW IS MADE there is nothing to confirm, and the line says what to do.
+    before = ask("SETUP_SOW = {routes: []}; MADE = null;"
+                 " return {press: confirmable(), line: phaseLine()};")
+    assert before["press"] is False, (
+        "the press is offered during a setup sow that has not been made, at a moment with "
+        "nothing whatever to confirm")
+    assert before["line"] == said["sowOpen"], (
+        "the line is not the sow's own instruction before one is made: %r" % before["line"])
+
+    # ---- ONCE IT IS MADE the line asks for the press and the press is there.
+    after = ask("SETUP_SOW = {routes: []}; MADE = {id: 'setup_sow:sow:0:1->2->3->4->5'};"
+                " return {press: confirmable(), line: phaseLine()};")
+    assert after["press"] is True, "a made setup sow cannot be confirmed"
+    assert after["line"] == said["setupSowConfirm"], (
+        "a made setup sow still reads as one still to be made: %r" % after["line"])
+
+    # ---- AND THE PRESS SENDS THE OFFER THE WALK BECAME, rather than crossing a boundary.
+    sent = ask("SETUP_SOW = {routes: []}; MADE = {id: 'setup_sow:sow:0:1->2->3->4->5'};"
+               " var answered = advancePhase();"
+               " return {answered: answered, sent: SENT, phase: S.phase};")
+    assert sent["sent"] == [{"kind": "action", "id": "setup_sow:sow:0:1->2->3->4->5"}], (
+        "the press did not send the setup sow the walk became: %s" % sent["sent"])
+    assert sent["answered"] is True, "the press was not answered: %s" % sent
+    assert sent["phase"] == gen.G.as_dict()["sowPhase"], (
+        "the press moved the board's own phase as well as sending, so the board claims the "
+        "turn advanced before the server has said anything: %r" % sent["phase"])
+
+    # ---- AND A BOARD WITH NO SETUP SOW IN FRONT OF IT IS UNTOUCHED.
+    plain = ask("SETUP_SOW = null; MADE = {id: 'nope'};"
+                " return {press: confirmable(), line: phaseLine(), sent: SENT};")
+    assert plain["sent"] == [], "a board with no setup sow offered still sent one"
+    assert plain["line"] == said["sowOpen"], (
+        "the setup sow's line reached a board that is not being offered one: %r" % plain["line"])
 
 
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
@@ -5195,6 +5642,11 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         "var hoveredDuty = %s;" % _decl(tmpl, "hoveredDuty"),
         "var BOX = {textContent: \"\"};",
         "var LIT = [], FETCHED = [];",
+        # AND WHETHER THE GAME HAS BEGUN, which statusLine reads. Null is a game under way,
+        # which is what every sweep below is about: what the POINTER can do to the line.
+        # The opening's own prefix is measured where it is written. A lifted function that
+        # reads a global nobody declared throws rather than answering undefined.
+        "var SETUP = null;",
         "var document = {getElementById: function(){ return BOX; }};",
         "function titheName(k){ return k; }",
         # setStatus PUTS THE HAND ON THE LINE NOW, and the subject here is the sentence.
@@ -5210,7 +5662,14 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         _function(tmpl, "endTurnAsk"), _function(tmpl, "endTurnWhyNot"),
         _function(tmpl, "phaseAsks"), _function(tmpl, "declinableSkip"),
         "function buildingById(){ return null; }",
-        _function(tmpl, "sowLine"), _function(tmpl, "phaseLine"),
+        _function(tmpl, "sowLine"), # THE SETUP SOW'S OWN CLAUSE ANSWERS FIRST IN phaseLine, so a harness that lifts it
+        # has to say whether one is being offered. None of these are about a setup sow,
+        # and a lifted function reading a global nobody declared throws rather than
+        # answering undefined.
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
+        _function(tmpl, "phaseLine"),
+        _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
         """
@@ -5264,10 +5723,17 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
     # functions existed only to describe what the pointer was over, and they are gone rather
     # than left unreachable.
     says = _code(_function(tmpl, "setStatus"))
-    assert "phaseLine()" in says, "the line is no longer the phase's:\n%s" % says
+    assert "statusLine()" in says, "the line is no longer the state's:\n%s" % says
+    # AND statusLine IS phaseLine WITH THE OPENING NAMED IN FRONT, which is the whole of
+    # what it adds. A wrapper that stopped calling phaseLine would leave a prefix with no
+    # instruction after it, and the sweep above would not notice: the line would simply
+    # never change as the pointer moved, which is exactly what it is checking for.
+    wrap = _code(_function(tmpl, "statusLine"))
+    assert "phaseLine()" in wrap, "the status line is no longer the phase's:\n%s" % wrap
     for dead in ("hovered", "hoveredDuty", "lineFor", "titheLine", "controlLine"):
-        assert dead not in says, (
-            "the status line reads %s again, so the pointer can move it:\n%s" % (dead, says))
+        assert dead not in says and dead not in wrap, (
+            "the status line reads %s again, so the pointer can move it:\n%s\n%s"
+            % (dead, says, wrap))
     for dead in ("function lineFor", "function titheLine", "function reasonFor",
                  "function say(", "function explain(", "function explainWhy"):
         assert dead not in _code(tmpl), (
@@ -6830,7 +7296,12 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
     said = _node("\n".join([
         "var SAID = [];",
         "var BUILDINGS = {round: 2, roundsToSeasonEnd: 0};",
-        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22}};",
+        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22},"
+        " lines: {setup: %s}};" % json.dumps(gen.G.as_dict()["lines"]["setup"]),
+        # WHETHER THE GAME HAS BEGUN, which this builder has to ask now. The opening sits
+        # inside round 1, so the number alone cannot say that a round has started. Null is
+        # a game under way, which is every case below but the last.
+        "var SETUP = null;",
         "function px(n){ return n + 'px'; }",
         "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
         "  SAID.push(e); return e; }",
@@ -6841,9 +7312,12 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         # sweep is a no-op rather than the sandbox growing a document.
         "function unbuild(){}",
         _function(tmpl, "drawRound"),
-        "function at(n){ SAID = []; BUILDINGS.roundsToSeasonEnd = n; drawRound();"
+        "function at(n){ SAID = []; SETUP = null; BUILDINGS.roundsToSeasonEnd = n;"
+        "  drawRound(); return SAID.map(function(e){ return e.textContent; }); }",
+        "function opening(){ SAID = []; SETUP = {seat: 0};"
+        "  BUILDINGS.roundsToSeasonEnd = 3; drawRound();"
         "  return SAID.map(function(e){ return e.textContent; }); }",
-    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3)})")
+    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3), setup: opening()})")
 
     assert said["none"] == ["Round: 2"], (
         "a recording with no season field still printed a footnote: %s" % said["none"])
@@ -6853,6 +7327,23 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         "one prints as %r" % said["one"][1])
     assert said["three"][1] == "Season ends in 3 rounds", (
         "three prints as %r" % said["three"][1])
+
+    # ---- AND BEFORE THE FIRST TURN IT DOES NOT ANNOUNCE A ROUND AT ALL.
+    #
+    # The opening -- name a start player, then one sow per seat -- happens inside round 1,
+    # so this line read "Round: 1" from the moment the game was dealt: a round whose first
+    # turn nobody had taken, announced as under way. The word REPLACES the number rather
+    # than joining it, because "Setup -- Round: 1" is two answers to one question.
+    assert said["setup"][0] == gen.G.as_dict()["lines"]["setup"], (
+        "the round line says %r during the opening rather than geometry's one word for it"
+        % said["setup"][0])
+    assert "Round" not in said["setup"][0], (
+        "the opening still announces a round beside the word for not having started: %r"
+        % said["setup"][0])
+    # AND THE SEASON FOOTNOTE STAYS UNDER IT, because how far the ship has to go is true of
+    # the game from the moment it is dealt -- it is not a claim about a round having begun.
+    assert said["setup"][1] == "Season ends in 3 rounds", (
+        "the opening lost the season footnote: %s" % said["setup"])
 
     # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
     stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]
