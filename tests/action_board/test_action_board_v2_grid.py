@@ -3460,6 +3460,80 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
     assert live == said["sowOpen"], "a sow in round 9 is dressed as the opening: %r" % live
 
 
+def test_a_served_board_does_not_move_its_own_phase(tmpl, gen):
+    """THE ENGINE LEAVES A PHASE WHEN A DECISION IS SENT TO IT, and this page is not the engine.
+
+    The turn machinery was written for the recordings, where the page IS the game: the last
+    acolyte lands, the sow is over, and nothing but the board is going to say so. Over a served
+    position the same line is a second rules engine.
+
+    REPORTED FROM A SETUP SOW, which is where it shows plainest. Placing the fifth acolyte by
+    hand lit Action, put "Select a Duty Action where your Acolytes stand, or take a Tithe" on the
+    line and brought the action film up on the tile they had just landed on -- three claims about
+    a phase the engine does not reach until every seat has had its setup sow, over a server that
+    had been told nothing and would have wiped the sow on the next read.
+
+    AND THE SOW ITSELF IS NOT REFUSED. The acolytes still move and the board still redraws; what
+    stops is the claim that the game went with them.
+
+    Falsify: cross while served; refuse the redraw along with the crossing; walk a served board
+    back into Sowing from the Action the engine lit; stop a recorded board crossing at all.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    geo = gen.G.as_dict()
+    sowing, action = geo["sowPhase"], geo["livePhase"]
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": sowing, "livePhase": action}),
+        "var S = {phase: null, lifted: true, resolved: true, hand: []};",
+        # THE PAGE'S OWN FLAG, which is the whole of what this rule reads.
+        "var SERVED = false;",
+        "var DREW = 0;",
+        "function sowDraw(){ DREW++; }",
+        # THE RECORDING'S OWN QUESTION, answered "nothing to decline" so that what is measured
+        # is the phase move and not the branch in front of it.
+        "function declineReturn(){ return false; }",
+        "function setWalk(){}",
+        "function offersFrom(){}",
+        _function(tmpl, "boardMayMoveThePhase"),
+        _function(tmpl, "crossToAction"),
+        _function(tmpl, "endTurn"),
+    ])
+
+    def ask(js):
+        return _node(pre, "(function(){ %s })()" % js)
+
+    # ---- A PAGE WITH NO GAME BEHIND IT IS THE GAME, and crosses exactly as it always has.
+    loose = ask("S.phase = GEO.sowPhase; crossToAction();"
+                " return {phase: S.phase, drew: DREW};")
+    assert loose["phase"] == action, (
+        "a board drawing its recordings no longer crosses into Action when the sow finishes "
+        "itself, so the recorded boards have lost their only way out of Sowing: %r"
+        % loose["phase"])
+    assert loose["drew"] == 1, "the crossing no longer redraws: %s" % loose
+
+    # ---- AND A SERVED ONE DOES NOT, because the server has not been told anything.
+    served = ask("SERVED = true; S.phase = GEO.sowPhase; crossToAction();"
+                 " return {phase: S.phase, drew: DREW};")
+    assert served["phase"] == sowing, (
+        "a served board crossed into Action by itself, so the strip, the line and the film all "
+        "describe a phase the engine has not reached: %r" % served["phase"])
+    assert served["drew"] == 1, (
+        "refusing the crossing lost the redraw with it, and the redraw is a change to the board "
+        "that has nothing to do with the phase: %s" % served)
+
+    # ---- AND THE OTHER BOUNDARY, WHICH A SERVED BOARD REALLY DOES REACH. `duty` is a phase the
+    # engine stops in, so Action is lit there honestly -- and a confirm pressed under it used to
+    # walk the board back into Sowing while the server still had that seat choosing.
+    back = ask("SERVED = true; S.phase = GEO.livePhase; endTurn();"
+               " return {phase: S.phase, lifted: S.lifted};")
+    assert back["phase"] == action, (
+        "a confirm on a served board ended the turn into Sowing by itself: %r" % back["phase"])
+    kept = ask("S.phase = GEO.livePhase; endTurn(); return {phase: S.phase};")
+    assert kept["phase"] == sowing, (
+        "a recorded board no longer ends its turn into Sowing: %r" % kept["phase"])
+
+
 def test_the_player_count_control_narrows_the_seats_with_it(tmpl):
     """THE ONE CONTROL HERE THAT CHANGES WHO IS ON THE BOARD rather than where anybody is.
 

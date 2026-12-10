@@ -5127,7 +5127,12 @@ function endTurnWhyNot(){
 // move the engine offers -- it is the EndTurnAction the recording carries as `decline` -- so the
 // walk takes that branch rather than being abandoned halfway through a question.
 function endTurn(){
-  if (!declineReturn()) S.phase = GEO.sowPhase;
+  // AND THE OTHER END OF THE TURN, WHICH IS REACHABLE ON A SERVED BOARD. The engine does
+  // light Action by itself -- `duty` is a phase it stops in -- so a confirm pressed there
+  // would walk the board back into Sowing while the server still had the seat choosing.
+  // declineReturn() runs first either way: it is the answer to a question the recording
+  // asked, not a phase move.
+  if (!declineReturn() && boardMayMoveThePhase()) S.phase = GEO.sowPhase;
   // AND THE NEXT TURN HAS NEITHER FACT YET. Left standing, the board would open the next turn
   // believing its acolytes were already up and its action already taken.
   S.lifted = false;
@@ -5167,11 +5172,38 @@ function advancePhase(){
   return S.resolved ? endTurn() : commitTurn();
 }
 
+// WHO MAY MOVE THE PHASE, WHICH IS NOT THE BOARD WHEN THERE IS A GAME BEHIND IT.
+//
+// THE TURN MACHINERY BELOW WAS WRITTEN FOR THE RECORDINGS, where the page IS the game: the
+// last acolyte lands, the sow is over, and the board crosses into Action because nothing
+// else is going to. A served board is a projection of a position the engine holds, and the
+// engine leaves a phase when a DECISION is sent to it -- so a page that crossed on its own
+// is a second rules engine announcing a turn the server knows nothing about.
+//
+// REPORTED FROM A SETUP SOW, which is where it shows plainest. Place the fifth acolyte by
+// hand and the strip lit Action, the line read "Select a Duty Action where your Acolytes
+// stand, or take a Tithe", and the action film came up on the tile they had just landed on
+// -- three claims about a phase the engine does not reach until every seat has had its
+// setup sow. Nothing had been sent, either: the next read from the server would have wiped
+// the sow along with the phase it invented.
+//
+// AND THE ACOLYTES STILL MOVE. What is refused is the CROSSING and not the sow -- the wheel
+// is still something you can pick up and put down to see where a sow would reach. What it
+// stops doing is claiming the game went with it.
+//
+// ASKED HERE RATHER THAN AT THE FOUR CALL SITES. Both boundaries are one rule, and a rule
+// spelled at every place that crosses is a rule that gets a new call site and not a new
+// spelling.
+function boardMayMoveThePhase(){ return !SERVED; }
+
 // AND THE BOARD CROSSES INTO ACTION, from a press at an optional question or -- far more often
 // -- from the last acolyte landing. One function because it is one boundary: two callers each
 // remembering their own half of it is how the two come to disagree.
 function crossToAction(){
-  S.phase = GEO.livePhase;
+  // THE REDRAW HAPPENS EITHER WAY, and the press is still answered. Refusing the whole
+  // function would lose the draw that follows a declined question, which is a real change
+  // to the board and nothing to do with the phase.
+  if (boardMayMoveThePhase()) S.phase = GEO.livePhase;
   sowDraw();
   return true;
 }
