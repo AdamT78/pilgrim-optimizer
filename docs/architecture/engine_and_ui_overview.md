@@ -65,15 +65,28 @@ now what?" without being asked a different question.
 
 It could be made to. The projection the board needs is a filter: take every legal whole turn, keep
 the ones whose decisions so far match what the player has done, and report the distinct next
-decisions those turns offer. That is a cheap operation and it is exactly what the board uses — but
-running it live would mean shipping the engine with the page, and the engine needs Python 3.12
-while the board is a single HTML file. So the filter is run ahead of time and its answers are
-recorded.
+decisions those turns offer. That is a cheap operation and it is exactly what the board uses.
+
+There are two ways to run it, and the board now does both. Running it **in the page** would mean
+shipping the engine with it, and the engine needs Python 3.12 while the board is a single HTML
+file — so for a position read off disk the filter is run ahead of time and its answers are
+recorded. Running it **beside** the page costs nothing of the sort: a small server holds one live
+game and answers the same questions over HTTP, and the page filters the engine's actual offers
+instead of a recorded tree. The recordings are the lab path and still the only way to look at a
+position nobody is playing; a served game is the one being played.
 
 ## The filtered path
 
-`ui/board_v2/sow/capture_sow_offers.py` walks the engine's own `legal_actions()` for one position
-and writes a tree of nodes to JSON. A node's id **is** the decisions taken to reach it: a stage,
+The projections live in `pilgrim/io/board/` — `sow.py`, `buildings.py`, `seats.py`, `duty.py` and
+the refusal they share. Each takes a state and a config and returns the plain dictionary one
+region of the board is drawn from: no engine objects, nothing the page has to interpret, nothing
+it could have worked out for itself. They were inside the recorder scripts under `ui/board_v2/`
+for as long as a command line was the only caller; the scripts are one caller of them now and a
+served game is the second, which is the property that lets a file on disk and a live game be
+handed the same answer.
+
+`capture_sow` walks the engine's own `legal_actions()` for one position and returns a tree of
+nodes, which `ui/board_v2/sow/capture_sow_offers.py` writes to JSON. A node's id **is** the decisions taken to reach it: a stage,
 then the origin and each placement joined by `/`, then any omission after a bar. A node's `lit`
 list is the distinct next values the matching turns offer, which is a projection of
 `legal_actions()` and not a rule — the file's own header says no rule about the board is written
@@ -174,6 +187,86 @@ And the walk is fragile in one specific way: changing the recording in the dropd
 `stopRecordedSow()` and silently kills whatever walk was running. The dropdown alone also loads
 nothing — the button beside it is what starts a walk. Both of these have been reported as
 buildings "not working".
+
+## Steering a live game
+
+A game is a setup and an ordered list of decisions, and everything else is derived.
+`pilgrim/io/transcript.py` is that sentence as code: `position_at` replays a transcript to any
+index, a save is the transcript itself, a playback is the same projection at another index, and a
+line a search chose is a list of the same shape. It records the engine's **input** rather than its
+output, which is the distinction worth keeping — `write_replay_log` stores a snapshot and the
+events a turn produced, and replaying events re-applies effects and goes stale the moment a rule
+changes. Replaying decisions asks the engine again, and so is still right afterwards or fails
+loudly where the rule moved underneath it. The ids are re-derived and never trusted: each decision
+quotes one, and replay asks what is legal *here* and matches against that, so a transcript cannot
+describe a move the engine would not offer.
+
+`tools/board_server/` puts JSON over HTTP in front of one `Session`: standard library only, no
+page, no rules and no decision model of its own. `POST /start` begins a game from a player count
+and a seed or takes a transcript back; `/state.json`, `/buildings.json`, `/seats.json` and
+`/sow.json` are the projections above; `/actions.json` is everything that may be decided here,
+each with an id and a token; `POST /decide` takes one; `/transcript.json` is the save. The token is
+how a stale press is refused — a client reads the actions, somebody else moves, and the press that
+arrives was chosen from a board that no longer exists.
+
+### What the page does with that
+
+It narrows. The offers carry every answer a turn needs as fields on one value, so each press
+removes the turns it rules out and the confirm lights when one is left. Nothing in the page works
+out what is legal: a tile that lights, a resource that may be pressed and a turn that may be sent
+are all read off the engine's own list. Measured at the first real turn of a two-player game at
+seed 1111: eighty whole turns offered, narrowing to one by the time the sow, the tile and the
+duty's own answers have been pressed.
+
+Two things about that are worth stating because both have been got wrong here.
+
+**A turn is two decisions.** The engine's `sow` phase is a WHOLE TURN — a `FullTurnAction` carries
+the sow, the tile resolved and what the duty does, and the engine stays in `sow` until all of it
+arrives as one decision. Afterwards the same seat is still active with exactly one thing on offer,
+`EndTurnAction`. So the press that plays a turn and the press that ends it are different presses,
+and the board is still standing in whatever phase it was in when it sent the first.
+
+**The engine has no phases, so a served board may not move its own.** The phases the board draws
+are a presentation of moments in a turn. Over a recording the page may cross between them on its
+own, because there it IS the game. Over a served game the engine leaves a phase when a decision
+reaches it, so a page that crossed by itself would be drawing a position the engine is not in.
+`boardMayMoveThePhase()` is that rule, and it is the whole of it.
+
+### Explanations are pay-per-use
+
+Some things a player needs to be told are not fields on an offer. A duty value is the clearest
+case: it follows from strength, strength is a comparison of acolytes made **after** the sow, and
+no field of an action carries it.
+
+The tempting place to put it is `legal_actions()`, beside each turn. That is the wrong place, and
+the reason is the shape the engine was built for. Enumeration is what a search spends its time in;
+hanging a derived number on every offer makes it heavier for the caller that cares least, and a
+search never reads it at all. So an explanation is a separate read-only helper, taking one action
+and returning data rather than a sentence: `taxation_majority_unlocks_for_action` says which other
+tiles unlock a Taxation resource and why, and `duty_value_for_action` returns the strength, duty
+value and silver cost one offered turn would settle on. Both share resolution's own code rather
+than restating it, and both walk the pre-sowing modifiers the same way — the Wagon Yard, the
+Cloisters, the Kogge, the Scriptorium and the Customs House each change either the route or the
+comparison that follows it.
+
+`pilgrim/io/board/duty.py` joins the two into the board's dictionary and `/duty.json?decision_id=`
+answers for one offered turn, which the page asks once when it has narrowed to a tile and an
+action. Nothing derived enters a decision: the transcript records only what was chosen, so two
+turns cannot differ by a number the engine worked out.
+
+### Taxation, the first duty action that asks something of its own
+
+It is worth reading as the worked example. Step I takes any resource and step II takes the duty
+value again from whatever other tiles are paying — so the board asks two questions, narrows on the
+answers, and needs exactly one number it cannot derive.
+
+The measurement that shaped it: of the 51 groups of Taxation offers in the scenario corpus, step I
+offers all three resources in every one, and **38 take nothing at all in step II** — 17 of those
+with a duty value of two. A board counting "(0/2)" off the duty value would wait there for two
+presses that cannot be made. The count comes from the offers; the duty value is named beside it
+and read from the server. Both facts are pinned in `tests/test_duty_value_readings.py`, where they
+are facts about the engine, so a rules change that took either away fails there rather than
+quietly on the board.
 
 ## Hand-written scenarios
 
@@ -286,6 +379,26 @@ from Allocation with one acolyte, extending into Taxation, only the City can giv
 the engine offers no sow that ends with an acolyte in the City. Before calling that a board bug,
 ask the engine.
 
+**One turn left is not the same as every answer in.** The confirm asked whether the engine had
+exactly one offer standing, which is true before anything has been pressed whenever the position
+narrows that far on its own. Ten decisions into seed 808, sowing from 7 over 0 to 5 leaves one
+turn — a Tithe — so the press would have taken a tithe and its resource that nobody chose. It is
+the same mistake one level in, where answering Taxation's step I narrows to one offer while step
+II is still being asked. The press asks both things now: one turn left, and nothing still open.
+
+**A hidden element has no edges, and `offsetLeft` answers 0 for one.** The building columns are
+placed from the measured left and right of the board's own `.dcell` and `.iplate` children,
+because three sliders move the rectangles and a number from geometry would line up at the opening
+settings and nowhere else. Taxation's resource frame is a direct `.iplate` child, laid out on every
+rebuild and shown only while its first step is asked — and counted while hidden it dragged the
+measured left edge to the canvas and took both columns with it, putting the first one under the
+player's own panel at game start. Measurement skips what is not displayed; 0 is the absence of an
+edge, not an edge.
+
+**A number a rule computes is not the number the player is owed.** Taxation's duty value and the
+count its second step asks for coincide most of the time and are different questions; see above.
+Before printing an engine number in a line, ask what the line is for.
+
 **One test fails only in the development VM.**
 `test_setup_session_facts_stay_out_of_scenarios_and_view_payloads` fails when the checkout path
 contains `/sessions/`, which it does there. It is not a regression.
@@ -298,5 +411,7 @@ pruning categories. `player_choice_model.md` for the inventory of real player ch
 `design_principles.md` for the rules the code is held to. `ui/board_v2/docs/sow-marking.md` for
 what the board's marks mean. `ui/board_v2/docs/buildings_brief.md` for the buildings themselves.
 `playable_board_plan.md` for how the board stops reading recorded positions and starts steering
-the game -- a plan rather than a record, and the place the save format, playback and internet play
-are argued out.
+the game, and the place the save format, playback and internet play are argued out. It was written
+as a plan and is now partly a record: the transcript, the server, the live sow and the live turn
+described above are built, and the sections of that document covering them should be read as
+history rather than intent.
