@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pilgrim · new game</title>
+<style>
+__TOKENS__
+/* THE PAGE IS A SHEET ON THE SAME BLACK THE BOARD STANDS ON, and borrows nothing else from it.
+   What it has to get right is the two or three facts it asks for; what it must not do is grow a
+   second copy of the board's chrome, which is why only the colour tokens cross -- lifted from
+   the board's own :root at build time, so a colour changed there arrives here at the next
+   build. */
+html,body{margin:0;background:var(--film-black);color:var(--ink);
+  font-family:Georgia,serif;height:100%}
+body{display:flex;align-items:center;justify-content:center}
+#sheet{width:420px;padding:34px 38px 30px;background:var(--panel);
+  border:1px solid var(--faint);border-radius:4px}
+h1{margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:.17em;text-transform:uppercase}
+.under{margin:0 0 26px;color:var(--caption);font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase}
+fieldset{border:0;margin:0 0 20px;padding:0}
+legend{padding:0 0 9px;color:var(--dim);font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase}
+.row{display:flex;gap:7px}
+/* THE CHOICES ARE BUTTONS AND NOT A DROPDOWN, because there are three of one and two of the
+   other and all five fit on a line. A select hides four of its five answers behind a press. */
+.row button{flex:1;background:#1b1915;color:var(--ink);border:1px solid var(--edge);
+  border-radius:3px;padding:9px 6px;font-family:inherit;font-size:13px;cursor:pointer}
+.row button:hover{border-color:var(--edge-lit)}
+.row button[aria-pressed="true"]{border-color:var(--line);color:#fff;background:#232019}
+.note{margin:8px 0 0;color:var(--caption);font-size:11px;line-height:1.45}
+input{width:100%;box-sizing:border-box;background:#121110;color:var(--ink);
+  border:1px solid var(--edge);border-radius:3px;padding:9px 10px;
+  font:13px/1 ui-monospace,monospace}
+input::placeholder{color:var(--caption)}
+#go{width:100%;margin-top:6px;background:#232019;color:#fff;border:1px solid var(--line);
+  border-radius:3px;padding:12px;font-family:inherit;font-size:14px;letter-spacing:.08em;
+  text-transform:uppercase;cursor:pointer}
+#go:hover{background:#2c281f}
+#go[disabled]{opacity:.55;cursor:default}
+#said{margin:14px 0 0;min-height:15px;color:var(--caption);font-size:11px;line-height:1.5}
+#said.bad{color:#b5503f}
+</style>
+
+<div id=sheet>
+  <h1>Pilgrim</h1>
+  <p class=under>new game</p>
+
+  <fieldset>
+    <legend>players</legend>
+    <div class=row id=players></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>the deal</legend>
+    <div class=row id=deal>
+      <button type=button data-deterministic="false" aria-pressed="true">rolled</button>
+      <button type=button data-deterministic="true" aria-pressed="false">as printed</button>
+    </div>
+    <p class=note id=dealnote></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>seed</legend>
+    <input id=seed inputmode="numeric" placeholder="chosen for you">
+    <p class=note>The wheel is dealt from this, and so is the market when the deal is rolled. It
+      is said back to you either way, so a game worth playing again can be.</p>
+  </fieldset>
+
+  <button id=go type=button>Start new Game</button>
+  <p id=said></p>
+</div>
+
+<script>
+var COUNTS = __COUNTS__;
+var NOTES = __NOTES__;
+var S = {players: COUNTS[0], deterministic: false};
+
+function paint(){
+  [].forEach.call(document.querySelectorAll("#players button"), function(b){
+    b.setAttribute("aria-pressed", String(Number(b.dataset.count) === S.players));
+  });
+  [].forEach.call(document.querySelectorAll("#deal button"), function(b){
+    b.setAttribute("aria-pressed", String((b.dataset.deterministic === "true") === S.deterministic));
+  });
+  document.getElementById("dealnote").textContent =
+    NOTES[S.deterministic ? "printed" : "rolled"];
+}
+
+COUNTS.forEach(function(n){
+  var b = document.createElement("button");
+  b.type = "button"; b.dataset.count = String(n); b.textContent = n + " players";
+  b.addEventListener("click", function(){ S.players = n; paint(); });
+  document.getElementById("players").appendChild(b);
+});
+[].forEach.call(document.querySelectorAll("#deal button"), function(b){
+  b.addEventListener("click", function(){
+    S.deterministic = b.dataset.deterministic === "true"; paint();
+  });
+});
+paint();
+
+// WHAT IS TYPED IS A SEED OR IT IS NOTHING. An empty box means nobody picked one and the server
+// picks; anything that is not a whole number is refused here rather than sent, because the
+// server would refuse it in a sentence about JSON and this page knows what was meant.
+function seedOrNull(){
+  var raw = document.getElementById("seed").value.trim();
+  if (!raw) return null;
+  if (!/^\d+$/.test(raw)) return undefined;
+  return parseInt(raw, 10);
+}
+
+function say(text, bad){
+  var said = document.getElementById("said");
+  said.textContent = text;
+  said.className = bad ? "bad" : "";
+}
+
+document.getElementById("go").addEventListener("click", function(){
+  var seed = seedOrNull();
+  if (seed === undefined) return say("A seed is a whole number, or leave it empty.", true);
+  var body = {player_count: S.players, deterministic: S.deterministic};
+  if (seed !== null) body.seed = seed;
+  var go = document.getElementById("go");
+  go.disabled = true;
+  say("dealing…");
+  fetch("/start", {method: "POST", headers: {"Content-Type": "application/json"},
+                   body: JSON.stringify(body)})
+    .then(function(answer){
+      return answer.json().then(function(said){
+        if (!answer.ok) throw new Error(said.error || ("the server answered " + answer.status));
+        return said;
+      });
+    })
+    .then(function(said){
+      // AND THE BOARD IS WHERE IT GOES, not a line on this page saying it worked. The game
+      // exists now; a page still showing a Start button is a page lying about what it is for.
+      say("seed " + said.seed + " — opening the board…");
+      window.location.href = "/";
+    })
+    .catch(function(trouble){
+      go.disabled = false;
+      say(String(trouble.message || trouble), true);
+    });
+});
+</script>
+</html>

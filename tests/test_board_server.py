@@ -25,6 +25,13 @@ from pilgrim.io.board import capture_buildings, capture_seats
 from tools.board_server import serve
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Hands a 303 back instead of following it, so a redirect can be asserted ON."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 @pytest.fixture
 def call():
     """A running server, and one function that speaks to it."""
@@ -33,18 +40,30 @@ def call():
     thread.start()
     base = "http://127.0.0.1:%d" % server.server_address[1]
 
-    def speak(path, body=None, raw=False):
-        """`raw` asks for the bytes as text: every route but the page answers in JSON."""
+    def speak(path, body=None, raw=False, location=False):
+        """`raw` asks for the bytes as text; `location` asks where a redirect points.
+
+        A REDIRECT IS AN ANSWER AND NOT A STEP ON THE WAY TO ONE. urllib follows a 303 by
+        default, which would turn "a board with no game sends you to the setup page" into "a
+        board with no game serves the setup page" -- a different claim, and one that would still
+        pass if the redirect were replaced by quietly rendering the wrong page.
+        """
         request = urllib.request.Request(
             base + path,
             data=None if body is None else json.dumps(body).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="GET" if body is None else "POST")
         read = (lambda b: b.decode("utf-8")) if raw else json.loads
+        opener = (urllib.request.build_opener(_NoRedirect) if location
+                  else urllib.request.build_opener())
         try:
-            with urllib.request.urlopen(request, timeout=10) as answer:
+            with opener.open(request, timeout=10) as answer:
+                if location:
+                    return answer.status, answer.headers.get("Location")
                 return answer.status, read(answer.read())
         except urllib.error.HTTPError as refused:
+            if location:
+                return refused.code, refused.headers.get("Location")
             seen = refused.read()
             # A REFUSAL IS ALWAYS JSON, even when what was asked for was not.
             return refused.code, json.loads(seen)
@@ -337,9 +356,76 @@ def test_an_unbuilt_board_says_where_the_builder_is(monkeypatch, call):
 
     The page is 7.8 MB of inlined art and this process has no business building it. What it can
     do is say which script does.
+
+    A GAME IS STARTED FIRST, which is not scaffolding. `/` answers two different ways now: with
+    no game it sends you to the setup page, and only once one exists does it try to serve a
+    board -- so without a game this would be asking the redirect whether it mentions a builder.
     """
+    assert call("/start", {"player_count": 2, "seed": 1234})[0] == 200
     import tools.board_server.server as mod
     monkeypatch.setattr(mod, "PAGE", mod.PAGE.with_name("no_such_board.html"))
     code, said = call("/")
     assert code == 503, said
-    assert "generate_action_board_v2.py" in said["error"], said
+    assert "ui/board_v2/" in said["error"], said
+
+
+def test_a_board_with_no_game_is_sent_to_the_page_that_starts_one(call):
+    """Falsified by drawing a board for a game that does not exist.
+
+    A SERVER WAS ASKED FOR A BOARD AND HAS NOTHING TO PUT IN ONE. The page itself falls back to
+    its recordings when its probe finds no game, which is right for a file opened off disk and
+    wrong here -- a served board drawn from recordings is a board showing somebody else's game
+    with nothing on screen saying so. The honest answer is the page that starts one.
+    """
+    code, where = call("/", raw=True, location=True)
+    assert code == 303, "a board with no game behind it answered %s" % code
+    assert where == "/setup", "it points at %r rather than the setup page" % where
+
+
+def test_the_setup_page_is_served_and_says_where_its_builder_is(monkeypatch, call):
+    """Falsified by a setup page nobody can reach, or a blank tab when it is not built."""
+    code, body = call("/setup", raw=True)
+    if code == 503:
+        pytest.skip("the setup page has not been built in this checkout")
+    assert code == 200, body
+    assert body.lstrip().startswith("<!doctype html>"), body[:80]
+    assert "Start new Game" in body, "the page served at /setup does not start a game"
+
+    import tools.board_server.server as mod
+    monkeypatch.setattr(mod, "SETUP_PAGE", mod.SETUP_PAGE.with_name("no_such_page.html"))
+    code, said = call("/setup")
+    assert code == 503, said
+    assert "ui/board_v2/" in said["error"], said
+
+
+def test_once_a_game_exists_the_board_is_what_is_served(call):
+    """Falsified by a redirect that outlives the thing it was for.
+
+    The setup page is where a board with no game goes, and the moment one exists it stops being
+    the answer -- otherwise starting a game would leave you on the page that starts games.
+    """
+    assert call("/start", {"player_count": 2, "seed": 1234})[0] == 200
+    code, body = call("/", raw=True)
+    if code == 503:
+        pytest.skip("the board has not been built in this checkout")
+    assert code == 200, body
+    assert "askServer(\"/state.json\")" in body, "that is not the board"
+
+
+def test_a_game_started_as_printed_is_dealt_the_printed_timeline(call):
+    """Falsified by a flag the route reads and does not pass on.
+
+    The engine's own guards hold the deal to the rulebook; this asks the narrower question that
+    only the server can answer -- that the choice a player makes on the setup page reaches it.
+    """
+    code, said = call("/start", {"player_count": 3, "deterministic": True})
+    assert code == 200, said
+    assert said["deterministic"] is True, "the answer does not say which deal it dealt: %s" % said
+    code, stack = call("/buildings.json")
+    assert code == 200, stack
+    dealt = {row["id"]: row["live_round"]
+             for row in stack["buildings"] if row["live_round"] is not None}
+    assert dealt == {"chapel": 3, "well": 4, "quarry": 5, "mint": 6,
+                     "stone_yard": 9, "grain_store": 10, "cloisters": 11, "indulgences": 12,
+                     "mill": 16, "pulpit": 17, "kogge": 18, "wagon_yard": 19}, (
+        "a game started as printed was dealt something else: %s" % dealt)
