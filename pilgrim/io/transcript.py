@@ -78,11 +78,17 @@ class Setup:
     player_count: int
     seed: int
     scenario: dict[str, Any]
+    #: Whether the timeline is the one the rulebook prints rather than the one the dice gave.
+    #: Part of the setup and not a detail of it: a save that lost this would regenerate into a
+    #: different game at the same seed, which is the exact failure `regenerates` exists to catch.
+    deterministic: bool = False
 
     def regenerates(self) -> bool:
         """Does the seed still produce the position stored beside it?"""
         return generate_setup_scenario(
-            player_count=self.player_count, seed=self.seed
+            player_count=self.player_count,
+            seed=self.seed,
+            deterministic=self.deterministic,
         ) == self.scenario
 
 
@@ -152,6 +158,7 @@ class Transcript:
             "setup": {
                 "player_count": self.setup.player_count,
                 "seed": self.setup.seed,
+                "deterministic": self.setup.deterministic,
                 "scenario": self.setup.scenario,
             },
             "decisions": [
@@ -174,6 +181,10 @@ class Transcript:
                 player_count=int(setup_raw["player_count"]),
                 seed=int(setup_raw["seed"]),
                 scenario=dict(setup_raw["scenario"]),
+                # ABSENT MEANS THE DICE, because every save written before the rulebook's
+                # timeline existed was rolled for. A missing key is an old file and not an
+                # ambiguous one.
+                deterministic=bool(setup_raw.get("deterministic", False)),
             ),
             decisions=tuple(
                 Decision(
@@ -286,10 +297,12 @@ class Session:
             self._advance(decision)
 
     @classmethod
-    def start(cls, *, player_count: int, seed: int) -> Session:
-        """A new game, from the two things a player chooses."""
-        scenario = generate_setup_scenario(player_count=player_count, seed=seed)
-        return cls(Transcript(setup=Setup(player_count, seed, scenario)))
+    def start(cls, *, player_count: int, seed: int, deterministic: bool = False) -> Session:
+        """A new game, from the three things a player chooses."""
+        scenario = generate_setup_scenario(
+            player_count=player_count, seed=seed, deterministic=deterministic
+        )
+        return cls(Transcript(setup=Setup(player_count, seed, scenario, deterministic)))
 
     def legal(self) -> dict[str, list[dict[str, Any]]]:
         """Everything that may be decided here, each with the id to quote back."""

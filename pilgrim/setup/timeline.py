@@ -17,6 +17,38 @@ _PILGRIMAGE_OFFSETS: dict[str, int] = {
     "se": 13,
     "sw": 19,
 }
+#: THE DEAL THE RULES PRINT, for a game set up without dice.
+#:
+#: A SEEDED GAME ROLLS FOR WHEN THE PILGRIMAGE SITES FALL and shuffles four buildings out of each
+#: level's eight. The rulebook also prints one fixed timeline, for a game played without that --
+#: sixteen rows of round against what arrives in it:
+#:
+#:     1  pilgrimage site      9  Stone Yard     16  Mill
+#:     3  Chapel              10  Grain Store    17  Pulpit
+#:     4  Well                11  Cloisters      18  Kogge
+#:     5  Quarry              12  Indulgences    19  Wagon Yard
+#:     6  Mint                14  pilgrimage site 20 pilgrimage site
+#:     7  pilgrimage site
+#:
+#: FOUR EQUAL ROLLS ARE WHAT THAT SCHEDULE IS, which is the part worth knowing. The rounds are
+#: normalised against the NW roll -- `pilgrimage_rounds_from_rolls` subtracts it from all four --
+#: so what survives is each roll's DIFFERENCE from NW, and the printed schedule is every
+#: difference at zero. The value itself does not matter: 1, 3 and 6 all give 1 / 7 / 14 / 20.
+#:
+#: SO IT IS SPELLED AS ROLLS AND NOT AS ROUNDS. Stating the rounds directly would be a second
+#: copy of the offsets table, agreeing with it until somebody changed one of them; a guard pins
+#: the rounds that come out, which is the claim that actually matters.
+DETERMINISTIC_PILGRIMAGE_ROLLS: dict[str, int] = {key: 1 for key in PILGRIMAGE_ROLL_KEYS}
+
+#: And the twelve, in the order the rulebook deals them: four of level 1, then level 2, then 3.
+#: Spelled as the catalogue spells them -- the printed table reads "Cloister" and "Indulgances",
+#: and `configs/buildings.json` says `cloisters` and `indulgences`.
+DETERMINISTIC_BUILDING_MARKET: tuple[str, ...] = (
+    "chapel", "well", "quarry", "mint",
+    "stone_yard", "grain_store", "cloisters", "indulgences",
+    "mill", "pulpit", "kogge", "wagon_yard",
+)
+
 _SLOT_BUILDING_BLOCKED_KINDS: frozenset[str] = frozenset(
     {
         "pilgrimage_site",
