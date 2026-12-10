@@ -1766,8 +1766,19 @@ def build() -> tuple[str, list]:
             s = said.get(slot) or {"name": None, "shortLabel": ""}
             a = by_duty.get(slug, {}).get(slot)
             w = seal_by_duty.get(slug, {}).get(slot)
+            # THE ENGINE'S OWN NAME FOR WHAT THIS BOX DOES, carried to the page because the
+            # page is what has to match a press to one of the turns the engine is offering.
+            # duty_text.json has held it since the boxes were worded, and
+            # tests/layout_lab/test_duty_text.py holds every id to the canonical table in
+            # docs/rules/DutyTiles.md -- so this is a join on the engine's own identifier
+            # and never on which side of the tile a picture happens to be drawn.
+            #
+            # NULL IS A REAL ANSWER and means the engine has no action for this box yet,
+            # which is true of both of Build Roads' while the map is unimplemented.
             entry[slot] = {"name": s["name"], "shortLabel": s["shortLabel"],
                            "byStrength": s.get("byStrength"),
+                           "engineAction": s.get("engineAction"),
+                           "engineStep": s.get("engineStep"),
                            "art": a[0] if a else None, "artFile": a[1] if a else None,
                            "seal": w[0] if w else None, "sealFile": w[1] if w else None,
                            "sealGround": w[2] if w else None}

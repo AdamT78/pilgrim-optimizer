@@ -2660,6 +2660,16 @@ function phaseLine(){
   // describes a question still open. "Pick up Acolytes and Sow" under a sow already walked
   // is an instruction to do the one thing the engine will refuse.
   if (SETUP_SOW && setupSowMade()) return GEO.lines.setupSowConfirm;
+  // AND A WHOLE TURN THAT IS NOT YET ONE OF THE ENGINE'S SAYS SO, rather than leaving the
+  // confirm dark beside a line describing a choice already made. Asked only once a slot is
+  // chosen: before that the board is asking for the duty and its own lines are right.
+  // AND A TURN THE ENGINE HAS TAKEN IS WAITING TO BE ENDED, which is the whole of what is
+  // left to say about it: there is no choice in the press and nothing else on offer.
+  if (LIVE_END) return GEO.lines.endTurn;
+  if (LIVE_TURN && S.slot && !liveTurnMade()){
+    var said = chosenResolution();
+    return said && said.unbuilt ? GEO.lines.turnActionUnbuilt : GEO.lines.turnStillOpen;
+  }
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
   // It used to answer whenever one was running, which was right while every question a recording
@@ -5001,6 +5011,10 @@ function declineSkip(){
 // true of sending somebody out. The two in the middle have something to finish: a sow to walk,
 // and an action or a Tithe to pick.
 function confirmable(){
+  // THE END OF A TURN IS ASKED BEFORE ANYTHING ELSE, because it is not a question about a
+  // phase. A turn the engine has taken leaves `end_turn` as the only thing on offer, and
+  // the board is still standing in whatever phase it was in when it sent the turn.
+  if (LIVE_END) return true;
   // A HIRE WAITING IS A THING TO CONFIRM, and this is the condition the comment above was
   // written about: the commit DOES something for a waiting hire, so a phase that hides the mark
   // would leave the question asked and unanswerable. The second hiring moment is the action
@@ -5030,6 +5044,12 @@ function confirmable(){
     if (WALK.at === null) return !S.hand.length;
     return false;
   }
+  // AND A WHOLE TURN IS CONFIRMABLE WHEN IT IS ONE OF THE ENGINE'S, which is not the same
+  // as having chosen something. A duty with two actions, a Taxation that has not named its
+  // resource, a Tithe without one -- each leaves several of the engine's turns still
+  // matching, and the press would have to pick between them. So it waits until one is
+  // left, and the line says why.
+  if (LIVE_TURN) return !!liveTurnMade();
   // AND ONCE THE TURN IS RESOLVED THE PRESS IS ALWAYS THERE. What is left is ending the turn,
   // which needs nothing chosen -- and Library's offer, if there is one, is an offer rather than
   // something to wait for.
@@ -5165,6 +5185,12 @@ function endTurn(){
 // nobody can be offered a second attempt at.
 function advancePhase(){
   if (!confirmable()) return false;
+  // AND THE END OF A TURN IS SENT BEFORE THE PHASES ARE CONSULTED. This was written below
+  // them and never ran: the board is left in Sowing after a turn is sent, so the sow
+  // branch answered the press and returned, and the press that should have ended the turn
+  // redrew the board instead. Found by driving a whole round against the engine -- the
+  // line said "Confirm End of Turn", the press did nothing, and the seat never changed.
+  if (LIVE_END){ sendDecision("action", LIVE_END.id); return true; }
   if (S.phase === GEO.sowPhase){
     // A SETUP SOW IS SENT, NOT CROSSED. It is the one sow on this board whose end is not a
     // boundary the page may walk over: the engine holds the position, the seat after this
@@ -5184,6 +5210,12 @@ function advancePhase(){
     sowDraw();
     return true;
   }
+  // A WHOLE TURN IS SENT, AND IT IS THE WHOLE TURN. The engine took the sow, the duty and
+  // the duty's own answers as one decision, so there is nothing to resolve first and
+  // nothing to end afterwards: the press that names the last of them is the press that
+  // plays the turn, and the next seat comes back from the server.
+  var turn = LIVE_TURN && liveTurnMade();
+  if (turn){ sendDecision("action", turn.id); return true; }
   // AND ACTION HOLDS BOTH ENDS OF WHAT USED TO BE TWO PHASES. The first press takes the duty
   // action or the Tithe and resolves the turn -- which is what puts the acting acolyte back in
   // the City and so what gives Library anybody to send out. The second ends the turn.
@@ -5212,7 +5244,19 @@ function advancePhase(){
 // ASKED HERE RATHER THAN AT THE FOUR CALL SITES. Both boundaries are one rule, and a rule
 // spelled at every place that crosses is a rule that gets a new call site and not a new
 // spelling.
-function boardMayMoveThePhase(){ return !SERVED; }
+// AND ASSEMBLING A WHOLE TURN IS THE ONE CROSSING A SERVED BOARD MAY STILL MAKE.
+//
+// THE ENGINE'S `sow` PHASE IS A WHOLE TURN, not the sowing half of one: a FullTurnAction
+// carries the sow, the duty being resolved and what that duty does, and the engine stays
+// in `sow` until the lot arrives as one decision. The board's two chips are a finer view
+// of that one phase -- Sowing while the acolytes are being placed, Action while the duty
+// is being chosen -- so moving between them claims nothing about where the game is.
+//
+// WHICH IS EXACTLY WHAT A SETUP SOW HAS NOT GOT. There is no turn to assemble there: the
+// engine takes the sow on its own and the next seat is up, so a board that crossed would
+// be announcing a phase the game will not reach. That is the crossing this refuses, and
+// it is the one that was reported.
+function boardMayMoveThePhase(){ return !SERVED || !!LIVE_TURN; }
 
 // AND THE BOARD CROSSES INTO ACTION, from a press at an optional question or -- far more often
 // -- from the last acolyte landing. One function because it is one boundary: two callers each
@@ -7958,6 +8002,133 @@ function setupSowClick(slug){
   return true;
 }
 
+// THE END-OF-TURN DECISION, when the engine is offering one.
+//
+// MATCHED ON THE TYPE, like every other join to the legal list. There is never more than
+// one, and the position it is offered in has nothing else in it.
+function liveEndTurn(){
+  if (!LEGAL || !LEGAL.action) return null;
+  for (var i = 0; i < LEGAL.action.length; i++){
+    if (LEGAL.action[i].type === "EndTurnAction") return {id: LEGAL.action[i].decision_id};
+  }
+  return null;
+}
+
+// THE WHOLE TURNS THIS POSITION OFFERS, lifted out of the legal list by their own type.
+function liveTurnOffers(){
+  if (!LEGAL || !LEGAL.action) return null;
+  var out = [], i, one;
+  for (i = 0; i < LEGAL.action.length; i++){
+    one = LEGAL.action[i];
+    if (one.type !== "FullTurnAction" || !one.fields) continue;
+    out.push({id: one.decision_id, origin: one.fields.origin,
+              route: (one.fields.route || []).slice(),
+              duty: one.fields.selected_duty, resolution: one.fields.resolution,
+              // AND THE TWO ANSWERS A RESOLUTION CAN CARRY WITH IT, which is what tells
+              // an ordaining turn from a missioning one and a wheat tithe from a stone.
+              steps: (one.fields.ordination_steps || []).slice(),
+              tithe: one.fields.tithe_resource});
+  }
+  return out.length ? out : null;
+}
+
+// WHERE THE WALK HAS GOT TO, AS THE ENGINE SPELLS IT.
+//
+// THE NODE ID IS THE ANSWER ALREADY. A recording's nodes are keyed by the path walked to reach
+// them -- "1/2" is the sow that lifted from 1 and put one down on 2 -- which is exactly the
+// `origin` and `route` a FullTurnAction carries. So the join needs no bookkeeping of its own:
+// it reads the id the walk is standing on, or the leaf it finished at.
+//
+// NULL BEFORE ANYTHING IS LIFTED, because the root is the question "where from" and an empty
+// path is not an origin.
+function walkedSoFar(){
+  var at = WALK.leaf !== null ? WALK.leaf : WALK.at;
+  if (at === null || at === "") return null;
+  var steps = String(at).split("/").map(Number), i;
+  for (i = 0; i < steps.length; i++) if (isNaN(steps[i])) return null;
+  return {origin: steps[0], route: steps.slice(1)};
+}
+
+// WHAT THE PRESSED BOX IS, IN THE ENGINE'S OWN WORDS.
+//
+// THE JOIN IS `engineAction`, WHICH duty_text.json HAS CARRIED ALL ALONG. A box names the
+// engine action it draws -- `produce_wheat`, `ordination` -- and where one action is drawn
+// twice with different steps, `engineStep` says which: Ordination's two pictures are the
+// same action ordaining and missioning. So a press is matched to a turn on the engine's
+// own identifier, never on which side of the tile the picture sits.
+//
+// A TITHE IS NOT A DUTY ACTION AND IS NAMED HERE ANYWAY, because the engine offers it as
+// one more resolution of the same turn and the board has to say which of the two the press
+// was. The resource goes with it; it is the tithe's own input.
+//
+// NULL MEANS NOTHING HAS BEEN PRESSED. `unbuilt` means a box the engine has no action for,
+// which is a different answer from "no answer yet" and gets a different line.
+function chosenResolution(){
+  if (!S.slot || !S.duty) return null;
+  if (S.slot === TITHE_SLOT) return {resolution: "tithe", step: null, tithe: S.tithe};
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  if (!box) return null;
+  if (!box.engineAction) return {unbuilt: true};
+  return {resolution: box.engineAction, step: box.engineStep || null, tithe: null};
+}
+
+// WHICH TURNS ARE STILL ON OFFER, given everything that has been answered.
+//
+// THE ROUTE IS A PREFIX AND NOT A MATCH, because the walk is answered a tile at a time and a
+// turn is still on offer while its route merely starts the way this one has.
+function liveStillOffered(){
+  // THE TILE IS ONLY AN ANSWER ONCE A SLOT IS CHOSEN ON IT. `S.duty` names whichever tile
+  // the board is showing and carries one from the first frame -- it is what the panel and
+  // the action images are about, not a decision. `S.slot` is the decision: the duty action
+  // or the tithe. Read without that gate this filtered every turn away before the player
+  // had answered anything at all, which is how it was found.
+  var chosen = S.slot ? S.duty : null;
+  var said = chosenResolution();
+  var out = [], walked = walkedSoFar(), duty = chosen ? sowPos(chosen) : -1, i, j, t, same;
+  if (!LIVE_TURN) return out;
+  for (i = 0; i < LIVE_TURN.length; i++){
+    t = LIVE_TURN[i];
+    if (walked){
+      if (t.origin !== walked.origin) continue;
+      if (t.route.length < walked.route.length) continue;
+      same = true;
+      for (j = 0; j < walked.route.length; j++){
+        if (t.route[j] !== walked.route[j]){ same = false; break; }
+      }
+      if (!same) continue;
+      // AND ONCE THE SOW IS FINISHED THE ROUTE IS THE WHOLE ROUTE, not a prefix of a longer
+      // one: a walk that has reached its leaf has said everything the sow has to say.
+      if (WALK.leaf !== null && t.route.length !== walked.route.length) continue;
+    }
+    // THE TILE WHOSE DUTY IS BEING RESOLVED, once one has been chosen.
+    if (duty >= 0 && t.duty !== duty) continue;
+    // AND WHAT THAT DUTY IS DOING, by the engine's name for the box that was pressed.
+    if (said && !said.unbuilt){
+      if (t.resolution !== said.resolution) continue;
+      // THE STEP NAMES THE KIND AND NOT THE COUNT. A box that ordains matches every turn
+      // whose steps are all ordaining; how many is the player's to say, and the turns that
+      // differ only in that are what the board asks about next.
+      if (said.step !== null){
+        if (!t.steps.length) continue;
+        same = true;
+        for (j = 0; j < t.steps.length; j++){
+          if (t.steps[j] !== said.step){ same = false; break; }
+        }
+        if (!same) continue;
+      }
+      if (said.tithe && t.tithe !== said.tithe) continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+// AND THE ONE TURN LEFT, or null while the board is still asking.
+function liveTurnMade(){
+  var live = liveStillOffered();
+  return live.length === 1 ? live[0] : null;
+}
+
 function sowClick(slug){
   // THE RECORDING DRIVES IF ONE IS RUNNING, and the hand-worked version is what is left
   // when it is not. Two ways to sow is one too many to have live at the same time.
@@ -9534,6 +9705,34 @@ var SETUP = null;
 // NULL WHENEVER THAT IS NOT THE QUESTION, which is a recorded board, a position past the
 // opening, and every page with no game behind it.
 var SETUP_SOW = null;
+
+// AND THE WHOLE TURNS THE ENGINE IS OFFERING, for every sow that is not a setup one.
+//
+// A TURN ARRIVES AS ONE DECISION AND THE BOARD ASKS IT AS FOUR QUESTIONS. The engine
+// offers `FullTurnAction`s carrying `origin`, `route`, `selected_duty` and `resolution` --
+// where you lifted from, where you put them, whose duty you are resolving, and what that
+// duty does -- plus whatever that particular duty needs besides. Measured on the opening
+// position of a three-player game: 83 turns, 25 distinct sow-and-tile combinations, and
+// once the action is named too, usually exactly one left.
+//
+// SO THE BOARD NARROWS RATHER THAN BUILDS. Every question the player answers removes the
+// turns that answer rules out, and the press sends what is left when one is. Nothing here
+// works out what is legal: the list came from the engine and only ever gets shorter.
+//
+// NULL FOR A SETUP SOW, which has its own offers and its own shape, and for every page
+// with no game behind it.
+var LIVE_TURN = null;
+
+// AND THE PRESS THAT ENDS ONE, WHICH IS A DECISION OF ITS OWN.
+//
+// A TURN IS TWO DECISIONS AND THE SECOND HAS NO CHOICE IN IT. Sending a whole turn leaves
+// the engine in `sow` with the same seat active and exactly one thing on offer:
+// `end_turn`. That is the boundary the board has always drawn with its confirm, so the
+// confirm is what sends it -- and the next seat comes back from the server.
+//
+// NULL WHENEVER THE ENGINE IS ASKING FOR ANYTHING ELSE, which is every position with a
+// turn still to choose in it.
+var LIVE_END = null;
 //: the positions this walk has put somebody on, in order. The prefix that picks the offer.
 var SETUP_WALK = [];
 
@@ -9642,6 +9841,21 @@ function takeThePosition(got){
   got[2].label = "live";
   SOWS = [got[2]];
   SOW = SOWS[0];
+  // AND THE WALK BEGINS, WHICH IT NEVER DID FOR A SERVED GAME.
+  //
+  // The tree arrived with the position and nothing ever stepped into it: `WALK.at` was set
+  // only by the RECORDED SOW button, which exists for the demo recordings. So a served
+  // board held the engine's own offers and sowed by hand anyway -- no tile lit, no step
+  // taken for you, and every tile on the wheel accepting an acolyte. Reported as the sow
+  // not being automatic and nothing pulsing.
+  //
+  // THE OCCUPANCY IS NOT TOUCHED, which is what makes this different from startRecordedSow.
+  // That rebuilds the board from the recording's own acolytes because the recording IS the
+  // position it describes; here the position came from the server and the tree is a
+  // projection OF it, so the figures are already right and rebuilding them from the tree
+  // would be the board redrawing itself from a copy.
+  setWalk({at: SOW.root});
+  offersFrom(sowNode());
   // AND THE BOARD IS NOT RE-DEALT HERE. The deal is taken from the position above, before
   // anything is keyed against it; dealing again from the sow would be a second spelling of
   // one fact, and the two would agree right up until they did not.
@@ -9649,12 +9863,24 @@ function takeThePosition(got){
   LEGAL = got[4] || null;
   // AND THE SETUP SOW THIS SEAT IS BEING OFFERED, read off that same list.
   SETUP_SOW = setupSowOffers();
+  // AND THE WHOLE TURNS, WHICH ARE THE OTHER SHAPE THE SAME LIST COMES IN. A position
+  // offers one or the other and never both: a setup sow is not a turn.
+  LIVE_TURN = SETUP_SOW ? null : liveTurnOffers();
+  LIVE_END = SETUP_SOW ? null : liveEndTurn();
   // EVERY POSITION IS A NEW QUESTION, so nothing is carried into it. Without this the seat
   // after a sent setup sow opened holding the last seat's lift -- `S.lifted` still true,
   // so their own Acolytes could not be picked up at all.
   SETUP_WALK = [];
   S.hand = [];
   S.lifted = false;
+  // AND THE ANSWER THE LAST TURN GAVE, which is not part of this one. `S.slot` is the duty
+  // action or the Tithe that was pressed; left standing it read as an answer to the turn
+  // that has just arrived, so a seat opened its turn being told that something in it was
+  // still to be chosen -- over a sow nobody had started. Seen on the board the moment a
+  // whole round could be played.
+  S.slot = null;
+  S.tithe = null;
+  S.resolved = false;
   setupOffers();
 }
 

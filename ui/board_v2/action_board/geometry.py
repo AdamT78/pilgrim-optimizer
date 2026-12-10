@@ -1429,6 +1429,17 @@ LINES = {
     # finished" is a press for nothing. A SETUP sow ends somewhere the board cannot go on
     # its own: the engine has to be told, and the seat after this one is waiting on it.
     "setupSowConfirm": "Confirm the setup sow",
+    # AND THE TURN THAT IS NOT YET ONE OF THE ENGINE'S. A whole turn arrives as a single
+    # decision carrying the sow, the duty and whatever that duty needs besides -- so until
+    # every one of those is answered, several of the engine's turns still match what has
+    # been said and there is nothing to send. Without this the confirm simply sat dark and
+    # the board gave no reason.
+    "turnStillOpen": "Something in this turn is still to be chosen",
+    # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
+    # both of its boxes because the map is not implemented, so a turn resolving it cannot
+    # be matched to anything the engine offered. Saying so beats a confirm that stays dark
+    # with the same sentence a half-answered turn gets.
+    "turnActionUnbuilt": "This duty action is not wired to the engine yet",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
