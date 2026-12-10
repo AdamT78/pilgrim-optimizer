@@ -268,20 +268,28 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
         season end when timing.round_number reaches one of them, and _is_final_season_site ends
         the GAME on the fourth. Four drawn rounds, four seasons, four spaces on the alms table.
 
-    ONLY THE THIRD IS THE RULE, AND THE SECOND IS WHY NOBODY NOTICED. On conversions_2p the draw
-    is 1, 5, 13, 21 and the ship's sites agree with it at every round up to 5 -- including round
-    2, which is the round the committed recording is taken at, where both answer three. From
-    round 6 the two never agree again: at round 9 the ship says the season ends this round while
-    four rounds remain, and past round 21 the ship counts down to a fifth season in a game that
-    _is_final_season_site has already ended.
+    ONLY THE THIRD IS THE RULE, and the engine asks it of the round it is moving INTO:
+    `completed_round_number + 1`. So a season resolves as the round BEFORE a drawn one
+    finishes, and a drawn round is where the NEXT season begins.
 
-    SO THE DISAGREEMENT IS ASSERTED AND NOT ASSUMED, at the rounds where the clocks part rather
-    than at the one where they meet. A test taken at the recording's own round proves nothing
-    about which clock produced the number, and that is the test this replaces.
+    THIS USED TO ANSWER WITH THE DRAWN ROUND ITSELF, one too many everywhere and plain
+    nonsense at round 1. `pilgrimage_rounds_from_rolls` normalises the four rolls against
+    the NW one, so site 1 lands on round 1 whatever was rolled -- it is where the ship
+    STARTS -- and the engine can never fire it, because the round being entered is never
+    the first. The board announced "Season ends this round" over a game nobody had played
+    a turn of. Four sites, four seasons: the first marks the opening and the other three
+    close one each, with the fourth ending the game.
+
+    SO THE DISAGREEMENT IS ASSERTED AND NOT ASSUMED. On conversions_2p, with a draw of 1,
+    5, 13, 21 and the ship a round behind, the two clocks now agree at NO round of the
+    game -- which is asserted below rather than stated here, and is a stronger separation
+    than the pair of rounds this used to name. A test taken at the recording's own round
+    proves nothing about which clock produced the number.
 
     Falsify: walk configs/ship.json's sites; divide by rounds_per_season; count to the site after
-    next; answer 1 rather than 0 on a drawn round; count on past the last drawn round; answer 0
-    rather than nothing when no rounds were drawn at all.
+    next; answer 0 on a drawn round rather than on the round before it; end a season at
+    site 1; count on past the last drawn round; answer 0 rather than nothing when no
+    rounds were drawn at all.
     """
     from dataclasses import replace
 
@@ -305,18 +313,33 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
     # three rounds past the last of them to catch a clock that wraps instead of stopping.
     for number in range(1, max(drawn) + 4):
         got = mod._rounds_to_season_end(at_round(number), eng)
-        ahead = [number_drawn - number for number_drawn in drawn if number_drawn >= number]
+        # THE NEXT DRAWN ROUND STRICTLY AFTER THIS ONE, LESS ONE. A drawn round opens a
+        # season; the one before it is the last of the season running now.
+        ahead = [number_drawn - number - 1 for number_drawn in drawn if number_drawn > number]
         want = min(ahead) if ahead else None
         assert got == want, (
-            "at round %d the recorder says %r and the next drawn round is %r away (draw %s)"
+            "at round %d the recorder says %r and the season has %r rounds left (draw %s)"
             % (number, got, want, (drawn,)))
 
     # ---- ZERO MEANS THIS ROUND, said again on its own because it is the edge the wording
-    # downstream turns on: the board prints "Season ends this round" for it.
+    # downstream turns on: the board prints "Season ends this round" for it. It falls on the
+    # round BEFORE a drawn one, which is the last round the season running now contains.
     for number in drawn:
-        assert mod._rounds_to_season_end(at_round(number), eng) == 0, (
-            "round %d is drawn as a season end and is reported as a season still to come"
-            % number)
+        if number - 1 < 1:
+            continue
+        assert mod._rounds_to_season_end(at_round(number - 1), eng) == 0, (
+            "round %d is the last of its season and is reported as a season still to come"
+            % (number - 1))
+    # ---- AND SITE 1 ENDS NOTHING. It is where the ship starts, it is round 1 for every
+    # roll there is, and the engine cannot fire it -- so round 1 is an ordinary round with
+    # a whole season ahead of it.
+    assert 1 in drawn, (
+        "this scenario does not draw site 1 on round 1, so it cannot show that the opening "
+        "site ends nothing: %s" % (drawn,))
+    first = mod._rounds_to_season_end(at_round(1), eng)
+    assert first not in (0, None) and first == min(d for d in drawn if d > 1) - 2, (
+        "round 1 is reported as settling a season, over a game nobody has played a turn "
+        "of: %r" % first)
 
     # ---- AND NOTHING AT ALL WHEN NOTHING WAS DRAWN. scenarios/playtest/pulpit_2p.json carries
     # no pilgrimage rounds, and the page's own guard already says a null prints no footnote. The
@@ -346,18 +369,19 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
         "separated by the draw running out after all")
 
     # ---- AND CONCRETELY, UNDER THE ALIGNMENT THE COMMITTED RECORDING ACTUALLY HAS. It is taken
-    # at round 2 with the ship on 1, so on this path a round sits at position round - 1. That is
-    # the alignment under which the old answer was right at round 2 and wrong from round 6, which
-    # is why the number in the recording did not change when this was corrected.
+    # at round 2 with the ship on 1, so on this path a round sits at position round - 1.
     assert int(scenario.state.ship_position) == int(scenario.state.timing.round_number) - 1, (
-        "the scenario no longer has the ship one behind the round, so the two rounds named "
-        "below no longer say what they were chosen to say")
-    assert mod._rounds_to_season_end(at_round(2), eng) == ship_says(1) == 3, (
-        "round 2 is where the two clocks agree, and they no longer do: draw says %r, ship "
-        "says %r" % (mod._rounds_to_season_end(at_round(2), eng), ship_says(1)))
-    assert mod._rounds_to_season_end(at_round(6), eng) == 7 != ship_says(5), (
-        "round 6 is where they part, and they no longer do: draw says %r, ship says %r"
-        % (mod._rounds_to_season_end(at_round(6), eng), ship_says(5)))
+        "the scenario no longer has the ship one behind the round, so the walk below has no "
+        "alignment to compare against")
+    # THE TWO CLOCKS NOW PART AT EVERY ROUND OF THIS GAME, which is a stronger separation
+    # than the pair of rounds this used to name -- and it fell out of the correction rather
+    # than being arranged: the draw stopped answering with the drawn round and the ship
+    # never did anything else.
+    together = [number for number in range(1, max(drawn) + 1)
+                if mod._rounds_to_season_end(at_round(number), eng) == ship_says(number - 1)]
+    assert together == [], (
+        "the drawn rounds and the ship's configured sites agree at rounds %s, so a reader "
+        "of those rounds cannot tell which clock produced the number" % together)
 
     # ---- NOR THE CADENCE, which is the answer the replaced guard existed to rule out and is
     # still a wrong answer.
@@ -410,8 +434,15 @@ def test_the_capture_carries_the_draw_and_whether_this_round_settles_a_season() 
         assert settled["season_site_index"] == ordinal, (
             "round %d is the %d%s drawn round and is published as site %r"
             % (number, ordinal, "st" if ordinal == 1 else "th", settled["season_site_index"]))
-        assert settled["rounds_to_season_end"] == 0, (
-            "round %d is a drawn round and is not reported as ending the season now" % number)
+        # AND THE COUNTDOWN THERE IS NOT ZERO, because a drawn round OPENS a season rather
+        # than closing one -- the engine resolves the end as the round before it finishes.
+        # The index and the countdown answer two different questions about the same round,
+        # and this is the round where reading one as the other shows.
+        ahead = [later - number - 1 for later in drawn if later > number]
+        assert settled["rounds_to_season_end"] == (min(ahead) if ahead else None), (
+            "round %d is a drawn round and its countdown says %r rather than the %r rounds "
+            "the season it opens has to run"
+            % (number, settled["rounds_to_season_end"], min(ahead) if ahead else None))
 
     # ---- AND NOTHING EITHER WAY WHEN NOTHING WAS DRAWN, which is a real scenario and not a
     # hypothetical: scenarios/playtest/pulpit_2p.json has an empty draw.
