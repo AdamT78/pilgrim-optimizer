@@ -2520,6 +2520,30 @@ var CITY_SEATS = ["p1", "p2", "p3", "p4"].reduce(function(a, id){
 S.occupancy.city = CITY_SEATS;
 S.seat = V2_SEAT;
 
+// TAKING DOWN WHAT A BUILDER PUT UP, SO IT MAY RUN AGAIN.
+//
+// `el` APPENDS, ALWAYS, and for most of this board's life that was simply true: drawStatus,
+// drawArt, drawMarks, drawRound and drawLogo were called once, at the bottom of the file, and
+// nothing ever called them a second time. They are builders, not redraws, and nothing said so
+// because nothing needed to.
+//
+// THEN THE BOARD STARTED SENDING DECISIONS. A decision produces a new position and the board
+// has to draw it, which means running those five again -- and the first attempt simply called
+// them, which appended a SECOND round line, a second season note, a second control stack, a
+// second logo and a second pair of art frames over the first. The art went black because the
+// new frames were empty and sat on top of the old ones; the round and the season note appeared
+// twice at two different places, because the free column had been re-measured between the two.
+//
+// SO EACH ONE TAKES ITS OWN LAST OUTPUT DOWN FIRST, by the ids and classes it gives what it
+// makes. Removing by what the builder itself names is what keeps this honest: a sweep of
+// `board.innerHTML` would take down the grid and the figures too, which other functions own.
+function unbuild(){
+  for (var i = 0; i < arguments.length; i++){
+    var gone = board.querySelectorAll(arguments[i]);
+    for (var k = 0; k < gone.length; k++) gone[k].parentNode.removeChild(gone[k]);
+  }
+}
+
 function el(tag, cls, css, parent){
   var e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -2923,6 +2947,7 @@ function lightFace(slug){
 // =================================================================================================
 // DRAWING. Every element is placed once, from GEO, and then only its contents change.
 function drawStatus(){
+  unbuild("#status");
   var s = GEO.status;
   // THE LINE HEIGHT IS SET, NOT INHERITED. body's `font:13px/1.4` passes down a RATIO, so this
   // box was laying out at 1.4 x its own font size -- 25.2 at 18 -- while geometry held it to the
@@ -3143,6 +3168,7 @@ function controlStack(size){
 }
 
 function drawArt(){
+  unbuild(".art");
   ["actionA","actionB"].forEach(function(slot){
     var a = GEO.slots[slot];
     var art = el("div", "art", box(lifted(a)));
@@ -4676,6 +4702,7 @@ function seatSwatchKey(seat){
 // AND LEVEL WITH THE CARDS, by the pair placeControlColumn() and gridArea() both use: the
 // slot's own y less the lift the row is drawn at.
 function drawLogo(){
+  unbuild("#logo", "#logoink");
   var src = IMAGES["logo"];
   if (!src) return;
   var free = freeColumnWidth();
@@ -4716,6 +4743,7 @@ function drawLogo(){
 }
 
 function drawRound(){
+  unbuild("#roundline", "#seasonline");
   if (!BUILDINGS || !BUILDINGS.round) return;
   var S = GEO.status;
   // THE SAME TYPE AS THE SENTENCE BESIDE IT, ON THE SAME LINE, IN ITS OWN COLOUR. The status
@@ -4760,6 +4788,7 @@ function drawRound(){
 }
 
 function drawMarks(){
+  unbuild("#controls", ".mark");
   var M = GEO.marks;
   // THE WORDING COMES FROM duty_text.json, like every other string the board prints. It was a
   // `labels` object typed here while the marks were placeholders, which is one file restating
@@ -9376,8 +9405,12 @@ function sendDecision(kind, decisionId){
         SENDING = false;
         if (!found) return note("the game is no longer there");
         becomeTheGame();
+        // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
+        // drawCanvas sizes the stage round the board and ends in fit(), and leaving it out is
+        // why the second round line landed at a different x from the first.
         drawPhases();
         draw();
+        drawCanvas();
         done();
       });
     });

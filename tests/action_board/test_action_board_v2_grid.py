@@ -6835,6 +6835,11 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
         "  SAID.push(e); return e; }",
         "var document = {getElementById: function(){ return null; }};",
+        # A BUILDER TAKES ITS OWN LAST OUTPUT DOWN BEFORE IT RUNS, now that it runs more than
+        # once -- a decision sent from the board draws the position that came back. There is no
+        # DOM in here to take anything down from, and what is under test is the words, so the
+        # sweep is a no-op rather than the sandbox growing a document.
+        "function unbuild(){}",
         _function(tmpl, "drawRound"),
         "function at(n){ SAID = []; BUILDINGS.roundsToSeasonEnd = n; drawRound();"
         "  return SAID.map(function(e){ return e.textContent; }); }",

@@ -314,3 +314,61 @@ def test_a_press_carries_the_token_and_redraws_from_what_comes_back():
     # twice, and the second would be refused on a token the board had already replaced.
     assert "if (SENDING) return;" in body, (
         "nothing stops a second press while the first is in flight")
+
+
+def test_a_builder_takes_its_own_last_output_down_before_it_runs():
+    """Falsified by a second round line, a second logo, and art frames that go black.
+
+    `el` APPENDS, ALWAYS. For most of this board's life that was simply true: drawStatus,
+    drawArt, drawMarks, drawRound and drawLogo were called once, at the bottom of the file, and
+    nothing ever called them again. They are builders, not redraws, and nothing said so because
+    nothing needed to.
+
+    THEN THE BOARD STARTED SENDING DECISIONS. A decision produces a new position and the board
+    has to draw it, which means running those five again -- and simply calling them appended a
+    SECOND round line, a second season note, a second control stack, a second logo and a second
+    pair of art frames over the first. The art went black because the new frames were empty and
+    sat on top of the old; the round and the season note appeared twice at two different places,
+    because the free column had been re-measured between the two.
+
+    REPORTED FROM THE BOARD, not caught here. The drive that was supposed to prove the press
+    worked took a screenshot CLIPPED to the seat table, so it saw three rows change and missed a
+    wrecked board six inches to the right.
+
+    AND THE SWEEP IS BY WHAT THE BUILDER ITSELF NAMES. Clearing `board.innerHTML` would take the
+    grid and the figures down too, which other functions own and no one asked to redraw.
+    """
+    tmpl = BOARD_TMPL.read_text(encoding="utf-8")
+    owns = {
+        "drawStatus": ["#status"],
+        "drawArt": [".art"],
+        "drawMarks": ["#controls"],
+        "drawRound": ["#roundline", "#seasonline"],
+        "drawLogo": ["#logo"],
+    }
+    for name, selectors in owns.items():
+        at = tmpl.index("function %s(" % name)
+        head = tmpl[at:at + 240]
+        assert "unbuild(" in head, (
+            "%s appends without taking its last output down, so drawing a second position "
+            "doubles what it makes:\n%s" % (name, head[:200]))
+        for selector in selectors:
+            assert selector in head, (
+                "%s does not sweep %s, which it puts on the board" % (name, selector))
+
+    # AND NOBODY SWEEPS THE WHOLE BOARD, which would take down what these do not own.
+    at = tmpl.index("function unbuild(")
+    body = tmpl[at:tmpl.index("\n}", at)]
+    assert "innerHTML" not in body, (
+        "the sweep empties its container rather than removing what was named:\n%s" % body)
+    assert "querySelectorAll" in body, body[:200]
+
+    # AND THE REDRAW AFTER A DECISION DOES WHAT THE FIRST DRAW DOES. drawCanvas sizes the stage
+    # round the board and ends in fit(); leaving it out is why the duplicate round line landed
+    # at a different x from the original rather than on top of it.
+    at = tmpl.index("function sendDecision(")
+    send = tmpl[at:tmpl.index("\n}\n", at)]
+    for call in ("drawPhases();", "draw();", "drawCanvas();"):
+        assert call in send, (
+            "a decision does not %s, so the board it draws is not the board the page opens "
+            "with:\n%s" % (call[:-2], send))
