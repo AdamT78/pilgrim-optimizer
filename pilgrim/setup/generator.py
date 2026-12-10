@@ -130,13 +130,17 @@ def generate_setup_scenario(
             ),
         },
         "initial_state": {
-            # Both lines below name that seat, and they are not one line twice. The marker is who
-            # HOLDS it, for the whole first round and past the choice about to be made; the active
-            # player is who is being waited on, which is the holder only until they answer. A
-            # generated game always writes the marker, so the seal is drawn from the first frame --
-            # unlike a saved fixture, which may not know.
+            # WHO IS ASKED, AND NOBODY HOLDING THE MARKER, which used to be written here as
+            # well. The marker belongs to whoever is PLAYING FIRST, and at a game that has
+            # just been dealt nobody has played at all -- so there is nothing to put it in
+            # front of. It is placed by the first start-player selection, on the seat that
+            # is named, and the board simply draws no seal until then.
+            #
+            # THE SEAT BEING ASKED IS STILL STATED. Somebody has to answer the opening
+            # question and no piety has been earned to decide it, so the first player board
+            # -- red, which is player_one -- is asked by convention. That is what
+            # `active_player` has always meant and it is the whole of what is written here.
             "active_player": "player_one",
-            "first_player_marker": "player_one",
             "phase": "start_player_selection",
             "setup": {
                 "setup_sow_required": True,

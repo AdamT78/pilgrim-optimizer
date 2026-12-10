@@ -3249,7 +3249,7 @@ def test_every_phase_the_engine_has_is_one_the_strip_can_account_for(tmpl):
             "nothing saying what it is waiting for" % name)
 
 
-def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(tmpl, gen):
+def test_between_turns_the_board_asks_whoever_the_engine_is_asking(tmpl, gen):
     """WHOSE QUESTION IT IS, which between turns is not whose turn it was.
 
     The active player at the end of a round is whoever just finished. The marker holder is the
@@ -3299,15 +3299,27 @@ def test_between_turns_the_board_asks_the_marker_holder_and_lights_neither_chip(
         return _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
                      % (body, body))
 
-    # BETWEEN TURNS: player three has just finished and the marker is player two's.
+    # BETWEEN TURNS: the engine is asking player three, and player two began the round that
+    # is ending -- so the marker is player two's and is NOT who the question is for.
     between = ask("start_player_selection", "player_three", "player_two")
     assert between["boardPhase"] is None, (
         "naming the start player lights a chip: %r" % between["boardPhase"])
     assert between["betweenLine"] == "startPlayer", (
         "the board has no line for the question it is waiting on: %s" % between)
-    assert between["asked"] == 1, (
-        "the board asks seat %r, and the marker is player two's -- so it would show one player's "
-        "board while the line asks a different one to choose" % between["asked"])
+    # THE SEAT ASKED IS THE ENGINE'S `active_player`, which is what it sets at every award.
+    #
+    # THIS USED TO READ THE MARKER, and that worked only while the marker was written to
+    # whoever won the choice. The marker is the thing in front of the player going FIRST,
+    # so reading it here names the player who began the LAST round -- and at a game just
+    # dealt there is no marker to read at all, which is the position the board opens on.
+    assert between["asked"] == 2, (
+        "the board asks seat %r, and the engine is asking player three -- so it would show "
+        "one player's board while the line asks a different one to choose" % between["asked"])
+    # AND THE MARKER BEING ABSENT CHANGES NOTHING, because it was never the answer.
+    opening = ask("start_player_selection", "player_three", None)
+    assert opening["asked"] == 2, (
+        "a board with no marker on the table cannot say who is being asked: %r"
+        % opening["asked"])
 
     # AND DURING A TURN IT IS THE ACTIVE PLAYER, marker or no marker.
     during = ask("sow", "player_three", "player_two")

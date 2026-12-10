@@ -267,8 +267,13 @@ def test_an_opponent_hire_pays_the_owner_before_the_bonus_lands() -> None:
 def test_using_a_box_takes_the_marker_off_the_player_who_would_have_had_it() -> None:
     """The whole point of the thing, shown as a difference between two runs of one position.
 
-    Declining leaves the marker where the piety already put it. Using moves it. Both are played
-    from the same round end, so nothing but the answer differs.
+    Declining leaves the choice with whoever the piety already gave it to. Using takes it.
+    Both are played from the same round end, so nothing but the answer differs.
+
+    AND WHAT IS WON IS THE CHOICE, NOT THE MARKER. The marker belongs to whoever is playing
+    first and does not move at a round end at all -- it waits with the outgoing start
+    player until somebody is named. This test used to assert the opposite, because the
+    award wrote the marker to the decider.
     """
     path = "scenarios/confession_box_effective_piety_tie_break_001.json"
     _scenario, declined_state, declined_events, _asked = _played(path, {})
@@ -283,14 +288,18 @@ def test_using_a_box_takes_the_marker_off_the_player_who_would_have_had_it() -> 
 
     assert declined_marker["deciding_player"] != "player_one"
     assert used_marker["deciding_player"] == "player_one"
-    assert declined_state.first_player_marker is not PlayerId.PLAYER_ONE
-    assert used_state.first_player_marker is PlayerId.PLAYER_ONE
+    assert declined_state.active_player is not PlayerId.PLAYER_ONE
+    assert used_state.active_player is PlayerId.PLAYER_ONE
+    # AND NEITHER RUN MOVED THE MARKER, which is what separates winning the choice from
+    # going first. Both positions are still waiting to be told who begins.
+    assert declined_state.first_player_marker is used_state.first_player_marker
 
     tie_break = dict(_events_of_type(used_events, EventType.START_PLAYER_TIE_BREAK)[0].details)
     assert tie_break["current_start_player"] == "player_two"
     assert tie_break["deciding_player"] == "player_one"
-    # The bonus wins player_one the marker. It does not win them the round: they hold the
-    # marker and have yet to say who begins, so the start player is still player_two.
+    # The bonus wins player_one the choice. It does not win them the round, and it does not
+    # win them the marker: they have yet to say who begins, so the start player is still
+    # player_two and so is whatever the marker is sitting on.
     assert used_state.active_player is PlayerId.PLAYER_ONE
     assert used_state.start_player is PlayerId.PLAYER_TWO
 
@@ -439,4 +448,4 @@ def test_awarding_the_marker_before_the_boxes_resolve_is_caught(
     assert mutant_marker["deciding_player"] != honest_marker["deciding_player"], (
         "the box changed nothing here, so awarding early would not have been visible"
     )
-    assert honest_state.first_player_marker is PlayerId.PLAYER_ONE
+    assert honest_state.active_player is PlayerId.PLAYER_ONE

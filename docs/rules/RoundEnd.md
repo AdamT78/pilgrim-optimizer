@@ -37,19 +37,23 @@ Implemented now:
 - First Player marker awarded on highest effective piety, ties walking clockwise from the
   current `start_player`
 
-  WHICH IS WHAT THE RULES CALL "THE CURRENT HOLDER", and the two names are worth holding
-  together because they look like different seats and are not. The rule reads: *if more than one
-  player shares the highest piety, the start player marker moves clockwise away from the current
-  holder to the first tied player, who then decides who will be start player for the next round.*
-  In the physical game the marker sits with whoever begins the round, so "the current holder" is
-  the seat the round was played from -- `state.start_player`, which is what the tie-break walks
-  from.
+  WHICH IS WHAT THE RULES CALL "THE CURRENT HOLDER". The rule reads: *if more than one
+  player shares the highest piety, the start player marker moves clockwise away from the
+  current holder to the first tied player, who then decides who will be start player for the
+  next round.* The marker sits with whoever begins the round, so "the current holder" is the
+  seat the round was played from -- `state.start_player`, which is what the tie-break walks
+  from, and `state.first_player_marker`, which is the same seat.
 
-  `state.first_player_marker` is NOT that seat. It records who won the last comparison and
-  therefore who gets to CHOOSE, and the two part company the moment a holder names somebody else:
-  with four players, a marker won by p1 who then named p3, and a tie between p1 and p2, walking
-  from the holder gives p2 and walking from the start player gives p1. The engine walks from the
-  start player, which is the rule.
+  THE FIELD USED TO MEAN SOMETHING ELSE and the two names were not the same seat: the
+  marker was written to whoever WON the comparison, so a player who won it and then named
+  somebody else kept it through a round they did not begin. That was the wrong rule --
+  winning the choice and going first are different things, and only the second is what the
+  marker is for. The award now names a decider and moves nothing; the selection places the
+  marker on the player who was named.
+
+  A CONSEQUENCE WORTH STATING: the current holder never wins a tie-break. The walk starts at
+  the seat after them and reaches them last, so whenever two or more are tied somebody else
+  is always found first.
 - Start-player selection as a real decision by the marker holder, in its own phase
 
 Not happening, in two different ways. `ROUND_END_SEQUENCE` in `pilgrim/rules/round_end.py` is
@@ -229,19 +233,22 @@ Legacy NW return game end remains:
 
 ## First Player marker and start-player selection
 
-Two values, not one. The marker holder and the start player are separate pieces of state and are
-allowed to disagree.
+The marker is the thing in front of whoever is playing first, and `start_player` is that same
+seat. Who gets to CHOOSE the next one is a third thing, and it is `active_player` while the
+question is open -- not the marker, which stays where it is until somebody is named.
 
 At round end (if game not over):
 
 1. ask each player who can reach a Confession Box, in turn order, and stop for each answer
 2. compute effective piety = real piety + temporary Confession Box bonus (`+2` when used/hired)
 3. find highest effective piety among real players
-4. if unique highest effective piety: that player receives the First Player marker
-5. if tie: the marker walks clockwise from the current `start_player`
-6. emit `START_PLAYER_MARKER`, set `phase` to `start_player_selection` and `active_player` to the
-   marker holder, and **stop**. `start_player` is not touched: it still names the seat this round
-   was played from, which is what the next tie-break walks from.
+4. if unique highest effective piety: that player decides who begins the next round
+5. if tie: the decision walks clockwise from the current `start_player`, starting at the seat
+   after them, so the current holder is reached last and never wins a tie
+6. emit `START_PLAYER_MARKER`, set `phase` to `start_player_selection` and `active_player` to
+   the decider, and **stop**. Neither `start_player` nor `first_player_marker` is touched:
+   both still name the seat this round was played from, which is what the next tie-break
+   walks from.
 
 The round-end pipeline pauses here. Nothing is skipped by pausing, because awarding the marker is
 the last of the round-end steps.
@@ -249,15 +256,16 @@ the last of the round-end steps.
 Then, as a separate action by that player:
 
 7. `legal_actions` offers one `StartPlayerSelectionAction` per real player, including the holder
-8. applying it sets `start_player` and `active_player` to the chosen player, emits
-   `START_PLAYER_SELECTION`, and moves to `sow`
+8. applying it sets `start_player`, `active_player` and `first_player_marker` to the chosen
+   player, emits `START_PLAYER_SELECTION`, and moves to `sow`
 
 The holder choosing themselves is one of the ordinary options and is not special-cased.
 
 ### Where the marker lives
 
-`GameState.first_player_marker` is the holder, and it is durable: set at a round end, it sits with
-that player through the whole round that follows and is not touched again until the next round end.
+`GameState.first_player_marker` is the seat playing first, and it is durable: set when a start
+player is named, it sits with that player through the whole round they begin -- past the next
+round end, where the award moves nothing -- until the following selection names somebody else.
 In particular `apply_start_player_selection` does **not** move it. A holder who names somebody else
 keeps the marker while that other player begins the round, and that divergence is the rule -- it is
 the only position in which the two values visibly differ, and the play view draws it as the seal
@@ -301,10 +309,11 @@ only reader was the shorter wording.
 
 ### Opening a game
 
-The same decision opens a game. Nobody has any piety yet, so no seat has earned the marker: it
-starts on the **first player board, which is red**, and red is `player_two`. Generated scenarios
-open in phase `start_player_selection` with `active_player` set to that seat, and it says who
-begins. Because setup sow is sown in start-player order, this must be answered before any sowing:
+The same decision opens a game. Nobody has any piety yet, so no seat has earned the choice,
+and nobody has played a turn, so no seat holds the marker -- a generated game writes none at
+all. The question goes to the **first player board, which is red**, and red is `player_one`.
+Generated scenarios open in phase `start_player_selection` with `active_player` set to that
+seat, and it says who begins; the marker is placed on whoever is named. Because setup sow is sown in start-player order, this must be answered before any sowing:
 applying the selection there moves to `setup_sow` rather than to `sow`.
 
 The opening seat is **stated, not walked**. A tie-break walks clockwise from the current

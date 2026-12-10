@@ -8515,31 +8515,48 @@ def test_most_of_the_lit_boards_belong_to_players_who_are_not_acting(tmp_path: P
     assert transcript["askedSeats"][0] == []
 
 
-def test_the_wash_and_the_seal_end_up_on_different_boards(tmp_path: Path) -> None:
-    """THE PAYOFF, played rather than posed. Two boards lit, for two reasons, in a real position.
+def test_the_seal_arrives_on_the_board_that_was_chosen(tmp_path: Path) -> None:
+    """THE PAYOFF, played rather than posed: a seal that is not there, and then is.
 
-    The holder presses somebody else's board. From the next frame the marker is still theirs and
-    the round is not, so the seal and the wash are on different seats -- the first position in this
-    whole game where those two ever disagree, and the one thing a screenshot can show about what
-    the First Player marker is for.
+    A freshly dealt game has no first player, so there is no seal on any board. The seat
+    being asked presses somebody else's board, and from the next frame the seal and the
+    wash are both on THAT board -- the one that was named, not the one that pressed.
+
+    THIS TEST USED TO ASSERT THE OPPOSITE, under its old name: the marker stayed with the
+    player who chose, so the seal and the wash landed on different seats and that was
+    called the one thing a screenshot could show about the rule. It was the wrong rule.
+    What a screenshot shows now is the seal arriving somewhere it was not.
     """
     server = _opening(tmp_path)
-    holder = server.payload["state"]["active_player"]
+    asked = server.payload["state"]["active_player"]
     given_to = next(
-        player for player in _players_the_engine_would_accept(server) if player != holder
+        player for player in _players_the_engine_would_accept(server) if player != asked
+    )
+
+    # NOBODY HAS GONE FIRST, SO NOTHING IS SEALED. Read before the press, because the press
+    # is what makes it true of somebody.
+    assert server.payload["state"]["first_player_marker"] is None
+    opening_page = render_play_view_from_payload(server.payload)
+    assert "data-first-player-seal" not in opening_page, (
+        "a game that has just been dealt draws a First Player seal, so the table names a "
+        "first player before anybody has played a turn"
     )
 
     server.apply(f"start_player_selection:{given_to}", server.payload["state_token"])
 
-    assert server.payload["state"]["first_player_marker"] == holder
+    assert server.payload["state"]["first_player_marker"] == given_to
     assert server.payload["state"]["active_player"] == given_to
 
     page = render_play_view_from_payload(server.payload)
     sealed = re.search(r'<g data-first-player-seal="true" data-player="(\w+)"', page)
     washed = re.findall(r'data-player="(\w+)"[^>]*data-active-seat="true"', page)
-    assert sealed is not None and sealed.group(1) == holder
+    assert sealed is not None, "the seal never arrived on any board"
+    assert sealed.group(1) == given_to
     assert washed == [given_to]
-    assert sealed.group(1) != washed[0]
+    assert sealed.group(1) != asked, (
+        "the seal stayed with the seat that pressed, so the table shows a first player who "
+        "is not the one about to go first"
+    )
 
 
 # ---------------------------------------------------------------------------------------------
