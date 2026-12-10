@@ -2652,6 +2652,10 @@ function endTurnLine(){
 }
 
 function phaseLine(){
+  // A SETUP SOW THAT IS MADE ASKS FOR THE PRESS, and asks first, because every answer below
+  // describes a question still open. "Pick up Acolytes and Sow" under a sow already walked
+  // is an instruction to do the one thing the engine will refuse.
+  if (SETUP_SOW && setupSowMade()) return GEO.lines.setupSowConfirm;
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
   // It used to answer whenever one was running, which was right while every question a recording
@@ -5009,6 +5013,10 @@ function confirmable(){
   // hand already empty, so a board that crossed on the landing alone would walk past it.
   if (S.phase === GEO.sowPhase){
     if (sowRefusable()) return true;
+    // AND A SETUP SOW IS CONFIRMABLE ONCE IT IS ONE OF THE ENGINE'S OFFERS, and not a
+    // moment before. An empty hand is true before the lift as well, so the press used to
+    // be offered at a moment with nothing whatever to confirm.
+    if (SETUP_SOW) return !!setupSowMade();
     // AND WITH NO RECORDING DRIVING, THE PRESS STAYS, because the board cannot tell a sow that
     // is over from one that has not begun -- which is the trap sowDone() has always named and
     // could not escape. A walk knows when it has run out and crosses on the last landing; a
@@ -5154,6 +5162,12 @@ function endTurn(){
 function advancePhase(){
   if (!confirmable()) return false;
   if (S.phase === GEO.sowPhase){
+    // A SETUP SOW IS SENT, NOT CROSSED. It is the one sow on this board whose end is not a
+    // boundary the page may walk over: the engine holds the position, the seat after this
+    // one is waiting on it, and the only thing that moves either is the decision arriving.
+    // The board is redrawn from what comes back rather than from what was pressed.
+    var made = SETUP_SOW && setupSowMade();
+    if (made){ sendDecision("action", made.id); return true; }
     // THE ONLY REASON THE MARK IS THERE IN SOWING: a question that may be refused is REFUSED,
     // rather than the walk being abandoned mid-question. Two shapes of question, and refusing
     // either is a move the engine offers -- a return nobody comes home from, a skip where the
@@ -7804,6 +7818,142 @@ function sowRunOn(){
   SOWRUN = setTimeout(tick, SOW_STEP_MS);
 }
 
+// THE SETUP SOWS THE ENGINE IS OFFERING, lifted out of the legal list by their own type.
+//
+// MATCHED ON THE TYPE AND READ FROM THE FIELDS, the way the start-player press already is. The
+// decision_id is readable and is still a spelling; `origin` and `route` are the engine's own
+// answer to "from where" and "to where, in what order".
+function setupSowOffers(){
+  if (!LEGAL || !LEGAL.action) return null;
+  var routes = [], origins = [], i, one, from;
+  for (i = 0; i < LEGAL.action.length; i++){
+    one = LEGAL.action[i];
+    if (one.type !== "SetupSowAction" || !one.fields) continue;
+    from = one.fields.origin;
+    if (origins.indexOf(from) < 0) origins.push(from);
+    routes.push({id: one.decision_id, origin: from, route: (one.fields.route || []).slice()});
+  }
+  // EVERY ORIGIN THE OFFERS NAME, AND NOT THE FIRST ONE. They are all the City today. A list
+  // costs nothing and does not have to be revisited the day one of them is not.
+  return routes.length ? {origins: origins, routes: routes} : null;
+}
+
+// WHICH OFFERS THIS WALK IS STILL INSIDE, which is the whole of what the board knows.
+function setupStillOffered(){
+  var out = [], i, j, r, same;
+  if (!SETUP_SOW) return out;
+  for (i = 0; i < SETUP_SOW.routes.length; i++){
+    r = SETUP_SOW.routes[i];
+    if (r.route.length < SETUP_WALK.length) continue;
+    same = true;
+    for (j = 0; j < SETUP_WALK.length; j++){
+      if (r.route[j] !== SETUP_WALK[j]){ same = false; break; }
+    }
+    if (same) out.push(r);
+  }
+  return out;
+}
+
+// AND WHICH TILES MAY TAKE THE NEXT ONE DOWN.
+function setupNext(){
+  var live = setupStillOffered(), out = [], i, pos;
+  for (i = 0; i < live.length; i++){
+    pos = live[i].route[SETUP_WALK.length];
+    if (typeof pos === "number" && out.indexOf(pos) < 0) out.push(pos);
+  }
+  return out;
+}
+
+// THE ONE OFFER THIS WALK HAS BECOME, or null while it is still more than one or is short.
+//
+// LENGTH IS WHAT FINISHES IT, not an empty hand. The two agree in every setup position there is
+// -- five in the City, five places to put them -- and they are still different questions, so the
+// one that is actually being asked is the one that is read.
+function setupSowMade(){
+  var live = setupStillOffered(), i;
+  for (i = 0; i < live.length; i++) if (live[i].route.length === SETUP_WALK.length) return live[i];
+  return null;
+}
+
+// WHAT THE BOARD LIGHTS WHILE A SETUP SOW IS THE QUESTION.
+//
+// BEFORE THE LIFT IT IS WHERE YOU MAY LIFT FROM; after it, where the engine will still take a
+// placement. Once the sow is made nothing is lit, because there is nothing left to answer -- the
+// press is the only thing remaining and it is not a tile.
+function setupOffers(){
+  S.offers = {};
+  if (!SETUP_SOW) return;
+  var want = S.hand.length ? setupNext() : (S.lifted ? [] : SETUP_SOW.origins);
+  want.forEach(function(pos){
+    // POSITION TO TILE THROUGH THE SAME TWO FUNCTIONS EVERYTHING ELSE USES. The position list
+    // is the engine's canonical order and is identical in every recording and every payload --
+    // guarded, not assumed -- and the DEAL those functions read is this game's, taken from the
+    // position before anything is keyed against it.
+    var slug = sowSlug(pos);
+    if (slug) S.offers[slug] = true;
+  });
+}
+
+// ONE PLACEMENT OF A SETUP SOW, which is a drop and the walk remembering where.
+function setupPlace(pos){
+  var slug = sowSlug(pos);
+  if (!slug || !dropAt(slug)) return false;
+  SETUP_WALK.push(pos);
+  return true;
+}
+
+// AND A STEP NOBODY HAS TO CHOOSE IS TAKEN FOR YOU, on the recording's own clock.
+//
+// THE SAME BARGAIN sowRunOn MAKES, and for the same reason: a tile that is the only one offered
+// is not a question, and making somebody click it is making them confirm the board's arithmetic.
+// Reported after the setup sow became the engine's: sowing stopped being automatic where no
+// choice was involved, because the run only ever asked a recording.
+function setupRunOn(){
+  sowStopRun();
+  if (!SETUP_SOW || !S.hand.length || setupNext().length !== 1) return;
+  // ASKED FOR LESS MOTION, SO THE TRAVEL GOES AND THE RESULT STAYS -- one cue, not eight.
+  if (lessMotion()){
+    var spin = 0, only;
+    while (S.hand.length && (only = setupNext()).length === 1 && spin++ < 64) setupPlace(only[0]);
+    sfx("place"); setupOffers(); sowDraw();
+    return;
+  }
+  var mine = ++SOWTOKEN;
+  SOWRUN = setTimeout(function(){
+    if (mine !== SOWTOKEN) return;
+    SOWRUN = null;
+    var next = setupNext();
+    if (!S.hand.length || next.length !== 1 || !setupPlace(next[0])) return;
+    sfx("place"); setupOffers(); sowDraw();
+    setupRunOn();
+  }, SOW_STEP_MS);
+}
+
+// A CLICK WHILE THE ENGINE IS ASKING FOR A SETUP SOW.
+//
+// AND THE SECOND LIFT IS WHAT THIS WAS WRITTEN FOR. A seat sows once at setup and the engine
+// will not take another, but the by-hand sow had nothing to stop one: reported from the board as
+// player one picking their Acolytes back up and carrying on after their setup sow was made,
+// while the seat after them waited for a decision that was never sent.
+function setupSowClick(slug){
+  var pos = sowPos(slug), holding = S.hand.length > 0;
+  if (holding){
+    if (setupNext().indexOf(pos) < 0) return false;
+    if (!setupPlace(pos)) return false;
+  } else {
+    if (S.lifted) return false;
+    if (SETUP_SOW.origins.indexOf(pos) < 0) return false;
+    if (!liftFrom(slug)) return false;
+    S.lifted = true;
+  }
+  // THE SAME TWO CUES THE OTHER TWO SOWS USE, for the same two gestures.
+  sfxWake(); sfx(holding ? "place" : "lift");
+  setupOffers();
+  sowDraw();
+  setupRunOn();
+  return true;
+}
+
 function sowClick(slug){
   // THE RECORDING DRIVES IF ONE IS RUNNING, and the hand-worked version is what is left
   // when it is not. Two ways to sow is one too many to have live at the same time.
@@ -7825,6 +7975,10 @@ function sowClick(slug){
     if (sowFinishedItself()) crossToAction();
     return true;
   }
+  // AND THE ENGINE DRIVES A SETUP SOW, which is the third of the three and the only one
+  // whose offers arrive without a recording. It comes before the by-hand branch below for
+  // the same reason the walk does: two ways to sow is one too many to have live at once.
+  if (SETUP_SOW) return setupSowClick(slug);
   // ASKED BEFORE THE MOVE, because the move is what changes the answer.
   var holding = S.hand.length > 0;
   // AND A HAND-WORKED SOW MAY PUT PEOPLE DOWN ANYWHERE, which it could not do at all before.
@@ -9364,6 +9518,21 @@ var BETWEEN = null;
 // "Setup" over one would be the board announcing an opening that finished long ago.
 var SETUP = null;
 
+// AND THE SOW THE ENGINE IS OFFERING THIS SEAT, with how far the board has walked into it.
+//
+// THE BY-HAND SOW USED TO PUT PEOPLE DOWN ANYWHERE, and said so in as many words: with no
+// recording the page knows nothing about where a sow may go, so it does not get to refuse a
+// tile either. That was the honest answer while nothing had told it. `/actions.json` tells
+// it -- a setup sow arrives as `{origin, route}` and there are six of them -- so the board
+// now refuses what the engine did not offer, and refuses it from the engine's own list
+// rather than from a rule written here.
+//
+// NULL WHENEVER THAT IS NOT THE QUESTION, which is a recorded board, a position past the
+// opening, and every page with no game behind it.
+var SETUP_SOW = null;
+//: the positions this walk has put somebody on, in order. The prefix that picks the offer.
+var SETUP_WALK = [];
+
 // EVERYTHING THE SERVER SAYS MAY BE DECIDED FROM THIS POSITION, and the token it was read at.
 //
 // THE TOKEN IS WHY THIS IS STORED RATHER THAN FETCHED AT THE MOMENT OF A PRESS. A decision is
@@ -9474,6 +9643,15 @@ function takeThePosition(got){
   // one fact, and the two would agree right up until they did not.
   }
   LEGAL = got[4] || null;
+  // AND THE SETUP SOW THIS SEAT IS BEING OFFERED, read off that same list.
+  SETUP_SOW = setupSowOffers();
+  // EVERY POSITION IS A NEW QUESTION, so nothing is carried into it. Without this the seat
+  // after a sent setup sow opened holding the last seat's lift -- `S.lifted` still true,
+  // so their own Acolytes could not be picked up at all.
+  SETUP_WALK = [];
+  S.hand = [];
+  S.lifted = false;
+  setupOffers();
 }
 
 // SENDING A DECISION, WHICH IS THE ONE THING THIS BOARD COULD NOT DO.

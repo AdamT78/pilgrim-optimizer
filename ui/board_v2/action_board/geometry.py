@@ -1423,6 +1423,12 @@ LINES = {
     # neither: which seat is being asked is a fact of the position, and this file has never
     # known one.
     "setup": "Setup",
+    # AND THE ONE PRESS A SETUP SOW ENDS WITH, which is a sentence the sow phase has not
+    # needed before. A turn's own sow crosses into Action when the last acolyte lands --
+    # the board can see it is finished and a press that can only mean "yes, I have
+    # finished" is a press for nothing. A SETUP sow ends somewhere the board cannot go on
+    # its own: the engine has to be told, and the seat after this one is waiting on it.
+    "setupSowConfirm": "Confirm the setup sow",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
