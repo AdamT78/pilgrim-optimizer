@@ -14157,7 +14157,19 @@ def test_the_count_comes_from_the_offers_and_never_from_the_duty_value(tmpl, geo
     and a counter reading "(0/2)" would wait for two presses that can never be made: step II is
     not a question here at all, and the turn is complete the moment step I is answered.
 
-    Falsify: take the count from the reading's duty value; open step II when nothing is paid.
+    AND THE LINE STAYS ON STEP I THERE RATHER THAN FALLING SILENT, which is the half of this that
+    changed. It used to go quiet once step I was answered on a tile paying nothing -- no question
+    left, so nothing said -- and what filled the gap was the board's generic "Select a Duty Action
+    where your Acolytes stand", printed over a turn that had already chosen one, with the confirm
+    lit beside it. Reported from use. A line names the action you are standing in, and having
+    finished answering it is not the same as not being in it.
+
+    WHAT DID NOT CHANGE IS THE COUNTER. Step I's text carries none, so staying on it says the
+    duty value and the step and promises nothing: the "(0/2)" this test was written against is
+    still impossible, and is still what step II's text alone would print.
+
+    Falsify: take the count from the reading's duty value; open step II when nothing is paid; go
+    silent once step I is answered; print a counter on step I.
     """
     order = _tithe_token()["order"]
     pre = _tax_prelude(tmpl, geo, _tax_offers([()], order))
@@ -14179,8 +14191,18 @@ def test_the_count_comes_from_the_offers_and_never_from_the_duty_value(tmpl, geo
         "be made")
     assert got["made"] is True, (
         "the turn is not complete once step I is answered, and there is nothing else to answer")
-    assert got["line"] is None, (
-        "the board is still asking a question after the last one was answered: %r" % got["line"])
+    after = got["line"]
+    assert after is not None, (
+        "the line fell silent once step I was answered, so the generic duty-action prompt comes "
+        "back over a turn that has already chosen one")
+    assert after == got["before"]["line"], (
+        "the line moved off step I when there was no step II to move to: %r became %r"
+        % (got["before"]["line"], after))
+    assert geo.as_dict()["lines"]["taxStep2"] not in after, (
+        "the line went to step II on a tile that pays nothing: %r" % after)
+    assert "/" not in after, (
+        "the line prints a counter where there is nothing to count, so it waits for presses "
+        "nobody can make: %r" % after)
     # AND THE LINE NAMES THE DUTY VALUE WHILE STEP I IS OPEN, which is the number's own job.
     said = got["before"]["line"]
     assert geo.as_dict()["lines"]["dutyValue"].replace("%s", "2") in said, (
