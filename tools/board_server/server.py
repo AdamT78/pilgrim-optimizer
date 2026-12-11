@@ -13,6 +13,7 @@ framework for six routes would be the first one.
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     GET  /duty.json      the duty strength and value one offered turn would settle on
     POST /decide         {kind, decision_id, token?}               -- take one
+    POST /restart        {}                                        -- this turn, taken back
     GET  /transcript.json the whole game as a setup and a list: the save file
 
 ONE GAME IN MEMORY, AND THAT IS NO LONGER THE SAME LIMITATION IT WAS. The old server said losing
@@ -93,6 +94,29 @@ class BoardServer(ThreadingHTTPServer):
 
     def resume_game(self, raw: dict) -> dict:
         self.session = Session(Transcript.from_json(raw))
+        return self.described()
+
+    def restart_turn(self) -> dict:
+        """The same game with the turn in progress taken back.
+
+        WHICH DECISIONS THOSE ARE IS THE SESSION'S ANSWER AND NOT THIS FILE'S. `turn_began_at`
+        counts them as the game is replayed, from the engine's own turn progress; a server
+        walking back over the list looking for ids that look like a turn's would be a second
+        opinion about what a turn is made of, held by the one component here that has no rules in
+        it.
+        """
+        session = self.game()
+        kept = session.turn_began_at
+        # NOTHING SENT IS NOT A FAILURE AND IS NOT A REBUILD EITHER. Through the whole of a turn
+        # being assembled, and through the whole of the setup, the count is the length of the list
+        # and there is nothing to take back -- so the position stands and the caller is told where
+        # it stands. A client therefore needs no test for which phase it is in before pressing.
+        if kept == len(session.transcript.decisions):
+            return self.described()
+        # AND IT IS A REPLAY, NOT A REVERSAL. The position is a cache of the transcript, so the
+        # way back to a shorter transcript is the way to any transcript: play it again. There is
+        # no undo in the rules and there must not be one here.
+        self.session = Session(session.transcript.truncated_to(kept))
         return self.described()
 
     # ---------------------------------------------------------------- reading
@@ -282,7 +306,7 @@ class BoardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:                   # noqa: N802
         route = self.path.split("?", 1)[0]
         server = self.server
-        if route not in ("/start", "/decide"):
+        if route not in ("/start", "/decide", "/restart"):
             self._send(404, {"error": "no route %s" % route})
             return
         try:
@@ -290,7 +314,13 @@ class BoardHandler(BaseHTTPRequestHandler):
         except Refused as no:
             self._send(400, {"error": str(no)})
             return
-        if route == "/start":
+        if route == "/restart":
+            # NO TOKEN, AND THAT IS NOT AN OVERSIGHT. A token refuses a decision CHOSEN from a
+            # position the game has moved on from, and this names no choice: "take back whatever
+            # this turn has" is about the position the game is in when the press arrives, which
+            # is the only position it could be about.
+            self._answer(server.restart_turn)
+        elif route == "/start":
             if "transcript" in body:
                 self._answer(lambda: server.resume_game(body["transcript"]))
             else:

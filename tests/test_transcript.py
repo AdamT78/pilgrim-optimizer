@@ -246,6 +246,116 @@ def test_undo_is_truncation_and_lands_on_the_position_that_was_there():
         session.transcript.truncated_to(99)
 
 
+def test_the_turn_in_progress_is_the_one_a_restart_takes_back():
+    """Falsified by reading the shape of a turn off the ids, and by walking past its top.
+
+    THE BOARD'S RESTART MARK MEANS "PUT THIS TURN BACK WHERE IT STARTED". Over a recording the
+    page can answer that from a snapshot of itself; over a game it cannot, because a whole turn is
+    a decision that has been SENT -- and between the two decisions a turn is made of, the board
+    sits at the end of its turn with that action already in the list. Re-reading the position
+    there lands on the position the board is already drawing, which is a mark that can be pressed
+    and does nothing. `turn_began_at` is the count that answers it and `truncated_to` is the rest.
+
+    READ OFF `turn_progress` AND NOT OFF THE IDS. A turn is a committed building step or two, then
+    the whole-turn action, then the end of it; spelling that out as a walk back over the ids that
+    look like a turn's would put the shape of a turn in a second place, to go stale the first time
+    a turn grows another kind of decision.
+
+    AND IT IS THE LENGTH OF THE LIST WHENEVER NOTHING OF THE TURN HAS BEEN SENT -- the whole of
+    the setup included, where there is no turn at all and the seats that have already sown must
+    not be reached into.
+    """
+    session = Session.start(player_count=2, seed=SEED_THAT_REACHES_A_TURN_STEP)
+    assert session.turn_began_at == 0, "a game nobody has played has a turn behind it"
+
+    seen_untouched = seen_touched = 0
+    # AND THE TWO WAYS A TURN GETS TOUCHED ARE COUNTED SEPARATELY, because they are two fields of
+    # the progress and a predicate reading only one of them would pass everything below. A
+    # committed building step fills `used_buildings`; the whole-turn action sets
+    # `resolution_committed`. See SEED_THAT_REACHES_A_TURN_STEP.
+    by_step = by_resolution = 0
+    for _ in range(16):
+        legal = session.legal()
+        pool = [(KIND_TURN_STEP, o) for o in legal[KIND_TURN_STEP]]
+        pool += [(KIND_ACTION, o) for o in legal[KIND_ACTION]]
+        if not pool:
+            break
+        steps = [one for one in pool if one[0] == KIND_TURN_STEP]
+        kind, option = steps[0] if steps else pool[0]
+        session.decide(kind, option["decision_id"])
+
+        taken = len(session.transcript.decisions)
+        began = session.turn_began_at
+        assert 0 <= began <= taken, (
+            "%d decisions stand before a turn in a game of %d" % (began, taken))
+        progress = session.state.turn_progress
+        untouched = not (progress.resolution_committed or progress.used_buildings
+                         or progress.events)
+        # THE COUNT AND THE ENGINE'S OWN PROGRESS ARE ONE FACT. Nothing to take back is exactly
+        # a turn nothing has been taken in, and the two drifting apart is the whole failure.
+        assert (began == taken) is untouched, (
+            "after %d decisions the count says %s and the turn progress says %s"
+            % (taken, "nothing to take back" if began == taken else "a turn to take back",
+               "untouched" if untouched else "touched"))
+        # AND EVERYTHING IT WOULD DROP IS THE ACTING SEAT'S OWN, which is the one thing a restart
+        # must not be able to get wrong: a turn belongs to one player, so taking it back cannot
+        # undo anybody else's decision.
+        asked = session.state.active_player.name.lower()
+        for dropped in session.transcript.decisions[began:]:
+            assert dropped.seat == asked, (
+                "taking back the turn in progress would drop %s's %s while %s is being asked"
+                % (dropped.seat, dropped.decision_id, asked))
+        # AND A SESSION THAT REPLAYED THE LIST COUNTS THE SAME, which is not free: the count is
+        # kept as decisions are applied, and the replay in __init__ and the one decision decide()
+        # takes are two paths to that.
+        assert Session(session.transcript).turn_began_at == began, (
+            "a resumed game disagrees about where its turn began, after %d decisions" % taken)
+
+        if untouched:
+            seen_untouched += 1
+        else:
+            seen_touched += 1
+            by_step += bool(progress.used_buildings)
+            by_resolution += bool(progress.resolution_committed)
+            # ---- AND THE TURN PUT BACK IS A TURN NOTHING HAS BEEN TAKEN IN.
+            shorter = session.transcript.truncated_to(began)
+            assert len(shorter.decisions) < taken, "the truncation kept the whole turn"
+            back = position_at(shorter)
+            assert not (back.turn_progress.resolution_committed
+                        or back.turn_progress.used_buildings
+                        or back.turn_progress.events), (
+                "the turn was put back to a position with part of a turn already in it")
+            assert back.active_player.name.lower() == asked, (
+                "the turn was put back into somebody else's turn")
+
+    assert seen_untouched and seen_touched, (
+        "the walk only ever saw %d untouched and %d touched positions, so the two halves of this "
+        "were not both reached" % (seen_untouched, seen_touched))
+    assert by_step and by_resolution, (
+        "a turn was seen touched by a committed step %d times and by a whole turn's resolution %d "
+        "times, so one of the two fields that make a turn touched was never exercised"
+        % (by_step, by_resolution))
+
+
+def test_nothing_of_the_setup_is_taken_back_by_a_restart():
+    """Falsified by a count that treats a finished setup sow as part of a turn.
+
+    THIS IS THE CASE THAT WOULD REACH ANOTHER SEAT. During the opening every seat sows in turn and
+    each sow is SENT, so a count walking back over "the decisions since the last end of turn"
+    would, pressed by the second seat, take back the first seat's completed sow -- which no
+    restart may do and which no phase test in the board would have caught.
+    """
+    session = Session.start(player_count=2, seed=1234)
+    for _ in range(3):
+        legal = session.legal()[KIND_ACTION]
+        assert legal, "the opening ran out of actions"
+        session.decide(KIND_ACTION, legal[0]["decision_id"])
+        assert session.turn_began_at == len(session.transcript.decisions), (
+            "a restart during the opening would take back %r"
+            % [d.decision_id for d in
+               session.transcript.decisions[session.turn_began_at:]])
+
+
 def test_a_session_resumed_from_a_transcript_stands_where_it_left_off():
     """Falsified by a session that only works when it played the game itself.
 

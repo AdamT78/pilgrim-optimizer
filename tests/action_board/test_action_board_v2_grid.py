@@ -14537,17 +14537,28 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
     to be in Sowing -- so the restart put all five acolytes back in the City under a board still
     reading Round 1, with the seats before this one un-sown. Reported as exactly that.
 
-    AND THE POSITION IS THE ANSWER, because nothing has been sent. A whole turn is ONE decision
-    and the board sends it at the confirm, so while a turn is being assembled the engine stands
-    where the turn began -- no transcript to truncate, nothing to take back, and no way to reach
-    another seat.
+    AND THE POSITION ALONE WAS THE ANSWER FOR HALF A TURN. A turn is TWO decisions -- the whole
+    turn, then the end of it -- so between them the action has been SENT, and re-reading there
+    lands on the position the board is already drawing. The mark was live, lit, and did nothing,
+    which is how it was reported. So the game is asked to take the turn back FIRST, and the
+    re-read is what it already was; where nothing of the turn has been sent the server keeps every
+    decision, which is why there is no phase test on this side.
 
     Falsify: restore the snapshot over a served game; ask the game over a recording; read the
-    position while a decision is in flight.
+    position while a decision is in flight; read it back without asking for the turn first.
     """
     pre = "\n".join([
         "var SERVED = false, SENDING = false, TURN_OPENED = null;",
         "var did = [];",
+        # A SYNCHRONOUS THENABLE, because what is being checked is ORDER and not timing: which
+        # of the two things the restart does happens first, and whether the other one happens at
+        # all. A real promise would defer both past the end of this expression.
+        "var TOLD = true;",
+        # AND IT RECORDS THE DOOR AS IT FINDS IT, so "holds it while it runs" is something this
+        # can fail on rather than something the comment above it asserts.
+        "function tellTheGame(path, said){ did.push('told:' + path + ':sending=' + SENDING);"
+        " return {then: function(f){ if (TOLD) f({}); return this; },"
+        "         catch: function(f){ if (!TOLD) f(new Error('the game refused')); return this; }}; }",
         "function sowStopRun(){ did.push('stopped'); }",
         "function restoreTurn(s){ did.push('restored:' + s); return true; }",
         "function drawGrid(){ did.push('grid'); } function sowDraw(){ did.push('sow'); }",
@@ -14574,6 +14585,18 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
     assert served["did"].index("stopped") < served["did"].index("asked"), (
         "the walk was still running while the position was read, so a tick can land on the "
         "board after it has been put back: %s" % served["did"])
+    # ---- AND THE TURN IS TAKEN BACK BEFORE THE POSITION IS READ, which is the whole of the fix.
+    assert "told:/restart:sending=true" in served["did"], (
+        "the restart read the position without asking the game to take the turn back with the "
+        "door held, which is the press that did nothing at the end of every turn: %s"
+        % served["did"])
+    assert (served["did"].index("told:/restart:sending=true")
+            < served["did"].index("asked")), (
+        "the position was read before the turn was taken back, so the board drew the position it "
+        "was already drawing: %s" % served["did"])
+    assert served["did"].count("told:/restart:sending=true") == 1, (
+        "the turn was taken back more than once in one press, which walks past the top of this "
+        "turn and into the one before it: %s" % served["did"])
 
     # ---- AND A RECORDING IS STILL PUT BACK FROM THE SNAPSHOT, which is all it has.
     recorded = ask("SERVED = false; TURN_OPENED = 'the turn as it opened';"
@@ -14582,6 +14605,8 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
         "a board with no game behind it no longer restores its own snapshot: %s" % recorded)
     assert "asked" not in recorded["did"], (
         "a board with no game behind it asked a server that is not there: %s" % recorded["did"])
+    assert not [d for d in recorded["did"] if d.startswith("told:")], (
+        "a board with no game behind it asked one to take a turn back: %s" % recorded["did"])
 
     # ---- NOTHING TO GO BACK TO IS NOT A FAILURE.
     empty = ask("SERVED = false; TURN_OPENED = null;"
@@ -14603,6 +14628,23 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
         "a restart against a game that is no longer there said nothing: %s" % gone["did"])
     assert "became" not in gone["did"], (
         "the board redrew itself from a game it could not read: %s" % gone["did"])
+
+    # ---- AND A REFUSED TAKE-BACK IS SAID OUT LOUD AND DRAWS NOTHING.
+    refused = ask("SERVED = true; TOLD = false;"
+                  " var out = restartTurn(); return {out: out, did: did, sending: SENDING};")
+    assert [d for d in refused["did"] if d.startswith("note:")], (
+        "a restart the game refused said nothing, so it looks like a press that never "
+        "registered: %s" % refused["did"])
+    assert "asked" not in refused["did"], (
+        "the board read a position back from a take-back that was refused: %s" % refused["did"])
+    # AND THE DOOR IS LET GO OF AGAIN. A restart holds it while it runs, for the reason a decision
+    # does; one that kept hold of it after a refusal would leave the board unable to press
+    # anything at all.
+    assert refused["sending"] is False, (
+        "a refused restart left the board thinking a decision was still in flight")
+    done = ask("SERVED = true; var out = restartTurn(); return {sending: SENDING, out: out};")
+    assert done["sending"] is False, (
+        "a finished restart left the board thinking a decision was still in flight")
 
 
 def test_the_restart_clears_nothing_a_new_position_does_not(tmpl):

@@ -31,6 +31,7 @@ from typing import Any
 
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.actions import action_id
+from pilgrim.model.state import GameState, TurnProgress
 from pilgrim.rules.transition import (
     apply_action,
     apply_turn_step,
@@ -278,6 +279,34 @@ def position_at(transcript: Transcript, index: int | None = None):
     return state
 
 
+# AND WHETHER THE TURN IN PROGRESS HAS BEEN TOUCHED YET, which is the whole of what "start this
+# turn again" needs to know.
+#
+# NOT READ OFF THE IDS. A turn is a committed building step or two, then the whole-turn action,
+# then the end of the turn -- and spelling that out as "walk back over the ids that look like a
+# turn's" would put the shape of a turn in a second place, to go stale the first time a turn grows
+# another kind of decision. position_at says the rule above: the ids are re-derived and never
+# trusted, and this is the same reason wearing different clothes.
+#
+# `turn_progress` IS ALREADY THE ANSWER AND IS THE ENGINE'S OWN. It is blank on entry to a turn,
+# collects the buildings a committed step has used and the events they raised, carries
+# `resolution_committed` from the moment the whole-turn action lands, and is wiped by the end of
+# the turn. So the last position at which it was blank is where the turn in progress began.
+#
+# AND IT IS ASKED AS ONE COMPARISON AND NOT AS A LIST OF ITS FIELDS. Written out as "no
+# resolution, no buildings used, no events", every clause was redundant: the fields move together,
+# so mutation could delete any one of the three and nothing failed. A blank progress is the fact,
+# `TurnProgress()` IS the blank one, and a fourth field added to it is covered by this line on the
+# day it arrives rather than quietly left out of it.
+#
+# AND THE SETUP NEEDS NO CLAUSE OF ITS OWN, which is the part worth saying out loud. Before the
+# first turn there is no turn, so this is true at every position there -- and a restart pressed
+# during the opening therefore takes nothing back, rather than reaching into the setup sow of a
+# seat that has already finished one.
+def _untouched_turn(state: GameState) -> bool:
+    return state.turn_progress == TurnProgress()
+
+
 class Session:
     """A game being played: a transcript, and the position it has reached.
 
@@ -293,6 +322,10 @@ class Session:
         loaded = _loaded(transcript.setup, pathlib.Path(self._workspace.name))
         self.config = loaded.config
         self.state = loaded.state
+        # AND THE TWO COUNTS A TURN TAKEN BACK NEEDS, kept as the game is replayed rather than
+        # worked out afterwards from the list. See turn_began_at.
+        self._taken = 0
+        self._turn_began = 0
         for decision in transcript.decisions:
             self._advance(decision)
 
@@ -318,6 +351,26 @@ class Session:
                 for s in turn_steps(self.state, self.config)
             ],
         }
+
+    @property
+    def turn_began_at(self) -> int:
+        """How many decisions stood before the turn in progress began.
+
+        FOR TAKING A TURN BACK, which is `truncated_to(turn_began_at)` and nothing besides. The
+        board's restart mark means "put this turn back where it started", and until there was an
+        engine behind the board that was a snapshot the page took of itself. Over a served game it
+        has to be this instead: a whole turn is a decision that has been SENT, and a picture of
+        the board before it was sent is not the same thing as the game not having had it.
+
+        AND IT IS THE LENGTH OF THE LIST WHEN NOTHING OF THE TURN HAS BEEN SENT, so a caller
+        needs no test of its own for that case: the truncation keeps everything, which is the
+        honest answer to "take back the nothing I have done".
+
+        AND IT NEVER REACHES ANOTHER SEAT. Everything after this count was decided inside the turn
+        in progress, and a turn belongs to one player -- so taking it back cannot undo anybody
+        else's decision, which is the one thing a restart must not be able to do.
+        """
+        return self._turn_began
 
     def decide(self, kind: str, decision_id: str, *, role: str = ROLE_HUMAN) -> Decision:
         """Take one decision: match it, apply it, and write it down.
@@ -348,3 +401,9 @@ class Session:
         else:
             step = _match(turn_steps(self.state, self.config), decision.decision_id, turn_step_id)
             self.state = apply_turn_step(self.state, self.config, step)
+        # AND THE COUNT IS KEPT HERE BECAUSE EVERY DECISION PASSES THROUGH HERE. The replay in
+        # __init__ and the one decision decide() takes have nothing else in common, and a caller
+        # that had to remember to count is the shape of mistake this file has already made twice.
+        self._taken += 1
+        if _untouched_turn(self.state):
+            self._turn_began = self._taken

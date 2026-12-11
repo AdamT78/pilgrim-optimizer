@@ -298,13 +298,32 @@ def test_a_press_carries_the_token_and_redraws_from_what_comes_back():
 
     A REFUSAL IS SHOWN. The commonest one is the stale token, and a board that quietly did
     nothing would look exactly like a board that had not registered the click.
+
+    AND THE POST ITSELF IS READ IN THE ONE PLACE THAT MAKES IT. There are two things to say to the
+    game now -- take this decision, and take this turn back -- so the fetch, the method and the
+    unwrapping of a refusal live in `tellTheGame` and the press names the route and the token. A
+    second copy of that unwrapping is a second chance to swallow the sentence that says what went
+    wrong, which is the failure these last two assertions are about.
     """
     tmpl = BOARD_TMPL.read_text(encoding="utf-8")
-    at = tmpl.index("function sendDecision(")
-    body = tmpl[at:tmpl.index("\n}\n", at)]
+
+    def _body(name):
+        at = tmpl.index("function %s(" % name)
+        return tmpl[at:tmpl.index("\n}\n", at)]
+
+    body = _body("sendDecision")
+    told = _body("tellTheGame")
     assert "token: LEGAL && LEGAL.token" in body, (
         "the press does not carry the position it was taken from:\n%s" % body[:400])
-    assert '"/decide"' in body and 'method: "POST"' in body, body[:300]
+    assert '"/decide"' in body, body[:300]
+    assert 'method: "POST"' in told and "fetch(" in told, (
+        "the one place that speaks to the game does not post:\n%s" % told[:300])
+    assert "answer.ok" in told and "body.error" in told, (
+        "a refusal arrives as a status nobody can read rather than as the server's own "
+        "words:\n%s" % told)
+    assert 'method: "POST"' not in body and "fetch(" not in body, (
+        "the press makes its own request beside tellTheGame, so there are two places a refusal "
+        "can be swallowed:\n%s" % body)
     assert "findTheGame(" in body, (
         "the board does not ask for the position the decision produced, so it would redraw the "
         "one it pressed from")
