@@ -8774,7 +8774,28 @@ def _allocation_move_sequences(
                 next_path = (*current_path, move)
                 next_outcome = allocation_outcome(next_path)
                 key = (next_outcome, depth)
-                if not requires_second_acolyte_placement or next_second_placements:
+                # AND AN ARRANGEMENT THAT MOVES NOBODY IS NOT A TURN ANYBODY CAN TAKE. A
+                # sequence that returns every acolyte where it found it nets to the empty
+                # outcome, and this offered it: 29 of what were then 1,709 scenario-corpus
+                # allocation offers, leaving 1,680. Every one of the 29 was two moves long --
+                # out, and straight back -- and fifteen of them paid to hire the Infirmary in
+                # order to do it, which the note above already calls a hire not worth offering.
+                #
+                # DROPPED FROM WHAT IS OFFERED, NOT FROM THE WALK. The detour stays on the
+                # frontier below, and the honest reason is that it is not worth removing rather
+                # than that removing it would break something. Measured: pruning it from the
+                # frontier too changes nothing any test in this repo can see, because a detour
+                # can be moved to the END of a path -- [out, back, X] and [X, out, back] spell
+                # one outcome at one length, and only the second survives such a prune. So the
+                # change is kept at the one place it is definitely about: what gets offered.
+                #
+                # AND IT STRANDS NOBODY. The empty outcome needs at least two moves, so any
+                # position offering it also offers the one-move arrangement that is its first
+                # half. Measured over the corpus: no scenario where it was the only allocation
+                # turn, and none where it was the only legal action at all.
+                if next_outcome and (
+                    not requires_second_acolyte_placement or next_second_placements
+                ):
                     by_outcome_and_depth.setdefault(key, next_path)
                 frontier_key = (next_outcome, next_second_placements)
                 if frontier_key in next_frontier_keys:

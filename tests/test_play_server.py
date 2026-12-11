@@ -3519,10 +3519,16 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
 
     expected_shapes = Counter(
         {
-            ("choice", ("hire", "resource", "resource", "arrangement")): 198,
-            ("fixed", ("hire", "resource", "arrangement")): 110,
+            # THE THREE ARRANGEMENT SHAPES CAME DOWN BY FIFTEEN BETWEEN THEM when the no-op
+            # arrangement was withdrawn -- 198 to 189, 110 to 106 and 44 to 42. Fifteen is the
+            # number of out-and-back allocations that were offered WITH an Infirmary hire, which
+            # is a player paying for a move and then moving nobody; every shape without an
+            # arrangement in it is untouched, which is what says the withdrawal reached nothing
+            # else.
+            ("choice", ("hire", "resource", "resource", "arrangement")): 189,
+            ("fixed", ("hire", "resource", "arrangement")): 106,
             ("choice", ("hire", "resource", "resource")): 51,
-            ("choice", ("hire", "resource", "arrangement")): 44,
+            ("choice", ("hire", "resource", "arrangement")): 42,
             ("none", ("hire", "resource", "arrangement")): 36,
             ("none", ("hire", "arrangement")): 29,
             ("fixed", ("hire", "resource", "combination")): 20,
@@ -3539,8 +3545,10 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
         for frontier, (offered, applied_resources) in frontiers.items()
         if offered != applied_resources
     ]
-    assert hire_questions == 548
-    assert paid_resolution_hires == 456
+    # 533 and 441, each fifteen fewer than the 548 and 456 of before the no-op arrangement was
+    # withdrawn: the same fifteen Infirmary hires that bought a move and then moved nobody.
+    assert hire_questions == 533
+    assert paid_resolution_hires == 441
     assert shape_counts == expected_shapes
     assert not missing_or_late, f"late or missing hire payments: {missing_or_late[:10]}"
     assert not resource_mismatches, f"hire payment stocks disagree: {resource_mismatches[:10]}"

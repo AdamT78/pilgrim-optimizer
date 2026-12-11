@@ -9018,24 +9018,26 @@ function allocLiftable(space){
 // may use fewer moves than the duty value and the engine says so -- at least one move, at most
 // the duty value. So there is no "full" here, only "not yet started".
 //
-// AND IT REFUSES A TURN THE ENGINE OFFERS, WHICH IS WORTH SAYING OUT LOUD RATHER THAN HIDING IN
-// A CONDITION. The engine admits a two-move allocation that moves an acolyte out and back: 29 of
-// the 1,709 allocation offers in the scenario corpus have an empty arrangement, across 18
-// scenarios. `allocation_outcome` calls that honest, and as a statement about a sequence it is.
-// As a TURN it is "I take Allocation and move nobody", and the decision is that this is not a
-// thing a player may do. So the board does not offer it.
+// AND THE SECOND CLAUSE USED TO REFUSE A TURN THE ENGINE OFFERED, which is no longer true and is
+// the better half of this note. The engine admitted a two-move allocation that carried an acolyte
+// out and straight back: 29 of what were then 1,709 scenario-corpus offers had an empty
+// arrangement, across 18 scenarios, and fifteen of the 29 hired the Infirmary first to buy the
+// move they then did not use. `allocation_outcome` calls that honest, and as a statement about a
+// sequence it is; as a TURN it is "I take Allocation and move nobody", which is not a thing a
+// player may do. The board held that line here because a board is where it was noticed.
 //
-// THE RULE'S HOME IS THE ENGINE AND NOT HERE. A board refusing a legal turn is the board knowing
-// a rule, which is the one thing this board is not allowed to do -- and a search or a bot
-// reading `legal_actions` still sees the turn this press cannot reach. Moving it is not a
-// one-liner: the enumerator's own invariant tests compare its walk against an exhaustive one, so
-// both sides have to stop offering it together. Recorded here, deliberately, as the board holding
-// a line the engine should be holding.
+// THE RULE'S HOME IS THE ENGINE AND IS NOW THERE. A board refusing a legal turn is a board
+// knowing a rule, which is the one thing this board may not do -- and a search or a bot reading
+// `legal_actions` saw a turn this press could not reach. The enumerator now declines to record an
+// outcome that moves nobody, so what is left here agrees with the engine instead of correcting
+// it, and the two can no longer drift apart about what a turn is.
 //
-// AND NEITHER CLAUSE IS REDUNDANT AGAINST THE CONFIRM'S OTHER TEST. A group with exactly one
-// allocation offer narrows to one turn while an acolyte is still in the air, so "is there one
-// turn left" would light the press over a hand that has not been put down -- and where that one
-// offer IS the empty arrangement, it would light the press over a board nobody had touched.
+// AND IT IS STILL WORTH ASKING, which is measured and not assumed. Both clauses were mutated
+// away after the engine was fixed and both are caught: a group with exactly one allocation offer
+// narrows to one turn while an acolyte is still in the air, so "is there one turn left" would
+// light the press over a hand nobody had put down; and `allocMoved()` is what says the question
+// has been answered at all, which an arrangement no longer being offered does not say in words a
+// player can read.
 function allocStillAsking(){
   var q = allocQuestion();
   return !!(q && (S.alloc || !allocMoved()));

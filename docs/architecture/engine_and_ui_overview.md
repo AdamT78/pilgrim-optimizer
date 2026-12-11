@@ -290,7 +290,7 @@ moving the Fields acolyte to the Engraver is ONE move the engine offers, and a b
 gestures would refuse the second press.
 
 That only works because the arrangement names one turn, which is measured rather than assumed.
-Across the scenario corpus there are 1,709 allocation offers in 112 groups, and **634 of them
+Across the scenario corpus there are 1,680 allocation offers in 112 groups, and **625 of them
 share a sow, a tile and an outcome** — every one told apart by the sow's own route answers, a hire
 or a Bank payment, all of which are answered by their own gestures elsewhere. What matters is that
 **no two differ only in their moves**, so once the rest of the turn is answered the arrangement is
@@ -305,20 +305,36 @@ The gesture is the sow's: one press lifts, the next puts down, with the `lift` a
 the sow already uses. A drag is the same state machine with the pointer held down, so nothing here
 would be rewritten to add one — which is why the clicks came first.
 
-**One place the board holds a line the engine should hold.** The engine admits a two-move
-allocation that moves an acolyte out and back: 29 of those 1,709 offers have an empty arrangement,
-across 18 scenarios. As a statement about a sequence that is honest; as a turn it is "I take
-Allocation and move nobody", and the decision is that a player may not do that. The board
-therefore refuses to send it. That is the board knowing a rule, which is the one thing it is not
-allowed to do, and a search reading `legal_actions` still sees the turn the press cannot reach.
-The fix belongs in the enumerator and its validation, and it is not a one-liner: the dedup's own
-invariant tests compare the walk against an exhaustive one, so both sides have to stop offering it
-together, and `_apply_full_turn` currently requires at least one *move* rather than a non-empty
-*arrangement*. Recorded in `allocStillAsking` as a deliberate, temporary state.
+**The engine no longer offers a turn that moves nobody.** It used to: a two-move allocation can
+carry an acolyte out and straight back, and 29 of what were then 1,709 offers had an empty
+arrangement, across 18 scenarios — fifteen of them after hiring the Infirmary to buy the extra
+move they then declined to use. As a statement about a sequence that is honest; as a turn it is
+"I take Allocation and move nobody", and the decision is that a player may not do that.
 
-Nothing in the engine or the server changed for any of this. `legal()` publishes each action's
-fields as `dataclasses.asdict`, so `allocation_moves` was already there, and `duty_text.json`
-already gave Allocation its `engineAction`.
+For a while the **board** held that line, which is the board knowing a rule — the one thing it is
+not allowed to do — and a search reading `legal_actions` still saw a turn the press could not
+reach. The rule has since moved to where it belongs. `_allocation_move_sequences` declines to
+record an outcome that nets to nothing, so the walk no longer offers one; the detour is still
+walked *through*, because a longer spelling of a real outcome can run along one. Where a turn's
+offers would otherwise have been only the no-op, nothing is stranded: the empty arrangement needs
+two moves, so the one-move arrangement that is its first half is always offered beside it, which
+`tests/test_allocation_arrangements.py` measures over the whole corpus rather than argues.
+
+What that cost, measured: 1,709 offers became 1,680, the 112 sow-and-tile groups stayed at 112 —
+so no decision point disappeared, only spellings of nothing — the deep round-eighteen fixture went
+from 715 legal actions to 704, and the corpus's Infirmary hire questions fell by fifteen. Two
+suites that compare the walk against an exhaustive reconstruction had to mirror the withdrawal
+into the reconstruction, for the same reason they already mirror the Chapter House's
+per-allocation limit: they compare two generators of one rule set, and a baseline still offering
+the no-op reports the withdrawal as a lost position.
+
+`allocStillAsking` keeps both its clauses, and they now agree with the engine instead of
+correcting it. Mutation says both are still load-bearing: one refuses the confirm while an acolyte
+is in the air, the other is what says the question has been answered at all.
+
+Beyond that the server did not change for any of this, and the engine's publishing did not either.
+`legal()` publishes each action's fields as `dataclasses.asdict`, so `allocation_moves` was already
+there, and `duty_text.json` already gave Allocation its `engineAction`.
 
 ## Hand-written scenarios
 

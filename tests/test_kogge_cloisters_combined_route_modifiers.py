@@ -30,7 +30,10 @@ EXPECTED_MOVED_ACTION_DELTAS = {
     "kogge_cloisters_hire_both_market_001.json": 57,
     "kogge_cloisters_hire_both_opponent_001.json": 57,
     "kogge_cloisters_hire_kogge_own_cloisters_001.json": 58,
-    "kogge_cloisters_insufficient_for_two_hires_001.json": 320,
+    # 319 since the no-op arrangement was withdrawn, and the one it cost came off the LEGACY side
+    # alone: measured, legacy 395 -> 394 while current stayed at 75, because the combined mode
+    # offers a route spelling this one does not and that spelling carried the out-and-back.
+    "kogge_cloisters_insufficient_for_two_hires_001.json": 319,
     "kogge_cloisters_own_kogge_hire_cloisters_001.json": 58,
     "movement_2p.json": 44,
     "kogge_and_cloisters_2p.json": 140,
@@ -354,8 +357,13 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # what its two captures add up to, 54 plain plus 80 Kogge. The current sum moves by the same
     # 134 and not by some other number, because `moved` above is unchanged: a scenario whose
     # legacy and current counts differed would appear in it.
-    assert sum(legacy_counts.values()) == 8613
-    assert sum(current_counts.values()) == 7801
+    #
+    # AND BOTH SUMS CAME DOWN WHEN THE NO-OP ARRANGEMENT WAS WITHDRAWN: 8613 to 8583 and 7801 to
+    # 7772. The current sum lost 29, which is exactly the number of out-and-back allocation offers
+    # measured across the corpus; the legacy sum lost 30, the extra one being the combined-mode
+    # route spelling that carried a thirtieth and is the one entry `moved` changed by above.
+    assert sum(legacy_counts.values()) == 8583
+    assert sum(current_counts.values()) == 7772
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

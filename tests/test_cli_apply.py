@@ -300,21 +300,41 @@ def test_cli_apply_allocation_verbose_shows_player_board_sections(capsys) -> Non
 
 
 def test_cli_apply_allocation_with_occupied_special_activities_counts_them_in_total(capsys) -> None:
+    """The occupied activities are counted in the workforce total and named beside it.
+
+    THE TURN IS FOUND, NOT COUNTED TO. This used to pass `--action-index 1` and read six occupied
+    activities back, because the first action on offer was an allocation that moved nobody -- out
+    and straight back -- which the engine no longer offers. An index into a generated list means
+    nothing once the list is regenerated, which is the engine's own rule about action ids, so this
+    now looks up the turn it wants and asks for that one's place in the list.
+    """
+    scenario = load_scenario("scenarios/allocation_all_special_occupied_001.json")
+    wanted = [
+        index
+        for index, action in enumerate(legal_actions(scenario.state, scenario.config), start=1)
+        if getattr(action, "resolution", None) is TurnResolutionType.ALLOCATION
+        and tuple((move.source, move.destination) for move in action.allocation_moves)
+        == (("fields", "abbey"),)
+    ]
+    assert len(wanted) == 1, f"fields -> abbey is offered {len(wanted)} times, not once"
+
     exit_code = main(
         [
             "apply",
             "scenarios/allocation_all_special_occupied_001.json",
             "--action-index",
-            "1",
+            str(wanted[0]),
             "--verbose",
         ]
     )
     output = capsys.readouterr().out
 
     assert exit_code == 0
-    assert "Special Activities: 6" in output
+    # FIVE, BECAUSE THE TURN BRINGS ONE HOME. The Abbey starts empty here so every allocation on
+    # offer empties an activity; six was only ever readable from the turn that moved nobody.
+    assert "Special Activities: 5" in output
     assert (
-        "Special Activities: fields, road_engineer, stone_mason, alms_house, engraver, vestry"
+        "Special Activities: road_engineer, stone_mason, alms_house, engraver, vestry"
     ) in output
     assert "grain, road_engineer" not in output
     assert "Total: 16" in output

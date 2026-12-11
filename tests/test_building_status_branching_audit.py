@@ -118,11 +118,16 @@ def test_branching_rows_are_deterministic_for_representative_subset() -> None:
     assert movement.distinct_reachable_states == 50
     assert movement.action_step_sequence_product == 22_990
     assert movement.action_distinct_state_product == 9_500
-    assert deep.legal_action_count == 715
+    # THE DEEP FIXTURE LOST ELEVEN ACTIONS WHEN THE NO-OP ARRANGEMENT WAS WITHDRAWN, 715 to 704,
+    # and the two products move with it because they are this count times the step figures beside
+    # them -- 704 x 22 and 704 x 18, which are unchanged. This is the position where allocation's
+    # redundancy was worst: the enumerator's own note counts thirty-six thousand of forty thousand
+    # moves here before outcomes replaced spellings.
+    assert deep.legal_action_count == 704
     assert deep.reachable_step_sequences == 22
     assert deep.distinct_reachable_states == 18
-    assert deep.action_step_sequence_product == 15_730
-    assert deep.action_distinct_state_product == 12_870
+    assert deep.action_step_sequence_product == 15_488
+    assert deep.action_distinct_state_product == 12_672
 
 
 def test_step_sequence_cap_reports_dropped_prefixes() -> None:

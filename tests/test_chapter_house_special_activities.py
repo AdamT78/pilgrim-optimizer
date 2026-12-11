@@ -35,7 +35,13 @@ def _allocation_move_sequences_without_second_placement_limit(
     min_moves: int = 1,
     requires_second_acolyte_placement: bool = False,
 ) -> tuple[tuple, ...]:
-    """Allocation generator before the one-second-placement cap."""
+    """Allocation generator before the one-second-placement cap.
+
+    IT MIRRORS THE NO-OP ARRANGEMENT BEING WITHDRAWN, because this baseline exists to isolate ONE
+    rule. An out-and-back sequence nets to the empty outcome and the engine stopped offering it; a
+    baseline that still offered it would make the Chapter House cap look as though it removed two
+    actions, one of which it has nothing to do with.
+    """
     if max_moves <= 0:
         return ()
     by_outcome_and_depth = {}
@@ -57,10 +63,10 @@ def _allocation_move_sequences_without_second_placement_limit(
                 except ValueError:
                     continue
                 next_path = (*current_path, move)
-                key = (allocation_outcome(next_path), depth)
-                if key in by_outcome_and_depth:
-                    continue
-                by_outcome_and_depth[key] = next_path
+                outcome = allocation_outcome(next_path)
+                key = (outcome, depth)
+                if outcome and key not in by_outcome_and_depth:
+                    by_outcome_and_depth[key] = next_path
                 next_frontier.append((next_state, next_path))
         frontier = next_frontier
 
@@ -279,8 +285,10 @@ def test_allocation_second_placement_limit_removes_exactly_one_action_on_guard_f
     removed = before_ids - after_ids
     added = after_ids - before_ids
 
-    assert len(before) == 81
-    assert len(after) == 80
+    # 80 and 79 since the no-op arrangement was withdrawn from both sides; it was 81 and 80 while
+    # the out-and-back was offered, and the difference of one is the whole claim either way.
+    assert len(before) == 80
+    assert len(after) == 79
     assert not added, f"unexpected new allocation actions appeared: {sorted(added)}"
     assert len(removed) == 1
     removed_action = before_by_id[next(iter(removed))]

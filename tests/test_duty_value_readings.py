@@ -237,7 +237,9 @@ def test_the_reading_walks_the_route_modifiers_resolution_walks() -> None:
             recorded["silver_cost"],
         ), f"{action.sow_route_building_id} route disagrees with resolution"
 
-    assert len(offered) == 250
+    # 249 since the no-op arrangement was withdrawn; it was 250 while this scenario also offered
+    # abbey -> fields, fields -> abbey, which nets to nothing and is no longer a turn on offer.
+    assert len(offered) == 249
     assert spellings == {
         ("cloisters", None, True),
         ("kogge", "cloisters", True),
