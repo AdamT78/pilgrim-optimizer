@@ -4994,8 +4994,11 @@ function drawMarks(){
     // AND IT ANSWERS THE PHASE AND NOTHING ELSE NOW. A hire used to wait on this press, from
     // the days when the hire mark could only ASK -- it had no way to say which card it meant.
     // The press in the frame takes the hire itself, so this one is the boundary's again.
+    // AND THE CUE IS THE GESTURE'S RATHER THAN THIS MARK'S. It played `confirm` for everything
+    // the press could do, which made refusing a skip sound like the end of a turn; confirmCue
+    // is what says which of the five it is about to be.
     if (name === COMMIT) e.addEventListener("click", function(){
-      sfxWake(); sfx("confirm");
+      sfxWake(); sfx(confirmCue());
       advancePhase();
     });
     // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
@@ -5268,6 +5271,37 @@ function endTurn(){
 // Selection, a return landed and you were in Sowing. Nothing was wrong with where you ended up,
 // but there was no moment that was yours -- and a phase nobody enters on purpose is a phase
 // nobody can be offered a second attempt at.
+// WHICH CUE THE CONFIRM PLAYS, WHICH IS NOT ALWAYS ITS OWN.
+//
+// THE CUE IS THE GESTURE'S, NOT THE CONTROL'S, and this mark is where that rule had not been
+// applied. One control, five things it can do: send a setup sow, end a turn, play a whole turn,
+// refuse a question the sow asked, or cross into Action. Only TWO of those answer anything --
+// the setup sow and the end of a turn -- and the set's own idea is that select asks and confirm
+// answers, both landing on the same hit. So the press that plays a whole turn is still a choice
+// being made and sounds like one; what follows it is the press that ends the turn, and that is
+// where the answer belongs.
+//
+// THE BRANCHES ARE advancePhase'S, IN ITS ORDER. That is a reading of the same state rather than
+// a second opinion about it, which is the arrangement confirmable() already has with the same
+// function. What holds the two together is a guard that drives both through every branch and
+// asserts the cue names what the press actually did -- reorder one and it fails.
+//
+// AND IT RETURNS NOTHING WHERE THE PRESS DOES NOTHING. advancePhase opens by refusing a press
+// that is not confirmable, and a greyed confirm that made a sound would be the board answering
+// a question nobody got to ask. `sfx` plays nothing for a cue it does not hold, so this needs no
+// test at the call site.
+function confirmCue(){
+  if (!confirmable()) return null;
+  if (LIVE_END) return "confirm";
+  if (S.phase === GEO.sowPhase)
+    return SETUP_SOW && setupSowMade() ? "confirm" : "select";
+  if (LIVE_TURN && liveTurnMade()) return "select";
+  // AND A RECORDING ENDS A TURN TOO. With no game behind it the page IS the game, so the press
+  // that ends a turn there is the same gesture as the one that sends LIVE_END above, and
+  // committing a turn is the same gesture as sending one.
+  return S.resolved ? "confirm" : "select";
+}
+
 function advancePhase(){
   if (!confirmable()) return false;
   // AND THE END OF A TURN IS SENT BEFORE THE PHASES ARE CONSULTED. This was written below
