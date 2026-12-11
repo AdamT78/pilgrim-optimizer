@@ -82,7 +82,12 @@ import geometry as G                        # noqa: E402
 # the same press as choosing a duty action -- so the one gesture that empties a tile into your
 # hand sounded exactly like a decision about a card. The sow now says lift, land, or choose,
 # and only the third is still `select`.
-CUE_SLOTS = assets.CUE_SLOTS + ("place", "lift", "wagon_leaves", "wagon_arrives")
+CUE_SLOTS = (assets.CUE_SLOTS
+              + ("place", "lift", "wagon_leaves", "wagon_arrives")
+              # AND THE THREE RESOURCES, which are cues the same way `place` is: a moment on this
+              # board that wants its own sound. Named rather than found in the set -- see
+              # assets.CUE_FILES, which is what resolves them.
+              + tuple(assets.CUE_FILES))
 
 TMPL = HERE / "action_board_v2.html.tmpl"
 OUT = HERE / "generated" / "action_board_v2.html"

@@ -1644,6 +1644,13 @@ def test_every_cue_the_page_plays_has_a_sound_and_a_level():
     bundled, _notes = gen.bundled_sfx(board.CUE_SLOTS)
     for slot in board.CUE_SLOTS:
         f = gen.cue_file(slot)
+        # OR A CLIP THE BUILD NAMES, WHICH TAKES PRECEDENCE OVER THE SET. The three resource cues
+        # are chosen files out of the tree rather than takes in CUE_SET, so cue_file has nothing
+        # to find and that is the arrangement rather than a gap. Asked in the same order
+        # bundled_sfx asks, so this guard cannot pass a board that resolves the slot differently
+        # from the build that ships it.
+        if slot in gen.CUE_FILES:
+            f = gen.SFX_DIR / gen.CUE_FILES[slot]
         # OR A CLIP ON LOAN, WHICH IS A STATE THE BUILD ALREADY NAMES. `place` has no take in
         # set3 yet and plays another cue's file until it does; the build says so out loud in its
         # notes. What must never happen is a cue that resolves to nothing, which is the line
@@ -4013,3 +4020,48 @@ def test_the_count_guard_reads_a_dated_count_as_history_and_nothing_else():
         "a word other than `then` exempts a count, so the guard can be switched off by accident")
     both = _bare_counts("the then sixty-three ambient files; seventy-four ambient tracks now")
     assert both == [("seventy-four", 74)], both
+
+
+def test_every_resource_the_board_can_name_has_a_clip_of_its_own():
+    """Three resources, three clips, and the two lists that say so held against each other.
+
+    CUE_FILES AND TITHE_KEYS ARE TWO LISTS OF THE SAME THING and they can drift. The drift is
+    silent in the direction that matters: a fourth resource added to the tree with no entry in
+    CUE_FILES simply makes no sound when a player names it, because `sfx` answers a cue it does
+    not hold by playing nothing -- which is the right behaviour for a typo and the wrong one for
+    a resource.
+
+    THE WILDCARD IS NOT ONE OF THEM, for the reason the page gives: pressing the cornucopia names
+    no resource, so there is no sound of gaining it and an entry here would be a clip that can
+    never play.
+
+    A SLOT IS NAMED OR BORROWED, NEVER BOTH. CUE_FILES is consulted first, so a slot in both
+    lists has a loan recorded against it that can never be taken -- a line that reads like an
+    arrangement and is dead.
+
+    AND A NAMED CLIP IS NOT A SET CLIP. These are chosen files out of the tree; if one ever
+    appeared under `general/<CUE_SET>_<slot>_sfx_vNN.ogg` as well, the build would pass it over
+    and say so, and the two would be a question about which is the cue. None does.
+
+    Falsify: add a resource without a sound; name the wildcard; borrow and name the same slot;
+    point an entry at a file that is not there.
+    """
+    gen = _load("board_assets")
+    board = _load("generate_action_board_v2")
+    resources = set(board.TITHE_KEYS) - {board.TITHE_WILD}
+    assert set(gen.CUE_FILES) == resources, (
+        "the board can name %s and has a clip for %s, so one of them is silent or unplayable"
+        % (sorted(resources), sorted(gen.CUE_FILES)))
+    both = set(gen.CUE_FILES) & set(gen.CUE_BORROWS)
+    assert not both, (
+        "%s is both named and borrowed, and the named clip wins, so the loan is dead" % sorted(both))
+    for cue, rel in gen.CUE_FILES.items():
+        f = gen.SFX_DIR / rel
+        assert f.is_file(), "%s is set to play %s and there is no such file" % (cue, f)
+        assert gen.cue_voices(cue) == [], (
+            "%s is named as %s and %s also has a take for it, so which one is the cue is now a "
+            "question" % (cue, rel, gen.CUE_SET))
+        # AND THE BOARD ACTUALLY ASKS FOR IT. A clip named here and left out of the slot list is
+        # a file the page never receives.
+        assert cue in board.CUE_SLOTS, (
+            "%s has a clip and the board does not bundle it, so naming it is silent" % cue)
