@@ -1099,3 +1099,61 @@ def test_the_owner_s_board_names_them_and_only_its_own(page, stack, tables):
     assert held & set(stack["offStack"]), (
         "the acting seat holds none of the undealt buildings, so this guard proves nothing: "
         "%s against %s" % (sorted(held), sorted(stack["offStack"])))
+
+
+def test_the_cube_of_whoever_is_playing_carries_the_mark(page):
+    """Whose turn it is, said on the cube that already stands for that player.
+
+    THE LIT ROW CANNOT SAY IT. `st-viewed` marks the seat whose board is drawn, and that follows
+    the pointer -- press another seat to look at their board and the one thing saying who is
+    actually playing goes with it. Reported from the board: after looking at somebody else there
+    is no way to tell whose turn it is.
+
+    SO THE CUBE CARRIES IT, which is where the first-player marker already lives and for the same
+    reason: it belongs to a player rather than to the table. The two cannot be confused -- one is
+    a 12px cream circle after the name, the other is the seat's own square before it.
+
+    AND THE BOARD'S OWN CUBE CARRIES IT ONLY WHILE THAT BOARD IS THE ONE PLAYING. On somebody
+    else's board the cube is THEIR colour, and lighting it would say they are playing while the
+    line beside it says they are not.
+
+    THE SIZE IS A TRANSFORM AND THE GLOW IS THE SEAT'S OWN COLOUR. A scaled cube grows about its
+    centre, so the name beside it does not move; a width would reflow the row. The colour is read
+    from the variable the cube is already painted from, so a fifth player needs nothing written
+    here.
+
+    Falsify: mark the viewed seat rather than the acting one; light another board's cube; grow
+    the cube by its width; hard-code a colour; drop either rule.
+    """
+    import re
+    table = _draw_seat_table(page)
+    assert 'row.acting ? " st-acting" : ""' in table, (
+        "the seat table does not mark the acting seat's cube:\n%s" % table)
+    assert "viewedSeat" not in table.split('"st-swatch"')[-1][:200], (
+        "the cube's mark is decided by which board is being looked at, which is the thing it "
+        "exists to survive")
+
+    start = page.index("function drawPlayerBoard(){")
+    board = page[start:page.index("function slotKind(", start)]
+    assert 'seat.acting ? " pm-acting" : ""' in board, (
+        "the player board's cube does not carry the mark, or carries it for the wrong seat")
+
+    # ---- AND BOTH RULES, which have to be in the stylesheet or the class does nothing.
+    for sel, var in (("#seats .st-swatch.st-acting", "--st-seat"),
+                     ("#mine .pm-swatch.pm-acting", "--pm-seat")):
+        m = re.search(re.escape(sel) + r"\{([^}]*)\}", page)
+        assert m, "%s has no rule, so the mark is set and never drawn" % sel
+        rule = m.group(1)
+        assert "var(%s)" % var in rule, (
+            "%s does not glow in the seat's own colour, so a fifth seat would need a new rule "
+            "here: %s" % (sel, rule))
+        assert re.search(r"#[0-9a-fA-F]{3,8}\b", rule) is None, (
+            "%s hard-codes a colour: %s" % (sel, rule))
+        assert "transform:scale(" in rule, (
+            "%s does not scale the cube, so the mark is a glow alone: %s" % (sel, rule))
+        assert "width:" not in rule and "height:" not in rule, (
+            "%s grows the cube by its box rather than by a transform, which reflows the row "
+            "beside it: %s" % (sel, rule))
+        assert "animation" not in rule and "@keyframes" not in page.split(sel)[0][-400:], (
+            "%s moves. Whose turn it is is a state, and this board took the lift off its ribbon "
+            "on the grounds that motion cannot be mistaken for one: %s" % (sel, rule))

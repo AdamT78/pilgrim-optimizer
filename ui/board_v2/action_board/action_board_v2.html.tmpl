@@ -827,6 +827,10 @@ body.measuring #canvaskeys{display:block}
 #mine *{box-sizing:border-box}
 #mine .pm-h{display:flex;align-items:center;gap:9px;margin:0 0 10px}
 #mine .pm-swatch{width:11px;height:11px;border-radius:3px;background:var(--pm-seat);flex:0 0 auto}
+/* AND THE SAME MARK ON THE BOARD'S OWN CUBE, which carries it only while the board being looked
+   at IS the one playing. On somebody else's board that cube is THEIR colour, and lighting it
+   would say they are playing when the line beside it says they are not. */
+#mine .pm-swatch.pm-acting{box-shadow:0 0 7px 2px var(--pm-seat);transform:scale(1.45)}
 #mine .pm-nm{font:600 17.5px/22px Georgia,serif;color:#e2d7bc}
 #mine .pm-sub{font:14px/17.5px Georgia,serif;color:#5d6166}
 #mine .pm-first{width:12px;height:12px;border-radius:999px;background:#e2d7bc;
@@ -995,6 +999,25 @@ body.measuring #canvaskeys{display:block}
 #seats .st-row.st-choose:hover td{background:#1d1a12}
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
+/* WHOSE TURN IT IS, ON THE CUBE THAT ALREADY STANDS FOR THEM.
+   The lit ROW says which board is being drawn, and that follows the pointer: press another seat
+   to look at their board and the only thing saying who is actually playing goes with it. So the
+   cube carries it instead -- it belongs to a player rather than to the table, which is the same
+   reason the first-player marker rides the row.
+   BIGGER AND LIT, which is variant 5 of six tried on the board. The size is what makes it
+   findable across four rows at a glance and the halo is what makes the size read as a signal
+   rather than as a measurement that slipped.
+   TRANSFORM AND NOT WIDTH, so nothing reflows: a scaled cube grows about its own centre and the
+   name beside it does not move. The glow is the seat's OWN colour, taken from the variable the
+   cube is already painted from, so a fifth player needs nothing here.
+   NO MOTION, DELIBERATELY. Whose turn it is is a STATE, and this board took the lift off its
+   ribbon on the grounds that motion is the loudest signal there is and cannot be mistaken for
+   one. A pulse here would be an event announcing a thing that simply is.
+   AND THE NAME IS PREFIXED, because a bare one here is exactly what the seat table's own guard
+   exists to refuse: the stylesheet is where an unprefixed name does its damage. That guard reads
+   this block as TEXT, so a bare name written in prose inside it fails the same way -- which is
+   how this comment first read, and the guard was right about it. */
+#seats .st-swatch.st-acting{box-shadow:0 0 7px 2px var(--st-seat);transform:scale(1.45)}
 /* The first-player marker rides the seat's own row, which is where Dune Imperium puts it and
    for the same reason: it belongs to a player and not to the table. */
 #seats .st-first{display:inline-block;width:12px;height:12px;border-radius:999px;background:#e2d7bc;
@@ -4189,7 +4212,8 @@ function drawPlayerBoard(){
   box.setAttribute("role", "group");
 
   var head = el("div", "pm-h", null, box);
-  el("span", "pm-swatch", null, head);
+  // AND ONLY WHERE THIS BOARD IS THE ONE PLAYING -- see .pm-swatch.acting.
+  el("span", "pm-swatch" + (seat.acting ? " pm-acting" : ""), null, head);
   var name = el("span", "pm-nm", null, head);
   name.textContent = player ? player.label : "Seat " + (seat.seat + 1);
   // AND WHETHER THIS IS THE SEAT WHOSE TURN IT IS. Looking at an opponent's board is a normal
@@ -4461,7 +4485,8 @@ function drawSeatTable(){
     };
     tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
     var who = el("td", "st-w", null, tr);
-    el("span", "st-swatch", null, who);
+    // THE CUBE OF WHOEVER IS PLAYING, which is a fact about the seat and not about the view.
+    el("span", "st-swatch" + (row.acting ? " st-acting" : ""), null, who);
     who.appendChild(document.createTextNode(player ? player.label : "Seat " + (row.seat + 1)));
     if (row.firstPlayer) el("span", "st-first", null, who);
     [row.piety, row.resources.wheat, row.resources.stone, row.resources.silver,
@@ -4762,19 +4787,51 @@ function setSweep(site, i){
 
 // PUT A BUILDING'S WORDS IN THE FRAME ON ITS OWN SIDE.
 //
+// WHICH FRAME THE CHOSEN BUILDING'S WORDS GO IN, OR NULL IF NONE IS BEING READ.
+//
+// THE SITE DECIDES, BY WHICH SIDE IT STANDS ON, so a press never crosses the wheel to answer
+// itself -- drawBuildings sets that when it builds the grid. Asked here rather than in the two
+// places that need it: the panel is drawn into that frame, and the frame has to be SHOWN when a
+// one-action duty would otherwise have it hidden, and those two must not disagree.
+// WHETHER A SLOT HAS AN ACTION BEHIND IT ON THE CHOSEN DUTY.
+//
+// READ FROM THE COUNT AND NOT FROM THE RECORD, which is the thing that caught this out. A duty
+// with one action still carries an actionB OBJECT -- measured on the board: taxation's is an
+// object with no art and no name -- so `!info[slot]` is false for a frame with nothing behind it,
+// and `actions` is the only thing that says how many there are. The display rule has always
+// asked it that way; the first version of the lending below asked the record instead and so
+// never fired, which the unit fixture agreed with because it had been written from the same
+// wrong idea of the record's shape. Found by driving the real board.
+function slotSpare(slot){
+  var info = dutyOf(S.duty);
+  return !!(info && info.actions === 1 && slot === "actionB");
+}
+
+function buildingPanelSlot(){
+  if (BUILDING_SEL === null) return null;
+  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
+  return site ? site.dataset.side : null;
+}
+
 // ONE SELECTION AND AT MOST ONE PANEL. Choosing a second building takes the first one's words
 // away in the SAME press, wherever it stood: the other frame goes back to its duty picture
 // rather than keeping a panel nobody asked about.
+//
+// AND THE WHOLE BOARD IS REPAINTED RATHER THAN THE TWO DRAWINGS THAT SHOW A BUILDING. These
+// called paintBuildingPanel and paintBuildingSites by hand, which was one answer short: whether
+// a one-action duty's second frame is shown is also a fact about which building is being read,
+// and render() is where that is decided. Going through render() means there is one answer and
+// not two -- and render() can now be trusted with it, which it could not before: it painted the
+// panel BEFORE the loop that clears each frame's contents, so every render destroyed an open
+// card. Measured: pick a building, call render(), and the panel is gone.
 function pickBuilding(id){
   BUILDING_SEL = id;
-  paintBuildingPanel();
-  paintBuildingSites();
+  render();
 }
 
 function closeBuildingPanel(){
   BUILDING_SEL = null;
-  paintBuildingPanel();
-  paintBuildingSites();
+  render();
 }
 
 function paintBuildingPanel(){
@@ -4783,10 +4840,8 @@ function paintBuildingPanel(){
   if (BUILDING_SEL === null) return;
   var rows = (BUILDINGS && BUILDINGS.rows) || [], b = null;
   for (var k = 0; k < rows.length; k++) if (rows[k].id === BUILDING_SEL) b = rows[k];
-  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
-  if (!b || !site) return;
-  var slot = site.dataset.side, art = document.getElementById("art-" + slot);
-  if (!art) return;
+  var slot = buildingPanelSlot(), art = slot && document.getElementById("art-" + slot);
+  if (!b || !art) return;
   var f = GEO.slots[slot];
   var panel = el("div", "binfo", null, art);
   panel.setAttribute("role", "region");
@@ -9785,24 +9840,24 @@ function onlySlot(slug){
   var info = dutyOf(slug);
   return (info && info.actions === 1) ? "actionA" : null;
 }
-function pickDuty(slug){
+// LOOKING AT A DUTY, WHICH IS NEVER SOWING.
+//
+// THE PRESSES BELOW THE LINE LOOK AND DO NOTHING ELSE. A duty action's icon and a tithe
+// resource's counter sit on their own plates seven pixels UNDER the tile -- measured: the cell is
+// 188 x 132 with nothing in it but its two films, and the icons are at 139 -- so they are not
+// part of the box the acolytes stand in and a press on one is not a press on the tile.
+//
+// IT USED TO BE. These three fell through to pickDuty, which carries the sow's first refusal, so
+// during a sow pressing an icon on a tile you stand on PICKED YOUR ACOLYTES UP instead of showing
+// you the duty's pictures. On a tile you do not stand on the same press looked, correctly, which
+// is what made it read as a board that sometimes works. Reported from the board.
+//
+// SO LIFTING HAS ONE HANDLE AND IT IS THE BOX ABOVE THE LINE -- the tile itself, where the mist
+// is. Looking has the rest. Two gestures, two places, and neither has to guess which was meant.
+function lookAtDuty(slug){
   // A DUTY TAKES IT BACK TOO, for the reason select() does.
   BUILDING_SEL = null;
-  // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
-  // tile is for in the live phase; while people are being sown the same tile is a step on
-  // a route, and the two cannot both have the pointer.
-  //
-  // AND SO DOES A WALK IN ANY PHASE. A recording can begin before the sow -- a return is asked
-  // in Beginning of Turn -- so the phase is no longer the whole of "whose click is this". While one is
-  // running the board is the recording's, which is the same rule stated once more.
-  //
-  // FIRST REFUSAL, NOT THE WHOLE BOARD. A walk asks about two or three tiles; the other six were
-  // dead while one was up -- press them and nothing happened at all, so the Dormitory recording
-  // opened on a charcoal duty and no other duty's pictures could be reached without putting the
-  // walk down. Taking the click only when it is part of the question leaves "the walk owns the
-  // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
-  if (sowAsksHere() && sowClick(slug)) return;
-  // LOOKING IS NOT TAKING, AND THE PRESS NOW DOES THE FIRST OF THEM ANYWHERE.
+  // LOOKING IS NOT TAKING, AND THE PRESS DOES THE FIRST OF THEM ANYWHERE.
   //
   // It used to refuse a duty with none of this seat's Acolytes on it, which also refused the only
   // way to SEE that duty's two pictures: the cards show S.duty and nothing else moves them. With
@@ -9826,6 +9881,25 @@ function pickDuty(slug){
   sfxWake(); sfx("select");
   render();
   dutyActionChosen();
+}
+
+// AND THE TILE'S OWN PRESS, WHICH MAY BE A STEP ON A ROUTE BEFORE IT IS A LOOK.
+function pickDuty(slug){
+  // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
+  // tile is for in the live phase; while people are being sown the same tile is a step on
+  // a route, and the two cannot both have the pointer.
+  //
+  // AND SO DOES A WALK IN ANY PHASE. A recording can begin before the sow -- a return is asked
+  // in Beginning of Turn -- so the phase is no longer the whole of "whose click is this". While one is
+  // running the board is the recording's, which is the same rule stated once more.
+  //
+  // FIRST REFUSAL, NOT THE WHOLE BOARD. A walk asks about two or three tiles; the other six were
+  // dead while one was up -- press them and nothing happened at all, so the Dormitory recording
+  // opened on a charcoal duty and no other duty's pictures could be reached without putting the
+  // walk down. Taking the click only when it is part of the question leaves "the walk owns the
+  // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
+  if (sowAsksHere() && sowClick(slug)) return;
+  lookAtDuty(slug);
 }
 // WHAT THE BOARD DOES WHEN THE CHOSEN DUTY ACTION CHANGES, IN ONE PLACE.
 //
@@ -9926,6 +10000,11 @@ function select(slot){
   // and will not carry a refusal, so the refusal is silent: no state written, no sound, nothing
   // said. The sentence it used to give belongs on the duty action images, where a tap reaches it.
   if (!takeable(S.duty)) return;
+  // AND A FRAME WITH NO ACTION BEHIND IT IS NOT AN ACTION. A one-action duty's second frame was
+  // hidden and so unreachable; it is lent to a building's words now, so a press on the margin
+  // around the card can arrive here -- and it must not name a slot this duty does not have,
+  // which would leave S.slot set over a turn chosenResolution() cannot read.
+  if (slotSpare(slot)) return;
   // AND IT TAKES THE BOARD BACK FROM WHATEVER BUILDING WAS BEING READ, in the same press. A
   // panel that needed its x pressed first would be a modal, which it is not: choosing an action
   // is a statement about the pictures, and the pictures are where the building's words stand.
@@ -10012,10 +10091,10 @@ function taxPress1(ev){
   var el = ev.currentTarget;
   if (taxTake1(el.dataset.tithe)) return;
   // AND A PRESS WITH NOTHING LEFT TO ANSWER IS SILENT RATHER THAN A ROUTE BACK TO THE TILE.
-  // These three stay standing through step II, showing what was taken; falling through to
-  // pickDuty would put the whole turn down because somebody pressed their own answer twice.
+  // These three stay standing through step II, showing what was taken; falling through to the
+  // duty would put the whole turn down because somebody pressed their own answer twice.
   if (taxQuestion()) return;
-  pickDuty(el.dataset.duty);
+  lookAtDuty(el.dataset.duty);
 }
 
 function titheAtTile(ev){
@@ -10031,8 +10110,9 @@ function titheAtTile(ev){
     return;
   }
   // THE RESOURCE IS PART OF THE TILE TOO, for the reason pickAction states. It is the same hole:
-  // a dead patch over a tile that is perfectly worth looking at.
-  if (!canTitheAt(duty)) return pickDuty(duty);
+  // a dead patch over a tile that is perfectly worth looking at -- and it LOOKS rather than
+  // falling through to the tile, so a press on a counter never picks anybody up.
+  if (!canTitheAt(duty)) return lookAtDuty(duty);
   // THE KEY IS READ BEFORE THE SOUND, because the sound is now the key's. The cornucopia is the
   // one press here that names no resource and it keeps the click; resourceCue is what says so.
   var key = el.dataset.tithe;
@@ -10120,11 +10200,16 @@ function pickAction(duty, slot){
   // nothing you could see, while clicking the BACKGROUND of that same tile brought it into view
   // in charcoal. Two routes into one tile, one of them a hole. Reported as exactly that.
   //
-  // SO IT FALLS THROUGH TO THE TILE rather than carrying its own refusal. pickDuty sets S.duty
+  // SO IT FALLS THROUGH TO LOOKING rather than carrying its own refusal. lookAtDuty sets S.duty
   // and leaves S.slot null unless the duty is takeable, which is "looking, not selecting" --
-  // there is no new rule here and no second answer to keep in step. It also carries the sow gate,
-  // so during Sowing a mark takes the route step the tile under it would have taken.
-  if (!takeable(duty)) return pickDuty(duty);
+  // there is no new rule here and no second answer to keep in step.
+  //
+  // AND IT FALLS THROUGH TO LOOKING AND NOT TO THE TILE, which is the part that changed. It read
+  // `pickDuty(duty)`, which carries the sow's first refusal -- so during a sow a mark took the
+  // route step the tile under it would have taken, and pressing an icon on a tile you stand on
+  // picked your Acolytes up. The icon sits on a plate under the tile rather than in it; lifting
+  // belongs to the box above the line and to nothing else.
+  if (!takeable(duty)) return lookAtDuty(duty);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = slot;
@@ -10230,6 +10315,25 @@ function dummiesAt(slug){
 // phase it IS says the same thing and stops growing.
 function dutyChosen(slug){ return slug === S.duty && actionPhase(); }
 
+// AND WHICH DUTY THE BOARD IS LOOKING AT, WHICH IS A DIFFERENT QUESTION.
+//
+// THE GROUND UNDER THE ICONS SAYS "THESE ICONS BELONG TO THIS TILE", and that is true in every
+// phase. The icons are drawn for whichever duty is being looked at -- pressing one brings its
+// tile into view wherever the board is -- so the frames they stand in should light whenever one
+// is. They asked dutyChosen, which carries actionPhase(), so the ground went dark before setup,
+// after the setup sow, before a sow and at end of turn while the icons inside it were perfectly
+// visible. Reported from the board.
+//
+// dutyChosen IS LEFT ALONE, because what IT answers is right: whether this duty has been chosen
+// to ACT on. The wheel's rim and the card's edge are statements about a choice and keep it. This
+// is a statement about where you are looking.
+//
+// AND AN ABSENT DUTY IS NOT A MATCH. `.iplate.sel` paints, and three plates on this board carry
+// no `dataset.duty` at all -- the hire press's ground and the two frames the control column is
+// built from. The note beside the sweep says what would happen the day this answered true for
+// one of them; `!!slug` is that day not arriving.
+function dutyLookedAt(slug){ return !!slug && slug === S.duty; }
+
 // WHAT A CHOSEN DUTY WEARS ON THE WHEEL, IN ONE PLACE AND BY ONE RULE.
 //
 // Two things ask: render(), on every change of state, and drawGrid(), which rebuilds all nine
@@ -10256,7 +10360,7 @@ function markChosen(){
   // either frame is a seal, but `.iplate.sel` PAINTS: the day dutyChosen answered true for an
   // absent duty, three controls would have gone the selected plate's colour.
   Array.prototype.forEach.call(document.querySelectorAll("#board > .iplate"), function(f){
-    f.classList.toggle("sel", dutyChosen(f.dataset.duty));
+    f.classList.toggle("sel", dutyLookedAt(f.dataset.duty));
     // AND THE PLATE CARRIES IT TOO, because the seals hang on the PLATE and not in the cell --
     // measured on the built page, where a rule written `.dcell.locked .seal` matched nothing at
     // all and the marks went on brightening over a tile they could not act on. The plate is the
@@ -10283,10 +10387,6 @@ function render(){
   // iron on its cards and one for which card wore its own border; a site is one object and
   // wears all of it, so splitting the answer three ways would be three places to forget.
   paintBuildingSites();
-  // AND WHATEVER IS BEING READ, from the state like everything else here. A rebuilt wheel, a new
-  // seat and a new round all arrive through render(), and a panel left standing by any of them
-  // would be a building's words over a board that has moved on.
-  paintBuildingPanel();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
@@ -10373,7 +10473,23 @@ function render(){
     // the way towards chosen, which on a card select() will refuse is a promise the click does
     // not keep.
     art.classList.toggle("locked", !takeable(S.duty) && !!grey);
-    art.style.display = (info && info.actions === 1 && slot === "actionB") ? "none" : "";
+    // AND A FRAME WITH NO ACTION OF ITS OWN IS LENT TO A BUILDING'S WORDS.
+    //
+    // Taxation and Allocation have one action each, so the second frame is hidden -- and a
+    // building in the RIGHT column answers into that frame, because a site's words go in the
+    // frame on its own side. So the card was built, placed and invisible: computed display none
+    // and a box 0 wide. Reported from the board, and confirmed by measuring exactly that.
+    //
+    // LENT RATHER THAN MOVED. Putting the words in the left frame instead would be a press
+    // crossing the wheel to answer itself, which is the thing the side rule exists to stop; and
+    // it would cover the one action the duty does have. The frame comes back for exactly as long
+    // as it holds the card and goes away with it, which is what the x already does.
+    //
+    // AND IT LENDS NO PLACEHOLDER WITH IT. The frame's own answer when it has no action is "no
+    // second action", and a card standing on top of that sentence would read as though the
+    // building were the missing action.
+    var spare = slotSpare(slot), lent = spare && buildingPanelSlot() === slot;
+    art.style.display = (spare && !lent) ? "none" : "";
     if (has){
       // THE COLD ONE FIRST, so the colour one lies over it. Both are decoration -- the card's
       // name is in the caption and the choice is announced by the frame -- so neither is read
@@ -10391,7 +10507,7 @@ function render(){
       }
       var im = document.createElement("img"); im.className = "hot"; im.src = IMAGES[a.art];
       im.alt = ""; im.setAttribute("aria-hidden", "true"); art.appendChild(im);
-    } else {
+    } else if (!lent){
       var ph = document.createElement("div"); ph.className = "ph";
       ph.innerHTML = "<b>" + ((a && a.name) || "no second action") + "</b>" +
                      (a && a.name ? "<span>no picture yet</span>" : "");
@@ -10410,6 +10526,13 @@ function render(){
     }
     art.classList.toggle("sel", S.slot === slot);
   });
+  // AND WHATEVER IS BEING READ, from the state like everything else here -- AFTER the loop above
+  // and not before it. A rebuilt wheel, a new seat and a new round all arrive through render(),
+  // and a panel left standing by any of them would be a building's words over a board that has
+  // moved on. This stood before the loop, which clears each frame's contents: the panel was
+  // painted and then thrown away in the same pass, so an open card survived only until the next
+  // press anywhere on the board. Found by driving it rather than by reading it.
+  paintBuildingPanel();
   // THE COMMIT APPEARS WHEN THERE IS SOMETHING TO COMMIT, which is what the confirm buttons it
   // replaced did -- one per card and one under the Tithe, each drawn only while its own slot was
   // chosen. One mark serves all three now, so the condition is simply that a slot is chosen at
