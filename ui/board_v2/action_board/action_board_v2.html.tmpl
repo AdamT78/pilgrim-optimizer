@@ -8825,13 +8825,6 @@ function taxMarkState(slug, key, mine){
 function taxLine(){
   var q = taxQuestion();
   if (!q) return null;
-  var step1 = taxStep1Open(), step2 = taxStep2Open();
-  // AND IT KEEPS SPEAKING ONCE STEP II IS FULL, which is the state the count exists to reach:
-  // (2/2) is what says the question is answered, and the press waiting is the confirm. A step
-  // that was never asked at all -- no other tile paying anything -- has nothing to show and
-  // falls silent rather than counting to nought.
-  var full = !step1 && !step2 && q.want > 0 && S.tax2.length === q.want;
-  if (!step1 && !step2 && !full) return null;
   var box = (dutyOf(S.duty) || {})[S.slot];
   var name = (box && box.name) || "";
   var held = taxReading();
@@ -8840,7 +8833,24 @@ function taxLine(){
   if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
   var dv = (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
              .replace("%s", String(held.value));
-  var ask = step1
+  // WHICH STEP THE LINE IS ON, AND IT STAYS ON ONE WHILE THE QUESTION IS OPEN AT ALL.
+  //
+  // STEP II'S TEXT CARRIES A COUNT AND STEP I'S DOES NOT, which is the whole difference between
+  // them: (2/2) is what says step II has been answered and the press waiting is the confirm.
+  // Step I takes one resource and has no count to fill, so it has nothing to say twice.
+  //
+  // AND WHERE STEP II WAS NEVER ASKED, THE LINE STAYS ON STEP I RATHER THAN FALLING SILENT. It
+  // used to go quiet there, on the reasoning that a tile paying nothing has no step II -- so
+  // once step I was answered there was no question left and the line said so by saying nothing.
+  // What came back in its place was the board's generic "Select a Duty Action where your
+  // Acolytes stand", over a turn that had already chosen one, with the confirm lit beside it.
+  // Reported as exactly that. A line names the action you are standing in; having finished
+  // answering it is not the same as not being in it.
+  //
+  // AND IT STILL NEVER PRINTS A COUNTER THAT CANNOT BE FILLED, which was the good half of that
+  // reasoning: "(0/2)" would wait for two presses nobody can make. The count belongs to step
+  // II's text alone, so a tile paying nothing reads step I's and carries no count at all.
+  var ask = (taxStep1Open() || q.want === 0)
     ? GEO.lines.taxStep1
     : GEO.lines.taxStep2 + " (" + S.tax2.length + "/" + q.want + ")";
   return name + " (" + dv + ") \u2014 " + ask;
