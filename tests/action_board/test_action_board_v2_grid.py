@@ -1903,17 +1903,25 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
     never touches S.duty. Two routes into one tile and one of them dead. Measured on the built
     page before this guard existed.
 
-    SO THE REFUSAL FALLS THROUGH TO THE TILE. pickDuty is what the background already runs, and it
-    leaves S.slot null unless the duty is takeable -- so there is no new rule here, no second
-    answer to keep in step, and the two routes cannot disagree again.
+    SO THE REFUSAL FALLS THROUGH TO LOOKING. lookAtDuty is what the background already reaches,
+    and it leaves S.slot null unless the duty is takeable -- so there is no new rule here, no
+    second answer to keep in step, and the two routes cannot disagree again.
 
-    AND IT CARRIES THE SOW GATE WITH IT, which is the whole of why this is one call and not a
-    copy: during Sowing a mark takes the route step the tile under it would have taken. eligible()
-    is false outside Action Selection, so every mark is "not takeable" then and every one of them
-    goes through the gate.
+    AND IT DOES NOT CARRY THE SOW GATE, WHICH IS THE RULE THAT CHANGED HERE. This fell through to
+    `pickDuty`, which gives the sow first refusal, and the note in its place read "during Sowing a
+    mark takes the route step the tile under it would have taken". That was deliberate and it was
+    wrong at the table: pressing a duty action's icon on a tile you stand on PICKED YOUR ACOLYTES
+    UP instead of showing you the duty's pictures, while the same press on a tile you do not stand
+    on looked -- so the board worked differently depending on where your people were. Reported
+    from the board.
+
+    LIFTING HAS ONE HANDLE NOW AND IT IS THE BOX ABOVE THE LINE. Measured: the cell is 188 x 132
+    with nothing in it but its two films, and the icons hang on plates seven pixels BELOW it, at
+    139. They were never part of the box the acolytes stand in, and now they do not behave as
+    though they were.
 
     Falsify: refuse with explain() again; set a slot on a tile you may not act on; give the
-    refusal its own body rather than the tile's.
+    refusal its own body rather than the tile's; route either press back through the sow.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -1928,7 +1936,11 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         "function sowClick(slug){ SOWCLICKED = slug; return true; }",
         "function render(){} function sfx(){} function sfxWake(){}",
         _function(tmpl, "actionPhase"), _function(tmpl, "eligible"),
-        _function(tmpl, "takeable"), _function(tmpl, "pickDuty"),
+        _function(tmpl, "takeable"), _function(tmpl, "lookAtDuty"),
+        # AND THE TILE'S OWN PRESS BESIDE IT, because the rule is a PAIR: the icon looks and the
+        # box above the line lifts. Asserting only the first half would pass a board where
+        # nothing lifts at all.
+        _function(tmpl, "pickDuty"),
         _function(tmpl, "pickAction"),
         # THE RESOURCES GO DOWN FOR REAL, because this is one of the three routes that has to
         # put them down and a stub would be the guard agreeing with itself.
@@ -1943,9 +1955,16 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         "pickAction('standing', 'actionB'); out.chose = look();",
         # ---- a mark on a tile you do NOT stand on: it brings the tile into view
         "S.duty = null; S.slot = null; pickAction('empty', 'actionB'); out.looked = look();",
-        # ---- and during Sowing every mark goes through the gate
+        # ---- and during Sowing a mark LOOKS: the acolytes stay where they are
         "S.phase = GEO.sowPhase; S.duty = null; S.slot = null;",
         "pickAction('standing', 'actionA'); out.sowing = look();",
+        # ---- while the tile under it lifts, which is the other half of the rule
+        "S.duty = null; S.slot = null; SOWCLICKED = null;",
+        "pickDuty('standing'); out.sowTile = look();",
+        # ---- AND THE TILE STILL LOOKS WHERE THE SOW DOES NOT WANT IT. The gate is a first
+        # refusal and not a mode: outside a sow the same press brings the tile into view.
+        "S.phase = GEO.livePhase; S.duty = null; S.slot = null; SOWCLICKED = null;",
+        "pickDuty('empty'); out.lookTile = look();",
         ]), "out")
 
     assert got["chose"] == {"duty": "standing", "slot": "actionB", "sowClicked": None}, (
@@ -1956,21 +1975,50 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
     assert got["looked"]["slot"] is None, (
         "pressing a mark you may not act on SELECTS something, which is the one thing it must "
         "not do: %s" % got["looked"])
-    assert got["sowing"]["sowClicked"] == "standing", (
-        "during Sowing a mark does not take the route step the tile under it would take, so the "
-        "icon and the tile behave differently in that phase: %s" % got["sowing"])
+    # AND DURING SOWING IT LOOKS RATHER THAN LIFTING, which is the inversion.
+    assert got["sowing"]["sowClicked"] is None, (
+        "during Sowing a mark still takes the route step the tile under it would take, so "
+        "pressing an icon picks your Acolytes up instead of showing you the pictures: %s"
+        % got["sowing"])
+    assert got["sowing"]["duty"] == "standing", (
+        "during Sowing a mark on a tile you stand on does not even bring it into view: %s"
+        % got["sowing"])
+    # AND THE BOX ABOVE THE LINE IS WHAT LIFTS, which is the half that would otherwise go
+    # unasserted: a board where nothing lifts at all would pass everything above.
+    assert got["sowTile"]["sowClicked"] == "standing", (
+        "the tile's own press does not take the route step, so there is nothing left on the "
+        "board that picks acolytes up: %s" % got["sowTile"])
+    assert got["lookTile"] == {"duty": "empty", "slot": None, "sowClicked": None}, (
+        "outside a sow the tile's press stops looking, so the gate has become a mode rather "
+        "than a first refusal: %s" % got["lookTile"])
 
     # AND THE REFUSAL IS THE TILE'S OWN BODY, not a second copy of it.
     src = _code(_function(tmpl, "pickAction"))
-    assert "pickDuty(duty)" in src, (
-        "the refusal no longer falls through to the tile:\n%s" % src)
+    assert "lookAtDuty(duty)" in src, (
+        "the refusal no longer falls through to looking:\n%s" % src)
+    # AND NOT THROUGH THE TILE'S OWN PRESS, which is where the sow gets first refusal.
+    assert "pickDuty(" not in src, (
+        "the refusal routes through the tile's press again, so a mark can pick acolytes "
+        "up:\n%s" % src)
     assert "explain(" not in src, (
         "the refusal carries its own answer again, so the mark and the background can "
         "disagree:\n%s" % src)
     # THE RESOURCE IS THE SAME HOLE AND GETS THE SAME ANSWER.
     tithe = _code(_function(tmpl, "titheAtTile"))
-    assert "pickDuty(duty)" in tithe, (
+    assert "lookAtDuty(duty)" in tithe, (
         "the tithe resource is still a dead patch over a tile worth looking at:\n%s" % tithe)
+    assert "pickDuty(" not in tithe, (
+        "a tithe counter routes through the tile's press again, so pressing one picks acolytes "
+        "up:\n%s" % tithe)
+    # AND THE ONE HANDLE THAT MAY LIFT IS THE TILE ITSELF, which is the box above the line. Every
+    # other route into a duty looks; this one asks the sow first.
+    lift = _code(_function(tmpl, "pickDuty"))
+    assert "sowAsksHere() && sowClick(slug)" in lift and "lookAtDuty(slug)" in lift, (
+        "the tile's own press no longer offers the sow its step before looking:\n%s" % lift)
+    presses = _code(tmpl).count("pickDuty(")
+    assert presses == 2, (
+        "pickDuty is reached from %d places; it is the tile's own press and nothing else should "
+        "be able to lift" % (presses - 1))
 
 
 def test_a_mark_only_lights_where_pressing_it_would_choose_something(tmpl):
@@ -5510,7 +5558,7 @@ def test_choosing_an_action_puts_every_resource_down(tmpl):
     Falsify: drop the call from any of select, pickAction or pickDuty; drop any of the three
     fields from putResourcesDown.
     """
-    for fn in ("select", "pickAction", "pickDuty"):
+    for fn in ("select", "pickAction", "lookAtDuty"):
         body = _code(_function(tmpl, fn))
         assert re.search(r"putResourcesDown\(\);", body), (
             "%s does not put the resources down, so they can outlive the action:\n%s"
@@ -5784,7 +5832,7 @@ def test_everything_a_tile_offers_asks_one_rule(tmpl):
             % (name, body))
     assert "takeable(S.duty)" in _code(_function(tmpl, "render")), (
         "the cards are drawn from a different question than the one that gates the press")
-    assert "takeable(slug) ? onlySlot(slug)" in _code(_function(tmpl, "pickDuty")), (
+    assert "takeable(slug) ? onlySlot(slug)" in _code(_function(tmpl, "lookAtDuty")), (
         "a duty with one action still chooses it where it cannot be taken, which puts the "
         "commit mark up for a choice the board refuses")
     standing = _code(_function(tmpl, "standsOn"))
@@ -5841,10 +5889,10 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     # test_a_mark_is_part_of_the_tile_it_sits_on drives that end to end.
     for name in ("pickAction", "titheAtTile"):
         src = _code(_function(tmpl, name))
-        assert "pickDuty(duty)" in src, (
+        assert "lookAtDuty(duty)" in src, (
             "%s refuses with an answer of its own again, so a mark and the background it sits on "
             "can disagree about the same tile:\n%s" % (name, src))
-    look = _code(_function(tmpl, "pickDuty"))
+    look = _code(_function(tmpl, "lookAtDuty"))
     assert "takeable(slug) ? onlySlot(slug) : null" in look, (
         "looking at a tile you may not act on would select something on it:\n%s" % look)
 
@@ -5905,7 +5953,7 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         "function sowNode(){ return {decision: null, lit: [], next: {}}; }",
         _function(tmpl, "askedIn"),
         _function(tmpl, "sowAsksHere"),
-        _function(tmpl, "pickDuty"),
+        _function(tmpl, "lookAtDuty"),
         """
         function every(){
           var out = [];
@@ -5915,7 +5963,7 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
               S.occupancy = {}; S.occupancy[GEO.duties[0].slug] = [p.id];
               S.seat = p.id; S.duty = null; S.slot = "actionB"; S.tithe = "stone";
               sounded = 0; explained = 0; drawn = 0;
-              pickDuty(d.slug);
+              lookAtDuty(d.slug);
               out.push({duty: d.slug, seat: p.id, eligible: takeable(d.slug),
                         actions: DUTIES[d.slug].actions,
                         looked: S.duty === d.slug, slot: S.slot, tithe: S.tithe,
@@ -6617,7 +6665,7 @@ def test_the_tiles_say_it_in_light_and_there_is_no_box_to_say_it_in_words(tmpl):
     # does -- because a dead patch over a tile worth looking at is the same hole the duty marks
     # had. Nothing is CHOSEN by it, which test_a_mark_is_part_of_the_tile_it_sits_on drives.
     take = _code(_function(tmpl, "titheAtTile"))
-    assert "pickDuty(duty)" in take, (
+    assert "lookAtDuty(duty)" in take, (
         "a press on a counter you have no claim to does nothing again, so the resource is a hole "
         "in its tile's hitbox:\n%s" % take)
     assert "canTitheAt(duty)" in take, (
@@ -14325,7 +14373,7 @@ def test_the_duty_value_is_asked_for_once_and_not_from_render(tmpl):
         assert fn not in render, (
             "render() asks the server for a duty value through %s, so a slider nudge fetches "
             "one:\n%s" % (fn, render))
-    for fn in ("pickDuty", "select", "pickAction"):
+    for fn in ("lookAtDuty", "select", "pickAction"):
         assert "dutyActionChosen();" in _code(_function(tmpl, fn)), (
             "%s can choose a duty action without the reading ever being asked for" % fn)
     # AND THE ONE WORD REACHES BOTH. Three sites calling it is worth nothing if it asks for one.
@@ -14583,9 +14631,9 @@ def test_naming_a_resource_plays_that_resources_own_sound(tmpl):
         "function taxQuestion(){ return null; }",
         "function canTitheAt(){ return true; }",
         # AND A DUTY PRESS WOULD BE VISIBLE RATHER THAN SILENT. titheAtTile falls through to
-        # pickDuty where a tithe cannot be taken; a stub that did nothing would read as "played
+        # lookAtDuty where a tithe cannot be taken; a stub that did nothing would read as "played
         # no cue", which is what half of this guard is asserting.
-        'function pickDuty(){ CUES.push("PICKED THE DUTY INSTEAD"); }',
+        'function lookAtDuty(){ CUES.push("LOOKED AT THE DUTY INSTEAD"); }',
         _function(tmpl, "resourceCue"),
         _function(tmpl, "titheAtTile"),
         "function press(key){",

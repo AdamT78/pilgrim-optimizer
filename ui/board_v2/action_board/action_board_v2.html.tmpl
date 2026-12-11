@@ -9815,24 +9815,24 @@ function onlySlot(slug){
   var info = dutyOf(slug);
   return (info && info.actions === 1) ? "actionA" : null;
 }
-function pickDuty(slug){
+// LOOKING AT A DUTY, WHICH IS NEVER SOWING.
+//
+// THE PRESSES BELOW THE LINE LOOK AND DO NOTHING ELSE. A duty action's icon and a tithe
+// resource's counter sit on their own plates seven pixels UNDER the tile -- measured: the cell is
+// 188 x 132 with nothing in it but its two films, and the icons are at 139 -- so they are not
+// part of the box the acolytes stand in and a press on one is not a press on the tile.
+//
+// IT USED TO BE. These three fell through to pickDuty, which carries the sow's first refusal, so
+// during a sow pressing an icon on a tile you stand on PICKED YOUR ACOLYTES UP instead of showing
+// you the duty's pictures. On a tile you do not stand on the same press looked, correctly, which
+// is what made it read as a board that sometimes works. Reported from the board.
+//
+// SO LIFTING HAS ONE HANDLE AND IT IS THE BOX ABOVE THE LINE -- the tile itself, where the mist
+// is. Looking has the rest. Two gestures, two places, and neither has to guess which was meant.
+function lookAtDuty(slug){
   // A DUTY TAKES IT BACK TOO, for the reason select() does.
   BUILDING_SEL = null;
-  // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
-  // tile is for in the live phase; while people are being sown the same tile is a step on
-  // a route, and the two cannot both have the pointer.
-  //
-  // AND SO DOES A WALK IN ANY PHASE. A recording can begin before the sow -- a return is asked
-  // in Beginning of Turn -- so the phase is no longer the whole of "whose click is this". While one is
-  // running the board is the recording's, which is the same rule stated once more.
-  //
-  // FIRST REFUSAL, NOT THE WHOLE BOARD. A walk asks about two or three tiles; the other six were
-  // dead while one was up -- press them and nothing happened at all, so the Dormitory recording
-  // opened on a charcoal duty and no other duty's pictures could be reached without putting the
-  // walk down. Taking the click only when it is part of the question leaves "the walk owns the
-  // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
-  if (sowAsksHere() && sowClick(slug)) return;
-  // LOOKING IS NOT TAKING, AND THE PRESS NOW DOES THE FIRST OF THEM ANYWHERE.
+  // LOOKING IS NOT TAKING, AND THE PRESS DOES THE FIRST OF THEM ANYWHERE.
   //
   // It used to refuse a duty with none of this seat's Acolytes on it, which also refused the only
   // way to SEE that duty's two pictures: the cards show S.duty and nothing else moves them. With
@@ -9856,6 +9856,25 @@ function pickDuty(slug){
   sfxWake(); sfx("select");
   render();
   dutyActionChosen();
+}
+
+// AND THE TILE'S OWN PRESS, WHICH MAY BE A STEP ON A ROUTE BEFORE IT IS A LOOK.
+function pickDuty(slug){
+  // SOWING IS A DIFFERENT QUESTION AND TAKES THE CLICK. Choosing a duty action is what a
+  // tile is for in the live phase; while people are being sown the same tile is a step on
+  // a route, and the two cannot both have the pointer.
+  //
+  // AND SO DOES A WALK IN ANY PHASE. A recording can begin before the sow -- a return is asked
+  // in Beginning of Turn -- so the phase is no longer the whole of "whose click is this". While one is
+  // running the board is the recording's, which is the same rule stated once more.
+  //
+  // FIRST REFUSAL, NOT THE WHOLE BOARD. A walk asks about two or three tiles; the other six were
+  // dead while one was up -- press them and nothing happened at all, so the Dormitory recording
+  // opened on a charcoal duty and no other duty's pictures could be reached without putting the
+  // walk down. Taking the click only when it is part of the question leaves "the walk owns the
+  // board" exactly as true for the tiles the walk is about, and gives the rest back to looking.
+  if (sowAsksHere() && sowClick(slug)) return;
+  lookAtDuty(slug);
 }
 // WHAT THE BOARD DOES WHEN THE CHOSEN DUTY ACTION CHANGES, IN ONE PLACE.
 //
@@ -10047,10 +10066,10 @@ function taxPress1(ev){
   var el = ev.currentTarget;
   if (taxTake1(el.dataset.tithe)) return;
   // AND A PRESS WITH NOTHING LEFT TO ANSWER IS SILENT RATHER THAN A ROUTE BACK TO THE TILE.
-  // These three stay standing through step II, showing what was taken; falling through to
-  // pickDuty would put the whole turn down because somebody pressed their own answer twice.
+  // These three stay standing through step II, showing what was taken; falling through to the
+  // duty would put the whole turn down because somebody pressed their own answer twice.
   if (taxQuestion()) return;
-  pickDuty(el.dataset.duty);
+  lookAtDuty(el.dataset.duty);
 }
 
 function titheAtTile(ev){
@@ -10066,8 +10085,9 @@ function titheAtTile(ev){
     return;
   }
   // THE RESOURCE IS PART OF THE TILE TOO, for the reason pickAction states. It is the same hole:
-  // a dead patch over a tile that is perfectly worth looking at.
-  if (!canTitheAt(duty)) return pickDuty(duty);
+  // a dead patch over a tile that is perfectly worth looking at -- and it LOOKS rather than
+  // falling through to the tile, so a press on a counter never picks anybody up.
+  if (!canTitheAt(duty)) return lookAtDuty(duty);
   // THE KEY IS READ BEFORE THE SOUND, because the sound is now the key's. The cornucopia is the
   // one press here that names no resource and it keeps the click; resourceCue is what says so.
   var key = el.dataset.tithe;
@@ -10155,11 +10175,16 @@ function pickAction(duty, slot){
   // nothing you could see, while clicking the BACKGROUND of that same tile brought it into view
   // in charcoal. Two routes into one tile, one of them a hole. Reported as exactly that.
   //
-  // SO IT FALLS THROUGH TO THE TILE rather than carrying its own refusal. pickDuty sets S.duty
+  // SO IT FALLS THROUGH TO LOOKING rather than carrying its own refusal. lookAtDuty sets S.duty
   // and leaves S.slot null unless the duty is takeable, which is "looking, not selecting" --
-  // there is no new rule here and no second answer to keep in step. It also carries the sow gate,
-  // so during Sowing a mark takes the route step the tile under it would have taken.
-  if (!takeable(duty)) return pickDuty(duty);
+  // there is no new rule here and no second answer to keep in step.
+  //
+  // AND IT FALLS THROUGH TO LOOKING AND NOT TO THE TILE, which is the part that changed. It read
+  // `pickDuty(duty)`, which carries the sow's first refusal -- so during a sow a mark took the
+  // route step the tile under it would have taken, and pressing an icon on a tile you stand on
+  // picked your Acolytes up. The icon sits on a plate under the tile rather than in it; lifting
+  // belongs to the box above the line and to nothing else.
+  if (!takeable(duty)) return lookAtDuty(duty);
   sfxWake(); sfx("select");
   S.duty = duty;
   S.slot = slot;
