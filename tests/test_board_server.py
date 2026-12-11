@@ -362,6 +362,43 @@ def test_the_server_holds_no_rules(call):
     assert not reached, "the server imports %s" % reached
 
 
+def test_the_route_list_in_the_docstring_is_the_routes_the_handler_answers():
+    """Falsified by adding a route and not saying so, and by counting them in prose.
+
+    THE DOCSTRING IS THE ONLY DESCRIPTION OF THIS SHELL, and it is what anybody reads before they
+    read the code. It said "a framework for six routes" while the handler answered twelve of them,
+    which is what a number restated beside the list it counts always comes to: two homes for one
+    fact, and only the list gets maintained. The number is gone and this holds the list instead.
+
+    READ OFF THE HANDLER'S OWN COMPARISONS. Every route arrives as a string tested against `route`
+    inside do_GET or do_POST, so the set of them is something the code can be asked for rather
+    than something a person keeps in step by hand.
+    """
+    import ast
+
+    source = pathlib.Path("tools/board_server/server.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    answered = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.FunctionDef) and node.name in ("do_GET", "do_POST")):
+            continue
+        for inner in ast.walk(node):
+            if (isinstance(inner, ast.Constant) and isinstance(inner.value, str)
+                    and inner.value.startswith("/")):
+                answered.add(inner.value)
+    assert answered, "no routes were found in the handler, so this guard holds nothing"
+
+    documented = set()
+    for line in (ast.get_docstring(tree) or "").splitlines():
+        said = line.split()
+        if len(said) >= 2 and said[0] in ("GET", "POST"):
+            documented.add(said[1])
+    assert answered == documented, (
+        "the handler answers %s which the docstring does not list, and the docstring lists %s "
+        "which the handler does not answer"
+        % (sorted(answered - documented), sorted(documented - answered)))
+
+
 def test_the_sow_tree_is_served_for_the_position_the_game_is_in(call):
     """Falsified by serving the committed recording, which is a different game entirely.
 

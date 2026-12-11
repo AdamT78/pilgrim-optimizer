@@ -1,10 +1,14 @@
 """JSON over HTTP in front of a Session. No page, no rules, no decision model.
 
 STANDARD LIBRARY ONLY, like the server before it: pyproject declares `dependencies = []` and a
-framework for six routes would be the first one.
+framework for the routes listed below would be the first one. It said six, and there were twelve
+by the time anybody read it again: a count restated in prose beside the list it counts is a second
+home for the same fact, and the list is the one that gets maintained. So the number is gone rather
+than corrected, and a guard now holds the list itself against the routes the handler answers.
 
     POST /start          {player_count, seed?, deterministic?} or {transcript}  -- new or resumed
     GET  /              the board itself, so its payloads are same-origin
+    GET  /index.html    the same board, because that is the other name a browser asks for it by
     GET  /setup         the page a game is started from, and where / sends you without one
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
