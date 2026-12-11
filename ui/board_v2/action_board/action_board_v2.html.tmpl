@@ -827,6 +827,10 @@ body.measuring #canvaskeys{display:block}
 #mine *{box-sizing:border-box}
 #mine .pm-h{display:flex;align-items:center;gap:9px;margin:0 0 10px}
 #mine .pm-swatch{width:11px;height:11px;border-radius:3px;background:var(--pm-seat);flex:0 0 auto}
+/* AND THE SAME MARK ON THE BOARD'S OWN CUBE, which carries it only while the board being looked
+   at IS the one playing. On somebody else's board that cube is THEIR colour, and lighting it
+   would say they are playing when the line beside it says they are not. */
+#mine .pm-swatch.pm-acting{box-shadow:0 0 7px 2px var(--pm-seat);transform:scale(1.45)}
 #mine .pm-nm{font:600 17.5px/22px Georgia,serif;color:#e2d7bc}
 #mine .pm-sub{font:14px/17.5px Georgia,serif;color:#5d6166}
 #mine .pm-first{width:12px;height:12px;border-radius:999px;background:#e2d7bc;
@@ -995,6 +999,25 @@ body.measuring #canvaskeys{display:block}
 #seats .st-row.st-choose:hover td{background:#1d1a12}
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
+/* WHOSE TURN IT IS, ON THE CUBE THAT ALREADY STANDS FOR THEM.
+   The lit ROW says which board is being drawn, and that follows the pointer: press another seat
+   to look at their board and the only thing saying who is actually playing goes with it. So the
+   cube carries it instead -- it belongs to a player rather than to the table, which is the same
+   reason the first-player marker rides the row.
+   BIGGER AND LIT, which is variant 5 of six tried on the board. The size is what makes it
+   findable across four rows at a glance and the halo is what makes the size read as a signal
+   rather than as a measurement that slipped.
+   TRANSFORM AND NOT WIDTH, so nothing reflows: a scaled cube grows about its own centre and the
+   name beside it does not move. The glow is the seat's OWN colour, taken from the variable the
+   cube is already painted from, so a fifth player needs nothing here.
+   NO MOTION, DELIBERATELY. Whose turn it is is a STATE, and this board took the lift off its
+   ribbon on the grounds that motion is the loudest signal there is and cannot be mistaken for
+   one. A pulse here would be an event announcing a thing that simply is.
+   AND THE NAME IS PREFIXED, because a bare one here is exactly what the seat table's own guard
+   exists to refuse: the stylesheet is where an unprefixed name does its damage. That guard reads
+   this block as TEXT, so a bare name written in prose inside it fails the same way -- which is
+   how this comment first read, and the guard was right about it. */
+#seats .st-swatch.st-acting{box-shadow:0 0 7px 2px var(--st-seat);transform:scale(1.45)}
 /* The first-player marker rides the seat's own row, which is where Dune Imperium puts it and
    for the same reason: it belongs to a player and not to the table. */
 #seats .st-first{display:inline-block;width:12px;height:12px;border-radius:999px;background:#e2d7bc;
@@ -4189,7 +4212,8 @@ function drawPlayerBoard(){
   box.setAttribute("role", "group");
 
   var head = el("div", "pm-h", null, box);
-  el("span", "pm-swatch", null, head);
+  // AND ONLY WHERE THIS BOARD IS THE ONE PLAYING -- see .pm-swatch.acting.
+  el("span", "pm-swatch" + (seat.acting ? " pm-acting" : ""), null, head);
   var name = el("span", "pm-nm", null, head);
   name.textContent = player ? player.label : "Seat " + (seat.seat + 1);
   // AND WHETHER THIS IS THE SEAT WHOSE TURN IT IS. Looking at an opponent's board is a normal
@@ -4461,7 +4485,8 @@ function drawSeatTable(){
     };
     tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
     var who = el("td", "st-w", null, tr);
-    el("span", "st-swatch", null, who);
+    // THE CUBE OF WHOEVER IS PLAYING, which is a fact about the seat and not about the view.
+    el("span", "st-swatch" + (row.acting ? " st-acting" : ""), null, who);
     who.appendChild(document.createTextNode(player ? player.label : "Seat " + (row.seat + 1)));
     if (row.firstPlayer) el("span", "st-first", null, who);
     [row.piety, row.resources.wheat, row.resources.stone, row.resources.silver,
