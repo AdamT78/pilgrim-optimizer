@@ -4994,8 +4994,11 @@ function drawMarks(){
     // AND IT ANSWERS THE PHASE AND NOTHING ELSE NOW. A hire used to wait on this press, from
     // the days when the hire mark could only ASK -- it had no way to say which card it meant.
     // The press in the frame takes the hire itself, so this one is the boundary's again.
+    // AND THE CUE IS THE GESTURE'S RATHER THAN THIS MARK'S. It played `confirm` for everything
+    // the press could do, which made refusing a skip sound like the end of a turn; confirmCue
+    // is what says which of the five it is about to be.
     if (name === COMMIT) e.addEventListener("click", function(){
-      sfxWake(); sfx("confirm");
+      sfxWake(); sfx(confirmCue());
       advancePhase();
     });
     // AND THE RESTART PUTS THE PHASE BACK WHERE IT OPENED. It is always there, whatever has or
@@ -5268,6 +5271,37 @@ function endTurn(){
 // Selection, a return landed and you were in Sowing. Nothing was wrong with where you ended up,
 // but there was no moment that was yours -- and a phase nobody enters on purpose is a phase
 // nobody can be offered a second attempt at.
+// WHICH CUE THE CONFIRM PLAYS, WHICH IS NOT ALWAYS ITS OWN.
+//
+// THE CUE IS THE GESTURE'S, NOT THE CONTROL'S, and this mark is where that rule had not been
+// applied. One control, five things it can do: send a setup sow, end a turn, play a whole turn,
+// refuse a question the sow asked, or cross into Action. Only TWO of those answer anything --
+// the setup sow and the end of a turn -- and the set's own idea is that select asks and confirm
+// answers, both landing on the same hit. So the press that plays a whole turn is still a choice
+// being made and sounds like one; what follows it is the press that ends the turn, and that is
+// where the answer belongs.
+//
+// THE BRANCHES ARE advancePhase'S, IN ITS ORDER. That is a reading of the same state rather than
+// a second opinion about it, which is the arrangement confirmable() already has with the same
+// function. What holds the two together is a guard that drives both through every branch and
+// asserts the cue names what the press actually did -- reorder one and it fails.
+//
+// AND IT RETURNS NOTHING WHERE THE PRESS DOES NOTHING. advancePhase opens by refusing a press
+// that is not confirmable, and a greyed confirm that made a sound would be the board answering
+// a question nobody got to ask. `sfx` plays nothing for a cue it does not hold, so this needs no
+// test at the call site.
+function confirmCue(){
+  if (!confirmable()) return null;
+  if (LIVE_END) return "confirm";
+  if (S.phase === GEO.sowPhase)
+    return SETUP_SOW && setupSowMade() ? "confirm" : "select";
+  if (LIVE_TURN && liveTurnMade()) return "select";
+  // AND A RECORDING ENDS A TURN TOO. With no game behind it the page IS the game, so the press
+  // that ends a turn there is the same gesture as the one that sends LIVE_END above, and
+  // committing a turn is the same gesture as sending one.
+  return S.resolved ? "confirm" : "select";
+}
+
 function advancePhase(){
   if (!confirmable()) return false;
   // AND THE END OF A TURN IS SENT BEFORE THE PHASES ARE CONSULTED. This was written below
@@ -8480,10 +8514,28 @@ function taxPressable(slug, key){
 // narrowed would otherwise lose the gate silently.
 function taxStillAsking(){ return taxStep1Open() || taxStep2Open(); }
 
+// WHICH CUE A PRESS ON A RESOURCE COUNTER PLAYS.
+//
+// THE CUE IS THE RESOURCE'S OWN NAME, and that is a fact rather than a coincidence worth tidying
+// away: the build's cue slots ARE the tithe keys, so `wheat` names both the resource and the
+// sound of gaining it. A lookup table here would be a second list to keep in step with
+// TITHE.order, and the board has paid for lists like that before.
+//
+// THE CORNUCOPIA IS NOT A RESOURCE AND KEEPS THE CLICK. Pressing it names nothing -- it opens the
+// three that replace it, which is a selection like any other and should sound like one. The
+// resource's own sound belongs to the press that says WHICH, and that is always the next press.
+//
+// AND THE SELECT BRANCH IS ONLY REACHABLE FROM titheAtTile. Both of Taxation's presses have
+// already refused anything outside TITHE.order by the time they ask, so this answers them with
+// the key they checked; it is one answer to the question rather than three sites deciding it.
+function resourceCue(key){
+  return TITHE.order.indexOf(key) < 0 ? "select" : key;
+}
+
 // THE PRESSES THEMSELVES, which answer one step each and say whether they took the click.
 function taxTake1(key){
   if (!taxStep1Open() || TITHE.order.indexOf(key) < 0) return false;
-  sfxWake(); sfx("select");
+  sfxWake(); sfx(resourceCue(key));
   S.tax1 = key;
   render();
   return true;
@@ -8491,7 +8543,7 @@ function taxTake1(key){
 
 function taxTake2(slug, key){
   if (!taxPressable(slug, key)) return false;
-  sfxWake(); sfx("select");
+  sfxWake(); sfx(resourceCue(key));
   S.tax2 = S.tax2.concat([key]);
   render();
   return true;
@@ -9018,8 +9070,28 @@ var SFX = __SFX__;
 // it within two hundredths of a dB of the sound it replaces -- this is a change of sound and
 // not a change of how loud picking people up is. Its true peak is 0.47 dBTP, the master being
 // a maximised one, and at this gain it plays at -1.15 dBTP, which is under the ceiling.
+// AND THE THREE RESOURCE CUES ARE PRICED WHERE `select` IS, because that is the cue they take
+// over from -- the press that names wheat, stone or silver used to make the select click and now
+// makes the resource's own sound, which is a change of sound and not a change of how loud naming
+// a resource is. select plays its -12.96 LUFS clip at 0.23 and so lands at -25.72 LUFS over its
+// loudest 200 ms; that figure is the anchor these three are fitted to, measured the same way by
+// sfx_lab/sfx_levels.py. Each cue is ONE clip, so its trim is 1.0 and this number is the whole of
+// its level -- there is no sibling to hold it back against.
+//   wheat  -22.61 LUFS, true peak -4.01 dBTP -> 0.70 lands it at -25.71 LUFS, -7.11 dBTP
+//   silver -16.85 LUFS, true peak -2.77 dBTP -> 0.36 lands it at -25.72 LUFS, -11.64 dBTP
+//
+// STONE CANNOT REACH THE ANCHOR AND SITS 6.40 dB UNDER IT, which is the one thing here that is
+// not where it should be, so it is written down rather than left to be heard. The rock clip
+// measures -32.12 LUFS and would want a gain of 2.09. Above unity is a PUSH and this board does
+// not push -- `0 < g <= 1` is a guard, not a habit -- and the clip's own -4.01 dBTP true peak
+// means even the 1.41 that the -1 dBTP ceiling would permit is amplification, with clipping
+// above it. THAT IS THE CLIP AND NOT THE NUMBER: 599 ms holding one impact and a near-silent
+// tail, a 28 dB crest, so it is quiet in the only measure that predicts how loud a short sound
+// seems. A rock that lands as heavy as a handful of wheat needs a hotter cut of the file; it
+// cannot be had from here.
 var SFX_GAIN = {select: 0.23, confirm: 0.32, place: 0.6, lift: 0.83,
-                wagon_leaves: 1.0, wagon_arrives: 1.0};
+                wagon_leaves: 1.0, wagon_arrives: 1.0,
+                wheat: 0.70, stone: 1.0, silver: 0.36};
 // WHICH VOICE EACH CUE PLAYED LAST, so the next one can be a different one. Per cue, because
 // two cues with voices would otherwise take turns out of one another's history.
 var SFX_ON = true, actx = null, BUF = {}, SFX_LAST = {};
@@ -9532,10 +9604,12 @@ function titheAtTile(ev){
   // THE RESOURCE IS PART OF THE TILE TOO, for the reason pickAction states. It is the same hole:
   // a dead patch over a tile that is perfectly worth looking at.
   if (!canTitheAt(duty)) return pickDuty(duty);
-  sfxWake(); sfx("select");
+  // THE KEY IS READ BEFORE THE SOUND, because the sound is now the key's. The cornucopia is the
+  // one press here that names no resource and it keeps the click; resourceCue is what says so.
+  var key = el.dataset.tithe;
+  sfxWake(); sfx(resourceCue(key));
   S.duty = duty;
   S.slot = TITHE_SLOT;
-  var key = el.dataset.tithe;
   S.tithe = key === TITHE.wild ? null : key;
   render();
 }

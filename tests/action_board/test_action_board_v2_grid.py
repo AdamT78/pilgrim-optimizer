@@ -13675,6 +13675,10 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "taxStillAsking"),
         _function(tmpl, "taxAllows"),
         _function(tmpl, "taxPressable"),
+        # THE PRESSES PLAY THE RESOURCE'S OWN SOUND NOW, so they ask resourceCue which cue that
+        # is. Lifted rather than stubbed: it is the page's own three lines and a stub here could
+        # answer a question the board answers differently, which this file has been bitten by.
+        _function(tmpl, "resourceCue"),
         _function(tmpl, "taxTake1"),
         _function(tmpl, "taxTake2"),
         _function(tmpl, "taxMarkState"),
@@ -14447,3 +14451,264 @@ def test_the_restart_clears_nothing_a_new_position_does_not(tmpl):
         assert field not in body, (
             "the served restart puts %s back itself, which takeThePosition already does -- two "
             "answers to what a turn starts as:\n%s" % (field, body))
+
+
+@needs_node
+def test_naming_a_resource_plays_that_resources_own_sound(tmpl):
+    """RUN, NOT READ: the press that says WHICH resource makes that resource's sound.
+
+    THE CUE IS THE RESOURCE'S NAME, and the build's cue slots are the tithe keys, so there is no
+    mapping that could be wrong. That is exactly why this has to be driven: a press that played
+    `sfx("select")` compiles, builds, ships, and sounds like the board did before the three clips
+    existed. Nothing fails. Nothing says anything.
+
+    AND THE CORNUCOPIA IS THE ONE PRESS HERE THAT STAYS A CLICK. It names nothing -- it opens the
+    three that replace it -- so it is a selection like any other and should sound like one. A
+    board that played a resource there would be naming a resource the player has not chosen.
+
+    THE KEY IS ALSO STILL THE KEY, which is the half a sound change could quietly break: the
+    press had to start reading `el.dataset.tithe` one line earlier to have something to play, and
+    a read in the wrong place leaves the cue undefined or the selection unset. Both halves are
+    returned from the same press.
+
+    Taxation's two presses are the guard below. This is the tithe counter's own.
+
+    Falsify: play a literal cue at the press; invert resourceCue's test, so the wildcard gets a
+    resource cue and a resource gets the click; move the key's read back under the sound.
+    """
+    tithe = _tithe_token()
+    pre = "\n".join([
+        "var TITHE = %s;" % json.dumps(tithe),
+        'var TITHE_SLOT = "tithe";',
+        "var S = {duty: null, slot: null, tithe: null};",
+        "var CUES = [];",
+        "function sfx(c){ CUES.push(c); } function sfxWake(){} function render(){}",
+        # NO TAXATION QUESTION IS OPEN, so the press takes the tithe route this guard is about.
+        "function taxQuestion(){ return null; }",
+        "function canTitheAt(){ return true; }",
+        # AND A DUTY PRESS WOULD BE VISIBLE RATHER THAN SILENT. titheAtTile falls through to
+        # pickDuty where a tithe cannot be taken; a stub that did nothing would read as "played
+        # no cue", which is what half of this guard is asserting.
+        'function pickDuty(){ CUES.push("PICKED THE DUTY INSTEAD"); }',
+        _function(tmpl, "resourceCue"),
+        _function(tmpl, "titheAtTile"),
+        "function press(key){",
+        "  CUES = []; S.tithe = undefined;",
+        "  titheAtTile({stopPropagation: function(){},",
+        '               currentTarget: {dataset: {duty: "produce", tithe: key}}});',
+        "  return {cues: CUES, tithe: S.tithe};",
+        "}",
+    ])
+    every = list(tithe["order"]) + [tithe["wild"]]
+    got = _node(pre, "{%s}" % ", ".join(
+        "%s: press(%s)" % (json.dumps(k), json.dumps(k)) for k in every))
+
+    for key in tithe["order"]:
+        assert got[key]["cues"] == [key], (
+            "pressing the %s counter played %s, so naming a resource does not sound like that "
+            "resource" % (key, got[key]["cues"]))
+        assert got[key]["tithe"] == key, (
+            "pressing the %s counter left S.tithe as %r, so the sound was read out of the press "
+            "and the selection was not" % (key, got[key]["tithe"]))
+    wild = tithe["wild"]
+    assert got[wild]["cues"] == ["select"], (
+        "pressing the cornucopia played %s; it names no resource and should still click"
+        % got[wild]["cues"])
+    assert got[wild]["tithe"] is None, (
+        "pressing the cornucopia set S.tithe to %r, so it answered the question it exists to ask"
+        % got[wild]["tithe"])
+
+
+@needs_node
+def test_taxations_two_steps_play_what_they_take(tmpl, geo):
+    """RUN, NOT READ: both of Taxation's presses make the sound of the resource they take.
+
+    THESE ARE THE OTHER TWO PLACES A RESOURCE IS NAMED, and they are the reason option (a) is
+    one change rather than a sequence: a Taxation turn that gains three resources makes three
+    sounds because the player makes three presses, each one as they make it. Nothing has to be
+    queued, spaced or played in order, because the order is the player's.
+
+    A REFUSED PRESS IS STILL SILENT. The greying is what says why, and it says it before the
+    press. A cue on a press that changed nothing would be the board answering a question the
+    player did not get to ask.
+
+    Falsify: play a literal cue at either press; sound a press that was refused.
+    """
+    order = list(_tithe_token()["order"])
+    wheat, stone, silver = order[0], order[1], order[2]
+    offers = _tax_offers([[stone, silver]], order)
+    pre = _tax_prelude(tmpl, geo, offers, extra=[
+        "var CUES = [];",
+        # THE PRELUDE'S OWN `sfx` ONLY COUNTS. This one keeps the cue, which is the whole
+        # question here, and a later declaration in the same scope is what wins.
+        "function sfx(c){ CUES.push(c); }",
+    ])
+    got = _node(pre, (
+        "(function(){"
+        " reading(2, 0, {produce: [%(stone)s], allocation: [%(silver)s]});"
+        " CUES = []; var ok1 = taxTake1(%(wheat)s); var one = CUES.slice();"
+        " CUES = []; var ok2 = taxTake2(\"produce\", %(stone)s); var two = CUES.slice();"
+        " CUES = []; var ok3 = taxTake2(\"allocation\", %(silver)s); var three = CUES.slice();"
+        " CUES = []; var ok4 = taxTake2(\"produce\", %(stone)s);"
+        " return {one: one, two: two, three: three, took: [ok1, ok2, ok3],"
+        "         refused: ok4, afterRefusal: CUES};"
+        " })()") % {"wheat": json.dumps(wheat), "stone": json.dumps(stone),
+                    "silver": json.dumps(silver)})
+
+    assert got["took"] == [True, True, True], (
+        "the three presses did not all land: %s" % got["took"])
+    assert got["one"] == [wheat], (
+        "step I took %s and played %s" % (wheat, got["one"]))
+    assert got["two"] == [stone], (
+        "step II took %s and played %s" % (stone, got["two"]))
+    assert got["three"] == [silver], (
+        "step II took %s and played %s" % (silver, got["three"]))
+    assert got["refused"] is False and got["afterRefusal"] == [], (
+        "a press with nothing left to answer returned %r and played %s"
+        % (got["refused"], got["afterRefusal"]))
+
+
+@needs_node
+def test_the_confirm_sounds_like_what_the_press_actually_does(tmpl, gen):
+    """RUN, NOT READ: every branch of the press driven, and the cue held against the act.
+
+    ONE CONTROL, FIVE THINGS IT CAN DO, and it played `confirm` for all of them -- so refusing a
+    skip the sow offered, or playing a whole turn, sounded exactly like finishing one. Only two
+    of the five ANSWER anything: the setup sow, which is the one sow whose end is a decision the
+    engine is waiting on, and the end of a turn. The rest are choices being made and sound like
+    choices.
+
+    THE CUE IS A READING OF advancePhase'S OWN BRANCHES, so the two can drift -- and the drift
+    would be silent, because a cue that names the wrong gesture still plays. This is what stops
+    it: each case says both what the cue was AND what the press went on to do, so a branch that
+    moves, or a condition that changes, breaks the pairing rather than the sound alone.
+
+    THE CUE IS READ BEFORE THE PRESS, which is also how the page does it: advancePhase sends a
+    decision and the state it was read from is gone afterwards.
+
+    Falsify: play a literal cue at the mark; answer a sow refusal or a whole turn with `confirm`;
+    answer a setup sow or an end of turn with `select`; sound a press that does nothing.
+    """
+    geo = gen.G.as_dict()
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": geo["sowPhase"], "livePhase": geo["livePhase"],
+                                      "lines": geo["lines"]}),
+        "var S = {phase: GEO.livePhase, hand: [], lifted: true, resolved: false,"
+        " slot: 'actionA', tithe: null, duty: null};",
+        "var WALK = {at: null};",
+        "var LIVE_TURN = null, LIVE_END = null, MADE = null, SETUP_SOW = null;",
+        # THE FOUR ANSWERS THE BRANCHES TURN ON, each a variable so one case can set it.
+        "var MADE_SETUP = null, REFUSABLE = false, FINISHED = false, COMMITTABLE = false;",
+        "function setupSowMade(){ return MADE_SETUP; }",
+        "function liveTurnMade(){ return MADE; }",
+        "function sowRefusable(){ return REFUSABLE; }",
+        "function sowFinishedItself(){ return FINISHED; }",
+        "function committable(){ return COMMITTABLE; }",
+        "var CHOSEN = {resolution: 'produce_wheat', step: null};",
+        "function chosenResolution(){ return CHOSEN; }",
+        "var ASKING = false;",
+        "function taxStillAsking(){ return ASKING; }",
+        # WHAT THE PRESS DID, recorded rather than inferred.
+        "var DID = [];",
+        "function sendDecision(kind, id){ DID.push('sent:' + id); }",
+        "function sowDraw(){ DID.push('redrew'); }",
+        "function crossToAction(){ DID.push('crossed'); return true; }",
+        "function endTurn(){ DID.push('ended'); return true; }",
+        "function commitTurn(){ DID.push('committed'); return true; }",
+        "function declineReturn(){ return false; } function declineSkip(){}",
+        _function(tmpl, "confirmable"),
+        _function(tmpl, "confirmCue"),
+        _function(tmpl, "advancePhase"),
+    ])
+
+    # name, the state it is driven in, the cue it should play, what the press should then do
+    CASES = [
+        ("a press with nothing to confirm",
+         "", None, []),
+        ("the end of a turn, served",
+         "LIVE_END = {id: 'end_turn'};", "confirm", ["sent:end_turn"]),
+        ("a setup sow",
+         "S.phase = GEO.sowPhase; SETUP_SOW = {}; MADE_SETUP = {id: 'setup_sow'};",
+         "confirm", ["sent:setup_sow"]),
+        # THE SETUP OFFER IS LEFT STANDING IN FRONT OF THE SOWS THAT ARE NOT SETUP SOWS, which
+        # is what gives `SETUP_SOW &&` something to refuse. Both functions carry that clause; with
+        # only `MADE_SETUP` to go on, a mutant that dropped it from one of them walked straight
+        # through, because nothing in the harness could tell the two spellings apart. The state is
+        # not one the board reaches -- setupSowMade() answers out of SETUP_SOW's own offers -- and
+        # that is beside the point: what is being held here is that the cue and the act read the
+        # same condition, which is a property of the code and not of a position.
+        ("a question the sow offered, refused",
+         "S.phase = GEO.sowPhase; REFUSABLE = true; MADE_SETUP = {id: 'setup_sow'};",
+         "select", ["redrew"]),
+        ("a refusal that ends the sow",
+         "S.phase = GEO.sowPhase; REFUSABLE = true; FINISHED = true;"
+         " MADE_SETUP = {id: 'setup_sow'};", "select", ["crossed"]),
+        ("a whole turn, served",
+         "LIVE_TURN = [{id: 'whole_turn'}]; MADE = {id: 'whole_turn'};",
+         "select", ["sent:whole_turn"]),
+        ("the end of a turn, over a recording",
+         "S.resolved = true;", "confirm", ["ended"]),
+        ("a turn committed over a recording",
+         "COMMITTABLE = true;", "select", ["committed"]),
+        # AND THE SOW BRANCH COMES FIRST, which no other case could show: both answer `select`,
+        # so only the ACT tells the two orders apart. A board in the sow phase with a turn
+        # already made refuses the sow's question rather than playing the turn.
+        ("a sow still asking while a turn is made",
+         "S.phase = GEO.sowPhase; REFUSABLE = true;"
+         " LIVE_TURN = [{id: 'whole_turn'}]; MADE = {id: 'whole_turn'};", "select", ["redrew"]),
+        # AND THE ORDER MATTERS WHERE THE TWO BRANCHES WOULD DISAGREE, which is the only place it
+        # can be seen. Where a sow is merely refusing something both branches answer `select`, so
+        # swapping them changes nothing; a setup sow answers `confirm`, so with a turn made as
+        # well the two orders give different cues over the same act. Held for the same reason as
+        # the case above: the cue reads advancePhase's branches IN ITS ORDER, and that is a
+        # property of the code rather than of a position the board reaches.
+        ("a setup sow with a turn made behind it",
+         "S.phase = GEO.sowPhase; SETUP_SOW = {}; MADE_SETUP = {id: 'setup_sow'};"
+         " LIVE_TURN = [{id: 'whole_turn'}]; MADE = {id: 'whole_turn'};",
+         "confirm", ["sent:setup_sow"]),
+    ]
+    # EVERY CASE STARTS FROM THE SAME BOARD. They run in one scope, so without this the second
+    # case's LIVE_END was still set in the third and the setup sow sent an end of turn -- which
+    # the act half of this guard caught, and which is the reason it checks the act at all.
+    reset = ("LIVE_END = null; LIVE_TURN = null; MADE = null; SETUP_SOW = null;"
+             " MADE_SETUP = null; REFUSABLE = false; FINISHED = false; COMMITTABLE = false;"
+             " ASKING = false; CHOSEN = {resolution: 'produce_wheat', step: null};"
+             " S.phase = GEO.livePhase; S.resolved = false; S.hand = []; WALK.at = null;"
+             " DID = [];")
+    got = _node(pre, "[%s]" % ", ".join(
+        "(function(){ %s var cue = confirmCue(); advancePhase(); return {cue: cue, did: DID}; })()"
+        % (reset + " " + setup) for _n, setup, _c, _d in CASES))
+
+    for (name, _setup, cue, did), saw in zip(CASES, got):
+        assert saw["did"] == did, (
+            "%s: the press did %s and this guard was written against %s, so the branch has "
+            "moved and the cue below is being checked against the wrong act"
+            % (name, saw["did"], did))
+        assert saw["cue"] == cue, (
+            "%s: the press did %s and played %r; it should play %r"
+            % (name, saw["did"], saw["cue"], cue))
+
+    # AND THE RULE SAID AS ACTS RATHER THAN AS CASES, which is the form it was asked for in: a
+    # setup sow and the end of a turn answer, everything else chooses. The end of a turn has two
+    # spellings because a served board sends it and a recording ends it itself, and they are one
+    # gesture -- which is why this is a set of acts and not a count of states.
+    answered = sorted({a for _n, _s, c, d in CASES if c == "confirm" for a in d})
+    chosen = sorted({a for _n, _s, c, d in CASES if c == "select" for a in d})
+    assert answered == ["ended", "sent:end_turn", "sent:setup_sow"], (
+        "the confirm cue answers %s, which is not the setup sow and the end of a turn" % answered)
+    assert chosen == ["committed", "crossed", "redrew", "sent:whole_turn"], (
+        "the select cue answers %s, which is not every press that merely chooses" % chosen)
+
+    # AND THE MARK ASKS FOR IT RATHER THAN NAMING ONE. The eight cases drive confirmCue and
+    # advancePhase; a press that went back to naming its own cue would pass every one of them
+    # and say nothing, because the function it stopped calling still answers correctly.
+    code = _code(tmpl)
+    press = re.search(
+        r'if \(name === COMMIT\) e\.addEventListener\("click", function\(\)\{(.*?)\}\);',
+        code, re.S)
+    assert press, "the commit mark no longer takes its click here"
+    assert "sfx(confirmCue())" in press.group(1), (
+        "the commit press does not ask which cue it plays:\n%s" % press.group(1))
+    assert 'sfx("confirm")' not in code, (
+        "something still plays the confirm cue by name, so a press that merely chooses can be "
+        "made to sound like one that answers")

@@ -102,6 +102,30 @@ CUE_SLOTS = ("select", "confirm")
 # cue and a missing one look identical from the page.
 CUE_BORROWS = {"place": "tile.ogg"}
 
+# A SLOT WHOSE CLIP IS A NAMED FILE BY CHOICE, which is a different thing from the loan above and
+# has to be said differently or the build would report a decision as a shortage.
+#
+# THE THREE RESOURCE CUES ARE THE CASE. Naming wheat, stone or silver is the one press on this
+# board that says WHICH resource -- the tithe counter on a tile, and Taxation's two steps -- and
+# the sound of it should be that resource rather than the generic select click. The clips were
+# chosen at the sound bench by ear, by name, out of what the tree already holds. None of them is
+# a set clip and none of them is waiting to become one: `cue_voices` would never find them, and a
+# `set3_wheat_sfx_vNN.ogg` appearing later should NOT quietly take the cue over. So this is
+# consulted FIRST and a set clip of the same name is passed over and said out loud, which is the
+# opposite of CUE_BORROWS' arrangement: a borrow ends by itself the day the set can answer, and a
+# choice does not.
+#
+# AND THE TWO FROM misc/ ARE PLAYED ON PURPOSE. misc/ is where this tree keeps a clip found before
+# there was anywhere to put it; `tithe/stone_sfx_v01.ogg` and `tithe/silver_sfx_v02.ogg` hold the
+# slots these two take over and stay on disk. That is a judgement about which sound suits the
+# gesture and not a filing accident, so the records of all four say which is played and which is
+# kept, and sfx/attribution.json is where that is recorded rather than here.
+CUE_FILES = {
+    "wheat": "tithe/wheat_sfx_v02.ogg",
+    "stone": "misc/rock_dropping_sfx_v01.ogg",
+    "silver": "misc/many_coins_sfx_v01.ogg",
+}
+
 # WHERE A BED'S PLAYBACK ENTERS ITS CLIP. "start" begins every bed at 0; "random" begins each at
 # a random point in its own length.
 #
@@ -772,6 +796,20 @@ def bundled_sfx(slots: tuple[str, ...] = CUE_SLOTS) -> tuple[dict, list]:
         return out, ["no sfx/ at %s, so the board is silent" % SFX_DIR]
     for cue in slots:
         found = cue_voices(cue)
+        if cue in CUE_FILES:
+            named = SFX_DIR / CUE_FILES[cue]
+            if not named.is_file():
+                raise SystemExit(
+                    "%s is set to play %s and there is no such file, so every %s would be "
+                    "silent and nothing would say why" % (cue, named, cue))
+            if found:
+                notes.append("%s is named as %s and %s also has %s, which is passed over"
+                             % (cue, CUE_FILES[cue], CUE_SET,
+                                ", ".join(f.name for f in found)))
+            else:
+                notes.append("%s plays %s, named rather than found in %s"
+                             % (cue, CUE_FILES[cue], CUE_SET))
+            found = [named]
         if not found and cue in CUE_BORROWS:
             lent = SFX_DIR / CUE_BORROWS[cue]
             if not lent.is_file():
