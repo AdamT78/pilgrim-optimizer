@@ -10290,6 +10290,25 @@ function dummiesAt(slug){
 // phase it IS says the same thing and stops growing.
 function dutyChosen(slug){ return slug === S.duty && actionPhase(); }
 
+// AND WHICH DUTY THE BOARD IS LOOKING AT, WHICH IS A DIFFERENT QUESTION.
+//
+// THE GROUND UNDER THE ICONS SAYS "THESE ICONS BELONG TO THIS TILE", and that is true in every
+// phase. The icons are drawn for whichever duty is being looked at -- pressing one brings its
+// tile into view wherever the board is -- so the frames they stand in should light whenever one
+// is. They asked dutyChosen, which carries actionPhase(), so the ground went dark before setup,
+// after the setup sow, before a sow and at end of turn while the icons inside it were perfectly
+// visible. Reported from the board.
+//
+// dutyChosen IS LEFT ALONE, because what IT answers is right: whether this duty has been chosen
+// to ACT on. The wheel's rim and the card's edge are statements about a choice and keep it. This
+// is a statement about where you are looking.
+//
+// AND AN ABSENT DUTY IS NOT A MATCH. `.iplate.sel` paints, and three plates on this board carry
+// no `dataset.duty` at all -- the hire press's ground and the two frames the control column is
+// built from. The note beside the sweep says what would happen the day this answered true for
+// one of them; `!!slug` is that day not arriving.
+function dutyLookedAt(slug){ return !!slug && slug === S.duty; }
+
 // WHAT A CHOSEN DUTY WEARS ON THE WHEEL, IN ONE PLACE AND BY ONE RULE.
 //
 // Two things ask: render(), on every change of state, and drawGrid(), which rebuilds all nine
@@ -10316,7 +10335,7 @@ function markChosen(){
   // either frame is a seal, but `.iplate.sel` PAINTS: the day dutyChosen answered true for an
   // absent duty, three controls would have gone the selected plate's colour.
   Array.prototype.forEach.call(document.querySelectorAll("#board > .iplate"), function(f){
-    f.classList.toggle("sel", dutyChosen(f.dataset.duty));
+    f.classList.toggle("sel", dutyLookedAt(f.dataset.duty));
     // AND THE PLATE CARRIES IT TOO, because the seals hang on the PLATE and not in the cell --
     // measured on the built page, where a rule written `.dcell.locked .seal` matched nothing at
     // all and the marks went on brightening over a tile they could not act on. The plate is the

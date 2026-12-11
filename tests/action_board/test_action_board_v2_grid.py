@@ -11771,6 +11771,17 @@ def test_what_a_chosen_duty_wears_is_marked_in_one_place(tmpl):
     THE CARD BELOW IS NOT IN IT. The action row keeps the gold edge it has always had, because
     nothing pulses down there; render() sets that and markChosen does not touch it.
 
+    AND THE SWEEP ASKS TWO QUESTIONS NOW, WHICH IS NOT THE DRIFT THIS GUARDS AGAINST. The cell
+    wears "this duty is chosen to ACT on" -- dutyChosen, which carries actionPhase(). The frames
+    round its icons wear "these icons belong to THIS tile", which is true in every phase: the
+    icons are drawn for whichever duty is being looked at, and pressing one brings its tile into
+    view wherever the board is. They shared dutyChosen, so the ground under the icons went dark
+    before setup, after the setup sow, before a sow and at end of turn while the icons standing
+    on it were perfectly visible. Reported from the board.
+
+    STILL ONE SWEEP AND STILL ONE HOME PER RULE, which is what this guard is for. What it counts
+    is that each question is asked once and in here -- not that there is only one question.
+
     THE TAKE TITHE BOX IS LEFT OUT ON PURPOSE. It asks `S.slot === TITHE_SLOT` directly, which is
     not this rule and not a copy of it: it is the other side of the same choice, and the box has
     no duty to be chosen for.
@@ -11779,8 +11790,9 @@ def test_what_a_chosen_duty_wears_is_marked_in_one_place(tmpl):
     let either caller stop calling it.
     """
     mark = _code(_function(tmpl, "markChosen"))
-    assert mark.count("dutyChosen(") == 2, (
-        "markChosen no longer asks the one rule of both the cell and the frames: %s" % mark)
+    assert mark.count("dutyChosen(") == 1 and mark.count("dutyLookedAt(") == 1, (
+        "markChosen no longer asks each rule exactly once -- the cell's and the frames' -- so "
+        "the two can drift or one can go unswept: %s" % mark)
     # THE BOARD'S OWN PLATES, WHICH IS A NARROWING AND NOT A LOOSENING. It read `#board .iplate`
     # and therefore reached into anything standing on the board that happened to hold a plate --
     # the hire press's ground in the building panel, and the two frames the control column is
@@ -11793,9 +11805,26 @@ def test_what_a_chosen_duty_wears_is_marked_in_one_place(tmpl):
     # third is the action row's card, which keeps the gold edge it has always had. Counted so a
     # fourth -- a second sweep of either -- has to be deliberate.
     body = _code(tmpl)
-    assert body.count('classList.toggle("sel", dutyChosen(') == 3, (
-        "the chosen mark is set in %d places rather than the three"
+    assert body.count('classList.toggle("sel", dutyChosen(') == 2, (
+        "what a CHOSEN duty wears is set in %d places rather than the two -- the wheel's cell "
+        "and the action row's card"
         % body.count('classList.toggle("sel", dutyChosen('))
+    assert body.count('classList.toggle("sel", dutyLookedAt(') == 1, (
+        "what a LOOKED-AT duty wears is set in %d places rather than the one, which is the "
+        "frames its icons stand in"
+        % body.count('classList.toggle("sel", dutyLookedAt('))
+    # AND THE TWO QUESTIONS ARE DIFFERENT QUESTIONS. One carries the phase and the other does
+    # not; written the same way they would be one rule wearing two names.
+    looked = _code(_function(tmpl, "dutyLookedAt"))
+    assert "actionPhase" not in looked, (
+        "the frames are back on the phase, so the ground under the icons goes dark in every "
+        "phase but one while the icons standing on it stay visible:\n%s" % looked)
+    assert "!!slug" in looked, (
+        "an absent duty can match, and three plates on this board carry no duty at all -- the "
+        "hire press's ground and the control column's two frames:\n%s" % looked)
+    assert "actionPhase()" in _code(_function(tmpl, "dutyChosen")), (
+        "dutyChosen has stopped asking the phase, so the wheel's rim says a duty is chosen to "
+        "act on in phases where nothing may be")
     for caller in ("render", "drawGrid"):
         assert "markChosen();" in _code(_function(tmpl, caller)), (
             "%s does not mark the chosen duty, so a %s without the other leaves it unsaid"
