@@ -728,6 +728,40 @@ def test_the_two_pools_have_no_ceiling_and_the_chip_carries_the_rest(page):
         "the box's width is not worked out from the figure's own width")
 
 
+def test_the_resources_start_on_the_line_trade_routes_starts_on(page):
+    """The four counters sit nine lower than the row they share, and the header gives the nine back.
+
+    BOTH COLUMNS BEGIN AT THE TOP OF THE GRID ROW, which is why they did not line up. The side
+    block's first row is 34 tall with 14/17.5 type centred in it, so its letters begin 9.2 below
+    the row's top while an icon begins at the top exactly -- measured in the page rather than
+    reasoned from the metrics, and nine closes it to within a third of a pixel.
+
+    AND THE PANEL MAY NOT GROW FOR IT. A margin on the cells grows the grid row, and a grown row
+    pushes SPECIAL ACTIVITIES and the panel's own bottom edge down with it. `.pm-acth` gives up
+    exactly what the cells take, so the panel is the height it was. That the two numbers ADD to
+    the 14 that margin used to be is the part a text can hold, and it is the part that breaks
+    silently: tuning either number alone moves the panel and nothing says so.
+
+    Falsify: drop the cells' margin; change either number without the other.
+    """
+    import re
+
+    cells = re.search(r"#mine \.pm-r\{([^}]*)\}", page)
+    assert cells, "the resource cell's own rule is gone"
+    took = re.search(r"margin-top:(\d+)px", cells.group(1))
+    assert took, (
+        "the resource cells no longer drop to meet the Trade routes line:\n%s" % cells.group(1))
+
+    header = re.search(r"#mine \.pm-acth\{[^}]*?margin:(\d+)px 0 (\d+)px", page, re.S)
+    assert header, "the activities header's margin is no longer a plain three-value shorthand"
+
+    taken, gave = int(took.group(1)), int(header.group(1))
+    assert taken == 9, "the drop is %dpx, where the T begins 9.2 below the icon top" % taken
+    assert taken + gave == 14, (
+        "the cells take %dpx and the header gives back %dpx, so the panel moves by %dpx -- these "
+        "two have to add to the 14 that margin was" % (taken, gave, taken + gave - 14))
+
+
 def test_the_ceilings_beside_the_counters_are_the_engine_s(page):
     """WHICH RESOURCES ARE CAPPED IS A RULE AND THE PAGE STATES IT RATHER THAN DECIDING IT.
 

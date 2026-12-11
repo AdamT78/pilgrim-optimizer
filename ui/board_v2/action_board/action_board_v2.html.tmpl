@@ -905,7 +905,18 @@ body.measuring #canvaskeys{display:block}
    is a sentence about the slots above it, so it sits under the whole row and takes the width. */
 #mine .pm-own{font:14px/17.5px Georgia,serif;color:#879099;margin:-4px 0 0;white-space:normal}
 #mine .pm-own b{font-weight:normal;color:#B98354}
-#mine .pm-r{flex:1 1 0;min-width:0;text-align:center}
+/* AND THE FOUR OF THEM SIT NINE LOWER THAN THE ROW THEY SHARE, so their icons start on the line
+   the "T" of "Trade routes" starts on. Both columns begin at the top of the grid row, but the
+   side block's first row is 34 tall with 14/17.5 type centred in it, so its letters begin 9.2
+   below the row's top while an icon begins at the top exactly -- measured in the page, not
+   reasoned from the metrics. Nine closes it to within a third of a pixel.
+
+   AND THE NINE ARE TAKEN BACK FROM THE HEADER BELOW, which is the whole of why this is two
+   numbers and not one: a margin here grows the grid row, and a grown row would push SPECIAL
+   ACTIVITIES and the panel's own bottom edge down with it. `.pm-acth` gave up exactly what this
+   takes, so the panel is the height it was -- 358 at the canvas this was measured on, before and
+   after. The two numbers add to the 14 that margin used to be, and the guard holds them to it. */
+#mine .pm-r{flex:1 1 0;min-width:0;text-align:center;margin-top:9px}
 #mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
 #mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
 #mine .pm-num{font:20px/1.1 var(--pm-num-face);color:#f2ead6;
@@ -915,7 +926,7 @@ body.measuring #canvaskeys{display:block}
    the difference rather than deciding it. */
 #mine .pm-cap{color:var(--caption)}
 #mine .pm-acth{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
-  text-transform:uppercase;margin:14px 0 7px}
+  text-transform:uppercase;margin:5px 0 7px}
 #mine .pm-slotcap{font:600 10px/14px Georgia,serif;color:var(--caption);letter-spacing:.09em;
   text-transform:uppercase}
 #mine .pm-acts{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
