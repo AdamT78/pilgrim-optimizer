@@ -943,13 +943,6 @@ body.measuring #canvaskeys{display:block}
 #mine .pm-dim{filter:brightness(.45) saturate(.3)}
 #mine .pm-dim .pm-box,#mine .pm-dim .pm-figs{cursor:default}
 #mine .pm-from .pm-box,#mine .pm-from .pm-figs{border-style:dashed;border-color:#8a7a4a}
-/* THE ACOLYTE IN THE AIR, drawn where the arrangement is rather than in the duty frame: it
-   left one of these spaces and it is going to another, so this is where it is looked for. */
-#mine .pm-hand{display:flex;align-items:center;gap:9px;margin:10px 0 0}
-#mine .pm-hand .pm-k{font:600 10px/14px Georgia,serif;color:var(--caption);
-  letter-spacing:.09em;text-transform:uppercase}
-#mine .pm-hand .pm-box{height:34px;border:1px dashed #8a7a4a;border-radius:8px;
-  background:#120f0a;display:flex;align-items:center;justify-content:center}
 /* ---- the seat table, standing in the canvas's free column --------------------------------
    The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
    canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
@@ -4361,12 +4354,11 @@ function drawPlayerBoard(){
                 L.activityAcolytes.max, HOOD.order[seat.seat]);
   });
 
-  // THE ONE IN THE AIR, IF THERE IS ONE.
-  if (arranging && S.alloc){
-    var hand = el("div", "pm-hand", null, box);
-    el("span", "pm-k", null, hand).textContent = "In hand";
-    poolFigures(el("div", "pm-box", null, hand), 1, 1, HOOD.order[seat.seat]);
-  }
+  // AND THE ONE IN THE AIR IS NOT DRAWN HERE. It was: a dashed "In hand" box under the spaces,
+  // holding the figure while it was lifted. It is on the status line now, beside the sentence
+  // that says to put it down and in the same figures the sow's hand is drawn in -- see
+  // handOnStatus. A panel that also drew it would be the second answer this board just stopped
+  // having.
 }
 
 // ONE PRESS ON A SPACE IN THE PANEL, WHICH IS A LIFT OR A PLACE depending on the hand. Wired
@@ -4908,19 +4900,15 @@ function paintHandOnStatus(){
   if (!line) return;
   var was = line.querySelector(".handline");
   if (was) was.remove();
-  // ONE QUESTION, ASKED WHERE IT LIVES. `|| !S.hand.length` stood here as well, which is a
-  // second copy of one of handShowing's own three tests -- and a copy that disagreed with it:
-  // an empty hand IS a hand while the sow is still asking, which is the state Cloisters puts
-  // the board in. Under the old clause the count disappeared at exactly the moment "none left"
-  // was the thing worth saying.
-  if (!handShowing()) return;
+  var hand = handOnStatus();
+  if (!hand) return;
   var box = el("span", "handline", null, line);
   var figs = el("span", "handfigs", null, box);
   // AS TALL AS THE LINE WILL CARRY, AND AS WIDE AS THAT MAKES IT. The figure's aspect is the
   // drawing's own -- HOOD publishes a height against a width of one -- so the width is worked
   // out from the height rather than being a second number that could disagree with the picture.
   var fh = HAND_FIG_H, fw = Math.round(fh / HOOD.h);
-  for (var i = 0; i < S.hand.length; i++){
+  for (var i = 0; i < hand.held; i++){
     // THE BOARD'S OWN FIGURE, BUT NOT UNDER THE BOARD'S OWN CLASS. hoodSvg gives the same three
     // layers a tile's acolyte is drawn from -- but `.fig` is what drawFigures SWEEPS before it
     // redraws, and a hand wearing that class was quietly removed on the next render. Found by
@@ -4929,7 +4917,35 @@ function paintHandOnStatus(){
     cell.innerHTML = hoodSvg(seatSwatchKey(S.seat));
   }
   var count = el("span", "handcount", null, box);
-  count.textContent = S.hand.length + " left";
+  count.textContent = hand.caption;
+}
+
+// AND WHICH HAND IS BEING DRAWN, BECAUSE TWO GESTURES PUT AN ACOLYTE IN THE AIR.
+//
+// THE SOW'S PICK-UP AND ALLOCATION'S LIFT ARE ONE GESTURE WITH TWO SETS OF BOOKKEEPING BEHIND
+// IT. The sow holds a list and counts down to none; allocation holds exactly one and counts
+// moves, which the sentence beside it already prints. So what the two share is the picture and
+// the place it is drawn in, and all that differs is the words after it -- which is why this
+// answers for both rather than a second painter growing up beside the first.
+//
+// ALLOCATION'S USED TO BE AN "In hand" BOX INSIDE THE PLAYER BOARD, which put the acolyte in the
+// air somewhere the sow never puts it: two answers to "where does the board show what you are
+// holding", a board's width apart. The line above the duty tiles is the sow's answer and is now
+// the only one, and the panel draws nothing of its own.
+//
+// AND THEY CANNOT BOTH BE ASKING. handShowing() wants the sow phase or a walk in progress;
+// allocation's question opens only once a duty action has been chosen. Asked in this order
+// anyway, because the sow's hand is the one being held if they could ever overlap.
+//
+// ONE QUESTION, ASKED WHERE IT LIVES. `|| !S.hand.length` once stood in the painter as well,
+// which was a second copy of one of handShowing's own three tests -- and a copy that disagreed
+// with it: an empty hand IS a hand while the sow is still asking, which is the state Cloisters
+// puts the board in. Under that clause the count disappeared at exactly the moment "none left"
+// was the thing worth saying.
+function handOnStatus(){
+  if (handShowing()) return {held: S.hand.length, caption: S.hand.length + " left"};
+  if (allocQuestion() && S.alloc) return {held: 1, caption: GEO.lines.allocInHand};
+  return null;
 }
 
 // WHICH SWATCH A SEAT WEARS. HOOD.swatch is keyed by the colour's name and S.seat is a seat id,

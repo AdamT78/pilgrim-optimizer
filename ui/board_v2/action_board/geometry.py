@@ -1477,6 +1477,10 @@ LINES = {
     # AND THE HAND IS A STATE THE LINE HAS TO NAME. One press lifts and the next puts down, so
     # between them an acolyte is in the air -- and nothing else on this board says so.
     "allocHolding": "put the Acolyte down",
+    # AND WHAT THE FIGURE BESIDE THE LINE IS CALLED, which is the sow's own caption wearing
+    # allocation's words: the sow counts down to none and says "N left", and allocation holds
+    # exactly one, so there is nothing to count and only something to name.
+    "allocInHand": "in hand",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
