@@ -13,6 +13,7 @@ node is absent rather than quietly reducing to nothing.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import re
 import shutil
@@ -742,7 +743,99 @@ def test_starting_with_the_same_count_and_seed_twice_reproduces_the_same_state()
     assert first == second
 
 
+def _every_key(payload: Any):
+    """Every mapping key anywhere in a payload, however deeply nested."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            yield key
+            yield from _every_key(value)
+    elif isinstance(payload, (list, tuple)):
+        for item in payload:
+            yield from _every_key(item)
+
+
+def _session_facts_in(payload: Any, session_only: set[str]) -> list[str]:
+    """The keys of a payload that name a session fact, at any depth.
+
+    A KEY, NOT A SUBSTRING OF THE FLATTENED JSON, which is the correction this helper exists to
+    carry: a fact crossing the seam arrives as a key, because that is what a field becomes once it
+    is serialised. A key that merely CONTAINS "session" counts too -- a session fact can arrive
+    under a name of its own, and `ui_session_id` names one as surely as `session` does.
+    """
+    return sorted(
+        {key for key in _every_key(payload) if key in session_only or "session" in key}
+    )
+
+
+def test_the_walk_and_the_leak_test_the_seam_rests_on() -> None:
+    """Both helpers above, pinned where they can fail, because the seam test cannot pin them.
+
+    A walk that stopped at the top level would pass a session fact one dict deeper, and a leak test
+    that dropped the substring clause would pass one arriving under a name of its own. No payload
+    in this repo does either today, so the seam test cannot tell the broken versions from the
+    working ones -- measured by mutation, which found both invisible there and visible here. That
+    is the whole reason this exists separately.
+    """
+    payload = {
+        "top": 1,
+        "under": {"deeper": {"seat_roles": {"player_one": "human"}}},
+        "through_a_list": [{"and_here": {"game_loaded": True}}],
+        "through_a_tuple": ({"tuple_key": 2},),
+    }
+    assert {
+        "top", "under", "deeper", "seat_roles", "player_one",
+        "through_a_list", "and_here", "game_loaded",
+        "through_a_tuple", "tuple_key",
+    } == set(_every_key(payload))
+    # AND NOTHING IS INVENTED WHERE THERE ARE NO MAPPINGS, which is the other half of the claim.
+    assert set(_every_key({})) == set()
+    assert set(_every_key([1, "two", None])) == set()
+    assert set(_every_key("a string is not a mapping of its characters")) == set()
+
+    # ---- AND WHICH OF THOSE KEYS IS A LEAK.
+    session_only = {"game_loaded", "seat_roles", "setup_mode"}
+    assert _session_facts_in({"seat_roles": {}}, session_only) == ["seat_roles"]
+    assert _session_facts_in({"a": [{"b": {"game_loaded": True}}]}, session_only) == [
+        "game_loaded"
+    ]
+    assert _session_facts_in({"ui_session_id": "abc"}, session_only) == ["ui_session_id"]
+    assert _session_facts_in({"deep": [{"session": {}}]}, session_only) == ["session"]
+    # AND THE TWO THE GAME LEGITIMATELY HAS ARE NOT LEAKS, which is the distinction that matters:
+    # player_count and seed are facts ABOUT the game and are in the payloads on purpose.
+    assert _session_facts_in({"player_count": 3, "seed": 99}, session_only) == []
+    # NOR IS A PATH THAT HAPPENS TO CONTAIN THE WORD, which is what the old flattened-text check
+    # could not tell apart: a generated scenario carries a board_file, and a checkout under a
+    # directory named for sessions is not a seam being crossed.
+    assert _session_facts_in(
+        {"board_file": "/sessions/abc/mnt/pilgrim-optimizer/configs/board.json"}, session_only
+    ) == []
+
+
 def test_setup_session_facts_stay_out_of_scenarios_and_view_payloads() -> None:
+    """Falsified by a session fact crossing the seam into a scenario or a view payload.
+
+    `game_loaded`, the seat roles and the setup mode belong beside the server process. If they
+    crossed into `GameState` or into scenario JSON, a search would see bot seats and evaluate a
+    different game from the one a human is playing.
+
+    ASKED OF THE KEYS, NOT OF THE FLATTENED JSON. This used to dump each payload to text and
+    refuse the substring "session" anywhere in it, which fails for a reason that has nothing to do
+    with the seam: a generated scenario carries a `board_file` path, so any checkout under a
+    directory whose name contains the word fails the test -- and fails it reading as a leak of
+    setup facts rather than as the path it actually is. A session fact crossing the seam arrives as
+    a KEY, because that is what a field becomes once it is serialised, so keys are what this asks
+    for, at any depth.
+
+    AND THE LIST IS HELD AGAINST `SessionState` ITSELF, so a field added there cannot quietly
+    avoid this. Each of its fields is either session-only and must not appear, or one of the two
+    the game has as well: `player_count` and `seed` are facts ABOUT the game, are in the payloads
+    on purpose, and that distinction is what this test is really about -- which is why the list
+    cannot simply be every field the dataclass has.
+
+    `not_started` was in the old list and is a field of nothing, here or in any other module, so
+    it had been guarding nothing for however long; the assertion below is what stops a name
+    drifting out of use again without anybody noticing.
+    """
     server = PlayServer(("127.0.0.1", 0))
     with _running(server) as base:
         _post_form(base, "/start", _start_fields(player_count=3, seed=99))
@@ -756,16 +849,27 @@ def test_setup_session_facts_stay_out_of_scenarios_and_view_payloads() -> None:
         "player_three": "human",
     }
     assert server._latest_generated_scenario is not None
-    forbidden = ("seat_roles", "game_loaded", "setup_mode", "not_started", "session")
+
+    session_only = {"game_loaded", "seat_roles", "setup_mode"}
+    shared_with_the_game = {"player_count", "seed"}
+    assert session_only | shared_with_the_game == {
+        field.name for field in dataclasses.fields(play_server.SessionState)
+    }, (
+        "SessionState's fields are %s, and this test has decided about %s -- a new one is either "
+        "session-only and belongs in the first set, or a fact about the game and belongs in the "
+        "second"
+        % (sorted(field.name for field in dataclasses.fields(play_server.SessionState)),
+           sorted(session_only | shared_with_the_game))
+    )
+
     for payload in (
         server._latest_generated_scenario,
         server.state_payload,
         server.payload,
         actions_document(server.state, server.config, server.state_payload),
     ):
-        text = json.dumps(payload)
-        for marker in forbidden:
-            assert marker not in text
+        leaked = _session_facts_in(payload, session_only)
+        assert not leaked, "session facts crossed the seam as %s" % leaked
 
 
 def test_json_routes_answer_clearly_before_a_game_exists() -> None:
