@@ -156,6 +156,35 @@ Examples include:
 Legal generation contains repeated de-dup checks (`if action not in actions`) to prevent duplicate
 action objects from entering the final set.
 
+### 6) Dominance pruning
+
+Variants are not generated when another option at the same decision point is strictly better, so
+the pruned one can never be the best move.
+
+This category differs from the five above in where the decision comes from, which is worth stating
+because the difference is easy to lose. The others are the runtime's: a branch is omitted because
+it cannot change the modeled result, is out of scope, or is state-equivalent. A dominated branch
+*can* change the result — it reaches a position no other option reaches — and is omitted because
+no player would choose it. The burden of proof is therefore higher, and the argument has to name
+the option that dominates rather than appeal to the branch being pointless.
+
+It also belongs in the rules rather than in a searcher. `legal_actions` is what a bot, a search
+and the board all read, so an option removed here is removed for all three — which is the point
+when the board was already refusing it, and a board refusing a legal turn is a board holding a
+rule. Read against the guideline below: a dominated option is not a meaningful strategic choice.
+
+Example, the only one today:
+
+- An Allocation turn whose moves net to nothing — an acolyte carried out and straight back — is
+  not generated. On the same tile a player may take a tithe resource instead of the duty action:
+  same sow, same tile, same duty resolution, but one gains a resource and the other gains nothing,
+  so the tithe is strictly better. Measured: all 29 such offers in the scenario corpus had a tithe
+  offer on the same sow and the same tile, in wheat, stone or silver; and depth-two exact search
+  returns the same best score and the same chosen move with and without them, across the 17 of the
+  18 affected scenarios it can enumerate. `_allocation_move_sequences` declines to record the
+  empty outcome; the detour is still walked *through*, because a longer spelling of a real outcome
+  can run along one.
+
 ## Current pruning rules
 
 | Area | Pruning rule | Reason | Status / notes |
@@ -165,6 +194,7 @@ action objects from entering the final set.
 | Wagon Yard | own-active enabler only, no self-target, target-source filtering, supported-composition filtering | avoid nested/free-hire composition explosion and unsupported chains | Implemented with explicit deferred edges |
 | Confession Box | always keep no-use; keep use/hire combinations only when next `start_player` differs from no-use baseline | outcome-based pruning under deterministic self-selection policy | Implemented |
 | Mixed pre-sow modifiers | explicit `"Combining ... is deferred"` validation checks | hire-order-sensitive composition intentionally deferred | Implemented as scope boundary |
+| Allocation | `_allocation_move_sequences` does not record an outcome that nets to nothing | the no-op turn is dominated by taking the tithe on the same tile, which gains a resource where it gains none | Implemented; rules-driven, see Dominance pruning |
 | Generic exact-search smoke tests | use lightweight scenarios instead of broad sandbox market branching | keep contract tests fast and stable | Implemented in current smoke fixtures |
 
 ## Search test fixtures vs full rule scenarios

@@ -205,9 +205,11 @@ describe a move the engine would not offer.
 page, no rules and no decision model of its own. `POST /start` begins a game from a player count
 and a seed or takes a transcript back; `/state.json`, `/buildings.json`, `/seats.json` and
 `/sow.json` are the projections above; `/actions.json` is everything that may be decided here,
-each with an id and a token; `POST /decide` takes one; `/transcript.json` is the save. The token is
-how a stale press is refused — a client reads the actions, somebody else moves, and the press that
-arrives was chosen from a board that no longer exists.
+each with an id and a token; `POST /decide` takes one; `POST /restart` takes the turn in progress
+back; `/transcript.json` is the save. The token is how a stale press is refused — a client reads
+the actions, somebody else moves, and the press that arrives was chosen from a board that no
+longer exists. `POST /restart` carries no token, and that is not an oversight: a token refuses a
+decision *chosen* from a position the game has moved on from, and a restart names no choice.
 
 ### What the page does with that
 
@@ -218,13 +220,40 @@ are all read off the engine's own list. Measured at the first real turn of a two
 seed 1111: eighty whole turns offered, narrowing to one by the time the sow, the tile and the
 duty's own answers have been pressed.
 
-Two things about that are worth stating because both have been got wrong here.
+Three things about that are worth stating because every one of them has been got wrong here.
 
 **A turn is two decisions.** The engine's `sow` phase is a WHOLE TURN — a `FullTurnAction` carries
 the sow, the tile resolved and what the duty does, and the engine stays in `sow` until all of it
 arrives as one decision. Afterwards the same seat is still active with exactly one thing on offer,
 `EndTurnAction`. So the press that plays a turn and the press that ends it are different presses,
 and the board is still standing in whatever phase it was in when it sent the first.
+
+**Starting a turn again means asking the game to take it back.** The restart mark used to
+re-read the position, on the reasoning that nothing had been sent — which is true while a turn is
+being assembled and false the moment it has been. Between the two decisions a turn is made of, the
+whole-turn action is already in the transcript, so the position the board re-read was the one it
+was already drawing: the mark could be pressed, was not greyed, and did nothing at all. A
+committed building step is the same story one beat earlier, sent when it is taken and left
+standing by a re-read.
+
+`Session.turn_began_at` is the answer, and it is read off the engine's own `turn_progress` rather
+than off the shape of the list: blank on entry to a turn, collecting the buildings a committed
+step used and the events they raised, carrying `resolution_committed` from the moment the
+whole-turn action lands, wiped at the end of the turn. So the last position at which it was blank
+is where the turn in progress began. It is asked as one comparison against a blank `TurnProgress`
+and not as a list of that type's fields — written out as three clauses, each one could be deleted
+without any test failing, because the fields move together.
+
+`POST /restart` truncates the transcript to that count and replays it. Undo is truncation, which
+is the one place this list is not append-only, and it is a replay rather than a reversal: the
+position is a cache of the transcript, so the way back to a shorter transcript is the way to any
+transcript. Where nothing of the turn has been sent the count is the length of the list, the
+truncation keeps every decision and the press is the re-read it always was — so there is no phase
+test on either side and the control behaves the same everywhere. It cannot reach another seat:
+everything it drops was decided inside the turn in progress, and a turn belongs to one player.
+Before the first turn the progress is blank at every position, so a restart pressed during the
+opening takes nothing back rather than reaching into the completed setup sow of a seat that has
+already finished one.
 
 **The engine has no phases, so a served board may not move its own.** The phases the board draws
 are a presentation of moments in a turn. Over a recording the page may cross between them on its
@@ -327,6 +356,31 @@ suites that compare the walk against an exhaustive reconstruction had to mirror 
 into the reconstruction, for the same reason they already mirror the Chapter House's
 per-allocation limit: they compare two generators of one rule set, and a baseline still offering
 the no-op reports the withdrawal as a lost position.
+
+**And from a search's point of view this is a dominance prune.** The no-op is not merely pointless,
+it is *dominated*, and by an option sitting right beside it: on the same tile you may take the duty
+action or take a tithe resource instead. Same sow, same tile, same duty resolution — one of them
+gains you a resource and the other gains you nothing, so taking the tithe is strictly better than
+taking Allocation and moving nobody. Measured over the corpus: all 29 no-op offers had a tithe
+offer on the same sow and the same tile, in wheat, stone or silver, with none missing.
+
+A dominated option cannot be the best one, so removing it cannot move the optimum, and the exact
+search agrees rather than being taken on trust: across the 17 of those 18 scenarios a depth-two
+search can enumerate, the best score and the chosen move are identical with and without the no-op
+available. The eighteenth is the round-eighteen fixture, which opens on nine committed turn steps
+and which the searcher declines by name rather than guessing at.
+
+The distinction worth keeping is where it lives. Dominance pruning is normally a *searcher's*
+optimisation, justified by not changing the answer and invisible outside the search. This is a
+**rules** decision, so it removes the turn for everyone who asks `legal_actions` — a bot, a
+search, the board — and that is the point: the board was already refusing the turn, and a board
+that refuses a legal turn is a board holding a rule. The pruning is a consequence of the rule
+rather than a reason for it, and `search_and_pruning_model.md` carries it as the sixth pruning
+category, where that distinction is the whole of the entry. It also means the one position the
+prune costs is a real one: the
+position where you take Allocation and nothing moves is no longer reachable, which
+`test_no_position_stops_being_reachable` is right to notice and is exactly why its baseline has to
+be told about the rule.
 
 `allocStillAsking` keeps both its clauses, and they now agree with the engine instead of
 correcting it. Mutation says both are still load-bearing: one refuses the confirm while an acolyte
