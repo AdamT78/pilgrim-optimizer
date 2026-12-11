@@ -268,6 +268,58 @@ and read from the server. Both facts are pinned in `tests/test_duty_value_readin
 are facts about the engine, so a rules change that took either away fails there rather than
 quietly on the board.
 
+### Allocation, where the engine throws the path away
+
+Taxation's answers accumulate: each press narrows towards the turn it is heading for, and one
+filtered list serves both the narrowing and the asking. Allocation is the other shape, and it is
+worth reading because the difference changes what the board is allowed to record.
+
+An allocation turn carries an ordered sequence of moves, each one acolyte from one space to
+another. But `allocation_outcome` reduces a sequence to how many acolytes each space ended up
+gaining or losing, **dropping any space that ends level** — so a move out and back is not a
+cheaper turn, it is no turn at all — and the enumerator walks breadth first keeping one spelling
+per outcome. Its own note records the scale: a duty value of three was "eight hundred and
+fifty-eight ways of doing forty-two things", and at the round-eighteen fixture allocation was
+thirty-six thousand of the forty thousand moves on offer.
+
+**So the board records where the acolytes ended up and never the presses that got them there.**
+`S.allocNet` is a delta per space against the position the turn opened in, trimmed the same way
+the engine trims. A board that kept the move list would disagree with the engine the first time a
+player changed their mind: at a duty value of one, lifting from the Abbey to the Fields and then
+moving the Fields acolyte to the Engraver is ONE move the engine offers, and a board counting
+gestures would refuse the second press.
+
+That only works because the arrangement names one turn, which is measured rather than assumed.
+Across the scenario corpus there are 1,709 allocation offers in 112 groups, and **634 of them
+share a sow, a tile and an outcome** — every one told apart by the sow's own route answers, a hire
+or a Bank payment, all of which are answered by their own gestures elsewhere. What matters is that
+**no two differ only in their moves**, so once the rest of the turn is answered the arrangement is
+a key. `tests/test_allocation_arrangements.py` pins that, as a fact about the engine.
+
+The duty value then falls out without being counted. `allocAllows` asks only "would the result be
+an arrangement somebody is offering" — and because the enumerator keeps every depth from one
+upward, that *is* the limit. Two acolytes placed and a third in the air, every space that would
+need a third move goes grey, and the board named no rule to do it.
+
+The gesture is the sow's: one press lifts, the next puts down, with the `lift` and `place` cues
+the sow already uses. A drag is the same state machine with the pointer held down, so nothing here
+would be rewritten to add one — which is why the clicks came first.
+
+**One place the board holds a line the engine should hold.** The engine admits a two-move
+allocation that moves an acolyte out and back: 29 of those 1,709 offers have an empty arrangement,
+across 18 scenarios. As a statement about a sequence that is honest; as a turn it is "I take
+Allocation and move nobody", and the decision is that a player may not do that. The board
+therefore refuses to send it. That is the board knowing a rule, which is the one thing it is not
+allowed to do, and a search reading `legal_actions` still sees the turn the press cannot reach.
+The fix belongs in the enumerator and its validation, and it is not a one-liner: the dedup's own
+invariant tests compare the walk against an exhaustive one, so both sides have to stop offering it
+together, and `_apply_full_turn` currently requires at least one *move* rather than a non-empty
+*arrangement*. Recorded in `allocStillAsking` as a deliberate, temporary state.
+
+Nothing in the engine or the server changed for any of this. `legal()` publishes each action's
+fields as `dataclasses.asdict`, so `allocation_moves` was already there, and `duty_text.json`
+already gave Allocation its `engineAction`.
+
 ## Hand-written scenarios
 
 There are two corpora, both written by hand as JSON.

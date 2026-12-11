@@ -928,6 +928,24 @@ body.measuring #canvaskeys{display:block}
 #mine .pm-act.pm-empty .pm-box{background:transparent;border-style:dashed;border-color:#262219}
 #mine .pm-pool.pm-empty .pm-figs{background:transparent;border-style:dashed;
   border-color:#262219}
+/* ---- ALLOCATION, ARRANGING ACOLYTES IN THE SPACES THEY ACTUALLY STAND IN ----------------
+   WHAT YOU MAY PRESS IS LIT AND WHAT YOU MAY NOT IS GREY, which is the rule Taxation's
+   counters already keep: the greying is what says why, and it says it BEFORE the press. A
+   frame is the target rather than the figures inside it, so an empty space is as pressable
+   as a full one -- putting an acolyte somewhere empty is the commonest move there is.
+   AND THE SPACE IT CAME FROM STAYS LIT WHILE ONE IS IN THE AIR, because putting it back is
+   always allowed and is the way out of a hand nothing else will take. */
+#mine .pm-press .pm-box,#mine .pm-press .pm-figs{cursor:pointer;border-color:#5c5547}
+#mine .pm-dim{filter:brightness(.45) saturate(.3)}
+#mine .pm-dim .pm-box,#mine .pm-dim .pm-figs{cursor:default}
+#mine .pm-from .pm-box,#mine .pm-from .pm-figs{border-style:dashed;border-color:#8a7a4a}
+/* THE ACOLYTE IN THE AIR, drawn where the arrangement is rather than in the duty frame: it
+   left one of these spaces and it is going to another, so this is where it is looked for. */
+#mine .pm-hand{display:flex;align-items:center;gap:9px;margin:10px 0 0}
+#mine .pm-hand .pm-k{font:600 10px/14px Georgia,serif;color:var(--caption);
+  letter-spacing:.09em;text-transform:uppercase}
+#mine .pm-hand .pm-box{height:34px;border:1px dashed #8a7a4a;border-radius:8px;
+  background:#120f0a;display:flex;align-items:center;justify-content:center}
 /* ---- the seat table, standing in the canvas's free column --------------------------------
    The column is the room to the LEFT of the 1400-wide module, which is as wide as the chosen
    canvas makes it -- so the x and the width are measured in the page, the way the wordmark's
@@ -2469,6 +2487,26 @@ var S = {
   // chosen; see putResourcesDown.
   tax1: null,
   tax2: [],
+  // AND ALLOCATION'S ANSWER, WHICH IS AN ARRANGEMENT AND NOT A LIST OF MOVES.
+  //
+  // THE ENGINE THROWS THE PATH AWAY AND KEEPS THE DESTINATION. `allocation_outcome` reduces a
+  // sequence of moves to how many acolytes each space ended up gaining or losing, dropping any
+  // space that ends level -- so Abbey to Fields and back again is the empty arrangement, and the
+  // enumerator offers only the SHORTEST spelling of each outcome it can reach. Its own note: a
+  // duty value of three was "eight hundred and fifty-eight ways of doing forty-two things".
+  //
+  // SO THE BOARD RECORDS WHERE THE ACOLYTES ENDED UP, and never the presses that got them there.
+  // A board that kept the move list would disagree with the engine the first time a player
+  // changed their mind: at a duty value of one, lifting from the Abbey to Fields and then moving
+  // Fields to the Engraver is ONE move the engine offers, and a board counting gestures would
+  // refuse the second press.
+  //
+  // `allocNet` IS THAT ARRANGEMENT, as a delta per space against the position the turn started
+  // from, with the level spaces dropped exactly as the engine drops them. `alloc` is the acolyte
+  // in the air between the two presses -- see allocTake, which decrements the space it came from
+  // at once, so a net is only a whole arrangement while nothing is held.
+  alloc: null,
+  allocNet: {},
   // WHOSE BOARD THIS IS. Demo state -- see V2_SEAT.
   seat: null,
   // AND HOW MANY ARE PLAYING. The board opens on a full table, which is the arrangement the
@@ -2720,7 +2758,7 @@ function phaseLine(){
   // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
   // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
   if (LIVE_TURN && S.slot){
-    var asking = taxLine();
+    var asking = taxLine() || allocLine();
     if (asking) return asking;
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
@@ -4174,13 +4212,28 @@ function drawPlayerBoard(){
   // three. HOOD.dummy is the board's own neutral figure and is reused rather than a fifth
   // colour being invented; the two never share a frame, the dummies being on the wheel.
   var pools = el("div", "pm-pools", null, box);
-  [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy],
-   ["Abbey", seat.abbey, GEO.column.poolFigures.abbey, HOOD.order[seat.seat]]]
+  // AND WHETHER THIS PANEL IS ARRANGING ACOLYTES RATHER THAN REPORTING THEM. Only on the seat
+  // that is playing, and only while its Allocation is the question: an opponent's board must
+  // never take a press, and a panel that drew the arrangement on somebody else's counts would
+  // be moving acolytes that are not in the turn.
+  var arranging = !!(seat.acting && allocQuestion());
+  // THE VILLAGE IS NOT ONE OF ALLOCATION'S SPACES. It holds serfs, and Ordination is what makes
+  // one an acolyte; the engine's AllocationMove names the abbey and the six activities only.
+  [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy, null],
+   ["Abbey", seat.abbey, GEO.column.poolFigures.abbey, HOOD.order[seat.seat], ABBEY]]
   .forEach(function(pool){
-    var cell = el("div", "pm-pool" + (pool[1] ? "" : " pm-empty"), null, pools);
+    var space = pool[4];
+    var count = arranging && space ? allocShows(space) : pool[1];
+    var st = arranging && space ? allocSpaceState(space)
+                                : {press: false, from: false, dim: false};
+    var cell = el("div", "pm-pool" + (count ? "" : " pm-empty")
+                         + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
+                         + (st.from ? " pm-from" : ""), null, pools);
+    if (space) cell.dataset.space = space;
+    if (st.press) cell.addEventListener("click", allocClick);
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = pool[0];
-    poolFigures(el("div", "pm-figs", null, cell), pool[1], pool[2], pool[3]);
+    poolFigures(el("div", "pm-figs", null, cell), count, pool[2], pool[3]);
   });
 
   // TRADE ROUTES OVER THE SLOTS, in the two columns the four resources do not use.
@@ -4252,15 +4305,36 @@ function drawPlayerBoard(){
   // IN THE ENGINE'S ORDER, WHICH THE RECORDING CARRIES AS A LIST. The six boxes are a row and the
   // row is the order; the names come from duty_text.json through the build.
   seat.activities.forEach(function(act){
-    var cell = el("div", "pm-act" + (act.acolytes ? "" : " pm-empty"), null, acts);
+    var count = arranging ? allocShows(act.id) : act.acolytes;
+    var st = arranging ? allocSpaceState(act.id)
+                       : {press: false, from: false, dim: false};
+    var cell = el("div", "pm-act" + (count ? "" : " pm-empty")
+                         + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
+                         + (st.from ? " pm-from" : ""), null, acts);
+    cell.dataset.space = act.id;
+    if (st.press) cell.addEventListener("click", allocClick);
     var k = el("span", "pm-k", null, cell);
     k.textContent = act.name;
     if (act.shortLabel) cell.title = act.shortLabel;
     // A SPACE HOLDS ONE ACOLYTE, OR TWO WHILE A CHAPTER HOUSE IS ACTIVE. The max is what the box
     // is drawn for, because the second one can arrive.
-    poolFigures(el("div", "pm-box", null, cell), act.acolytes,
+    poolFigures(el("div", "pm-box", null, cell), count,
                 L.activityAcolytes.max, HOOD.order[seat.seat]);
   });
+
+  // THE ONE IN THE AIR, IF THERE IS ONE.
+  if (arranging && S.alloc){
+    var hand = el("div", "pm-hand", null, box);
+    el("span", "pm-k", null, hand).textContent = "In hand";
+    poolFigures(el("div", "pm-box", null, hand), 1, 1, HOOD.order[seat.seat]);
+  }
+}
+
+// ONE PRESS ON A SPACE IN THE PANEL, WHICH IS A LIFT OR A PLACE depending on the hand. Wired
+// only on the spaces that may be pressed, so a greyed one is dead rather than refusing.
+function allocClick(ev){
+  ev.stopPropagation();
+  allocPress(ev.currentTarget.dataset.space);
 }
 
 // WHICH KIND OF THING HOLDS SLOT k.
@@ -5137,7 +5211,11 @@ function confirmable(){
   //
   // THE SAME ANSWER TAXATION'S STEP II GOT one level in: the press asks whether every question
   // has been answered, and the first of them is which duty action this is.
-  if (LIVE_TURN) return !!chosenResolution() && !!liveTurnMade() && !taxStillAsking();
+  // AND ALLOCATION'S TWO, WHICH ARE NOT STEP II'S. It may use fewer moves than the duty value,
+  // so there is nothing to fill -- what must be true is that no acolyte is in the air and that
+  // at least one has moved, which is the least the engine will take.
+  if (LIVE_TURN) return !!chosenResolution() && !!liveTurnMade()
+                     && !taxStillAsking() && !allocStillAsking();
   // AND ONCE THE TURN IS RESOLVED THE PRESS IS ALWAYS THERE. What is left is ending the turn,
   // which needs nothing chosen -- and Library's offer, if there is one, is an offer rather than
   // something to wait for.
@@ -8239,7 +8317,13 @@ function liveTurnOffers(){
               // resource step I takes, and the EXACT combination step II takes -- exactly the
               // duty value of them, with repeats, because a gain is always taken in full.
               tax1: one.fields.taxation_step1_resource || null,
-              tax2: (one.fields.taxation_step2_resources || []).slice()});
+              tax2: (one.fields.taxation_step2_resources || []).slice(),
+              // AND ALLOCATION'S, AS A DESTINATION RATHER THAN A PATH. The net is what the board
+              // compares against; the COST is the length of the engine's own shortest spelling,
+              // which is what the line counts. Worked out here rather than per filter call,
+              // because the offers are read once and filtered on every press.
+              allocNet: allocNetOf(one.fields.allocation_moves),
+              allocCost: (one.fields.allocation_moves || []).length});
   }
   return out.length ? out : null;
 }
@@ -8288,7 +8372,13 @@ function chosenResolution(){
 //
 // THE ROUTE IS A PREFIX AND NOT A MATCH, because the walk is answered a tile at a time and a
 // turn is still on offer while its route merely starts the way this one has.
-function liveStillOffered(){
+// `ignoreArrangement` IS ALLOCATION'S ONE EXCEPTION, and it is asked for by name rather than
+// inferred. Every other answer on this board narrows towards the turn it is heading for, so one
+// filtered list serves both the narrowing and the asking. An arrangement is compared WHOLE: once
+// it is applied, the only offer left is the turn the player has already reached, and the press
+// that asks "where may I put this next" has nothing to look at. So allocQuestion asks for the
+// offers the arrangement could still become, and everything else gets the arrangement applied.
+function liveStillOffered(ignoreArrangement){
   // THE TILE IS ONLY AN ANSWER ONCE A SLOT IS CHOSEN ON IT. `S.duty` names whichever tile
   // the board is showing and carries one from the first frame -- it is what the panel and
   // the action images are about, not a decision. `S.slot` is the decision: the duty action
@@ -8334,6 +8424,20 @@ function liveStillOffered(){
       // not the whole: two stone is still on offer after one stone has been taken.
       if (S.tax1 && t.tax1 !== S.tax1) continue;
       if (S.tax2.length && !taxHoldsAll(t.tax2, S.tax2)) continue;
+      // AND ALLOCATION'S ARRANGEMENT, WHICH NARROWS BY WHERE THE ACOLYTES ENDED UP RATHER THAN
+      // BY WHAT WAS PRESSED. Compared whole, because an arrangement does not accumulate the way
+      // step II's resources do: a detour cancels, so there is no partial answer to be part of a
+      // bigger one.
+      //
+      // AND IT IS APPLIED WHILE AN ACOLYTE IS IN THE AIR TOO, which is not an oversight. A held
+      // net is short by the one in hand, so it matches nothing -- and that is the truth of it: a
+      // position with an acolyte in the air is not a turn the engine offers. This read
+      // `&& !S.alloc`, excusing the hand from the filter, and two mutations showed what that
+      // cost: the exception was invisible on its own, and while it stood it also hid the
+      // `ignoreArrangement` parameter, because allocAllows is only ever asked WHILE holding and
+      // so never saw a narrowed list to be wrong about.
+      if (!ignoreArrangement && allocMoved()
+          && !allocSame(t.allocNet, S.allocNet)) continue;
     }
     out.push(t);
   }
@@ -8409,6 +8513,11 @@ function taxQuestion(){
 // the board. A stale one would name the duty value of a turn the player has moved off.
 var TAX = null;
 var TAX_ASKING = null;
+// AND ALLOCATION'S, WHICH IS THE DUTY VALUE ALONE. Taxation's reading also carries which tiles
+// pay what; allocation asks the server for the same route and needs only the number its count
+// is out of.
+var ALLOC = null;
+var ALLOC_ASKING = null;
 
 function taxReading(){
   var q = taxQuestion();
@@ -8620,6 +8729,305 @@ function taxLine(){
     ? GEO.lines.taxStep1
     : GEO.lines.taxStep2 + " (" + S.tax2.length + "/" + q.want + ")";
   return name + " (" + dv + ") \u2014 " + ask;
+}
+
+// THE ABBEY, NAMED ONCE. It is where allocation's acolytes come from and go back to, and the
+// engine spells it exactly this way in an AllocationMove's source and destination.
+var ABBEY = "abbey";
+
+// ---- ALLOCATION'S ARITHMETIC, WHICH IS ARITHMETIC AND NOT A RULE ----
+//
+// WHAT A SEQUENCE OF MOVES COMES TO. This is `allocation_outcome` in the page's own hand, and it
+// is allowed to be here for the reason the sow's prefix test is: it reads the engine's answer and
+// adds nothing to it. A move carries one acolyte from one space to another, so a sequence is
+// fully described by the per-space total -- and a space that ends level is DROPPED, which is what
+// makes a detour cancel rather than merely cost nothing.
+function allocNetOf(moves){
+  var net = {}, i, m;
+  moves = moves || [];
+  for (i = 0; i < moves.length; i++){
+    m = moves[i];
+    net[m.destination] = (net[m.destination] || 0) + 1;
+    net[m.source] = (net[m.source] || 0) - 1;
+  }
+  return allocTrim(net);
+}
+
+// A SPACE THAT ENDS LEVEL IS NOT RECORDED AS A ZERO, because then two spellings of the same
+// arrangement would compare unequal and the board would stop recognising the turn it is holding.
+function allocTrim(net){
+  var out = {}, k;
+  for (k in net) if (net[k]) out[k] = net[k];
+  return out;
+}
+
+// AND TWO ARRANGEMENTS ARE THE SAME WHEN EVERY SPACE AGREES, asked both ways round so a key
+// present in one and absent from the other cannot pass.
+function allocSame(a, b){
+  var k;
+  for (k in a) if (a[k] !== (b[k] || 0)) return false;
+  for (k in b) if (b[k] !== (a[k] || 0)) return false;
+  return true;
+}
+
+function allocPlus(net, space, delta){
+  var out = allocTrim(net);
+  out[space] = (out[space] || 0) + delta;
+  return allocTrim(out);
+}
+
+// WHETHER ANY ACOLYTE HAS MOVED AT ALL. The engine wants between one move and the duty value, so
+// an empty arrangement is not a turn -- and it is also the state a detour returns to, which is
+// why this is asked of the arrangement rather than of a count of presses.
+function allocMoved(){ return allocAny(S.allocNet); }
+
+// WHETHER AN ARRANGEMENT MOVES ANYBODY AT ALL, asked of a net rather than of the board, because
+// allocAllows has to ask it of an arrangement that does not exist yet.
+function allocAny(net){
+  for (var k in net) if (net[k]) return true;
+  return false;
+}
+
+// WHERE THE ACOLYTES STAND BEFORE THIS TURN MOVES ANY.
+//
+// THE ACTING SEAT'S, AND NOT THE ONE BEING LOOKED AT. Looking at an opponent's board is a normal
+// thing to do here, and an arrangement read off their counts would be about somebody else's
+// acolytes. The panel refuses the presses on a seat that is not playing; this refuses to read the
+// position from one.
+function allocSeat(){
+  var i;
+  if (!SEATS || !SEATS.seats) return null;
+  for (i = 0; i < SEATS.seats.length; i++) if (SEATS.seats[i].acting) return SEATS.seats[i];
+  return null;
+}
+
+function allocStart(space){
+  var seat = allocSeat(), acts, i;
+  if (!seat) return 0;
+  if (space === ABBEY) return seat.abbey || 0;
+  acts = seat.activities || [];
+  for (i = 0; i < acts.length; i++) if (acts[i].id === space) return acts[i].acolytes || 0;
+  return 0;
+}
+
+// AND WHAT THE SPACE SHOWS NOW, which is the position plus the arrangement. This is what the
+// panel draws: a player rearranging acolytes must see them where they have put them, not where
+// the engine still has them.
+function allocShows(space){ return allocStart(space) + (S.allocNet[space] || 0); }
+
+// ---- THE QUESTION ----
+//
+// SHAPED LIKE taxQuestion AND FOR THE SAME REASONS, including the refusal while the sow is still
+// open: a turn is not asking about its duty until the walk that reaches the tile is settled.
+//
+// `live` IS THE OFFERS WITHOUT THE ARRANGEMENT APPLIED, which is the one thing this does
+// differently. Taxation's answers accumulate, so a partly answered step II still matches the
+// offers it is heading for and one filtered list serves both the narrowing and the asking. An
+// arrangement does not accumulate -- it is compared whole -- so filtering by it leaves exactly
+// the turn the player has already reached, and a press asking "where may I put this next" would
+// be asking the one offer that cannot answer. So this asks for the offers the arrangement could
+// still BECOME, and liveStillOffered applies the arrangement for the confirm and the send.
+function allocQuestion(){
+  var said = chosenResolution();
+  if (!LIVE_TURN || !said || said.unbuilt || said.resolution !== "allocation") return null;
+  var live = liveStillOffered(true), first, i, j;
+  if (!live.length) return null;
+  first = live[0];
+  for (i = 1; i < live.length; i++){
+    if (live[i].origin !== first.origin) return null;
+    if (live[i].route.length !== first.route.length) return null;
+    for (j = 0; j < first.route.length; j++)
+      if (live[i].route[j] !== first.route[j]) return null;
+  }
+  return {live: live, id: first.id, duty: first.duty,
+          at: first.duty + "@" + first.origin + ":" + first.route.join(",")};
+}
+
+function allocReading(){
+  var q = allocQuestion();
+  return (q && ALLOC && ALLOC.at === q.at) ? ALLOC : null;
+}
+
+// THE DUTY VALUE, WHICH NO OFFER CARRIES. Read from the server for the turn the board has
+// narrowed to, exactly as Taxation reads it and guarded against asking twice.
+//
+// NOT DERIVED FROM THE OFFERS, although it looks as though it could be: the longest sequence on
+// offer is the duty value only while no Infirmary is hired, and a hired one buys a move. Two
+// offers in the corpus share a sow, a tile and an arrangement and differ in exactly that hire,
+// so a board reading the duty value off the offers would report whichever of the two it met.
+function allocAsk(){
+  if (!SERVED) return;
+  var q = allocQuestion();
+  if (!q || (ALLOC && ALLOC.at === q.at) || ALLOC_ASKING === q.at) return;
+  ALLOC_ASKING = q.at;
+  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
+    ALLOC_ASKING = null;
+    ALLOC = {at: q.at, value: said.duty_value, silver: said.silver_cost};
+    render();
+  }, function(trouble){
+    ALLOC_ASKING = null;
+    note(String((trouble && trouble.message) || trouble));
+  });
+}
+
+// WHAT THE ARRANGEMENT WOULD BE WITH THE HELD ACOLYTE PUT ON `space`.
+//
+// THE SOURCE IS ALREADY OUT. allocTake decremented it when the acolyte was lifted, so a held net
+// sums to minus one and is not an arrangement at all; this is what makes it one again.
+function allocWith(space){ return allocPlus(S.allocNet, space, 1); }
+
+// WHETHER THE HELD ACOLYTE MAY BE PUT ON `space`.
+//
+// ASKED OF THE ENGINE'S OFFERS AND OF NOTHING ELSE. Capacity, the Chapter House's one second
+// placement, the duty value -- none of them is named here, because every arrangement reachable
+// within the duty value is one of the offers and nothing else is. The enumerator keeps every
+// depth from one up to the duty value, so stopping early is always on offer too.
+//
+// AND PUTTING IT BACK IS ALWAYS ALLOWED, which is the way out of a hand nothing will take --
+// but NOT because this says so. It read `if (space === S.alloc.from) return true;` and that is a
+// condition that cannot fail: putting an acolyte back where it came from returns the arrangement
+// to the one the player was already in, and that one was either an offer or the arrangement the
+// turn opened in, both of which the two lines below already allow. A mutation proved it -- the
+// clause was removed and nothing moved. This file has carried conditions trusted for protection
+// they were not giving, so it is gone rather than kept as a comforting spelling.
+function allocAllows(space){
+  var q = allocQuestion(), want, i;
+  if (!q || !S.alloc) return false;
+  want = allocWith(space);
+  // AND SO IS THE ARRANGEMENT THE TURN OPENED IN, WHICH IS THE WHOLE WAY BACK. No offer carries
+  // it -- every turn the engine offers moves at least one acolyte -- so a board that asked only
+  // the offers would let a player undo their FIRST move and not their last: lift the acolyte off
+  // the Engraver, and the Abbey it came from would be greyed because "everything back where it
+  // started" is not a turn. It is not a turn. It is the way out of one, and the confirm already
+  // refuses it.
+  if (!allocAny(want)) return true;
+  for (i = 0; i < q.live.length; i++) if (allocSame(q.live[i].allocNet, want)) return true;
+  return false;
+}
+
+// AND WHETHER AN ACOLYTE MAY BE LIFTED FROM `space`, which is only ever "is one standing there".
+// There is no dead end to protect against: the press that puts it back is always offered, and
+// the spaces that will not take it are greyed before the player reaches for them.
+function allocLiftable(space){
+  return !!(allocQuestion() && !S.alloc && allocShows(space) > 0);
+}
+
+// WHETHER ALLOCATION IS STILL ASKING SOMETHING, which is two states and not one: an acolyte in
+// the air, and an arrangement that moves nobody.
+//
+// THE SECOND IS NOT WHAT TAXATION'S COUNT MEANT. Step II had to be filled exactly; allocation
+// may use fewer moves than the duty value and the engine says so -- at least one move, at most
+// the duty value. So there is no "full" here, only "not yet started".
+//
+// AND IT REFUSES A TURN THE ENGINE OFFERS, WHICH IS WORTH SAYING OUT LOUD RATHER THAN HIDING IN
+// A CONDITION. The engine admits a two-move allocation that moves an acolyte out and back: 29 of
+// the 1,709 allocation offers in the scenario corpus have an empty arrangement, across 18
+// scenarios. `allocation_outcome` calls that honest, and as a statement about a sequence it is.
+// As a TURN it is "I take Allocation and move nobody", and the decision is that this is not a
+// thing a player may do. So the board does not offer it.
+//
+// THE RULE'S HOME IS THE ENGINE AND NOT HERE. A board refusing a legal turn is the board knowing
+// a rule, which is the one thing this board is not allowed to do -- and a search or a bot
+// reading `legal_actions` still sees the turn this press cannot reach. Moving it is not a
+// one-liner: the enumerator's own invariant tests compare its walk against an exhaustive one, so
+// both sides have to stop offering it together. Recorded here, deliberately, as the board holding
+// a line the engine should be holding.
+//
+// AND NEITHER CLAUSE IS REDUNDANT AGAINST THE CONFIRM'S OTHER TEST. A group with exactly one
+// allocation offer narrows to one turn while an acolyte is still in the air, so "is there one
+// turn left" would light the press over a hand that has not been put down -- and where that one
+// offer IS the empty arrangement, it would light the press over a board nobody had touched.
+function allocStillAsking(){
+  var q = allocQuestion();
+  return !!(q && (S.alloc || !allocMoved()));
+}
+
+// ---- THE PRESSES ----
+//
+// LIFT AND PLACE, WHICH IS THE SOW'S OWN GESTURE. The board already picks acolytes up and puts
+// them down, and the two cues for it are already priced: `lift` is what select was replaced by
+// for picking people up, and `place` is an acolyte landing. A drag is this same pair with the
+// pointer held down, so nothing here would be rewritten to add one.
+function allocTake(space){
+  if (!allocLiftable(space)) return false;
+  sfxWake(); sfx("lift");
+  S.alloc = {from: space};
+  S.allocNet = allocPlus(S.allocNet, space, -1);
+  allocDraw();
+  return true;
+}
+
+function allocPut(space){
+  if (!allocAllows(space)) return false;
+  sfxWake(); sfx("place");
+  S.allocNet = allocWith(space);
+  S.alloc = null;
+  allocDraw();
+  return true;
+}
+
+// ONE PRESS ON A SPACE, WHICH MEANS WHICHEVER OF THE TWO THE HAND SAYS IT MEANS.
+function allocPress(space){
+  return S.alloc ? allocPut(space) : allocTake(space);
+}
+
+// THE FIGURES MOVED, WHICH IS A REBUILD AND NOT A CLASS. render() only sets classes -- the
+// promise every cue on this board keeps -- and a space with one fewer acolyte in it has one
+// fewer figure, which is structure. So the panel is built again and the rest of the board is
+// repainted, which is what says the line and the confirm have changed too.
+function allocDraw(){
+  render();
+  drawPlayerBoard();
+}
+
+// AND WHAT A CHANGE OF SEAT OR OF ACTION DOES TO AN ARRANGEMENT, which is take it away -- asked
+// of the question, for the reason reconcileTaxation gives.
+function reconcileAllocation(){
+  if (!allocQuestion()){ S.alloc = null; S.allocNet = {}; }
+}
+
+// WHAT ONE SPACE IS WHILE THE QUESTION IS OPEN: pressable, holding the one in the air, or greyed.
+//
+// A FUNCTION AND NOT THREE TESTS INSIDE THE PANEL, for the reason taxMarkState gives: it can be
+// asked without a board in the room, and the builder sets classes from what it says.
+function allocSpaceState(space){
+  if (!allocQuestion()) return {press: false, from: false, dim: false};
+  var from = !!(S.alloc && S.alloc.from === space);
+  var press = S.alloc ? allocAllows(space) : allocLiftable(space);
+  return {press: press, from: from, dim: !press};
+}
+
+// ALLOCATION'S OWN LINE, WHICH SAYS WHAT THE ARRANGEMENT COSTS.
+//
+// THE COST IS THE OFFER'S OWN MOVE COUNT and never a tally of presses, because the engine's
+// shortest spelling is what it would take the turn as. A detour brings it back down, which is the
+// line telling the truth about a move that undid itself.
+function allocLine(){
+  var q = allocQuestion();
+  if (!q) return null;
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  var held = allocReading();
+  if (!held) return name + " — " + GEO.lines.dutyValueReading;
+  var dv = (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
+             .replace("%s", String(held.value));
+  // THE HAND IS NAMED BEFORE THE COUNT, because while one is in the air the count is about an
+  // arrangement that does not exist yet.
+  if (S.alloc) return name + " (" + dv + ") — " + GEO.lines.allocHolding;
+  return name + " (" + dv + ") — " + GEO.lines.allocMove
+       + " (" + allocCost() + "/" + held.value + ")";
+}
+
+// WHAT THE ARRANGEMENT COSTS, read off the turn it names.
+//
+// NOUGHT WHERE NOBODY HAS MOVED, which is the arrangement the turn opens in rather than a turn
+// the engine would take. Anything else is the move count of the single offer it matches -- and
+// that there is exactly one is measured rather than assumed: over the scenario corpus no two
+// allocation offers differ only in their moves.
+function allocCost(){
+  if (!allocMoved()) return 0;
+  var made = liveTurnMade();
+  return made ? made.allocCost : 0;
 }
 
 function sowClick(slug){
@@ -9417,8 +9825,22 @@ function pickDuty(slug){
   putResourcesDown();
   sfxWake(); sfx("select");
   render();
-  taxAsk();
+  dutyActionChosen();
 }
+// WHAT THE BOARD DOES WHEN THE CHOSEN DUTY ACTION CHANGES, IN ONE PLACE.
+//
+// TWO DUTIES WANT A READING FROM THE SERVER NOW and three call sites choose an action, so this
+// exists rather than six calls: a third duty that needs one is a line here and not three more.
+//
+// AND THE PANEL IS REBUILT, because whether the acolytes may be moved is a fact about WHICH
+// action is chosen, and the panel is built from that. render() only sets classes and the panel
+// is figures -- so without this the spaces simply never learned the question had opened: the
+// line said "move an Acolyte (0/2)" over an Abbey that took no press. Found by driving it.
+//
+// IT IS NOT ONLY FOR OPENING. The same press can close a question -- another action on the same
+// tile -- and a panel left arranging would keep offering presses for a turn nobody is taking.
+function dutyActionChosen(){ taxAsk(); allocAsk(); drawPlayerBoard(); }
+
 // THE RESOURCES AN ACTION DOES NOT OWN, PUT DOWN IN ONE PLACE.
 //
 // THERE ARE THREE ROUTES INTO CHOOSING AN ACTION -- the card, the mark and picking a duty -- and
@@ -9429,6 +9851,12 @@ function putResourcesDown(){
   S.tithe = null;
   S.tax1 = null;
   S.tax2 = [];
+  // AND THE ACOLYTES BACK WHERE THE TURN FOUND THEM. An arrangement belongs to the duty action
+  // that asked for it exactly as a resource does, and a choice of another action is a choice to
+  // stop allocating. The hand goes down with it; an acolyte left in the air would be held over
+  // a question nobody is asking.
+  S.alloc = null;
+  S.allocNet = {};
 }
 
 // AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.
@@ -9502,7 +9930,7 @@ function select(slot){
   // panel that needed its x pressed first would be a modal, which it is not: choosing an action
   // is a statement about the pictures, and the pictures are where the building's words stand.
   BUILDING_SEL = null;
-  sfxWake(); sfx("select"); S.slot = slot; putResourcesDown(); render(); taxAsk();
+  sfxWake(); sfx("select"); S.slot = slot; putResourcesDown(); render(); dutyActionChosen();
 }
 
 
@@ -9554,7 +9982,8 @@ function reconcileDuty(){
 // invalidated by exactly the same events, so a call site that remembered one and forgot the other
 // would leave half the board stale -- and that is not a hypothetical: the tithe half shipped
 // first and the seat picker called it alone.
-function reconcile(){ reconcileTithe(); reconcileDuty(); reconcileTaxation(); }
+function reconcile(){ reconcileTithe(); reconcileDuty(); reconcileTaxation();
+                      reconcileAllocation(); }
 
 // TAKING THE TITHE AT A TILE, which is the mirror of pickAction and is written to look like it.
 //
@@ -9705,7 +10134,7 @@ function pickAction(duty, slot){
   // two routes to one fact disagreeing, which is the exact failure both of them exist to avoid.
   putResourcesDown();
   render();
-  taxAsk();
+  dutyActionChosen();
 }
 
 // WHAT "CHOSEN" MEANS, ASKED IN ONE PLACE BY EVERYTHING THAT DRAWS IT.
