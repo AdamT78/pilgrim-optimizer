@@ -1465,6 +1465,18 @@ LINES = {
     # AND THE MOMENT BEFORE THAT READING ARRIVES. One fetch, at a human-speed moment, but a
     # line that said nothing would leave the board looking as though the press had missed.
     "dutyValueReading": "reading the duty value",
+    # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
+    # the arrangement COSTS and never how many times the player has pressed. The engine throws
+    # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot
+    # that ends level, so a move out and back cancels entirely -- which means a detour costs
+    # nothing and the count says so by going back down. MEASURED over the scenario corpus: 1,709
+    # allocation offers in 112 groups, and no two of them differ only in their moves, so the
+    # arrangement names exactly one of the engine's turns once the rest of the turn is answered.
+    # AND THE COUNT IS APPENDED, like step II's, because it is two numbers and one is reached.
+    "allocMove": "move an Acolyte",
+    # AND THE HAND IS A STATE THE LINE HAS TO NAME. One press lifts and the next puts down, so
+    # between them an acolyte is in the air -- and nothing else on this board says so.
+    "allocHolding": "put the Acolyte down",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
