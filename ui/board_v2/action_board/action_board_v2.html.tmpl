@@ -4762,19 +4762,51 @@ function setSweep(site, i){
 
 // PUT A BUILDING'S WORDS IN THE FRAME ON ITS OWN SIDE.
 //
+// WHICH FRAME THE CHOSEN BUILDING'S WORDS GO IN, OR NULL IF NONE IS BEING READ.
+//
+// THE SITE DECIDES, BY WHICH SIDE IT STANDS ON, so a press never crosses the wheel to answer
+// itself -- drawBuildings sets that when it builds the grid. Asked here rather than in the two
+// places that need it: the panel is drawn into that frame, and the frame has to be SHOWN when a
+// one-action duty would otherwise have it hidden, and those two must not disagree.
+// WHETHER A SLOT HAS AN ACTION BEHIND IT ON THE CHOSEN DUTY.
+//
+// READ FROM THE COUNT AND NOT FROM THE RECORD, which is the thing that caught this out. A duty
+// with one action still carries an actionB OBJECT -- measured on the board: taxation's is an
+// object with no art and no name -- so `!info[slot]` is false for a frame with nothing behind it,
+// and `actions` is the only thing that says how many there are. The display rule has always
+// asked it that way; the first version of the lending below asked the record instead and so
+// never fired, which the unit fixture agreed with because it had been written from the same
+// wrong idea of the record's shape. Found by driving the real board.
+function slotSpare(slot){
+  var info = dutyOf(S.duty);
+  return !!(info && info.actions === 1 && slot === "actionB");
+}
+
+function buildingPanelSlot(){
+  if (BUILDING_SEL === null) return null;
+  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
+  return site ? site.dataset.side : null;
+}
+
 // ONE SELECTION AND AT MOST ONE PANEL. Choosing a second building takes the first one's words
 // away in the SAME press, wherever it stood: the other frame goes back to its duty picture
 // rather than keeping a panel nobody asked about.
+//
+// AND THE WHOLE BOARD IS REPAINTED RATHER THAN THE TWO DRAWINGS THAT SHOW A BUILDING. These
+// called paintBuildingPanel and paintBuildingSites by hand, which was one answer short: whether
+// a one-action duty's second frame is shown is also a fact about which building is being read,
+// and render() is where that is decided. Going through render() means there is one answer and
+// not two -- and render() can now be trusted with it, which it could not before: it painted the
+// panel BEFORE the loop that clears each frame's contents, so every render destroyed an open
+// card. Measured: pick a building, call render(), and the panel is gone.
 function pickBuilding(id){
   BUILDING_SEL = id;
-  paintBuildingPanel();
-  paintBuildingSites();
+  render();
 }
 
 function closeBuildingPanel(){
   BUILDING_SEL = null;
-  paintBuildingPanel();
-  paintBuildingSites();
+  render();
 }
 
 function paintBuildingPanel(){
@@ -4783,10 +4815,8 @@ function paintBuildingPanel(){
   if (BUILDING_SEL === null) return;
   var rows = (BUILDINGS && BUILDINGS.rows) || [], b = null;
   for (var k = 0; k < rows.length; k++) if (rows[k].id === BUILDING_SEL) b = rows[k];
-  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
-  if (!b || !site) return;
-  var slot = site.dataset.side, art = document.getElementById("art-" + slot);
-  if (!art) return;
+  var slot = buildingPanelSlot(), art = slot && document.getElementById("art-" + slot);
+  if (!b || !art) return;
   var f = GEO.slots[slot];
   var panel = el("div", "binfo", null, art);
   panel.setAttribute("role", "region");
@@ -9926,6 +9956,11 @@ function select(slot){
   // and will not carry a refusal, so the refusal is silent: no state written, no sound, nothing
   // said. The sentence it used to give belongs on the duty action images, where a tap reaches it.
   if (!takeable(S.duty)) return;
+  // AND A FRAME WITH NO ACTION BEHIND IT IS NOT AN ACTION. A one-action duty's second frame was
+  // hidden and so unreachable; it is lent to a building's words now, so a press on the margin
+  // around the card can arrive here -- and it must not name a slot this duty does not have,
+  // which would leave S.slot set over a turn chosenResolution() cannot read.
+  if (slotSpare(slot)) return;
   // AND IT TAKES THE BOARD BACK FROM WHATEVER BUILDING WAS BEING READ, in the same press. A
   // panel that needed its x pressed first would be a modal, which it is not: choosing an action
   // is a statement about the pictures, and the pictures are where the building's words stand.
@@ -10283,10 +10318,6 @@ function render(){
   // iron on its cards and one for which card wore its own border; a site is one object and
   // wears all of it, so splitting the answer three ways would be three places to forget.
   paintBuildingSites();
-  // AND WHATEVER IS BEING READ, from the state like everything else here. A rebuilt wheel, a new
-  // seat and a new round all arrive through render(), and a panel left standing by any of them
-  // would be a building's words over a board that has moved on.
-  paintBuildingPanel();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
@@ -10373,7 +10404,23 @@ function render(){
     // the way towards chosen, which on a card select() will refuse is a promise the click does
     // not keep.
     art.classList.toggle("locked", !takeable(S.duty) && !!grey);
-    art.style.display = (info && info.actions === 1 && slot === "actionB") ? "none" : "";
+    // AND A FRAME WITH NO ACTION OF ITS OWN IS LENT TO A BUILDING'S WORDS.
+    //
+    // Taxation and Allocation have one action each, so the second frame is hidden -- and a
+    // building in the RIGHT column answers into that frame, because a site's words go in the
+    // frame on its own side. So the card was built, placed and invisible: computed display none
+    // and a box 0 wide. Reported from the board, and confirmed by measuring exactly that.
+    //
+    // LENT RATHER THAN MOVED. Putting the words in the left frame instead would be a press
+    // crossing the wheel to answer itself, which is the thing the side rule exists to stop; and
+    // it would cover the one action the duty does have. The frame comes back for exactly as long
+    // as it holds the card and goes away with it, which is what the x already does.
+    //
+    // AND IT LENDS NO PLACEHOLDER WITH IT. The frame's own answer when it has no action is "no
+    // second action", and a card standing on top of that sentence would read as though the
+    // building were the missing action.
+    var spare = slotSpare(slot), lent = spare && buildingPanelSlot() === slot;
+    art.style.display = (spare && !lent) ? "none" : "";
     if (has){
       // THE COLD ONE FIRST, so the colour one lies over it. Both are decoration -- the card's
       // name is in the caption and the choice is announced by the frame -- so neither is read
@@ -10391,7 +10438,7 @@ function render(){
       }
       var im = document.createElement("img"); im.className = "hot"; im.src = IMAGES[a.art];
       im.alt = ""; im.setAttribute("aria-hidden", "true"); art.appendChild(im);
-    } else {
+    } else if (!lent){
       var ph = document.createElement("div"); ph.className = "ph";
       ph.innerHTML = "<b>" + ((a && a.name) || "no second action") + "</b>" +
                      (a && a.name ? "<span>no picture yet</span>" : "");
@@ -10410,6 +10457,13 @@ function render(){
     }
     art.classList.toggle("sel", S.slot === slot);
   });
+  // AND WHATEVER IS BEING READ, from the state like everything else here -- AFTER the loop above
+  // and not before it. A rebuilt wheel, a new seat and a new round all arrive through render(),
+  // and a panel left standing by any of them would be a building's words over a board that has
+  // moved on. This stood before the loop, which clears each frame's contents: the panel was
+  // painted and then thrown away in the same pass, so an open card survived only until the next
+  // press anywhere on the board. Found by driving it rather than by reading it.
+  paintBuildingPanel();
   // THE COMMIT APPEARS WHEN THERE IS SOMETHING TO COMMIT, which is what the confirm buttons it
   // replaced did -- one per card and one under the Tithe, each drawn only while its own slot was
   // chosen. One mark serves all three now, so the condition is simply that a slot is chosen at
