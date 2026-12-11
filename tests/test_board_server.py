@@ -90,8 +90,10 @@ def test_before_a_game_every_question_says_there_is_no_game(call):
         code, said = call(route)
         assert code == 409, "%s answered %d before a game existed" % (route, code)
         assert "no game" in said.get("error", ""), said
-    code, said = call("/decide", {"kind": "action", "decision_id": "x"})
-    assert code == 409 and "no game" in said["error"]
+    # AND THE TWO POSTS TOO, which take a body and so cannot be walked with the reads above.
+    for route in ("/decide", "/restart"):
+        code, said = call(route, {"kind": "action", "decision_id": "x"})
+        assert code == 409 and "no game" in said["error"], (route, code, said)
 
 
 def test_a_game_starts_from_a_player_count_and_a_seed(call):
@@ -286,6 +288,55 @@ def test_the_transcript_is_the_save_and_start_takes_one_back(call):
     back = call("/start", {"transcript": moved})[1]
     assert back["decisions"] == 1 and back["seed"] == 1234
     assert call("/transcript.json")[1] == moved
+
+
+def test_a_turn_is_taken_back_over_the_wire_and_the_board_lands_where_it_began(call):
+    """Falsified by a restart that only re-reads, which is the mark that did nothing.
+
+    A TURN IS TWO DECISIONS. The board sends the whole turn at the confirm and the end of the turn
+    at the next press, and in between it sits at the end of its turn with the action already in
+    the list. A restart that answered "ask for the position again" was right for the half of a
+    turn before the confirm and wrong after it: the position asked for is the one the board is
+    already drawing, so the press was live, lit, and did nothing at all.
+
+    AND NOTHING SENT IS ANSWERED AND NOT REFUSED, which is what lets the board press this in every
+    phase without a test of its own for which one it is in.
+    """
+    turns = _walked_into_a_turn(call)
+    opened = call("/transcript.json")[1]
+    call("/decide", {"kind": "action", "decision_id": turns[0]["decision_id"]})
+    sent = call("/transcript.json")[1]
+    assert len(sent["decisions"]) == len(opened["decisions"]) + 1, (
+        "the whole turn was not taken, so there is nothing here to take back")
+    # ---- THE POSITION AT THE END OF A TURN IS NOT THE POSITION AT THE TOP OF ONE, which is the
+    # fact the old restart's reasoning was missing.
+    at_the_end = call("/state.json")[1]
+
+    code, said = call("/restart", {})
+    assert code == 200, "the restart was refused: %s" % said
+    assert said["decisions"] == len(opened["decisions"]), (
+        "the restart kept %d decisions where the turn began at %d"
+        % (said["decisions"], len(opened["decisions"])))
+    assert call("/transcript.json")[1] == opened, (
+        "the game is not the game it was when the turn began")
+    assert call("/state.json")[1] != at_the_end, (
+        "the position did not move, so the restart did what the broken one did")
+    # AND THE TURN IS OFFERED AGAIN, because being back at the top of a turn means being able to
+    # take one. A board put back to a position with no turns in it would be a different failure
+    # wearing this one's clothes.
+    again = [one for one in call("/actions.json")[1]["action"]
+             if one["type"] == "FullTurnAction"]
+    assert any(one["decision_id"] == turns[0]["decision_id"] for one in again), (
+        "the turn that was taken back is no longer offered, so the position is not the one the "
+        "turn was chosen from")
+
+    # ---- AND A SECOND PRESS TAKES NOTHING MORE, which is what makes a double press safe.
+    twice = call("/restart", {})[1]
+    assert twice["decisions"] == len(opened["decisions"]), (
+        "pressing the restart twice took back a second turn, which belongs to the turn before "
+        "this one and may belong to another seat")
+    assert call("/transcript.json")[1] == opened
+
 
 
 def test_a_route_that_does_not_exist_says_so(call):

@@ -731,24 +731,40 @@ def test_the_two_pools_have_no_ceiling_and_the_chip_carries_the_rest(page):
 def test_the_ceilings_beside_the_counters_are_the_engine_s(page):
     """WHICH RESOURCES ARE CAPPED IS A RULE AND THE PAGE STATES IT RATHER THAN DECIDING IT.
 
-    round_end.py loses wheat and stone above six at round end and leaves silver alone; piety is
-    capped by configs/piety.json. The recording publishes all four, with null for the uncapped
-    one -- so the infinity sign beside silver is a rule being stated.
+    round_end.py loses wheat and stone above six at round end and leaves silver alone. The
+    recording publishes them, with null for the uncapped one -- so the infinity sign beside
+    silver is a rule being stated.
+
+    AND PIETY PRINTS NO CEILING, THOUGH configs/piety.json GIVES IT ONE. A store's "(<=6)" warns
+    that the end of the round will TAKE the excess away; nothing takes piety off you for reaching
+    its ceiling. Printed in the same place in the same form it said the same thing about a
+    different rule, so it is omitted rather than given a second form.
+
+    AND "NO CEILING CLAIMED" IS NOT "A CEILING OF NONE". `null` is the recording's answer for
+    silver and prints the infinity sign; piety simply carries no entry. The page asks for
+    `undefined` exactly and compares the rest with `=== null`, because `== null` would swallow
+    the difference and print infinity beside piety.
 
     AND THE PROTOTYPE'S NOTE SAID THE OPPOSITE: "nothing in pilgrim/model/resources.py or in the
     configs caps wheat or stone ... these ceilings are the designer's and are not yet the
     engine's". That was true when it was written and had stopped being true by the time it was
     ported.
 
-    Falsify: type the sixes; print a ceiling for silver; drop the piety cap; read the caps off
-    anything but the recording.
+    Falsify: type the sixes; print nothing for silver; print a ceiling beside piety; read the
+    caps off anything but the recording; compare with `== null` and give piety an infinity sign.
     """
     body = _draw_player_board(page)
     assert "L.resources.wheat" in body and "L.resources.stone" in body, (
         "the wheat and stone ceilings are not the engine's")
     assert "L.resources.silver" in body, "silver's uncapped answer is not the engine's"
-    assert "L.piety" in body, "the piety ceiling is not the config's"
+    assert "L.piety" not in body, (
+        "piety prints a ceiling again, which says a store's round-end rule about a number no "
+        "round end touches")
     assert "\\u221e" in body, "nothing says silver is uncapped"
+    assert "store[3] !== undefined" in body, (
+        "the counters no longer tell a ceiling that was not given from one that is none")
+    assert "store[3] === null" in body and "store[3] == null" not in body, (
+        "the infinity test is loose, so a counter with no ceiling at all prints one")
     for literal in ("\u22646", "(<=6)", "<=6"):
         assert literal not in body, "a ceiling is typed into the page: %r" % literal
 

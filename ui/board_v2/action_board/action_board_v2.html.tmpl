@@ -4301,11 +4301,20 @@ function drawPlayerBoard(){
   // WHAT EACH STORE HOLDS, WITH ITS CEILING BESIDE ITS NAME. Which resources are capped is the
   // engine's answer and travels in the recording -- round_end.py loses wheat and stone above six
   // and leaves silver alone -- so the infinity sign is a rule being stated and not a flourish.
-  // Piety is capped too, by configs/piety.json.
+  // AND PIETY PRINTS NO CEILING, THOUGH IT HAS ONE. configs/piety.json caps it, but that is a
+  // different rule wearing the same clothes: a store's ceiling is a warning that the end of the
+  // round will TAKE the excess away, and nothing takes piety off you for reaching its ceiling.
+  // Printed beside the counter in the form the resources use, it said the same thing about a
+  // different rule -- so it is omitted rather than given a second form of its own. The counter
+  // reads perfectly well without one: the number is the number.
+  //
+  // AND THE CEILING IS NOT TYPED HERE EITHER. The guard below refuses a typed one anywhere in
+  // this block, this comment included, which is how a first attempt at this very paragraph was
+  // caught writing the ceiling it was explaining the absence of.
   //
   // AND THE PIETY ICON IS DEVOTION'S, which is the duty action that gives it: the player already
   // knows that picture from the wheel, so the counter needs no label to be read.
-  [["Piety", seat.piety, IMAGES["seal:clerical:actionA"], L.piety],
+  [["Piety", seat.piety, IMAGES["seal:clerical:actionA"]],
    ["Wheat", seat.resources.wheat, IMAGES["tithe:wheat"], L.resources.wheat],
    ["Stone", seat.resources.stone, IMAGES["tithe:stone"], L.resources.stone],
    ["Silver", seat.resources.silver, IMAGES["tithe:silver"], L.resources.silver]]
@@ -4320,8 +4329,14 @@ function drawPlayerBoard(){
     el("div", "pm-num", null, cell).textContent = String(store[1]);
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = store[0] + " ";
-    var cap = el("span", "pm-cap", null, lab);
-    cap.textContent = store[3] == null ? "(\u221e)" : "(\u2264" + store[3] + ")";
+    // NO FOURTH ENTRY MEANS NO CEILING IS CLAIMED, which is not the same as a ceiling of
+    // none: `null` is the recording's own answer for silver and prints the infinity sign. So
+    // this asks for `undefined` exactly, and the test below it is `=== null` rather than
+    // `== null`, which would have swallowed the difference and printed infinity for piety.
+    if (store[3] !== undefined){
+      var cap = el("span", "pm-cap", null, lab);
+      cap.textContent = store[3] === null ? "(\u221e)" : "(\u2264" + store[3] + ")";
+    }
   });
 
   el("div", "pm-acth", null, box).textContent = "Special activities";
@@ -7858,13 +7873,26 @@ var PHASE_SEEN = null;
 function restartTurn(){
   // A SERVED GAME IS ASKED, NOT REMEMBERED.
   //
-  // NOTHING HAS BEEN SENT YET, WHICH IS THE WHOLE REASON THIS IS SMALL. A whole turn is ONE
-  // decision and the board sends it at the confirm, so while a turn is being assembled the
-  // engine is still standing exactly where that turn began. There is no transcript to truncate,
-  // nothing to take back and no way for this to reach another seat: "how did this look when my
-  // turn started" is the position the server is already holding, and the answer is to ask for it
-  // again. Measured by counting the sends: four of them, every one a whole decision -- the start
-  // player, a setup sow, a whole turn, and the end of one.
+  // AND THE GAME IS ASKED TO TAKE THE TURN BACK, WHICH IS NOT WHAT THIS USED TO DO. It used to
+  // only re-read, on the reasoning that nothing had been sent: a whole turn is ONE decision and
+  // the board sends it at the confirm, so while a turn is being assembled the engine is still
+  // standing exactly where that turn began, and asking for the position again IS the answer.
+  //
+  // THAT REASONING WAS TRUE FOR HALF A TURN. A turn is TWO decisions, and between them -- at the
+  // end of the turn, waiting on the confirm -- the whole-turn action has been SENT. Re-reading
+  // there lands on the position the board is already drawing, so the mark could be pressed, lit,
+  // and did nothing at all. Reported as exactly that: "I can click it but nothing happens."
+  // A committed building step is the same story one beat earlier: it is sent when it is taken,
+  // so a re-read left it standing in a turn that was supposed to have started again.
+  //
+  // SO THE QUESTION GOES TO THE GAME, WHICH IS THE ONLY PLACE IT CAN BE ANSWERED. POST /restart
+  // truncates the transcript to where this turn began and replays it. Where nothing of the turn
+  // has been sent that keeps every decision and the press is the re-read it always was, so there
+  // is no phase test here and the control has one behaviour everywhere.
+  //
+  // AND IT STILL CANNOT REACH ANOTHER SEAT, which was the good half of the old reasoning and is
+  // worth keeping out loud: everything the truncation drops was decided inside the turn in
+  // progress, and a turn belongs to one player.
   //
   // AND THE PAGE'S OWN SNAPSHOT IS THE WRONG ANSWER FOR A SERVED GAME. `TURN_OPENED` is taken
   // when the SOW PHASE opens, which over a recording is the top of a turn and over a served game
@@ -7895,13 +7923,29 @@ function restartTurn(){
 function restartFromTheGame(){
   if (SENDING) return false;
   sowStopRun();
-  findTheGame(function(found){
-    if (!found) return note("the game is no longer there");
-    becomeTheGame();
-    // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
-    drawPhases();
-    draw();
-    drawCanvas();
+  // AND IT HOLDS THE DOOR WHILE IT RUNS, for the reason a decision does. Taking a turn back
+  // replays the game from a shorter transcript, and a press that landed in the middle of that
+  // would have been chosen from a position being rebuilt underneath it.
+  SENDING = true;
+  tellTheGame("/restart", {}).then(function(){
+    return new Promise(function(done){
+      findTheGame(function(found){
+        SENDING = false;
+        if (!found){ note("the game is no longer there"); return done(); }
+        becomeTheGame();
+        // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
+        drawPhases();
+        draw();
+        drawCanvas();
+        done();
+      });
+    });
+  }).catch(function(trouble){
+    SENDING = false;
+    // A REFUSAL IS SHOWN AND NOT SWALLOWED, for the reason a decision's is: a board that quietly
+    // did nothing looks exactly like a board that never registered the press -- which is what
+    // this control looked like for every turn that had reached its end.
+    note(String(trouble.message || trouble));
   });
   return true;
 }
@@ -11060,20 +11104,29 @@ function takeThePosition(got){
 // again rather than guessing.
 var SENDING = false;
 
+// AND SAYING SOMETHING TO THE GAME, which is the half of a send that is not about decisions.
+// Written once because there are two things to say now: take this decision, and take this turn
+// back. A refusal arrives as the server's own words in the body rather than as a status nobody
+// can read, and that unwrapping is the part worth having in one place -- a second copy of it is a
+// second chance to swallow the sentence that explains what went wrong.
+function tellTheGame(path, said){
+  return fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(said || {})
+  }).then(function(answer){
+    return answer.json().then(function(body){
+      if (!answer.ok) throw new Error(body.error || ("the server answered " + answer.status));
+      return body;
+    });
+  });
+}
+
 function sendDecision(kind, decisionId){
   if (SENDING) return;
   SENDING = true;
-  fetch("/decide", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({kind: kind, decision_id: decisionId,
-                          token: LEGAL && LEGAL.token})
-  }).then(function(answer){
-    return answer.json().then(function(said){
-      if (!answer.ok) throw new Error(said.error || ("the server answered " + answer.status));
-      return said;
-    });
-  }).then(function(){
+  tellTheGame("/decide", {kind: kind, decision_id: decisionId,
+                          token: LEGAL && LEGAL.token}).then(function(){
     return new Promise(function(done){
       findTheGame(function(found){
         SENDING = false;
