@@ -12671,22 +12671,27 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
 
     # AND IT IS ONE QUESTION ASKED IN ONE PLACE, which is the point of its being a function at
     # all. The frame used to ask it and a second function did the drawing; the hand rides the
-    # status line now and one function does both, so the claim is that the one it asks is this
-    # one and that it restates none of the three tests itself.
+    # status line now, so the claim is that the painter asks rather than works out -- and since
+    # allocation's hand joined the line, what it asks is `handOnStatus`, which asks this.
     held = _code(_function(tmpl, "paintHandOnStatus"))
-    assert "handShowing()" in held, (
+    chooser = _code(_function(tmpl, "handOnStatus"))
+    assert "handOnStatus()" in held, (
         "the drawing works out for itself whether a hand is showing: %s" % held)
-    assert "S.phase" not in held and "WALK.rel" not in held and "S.lifted" not in held, (
-        "the drawing asks the showing question over again, so the two can disagree about "
-        "whether there is a hand at all:\n%s" % held)
+    assert "handShowing()" in chooser, (
+        "nothing asks the sow's own question any more, so the hand and the question can "
+        "disagree: %s" % chooser)
+    for restated in ("S.phase", "WALK.rel", "S.lifted", "handShowing"):
+        assert restated not in held, (
+            "the drawing asks the showing question over again through %s, so the two can "
+            "disagree about whether there is a hand at all:\n%s" % (restated, held))
     # AND AN EMPTY HAND IS STILL A HAND WHILE THE SOW IS ASKING, which `|| !S.hand.length` beside
     # the call quietly denied: it is one of handShowing's own three tests, copied out and
     # inverted, and it took the count away at the moment "none left" was the thing to say. The
     # count is what is left of the hand in that state, so the figures loop may read the length
     # and the gate may not.
-    assert "if (!handShowing()) return;" in held, (
-        "the gate is not the question alone, so the hand and the question can disagree about an "
-        "empty hand mid-sow:\n%s" % held)
+    assert "if (handShowing()) return {held: S.hand.length" in chooser, (
+        "the sow's gate is not the question alone, so the hand and the question can disagree "
+        "about an empty hand mid-sow:\n%s" % chooser)
 
     # AND THE RUNNING ANSWER, over the states that surround a sow.
     out = _node("\n".join([
@@ -12793,11 +12798,85 @@ def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl
         "a seat the board does not know falls through to %r rather than the first robe"
         % out["stranger"])
 
-    # AND THE COUNT IS SAID IN WORDS, which is what replaced the overflow numeral: a row that
-    # cannot overflow has nothing to count, and the number is useful anyway.
-    assert 'el("span", "handcount"' in held and '" left"' in held, (
-        "the hand no longer says how many are held, so the row is the only count and a row of "
-        "one reads as a picture:\n%s" % held)
+    # AND THE CAPTION IS SAID IN WORDS, which is what replaced the overflow numeral: a row that
+    # cannot overflow has nothing to count, and the number is useful anyway. The painter prints
+    # whatever it is handed; which words those are belongs to the hand being drawn, so the sow's
+    # "N left" is read off the chooser rather than out of the drawing.
+    assert 'el("span", "handcount"' in held, (
+        "the hand no longer says anything beside the figures, so a row of one reads as a "
+        "picture:\n%s" % held)
+    assert "count.textContent = hand.caption" in held, (
+        "the drawing names the caption itself, so the two hands cannot say different "
+        "things:\n%s" % held)
+    assert '" left"' in _code(_function(tmpl, "handOnStatus")), (
+        "the sow's hand no longer says how many are held")
+
+
+@needs_node
+def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
+    """RUN, NOT READ: what the status line is handed, for both ways an acolyte gets into the air.
+
+    THE SOW'S PICK-UP AND ALLOCATION'S LIFT ARE ONE GESTURE. Allocation drew its own held acolyte
+    in a dashed "In hand" box inside the player board, which put it a board's width from where the
+    sow puts one -- two answers to "where does this board show what you are holding". The line
+    above the duty tiles is the sow's answer and is now the only one.
+
+    WHAT DIFFERS IS THE WORDS, AND ONLY THE WORDS. The sow holds a list and counts down to none,
+    so it says how many are left; allocation holds exactly one, so there is nothing to count and
+    only something to name -- and the sentence beside it already says to put it down. Hence one
+    figure and `in hand`.
+
+    AND AN ALLOCATION WITH EMPTY HANDS IS NOT A HAND. The question being open is not enough: with
+    nobody in the air there is nothing to draw, and a figure drawn there would be an acolyte the
+    board is not holding.
+
+    Falsify: draw allocation's hand in the panel as well; draw one with empty hands; print the
+    sow's count beside allocation's single figure; type the caption instead of reading it.
+    """
+    out = _node("\n".join([
+        'var GEO = {lines: {allocInHand: %r}};' % geo.as_dict()["lines"]["allocInHand"],
+        "var S = {hand: [], alloc: null};",
+        "var SHOWING = false, QUESTION = null;",
+        "function handShowing(){ return SHOWING; }",
+        "function allocQuestion(){ return QUESTION; }",
+        _function(tmpl, "handOnStatus"),
+        "function ask(showing, held, question, alloc){"
+        "  SHOWING = showing; S.hand = new Array(held).fill('p1');"
+        "  QUESTION = question; S.alloc = alloc; return handOnStatus(); }",
+    ]), "({sowTwo: ask(true, 2, null, null), sowNone: ask(true, 0, null, null),"
+        " neither: ask(false, 0, null, null),"
+        " allocHeld: ask(false, 0, {live: []}, {from: 'abbey'}),"
+        " allocEmptyHanded: ask(false, 0, {live: []}, null),"
+        " allocClosed: ask(false, 0, null, {from: 'abbey'})})")
+
+    said = geo.as_dict()["lines"]["allocInHand"]
+    assert out["sowTwo"] == {"held": 2, "caption": "2 left"}, out["sowTwo"]
+    # AND NONE LEFT IS STILL A HAND, which is the state Cloisters puts the board in.
+    assert out["sowNone"] == {"held": 0, "caption": "0 left"}, out["sowNone"]
+    assert out["neither"] is None, out["neither"]
+    assert out["allocHeld"] == {"held": 1, "caption": said}, out["allocHeld"]
+    assert out["allocEmptyHanded"] is None, (
+        "allocation draws a hand with nobody in the air: %s" % out["allocEmptyHanded"])
+    assert out["allocClosed"] is None, (
+        "an acolyte is drawn in hand after the question closed: %s" % out["allocClosed"])
+
+    # AND THE WORDS COME FROM geometry, not from the page. Every other line on this board does.
+    chooser = _code(_function(tmpl, "handOnStatus"))
+    assert "GEO.lines.allocInHand" in chooser, (
+        "allocation's caption is typed into the page beside the name geometry publishes:\n%s"
+        % chooser)
+    assert '"in hand"' not in chooser, (
+        "the caption is written out here as well as published:\n%s" % chooser)
+
+    # AND THE PANEL DRAWS NO HAND OF ITS OWN, which is the half of this that is a removal.
+    panel = _code(_function(tmpl, "drawPlayerBoard"))
+    assert "pm-hand" not in panel, (
+        "the player board still draws its own in-hand box, so the board has two answers to what "
+        "you are holding:\n%s" % panel)
+    assert "pm-hand" not in tmpl, (
+        "the in-hand box's styling outlived the box it dressed")
+    assert "In hand" not in panel, (
+        "the panel still carries the box's label")
 
 
 @needs_node
