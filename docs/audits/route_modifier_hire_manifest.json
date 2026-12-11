@@ -45,7 +45,7 @@
         "turn_steps": "allocation_all_special_occupied_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 23,
+        "legal_actions_count": 22,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -133,7 +133,7 @@
         "turn_steps": "allocation_chapter_house_two_second_targets_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 81,
+        "legal_actions_count": 80,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -159,7 +159,7 @@
         "turn_steps": "allocation_hire_infirmary_chapter_house_bank_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 78,
+        "legal_actions_count": 76,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -207,7 +207,7 @@
         "turn_steps": "allocation_hire_infirmary_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 29,
+        "legal_actions_count": 28,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -255,7 +255,7 @@
         "turn_steps": "allocation_hire_infirmary_opponent_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 29,
+        "legal_actions_count": 28,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -277,7 +277,7 @@
         "turn_steps": "allocation_infirmary_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 23,
+        "legal_actions_count": 22,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -321,7 +321,7 @@
         "turn_steps": "allocation_multi_move_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 23,
+        "legal_actions_count": 22,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -387,7 +387,7 @@
         "turn_steps": "allocation_to_special_activity_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 8,
+        "legal_actions_count": 7,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2444,7 +2444,7 @@
         "turn_steps": "deep_round_eighteen_seed_seven_two_player_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 715,
+        "legal_actions_count": 704,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2620,7 +2620,7 @@
         "turn_steps": "dummy_3p_setup_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 37,
+        "legal_actions_count": 36,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3838,7 +3838,7 @@
         "turn_steps": "kogge_active_city_to_east_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 31,
+        "legal_actions_count": 30,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3860,7 +3860,7 @@
         "turn_steps": "kogge_active_city_to_west_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 31,
+        "legal_actions_count": 30,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3886,7 +3886,7 @@
         "turn_steps": "kogge_cloisters_hire_both_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 343,
+        "legal_actions_count": 342,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3912,7 +3912,7 @@
         "turn_steps": "kogge_cloisters_hire_both_opponent_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 343,
+        "legal_actions_count": 342,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3938,7 +3938,7 @@
         "turn_steps": "kogge_cloisters_hire_kogge_own_cloisters_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 363,
+        "legal_actions_count": 362,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4012,7 +4012,7 @@
         "turn_steps": "kogge_cloisters_own_kogge_hire_cloisters_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 361,
+        "legal_actions_count": 360,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4034,7 +4034,7 @@
         "turn_steps": "kogge_cloisters_own_own_skip_city_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 378,
+        "legal_actions_count": 377,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4056,7 +4056,7 @@
         "turn_steps": "kogge_cloisters_own_own_skip_duty_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 378,
+        "legal_actions_count": 377,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -7583,7 +7583,7 @@
     "current_initial_action_counts_by_building": {
       "chapel": 2,
       "chapter_house": 2,
-      "infirmary": 154,
+      "infirmary": 148,
       "mill": 28,
       "mint": 1,
       "quarry": 1,
@@ -7766,7 +7766,7 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 78,
+          "complete_turn_action_count": 76,
           "complete_turn_without_hire_count": 12,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
@@ -7803,10 +7803,10 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 78,
+          "legal_actions_count": 76,
           "options": [
             {
-              "action_count": 64,
+              "action_count": 62,
               "building_id": "infirmary",
               "candidate_hire_step_indices": [
                 4
@@ -7828,7 +7828,7 @@
               ]
             }
           ],
-          "sow_carried_hire_action_count": 66,
+          "sow_carried_hire_action_count": 64,
           "sow_carried_hire_building_ids": [
             "infirmary",
             "chapter_house"
@@ -7856,7 +7856,7 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 29,
+          "complete_turn_action_count": 28,
           "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
@@ -7888,10 +7888,10 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 29,
+          "legal_actions_count": 28,
           "options": [
             {
-              "action_count": 22,
+              "action_count": 21,
               "building_id": "infirmary",
               "candidate_hire_step_indices": [
                 4
@@ -7901,7 +7901,7 @@
               ]
             }
           ],
-          "sow_carried_hire_action_count": 22,
+          "sow_carried_hire_action_count": 21,
           "sow_carried_hire_building_ids": [
             "infirmary"
           ],
@@ -7928,7 +7928,7 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 29,
+          "complete_turn_action_count": 28,
           "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
@@ -7960,10 +7960,10 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 29,
+          "legal_actions_count": 28,
           "options": [
             {
-              "action_count": 22,
+              "action_count": 21,
               "building_id": "infirmary",
               "candidate_hire_step_indices": [
                 4
@@ -7973,7 +7973,7 @@
               ]
             }
           ],
-          "sow_carried_hire_action_count": 22,
+          "sow_carried_hire_action_count": 21,
           "sow_carried_hire_building_ids": [
             "infirmary"
           ],
@@ -8428,7 +8428,7 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 126,
+          "complete_turn_action_count": 124,
           "complete_turn_without_hire_count": 70,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
@@ -8582,10 +8582,10 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 126,
+          "legal_actions_count": 124,
           "options": [
             {
-              "action_count": 44,
+              "action_count": 42,
               "building_id": "infirmary",
               "candidate_hire_step_indices": [
                 4
@@ -8605,7 +8605,7 @@
               ]
             }
           ],
-          "sow_carried_hire_action_count": 56,
+          "sow_carried_hire_action_count": 54,
           "sow_carried_hire_building_ids": [
             "infirmary",
             "well"
@@ -8760,11 +8760,11 @@
                 "offers_opt_out": true
               }
             ],
-            "legal_actions_count": 128,
+            "legal_actions_count": 126,
             "new_since_initial_building_ids": [],
             "options": [
               {
-                "action_count": 44,
+                "action_count": 42,
                 "building_id": "infirmary",
                 "candidate_hire_step_indices": [
                   4
@@ -9963,11 +9963,11 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 128,
+          "legal_actions_count": 126,
           "new_since_initial_building_ids": [],
           "options": [
             {
-              "action_count": 44,
+              "action_count": 42,
               "building_id": "infirmary",
               "candidate_hire_step_indices": [
                 4

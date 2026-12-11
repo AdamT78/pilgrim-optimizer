@@ -80,6 +80,13 @@ def every_allocation_spelling(
     The Chapter House now also limits one allocation to at most one second-acolyte placement.
     Exhaustive generation here mirrors that legality too, so these tests still compare two legal
     generators rather than one legal and one intentionally over-permissive.
+
+    AND IT MIRRORS THE NO-OP ARRANGEMENT BEING WITHDRAWN, for the same reason. An out-and-back
+    sequence nets to the empty outcome and is no longer offered; a baseline that still offered it
+    would report that withdrawal as a position the deduplication had lost, which is precisely the
+    failure these tests exist to catch and precisely what this one is not. The rule itself is
+    guarded independently, in tests/test_allocation_arrangements.py, where it is measured against
+    the corpus rather than against a second copy of itself.
     """
     if max_moves <= 0:
         return ()
@@ -102,8 +109,12 @@ def every_allocation_spelling(
             except ValueError:
                 continue
             next_path = (*path, move)
-            if not requires_second_acolyte_placement or next_second_placements:
+            if allocation_outcome(next_path) and (
+                not requires_second_acolyte_placement or next_second_placements
+            ):
                 found.append(next_path)
+            # AND THE DETOUR IS STILL WALKED THROUGH, as it is in the engine: what it reaches is
+            # where it began, and a longer spelling a hired Infirmary needs can run through one.
             walk(next_state, next_path, next_second_placements)
 
     walk(player_state, (), 0)

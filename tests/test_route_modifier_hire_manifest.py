@@ -156,8 +156,11 @@ def test_sow_carried_hire_group_matches_the_reviewed_initial_action_boundary() -
 
     assert tuple(row.scenario_path for row in rows) == manifest.SOW_CARRIED_HIRE_SCENARIO_PATHS
     assert len(rows) == 22
+    # 148 SINCE THE NO-OP ARRANGEMENT WAS WITHDRAWN: six of the Infirmary hires across these 22
+    # scenarios bought the extra move and then moved nobody. Every other building here is
+    # unchanged, because only allocation had an arrangement that could be empty.
     assert action_counts == {
-        "infirmary": 154,
+        "infirmary": 148,
         "chapter_house": 2,
         "mill": 28,
         "well": 17,
@@ -245,7 +248,7 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     assert group["current_initial_action_counts_by_building"] == {
         "chapel": 2,
         "chapter_house": 2,
-        "infirmary": 154,
+        "infirmary": 148,          # the same six, read back from the committed manifest
         "mill": 28,
         "mint": 1,
         "quarry": 1,

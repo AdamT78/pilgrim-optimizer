@@ -54,7 +54,7 @@ def test_no_two_allocation_offers_differ_only_in_their_moves() -> None:
     is only a decision if the match is unique.
 
     IT IS NOT UNIQUE ON THE ARRANGEMENT ALONE, and that is worth writing down because it looks as
-    though it should be: 634 offers in this corpus share a sow, a tile AND an outcome. Every one
+    though it should be: 625 offers in this corpus share a sow, a tile AND an outcome. Every one
     of them is told apart by something else the turn carries -- the sow's own route answers, a
     hire, a Bank payment -- and those are answered by their own gestures elsewhere on the board.
     What must never happen is two offers alike in everything BUT their moves, because then the
@@ -86,6 +86,75 @@ def test_no_two_allocation_offers_differ_only_in_their_moves() -> None:
                 % (name, len(spellings), spellings))
     assert offers > 1000, (
         "only %d allocation offers were measured, which is too few for this to mean much" % offers)
+
+
+def test_no_allocation_offer_moves_nobody() -> None:
+    """TAKING ALLOCATION AND MOVING NOBODY IS NOT A TURN, and it used to be on offer.
+
+    An allocation move carries an acolyte and costs nothing, so a sequence can go out and come
+    straight back: two moves, and every space ends level. `allocation_outcome` drops the spaces
+    that end level, so such a sequence nets to the EMPTY arrangement -- and the enumerator, which
+    keeps one shortest spelling per outcome, kept that one too. 29 of what were then 1,709
+    allocation offers in this corpus were exactly that -- 1,680 now -- all of them two moves long, and fifteen of the 29 first
+    paid to hire the Infirmary for the extra move they then declined to use.
+
+    REPORTED AS A RULE, NOT AS A BUG: a player picking Allocation is choosing to rearrange, and
+    "rearrange into exactly what you already had" is a turn nobody would mean to take. The board
+    refuses to confirm one, which is a board enforcing something the engine was offering; this is
+    the engine agreeing.
+
+    MEASURED AGAINST THE CORPUS AND NOT AGAINST A SECOND COPY OF THE RULE. tests that compare the
+    walk with an exhaustive reconstruction have to mirror this withdrawal into the reconstruction
+    or they report it as a lost position, which means they cannot also be what guards it. This
+    can, because it asks the offers themselves.
+
+    Falsify: record the empty outcome again; record only the empty one; record none.
+
+    AND WHAT THIS DOES NOT CATCH, measured rather than assumed: pruning the detour from the walk's
+    FRONTIER as well as from the offers. Nothing in this repo fails on that, because a detour can
+    be moved to the end of a path -- [out, back, X] and [X, out, back] spell the same outcome at
+    the same length -- so the prune loses spellings that another ordering supplies. The engine
+    therefore leaves the frontier alone as the smaller change, and this says so rather than
+    claiming a guard it has not got.
+    """
+    corpus = _allocation_offers()
+    assert corpus, "no scenario in the corpus offers an allocation turn"
+    offers = 0
+    for name, found in corpus:
+        offers += len(found)
+        for action in found:
+            assert action.allocation_moves, (
+                "%s offers an allocation with no moves at all, which the transition refuses: %r"
+                % (name, action))
+            assert allocation_outcome(action.allocation_moves), (
+                "%s offers an allocation that moves nobody -- %s, which nets to nothing"
+                % (name, tuple((move.source, move.destination)
+                               for move in action.allocation_moves)))
+    assert offers > 1000, (
+        "only %d allocation offers were measured, which is too few for this to mean much" % offers)
+
+
+def test_withdrawing_the_no_op_arrangement_strands_nobody() -> None:
+    """A position that offered the no-op still offers a turn, and still offers an allocation.
+
+    THE WITHDRAWAL COULD HAVE BEEN A STUCK GAME, which is the only way it could do real harm. It
+    is not, and the reason is worth stating rather than trusting: the empty arrangement needs at
+    least two moves to reach, so any position offering it also offers the one-move arrangement
+    that is its first half. There is nothing to strand.
+
+    Falsify: drop allocation entirely when the only arrangement left would be the empty one.
+    """
+    corpus = _allocation_offers()
+    assert corpus, "no scenario in the corpus offers an allocation turn"
+    one_move_seen = 0
+    for name, found in corpus:
+        assert found, "%s has an empty allocation offer list" % name
+        shortest = min(len(action.allocation_moves) for action in found)
+        assert shortest == 1, (
+            "%s offers no single-move arrangement, so withdrawing the out-and-back could have "
+            "left it with nothing to rearrange into" % name)
+        one_move_seen += 1
+    assert one_move_seen == len(corpus)
 
 
 def test_an_arrangement_says_nothing_about_the_abbey_that_the_activities_do_not() -> None:
