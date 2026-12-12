@@ -659,7 +659,7 @@
         "turn_steps": "bank_hire_market_construct_substitution_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 41,
+        "legal_actions_count": 43,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
           "customs_house",
@@ -674,7 +674,7 @@
             "after_turn_step_ids": [
               "turn_step:building_activation:wagon_yard:from:market:pay:silver"
             ],
-            "legal_actions_count": 27,
+            "legal_actions_count": 29,
             "target_hire_step_building_ids": [
               "bank"
             ],
@@ -1170,7 +1170,7 @@
         "turn_steps": "building_hire_live_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 20,
+        "legal_actions_count": 21,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -1240,7 +1240,7 @@
         "turn_steps": "building_hire_opponent_owned_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 20,
+        "legal_actions_count": 21,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -1332,7 +1332,7 @@
         "turn_steps": "clerical_devotion_hire_chapel_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
+        "legal_actions_count": 6,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -1380,7 +1380,7 @@
         "turn_steps": "clerical_devotion_vestry_hire_chapel_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
+        "legal_actions_count": 6,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -1406,7 +1406,7 @@
         "turn_steps": "clerical_silversmith_hire_mint_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
+        "legal_actions_count": 6,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2444,7 +2444,7 @@
         "turn_steps": "deep_round_eighteen_seed_seven_two_player_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 704,
+        "legal_actions_count": 744,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -5288,7 +5288,7 @@
         "turn_steps": "produce_stone_hire_quarry_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 7,
+        "legal_actions_count": 8,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -5380,7 +5380,7 @@
         "turn_steps": "produce_wheat_fields_hire_well_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 7,
+        "legal_actions_count": 8,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -5428,7 +5428,7 @@
         "turn_steps": "produce_wheat_hire_well_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 7,
+        "legal_actions_count": 8,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -5476,7 +5476,7 @@
         "turn_steps": "produce_wheat_hire_well_opponent_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 7,
+        "legal_actions_count": 8,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -7591,12 +7591,12 @@
     },
     "current_initial_affected_scenario_count": 22,
     "current_initial_hire_frontier_counts_by_kind": {
-      "enabling": 15,
-      "improving": 13
+      "enabling": 0,
+      "improving": 28
     },
     "current_initial_scenario_counts_by_hire_kind": {
-      "enabling": 10,
-      "improving": 13
+      "enabling": 0,
+      "improving": 22
     },
     "current_initial_snapshot_matches_reviewed_baseline": true,
     "expected_changed_capture_files": {
@@ -8072,9 +8072,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 20,
-          "complete_turn_without_hire_count": 19,
+          "complete_turn_action_count": 21,
+          "complete_turn_without_hire_count": 20,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Well from market"
           ],
           "distinct_hire_option_labels": [
@@ -8092,19 +8093,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 20,
+          "legal_actions_count": 21,
           "options": [
             {
               "action_count": 1,
@@ -8144,9 +8146,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 20,
-          "complete_turn_without_hire_count": 19,
+          "complete_turn_action_count": 21,
+          "complete_turn_without_hire_count": 20,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Well from player_two"
           ],
           "distinct_hire_option_labels": [
@@ -8164,19 +8167,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from player_two"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from player_two"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 20,
+          "legal_actions_count": 21,
           "options": [
             {
               "action_count": 1,
@@ -8216,9 +8220,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 5,
-          "complete_turn_without_hire_count": 4,
+          "complete_turn_action_count": 6,
+          "complete_turn_without_hire_count": 5,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Chapel from market"
           ],
           "distinct_hire_option_labels": [
@@ -8234,19 +8239,20 @@
                 "resolution=\"clerical_devotion\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Chapel from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Chapel from market"
               ],
               "hired_building_ids": [
                 "chapel"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 5,
+          "legal_actions_count": 6,
           "options": [
             {
               "action_count": 1,
@@ -8286,9 +8292,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 5,
-          "complete_turn_without_hire_count": 4,
+          "complete_turn_action_count": 6,
+          "complete_turn_without_hire_count": 5,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Chapel from market"
           ],
           "distinct_hire_option_labels": [
@@ -8304,19 +8311,20 @@
                 "resolution=\"clerical_devotion\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Chapel from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Chapel from market"
               ],
               "hired_building_ids": [
                 "chapel"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 5,
+          "legal_actions_count": 6,
           "options": [
             {
               "action_count": 1,
@@ -8356,9 +8364,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 5,
-          "complete_turn_without_hire_count": 4,
+          "complete_turn_action_count": 6,
+          "complete_turn_without_hire_count": 5,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Mint from market"
           ],
           "distinct_hire_option_labels": [
@@ -8374,19 +8383,20 @@
                 "resolution=\"clerical_silversmith\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Mint from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Mint from market"
               ],
               "hired_building_ids": [
                 "mint"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 5,
+          "legal_actions_count": 6,
           "options": [
             {
               "action_count": 1,
@@ -8428,8 +8438,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 124,
-          "complete_turn_without_hire_count": 70,
+          "complete_turn_action_count": 130,
+          "complete_turn_without_hire_count": 76,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Infirmary from market",
@@ -8449,16 +8459,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8469,16 +8480,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8489,16 +8501,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8509,16 +8522,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8529,16 +8543,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8549,16 +8564,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -8582,7 +8598,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 124,
+          "legal_actions_count": 130,
           "options": [
             {
               "action_count": 42,
@@ -8627,16 +8643,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8647,16 +8664,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8667,16 +8685,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8687,16 +8706,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8707,16 +8727,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8727,16 +8748,17 @@
                   "resolution=\"produce_wheat\""
                 ],
                 "complete_option_labels": [
+                  "Don't hire",
                   "Hire Well from market"
                 ],
-                "hire_kind": "enabling",
+                "hire_kind": "improving",
                 "hire_option_labels": [
                   "Hire Well from market"
                 ],
                 "hired_building_ids": [
                   "well"
                 ],
-                "offers_opt_out": false
+                "offers_opt_out": true
               },
               {
                 "candidate_hire_step_index": 4,
@@ -8760,7 +8782,7 @@
                 "offers_opt_out": true
               }
             ],
-            "legal_actions_count": 126,
+            "legal_actions_count": 132,
             "new_since_initial_building_ids": [],
             "options": [
               {
@@ -9469,9 +9491,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 8,
+          "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Quarry from market"
           ],
           "distinct_hire_option_labels": [
@@ -9487,19 +9510,20 @@
                 "resolution=\"produce_stone\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Quarry from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Quarry from market"
               ],
               "hired_building_ids": [
                 "quarry"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 7,
+          "legal_actions_count": 8,
           "options": [
             {
               "action_count": 1,
@@ -9539,9 +9563,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 8,
+          "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Well from market"
           ],
           "distinct_hire_option_labels": [
@@ -9557,19 +9582,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 7,
+          "legal_actions_count": 8,
           "options": [
             {
               "action_count": 1,
@@ -9609,9 +9635,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 8,
+          "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Well from market"
           ],
           "distinct_hire_option_labels": [
@@ -9627,19 +9654,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 7,
+          "legal_actions_count": 8,
           "options": [
             {
               "action_count": 1,
@@ -9679,9 +9707,10 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 8,
+          "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
+            "Don't hire",
             "Hire Well from player_two"
           ],
           "distinct_hire_option_labels": [
@@ -9697,19 +9726,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from player_two"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from player_two"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 7,
+          "legal_actions_count": 8,
           "options": [
             {
               "action_count": 1,
@@ -9751,16 +9781,17 @@
                 "resolution=\"produce_stone\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Quarry from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Quarry from market"
               ],
               "hired_building_ids": [
                 "quarry"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9771,19 +9802,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 6,
+          "legal_actions_count": 8,
           "new_since_initial_building_ids": [
             "well",
             "quarry"
@@ -9830,16 +9862,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9850,16 +9883,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9870,16 +9904,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9890,16 +9925,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9910,16 +9946,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9930,16 +9967,17 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -9963,7 +10001,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 126,
+          "legal_actions_count": 132,
           "new_since_initial_building_ids": [],
           "options": [
             {
@@ -10102,16 +10140,17 @@
                 "resolution=\"produce_stone\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Quarry from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Quarry from market"
               ],
               "hired_building_ids": [
                 "quarry"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             },
             {
               "candidate_hire_step_index": 4,
@@ -10122,19 +10161,20 @@
                 "resolution=\"produce_wheat\""
               ],
               "complete_option_labels": [
+                "Don't hire",
                 "Hire Well from market"
               ],
-              "hire_kind": "enabling",
+              "hire_kind": "improving",
               "hire_option_labels": [
                 "Hire Well from market"
               ],
               "hired_building_ids": [
                 "well"
               ],
-              "offers_opt_out": false
+              "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 6,
+          "legal_actions_count": 8,
           "new_since_initial_building_ids": [
             "well",
             "quarry"

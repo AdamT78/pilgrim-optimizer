@@ -641,8 +641,8 @@
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 105,
-        "full_turn_action_count": 141,
+        "does_not_use_effect_count": 107,
+        "full_turn_action_count": 143,
         "uses_effect_count": 36
       },
       "building_id": "customs_house",
@@ -660,7 +660,7 @@
       },
       "same_frontier_opt_out": {
         "classification": "improving",
-        "declining_full_turn_action_count": 167,
+        "declining_full_turn_action_count": 169,
         "frontier_count": 8,
         "no_opt_out_frontier_count": 0,
         "opt_out_frontier_count": 8
@@ -672,7 +672,9 @@
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
                 "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_building:quarry:from:market:hire_payments:cloisters=silver,quarry=silver",
+                "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_building:well:from:market:hire_payments:cloisters=silver,well=silver",
+                "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=silver",
@@ -699,9 +701,9 @@
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:4:hire_payments:cloisters=silver:gain:wheat"
               ],
-              "does_not_use_effect_count": 27,
+              "does_not_use_effect_count": 29,
               "effect_source_values": [],
-              "full_turn_action_count": 27,
+              "full_turn_action_count": 29,
               "uses_effect_action_ids": [],
               "uses_effect_count": 0
             },
@@ -728,10 +730,12 @@
                 "turn:sow:3:5:duty:5:action:give_alms_paid:pay_silver:2:pay_wheat:0:sow_route_building:cloisters:from:market:skip:4:hire_payments:cloisters=silver"
               ],
               "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 27,
+              "shared_action_count": 29,
               "shared_action_ids": [
                 "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_building:quarry:from:market:hire_payments:cloisters=silver,quarry=silver",
+                "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_building:well:from:market:hire_payments:cloisters=silver,well=silver",
+                "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=silver",
@@ -758,10 +762,12 @@
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:4:hire_payments:cloisters=silver:gain:wheat"
               ],
-              "through_step_action_count": 27,
+              "through_step_action_count": 29,
               "through_step_action_ids": [
                 "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_building:quarry:from:market:hire_payments:cloisters=silver,quarry=silver",
+                "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_building:well:from:market:hire_payments:cloisters=silver,well=silver",
+                "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=silver",
@@ -788,10 +794,12 @@
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:4:hire_payments:cloisters=silver:gain:wheat"
               ],
-              "without_step_action_count": 41,
+              "without_step_action_count": 43,
               "without_step_action_ids": [
                 "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_building:quarry:from:market:hire_payments:cloisters=silver,quarry=silver",
+                "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_building:well:from:market:hire_payments:cloisters=silver,well=silver",
+                "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:bank:bank_payment_building:bank:from:market:replace:stone:silver:1:hire_payments:bank=silver",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery",
@@ -835,10 +843,12 @@
             },
             "same_frontier_opt_out": {
               "classification": "improving",
-              "declining_full_turn_action_count": 41,
+              "declining_full_turn_action_count": 43,
               "declining_full_turn_action_ids": [
                 "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_building:quarry:from:market:hire_payments:cloisters=silver,quarry=silver",
+                "turn:sow:3:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_building:well:from:market:hire_payments:cloisters=silver,well=silver",
+                "turn:sow:3:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver",
                 "turn:sow:3:1:duty:1:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:bank:bank_payment_building:bank:from:market:replace:stone:silver:1:hire_payments:bank=silver",
                 "turn:sow:3:4:duty:4:action:construct_building:construct_building:brewery",
@@ -879,7 +889,7 @@
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:0:hire_payments:cloisters=silver:gain:wheat",
                 "turn:sow:3:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:4:hire_payments:cloisters=silver:gain:wheat"
               ],
-              "full_turn_action_count": 41
+              "full_turn_action_count": 43
             },
             "scenario": "scenarios/bank_hire_market_construct_substitution_001.json",
             "standalone_hire_step": {
@@ -1902,9 +1912,9 @@
           "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
           "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json"
         ],
-        "shared_action_count": 105,
-        "through_step_action_count": 141,
-        "without_step_action_count": 167
+        "shared_action_count": 107,
+        "through_step_action_count": 143,
+        "without_step_action_count": 169
       }
     }
   ],

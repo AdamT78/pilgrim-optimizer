@@ -74,8 +74,12 @@ def test_minority_fee_shortage_leaves_only_tithe_actions() -> None:
             TurnResolutionType.CONSTRUCT_ROAD_DEFERRED: 2,
             TurnResolutionType.TITHE: 5,
             TurnResolutionType.GIVE_ALMS_PAID: 4,
-            TurnResolutionType.PRODUCE_WHEAT: 1,
-            TurnResolutionType.PRODUCE_STONE: 1,
+            # TWO EACH, AND THE SECOND IS THE ONE THAT DECLINES THE HIRE. The Well and the
+            # Quarry are on the market here, and each produce action is offered with the hire
+            # and without it -- a seat that would rather keep its silver than buy a bonus has a
+            # turn to choose. It was one apiece while the hired form was the only one.
+            TurnResolutionType.PRODUCE_WHEAT: 2,
+            TurnResolutionType.PRODUCE_STONE: 2,
         }
     )
     assert no_silver_counts == Counter({(4, TurnResolutionType.TITHE): 1})

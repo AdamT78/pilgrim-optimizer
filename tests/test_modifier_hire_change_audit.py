@@ -90,9 +90,12 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
             "customs_house": {
                 "standalone_step_scenarios": 8,
                 "after_commit": {
-                    "full_turn_action_count": 141,
+                    # TWO MORE TURNS THAT DO NOT USE THE EFFECT, 141 to 143 and 105 to 107, and
+                    # the 36 that do is unchanged. They are the Produce turns that decline a
+                    # hire, which the enumerator withheld while the building was on the market.
+                    "full_turn_action_count": 143,
                     "uses_effect_count": 36,
-                    "does_not_use_effect_count": 105,
+                    "does_not_use_effect_count": 107,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,
@@ -102,7 +105,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                     "frontier_count": 8,
                     "opt_out_frontier_count": 8,
                     "no_opt_out_frontier_count": 0,
-                    "declining_full_turn_action_count": 167,
+                    "declining_full_turn_action_count": 169,
                 },
             },
         },

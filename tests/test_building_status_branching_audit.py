@@ -123,11 +123,17 @@ def test_branching_rows_are_deterministic_for_representative_subset() -> None:
     # them -- 704 x 22 and 704 x 18, which are unchanged. This is the position where allocation's
     # redundancy was worst: the enumerator's own note counts thirty-six thousand of forty thousand
     # moves here before outcomes replaced spellings.
-    assert deep.legal_action_count == 704
+    # AND IT GAINED FORTY WHEN THE HIRE BECAME DECLINABLE, 704 to 744. The Well and the Quarry
+    # are on the market here, so every Produce offered with one is now offered without it too --
+    # once per sow-route context, which is why the forty is more than the fourteen sow-and-tile
+    # groups involved. Measured as a set difference against the enumeration before the change:
+    # forty added, none removed. The two products move with the count, 744 x 22 and 744 x 18,
+    # because the step figures beside them are unchanged.
+    assert deep.legal_action_count == 744
     assert deep.reachable_step_sequences == 22
     assert deep.distinct_reachable_states == 18
-    assert deep.action_step_sequence_product == 15_488
-    assert deep.action_distinct_state_product == 12_672
+    assert deep.action_step_sequence_product == 16_368
+    assert deep.action_distinct_state_product == 13_392
 
 
 def test_step_sequence_cap_reports_dropped_prefixes() -> None:

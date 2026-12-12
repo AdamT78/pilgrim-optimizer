@@ -24,7 +24,9 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
         for building_id in row.offered_building_ids
     } & set(manifest.ROUTE_HIRE_BUILDING_IDS)
     assert target_rows[-1].scenario_path == "scenarios/wagon_yard_opponent_not_hireable_001.json"
-    assert target_rows[0].legal_actions_count == 41
+    # 43, two more than before: this scenario has a Well and a Quarry on the market, so Produce
+    # Wheat and Produce Stone are each offered declined as well as hired.
+    assert target_rows[0].legal_actions_count == 43
     assert target_rows[0].turn_steps_count == 5
 
 
@@ -45,7 +47,9 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
                 "after_turn_step_ids": [
                     "turn_step:building_activation:wagon_yard:from:market:pay:silver"
                 ],
-                "legal_actions_count": 27,
+                # 29 now: the Well and the Quarry on this
+                    # market each gain a declined Produce turn.
+                    "legal_actions_count": 29,
                 "target_hire_step_building_ids": ["bank"],
                 "target_hire_step_count": 1,
                 "turn_steps_count": 4,
@@ -211,14 +215,21 @@ def test_sow_carried_hire_group_records_every_frontier_and_its_complete_options(
         "Don't hire",
         "Hire Infirmary from market",
     )
-    assert well.hire_frontiers[0].hire_kind == "enabling"
-    assert not well.hire_frontiers[0].offers_opt_out
+    # AND THE WELL IS IMPROVING NOW, WHICH IS WHAT IT ALWAYS WAS. This manifest's own words for
+    # the two kinds are the distinction `duty_enhancements.py` draws: the Infirmary is "+1
+    # effective Duty Value" and the Well is "+1 wheat", so neither enables anything. The Well
+    # read as enabling only because the enumerator withheld the plain Produce Wheat while a Well
+    # was on the market -- there was no turn without it, so the hire looked like the price of
+    # the action. It now offers the same opt-out the Infirmary always did.
+    assert well.hire_frontiers[0].hire_kind == "improving"
+    assert well.hire_frontiers[0].offers_opt_out
     assert well.hire_frontiers[0].complete_option_labels == (
+        "Don't hire",
         "Hire Well from market",
     )
     assert len(deep.hire_frontiers) == 7
-    assert sum(frontier.hire_kind == "enabling" for frontier in deep.hire_frontiers) == 6
-    assert sum(frontier.hire_kind == "improving" for frontier in deep.hire_frontiers) == 1
+    assert sum(frontier.hire_kind == "enabling" for frontier in deep.hire_frontiers) == 0
+    assert sum(frontier.hire_kind == "improving" for frontier in deep.hire_frontiers) == 7
 
 
 def test_every_sow_carried_hire_scenario_has_a_complete_turn_without_a_hire() -> None:
@@ -254,13 +265,16 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
         "quarry": 1,
         "well": 17,
     }
+    # AND NOTHING IS ENABLING ANY MORE. All fifteen frontiers that read as enabling were the
+    # four Duty Bonus buildings, which withheld the plain action while they were on the market;
+    # every hire in this corpus can now be declined, which is what "improving" means here.
     assert group["current_initial_hire_frontier_counts_by_kind"] == {
-        "enabling": 15,
-        "improving": 13,
+        "enabling": 0,
+        "improving": 28,
     }
     assert group["current_initial_scenario_counts_by_hire_kind"] == {
-        "enabling": 10,
-        "improving": 13,
+        "enabling": 0,
+        "improving": 22,
     }
     assert len(group["overlap_with_target_hire_step_group"]) == 3
     assert group["union_with_target_hire_step_group_scenario_count"] == 47

@@ -6607,7 +6607,33 @@ def _legal_action_variants_for_resolution(
                     resolution=resolution,
                 ),
             )
-        return tuple(
+        # AND THE PLAIN ACTION BESIDE THEM, WHICH IS THE WHOLE OF WHAT A HIRE IS.
+        #
+        # THESE FOUR ADD TO AN ACTION AND DO NOT ENABLE IT. `duty_enhancements.py` calls the Well
+        # "+1 wheat" and the Quarry "+1 stone", beside the four entries that raise an effective
+        # duty value -- so Produce Wheat without a Well is a turn, and the seat that does not
+        # want to pay for one is entitled to it.
+        #
+        # IT USED TO BE RETURNED ON EVERY PATH BUT THIS ONE. The hire being unavailable returned
+        # the plain action, an invalid hire sequence returned it, and owning the building active
+        # returned it; only the branch where the hire COULD be made withheld it. So the moment a
+        # Well reached the market the only Produce Wheat on offer was one that hired it, and a
+        # player who meant to produce and keep their stone had no turn to choose.
+        #
+        # MEASURED BEFORE THE CHANGE: 18 of those forced hires in the corpus were paid in a
+        # resource the action does not produce -- two stone for wheat, two silver for wheat -- so
+        # this was not a bundle that merely cancelled out.
+        #
+        # ALLOCATION HAS ALWAYS DONE IT THIS WAY. `append_allocation_hire_variant(None,
+        # hire_building_id=None)` runs before the Infirmary's and the Chapter House's variants,
+        # which is why those two can be declined and these four could not.
+        plain = FullTurnAction(
+            origin=origin,
+            route=route,
+            selected_duty=selected_duty,
+            resolution=resolution,
+        )
+        return (plain,) + tuple(
             _with_hire_payment_fields(
                 FullTurnAction(
                     origin=origin,
@@ -7257,10 +7283,13 @@ def _resolved_simple_bonus_source_for_action(
 
     if source.source_type in ("live_market_hire", "opponent_active_hire") and source.usable:
         expected_source_label = _hired_building_source_label(source)
+        # A HIRE THAT MAY BE MADE IS NOT A HIRE THAT MUST BE. This used to refuse the action
+        # outright, which is the same rule the enumerator held: a Well on the market made the
+        # hired Produce Wheat the only one there was. These four add to an action rather than
+        # enabling it, so declining is a turn -- and the source is answered as absent, which is
+        # what every caller already reads as "no bonus".
         if not action_has_hire_fields:
-            raise TransitionValidationError(
-                f"{building_key} is hire-usable; action must include hired building fields."
-            )
+            return None
         if action.hired_building_id != building_key:
             raise TransitionValidationError(
                 f"Action hired_building_id must be {building_key} for this resolution."
