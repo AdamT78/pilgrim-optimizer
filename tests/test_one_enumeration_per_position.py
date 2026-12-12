@@ -43,10 +43,12 @@ SEED_THAT_REACHES_A_TURN_STEP = 404
 
 # AND THE FOUR POSITIONS THAT OFFER AN UNPAID RELOCATION. The tree projects a state of its own
 # for those -- the acolyte comes home first -- and that state is one the caller has never seen.
+# These four are every such position in either corpus, so they are not a sample.
 RELOCATIONS = (
     "scenarios/dormitory_active_return_duty_to_city_001.json",
     "scenarios/inquisition_active_city_to_duty_001.json",
     "scenarios/playtest/dormitory_2p.json",
+    "scenarios/playtest/movement_2p.json",
 )
 
 
@@ -347,8 +349,8 @@ def test_the_tree_is_the_same_over_every_position_in_the_corpus(
     318 POSITIONS IN THE TWO CORPORA DRAW A WHEEL and the payload must be identical in all of
     them. It covers the root and only the root: asked without a relocation, the tree sows from
     the position itself and projects nothing, so this would pass even on a tree that handed the
-    root's turns to a state below it. The three named positions above are where that is caught,
-    and they are the only positions in either corpus that offer an unpaid relocation.
+    root's turns to a state below it. The four named positions above are where that is caught,
+    and they are every position in either corpus that offers an unpaid relocation.
     """
     checked = 0
     for _path, scenario, actions in list(corpus_actions) + list(playtest_actions):

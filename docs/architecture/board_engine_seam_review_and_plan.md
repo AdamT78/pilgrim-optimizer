@@ -340,8 +340,17 @@ never asked.
 | `free_hire_target_building_source` | the same | the one case |
 | `action_type` | constant | not applicable |
 
-The last three source rows rest on one or two examples. The step 1 test therefore checks the
-claim itself, and fails if a building is ever offered from two sources in one position.
+**The source rows rest on almost nothing, which step 1 measured.** "One source per building in
+all 34 cases" counts buildings, not evidence: the claim only bites where a source takes two
+values in ONE position, and across both corpora that happens for `sow_route_building_source`
+alone, in 4 positions. The other six are vacuously true, so any attribution would pass them --
+including a wrong one.
+
+So the step 1 test rests on a second claim that does bite: **a source is set exactly when its
+building is set.** Pairing the sow's primary source with the secondary building leaves 2,557
+offers where one is set and the other is not, and pairing the hired building's source with the
+donated building leaves 660. The determination claim is kept as well, as a regression trap, and
+the test pins which of the seven the corpus can witness so the trap cannot go quiet.
 
 ## Implementation plan
 
@@ -373,6 +382,22 @@ what the engine offers, and step 9 is independent of the rest.
     each is a hire carried through a sow or demanded by a route, where there is genuinely no
     "none" to offer.
 - **Effect:** adding a 36th field fails a test the day it arrives.
+- **Built and merged.** The pin, the 99 and the 155 all reproduced. Four things this plan did not
+  say, the first three of them limits of the guard it asked for:
+  - **The pin cannot witness two of the seventeen answers.** Dropping the hire from the sheet
+    entirely, or the Customs House majority, leaves the 212 untouched -- the hire never separates
+    two offers on its own, because what separates them is the payment. The two hire guards group
+    on it explicitly instead. The other fifteen answers each fail the pin when removed.
+  - **Nor either normalisation.** The sheet reads step II as a multiset and an allocation as its
+    outcome, and neither moves the 212, because no two offers differ only in those. They are
+    load-bearing for matching a player's presses rather than for separating offers, so they have
+    a guard of their own. See step 5.
+  - **The played games are a far better source than the corpus.** Three games played out reach
+    1,152 groups where the hire is live against the corpus's 99, and 2,032 that must hire against
+    155 -- and name the same three buildings. A game cut off at two dozen decisions reaches
+    neither: the first omission in seed 1234 is decision 54.
+  - **The 155 are the Infirmary (143), the Mill (10) and the Chapter House (2).** In each the hire
+    is the turn: an acolyte moved there, a payment waived, a second acolyte.
 
 ### Step 2. One enumeration per position
 
@@ -380,6 +405,20 @@ what the engine offers, and step 9 is independent of the rest.
   in. `/actions.json`, `/sow.json` and `/decide` share it.
 - **Guard:** a test that counts enumerations across one decision.
 - **Effect:** four enumerations per decision become one.
+- **Built.** Four became one, as measured. One enumeration is 13 ms at 694 offers and
+  20 ms at the deep fixture's 744.
+  - **The two kinds are kept apart**, so a replay pays only for the kind each decision needs. A
+    replay walks every decision of the game, and `restart_turn` walks the turn again.
+  - **The wheel projects nothing in an ordinary position.** `/sow.json` enumerates the root once
+    and recurses only where an acolyte comes home before the sow, which is 4 positions in the two
+    corpora. So the tree uses the caller's list for the root and only the root, and those 4 are
+    where that scoping is guarded.
+  - **`BoardServer` gained a `sow()` method** so the handler stays routes and nothing else, and
+    so a counted press goes through the server's own wiring rather than a copy of it.
+  - **The dropping is guarded in both directions**, which is worth more than the saving: a list
+    held one decision too long is the server answering for a board that has gone. The committed
+    steps needed a position of their own for that -- the sow positions offer none on either side
+    of a press, so nothing there could tell a stale list from a fresh one.
 
 ### Step 3. Engine: one spelling per sow (finding 6)
 
@@ -406,6 +445,16 @@ what the engine offers, and step 9 is independent of the rest.
 - **Effect:** 630 of the 5,336 top-level offers go, and the 108,626-offer position falls to
   36,109. The step 1 pin drops from 212 to zero, and from then on the guard asserts zero over
   both corpora and the played games.
+- **What that means for the step 1 guard, as built.** Three assertions move, and the third is a
+  loss that has to be made good:
+  - the pin is a dict, `{"top-level": 90, "playtest": 122}`, and becomes zero on both;
+  - `test_the_sheet_holds_over_games_that_were_actually_played` does not check inseparability
+    today, so step 3 adds it there -- that is the "and the played games" above;
+  - `test_offers_the_sheet_cannot_separate_reach_the_same_position` has nothing left to compare
+    once the count is zero, and its `compared == 90` would be a guard of an empty loop. It is the
+    evidence that made the 212 acceptable, so it is not simply deleted: the same property moves
+    to this step's own guard, that every removed offer has a surviving twin reaching the same
+    position, and the step 1 test keeps only the assertion that there are none.
 - **Why here:** it needs step 1 first, because step 1's same-position check is its proof. It
   comes before the page work so the payload in step 5 is designed against the smaller lists.
 
@@ -436,7 +485,16 @@ what the engine offers, and step 9 is independent of the rest.
     the offers that share them.
   - Driving the page's own filter under node towards each offer in turn: every question it asks
     removes at least one offer, the walk ends on that offer alone, and the confirm lights then and
-    not before. The 189 named cases of step 1 are among them.
+    not before. The 155 named cases of step 1 are among them -- the Infirmary, the Mill and the
+    Chapter House, where the board says the building is in use rather than asking.
+  - **Two answers must be normalised before they are compared, and the guard above cannot catch
+    it.** Feeding the filter an offer's own answers back passes whether or not the page
+    normalises, because the spelling it is given is the spelling it holds. So, separately: a step
+    II pressed in any order matches the offer, and an allocation moved out and back matches the
+    offer that moves nothing. 33 offers in the corpus carry a step II the engine did not leave
+    sorted, and 12 allocation outcomes are reached by more than one path -- abbey to fields
+    directly, or abbey to the Road Engineer and on to fields. Read literally, the page would
+    refuse a player who pressed the second spelling of a turn that is on offer.
 - **Speed is not a concern.** See finding 7. The side-by-side comparison in 5b is there for
   behaviour.
   - In 5b, the clause filter and the table filter keep the same ids after each answer.
@@ -608,6 +666,12 @@ where this document uses it, and `recorded/` holds what each printed.
 - Played games are the seven listed in `recorded/ambiguity_one_spelling_by_source.txt`. They are
   random play, and the three- and four-player ones stop at the turn limit.
 - Timings are from the sandbox on this machine, one run each.
+- **Steps 1 and 2's numbers are from the committed guards, not from `_probe/`.** They are asserted
+  in `tests/test_board_offer_sheet.py` and `tests/test_one_enumeration_per_position.py`, so they
+  are re-measured on every run rather than recorded once. Where a number there is a floor rather
+  than a pin, the test says which and why.
+- Played-game figures for step 1 are three games at two players, seeds 1234, 404 and 7, played to
+  the end -- about a hundred decisions each -- taking a committed step whenever one is offered.
 - Wire sizes are `json.dumps` of the payload, raw and through gzip at level 6.
 - The four-player blocker was sent as real requests to `tools.board_server`.
 
@@ -628,11 +692,14 @@ at your request, so none of this is applied. Each deserves its own ticket.
   for silver is offered to a seat with one silver and fails with "Resources cannot be negative".
   Seen under seeded random play at 3 players seed 3 (decision 91) and 4 players seed 11
   (decision 59).
-- **A hire that cannot be declined.** `_legal_action_variants_for_resolution` returns only the
-  hiring versions of Produce Wheat, Produce Stone, Devotion and Silversmith when the Well, Quarry,
-  Chapel or Mint can be hired. The plain action is not offered: across those four resolutions, 0
-  of 800 groups in the top-level corpus offer both. `overview.md` says a hire "must remain an
-  explicit decision". The refused Quarry hire above comes out of the same function.
+- **A hire that cannot be declined -- FIXED in #501.** `_legal_action_variants_for_resolution`
+  returned only the hiring versions of Produce Wheat, Produce Stone, Devotion and Silversmith when
+  the Well, Quarry, Chapel or Mint could be hired. The plain action was not offered: across those
+  four resolutions, 0 of 800 groups in the top-level corpus offered both. `overview.md` says a
+  hire "must remain an explicit decision". It now offers the plain turn beside the hired one, and
+  step 1's guard holds it: of the 155 groups that must hire, not one is a Duty Bonus building,
+  over the corpus and over played games. The refused Quarry hire above came out of the same
+  function and is not fixed.
 
 The turn limit and the Quarry hire are the same class of fault as the rest of this document: the
 engine offers a turn that cannot be taken. One guard covers the class: seeded random games at two, three and four
@@ -672,6 +739,27 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Sixth revision
+
+Written after steps 1 and 2 were built and merged, from what their guards measured.
+
+- **Six of the seven attributed sources are never witnessed** by the claim the evidence table
+  made. The step 1 test rests on a source being set exactly when its building is, which does
+  bite, and pins what the corpus can witness so the weaker claim cannot go quiet.
+- **Two of the seventeen answers are invisible to the pin**, and so are both normalisations the
+  sheet performs. The hire is guarded by the two tests that group on it; the normalisations get a
+  guard of their own, and **step 5 gains a clause** for them, because feeding the filter an
+  offer's own spelling cannot catch a page that compares literally.
+- **Step 5's "189 named cases" was pre-#501** and is 155, which is what step 1 already said.
+- **Step 3 now says which three assertions of the step 1 guard move**, and that the same-position
+  evidence moves into step 3's own twin guard rather than being deleted with the count it
+  guarded.
+- **Played games are the stronger source**: 1,152 live-hire groups against the corpus's 99, 2,032
+  that must hire against 155. A game cut off early reaches neither.
+- **Step 2 is recorded as built**: four enumerations became one, the wheel projects nothing in an
+  ordinary position, and the dropping of a held list is guarded in both directions.
+- **"A hire that cannot be declined" is marked fixed**, since #501 is what fixed it.
 
 ### Fifth revision
 
