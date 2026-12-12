@@ -150,6 +150,23 @@ class BoardServer(ThreadingHTTPServer):
         session = self.game()
         return {"token": session.transcript.token(), **session.legal()}
 
+    def sow(self, **chosen) -> dict:
+        """The wheel the page draws, projected from the position this game is in.
+
+        THE POSITION'S OWN LISTS COME FROM THE SESSION, WHICH ALREADY HAS THEM. The tree is
+        projected from what is legal here, and the session enumerated that when the page read
+        /actions.json a moment ago. Asking the engine again would be a second enumeration of a
+        board the token says has not moved.
+        """
+        session = self.game()
+        return capture_sow(
+            session.state,
+            session.config,
+            offered_actions=session.offered_actions(),
+            offered_steps=session.offered_steps(),
+            **chosen,
+        )
+
     def duty(self, decision_id: str) -> dict:
         """What one offered turn would settle on its duty tile, without taking it.
 
@@ -255,8 +272,7 @@ class BoardHandler(BaseHTTPRequestHandler):
             asked = urllib.parse.parse_qs(self.path.partition("?")[2])
             chosen = {name: asked[name][-1] for name in
                       ("start_turn_building", "end_turn_building") if name in asked}
-            self._answer(lambda: capture_sow(
-                server.game().state, server.game().config, **chosen))
+            self._answer(lambda: server.sow(**chosen))
         elif route == "/actions.json":
             self._answer(server.actions)
         elif route == "/duty.json":

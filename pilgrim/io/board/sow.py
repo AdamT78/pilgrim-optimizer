@@ -115,7 +115,8 @@ def _moved_out(before, after):
     return gone[0]
 
 
-def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_building=None):
+def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_building=None,
+           *, offered_actions=None, offered_steps=None):
     """The offer tree for the active player's turn, as nodes a page can walk.
 
     A node id is the decisions taken to reach it: "" is before anything is chosen, "4" after
@@ -125,6 +126,10 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
     nodes: dict[str, dict] = {}
     kept = left_out = 0
     reaches_covered: set = set()
+
+    def _offered_steps():
+        """This position's committed steps, from the caller if it already has them."""
+        return eng.turn_steps(state, config) if offered_steps is None else offered_steps
 
     # ---- THE QUESTION AFTER THE TURN -------------------------------------------------------
     # LIBRARY IS DORMITORY'S MIRROR, and the engine says so in one line: turn_steps offers a
@@ -312,7 +317,14 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
         boards. The page never parses it; it holds the id the node gave it.
         """
         nonlocal kept, left_out
-        every = [a for a in eng.legal_actions(st, config) if isinstance(a, eng.FullTurnAction)]
+        # THE ROOT'S OFFERS MAY ARRIVE ALREADY ENUMERATED, and only the root's. A caller holding
+        # the position -- the server holds a Session, which keeps one enumeration per position --
+        # has this list in hand, and asking for it again is a second enumeration of a board that
+        # cannot have moved. Every state BELOW the root is one this tree projected, which the
+        # caller has never seen and must be enumerated here.
+        from_caller = offered_actions if st is state else None
+        every = [a for a in (eng.legal_actions(st, config) if from_caller is None else from_caller)
+                 if isinstance(a, eng.FullTurnAction)]
 
         # EVERY LEGAL TURN, BECAUSE THE REACH IS NOT A QUESTION. See the note at the top of
         # this file: no position in scenarios/ holds two turns that differ only in which route
@@ -438,9 +450,9 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
                 "no legal turn here sows without hiring something, so there is no tree to walk "
                 "-- every turn the engine offers here buys a building first, which the board "
                 "asks with the hire press rather than on the wheel")
-        steps_left_out = len(eng.turn_steps(state, config))
+        steps_left_out = len(_offered_steps())
     else:
-        every_step = eng.turn_steps(state, config)
+        every_step = _offered_steps()
         # OWN AND UNPAID, for the same reason the sow's route building must be owned: a hire is
         # a question about a price and the page has nowhere to ask it.
         mine = [s for s in every_step
@@ -535,10 +547,14 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
 _ENGINE = _engine()
 
 
-def capture_sow(state, config, **chosen) -> dict:
+def capture_sow(state, config, *, offered_actions=None, offered_steps=None, **chosen) -> dict:
     """The offer tree the board walks, projected from a position.
 
     `start_turn_building`, `end_turn_building` and `seat` are passed through. There is no reach
     argument: the tree holds every reach the position offers, because the reach is not a question.
+
+    `offered_actions` and `offered_steps` are this position's own lists, when the caller already
+    holds them. Left out, they are enumerated here as before.
     """
-    return offers(state, config, _ENGINE, **chosen)
+    return offers(state, config, _ENGINE, offered_actions=offered_actions,
+                  offered_steps=offered_steps, **chosen)
