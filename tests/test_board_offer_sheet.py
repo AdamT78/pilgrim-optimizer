@@ -1,0 +1,502 @@
+"""The offer sheet: what a player can say, held against what the engine offers.
+
+THE BOARD NARROWS AND NEVER BUILDS, which works only while the things a player can say tell every
+pair of offers apart. Nothing stated what those things were, so nothing could check it: a field
+could be added to `FullTurnAction`, start separating turns, and no test would fail. The only
+symptom was a confirm that stayed dark in a position nobody played.
+
+THESE ARE THE PARTS OF THAT INVARIANT, from
+`docs/architecture/board_engine_seam_review_and_plan.md`. Exhaustiveness: every field is claimed
+by one answer or named as attributed. Separation: offers that share every answer are the ones no
+press can tell apart, and they reach the same position. Reachability: every offer has a walk to
+it, every question that may go unpressed has "none" among its live values, and the groups with no
+"none" are the ones that must hire, named rather than left to be discovered.
+
+WHAT EACH TEST CAN AND CANNOT WITNESS IS PINNED BESIDE IT, because a guard that hides its own
+reach is worse than no guard: it reads as coverage. Three limits were measured rather than
+assumed. Six of the seven attributed sources never take two values in one position, so the claim
+that a building keeps one source is vacuously true for them. The count of offers no press can
+separate does not move when the hire or the Customs House majority is dropped from the sheet
+altogether, so those two answers are guarded elsewhere. And it does not move for either
+normalisation the sheet performs, which is why those have a guard of their own. Each of these is
+asserted as a count, so a claim that stops being exercised fails here instead of going quiet.
+"""
+
+from __future__ import annotations
+
+import collections
+import dataclasses
+
+import pytest
+
+from pilgrim.io.board.offers import (
+    ANSWERS,
+    ATTRIBUTED,
+    QUESTIONS,
+    answers_for,
+    capture_offers,
+    every_field_is_accounted_for,
+)
+from pilgrim.model.actions import AllocationMove, FullTurnAction
+from pilgrim.model.enums import TurnResolutionType
+from pilgrim.rules.transition import legal_actions
+
+# THE FOUR BUILDINGS #501 FREED. Each raises the yield of one duty action, and each used to be
+# offered only with its hire -- so the action could not be taken without it. They are named here
+# because the guard below asserts none of them is in a group that must hire.
+DUTY_BONUS_BUILDINGS = ("well", "quarry", "chapel", "mint")
+
+
+def _whole_turns(actions):
+    return [action for action in actions if isinstance(action, FullTurnAction)]
+
+
+def _sheets(corpus):
+    """Every offered whole turn in a corpus, as (path, scenario, board, actions)."""
+    return [
+        (str(path), scenario, scenario.config.board, _whole_turns(actions))
+        for path, scenario, actions in corpus
+    ]
+
+
+def _grouped_by_everything_but_the_hire(board, actions):
+    """Offers gathered by every answer except which building is hired and what it is paid.
+
+    THE HIRE IS THE ONE ANSWER THE BOARD DOES NOT YET CARRY, which is why it is held out: these
+    are the groups a player has narrowed as far as the board can take them, with the hire still
+    to settle.
+    """
+    groups = collections.defaultdict(set)
+    for action in actions:
+        sheet = answers_for(action, board)
+        rest = tuple(
+            sorted(
+                (name, repr(value))
+                for name, value in sheet.items()
+                if name not in ("hire", "payment")
+            )
+        )
+        # THE SHEET'S OWN ANSWER AND NOT THE FIELD BESIDE IT. Read straight off the action this
+        # would still pass with the sheet no longer reporting the hire at all, which is the one
+        # thing these two guards exist to notice.
+        groups[rest].add(sheet["hire"])
+    return groups
+
+
+def test_every_field_of_a_turn_is_an_answer_or_is_attributed() -> None:
+    """Falsified by a thirty-sixth field, on the day it arrives.
+
+    THIS IS THE WHOLE POINT OF THE SHEET. A field that separates two offers and belongs to no
+    answer is a question the board cannot ask, and the only thing that happens is a dark confirm
+    somewhere nobody looks. Here it is a failing test instead.
+    """
+    claimed_twice, unaccounted = every_field_is_accounted_for()
+    assert not claimed_twice, "a field is claimed by two answers: %s" % sorted(claimed_twice)
+    assert not unaccounted, (
+        "a field of FullTurnAction is in neither table, or a table names one that does not "
+        "exist: %s" % sorted(unaccounted)
+    )
+    assert set(QUESTIONS) == set(ANSWERS), (
+        "every answer needs its question's parameters, and nothing else may have them: %s"
+        % sorted(set(QUESTIONS).symmetric_difference(ANSWERS))
+    )
+    assert len(dataclasses.fields(FullTurnAction)) == sum(
+        len(fields) for fields in ANSWERS.values()
+    ) + len(ATTRIBUTED)
+
+
+def test_an_attributed_source_stands_or_falls_with_the_building_it_describes(
+    corpus_actions, playtest_actions
+) -> None:
+    """Falsified by a source attributed to the wrong building, or to no building at all.
+
+    EVERY `_source` FIELD IS ATTRIBUTED TO ITS BUILDING, on the grounds that a building stands in
+    one place: the market, or an opponent who owns it. Two things are held against the corpus.
+
+    FIRST, A SOURCE EXISTS EXACTLY WHEN ITS BUILDING DOES. This is what catches a source
+    attributed to the wrong building -- pairing the sow's primary source with the secondary
+    building leaves 2,557 offers where one is set and the other is not.
+
+    SECOND, ONE BUILDING KEEPS ONE SOURCE WITHIN ONE POSITION, which is the claim that makes the
+    attribution an attribution. AND IT IS ALMOST UNWITNESSED: only the sow's primary source ever
+    takes two values in a single position, in four positions of the whole corpus. The other six
+    are vacuously true here, so the count is pinned -- if a second source starts to vary, this
+    fails and somebody decides whether it is still an attribution or has become an answer.
+    """
+    pairs = [
+        (field, follows_from)
+        for field, (follows_from, _why) in ATTRIBUTED.items()
+        if field.endswith("_source") and follows_from.endswith("_id")
+    ]
+    assert len(pairs) == 7, "the attributed sources changed; this guard's counts are stale"
+
+    unpaired = []
+    disagreements = []
+    varying = collections.Counter()
+    witnessed = collections.Counter()
+    for path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions):
+        for field, building_field in pairs:
+            seen = collections.defaultdict(set)
+            for action in actions:
+                building = getattr(action, building_field)
+                source = getattr(action, field)
+                if (building is None) != (source is None):
+                    unpaired.append((path, field, building_field, str(building), str(source)))
+                if building is None:
+                    continue
+                seen[building].add(source)
+            witnessed[field] += len(seen)
+            if len({source for sources in seen.values() for source in sources}) > 1:
+                varying[field] += 1
+            for building, sources in seen.items():
+                if len(sources) > 1:
+                    disagreements.append((path, field, building, sorted(map(str, sources))))
+
+    assert not unpaired, (
+        "a source is set without its building or a building without its source, so the two are "
+        "not describing one thing: %s" % unpaired[:5]
+    )
+    assert not disagreements, (
+        "a building is offered from two sources in one position, so its source is an answer and "
+        "not an attribution: %s" % disagreements[:5]
+    )
+    unexercised = sorted(field for field, _ in pairs if not witnessed[field])
+    assert not unexercised, (
+        "an attributed source appears nowhere in the corpus, so nothing above was checked for "
+        "it: %s" % unexercised
+    )
+    assert dict(varying) == {"sow_route_building_source": 4}, (
+        "which attributed sources the corpus can actually witness has changed: %s" % dict(varying)
+    )
+
+
+def test_the_route_building_follows_from_the_walk(corpus_actions, playtest_actions) -> None:
+    """Falsified by two offers that differ only in which building carried the route.
+
+    `sow_route_building_id` IS ATTRIBUTED TO THE WALK. If two offers agreed on every answer and
+    differed only here, the player would have to be asked which building carried them -- and a
+    reach is never asked of a player, the engine attributes one to a walk.
+    """
+    offenders = []
+    for path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions):
+        groups = collections.defaultdict(set)
+        for action in actions:
+            groups[repr(answers_for(action, board))].add(
+                (action.sow_route_building_id, action.sow_route_secondary_building_id)
+            )
+        for _key, carried in groups.items():
+            if len(carried) > 1:
+                offenders.append((path, sorted(map(str, carried))))
+    assert not offenders, (
+        "offers share every answer and differ in which building carried the route: %s"
+        % offenders[:5]
+    )
+
+
+def test_offers_that_share_every_answer_are_pinned_until_the_engine_stops_spelling_them_twice(
+    corpus_actions, playtest_actions
+) -> None:
+    """Falsified by the sheet failing to separate something it used to, in either direction.
+
+    THESE ARE THE SECOND SPELLINGS, and they are an engine fact rather than a board one: two
+    offers reaching the same position by the same walk, differing only in the order of the route
+    they kept. Step 3 of the plan removes them and this count becomes zero, so it is pinned now
+    and asserted as an absolute then.
+
+    IT DOES NOT COVER THE TWO NORMALISATIONS the sheet performs -- reading step II as a multiset
+    and an allocation as its outcome. Neither changes this count by one, because no two offers
+    here differ only in those. They have their own guard below.
+
+    AND TWO ANSWERS IT CANNOT WITNESS, measured rather than assumed: dropping the hire or the
+    Customs House majority from the sheet entirely leaves this count untouched. The hire never
+    separates two offers on its own -- what separates them is `hire_payments`, which is why
+    carrying the hired building alone settles twenty-eight of eight hundred and forty-one
+    ambiguous answer-sets and carrying the payment settles two in five. The two guards below
+    group on the hire explicitly and do notice. Every one of the other fifteen answers fails this
+    when removed.
+    """
+    counts = {
+        "top-level": sum(
+            len(capture_offers(actions, board)["inseparable"])
+            for _path, _scenario, board, actions in _sheets(corpus_actions)
+        ),
+        "playtest": sum(
+            len(capture_offers(actions, board)["inseparable"])
+            for _path, _scenario, board, actions in _sheets(playtest_actions)
+        ),
+    }
+    assert counts == {"top-level": 90, "playtest": 122}, counts
+
+
+def test_two_spellings_of_one_answer_are_one_answer() -> None:
+    """Falsified by a board that matches the player's presses only in the engine's own order.
+
+    THE PLAYER PRESSES IN ANY ORDER AND THE ENGINE WRITES CANONICALLY. Thirty-three offers in the
+    corpus carry a step II the engine did not leave sorted, and twelve allocation outcomes are
+    reached by more than one path -- abbey to fields directly, or abbey to the Road Engineer and
+    on to fields. An answer read literally would match one spelling and silently refuse the other.
+
+    THIS IS NOT ABOUT SEPARATION, which is why it is here and not in the pin above. Both offers
+    of such a pair differ in something else as well, so the count of inseparable groups never
+    moves. What moves is whether the player's own pressing matches the offer at all.
+    """
+    def one_turn(**fields):
+        """The smallest whole turn that will hold the field under test.
+
+        THE FOUR REQUIRED FIELDS ARE SCENERY HERE and are the same in every turn below, so the
+        only thing that differs between two of them is the answer being compared.
+        """
+        return FullTurnAction(
+            origin=0,
+            route=(1,),
+            selected_duty=1,
+            resolution=TurnResolutionType.TAXATION,
+            **fields,
+        )
+
+    stone_then_silver = answers_for(
+        one_turn(taxation_step2_resources=("stone", "silver")), None
+    )
+    silver_then_stone = answers_for(
+        one_turn(taxation_step2_resources=("silver", "stone")), None
+    )
+    assert stone_then_silver["tax_ii"] == silver_then_stone["tax_ii"] == ("silver", "stone"), (
+        "step II is a multiset and the player presses it in any order"
+    )
+
+    direct = answers_for(
+        one_turn(
+            allocation_moves=(AllocationMove(source="abbey", destination="fields"),)
+        ),
+        None,
+    )
+    roundabout = answers_for(
+        one_turn(
+            allocation_moves=(
+                AllocationMove(source="abbey", destination="road_engineer"),
+                AllocationMove(source="road_engineer", destination="fields"),
+            )
+        ),
+        None,
+    )
+    assert direct["allocation"] == roundabout["allocation"], (
+        "an allocation is where the acolytes end up and not the order they were dragged"
+    )
+
+    out_and_back = answers_for(
+        one_turn(
+            allocation_moves=(
+                AllocationMove(source="abbey", destination="fields"),
+                AllocationMove(source="fields", destination="abbey"),
+            )
+        ),
+        None,
+    )
+    nothing = answers_for(one_turn(), None)
+    assert out_and_back["allocation"] == nothing["allocation"] == (), (
+        "a move out and back is no allocation at all, so it must match the offer that moves "
+        "nothing"
+    )
+
+
+def test_every_offer_has_a_walk_a_player_could_have_taken(
+    corpus_actions, playtest_actions
+) -> None:
+    """Falsified by an offer the board could narrow to but nobody could reach.
+
+    THE WALK IS THE PLAYER'S AND NOT THE ACTION'S. `route` is what the sow KEPT; under the
+    Cloisters a player walks one placement further and gives one up, so an offer's walk has to be
+    recovered rather than read. An offer with none is one the board can never narrow to by
+    sowing, which is the shape of finding 1 of the plan.
+    """
+    missing = []
+    checked = 0
+    gave_something_up = 0
+    for path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions):
+        for offer in capture_offers(actions, board)["offers"]:
+            checked += 1
+            if offer["answers"]["walk"]["given_up"] is not None:
+                gave_something_up += 1
+            if not offer["answers"]["walk"]["paths"]:
+                missing.append((path, offer["id"]))
+    assert not missing, "offers with no walk a player could take: %s" % missing[:5]
+    assert (checked, gave_something_up) == (8003, 4658), (
+        "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
+        "what it was measured at: %s" % ((checked, gave_something_up),)
+    )
+
+
+def test_a_question_that_may_be_answered_none_has_none_among_its_live_values(
+    corpus_actions, playtest_actions
+) -> None:
+    """Falsified by a board whose unpressed default would filter every offer away.
+
+    THE DEFAULT IS ONLY SAFE WHERE "NONE" IS ON OFFER. Leaving a hire unpressed stands for "hire
+    nothing" -- but only where not hiring is among the turns still standing. So wherever the
+    offers still standing disagree about the hire, declining has to be one of the things they
+    disagree about.
+
+    THE NINETY-NINE IS PINNED BECAUSE THE ABSENCE IS NOT WORTH MUCH ALONE. A sheet that put every
+    offer in its own group would pass this and mean nothing; the count says the question is
+    actually live somewhere.
+    """
+    without_none = []
+    disagreeing = 0
+    for path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions):
+        for _rest, hired in _grouped_by_everything_but_the_hire(board, actions).items():
+            if len(hired) <= 1:
+                continue
+            disagreeing += 1
+            if None not in hired:
+                without_none.append((path, sorted(str(one) for one in hired)))
+    assert not without_none, (
+        "offers disagree about the hire and not hiring is not among them, so an unpressed hire "
+        "has no safe default: %s" % without_none[:5]
+    )
+    assert disagreeing == 99, (
+        "the hire is live in a different number of groups than measured: %d" % disagreeing
+    )
+
+
+def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_building(
+    corpus_actions, playtest_actions
+) -> None:
+    """Falsified by a duty action that cannot be taken without hiring a building for it.
+
+    WHERE EVERY REMAINING OFFER HIRES THE SAME BUILDING THERE IS NOTHING TO ASK, and the board
+    says the building is in use rather than offering a choice. That is sound for the Infirmary,
+    the Mill and the Chapter House, which is what these groups are: an acolyte moved there, a
+    payment waived, a second acolyte -- the hire IS the turn.
+
+    IT WAS NOT SOUND FOR THE FOUR DUTY BONUS BUILDINGS, and this is the guard for #501. The Well,
+    Quarry, Chapel and Mint each raise the YIELD of one duty action, and each used to be offered
+    only with its hire: thirty-four groups where Produce Wheat, Produce Stone, Devotion or
+    Silversmith could not be taken at all without paying for a building, in eighteen of them with
+    a resource the action does not even produce. The engine now offers the plain turn beside the
+    hired one, and the named buildings below are the proof -- not one of the four is among them.
+    """
+    forced = collections.Counter()
+    for _path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions):
+        for _rest, hired in _grouped_by_everything_but_the_hire(board, actions).items():
+            if len(hired) == 1 and None not in hired:
+                forced[next(iter(hired))] += 1
+    assert dict(forced) == {"infirmary": 143, "mill": 10, "chapter_house": 2}, (
+        "the groups that must hire have changed: %s" % dict(forced.most_common())
+    )
+    assert sum(forced.values()) == 155
+    assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (
+        "a duty action can only be taken by paying for a building that raises its yield, which "
+        "is what #501 removed: %s" % sorted(one for one in forced if one in DUTY_BONUS_BUILDINGS)
+    )
+
+
+@pytest.mark.slow
+def test_offers_the_sheet_cannot_separate_reach_the_same_position(corpus_actions) -> None:
+    """Falsified by two offers that look identical to the board and play differently.
+
+    THIS IS WHAT MAKES THE TWO HUNDRED AND TWELVE ACCEPTABLE RATHER THAN A BUG. The board cannot
+    tell them apart and does not need to: whichever it sends, the game arrives in the same place.
+    If that ever stops being true, the sheet is missing an answer and a player is being denied a
+    choice.
+    """
+    from pilgrim.model.actions import EndTurnAction, action_id
+    from pilgrim.rules.transition import apply_action
+
+    differing = []
+    compared = 0
+    for path, scenario, board, actions in _sheets(corpus_actions):
+        by_id = {action_id(action): action for action in actions}
+        for ids in capture_offers(actions, board)["inseparable"]:
+            landed = set()
+            for one in ids:
+                taken = apply_action(scenario.state, by_id[one], scenario.config)
+                ended = apply_action(taken.state, EndTurnAction(), scenario.config)
+                landed.add(repr(ended.state))
+            compared += 1
+            if len(landed) > 1:
+                differing.append((path, ids))
+    assert not differing, (
+        "offers the board cannot tell apart reach different positions: %s" % differing[:3]
+    )
+    assert compared == 90, "the inseparable groups compared here are not the pinned ninety"
+
+
+@pytest.mark.slow
+def test_the_sheet_holds_over_games_that_were_actually_played() -> None:
+    """Falsified by a position the committed corpus does not reach.
+
+    THE CORPUS IS WRITTEN AND THE SCENARIOS WERE CHOSEN, which makes it the wrong place to learn
+    that a claim only holds where somebody thought to look. So the same checks are run over
+    positions nobody picked: games played from a seeded setup, every position the play passes
+    through.
+    """
+    from pilgrim.io.transcript import KIND_ACTION, KIND_TURN_STEP, Session
+
+    positions = 0
+    offers = 0
+    hires = 0
+    gave_something_up = 0
+    disagreeing = 0
+    forced: collections.Counter = collections.Counter()
+    for seed in (1234, 404, 7):
+        session = Session.start(player_count=2, seed=seed)
+        # PLAYED OUT AND NOT SAMPLED. Cut off at two dozen decisions this reached neither a
+        # building worth hiring nor a Cloisters walk -- the first omission in seed 1234 is
+        # decision fifty-four -- so it witnessed none of what it is here to witness. A whole
+        # game is a hundred-odd decisions and under a second.
+        for _ in range(200):
+            legal = session.legal()
+            board = session.config.board
+            actions = _whole_turns(legal_actions(session.state, session.config))
+            if actions:
+                positions += 1
+                sheet = capture_offers(actions, board)
+                offers += len(sheet["offers"])
+                hires += sum(1 for one in actions if one.hired_building_id is not None)
+                gave_something_up += sum(
+                    1 for one in actions if one.sow_route_omitted_location is not None
+                )
+                for offer in sheet["offers"]:
+                    assert offer["answers"]["walk"]["paths"], (
+                        "a played game offered a turn with no walk a player could take: %s"
+                        % offer["id"]
+                    )
+                for _rest, hired in _grouped_by_everything_but_the_hire(board, actions).items():
+                    if len(hired) > 1:
+                        disagreeing += 1
+                        assert None in hired, (
+                            "a played game disagrees about the hire with no way to decline: %s"
+                            % sorted(str(one) for one in hired)
+                        )
+                    elif None not in hired:
+                        forced[next(iter(hired))] += 1
+            steps = legal[KIND_TURN_STEP]
+            pool = steps or legal[KIND_ACTION]
+            if not pool:
+                break
+            session.decide(KIND_TURN_STEP if steps else KIND_ACTION, pool[0]["decision_id"])
+    # AND WHAT THEY ACTUALLY REACHED, because a floor is the only thing that keeps this from
+    # passing on games that end in round one. Both witnesses are needed: a hire, so the question
+    # with a default is live, and a given-up placement, so the Cloisters recovery is exercised.
+    assert positions >= 100 and offers >= 10_000, (
+        "the played games reached too little to be a third source: %d positions, %d offers"
+        % (positions, offers)
+    )
+    assert hires and gave_something_up, (
+        "the played games never offered a hire or never gave a placement up, so neither claim "
+        "above was tested on them: %d hired, %d gave something up" % (hires, gave_something_up)
+    )
+    assert disagreeing and forced, (
+        "the played games reached neither a live hire nor a group that must hire: %d, %s"
+        % (disagreeing, dict(forced))
+    )
+    # AND THE SAME THREE BUILDINGS THE CORPUS NAMES, over a reach the corpus does not have: these
+    # games pass through twenty times as many groups that must hire. Not one of the four Duty
+    # Bonus buildings is among them, which is the claim of #501 held somewhere nobody chose.
+    assert set(forced) == {"infirmary", "mill", "chapter_house"}, (
+        "a played game must hire a building the corpus never forced: %s" % dict(forced.most_common())
+    )
+    assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (
+        "a played game cannot take a duty action without paying for a building that raises its "
+        "yield: %s" % sorted(one for one in forced if one in DUTY_BONUS_BUILDINGS)
+    )
