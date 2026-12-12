@@ -106,6 +106,7 @@
         2,
         4
       ],
+      "ids": [],
       "next": {
         "0": "0",
         "2": "2",
@@ -118,6 +119,7 @@
         1,
         5
       ],
+      "ids": [],
       "next": {
         "1": "0/1",
         "5": "0/5"
@@ -128,6 +130,7 @@
       "lit": [
         2
       ],
+      "ids": [],
       "next": {
         "2": "0/1/2"
       }
@@ -350,6 +353,27 @@
         4
       ],
       "next": {},
+      "ids": [
+        "turn:sow:0:1->2:duty:1:action:taxation:take:silver:bonus:silver",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:silver:bonus:stone",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:silver:bonus:wheat",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:stone:bonus:silver",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:stone:bonus:stone",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:stone:bonus:wheat",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:wheat:bonus:silver",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:wheat:bonus:stone",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:wheat:bonus:wheat",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:0:pay_wheat:2",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:1:pay_wheat:0",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:1:pay_wheat:1",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:2:pay_wheat:0",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:silver",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:stone",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:wheat",
+        "turn:sow:0:1->2:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:0:1->2:duty:4:action:tithe:gain:silver"
+      ],
       "end_turn": {
         "1": {
           "action": "0/1/2>1a"
@@ -367,6 +391,7 @@
       "lit": [
         6
       ],
+      "ids": [],
       "next": {
         "6": "0/5/6"
       }
@@ -660,6 +685,20 @@
         6
       ],
       "next": {},
+      "ids": [
+        "turn:sow:0:5->6:duty:2:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+        "turn:sow:0:5->6:duty:2:action:give_alms_paid:pay_silver:1:pay_wheat:0",
+        "turn:sow:0:5->6:duty:2:action:tithe:gain:silver",
+        "turn:sow:0:5->6:duty:2:action:tithe:gain:stone",
+        "turn:sow:0:5->6:duty:2:action:tithe:gain:wheat",
+        "turn:sow:0:5->6:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:0:5->6:duty:4:action:tithe:gain:silver",
+        "turn:sow:0:5->6:duty:5:action:build_roads_deferred",
+        "turn:sow:0:5->6:duty:5:action:tithe:gain:wheat",
+        "turn:sow:0:5->6:duty:6:action:clerical_devotion",
+        "turn:sow:0:5->6:duty:6:action:clerical_silversmith",
+        "turn:sow:0:5->6:duty:6:action:tithe:gain:wheat"
+      ],
       "end_turn": {
         "2": {
           "action": "0/5/6>2a"
@@ -680,6 +719,7 @@
       "lit": [
         3
       ],
+      "ids": [],
       "next": {
         "3": "2/3"
       }
@@ -971,6 +1011,13 @@
         4
       ],
       "next": {},
+      "ids": [
+        "turn:sow:2:3:duty:3:action:produce_stone",
+        "turn:sow:2:3:duty:3:action:produce_wheat",
+        "turn:sow:2:3:duty:3:action:tithe:gain:silver",
+        "turn:sow:2:3:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:2:3:duty:4:action:tithe:gain:silver"
+      ],
       "end_turn": {
         "3": {
           "action": "2/3>3a",
@@ -987,6 +1034,7 @@
       "lit": [
         5
       ],
+      "ids": [],
       "next": {
         "5": "4/5"
       }
@@ -1278,6 +1326,15 @@
         5
       ],
       "next": {},
+      "ids": [
+        "turn:sow:4:5:duty:2:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+        "turn:sow:4:5:duty:2:action:give_alms_paid:pay_silver:1:pay_wheat:0",
+        "turn:sow:4:5:duty:2:action:tithe:gain:silver",
+        "turn:sow:4:5:duty:2:action:tithe:gain:stone",
+        "turn:sow:4:5:duty:2:action:tithe:gain:wheat",
+        "turn:sow:4:5:duty:5:action:build_roads_deferred",
+        "turn:sow:4:5:duty:5:action:tithe:gain:wheat"
+      ],
       "end_turn": {
         "2": {
           "action": "4/5>2a",

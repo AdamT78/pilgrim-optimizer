@@ -8520,21 +8520,61 @@ function liveTurnOffers(){
   return out.length ? out : null;
 }
 
-// WHERE THE WALK HAS GOT TO, AS THE ENGINE SPELLS IT.
+// WHICH TURNS THE WALK HAS REACHED, AS THE TREE SAYS.
 //
-// THE NODE ID IS THE ANSWER ALREADY. A recording's nodes are keyed by the path walked to reach
-// them -- "1/2" is the sow that lifted from 1 and put one down on 2 -- which is exactly the
-// `origin` and `route` a FullTurnAction carries. So the join needs no bookkeeping of its own:
-// it reads the id the walk is standing on, or the leaf it finished at.
+// THE TREE NAMES THEM AND THE PAGE DOES NOT WORK THEM OUT. Every node carries the ids of the
+// offers whose own walk ends there, so standing on a node means holding a list of turns. A node
+// above a question also stands above the nodes below it, and those hold the rest.
 //
-// NULL BEFORE ANYTHING IS LIFTED, because the root is the question "where from" and an empty
-// path is not an origin.
-function walkedSoFar(){
-  var at = WALK.leaf !== null ? WALK.leaf : WALK.at;
-  if (at === null || at === "") return null;
-  var steps = String(at).split("/").map(Number), i;
-  for (i = 0; i < steps.length; i++) if (isNaN(steps[i])) return null;
-  return {origin: steps[0], route: steps.slice(1)};
+// THIS REPLACED READING THE NODE ID. The ids look like paths -- "1/2" is the sow that lifted
+// from 1 and put one down on 2 -- and the page used to split them and compare the numbers
+// against each offer's `route`. It could not work: a Cloisters leaf ends in "|<tile>" and a
+// Dormitory recording starts with "r2:", so the parse returned null and the whole route filter
+// was skipped; and where it did parse, the id holds the path WALKED while `route` holds the
+// placements KEPT, one shorter, so nothing matched. Parsing it better would have filtered every
+// offer away instead of none. See finding 1 of
+// docs/architecture/board_engine_seam_review_and_plan.md.
+//
+// NULL BEFORE ANYTHING IS LIFTED, because the root stands above every offer and narrows nothing.
+// AND THE CACHE BELONGS TO ONE TREE. `SOW` is replaced when a served position arrives and when
+// a recording is picked, and node ids repeat between trees -- "0/1" means something in each --
+// so a cache carried across would answer for the wrong board. Cleared wherever SOW is set.
+var IDS_UNDER = {};
+function forgetIdsUnder(){ IDS_UNDER = {}; }
+
+// A WALK IN PROGRESS AND A WALK THAT HAS FINISHED ARE TWO DIFFERENT ANSWERS. Standing on a node
+// with a question still to ask, every turn below it is still on offer. Standing on the node a
+// walk ENDED at, the answer is the turns that end THERE and not the ones that walk further --
+// which is the rule the old prefix match had in its last line, and it is written as two
+// functions here because the tree makes the difference plain: `ids` is what ends at a node, and
+// the union below it is what may still be reached from it.
+function idsEndingAt(at){
+  if (at === null || at === undefined || at === "") return null;
+  var node = SOW.nodes[at], found = {}, i;
+  if (!node) return found;
+  for (i = 0; i < (node.ids || []).length; i++) found[node.ids[i]] = true;
+  return found;
+}
+function idsUnder(at){
+  if (at === null || at === undefined || at === "") return null;
+  if (IDS_UNDER[at]) return IDS_UNDER[at];
+  var found = {}, seen = {}, stack = [at], here, node, key;
+  while (stack.length){
+    here = stack.pop();
+    if (seen[here]) continue;
+    seen[here] = true;
+    node = SOW.nodes[here];
+    if (!node) continue;
+    for (var i = 0; i < (node.ids || []).length; i++) found[node.ids[i]] = true;
+    for (key in (node.next || {})) if (node.next.hasOwnProperty(key)) stack.push(node.next[key]);
+    // AND A DECLINED QUESTION IS A WAY DOWN TOO. `skip` is where a node that may be declined
+    // leads -- the Dormitory offer refused, the acolyte left standing -- and the turns under it
+    // are as much on offer as the ones under `next`. Left out, standing on that question would
+    // drop every turn that declines it.
+    if (node.skip) stack.push(node.skip);
+  }
+  IDS_UNDER[at] = found;
+  return found;
 }
 
 // WHAT THE PRESSED BOX IS, IN THE ENGINE'S OWN WORDS.
@@ -8581,22 +8621,17 @@ function liveStillOffered(ignoreWholeAnswer){
   // had answered anything at all, which is how it was found.
   var chosen = S.slot ? S.duty : null;
   var said = chosenResolution();
-  var out = [], walked = walkedSoFar(), duty = chosen ? sowPos(chosen) : -1, i, j, t, same;
+  var out = [],
+      reached = WALK.leaf !== null ? idsEndingAt(WALK.leaf) : idsUnder(WALK.at),
+      duty = chosen ? sowPos(chosen) : -1, i, t;
   if (!LIVE_TURN) return out;
   for (i = 0; i < LIVE_TURN.length; i++){
     t = LIVE_TURN[i];
-    if (walked){
-      if (t.origin !== walked.origin) continue;
-      if (t.route.length < walked.route.length) continue;
-      same = true;
-      for (j = 0; j < walked.route.length; j++){
-        if (t.route[j] !== walked.route[j]){ same = false; break; }
-      }
-      if (!same) continue;
-      // AND ONCE THE SOW IS FINISHED THE ROUTE IS THE WHOLE ROUTE, not a prefix of a longer
-      // one: a walk that has reached its leaf has said everything the sow has to say.
-      if (WALK.leaf !== null && t.route.length !== walked.route.length) continue;
-    }
+    // THE WALK IS AN ANSWER LIKE ANY OTHER and it is compared the same way: is this turn one of
+    // the turns this node stands above. A walk still in progress stands above the questions it
+    // has not asked yet, so the turns below it are still on offer; a walk that has reached its
+    // leaf stands above nothing, and the list is the turns that end there.
+    if (reached && !reached[t.id]) continue;
     // THE TILE WHOSE DUTY IS BEING RESOLVED, once one has been chosen.
     if (duty >= 0 && t.duty !== duty) continue;
     // AND WHAT THAT DUTY IS DOING, by the engine's name for the box that was pressed.
@@ -9747,6 +9782,7 @@ function wireGrid(){
   });
   pickSow.addEventListener("change", function(){
     SOW = SOWS[parseInt(pickSow.value, 10)] || SOWS[0];
+    forgetIdsUnder();
     // AND THE BOARD IS RE-DEALT, because a recording is a different game and may have been dealt
     // differently. The Merchant goes back to Taxation with it: it starts there every game, and
     // the tile Taxation is on has just moved.
@@ -11363,6 +11399,7 @@ function takeThePosition(got){
   got[2].label = "live";
   SOWS = [got[2]];
   SOW = SOWS[0];
+  forgetIdsUnder();
   // AND THE WALK BEGINS, WHICH IT NEVER DID FOR A SERVED GAME.
   //
   // The tree arrived with the position and nothing ever stepped into it: `WALK.at` was set

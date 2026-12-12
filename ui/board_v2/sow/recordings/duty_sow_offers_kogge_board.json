@@ -106,6 +106,7 @@
         4,
         7
       ],
+      "ids": [],
       "next": {
         "0": "0",
         "4": "4",
@@ -120,6 +121,7 @@
         5,
         7
       ],
+      "ids": [],
       "next": {
         "1": "0/1",
         "3": "0/3",
@@ -133,6 +135,7 @@
         0,
         2
       ],
+      "ids": [],
       "next": {
         "0": "0/1/0",
         "2": "0/1/2"
@@ -145,7 +148,21 @@
         4,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:1->0:duty:1:action:taxation:take:silver:bonus:silver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:1:action:taxation:take:stone:bonus:silver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:1:action:taxation:take:wheat:bonus:silver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:1->0:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "0/1/2": {
       "decision": "selected_duty",
@@ -155,7 +172,27 @@
         4,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:1->2:duty:1:action:taxation:take:silver:bonus:silver",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:stone:bonus:silver",
+        "turn:sow:0:1->2:duty:1:action:taxation:take:wheat:bonus:silver",
+        "turn:sow:0:1->2:duty:2:action:give_alms_donate_building:building:kogge",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+        "turn:sow:0:1->2:duty:2:action:give_alms_paid:pay_silver:1:pay_wheat:0",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:silver",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:stone",
+        "turn:sow:0:1->2:duty:2:action:tithe:gain:wheat",
+        "turn:sow:0:1->2:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:0:1->2:duty:4:action:tithe:gain:silver",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>alms_house",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>engraver",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>fields",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>road_engineer",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>stone_mason",
+        "turn:sow:0:1->2:duty:7:action:allocation:allocation_moves:abbey>vestry",
+        "turn:sow:0:1->2:duty:7:action:tithe:gain:stone"
+      ]
     },
     "0/3": {
       "decision": "route",
@@ -163,6 +200,7 @@
         0,
         4
       ],
+      "ids": [],
       "next": {
         "0": "0/3/0",
         "4": "0/3/4"
@@ -175,7 +213,21 @@
         4,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:3->0:duty:3:action:produce_stone:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:3:action:produce_wheat:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:3:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:3->0:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->0:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "0/3/4": {
       "decision": "selected_duty",
@@ -184,7 +236,21 @@
         4,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:3->4:duty:3:action:produce_stone:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:3:action:produce_wheat:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:3:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:3->4:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:3->4:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "0/5": {
       "decision": "route",
@@ -192,6 +258,7 @@
         0,
         6
       ],
+      "ids": [],
       "next": {
         "0": "0/5/0",
         "6": "0/5/6"
@@ -204,7 +271,20 @@
         5,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:5->0:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:5->0:duty:5:action:build_roads_deferred:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:5:action:tithe:sow_route_building:kogge:from:own_active:gain:wheat",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:5->0:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "0/5/6": {
       "decision": "selected_duty",
@@ -214,7 +294,23 @@
         6,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:5->6:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:0:5->6:duty:4:action:tithe:gain:silver",
+        "turn:sow:0:5->6:duty:5:action:build_roads_deferred",
+        "turn:sow:0:5->6:duty:5:action:tithe:gain:wheat",
+        "turn:sow:0:5->6:duty:6:action:clerical_devotion",
+        "turn:sow:0:5->6:duty:6:action:clerical_silversmith",
+        "turn:sow:0:5->6:duty:6:action:tithe:gain:wheat",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>alms_house",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>engraver",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>fields",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>road_engineer",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>stone_mason",
+        "turn:sow:0:5->6:duty:7:action:allocation:allocation_moves:abbey>vestry",
+        "turn:sow:0:5->6:duty:7:action:tithe:gain:stone"
+      ]
     },
     "0/7": {
       "decision": "route",
@@ -222,6 +318,7 @@
         0,
         8
       ],
+      "ids": [],
       "next": {
         "0": "0/7/0",
         "8": "0/7/8"
@@ -233,7 +330,18 @@
         4,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:7->0:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->0:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "0/7/8": {
       "decision": "selected_duty",
@@ -242,13 +350,31 @@
         7,
         8
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:0:7->8:duty:4:action:construct_road_deferred:construct_plan:road:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:4:action:tithe:sow_route_building:kogge:from:own_active:gain:silver",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone",
+        "turn:sow:0:7->8:duty:8:action:ordination:steps:mission,mission:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:8:action:ordination:steps:mission:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:8:action:ordination:steps:ordain,mission:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:8:action:ordination:steps:ordain,ordain:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:8:action:ordination:steps:ordain:sow_route_building:kogge:from:own_active",
+        "turn:sow:0:7->8:duty:8:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "4": {
       "decision": "route",
       "lit": [
         5
       ],
+      "ids": [],
       "next": {
         "5": "4/5"
       }
@@ -259,6 +385,7 @@
         0,
         6
       ],
+      "ids": [],
       "next": {
         "0": "4/5/0",
         "6": "4/5/6"
@@ -270,7 +397,18 @@
         5,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:4:5->0:duty:5:action:build_roads_deferred:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:5:action:tithe:sow_route_building:kogge:from:own_active:gain:wheat",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>engraver:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>fields:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>road_engineer:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>stone_mason:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:own_active",
+        "turn:sow:4:5->0:duty:7:action:tithe:sow_route_building:kogge:from:own_active:gain:stone"
+      ]
     },
     "4/5/6": {
       "decision": "selected_duty",
@@ -279,7 +417,21 @@
         6,
         7
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:4:5->6:duty:5:action:build_roads_deferred",
+        "turn:sow:4:5->6:duty:5:action:tithe:gain:wheat",
+        "turn:sow:4:5->6:duty:6:action:clerical_devotion",
+        "turn:sow:4:5->6:duty:6:action:clerical_silversmith",
+        "turn:sow:4:5->6:duty:6:action:tithe:gain:wheat",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>alms_house",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>engraver",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>fields",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>road_engineer",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>stone_mason",
+        "turn:sow:4:5->6:duty:7:action:allocation:allocation_moves:abbey>vestry",
+        "turn:sow:4:5->6:duty:7:action:tithe:gain:stone"
+      ]
     },
     "7": {
       "decision": "route",
@@ -287,6 +439,7 @@
         0,
         8
       ],
+      "ids": [],
       "next": {
         "0": "7/0",
         "8": "7/8"
@@ -297,7 +450,11 @@
       "lit": [
         4
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:7:0:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:7:0:duty:4:action:tithe:gain:silver"
+      ]
     },
     "7/8": {
       "decision": "selected_duty",
@@ -305,7 +462,17 @@
         4,
         8
       ],
-      "next": {}
+      "next": {},
+      "ids": [
+        "turn:sow:7:8:duty:4:action:construct_road_deferred:construct_plan:road",
+        "turn:sow:7:8:duty:4:action:tithe:gain:silver",
+        "turn:sow:7:8:duty:8:action:ordination:steps:mission",
+        "turn:sow:7:8:duty:8:action:ordination:steps:mission,mission",
+        "turn:sow:7:8:duty:8:action:ordination:steps:ordain",
+        "turn:sow:7:8:duty:8:action:ordination:steps:ordain,mission",
+        "turn:sow:7:8:duty:8:action:ordination:steps:ordain,ordain",
+        "turn:sow:7:8:duty:8:action:tithe:gain:stone"
+      ]
     }
   },
   "reaches": [

@@ -59,6 +59,11 @@ parsing better turns "does not narrow" into "filters everything away".
 
 `sow.py` already says "The page never parses it". `walkedSoFar` is the only place that does.
 
+**CLOSED BY STEP 4.** `walkedSoFar` is gone. Every node of a tree carries the ids of the offers
+whose walk ends there, and the page reads that list: `idsUnder` while the walk is still being
+walked, `idsEndingAt` once it has finished. Measured over the same recordings as the table above:
+0 of 80, 0 of 36 and 0 of 10 leaves bar everything, against all of them before.
+
 ### 2. The hire is asked but not carried, and what pays for it is never asked
 
 `takeHireOf` only repaints the card. `HIRED` appears in no clause of `liveStillOffered`.
@@ -200,6 +205,13 @@ figure is the reviewer's, from `_probe/review_reply_3.md`.
 The harness in `tests/action_board/test_action_board_v2_grid.py` sets `WALK.at = "1"` and
 `WALK.leaf = "1/2"`. It never feeds the filter an id that `node_id` produced, which is why
 finding 1 passed every test.
+
+**CLOSED BY STEP 4.** `test_a_recorded_tree_hands_the_filter_exactly_the_ids_it_names` drives the
+page's own filter against every node of every committed recording -- ids a recorder produced,
+including the `|<tile>` and `r2:` shapes that broke the parser -- and holds both states of a walk
+against the tree. The harnesses whose subject is something else build their tree from the offers
+they invented rather than typing a node id, so none of them can go green on a filter that cannot
+read a real one.
 
 ## Answers to the four questions
 
@@ -506,6 +518,27 @@ what the engine offers, and step 9 is independent of the rest.
 - **Effect:** 394 ambiguous sets of 4,646, and the route clause can no longer switch itself off.
 - **Checked already:** in the 23 corpus positions with a resolution-level hire, the tree's walks
   and lit tiles are identical with and without the hiring turns.
+- **Built.** 405 ambiguous answer sets of 4,646 with the walk joined and nothing else, which is
+  the figure this step was predicted at.
+  - **The ids go on every node and not only on the leaves.** An offer's walk does not always end
+    at a leaf: where a plain sow finishes on the tiles a Cloisters sow walks over, the node is an
+    `omit` question for the Cloisters turns and the plain turns end there with the question still
+    to come. On leaves alone the ids covered 684 of the Cloisters loop position's 801 offers, and
+    the page would have lost the other 117 at the moment it narrowed.
+  - **A walk in progress and a finished walk are two different answers**, which the tree makes
+    plain: the turns below a node are what may still be reached, and a node's own ids are what
+    ends there. The old prefix match had the same rule in its last line.
+  - **A declined question is a way down the tree.** `skip` is followed as well as `next`, or a
+    walk standing on a declinable question would drop every turn that declines it. No committed
+    recording witnesses this -- their only `skip` is on a root, where the page narrows nothing --
+    so it is guarded by hand.
+  - **The recordings changed in nothing but their ids.** Every node, lit tile, reach and count is
+    byte-identical; what the wheel draws did not move.
+  - **The hiring turns are in and nothing else moved**: over the 23 positions, 441 turns went from
+    left out to named, and not one node, lit tile or reach changed.
+  - **The walks are worked out once per sow**, which took the 318 trees of the two corpora from
+    6.1 seconds to 2.9 against 0.2 for the enumerations they are built from. Guarded by counting
+    the questions put to the engine rather than by timing them.
 
 ### Step 5. The page narrows the answers through one table, in three pieces
 
@@ -704,6 +737,11 @@ where this document uses it, and `recorded/` holds what each printed.
 - Played games are the seven listed in `recorded/ambiguity_one_spelling_by_source.txt`. They are
   random play, and the three- and four-player ones stop at the turn limit.
 - Timings are from the sandbox on this machine, one run each.
+- **`ambiguity_board_coordinates_one_spelling.py` was corrected in step 4.** It recovered each
+  offer's walks locally, matching the kept route exactly -- right while the engine spelled every
+  order, and wrong once it kept one: a surviving offer is reachable by every walk that lands on
+  its placements. Undercounting the walks overcounted the ambiguity, at 393 against the true 405.
+  It asks `walks_reaching` now.
 - **Steps 1 and 2's numbers are from the committed guards, not from `_probe/`.** They are asserted
   in `tests/test_board_offer_sheet.py` and `tests/test_one_enumeration_per_position.py`, so they
   are re-measured on every run rather than recorded once. Where a number there is a floor rather
@@ -777,6 +815,20 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Eighth revision
+
+Written after step 4 was built.
+
+- **Findings 1 and 8 are closed.** The page no longer parses node ids; every node carries the ids
+  of the offers whose walk ends there, and the filter is driven against every node of every
+  committed recording.
+- **The ids belong on every node, not only on the leaves**, because a plain sow ends at the omit
+  question a Cloisters sow asks there. Leaves alone would have lost 117 of 801 offers in one
+  position.
+- **405 ambiguous of 4,646**, as predicted -- once the measurement script was corrected: it had
+  been recovering walks by exact route order since step 3 and reporting 393.
+- **The hiring turns are in the tree** and changed nothing else, as the step said they would.
 
 ### Seventh revision
 
