@@ -3886,7 +3886,7 @@
         "turn_steps": "kogge_cloisters_hire_both_market_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 342,
+        "legal_actions_count": 244,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3912,7 +3912,7 @@
         "turn_steps": "kogge_cloisters_hire_both_opponent_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 342,
+        "legal_actions_count": 244,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -3938,7 +3938,7 @@
         "turn_steps": "kogge_cloisters_hire_kogge_own_cloisters_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 362,
+        "legal_actions_count": 257,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4012,7 +4012,7 @@
         "turn_steps": "kogge_cloisters_own_kogge_hire_cloisters_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 360,
+        "legal_actions_count": 255,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4034,7 +4034,7 @@
         "turn_steps": "kogge_cloisters_own_own_skip_city_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 377,
+        "legal_actions_count": 265,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4056,7 +4056,7 @@
         "turn_steps": "kogge_cloisters_own_own_skip_duty_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 377,
+        "legal_actions_count": 265,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4994,7 +4994,7 @@
         "turn_steps": "cloisters_loop_2p.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 870,
+        "legal_actions_count": 801,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -5104,7 +5104,7 @@
         "turn_steps": "kogge_and_cloisters_2p.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 1044,
+        "legal_actions_count": 781,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,

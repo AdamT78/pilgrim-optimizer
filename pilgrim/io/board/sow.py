@@ -42,6 +42,7 @@ from pilgrim.rules.sow_routes import (
     cloisters_candidate_placements,
     kogge_cloisters_candidate_placements,
     valid_cloisters_omissions,
+    walks_reaching,
 )
 from pilgrim.rules.transition import (
     apply_action,
@@ -60,7 +61,7 @@ class Engine:
     __slots__ = ("load", "view", "FullTurnAction", "RelocationStep", "EndTurnAction",
                  "legal_actions", "turn_steps", "apply_turn_step", "apply_action",
                  "cloisters_candidates", "kogge_cloisters_candidates", "valid_omissions",
-                 "after_omission")
+                 "after_omission", "walks_reaching")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -76,7 +77,8 @@ def _engine():
                   cloisters_candidates=cloisters_candidate_placements,
                   kogge_cloisters_candidates=kogge_cloisters_candidate_placements,
                   valid_omissions=valid_cloisters_omissions,
-                  after_omission=cloisters_actual_placements_after_omission)
+                  after_omission=cloisters_actual_placements_after_omission,
+                  walks_reaching=walks_reaching)
 
 
 def _moved(before, after):
@@ -271,39 +273,32 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
         sown the same turn. Every one of them is returned, so every one of them leads to the
         action in the tree.
 
-        A PLAIN SOW HAS NO CANDIDATE AND IS ITS OWN PATH. `route` is what was walked, which is
-        what every recording before Cloisters meant by a route.
+        A PLAIN SOW HAS NO CANDIDATE AND IS ITS OWN PATH, except where the board graph allows
+        its placements to be walked in more than one order -- which the Kogge does, by opening
+        the City spokes both ways. The offer keeps one of those orders and the player may walk
+        any of them, so the engine is asked here too rather than the route being handed back.
+
+        THE ENGINE ANSWERS, AND NOT THIS FILE. `walks_reaching` is where "which walks end here"
+        lives, because a recorder working it out would be a second opinion about where a sow may
+        go -- and since step 3 it is also the inverse of the one spelling the offer keeps.
         """
-        if action.sow_route_omitted_location is None:
-            return (action.route,)
         uses = {action.sow_route_building_id, action.sow_route_secondary_building_id}
-        # ONE GENERATOR PER REACH, because the Kogge changes which tiles are adjacent and so
-        # changes which candidates exist at all. Asked by what the sow USES, which is the same
-        # test the recording is filtered by -- a Cloisters sow on a board that holds a Kogge is
-        # still a Cloisters sow, and gets the plain graph.
-        candidates = (eng.kogge_cloisters_candidates if "kogge" in uses
-                      else eng.cloisters_candidates)
+        found = list(eng.walks_reaching(
+            origin=action.origin,
+            route=action.route,
+            omitted_location=action.sow_route_omitted_location,
+            board=config.board,
+            with_kogge="kogge" in uses,
+        ))
         want = action.sow_route_omitted_location
-        found = []
-        for candidate in candidates(origin=action.origin, picked_up=len(action.route),
-                                    board=config.board):
-            for index, location in eng.valid_omissions(origin=action.origin,
-                                                       candidate_placements=candidate,
-                                                       board=config.board):
-                if location != want:
-                    continue
-                if eng.after_omission(candidate, omitted_index=index) != action.route:
-                    continue
-                if candidate not in found:
-                    found.append(candidate)
         if not found:
             # AND SILENCE HERE WOULD BE THE WORST OUTCOME. A sow whose candidate cannot be
             # recovered would record as a plain one, which draws a legal turn as though the
             # building were not in play -- so it stops the recorder instead.
             raise CannotProject(
-                "no candidate route the engine offers from %d drops %d and leaves %r, so the "
-                "path the player would have walked cannot be recovered -- the recorder will not "
-                "write this sow as though it were a plain one"
+                "no walk the engine offers from %d drops %r and leaves the placements of %r, so "
+                "the path the player would have walked cannot be recovered -- the recorder will "
+                "not write this sow as though it were a plain one"
                 % (action.origin, want, action.route))
         return tuple(sorted(found))
 

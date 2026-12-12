@@ -237,9 +237,14 @@ def test_the_reading_walks_the_route_modifiers_resolution_walks() -> None:
             recorded["silver_cost"],
         ), f"{action.sow_route_building_id} route disagrees with resolution"
 
-    # 249 since the no-op arrangement was withdrawn; it was 250 while this scenario also offered
+    # 179 since the sow keeps one spelling per set of placements. It was 249 while every order of
+    # a kept Cloisters route was offered, and 250 before that, while this scenario also offered
     # abbey -> fields, fields -> abbey, which nets to nothing and is no longer a turn on offer.
-    assert len(offered) == 249
+    #
+    # THE READING IS WHAT THIS TEST IS ABOUT and the 70 that went carried no reading of their own:
+    # each was the same turn as one still here, sown in another order, so every reading checked
+    # above is still checked. The spellings are counted in tests/test_one_spelling_per_sow.py.
+    assert len(offered) == 179
     assert spellings == {
         ("cloisters", None, True),
         ("kogge", "cloisters", True),

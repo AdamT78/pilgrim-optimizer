@@ -155,6 +155,17 @@ Two offers can share the same walk and the same tile given up, and differ only i
   sampled from the large position.
 - In the large position 1,398 of the groups have no tile given up, so this is not only a
   Cloisters matter. The corpus does not show that.
+- **Where the sow that is not a Cloisters sow comes from, measured in step 3.** A plain walk's
+  placements determine its order up to six acolytes -- the ring runs one way and the spokes run
+  inward -- and from seven the ring comes back on itself: 1 second spelling at seven, 8 at eight,
+  20 at nine. The corpus's deepest sow is five, which is why it shows none of them. The Kogge
+  opens the City spokes both ways from the first acolyte, so it has cycles throughout: 624 of the
+  1,612 walks it allows up to six, and 13,082 of the 17,708 that actually require it up to nine.
+- **The large position cannot be reached again.** It was found by playing a 3-player game at seed
+  1 until an enumeration passed 20,000 offers; that game now stops at the 52-turn limit first
+  (see "Found in passing"), so the 108,626 and 72,517 above stand as the measurement that
+  motivated the step rather than one step 3 could reproduce. At scale instead: the deepest
+  2-player position reachable today offers 17,094 turns and loses 5,052 of them, 30%.
 - One spelling each leaves 4,706 of the 5,336 top-level offers, and 36,109 of the 108,626.
 - 90 of the groups are what remains at the bottom of the table in finding 3.
 
@@ -457,6 +468,33 @@ what the engine offers, and step 9 is independent of the rest.
     position, and the step 1 test keeps only the assertion that there are none.
 - **Why here:** it needs step 1 first, because step 1's same-position check is its proof. It
   comes before the page work so the payload in step 5 is designed against the smaller lists.
+- **Built.** 962 offers went, 630 top-level and 332 playtest: 5,387 to 4,757 and 2,616 to 2,284.
+  The step 1 pin is zero over both corpora and over played games.
+  - **The wheel draws exactly what it drew before.** The five recorded sow trees differ in one
+    line each -- `turns_recorded` -- and not in a single node, lit tile or reach. Two of the five
+    changed at all. And the play server's own candidate builder had ALREADY collapsed the same
+    spellings: 870 offers in the Cloisters loop position produced 801 candidates before this
+    change and 801 after, so the engine was carrying 69 turns that nothing downstream wanted.
+  - **The capture tripwire says the same.** Across all 327 scenarios: 962 ids removed, none
+    added, and the surviving ids keep their order in every one, so a saved search sees deletions
+    and nothing else.
+  - **One spelling is kept in three places and not one.** `route_variant_key` covers the
+    Cloisters and the combined Kogge+Cloisters variants; a Kogge-only sow has no variant to
+    dedupe, because its kept route IS its walk, and a plain sow from seven acolytes has the same
+    problem. Both are deduped where the offers are built. NEITHER IS WITNESSED BY THE CORPORA --
+    their Kogge-only sows have one order each and their deepest sow is five -- so both are
+    guarded against the route options directly, swept to nine acolytes from every origin.
+  - **`walks_reaching` is the inverse and is held to completeness, not soundness.** Every walk
+    the generators allow is gathered and grouped by what it leaves, and the surviving spelling
+    must report that whole group. Checking only that the walks it returns are valid would pass on
+    a function that returned one and dropped the rest, which is the bug that would strand a
+    player mid-wheel.
+  - **The translation on read refuses four ways**: an id matching nothing, no stored fields, a
+    field differing outside the route, and two offers both matching. The last two cannot be
+    witnessed through a replay -- a set of placements never identifies one offer, the shallowest
+    here is shared by 45 turns, so an ignored field is caught by the ambiguity check instead --
+    so both are put to the function directly, and the ambiguity one with the engine put back to
+    offering every spelling.
 
 ### Step 4. Join the walk by id (finding 1)
 
@@ -739,6 +777,22 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Seventh revision
+
+Written after step 3 was built, from what its guards measured.
+
+- **The second spellings are 962 and they are gone**, with the step 1 pin at zero. The wheel is
+  unchanged: the recorded trees differ only in their turn counts, and the play server had already
+  been collapsing the same spellings on its own.
+- **Finding 6's "not only a Cloisters matter" is now explained**: a plain sow collapses from seven
+  acolytes, the Kogge from one. Both are deduped and neither is witnessed by the corpora, so both
+  are guarded against the route options directly.
+- **The large position cannot be reached again**, because the 3-player game stops at the turn
+  limit first. Its 108,626 and 72,517 are recorded as the motivating measurement; the deepest
+  position reachable today loses 30% of its offers.
+- **Step 3's guard carries the same-position claim** that step 1's pin used to justify, over all
+  962 rather than the 212 that shared every answer.
 
 ### Sixth revision
 

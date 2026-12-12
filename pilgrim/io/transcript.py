@@ -249,6 +249,47 @@ def _match(options, wanted_id: str, naming) -> Any:
     )
 
 
+def _under_the_older_spelling(options, decision: Decision, naming) -> Any | None:
+    """The one offer that is this decision's turn written with its route in another order.
+
+    WHY A TRANSCRIPT CAN NAME A TURN NOBODY IS OFFERED ANY MORE. Sowing drops one acolyte per
+    step, so `0->1` and `1->0` leave the board identically, and both used to be offered. The
+    engine now keeps one spelling per set of placements (step 3 of the seam plan), which retires
+    the id of the other -- and a game recorded before that names it.
+
+    SO IT IS TRANSLATED ON READ AND THE FILE IS NEVER REWRITTEN. The stored decision stays as
+    written, `/transcript.json` returns the file as saved, and the token is a digest of the
+    transcript, so it does not move. A rewrite would edit somebody's record of what they did in
+    order to make this version of the code comfortable.
+
+    AND IT IS EXACT, NOT A GUESS. The stored `fields` must equal the offer in every field, with
+    only the order of `route` free, and exactly one offer may match -- two would make this a
+    choice, and there is nothing here qualified to make one. The two reach the same position,
+    which is what makes the translation sound rather than convenient; `tests/
+    test_one_spelling_per_sow.py` holds that over every offer the engine stopped spelling.
+
+    A DECISION WITH NO STORED FIELDS IS REFUSED, as it always was. There is nothing to match on,
+    and inventing one from the id would be this file deciding what a player meant.
+    """
+    stored = decision.fields
+    if not stored or "route" not in stored:
+        return None
+    wanted = sorted(stored["route"] or ())
+    found = None
+    for option in options:
+        plain = _plain(dataclasses.asdict(option))
+        if "route" not in plain or sorted(plain["route"] or ()) != wanted:
+            continue
+        if {key: value for key, value in plain.items() if key != "route"} != {
+            key: value for key, value in stored.items() if key != "route"
+        }:
+            continue
+        if found is not None:
+            return None
+        found = option
+    return found
+
+
 def position_at(transcript: Transcript, index: int | None = None):
     """The position after the first `index` decisions, or after all of them.
 
@@ -265,7 +306,16 @@ def position_at(transcript: Transcript, index: int | None = None):
         for number, decision in enumerate(taken, start=1):
             try:
                 if decision.kind == KIND_ACTION:
-                    action = _match(legal_actions(state, config), decision.decision_id, action_id)
+                    offered = legal_actions(state, config)
+                    try:
+                        action = _match(offered, decision.decision_id, action_id)
+                    except LookupError:
+                        # THE SAME TRANSLATION AS THE SESSION'S, because this is the same claim
+                        # about the same file: the ids are re-derived and never trusted, and a
+                        # retired spelling of a turn is still that turn.
+                        action = _under_the_older_spelling(offered, decision, action_id)
+                        if action is None:
+                            raise
                     state = apply_action(state, action, config).state
                 else:
                     step = _match(turn_steps(state, config), decision.decision_id, turn_step_id)
@@ -329,6 +379,9 @@ class Session:
         # AND WHAT IS LEGAL WHERE IT STANDS, ASKED ONCE. See `offered_actions`.
         self._offered_actions: tuple[GameAction, ...] | None = None
         self._offered_steps: tuple[Any, ...] | None = None
+        # AND WHICH DECISIONS WERE READ UNDER THE OLDER SPELLING, so a server can say so. The
+        # file is not marked and nothing is rewritten, so this is the only place that knows.
+        self._older_spellings: list[int] = []
         for decision in transcript.decisions:
             self._advance(decision)
 
@@ -424,9 +477,27 @@ class Session:
                 return option["fields"]
         raise LookupError("nothing legal here is %r" % decision_id)
 
+    @property
+    def older_spellings(self) -> tuple[int, ...]:
+        """Which decisions of this transcript were read under a retired route spelling.
+
+        FOR SAYING SO AND NOT FOR FIXING IT. A game recorded before step 3 names sow ids the
+        engine no longer offers; they are translated on read and the file stays as written, so
+        the only evidence that it happened is here.
+        """
+        return tuple(self._older_spellings)
+
     def _advance(self, decision: Decision) -> None:
         if decision.kind == KIND_ACTION:
-            action = _match(self.offered_actions(), decision.decision_id, action_id)
+            try:
+                action = _match(self.offered_actions(), decision.decision_id, action_id)
+            except LookupError:
+                action = _under_the_older_spelling(
+                    self.offered_actions(), decision, action_id
+                )
+                if action is None:
+                    raise
+                self._older_spellings.append(self._taken)
             self.state = apply_action(self.state, action, self.config).state
         else:
             step = _match(self.offered_steps(), decision.decision_id, turn_step_id)

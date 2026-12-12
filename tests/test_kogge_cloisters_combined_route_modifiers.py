@@ -27,14 +27,19 @@ from pilgrim.rules.transition import (
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
 EXPECTED_MOVED_ACTION_DELTAS = {
-    "kogge_cloisters_hire_both_market_001.json": 57,
-    "kogge_cloisters_hire_both_opponent_001.json": 57,
-    "kogge_cloisters_hire_kogge_own_cloisters_001.json": 58,
-    # 319 since the no-op arrangement was withdrawn, and the one it cost came off the LEGACY side
-    # alone: measured, legacy 395 -> 394 while current stayed at 75, because the combined mode
-    # offers a route spelling this one does not and that spelling carried the out-and-back.
-    "kogge_cloisters_insufficient_for_two_hires_001.json": 319,
-    "kogge_cloisters_own_kogge_hire_cloisters_001.json": 58,
+    # EVERY DELTA HERE CAME DOWN WHEN THE SOW KEPT ONE SPELLING PER SET OF PLACEMENTS, and only
+    # the five that carry a Cloisters omission moved: 57 to 50 twice, 58 to 51 twice, and 319 to
+    # 214. The gap narrows because the combined mode was the heavier spelling-maker of the two
+    # representations, so it loses more offers than the current one does.
+    "kogge_cloisters_hire_both_market_001.json": 50,
+    "kogge_cloisters_hire_both_opponent_001.json": 50,
+    "kogge_cloisters_hire_kogge_own_cloisters_001.json": 51,
+    # 319 while every order of a kept route was offered, and 214 now. It was 319 since the no-op
+    # arrangement was withdrawn, and the one THAT cost came off the LEGACY side alone: measured,
+    # legacy 395 -> 394 while current stayed at 75, because the combined mode offers a route
+    # spelling this one does not and that spelling carried the out-and-back.
+    "kogge_cloisters_insufficient_for_two_hires_001.json": 214,
+    "kogge_cloisters_own_kogge_hire_cloisters_001.json": 51,
     "movement_2p.json": 44,
     "kogge_and_cloisters_2p.json": 140,
     "kogge_cloisters_own_own_skip_city_001.json": 39,
@@ -366,10 +371,23 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # AND BOTH ROSE BY 49 WHEN THE HIRE BECAME DECLINABLE, 8583 to 8632 and 7772 to 7821. The
     # Well, Quarry, Chapel and Mint add to an action rather than enabling it, so each is now
     # offered with its hire and without it; the corpus gains one plain turn per sow-route context
-    # where one of the four is on the market. Both sums move by the same 49 for the reason the
-    # paragraph above gives: `moved` is unchanged, so no scenario's two representations differ.
-    assert sum(legacy_counts.values()) == 8632
-    assert sum(current_counts.values()) == 7821
+    # where one of the four is on the market. Both sums moved by the same 49 for the reason the
+    # paragraph above gives: `moved` was unchanged, so no scenario's two representations differed.
+    #
+    # AND BOTH FELL WHEN THE SOW KEPT ONE SPELLING PER SET OF PLACEMENTS: 8632 to 7537 and 7821
+    # to 6859. This is the one change here where the two sums move by DIFFERENT amounts, 1,095
+    # against 962, and the two numbers check each other.
+    #
+    # THE CURRENT SIDE LOSES 962, which is every second spelling in the whole corpus -- the same
+    # 962 the step 3 guard counts over scenarios/ and scenarios/playtest/ together. The step-free
+    # population therefore holds all of them: a Cloisters sow needs no committed step, so no
+    # position carrying one was excluded from this comparison.
+    #
+    # THE LEGACY SIDE LOSES 133 MORE, and `moved` above accounts for all of it: 7 + 7 + 7 + 7 +
+    # 105 across the five deltas that changed. Those are the spellings the combined mode offers
+    # and the current representation does not, so they were only ever on the legacy side to lose.
+    assert sum(legacy_counts.values()) == 7537
+    assert sum(current_counts.values()) == 6859
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:
@@ -389,8 +407,13 @@ def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> 
         and action.sow_route_secondary_building_id == "cloisters"
     ]
 
+    # KOGGE ALONE IS UNTOUCHED BY THE ONE-SPELLING CHANGE AND THE COMBINED SOWS ARE NOT, 769 to
+    # 506. A Kogge-only sow here has one order per set of placements already -- the City spokes it
+    # opens make a second order possible on this board but not reachable from this position's
+    # origins, which is why the corpus shows no Kogge-only second spelling at all. The combined
+    # sows walk one placement further and give one up, and that is where the orders multiply.
     assert len(kogge_only) == 80
-    assert len(combined) == 769
+    assert len(combined) == 506
     assert all(
         route_requires_kogge(
             origin=action.origin,
