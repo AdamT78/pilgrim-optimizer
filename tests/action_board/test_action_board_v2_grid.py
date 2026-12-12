@@ -13864,6 +13864,29 @@ def _tax_offers(step2s, order):
     return [_tax_offer(one, combo) for combo in step2s for one in order]
 
 
+
+# WHAT RAISED A DUTY VALUE, NAMED FROM THE GAME'S OWN FILES. The page turns the id the engine
+# publishes into a name through the two tables it already carries -- the building catalogue and
+# the Special Activity wording -- so a harness that spelled "Infirmary" for itself would be the
+# one place on this board where that name is not the game's.
+def _dv_catalogue() -> dict:
+    cards = json.loads((ROOT / "configs" / "buildings.json").read_text())["catalogue"]
+    return {one["id"]: {"name": one["name"]} for one in cards}
+
+
+def _dv_activities() -> dict:
+    # TWO OF THE FOUR SOURCES ARE NOT BUILDINGS AT ALL -- the Alms House and the Road Engineer are
+    # Special Activities -- which is the whole reason the page looks in both tables. Read from the
+    # file the generator reads, because a hand-written pair here named one of them and left the
+    # other looking unnameable, and the end-to-end check printed "DV 2 + 2" to prove it.
+    said = json.loads((ROOT / "ui" / "board_v2" / "duty_text.json").read_text())["activities"]
+    return {key: {"name": one["name"]} for key, one in said.items() if one.get("name")}
+
+
+def _dv_tables() -> str:
+    return "var CATALOGUE = %s;\nvar ACTIVITIES = %s;" % (
+        json.dumps(_dv_catalogue()), json.dumps(_dv_activities()))
+
 def _tax_prelude(tmpl, geo, offers, extra=()):
     g = geo.as_dict()
     tithe = _tithe_token()
@@ -13911,12 +13934,21 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "taxTake1"),
         _function(tmpl, "taxTake2"),
         _function(tmpl, "taxMarkState"),
+        _dv_tables(),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
         _function(tmpl, "taxLine"),
         "var LIVE_TURN = liveTurnOffers();",
         # THE READING THE SERVER WOULD HAVE SENT, keyed off the question itself so the harness
         # cannot disagree with the page about what a reading is about.
-        "function reading(value, silver, pays){"
-        " TAX = {at: taxQuestion().at, value: value, silver: silver, pays: pays}; }",
+        "function reading(value, silver, pays, raised, source){"
+        " TAX = {at: taxQuestion().at, value: value,"
+        # THE RAISED VALUE DEFAULTS TO THE READ ONE, which is what the engine answers for every
+        # duty nothing raises -- and the harness must not be able to leave it undefined, because
+        # an undefined denominator is exactly the fault the published value was added to end.
+        " effective: value + (raised || 0),"
+        " bonus: raised ? {amount: raised, source: source || null} : null,"
+        " silver: silver, pays: pays}; }",
     ] + list(extra))
 
 
@@ -15134,12 +15166,18 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "allocDraw"),
         _function(tmpl, "allocSpaceState"),
         _function(tmpl, "allocCost"),
+        _dv_tables(),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
         _function(tmpl, "allocLine"),
         _function(tmpl, "putResourcesDown"),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
-        "function reading(value, silver){"
-        " ALLOC = {at: allocQuestion().at, value: value, silver: silver}; }",
+        "function reading(value, silver, raised, source){"
+        " ALLOC = {at: allocQuestion().at, value: value,"
+        " effective: value + (raised || 0),"
+        " bonus: raised ? {amount: raised, source: source || null} : null,"
+        " silver: silver}; }",
         "function net(){ return S.allocNet; }",
     ])
 
@@ -15456,6 +15494,80 @@ def test_the_confirm_and_the_line_wait_for_the_hand_and_for_a_move(tmpl, geo):
                              "line": name + " (DV 2) — move an Acolyte (0/2)"}, (
         "a turn undone back to where it opened reads %s -- a detour is not a cheaper turn, it is "
         "no turn" % got["undone"])
+
+
+@needs_node
+def test_a_raised_duty_value_is_printed_as_arithmetic_and_counted_against(tmpl, geo):
+    """RUN, NOT READ: the line over a turn whose duty value something raised.
+
+    FOUR RESOLUTIONS RAISE THEIR OWN DUTY VALUE and the raised one is what the branch enforces,
+    so it is what the count beneath the line has to be read against. 411 allocation offers in the
+    scenario corpus take more moves than their unraised value -- every one of them from an
+    Infirmary the seat owns or hires -- and this line used to read the unraised one, which spells
+    "(2/1)": a board telling a player they have spent two of their one move.
+
+    BOTH NUMBERS AND NOT THE TOTAL. "DV 3" over a tile with a 2 printed on it reads as a board
+    that cannot add up. "DV 1 + 1 (Infirmary)" is arithmetic the player can check against the
+    tile in front of them and against their own panel, which is why the source is named too.
+
+    Falsify: count against the unraised value; print the total alone; drop the source; print the
+    bare id; put the silver before the raise.
+    """
+    raised = _node(_alloc_prelude(tmpl, geo), "(function(){"
+        " var out = {};"
+        " reading(1, 0, 1, 'infirmary');"
+        " out.opened = allocLine();"
+        " allocTake(ABBEY); allocPut('engraver');"
+        " out.oneIn = allocLine();"
+        " allocTake(ABBEY); allocPut('vestry');"
+        " out.twoIn = {line: allocLine(), press: confirmable()};"
+        # AND THE SAME READING WITH A MINORITY'S SILVER TO PAY, which is a different sentence
+        # again: the silver is for the tile and has nothing to do with what raised the value, so
+        # it stays at the end rather than cutting in between.
+        " reading(1, 1, 1, 'infirmary');"
+        " out.paying = allocLine();"
+        # AND THE ONE THAT IS NOT A BUILDING. The Alms House raises its duty value as a Special
+        # Activity, so it is named from the other of the two tables the page carries -- and Give
+        # Alms is the turn the raise matters most to, because what it raises is how much a player
+        # may give away.
+        " reading(2, 0, 1, 'alms_house');"
+        " out.activity = allocLine();"
+        # AND THE OTHER OF THE TWO, so neither is named by luck of being the one spelled out.
+        " reading(2, 0, 2, 'road_engineer');"
+        " out.engineer = allocLine();"
+        # AND A SOURCE THIS BOARD HAS NO WORDING FOR, which a served game can raise one from.
+        " reading(1, 0, 1, 'an_activity_added_after_this_page_was_built');"
+        " out.unnamed = allocLine();"
+        " return out; })()")
+
+    name = "Allocation"
+    assert raised["opened"] == name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (0/2)", (
+        "the raised line reads %r" % raised["opened"])
+    assert raised["oneIn"] == name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (1/2)"
+    # THE MOVE THE RAISE PAID FOR, which is the whole point of publishing it: without the raise
+    # this is the press that reads "(2/1)".
+    assert raised["twoIn"] == {
+        "line": name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (2/2)", "press": True}, (
+        "the move the Infirmary paid for reads %s" % raised["twoIn"])
+    # THE LAST TWO READINGS ARRIVE OVER THE ARRANGEMENT ALREADY MADE, so the count stays at
+    # (2/2): a reading replaces what the board was told about the duty value and never where the
+    # acolytes are standing.
+    assert raised["paying"] == name + " (DV 1 + 1 (Infirmary), 1 silver) — move an Acolyte (2/2)", (
+        "with a minority's silver to pay the line reads %r" % raised["paying"])
+    # AND THE DENOMINATOR FOLLOWS THE READING AND NOT THE PRESSES: this one reads 2 + 1, so the
+    # same two moves now stand against three.
+    assert raised["activity"] == name + " (DV 2 + 1 (Alms House)) — move an Acolyte (2/3)", (
+        "a raise from a Special Activity reads %r, so the page looked in one table and not two"
+        % raised["activity"])
+    assert raised["engineer"] == name + " (DV 2 + 2 (Road Engineer)) — move an Acolyte (2/4)", (
+        "the Road Engineer's raise reads %r -- and it raises by two, so a page that assumed every "
+        "bonus is +1 fails here as well" % raised["engineer"])
+    assert raised["unnamed"] == name + " (DV 1 + 1) — move an Acolyte (2/2)", (
+        "a raise this board cannot name reads %r; the number is still true" % raised["unnamed"])
+    # AND THE NAME IS THE GAME'S OWN. The id the engine publishes never reaches the line.
+    assert "infirmary" not in raised["opened"], (
+        "the line prints the engine's id rather than what the building is called: %r"
+        % raised["opened"])
 
 
 def test_the_panel_arranges_only_on_the_seat_that_is_playing(tmpl, gen):

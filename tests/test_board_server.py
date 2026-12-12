@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -24,6 +25,13 @@ import pytest
 
 from pilgrim.io.board import capture_buildings, capture_seats
 from tools.board_server import serve
+
+# THE TEMPLATE AND NOT THE BUILT PAGE, because the built one is generated and a checkout that has
+# not run the builder would skip the seam exactly when it matters -- after an edit.
+PAGE_SOURCE = (pathlib.Path(__file__).resolve().parents[1]
+               / "ui" / "board_v2" / "action_board" / "action_board_v2.html.tmpl")
+DUTY_SOURCE = (pathlib.Path(__file__).resolve().parents[1]
+               / "pilgrim" / "io" / "board" / "duty.py")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -215,6 +223,61 @@ def test_the_duty_value_is_served_for_the_one_turn_it_was_asked_about(call):
     assert said["decision_id"] == wanted
     assert said["duty_value"] in (1, 2), said
     assert said["strength"] in ("majority", "parity", "minority"), said
+
+
+def test_every_field_the_page_reads_off_a_duty_reading_is_one_the_engine_publishes(call):
+    """Falsified by a page reading `said.effective_duty_value` from a payload that spells it
+    otherwise, which is the one mistake across this seam nothing else here would catch.
+
+    A MISSING FIELD IS `undefined` AND NOT AN ERROR. The page reads this payload in two places
+    and puts its numbers straight into a sentence, so a key spelled wrongly on either side
+    reaches the player as "DV undefined" or as a count against nothing -- and every guard on
+    either side goes on passing, because the engine's tests fabricate no page and the page's
+    tests fabricate the reading.
+
+    THE AUTHORITY IS BOTH SPELLINGS AND THE WIRE KEEPS IT HONEST. A reading's fields are not all
+    served at once -- `majority_unlocks` is Taxation's alone, and this position offers no Taxation
+    turn at all -- so a union collected over the wire would call the page wrong for reading a
+    field this walk happens not to reach. What the projection CAN publish is read off the
+    projection, and everything the wire does serve must be in it, or the reading has grown a
+    field by some route this guard cannot see.
+    """
+    turns = _walked_into_a_turn(call)
+    served = set()
+    for one in turns:
+        code, said = call(
+            "/duty.json?decision_id=%s" % urllib.parse.quote(one["decision_id"], safe=""))
+        assert code == 200, said
+        served |= set(said)
+
+    # THE TWO WAYS THE PROJECTION PUTS A FIELD IN: the payload literal it returns, and the one
+    # key Taxation adds to it afterwards. Narrow on purpose -- a sweep of every quoted word in
+    # the file would pass a page reading `said.building`, which is a field of an event and not of
+    # this reading.
+    duty = DUTY_SOURCE.read_text(encoding="utf-8")
+    publishes = set(re.findall(r'"([a-z_]+)":', duty)) | set(
+        re.findall(r'payload\["([a-z_]+)"\]', duty))
+    assert served <= publishes, (
+        "the reading serves %s and pilgrim/io/board/duty.py does not spell it, so this guard is "
+        "reading the wrong file" % sorted(served - publishes))
+
+    # THE TWO PLACES THE PAGE READS ONE, AND NOT EVERY `said` ON THE BOARD. `said` is the name
+    # this page gives whatever a call answered with, so a sweep of all of them would be asking
+    # the duty reading about the sow's fields.
+    page = PAGE_SOURCE.read_text(encoding="utf-8")
+    reads, at = set(), 0
+    while True:
+        at = page.find('askServer("/duty.json', at)
+        if at < 0:
+            break
+        reads |= set(re.findall(r"\bsaid\.([a-z_]+)\b", page[at:at + 900]))
+        at += 1
+    assert len(reads) >= 4, "the duty reading's callbacks were not found: %s" % sorted(reads)
+    assert "effective_duty_value" in reads, (
+        "the page does not read the raised duty value, so its line counts against the base")
+    assert reads <= publishes, (
+        "the page reads %s off a duty reading and the projection publishes %s"
+        % (sorted(reads - publishes), sorted(publishes)))
 
 
 def test_a_duty_value_asked_for_without_a_turn_is_refused_and_says_what_is_missing(call):
