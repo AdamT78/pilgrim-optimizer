@@ -29,7 +29,16 @@ from pilgrim.io.board import (
     capture_seats,
     capture_sow,
 )
+from pilgrim.io.board.refusal import CannotProject
 from pilgrim.io.scenarios import load_scenario
+from pilgrim.model.actions import FullTurnAction, action_id
+from pilgrim.rules.sow_routes import walks_reaching
+from pilgrim.rules.transition import (
+    BuildingRelocationStep,
+    apply_turn_step,
+    legal_actions,
+    turn_steps,
+)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BOARD = ROOT / "ui" / "board_v2"
@@ -267,3 +276,183 @@ def test_a_refusal_is_still_an_exit_at_the_command_line(script, tmp_path):
         capture_output=True, text=True, cwd=str(ROOT),
         env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
     assert done.returncode != 0 and "Traceback" not in done.stderr, done.stderr[-400:]
+
+
+def _sow_recordings():
+    paths = sorted((BOARD / "sow" / "recordings").glob("*.json"))
+    assert paths, "no sow recordings found under %s" % (BOARD / "sow" / "recordings")
+    return [pytest.param(one, id=one.stem) for one in paths]
+
+
+@pytest.mark.parametrize("path", _sow_recordings())
+def test_a_sow_tree_names_every_offer_it_recorded_and_invents_none(path: pathlib.Path) -> None:
+    """Falsified by a tree whose ids are not the turns the engine offers there.
+
+    THE IDS ARE THE WHOLE OF THE JOIN. Since step 4 the page does not work out which turns a walk
+    has reached -- it reads the list the node carries -- so a tree naming the wrong ids is a board
+    offering the wrong turns, and nothing downstream could tell. The recordings guard in
+    tests/action_board/ drives the page against these trees and would agree with a tree that was
+    wrong about the engine; this is the half that asks the engine.
+
+    EVERY OFFER APPEARS AND NOTHING ELSE DOES. The union over the nodes is exactly the turns the
+    engine offers in that position, less the ones the tree says it left out -- and each id sits at
+    a node whose own path is a walk that offer could have taken.
+
+    ONCE PER WALK AND NOT ONCE PER OFFER, which is why the union is compared and not the total: a
+    turn reachable by two candidate paths is named at both of their nodes.
+    """
+    recording = json.loads(path.read_text(encoding="utf-8"))
+    scenario = load_scenario(str(_scenario_path(recording["scenario"])))
+
+    # THE POSITIONS THE TREE COVERS, WHICH IS NOT ALWAYS JUST THIS ONE. A tree asked about a
+    # start-of-turn relocation projects a position per answer -- the acolyte home from here, from
+    # there, or left standing -- and sows from each. So the turns it may name are the turns those
+    # positions offer, gathered the way the recorder gathers them.
+    positions = [scenario.state]
+    if recording.get("start_turn_building") is not None:
+        for step in turn_steps(scenario.state, scenario.config):
+            if (
+                isinstance(step, BuildingRelocationStep)
+                and step.building_id == recording["start_turn_building"]
+                and step.hire_payment is None
+            ):
+                positions.append(apply_turn_step(scenario.state, scenario.config, step))
+    offered = {
+        action_id(one): one
+        for state in positions
+        for one in legal_actions(state, scenario.config)
+        if isinstance(one, FullTurnAction)
+    }
+
+    named = {one for node in recording["nodes"].values() for one in node.get("ids", ())}
+    assert named <= set(offered), (
+        "the tree names %d turns the engine does not offer here: %s"
+        % (len(named - set(offered)), sorted(named - set(offered))[:2])
+    )
+
+    # A TREE WITH A STAGE PROJECTS POSITIONS OF ITS OWN -- an acolyte comes home before the sow --
+    # so its offers are not this position's. The claim that every offer is named holds for a tree
+    # that starts where the scenario does.
+    staged = any(":" in key for key in recording["nodes"])
+    if not staged:
+        assert named == set(offered) or recording["turns_left_out"], (
+            "the tree leaves %d of the engine's turns unnamed and says it left none out: %s"
+            % (len(set(offered) - named), sorted(set(offered) - named)[:2])
+        )
+
+    # AND EACH ID SITS WHERE ITS OWN WALK ENDS. The node's path is the walk; an offer named at a
+    # node it could not have walked to would be a board lighting tiles the acolytes never touched.
+    for key, node in recording["nodes"].items():
+        for one in node.get("ids", ()):
+            action = offered[one]
+            walked = key.split(":")[-1].split("|")[0]
+            if not walked:
+                continue
+            path_here = tuple(int(step) for step in walked.split("/"))
+            assert path_here[0] == action.origin, (
+                "%s names a turn that lifts from %d" % (key, action.origin)
+            )
+            assert any(
+                path_here[1:] == walk
+                for walk in walks_reaching(
+                    origin=action.origin,
+                    route=action.route,
+                    omitted_location=action.sow_route_omitted_location,
+                    board=scenario.config.board,
+                    with_kogge="kogge" in {
+                        action.sow_route_building_id, action.sow_route_secondary_building_id
+                    },
+                )
+            ), "%s names a turn whose walks do not end there: %s" % (key, one)
+
+
+def test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out() -> None:
+    """Falsified by a wheel that cannot reach a turn because it buys a building.
+
+    THE SOW IS THE SAME SOW WHETHER OR NOT THE TURN HIRES. These turns used to be left out of the
+    tree, on the grounds that the hire is asked with the hire press rather than on the wheel --
+    true, and beside the point: a leaf that does not name them cannot hand them to the page, and
+    since step 4 the page filters on exactly what the leaf names. So a hiring turn left out of the
+    tree is a turn the board can no longer reach at all.
+
+    PUTTING THEM BACK CHANGED NOTHING ELSE, which is the measurement this pins: over the 23
+    positions in the two corpora that offer a resolution-level hire, the 441 hiring turns are
+    named and not one node, lit tile or reach moved.
+
+    THE 23 AND THE 441 ARE ASSERTED because a corpus that stopped offering a hire would make this
+    pass while measuring nothing at all.
+    """
+    positions = hiring = 0
+    for path in sorted(SCENARIOS.glob("*.json")) + sorted((SCENARIOS / "playtest").glob("*.json")):
+        scenario = load_scenario(str(path))
+        hires = [
+            one
+            for one in legal_actions(scenario.state, scenario.config)
+            if isinstance(one, FullTurnAction) and one.hired_building_id is not None
+        ]
+        if not hires:
+            continue
+        try:
+            recording = capture_sow(scenario.state, scenario.config)
+        except CannotProject:
+            continue
+        positions += 1
+        hiring += len(hires)
+        named = {one for node in recording["nodes"].values() for one in node.get("ids", ())}
+        missing = [action_id(one) for one in hires if action_id(one) not in named]
+        assert not missing, (
+            "%s offers %d turns that hire and the tree names none of %d of them: %s"
+            % (path.name, len(hires), len(missing), missing[:2])
+        )
+        assert recording["turns_left_out"] == 0, (
+            "%s left %d turns out of the tree" % (path.name, recording["turns_left_out"])
+        )
+    assert (positions, hiring) == (23, 441), (positions, hiring)
+
+
+def test_a_sow_is_asked_for_its_walks_once_and_not_once_per_offer(monkeypatch) -> None:
+    """Falsified by the tree asking the engine the same question at every node it passes.
+
+    SEVERAL HUNDRED OFFERS SHARE A HANDFUL OF SOWS -- every duty tile and every resolution the
+    same walk reaches -- and the tree asks for an offer's walks at every node along it. Asked
+    afresh each time, the 318 trees in the two corpora took 6.1 seconds against 0.2 for the
+    enumerations they were built from. That is finding 8 of the seam plan.
+
+    COUNTED RATHER THAN TIMED, because a timing test fails on a busy machine and passes on a fast
+    one whatever the code does. The question is how many times the engine is asked, and the answer
+    is once per distinct sow.
+    """
+    import pilgrim.io.board.sow as sow_module
+
+    asked = []
+    original = sow_module._ENGINE.walks_reaching
+
+    def counted(**named):
+        asked.append((named["origin"], tuple(named["route"]), named["omitted_location"]))
+        return original(**named)
+
+    monkeypatch.setattr(sow_module._ENGINE, "walks_reaching", counted)
+
+    scenario = load_scenario(str(_scenario_path("cloisters_loop_2p")))
+    offers = [
+        one
+        for one in legal_actions(scenario.state, scenario.config)
+        if isinstance(one, FullTurnAction)
+    ]
+    capture_sow(scenario.state, scenario.config)
+
+    sows = {
+        (one.origin, tuple(one.route), one.sow_route_omitted_location)
+        for one in offers
+    }
+    assert len(asked) == len(set(asked)), (
+        "the engine was asked about the same sow twice: %d questions for %d sows"
+        % (len(asked), len(set(asked)))
+    )
+    assert set(asked) <= sows and asked, (
+        "the engine was asked about a sow this position does not offer"
+    )
+    assert len(offers) > 10 * len(asked), (
+        "this position has too few offers per sow to show the saving: %d offers, %d sows"
+        % (len(offers), len(asked))
+    )

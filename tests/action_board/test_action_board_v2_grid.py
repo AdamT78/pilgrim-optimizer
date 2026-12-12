@@ -467,6 +467,79 @@ def _alms_absent(tmpl) -> str:
     ])
 
 
+def _walk_quiet(tmpl) -> str:
+    """The walk's own function and an empty tree, for a harness whose subject is something else.
+
+    liveStillOffered ASKS THE TREE WHICH TURNS THE WALK HAS REACHED since the page stopped
+    parsing node ids (step 4 of the seam plan), so every harness that drives the filter reaches
+    `idsUnder` whether it means to or not.
+
+    LIFTED RATHER THAN STUBBED, for the reason `_alloc_quiet` gives: the page's own function
+    standing on no node answers null and narrows nothing, which is exactly what a harness about
+    the other answers wants, and a stub could answer differently from the board.
+
+    THE TREE IS EMPTY AND NOT ABSENT. `idsUnder` reads `SOW.nodes`, so a harness that gave it
+    nothing would throw rather than answer -- and a harness that gave it a tree would be
+    answering a question it is not asking. Where the walk IS the subject, `_walk_at` builds the
+    tree instead.
+    """
+    return "\n".join([
+        "var SOW = {nodes: {}};",
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        "var IDS_UNDER = {};",
+    ])
+
+
+def _walk_tree_from_the_offers() -> str:
+    """The tree a recorder would have written for these offers, built from the offers themselves.
+
+    THE IDS HAVE TO COME FROM THE RECORDER AND NOT FROM A KEYBOARD, which is finding 8 of the
+    seam plan: the old harness set `WALK.at = "1"` and `WALK.leaf = "1/2"` and never fed the
+    filter an id a node had produced, so the route filter could be broken in three different ways
+    and every one of these tests stayed green.
+
+    SO THE NODE IDS ARE DERIVED THE WAY `node_id` DERIVES THEM -- the origin, then each placement
+    after a slash -- and each offer's id is written at the node its own walk ends at. These
+    fixtures are plain sows, where the walk IS the route, so that is the whole of the derivation.
+    The recorded trees are driven against the page's filter in test_sow_recordings_drive_the_filter.
+    """
+    return """
+    SOW = (function(){
+      var nodes = {"": {decision: "origin", lit: [], ids: [], next: {}}}, i, j, one, path,
+          here, parent;
+      for (i = 0; i < LIVE_TURN.length; i++){
+        one = LIVE_TURN[i];
+        path = [one.origin].concat(one.route);
+        here = "";
+        for (j = 0; j < path.length; j++){
+          parent = here;
+          here = j === 0 ? String(path[0]) : parent + "/" + String(path[j]);
+          if (!nodes[here]) nodes[here] = {decision: "route", lit: [], ids: [], next: {}};
+          nodes[parent].next[String(path[j])] = here;
+        }
+        nodes[here].ids.push(one.id);
+      }
+      return {nodes: nodes};
+    })();
+    forgetIdsUnder();
+    """
+
+
+def _walk_at(nodes: dict) -> str:
+    """A tree the walk can stand in, from nodes a recording could have written.
+
+    THE IDS ARE THE POINT. A node says which offers end there and the page filters on that list,
+    so a harness testing the walk has to hand it a tree with ids in it -- which is what finding 8
+    of the seam plan was about: the old harness typed `WALK.at = "1"` and never fed the filter an
+    id the recorder had produced.
+    """
+    import json as _json
+
+    return "SOW = {nodes: %s}; forgetIdsUnder();" % _json.dumps(nodes)
+
+
 def _alloc_quiet(tmpl) -> str:
     """Allocation's own state and functions, for a harness whose subject is something else.
 
@@ -530,10 +603,21 @@ def _node(prelude: str, expression: str):
     """One expression, against a prelude of the template's own code, in node.
 
     The deal goes in front of every one of them -- see _deal_prelude.
+
+    THROUGH A FILE WHEN THE SCRIPT IS LONG, because `node -e` takes the whole program as one
+    argument and the operating system has a limit on that. A prelude carrying a recorded tree and
+    its offers passes it -- the kogge+cloisters recording is 131 nodes and 1,847 ids -- and the
+    failure is an OSError from subprocess rather than anything about the board.
     """
     script = "%s\n%s\nprocess.stdout.write(JSON.stringify(%s));\n" % (
         _deal_prelude(), prelude, expression)
-    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    if len(script) < 100_000:
+        done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        return json.loads(done.stdout)
+    with tempfile.TemporaryDirectory(prefix="action-board-") as where:
+        path = pathlib.Path(where) / "run.js"
+        path.write_text(script, encoding="utf-8")
+        done = subprocess.run(["node", str(path)], capture_output=True, text=True, check=True)
     return json.loads(done.stdout)
 
 
@@ -4083,12 +4167,13 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         "var WALK = {at: null, leaf: null};",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
-        _function(tmpl, "walkedSoFar"),
+        _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
         _function(tmpl, "liveTurnMade"),
         "LIVE_TURN = liveTurnOffers();",
+        _walk_tree_from_the_offers(),
     ])
 
     def ask(js):
@@ -4103,17 +4188,25 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
     assert start["still"] == 7 and start["made"] is None, (
         "a board that has been told nothing has already made its mind up: %s" % start)
 
-    # ---- THE SOW NARROWS AS IT IS WALKED, and a prefix is enough while it is being walked.
-    mid = ask("WALK.at = \"1\"; return {walked: walkedSoFar(), still: liveStillOffered().length};")
-    assert mid["walked"] == {"origin": 1, "route": []}, (
-        "the sow was not read off the node the walk is standing on: %s" % mid["walked"])
-    assert mid["still"] == 6, (
+    # ---- THE SOW NARROWS AS IT IS WALKED, and everything below the node is still on offer.
+    mid = ask("WALK.at = \"1\"; return {under: Object.keys(idsUnder(WALK.at)).length,"
+              " still: liveStillOffered().length};")
+    assert mid["under"] == 6 and mid["still"] == 6, (
         "lifting from 1 left %r turns, and six of the seven start there" % mid["still"])
 
-    # ---- AND A FINISHED SOW IS THE WHOLE ROUTE AND NOT A PREFIX OF A LONGER ONE.
-    done = ask("WALK.leaf = \"1/2\"; return liveStillOffered().length;")
-    assert done == 5, (
+    # ---- AND A FINISHED SOW IS THE TURNS THAT END THERE, not the ones that walk further.
+    done = ask("WALK.leaf = \"1/2\"; return {ending: Object.keys(idsEndingAt(WALK.leaf)).length,"
+               " still: liveStillOffered().length};")
+    assert done["ending"] == 5 and done["still"] == 5, (
         "a sow that has run out still matches a turn that sows further: %r left" % done)
+
+    # ---- AND A NODE THE TREE DOES NOT HOLD NARROWS TO NOTHING RATHER THAN TO EVERYTHING,
+    # which is the shape of finding 1: the page used to parse the node id, and an id it could not
+    # parse -- a Cloisters leaf ending in "|<tile>", a Dormitory stage starting "r2:" -- made it
+    # skip the route filter altogether and keep every turn on the board.
+    nowhere = ask("WALK.leaf = \"0/9|4\"; return liveStillOffered().length;")
+    assert nowhere == 0, (
+        "standing on a node this tree has never heard of left %r turns on offer" % nowhere)
 
     # ---- THE TILE IS NOT AN ANSWER UNTIL A PICTURE ON IT IS PRESSED.
     looked = ask("WALK.leaf = \"1/2\"; S.duty = \"ordination\";"
@@ -13958,7 +14051,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         "var LEGAL = {action: %s};" % json.dumps(offers),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
-        _function(tmpl, "walkedSoFar"),
+        _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
@@ -13983,6 +14076,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "dvText"),
         _function(tmpl, "taxLine"),
         "var LIVE_TURN = liveTurnOffers();",
+        _walk_tree_from_the_offers(),
         # THE READING THE SERVER WOULD HAVE SENT, keyed off the question itself so the harness
         # cannot disagree with the page about what a reading is about.
         "function reading(value, silver, pays, raised, source){"
@@ -15184,7 +15278,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
             _ALLOC_OFFERS if offers is None else offers),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
-        _function(tmpl, "walkedSoFar"),
+        _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
@@ -15218,6 +15312,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "putResourcesDown"),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
+        _walk_tree_from_the_offers(),
         "function reading(value, silver, raised, source){"
         " ALLOC = {at: allocQuestion().at, value: value,"
         " effective: value + (raised || 0),"
@@ -15680,7 +15775,7 @@ def _alms_prelude(tmpl, geo, offers=None):
             [_alms_offer(s, w) for s, w in _ALMS_PAYMENTS] if offers is None else offers),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
-        _function(tmpl, "walkedSoFar"),
+        _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
@@ -15692,6 +15787,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "putResourcesDown"),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
+        _walk_tree_from_the_offers(),
         "function reading(value, silver, raised, source){"
         " ALMS = {at: almsQuestion().at, value: value,"
         " effective: value + (raised || 0),"
@@ -16073,3 +16169,175 @@ def test_a_one_action_duty_lends_its_second_frame_to_a_building(tmpl):
         "the one action the duty does have cannot be chosen: %s" % out["ownPress"])
     assert out["twoPress"] == {"slot": "actionB", "sel": None}, (
         "a duty with two actions can no longer choose its second: %s" % out["twoPress"])
+
+
+# ---- THE RECORDED TREES, DRIVEN AGAINST THE PAGE'S OWN FILTER -------------------------------
+#
+# WHAT FINDING 8 WAS ABOUT. Every other harness in this file builds its tree from offers it
+# invented, which is honest about what those tests measure and useless for the one thing finding
+# 1 got wrong: whether the page can stand on an id a RECORDER produced. "1" and "1/2" are ids a
+# person typed; "0/3/1|0" and "r2:0/1" are not, and those are the shapes that broke it.
+
+SOW_RECORDINGS = sorted((ROOT / "ui" / "board_v2" / "sow" / "recordings").glob("*.json"))
+
+
+def _filter_only_the_walk(tmpl: str, recording: dict) -> str:
+    """The page's filter with every answer but the walk left unanswered.
+
+    ONE CLAUSE AT A TIME. `liveStillOffered` compares the tile, the resolution, taxation's two,
+    an arrangement and a payment as well -- all of which stay quiet while nothing is pressed, so
+    what this measures is the walk clause and nothing else.
+
+    THE OFFERS ARE THE TREE'S OWN IDS, because a recording carries ids and not fields. The walk
+    clause reads `t.id` alone, so an offer here is an id and the defaults every other clause
+    ignores.
+    """
+    every = sorted({one for node in recording["nodes"].values() for one in node.get("ids", ())})
+    return "\n".join([
+        "var SOW = %s;" % json.dumps({"nodes": recording["nodes"]}),
+        "var WALK = {at: null, leaf: null};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: null,"
+        " slot: null, tithe: null, tax1: null, tax2: []};",
+        "var TITHE_SLOT = \"tithe\";",
+        "function dutyOf(){ return {}; }",
+        "function sowPos(){ return -1; }",
+        "function allocMoved(){ return false; }",
+        "function allocSame(){ return true; }",
+        "function almsPaid(){ return false; }",
+        "function almsSame(){ return true; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        "var IDS_UNDER = {};",
+        _function(tmpl, "chosenResolution"),
+        _function(tmpl, "liveStillOffered"),
+        "var LIVE_TURN = %s;" % json.dumps([
+            {"id": one, "origin": 0, "route": [], "duty": -1, "resolution": None,
+             "steps": [], "tithe": None, "tax1": None, "tax2": [],
+             "allocNet": {}, "allocCost": 0, "alms": {"silver": 0, "wheat": 0}}
+            for one in every
+        ]),
+    ])
+
+
+@needs_node
+@pytest.mark.parametrize("path", SOW_RECORDINGS, ids=lambda p: p.stem)
+def test_a_recorded_tree_hands_the_filter_exactly_the_ids_it_names(tmpl, path):
+    """Falsified by the page standing on a recorded node and keeping the wrong turns.
+
+    AT EVERY NODE OF EVERY RECORDED TREE, which is what the hand-typed ids of finding 8 could
+    never reach. The page used to work out which turns a walk had reached by splitting the node
+    id on "/" and calling Number on each part; a Cloisters leaf ends in "|<tile>" and a Dormitory
+    recording's ids start with "r2:", so the parse returned null and the route filter was skipped
+    entirely -- null at 80 of 80, 36 of 36 and 10 of 10 leaves of these very files. Every test in
+    this harness passed throughout, because none of them had ever handed it one of these ids.
+
+    TWO CLAIMS, ONE PER STATE OF A WALK. Standing on a node with a question still to ask, the
+    turns on offer are every turn below it. Standing on the node a walk ENDED at, they are the
+    turns that end there. Both are read off the tree and held against it.
+    """
+    recording = json.loads(path.read_text(encoding="utf-8"))
+    nodes = recording["nodes"]
+    pre = _filter_only_the_walk(tmpl, recording)
+
+    def under(node_id):
+        """Every id at or below a node, worked out here rather than asked of the page."""
+        found, stack = set(), [node_id]
+        while stack:
+            here = stack.pop()
+            node = nodes.get(here)
+            if node is None:
+                continue
+            found.update(node.get("ids", ()))
+            stack.extend(node.get("next", {}).values())
+            if node.get("skip"):
+                stack.append(node["skip"])
+        return found
+
+    asked = _node(pre, "(function(){ var out = {}, keys = Object.keys(SOW.nodes), i, at;"
+                       " for (i = 0; i < keys.length; i++){"
+                       "   at = keys[i];"
+                       "   WALK.leaf = null; WALK.at = at;"
+                       "   out[at] = {walking: liveStillOffered().map(function(o){ return o.id; })};"
+                       "   WALK.at = null; WALK.leaf = at;"
+                       "   out[at].finished = liveStillOffered().map(function(o){ return o.id; });"
+                       " } return out; })()")
+
+    assert len(asked) == len(nodes) and asked, (
+        "the page was asked about %d of this tree's %d nodes" % (len(asked), len(nodes))
+    )
+    walked_somewhere = ended_somewhere = 0
+    for at, got in asked.items():
+        assert set(got["walking"]) == under(at), (
+            "standing on %r the page kept %d turns and the tree holds %d below it"
+            % (at, len(got["walking"]), len(under(at)))
+        )
+        # A WALK CANNOT HAVE ENDED BEFORE IT BEGAN, so the root is asked the first question only.
+        # Everywhere else, finishing on a node is the turns that node names.
+        if at != "":
+            assert set(got["finished"]) == set(nodes[at].get("ids", ())), (
+                "finishing at %r the page kept %d turns and the node names %d"
+                % (at, len(got["finished"]), len(nodes[at].get("ids", ())))
+            )
+        walked_somewhere += bool(got["walking"])
+        ended_somewhere += bool(got["finished"])
+    assert walked_somewhere and ended_somewhere, (
+        "no node of %s offered anything, so this measured nothing: %d walking, %d ending"
+        % (path.stem, walked_somewhere, ended_somewhere)
+    )
+
+
+@needs_node
+def test_a_declined_question_is_a_way_down_the_tree_and_a_new_tree_forgets_the_old(tmpl):
+    """Falsified by a walk that loses the turns under a question it declined, or answers for the
+    tree before it.
+
+    TWO RULES THE RECORDED TREES CANNOT WITNESS, which is why they are put here by hand.
+
+    A DECLINED QUESTION IS A WAY DOWN. A node that may be refused carries `skip` as well as
+    `next` -- the Dormitory offer declined, the acolyte left standing -- and the turns under it
+    are as much on offer as the ones under `next`. In the committed recordings the only `skip` is
+    on the root, where the page narrows nothing anyway, so dropping it from the traversal changes
+    none of them.
+
+    AND A CACHE BELONGS TO ONE TREE. Node ids repeat between trees -- "0/1" means something in
+    each -- so an answer kept from the tree before would be about another board. A test that sets
+    one tree per run can never see it.
+    """
+    first = {
+        "": {"decision": "relocation", "lit": [], "ids": [], "next": {"2": "r2:"}, "skip": "r-:"},
+        "0": {"decision": "route", "lit": [], "ids": ["stays"], "next": {"9": "0/9"},
+              "skip": "0|declined"},
+        "0/9": {"decision": "selected_duty", "lit": [], "ids": ["walked_on"], "next": {}},
+        "0|declined": {"decision": "selected_duty", "lit": [], "ids": ["declined"], "next": {}},
+    }
+    second = {
+        "0": {"decision": "selected_duty", "lit": [], "ids": ["another_board"], "next": {}},
+    }
+    pre = "\n".join([
+        "var SOW = {nodes: %s};" % json.dumps(first),
+        "var WALK = {at: null, leaf: null};",
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        "var IDS_UNDER = {};",
+    ])
+    got = _node(pre, "(function(){"
+                     " var out = {under: Object.keys(idsUnder(\"0\")).sort()};"
+                     " SOW = {nodes: %s};"
+                     " out.stale = Object.keys(idsUnder(\"0\")).sort();"
+                     " forgetIdsUnder();"
+                     " out.fresh = Object.keys(idsUnder(\"0\")).sort();"
+                     " return out; })()" % json.dumps(second))
+
+    assert got["under"] == ["declined", "stays", "walked_on"], (
+        "standing on a question that may be declined, the page kept %s -- the turns under the "
+        "declined branch are on offer too" % got["under"]
+    )
+    assert got["stale"] == got["under"], (
+        "this harness did not reach the cache, so the next claim measures nothing: %s" % got
+    )
+    assert got["fresh"] == ["another_board"], (
+        "after the tree was replaced the page still answered for the old one: %s" % got["fresh"]
+    )

@@ -36,6 +36,7 @@ from pilgrim.model.actions import (
     BuildingRelocationStep,
     EndTurnAction,
     FullTurnAction,
+    action_id,
 )
 from pilgrim.rules.sow_routes import (
     cloisters_actual_placements_after_omission,
@@ -61,7 +62,7 @@ class Engine:
     __slots__ = ("load", "view", "FullTurnAction", "RelocationStep", "EndTurnAction",
                  "legal_actions", "turn_steps", "apply_turn_step", "apply_action",
                  "cloisters_candidates", "kogge_cloisters_candidates", "valid_omissions",
-                 "after_omission", "walks_reaching")
+                 "after_omission", "walks_reaching", "action_id")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -78,7 +79,7 @@ def _engine():
                   kogge_cloisters_candidates=kogge_cloisters_candidate_placements,
                   valid_omissions=valid_cloisters_omissions,
                   after_omission=cloisters_actual_placements_after_omission,
-                  walks_reaching=walks_reaching)
+                  walks_reaching=walks_reaching, action_id=action_id)
 
 
 def _moved(before, after):
@@ -253,6 +254,12 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
         nodes[nid] = node
         return nid
 
+    # WHAT A SOW'S WALKS ARE, WORKED OUT ONCE PER SOW. Several hundred offers share a handful of
+    # sows -- every duty tile and every resolution the same walk reaches -- and the tree asks for
+    # an offer's walks at every node along it. Asked afresh each time, the 318 trees in the two
+    # corpora took 6.1 seconds against 0.2 for the enumerations they were built from.
+    walks_of: dict[tuple, tuple] = {}
+
     def sown_paths(action):
         """Every candidate path whose placements this action could have walked.
 
@@ -283,14 +290,23 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
         go -- and since step 3 it is also the inverse of the one spelling the offer keeps.
         """
         uses = {action.sow_route_building_id, action.sow_route_secondary_building_id}
-        found = list(eng.walks_reaching(
-            origin=action.origin,
-            route=action.route,
-            omitted_location=action.sow_route_omitted_location,
-            board=config.board,
-            with_kogge="kogge" in uses,
-        ))
         want = action.sow_route_omitted_location
+        # THE SOW AND NOT THE TURN IS THE KEY. Two offers that sow identically have the same
+        # walks whatever else they decide, which is the whole saving: the key holds the origin,
+        # the placements kept, the tile given up and whether the Kogge opened the spokes, and
+        # nothing about the duty or the resolution.
+        key = (action.origin, tuple(action.route), want, "kogge" in uses)
+        if key in walks_of:
+            found = list(walks_of[key])
+        else:
+            found = list(eng.walks_reaching(
+                origin=action.origin,
+                route=action.route,
+                omitted_location=want,
+                board=config.board,
+                with_kogge="kogge" in uses,
+            ))
+            walks_of[key] = tuple(found)
         if not found:
             # AND SILENCE HERE WOULD BE THE WORST OUTCOME. A sow whose candidate cannot be
             # recovered would record as a plain one, which draws a legal turn as though the
@@ -324,14 +340,21 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
         # EVERY LEGAL TURN, BECAUSE THE REACH IS NOT A QUESTION. See the note at the top of
         # this file: no position in scenarios/ holds two turns that differ only in which route
         # building the sow is attributed to, so a player walking a path and answering the omit
-        # question has already decided it. What is still left out is a turn that HIRES mid-sow,
-        # which is a question the board asks with the hire press rather than on the wheel, and a
-        # turn that donates the building a relocation is about -- both counted, never dropped in
-        # silence.
+        # question has already decided it.
+        #
+        # AND THE TURNS THAT HIRE ARE IN THE TREE NOW, which they were not. They were left out on
+        # the grounds that the hire is asked with the hire press rather than on the wheel -- true,
+        # and beside the point: THE SOW IS THE SAME SOW. Measured over the 23 positions in the two
+        # corpora that offer a resolution-level hire, putting their 441 hiring turns back changes
+        # not one node, not one lit tile and not one reach; it moves 441 turns from left out to
+        # recorded and leaves nothing left out at all. What it buys is that a leaf can name EVERY
+        # offer that reaches it, which is what the page now reads instead of parsing the node id.
+        #
+        # WHAT IS STILL LEFT OUT is a turn that donates the building a relocation is about,
+        # counted and never dropped in silence.
         actions = [a for a in every
-                   if a.hired_building_id is None
-                   and (end_turn_building is None
-                        or a.donate_building_id != end_turn_building)]
+                   if end_turn_building is None
+                   or a.donate_building_id != end_turn_building]
         # AND WHAT THE ENGINE ATTRIBUTED THEM TO, gathered as they are kept rather than asked
         # for. It is the one thing a reader of the tree cannot work out from the nodes.
         for one in actions:
@@ -360,7 +383,7 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
                 # to be every tile the player has an acolyte on, but that is the engine's
                 # conclusion and not a rule written here.
                 lit = sorted({a.origin for a in actions})
-                nodes[here] = {"decision": "origin", "lit": lit,
+                nodes[here] = {"decision": "origin", "lit": lit, "ids": [],
                                "next": {str(v): node_id(v, ()) for v in lit}}
                 for v in lit:
                     walk(v, ())
@@ -379,8 +402,28 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
             # AND WHAT IS LIVE HERE IS WHAT STOPS HERE. An action still walking is a question
             # further down and not an answer at this node.
             live = [a for a, path in reaching if len(path) == len(prefix)]
+            # WHICH OFFERS END HERE, BY NAME, AT EVERY NODE AND NOT ONLY AT THE LEAVES.
+            #
+            # THE PAGE USED TO WORK THIS OUT BY SPLITTING THE NODE ID and comparing the numbers
+            # against each offer's `route`. That could not work: the id holds the path WALKED and
+            # the route holds the placements KEPT, one shorter under the Cloisters, so the two
+            # never matched. Finding 1 -- and parsing it better would have filtered every offer
+            # away instead of none.
+            #
+            # EVERY NODE, BECAUSE A WALK DOES NOT ONLY END AT A LEAF. Where a plain sow finishes
+            # on the same tiles a Cloisters sow walks over, the node is an `omit` question for the
+            # Cloisters turns -- and the plain turns end THERE, with the question still to come.
+            # Put on leaves alone, the ids covered 684 of this position's 801 offers and the page
+            # would have lost the other 117 at exactly the moment it narrowed.
+            #
+            # ONCE PER WALK THAT ENDS HERE, which is not once per offer: a turn reachable by two
+            # candidate paths ends at both of their nodes, and a player who walked either one has
+            # sown it. So the ids outnumber the offers -- 1,485 against 801 in the Cloisters loop
+            # position -- by exactly the multiplicity the tree already had. The union over every
+            # node is the recorded offers, with nothing missing and nothing invented.
+            ending = sorted(eng.action_id(a) for a in live)
             if ahead:
-                nodes[here] = {"decision": "route", "lit": ahead,
+                nodes[here] = {"decision": "route", "lit": ahead, "ids": ending,
                                "next": {str(v): node_id(origin, prefix + (v,), omitted)
                                         for v in ahead}}
                 for v in ahead:
@@ -406,7 +449,7 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
                 omits = sorted({a.sow_route_omitted_location for a in live
                                 if a.sow_route_omitted_location is not None})
                 if omits:
-                    nodes[here] = {"decision": "omit", "lit": omits,
+                    nodes[here] = {"decision": "omit", "lit": omits, "ids": ending,
                                    "next": {str(v): node_id(origin, prefix, v) for v in omits}}
                     for v in omits:
                         walk(origin, prefix, v)
@@ -415,7 +458,7 @@ def offers(state, config, eng, seat=None, start_turn_building=None, end_turn_bui
             # no `next` is the end of what this recording covers: `resolution` -- duty action or
             # tithe -- is a decision about an already-chosen tile and no page draws it yet.
             duties = sorted({a.selected_duty for a in live})
-            leaf = {"decision": "selected_duty", "lit": duties, "next": {}}
+            leaf = {"decision": "selected_duty", "lit": duties, "next": {}, "ids": ending}
             if end_turn_building is not None:
                 asked = {}
                 for duty in duties:
