@@ -267,10 +267,11 @@ helpers (`allocation_outcome`, the Cloisters candidate functions `sow.py` alread
 }
 ```
 
-Each leaf of the sow tree lists the offers it stands for:
+Every node of the sow tree lists the offers whose walk ends there -- not only the leaves, for the
+reason step 4 records:
 
 ```json
-{"decision": "selected_duty", "lit": [3, 5], "offers": ["turn:sow:...", "turn:sow:..."]}
+{"decision": "selected_duty", "lit": [3, 5], "ids": ["turn:sow:...", "turn:sow:..."], "next": {}}
 ```
 
 The page keeps one table: each question, where its answer is read from, and how it matches. Each
@@ -544,6 +545,13 @@ what the engine offers, and step 9 is independent of the rest.
 
 - **5a.** `/actions.json` carries each offer's answers beside its raw fields. Nothing reads them.
   They are added in the route's projection, and `Session.legal()` is not changed.
+  - **Built.** The route decorates each whole turn with `answers_for`, and publishes the question
+    table and `inseparable` beside them. A decision that is not a whole turn carries no answers at
+    all rather than an empty set, since the two would read differently to a page that narrowed on
+    them -- and the position the main guard walks to offers nothing else, so that claim has a test
+    of its own at the opening of a game.
+  - **The wire grows by a third while both are carried**: 773 KB to 1,017 KB at 587 offers. 5c
+    takes the raw fields off and is where the saving is.
 - **5b.** `liveStillOffered` becomes a loop over the table and reads the answers. The clause
   filter stays in the page for this one pull request, as the thing to compare against.
 - **5c.** The raw fields leave `/actions.json`, in the board's projection. `Session.legal()`
