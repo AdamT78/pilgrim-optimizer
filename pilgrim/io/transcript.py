@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.actions import action_id
+from pilgrim.model.actions import GameAction, action_id
 from pilgrim.model.state import GameState, TurnProgress
 from pilgrim.rules.transition import (
     apply_action,
@@ -326,6 +326,9 @@ class Session:
         # worked out afterwards from the list. See turn_began_at.
         self._taken = 0
         self._turn_began = 0
+        # AND WHAT IS LEGAL WHERE IT STANDS, ASKED ONCE. See `offered_actions`.
+        self._offered_actions: tuple[GameAction, ...] | None = None
+        self._offered_steps: tuple[Any, ...] | None = None
         for decision in transcript.decisions:
             self._advance(decision)
 
@@ -337,18 +340,46 @@ class Session:
         )
         return cls(Transcript(setup=Setup(player_count, seed, scenario, deterministic)))
 
+    def offered_actions(self) -> tuple[GameAction, ...]:
+        """Every action legal in the position this session is in, enumerated once.
+
+        ONE ENUMERATION PER POSITION. Reading the offers, projecting the sow tree and taking the
+        decision each asked the engine again: four enumerations of one position to make one move,
+        for a list that could not have changed between them. In a late position one enumeration
+        is thirteen milliseconds, so three of them were thrown away per press.
+
+        IT IS NOT A CACHE OF THE GAME BUT OF ONE POSITION, and `_advance` drops it -- the one
+        place the position moves, which is the same one place that counts the decisions, for the
+        same reason given there. A caller that had to remember to drop it is the shape of mistake
+        this file has already made twice.
+        """
+        if self._offered_actions is None:
+            self._offered_actions = tuple(legal_actions(self.state, self.config))
+        return self._offered_actions
+
+    def offered_steps(self) -> tuple[Any, ...]:
+        """Every committed step legal in the position this session is in, enumerated once.
+
+        KEPT APART FROM THE ACTIONS, so a replay that only ever matches actions never pays for
+        the steps. It is a tenth of a millisecond against the actions' thirteen, but a replay
+        walks every decision of the game and there is no reason to ask.
+        """
+        if self._offered_steps is None:
+            self._offered_steps = tuple(turn_steps(self.state, self.config))
+        return self._offered_steps
+
     def legal(self) -> dict[str, list[dict[str, Any]]]:
         """Everything that may be decided here, each with the id to quote back."""
         return {
             KIND_ACTION: [
                 {"decision_id": action_id(a), "type": type(a).__name__,
                  "fields": _plain(dataclasses.asdict(a))}
-                for a in legal_actions(self.state, self.config)
+                for a in self.offered_actions()
             ],
             KIND_TURN_STEP: [
                 {"decision_id": turn_step_id(s), "type": type(s).__name__,
                  "fields": _plain(dataclasses.asdict(s))}
-                for s in turn_steps(self.state, self.config)
+                for s in self.offered_steps()
             ],
         }
 
@@ -395,12 +426,16 @@ class Session:
 
     def _advance(self, decision: Decision) -> None:
         if decision.kind == KIND_ACTION:
-            action = _match(legal_actions(self.state, self.config), decision.decision_id,
-                            action_id)
+            action = _match(self.offered_actions(), decision.decision_id, action_id)
             self.state = apply_action(self.state, action, self.config).state
         else:
-            step = _match(turn_steps(self.state, self.config), decision.decision_id, turn_step_id)
+            step = _match(self.offered_steps(), decision.decision_id, turn_step_id)
             self.state = apply_turn_step(self.state, self.config, step)
+        # AND THE OFFERS GO WITH THE POSITION THEY BELONGED TO. A list kept past the move it was
+        # read from would be this file answering for a board that has gone, which is the one
+        # thing a cache of a position must never do.
+        self._offered_actions = None
+        self._offered_steps = None
         # AND THE COUNT IS KEPT HERE BECAUSE EVERY DECISION PASSES THROUGH HERE. The replay in
         # __init__ and the one decision decide() takes have nothing else in common, and a caller
         # that had to remember to count is the shape of mistake this file has already made twice.
