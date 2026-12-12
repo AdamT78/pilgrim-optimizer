@@ -8671,7 +8671,8 @@ function taxAsk(){
       slug = sowSlug(one.duty_position);
       if (slug) pays[slug] = (one.resources || []).slice();
     }
-    TAX = {at: q.at, value: said.duty_value, silver: said.silver_cost, pays: pays};
+    TAX = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
+           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: pays};
     render();
   }, function(trouble){
     TAX_ASKING = null;
@@ -8827,6 +8828,42 @@ function taxMarkState(slug, key, mine){
           dim: !press};
 }
 
+// ============ WHAT A DUTY VALUE READS AS, FOR BOTH OF THE LINES THAT PRINT ONE ===============
+//
+// A FACT GETS EXACTLY ONE HOME, and "DV 2 + 1 (Infirmary)" is one fact assembled from three
+// pieces of one reading. Taxation's line and allocation's line both print it; a third will when
+// Give Alms asks for its payment, which is the turn whose count the raise matters most to.
+//
+// THE RAISE IS THE ENGINE'S AND IS NEVER COMPOSED HERE. Four resolutions raise their own duty
+// value, each from its own table, and the Infirmary's raise is decided from the position AFTER
+// the acolytes have walked -- so a board adding it up from the panel in front of it would be
+// reading the position before the sow and getting it wrong for exactly the turns it matters on.
+// pilgrim/io/board/duty.py asks the turn itself and publishes the answer.
+function dvSourceName(source){
+  // THE ID BECOMES A NAME THE SAME WAY EVERY OTHER ID ON THIS PAGE DOES. A building comes out of
+  // the catalogue and a special activity out of the activity wording -- the Alms House raises its
+  // duty value as an activity and the other three as buildings, and a player reading "+ 1" does
+  // not care which of the game's two tables the name came out of.
+  var said = CATALOGUE[source] || ACTIVITIES[source] || null;
+  return (said && said.name) || null;
+}
+
+function dvText(held){
+  var shown = String(held.value);
+  var raised = held.bonus && held.bonus.amount > 0 ? held.bonus : null;
+  if (raised){
+    var named = dvSourceName(raised.source);
+    shown = (named ? GEO.lines.dutyValueBonus : GEO.lines.dutyValueBonusUnnamed)
+              .replace("%s", shown)
+              .replace("%s", String(raised.amount))
+              .replace("%s", named || "");
+  }
+  // THE SILVER IS STILL THE TAIL OF THE SENTENCE. A minority pays for the tile itself, which is
+  // nothing to do with what raised the value, so it stays last: "DV 2 + 1 (Infirmary), 1 silver".
+  return (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
+           .replace("%s", shown);
+}
+
 // THE LINE TAXATION'S QUESTIONS PUT, which no other duty action has needed.
 //
 // THE DUTY VALUE IS NAMED AND THE COUNT IS NOT TAKEN FROM IT. "DV 2" is what the tile is worth;
@@ -8842,8 +8879,7 @@ function taxLine(){
   // AND IT SAYS SO WHILE THE READING IS IN THE AIR. One fetch at a press, but a line that said
   // nothing would leave the board looking as though the press had missed.
   if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
-  var dv = (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
-             .replace("%s", String(held.value));
+  var dv = dvText(held);
   // WHICH STEP THE LINE IS ON, AND IT STAYS ON ONE WHILE THE QUESTION IS OPEN AT ALL.
   //
   // STEP II'S TEXT CARRIES A COUNT AND STEP I'S DOES NOT, which is the whole difference between
@@ -8998,7 +9034,8 @@ function allocAsk(){
   ALLOC_ASKING = q.at;
   askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
     ALLOC_ASKING = null;
-    ALLOC = {at: q.at, value: said.duty_value, silver: said.silver_cost};
+    ALLOC = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
+             bonus: said.duty_value_bonus, silver: said.silver_cost};
     render();
   }, function(trouble){
     ALLOC_ASKING = null;
@@ -9147,13 +9184,15 @@ function allocLine(){
   var name = (box && box.name) || "";
   var held = allocReading();
   if (!held) return name + " — " + GEO.lines.dutyValueReading;
-  var dv = (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
-             .replace("%s", String(held.value));
+  var dv = dvText(held);
   // THE HAND IS NAMED BEFORE THE COUNT, because while one is in the air the count is about an
   // arrangement that does not exist yet.
   if (S.alloc) return name + " (" + dv + ") — " + GEO.lines.allocHolding;
+  // AND THE COUNT IS AGAINST THE RAISED VALUE, which is the one allocation's branch enforces.
+  // An Infirmary buys a third move, and 411 offers in the corpus spend more moves than the
+  // unraised duty value -- every one of them would have read "(2/1)" here.
   return name + " (" + dv + ") — " + GEO.lines.allocMove
-       + " (" + allocCost() + "/" + held.value + ")";
+       + " (" + allocCost() + "/" + held.effective + ")";
 }
 
 // WHAT THE ARRANGEMENT COSTS, read off the turn it names.

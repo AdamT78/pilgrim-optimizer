@@ -1462,6 +1462,25 @@ LINES = {
     # after the sow, so the board reads it from the server for the turn it has narrowed to.
     "dutyValue": "DV %s",
     "dutyValueSilver": "DV %s, 1 silver",
+    # AND WHAT RAISED IT, WHERE SOMETHING DID. Four of the game's resolutions raise their own
+    # duty value: the Infirmary buys allocation a move and ordination a step, the Road Engineer
+    # pays for more road, the Alms House lets a seat give more away. The raised number is the one
+    # the branch enforces, so it is the one the count beneath the line has to be read against --
+    # 411 allocation offers in the corpus take more moves than their unraised duty value, and a
+    # line printing the unraised one reads "(2/1)".
+    # BOTH NUMBERS ARE SHOWN AND NEVER THE TOTAL ALONE, because "DV 3" over a tile drawn with a 2
+    # on it reads as a board that cannot add up, while "DV 2 + 1" is arithmetic the player can
+    # check against the tile in front of them.
+    # AND THE SOURCE IS NAMED, because a seat may hold three buildings that could each plausibly
+    # be the one, and a bonus a player cannot account for reads as a bug.
+    # AND IT IS THE WHOLE ARITHMETIC AND NOT A TAIL TO BE GLUED ON. "2 + 1 (Infirmary)" goes in
+    # the number's own slot, so the spacing and the brackets are spelled here with every other
+    # sentence this board says, rather than half here and half as a space in the page.
+    "dutyValueBonus": "%s + %s (%s)",
+    # AND WITHOUT THE NAME WHERE THIS BOARD HAS NO WORDING FOR WHAT RAISED IT. A served game can
+    # raise a duty value from something added after this page was built. The number is still true
+    # and is still printed; it is the parenthesis that goes.
+    "dutyValueBonusUnnamed": "%s + %s",
     # AND THE MOMENT BEFORE THAT READING ARRIVES. One fetch, at a human-speed moment, but a
     # line that said nothing would leave the board looking as though the press had missed.
     "dutyValueReading": "reading the duty value",

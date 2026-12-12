@@ -17,8 +17,8 @@ from pilgrim.io.board import CannotProject, capture_duty
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.io.transcript import Session
 from pilgrim.model.actions import FullTurnAction, action_id
-from pilgrim.model.enums import TurnResolutionType
-from pilgrim.rules.transition import legal_actions
+from pilgrim.model.enums import EventType, TurnResolutionType
+from pilgrim.rules.transition import apply_action, legal_actions
 
 _THREE_BONUS_TYPES = "scenarios/taxation_three_bonus_types_001.json"
 
@@ -187,3 +187,190 @@ def test_an_id_this_position_does_not_offer_is_refused_by_name() -> None:
             capture_duty(session.state, session.config, decision_id=wanted)
         assert "no turn offered here" in str(refused.value)
         assert wanted in str(refused.value)
+
+
+# THE OFFER THAT SPENDS THE RAISE, PICKED BY WHAT IT SPENDS. A seat holding an Infirmary is still
+# offered the shorter turns, and the duty value a short turn reads is the same raised one -- but
+# naming the long turn is what makes each row legible as the case it is.
+_LONG = {
+    TurnResolutionType.ALLOCATION: lambda action: len(action.allocation_moves or ()) == 2,
+    TurnResolutionType.ORDINATION: lambda action: len(action.ordination_steps or ()) == 2,
+    TurnResolutionType.GIVE_ALMS_PAID: lambda action: (action.alms_payment_silver or 0)
+    + (action.alms_payment_wheat or 0)
+    == 3,
+    TurnResolutionType.BUILD_ROADS_DEFERRED: lambda action: True,
+}
+
+_RAISED = (
+    # scenario, resolution, duty value, effective, raise, source
+    (
+        "scenarios/allocation_chapter_house_two_second_targets_001.json",
+        TurnResolutionType.ALLOCATION,
+        1,
+        2,
+        1,
+        "infirmary",
+    ),
+    (
+        "scenarios/ordination_hire_infirmary_market_extra_step_001.json",
+        TurnResolutionType.ORDINATION,
+        1,
+        2,
+        1,
+        "infirmary",
+    ),
+    (
+        "scenarios/bank_active_give_alms_hire_mill_market_wheat3_001.json",
+        TurnResolutionType.GIVE_ALMS_PAID,
+        2,
+        3,
+        1,
+        "alms_house",
+    ),
+    (
+        "scenarios/build_roads_chapter_house_two_road_engineers_001.json",
+        TurnResolutionType.BUILD_ROADS_DEFERRED,
+        2,
+        4,
+        2,
+        "road_engineer",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("scenario_path", "resolution", "duty_value", "effective", "raised", "source"),
+    _RAISED,
+    ids=[one[5] + "_" + one[1].value for one in _RAISED],
+)
+def test_the_reading_says_what_the_duty_value_will_actually_be_and_what_raised_it(
+    scenario_path: str,
+    resolution: TurnResolutionType,
+    duty_value: int,
+    effective: int,
+    raised: int,
+    source: str,
+) -> None:
+    """Falsified by publishing the base alone, which makes the line contradict the turn.
+
+    FOUR OF THE GAME'S RESOLUTIONS RAISE THEIR OWN DUTY VALUE, each inside its own branch and
+    from a different table: the Infirmary hands allocation a third move and ordination a third
+    step, the Road Engineer pays for more road, and the Alms House lets a seat give more away. A
+    line reading "Allocation (DV 1)" above a turn that moves two acolytes, or "spend up to 2"
+    over a tile that will take three, is the board calling the engine a liar -- so the reading
+    carries the value the branch will enforce AND the name to print beside it.
+
+    The Road Engineer case raises by two, so an answer that assumed every bonus is +1 fails here.
+    """
+    scenario = load_scenario(scenario_path)
+    wanted = _offer_id(scenario, resolution=resolution, predicate=_LONG[resolution])
+
+    payload = capture_duty(scenario.state, scenario.config, decision_id=wanted)
+
+    assert payload["duty_value"] == duty_value, "the base reading moved"
+    assert payload["effective_duty_value"] == effective
+    assert payload["duty_value_bonus"] == {"amount": raised, "source": source}
+    # AND THE TWO NUMBERS ARE BOTH KEPT. The line prints "DV 2 + 1 (Infirmary)" rather than a
+    # bare 3, so losing either one of them would cost the player the arithmetic they are owed.
+    assert payload["effective_duty_value"] - payload["duty_value"] == raised
+
+
+def test_a_duty_value_nothing_raised_says_so_rather_than_going_quiet() -> None:
+    """Falsified by omitting the two keys when there is no bonus, or by serving a 0 raise.
+
+    A BOARD CANNOT TELL "NOTHING RAISED IT" FROM "NOBODY ANSWERED" if the keys simply vanish, and
+    would have to fall back on the base -- which is right by luck here and wrong the moment a
+    reading goes missing for another reason. The effective value is always published, and the
+    absent raise is spelled `None` so the line prints "DV 2" with nothing after it.
+    """
+    scenario = load_scenario(_THREE_BONUS_TYPES)
+    payload = capture_duty(
+        scenario.state,
+        scenario.config,
+        decision_id=_offer_id(scenario, resolution=TurnResolutionType.TAXATION),
+    )
+
+    assert payload["duty_value"] == 2
+    assert payload["effective_duty_value"] == 2
+    assert payload["duty_value_bonus"] is None
+    assert json.loads(json.dumps(payload)) == payload, "the absent raise does not survive json"
+
+
+@pytest.mark.parametrize("scenario_path", [one[0] for one in _RAISED])
+def test_the_effective_value_is_the_turn_s_own_and_not_a_second_opinion(scenario_path: str) -> None:
+    """Falsified by composing the bonus in the projection instead of asking the turn for it.
+
+    THE READING IS A PROJECTION AND NEVER A SECOND RULES ENGINE, which is the whole reason the
+    duty value is published at all rather than derived on the page. A copy of the four branches'
+    arithmetic living in pilgrim/io/board/ would be a fifth opinion that drifts the first time a
+    fifth source is added -- and `duty_enhancements.py` already lists entries marked
+    unimplemented, so a fifth is coming.
+
+    So every offered turn in these scenarios is taken, and the reading is held against what the
+    turn itself reported: the `duty_resolution` event's effective value, and the sum of whatever
+    `building_bonus` and `special_activity` events claimed to raise it.
+    """
+    scenario = load_scenario(scenario_path)
+    checked = 0
+    for action in legal_actions(scenario.state, scenario.config):
+        if not isinstance(action, FullTurnAction) or action.resolution is TurnResolutionType.TITHE:
+            continue
+        payload = capture_duty(
+            scenario.state, scenario.config, decision_id=action_id(action)
+        )
+        taken = apply_action(scenario.state, action, scenario.config)
+        details = [dict(event.details) for event in taken.events]
+        resolution = next(
+            one
+            for one, event in zip(details, taken.events)
+            if event.event_type is EventType.DUTY_RESOLUTION
+        )
+
+        assert payload["effective_duty_value"] == resolution["effective_duty_value"]
+        assert payload["duty_value"] == resolution["duty_value"]
+        raises = [int(one["duty_value_bonus"]) for one in details if "duty_value_bonus" in one]
+        assert (payload["duty_value_bonus"] or {"amount": 0})["amount"] == sum(raises)
+        # AND ONE RAISE NAMES ITS SOURCE. Two sources on one duty value would make the published
+        # name a guess between them; no resolution reads more than one table, and this is where
+        # that stops being true quietly.
+        assert len(raises) <= 1, "two sources raised one duty value; the published name is a guess"
+        if raises:
+            named = payload["duty_value_bonus"]["source"]
+            assert named is not None and named in (
+                [one.get("building") for one in details] + [one.get("activity") for one in details]
+            ), "the published source names nothing the turn reported"
+        checked += 1
+    assert checked, "no whole turn was offered, so nothing was held against the engine"
+
+
+@pytest.mark.parametrize("scenario_path", [one[0] for one in _RAISED])
+def test_no_offered_turn_outruns_the_effective_value_the_board_will_print(
+    scenario_path: str,
+) -> None:
+    """Falsified by counting allocation's moves against the base, which prints "(2/1)".
+
+    This is the contradiction the published value exists to end, and it is not hypothetical: 411
+    allocation offers in the scenario corpus take more moves than their base duty value, every
+    one of them from an Infirmary the seat owns or hires. The same holds for ordination's steps
+    and for what Give Alms will accept, so each is counted against the value its own branch
+    enforces.
+    """
+    scenario = load_scenario(scenario_path)
+    for action in legal_actions(scenario.state, scenario.config):
+        if not isinstance(action, FullTurnAction) or action.resolution is TurnResolutionType.TITHE:
+            continue
+        ceiling = capture_duty(
+            scenario.state, scenario.config, decision_id=action_id(action)
+        )["effective_duty_value"]
+        spent = {
+            TurnResolutionType.ALLOCATION: len(action.allocation_moves or ()),
+            TurnResolutionType.ORDINATION: len(action.ordination_steps or ()),
+            TurnResolutionType.GIVE_ALMS_PAID: (action.alms_payment_silver or 0)
+            + (action.alms_payment_wheat or 0),
+        }.get(action.resolution)
+        if spent is None:
+            continue
+        assert spent <= ceiling, (
+            "%s offers %d against a printed ceiling of %d"
+            % (action.resolution.value, spent, ceiling)
+        )
