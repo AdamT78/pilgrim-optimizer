@@ -426,6 +426,47 @@ def _deal_prelude() -> str:
     ])
 
 
+def _alms_quiet(tmpl) -> str:
+    """Give Alms' own state and functions, for a harness whose subject is something else.
+
+    liveStillOffered consults the payment and confirmable asks whether one is still wanted, so a
+    harness driving either reaches these whether it means to or not. Lifted rather than stubbed,
+    for the reason _alloc_quiet gives: with anything but Give Alms chosen they answer null and
+    false exactly as they do on the board.
+    """
+    return "\n".join([
+        "var ALMS = null, ALMS_ASKING = null;",
+        _function(tmpl, "almsSame"),
+        _function(tmpl, "almsPaid"),
+        _function(tmpl, "almsPaidTotal"),
+        _function(tmpl, "almsQuestion"),
+        _function(tmpl, "almsReading"),
+        _function(tmpl, "almsCeiling"),
+        _function(tmpl, "almsWantsMore"),
+        _function(tmpl, "almsStillAsking"),
+        _function(tmpl, "almsSpent"),
+        _function(tmpl, "almsLine"),
+    ])
+
+
+def _alms_absent(tmpl) -> str:
+    """The same, for a prelude with no offers for almsQuestion to narrow.
+
+    One function pinned and the rest lifted, exactly as _alloc_absent does it: these harnesses
+    have a chosenResolution that is never Give Alms, and null is the board's own answer there.
+    """
+    return "\n".join([
+        "var ALMS = null, ALMS_ASKING = null;",
+        "function almsQuestion(){ return null; }",
+        _function(tmpl, "almsSame"),
+        _function(tmpl, "almsPaid"),
+        _function(tmpl, "almsPaidTotal"),
+        _function(tmpl, "almsWantsMore"),
+        _function(tmpl, "almsStillAsking"),
+        _function(tmpl, "almsLine"),
+    ])
+
+
 def _alloc_quiet(tmpl) -> str:
     """Allocation's own state and functions, for a harness whose subject is something else.
 
@@ -456,6 +497,7 @@ def _alloc_quiet(tmpl) -> str:
         _function(tmpl, "allocStillAsking"),
         _function(tmpl, "allocCost"),
         _function(tmpl, "allocLine"),
+        _alms_quiet(tmpl),
     ])
 
 
@@ -480,6 +522,7 @@ def _alloc_absent(tmpl) -> str:
         _function(tmpl, "allocReading"),
         _function(tmpl, "allocStillAsking"),
         _function(tmpl, "allocLine"),
+        _alms_absent(tmpl),
     ])
 
 
@@ -1808,7 +1851,7 @@ def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl
                                               "south": 1, "south_west": 1, "west": 1}}),
         "var FILMS = {offsets: %s};" % json.dumps(
             {f: i for i, f in enumerate(faces)}),
-        "var S = {alloc: null, allocNet: {}, players: 2, merchant: null};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, players: 2, merchant: null};",
         'var CITY_SLOT = "city";',
         "var SOW = {positions: %s};" % json.dumps(["city"] + faces),
         _function(tmpl, "dealFrom"), _function(tmpl, "dutyAtFace"),
@@ -1927,7 +1970,7 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         pytest.skip("node is not installed")
     got = _node("\n".join([
         "var GEO = %s;" % json.dumps({"livePhase": geo.LIVE_PHASE, "sowPhase": geo.SOW_PHASE}),
-        'var S = {alloc: null, allocNet: {}, seat: "p1", phase: GEO.livePhase, duty: null, slot: null, tithe: null,'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1", phase: GEO.livePhase, duty: null, slot: null, tithe: null,'
         ' occupancy: {standing: ["p1"], empty: []}};',
         "var SOWCLICKED = null;",
         "function standsOn(seat, slug){ return (S.occupancy[slug] || []).indexOf(seat) >= 0; }",
@@ -2105,7 +2148,7 @@ def test_the_sowing_mist_is_the_question_and_stops_when_nobody_is_asking(tmpl, g
         # DECLARED, AND NOT ONLY BECAUSE JAVASCRIPT WOULD READ UNDEFINED. A sow driven by
         # hand says it is over by what it picked up, so a stub without this field measures
         # nothing at all in the two cases at the bottom.
-        "var S = {alloc: null, allocNet: {}, hand: [], lifted: false, phase: %s};" % json.dumps(sow),
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hand: [], lifted: false, phase: %s};" % json.dumps(sow),
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         "var NODE = {decision: null};",
         "function sowNode(){ return NODE; }",
@@ -2504,7 +2547,7 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
         "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE,
                                       "livePhase": geo.LIVE_PHASE, "lines": {}}),
-        'var S = {alloc: null, allocNet: {}, seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         "function liftFrom(){ return true; } function dropAt(){ return true; }"
         " function placeExtra(){ return true; }"
@@ -2871,7 +2914,7 @@ var window = {innerWidth:1680, innerHeight:1050};
 function px(n){ return n + "px"; }
 var GEO = {canvas:{width:1400, height:1200}, phases:[
   {key:"sow", label:"Sowing"}, {key:"action", label:"Action"}]};
-var S = {alloc: null, allocNet: {}, phase:"action", seat:"p1"};
+var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase:"action", seat:"p1"};
 GEO.players = [{id:"p1"},{id:"p2"}];
 function num(v){ return parseFloat(String(v)); }
 function snap(){ return {at:CANVAS_AT, meas:!!CLASSES.measuring, full:!!CLASSES.full,
@@ -3260,7 +3303,7 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         _function(tmpl, "dutyAtFace"),
         _function(tmpl, "faceOfDuty"),
         "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
-        "var S = {alloc: null, allocNet: {}, players: 2};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, players: 2};",
         "var LIVE_DUMMIES = %s;" % json.dumps(moved),
         _function(tmpl, "dummiesAt"),
     ])
@@ -3513,7 +3556,7 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # THE LINE HAS FOUR ANSWERS BEFORE IT REACHES THIS ONE -- a running walk, a declared
         # tithe, the sow's opening and the end of a turn -- and each is stubbed into the state
         # that does not claim the question, so what is measured is the clause under test.
-        "var S = {alloc: null, allocNet: {}, phase: null, lifted: true, resolved: false, slot: null, tithe: null};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: null, lifted: true, resolved: false, slot: null, tithe: null};",
         "var BETWEEN = null;",
         "var WALK = {at: null};",
         "var TITHE_SLOT = \"tithe\";",
@@ -3584,7 +3627,7 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
         # THE FOUR ANSWERS phaseLine REACHES FIRST are stubbed out of the way, exactly as
         # they are where the question-carrying clause is measured: what is under test here
         # is the wrapper around whatever phaseLine decided.
-        "var S = {alloc: null, allocNet: {}, phase: null, lifted: false, resolved: false, slot: null, tithe: null};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: null, lifted: false, resolved: false, slot: null, tithe: null};",
         "var BETWEEN = null;",
         "var SETUP = null;",
         "var WALK = {at: null};",
@@ -3676,7 +3719,7 @@ def test_a_served_board_crosses_only_inside_a_turn_it_is_assembling(tmpl, gen):
     sowing, action = geo["sowPhase"], geo["livePhase"]
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"sowPhase": sowing, "livePhase": action}),
-        "var S = {alloc: null, allocNet: {}, phase: null, lifted: true, resolved: true, hand: []};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: null, lifted: true, resolved: true, hand: []};",
         # THE TWO THE RULE READS: whether a game is behind the page at all, and whether a
         # whole turn is being put together on it.
         "var SERVED = false;",
@@ -3779,7 +3822,7 @@ def test_the_setup_sow_is_the_engines_offers_and_the_hand_may_not_wander(tmpl, g
         "var LEGAL = %s;" % json.dumps(_setup_offers()),
         "var SETUP_SOW = null, SETUP_WALK = [];",
         "var CITY_SLOT = \"city\";",
-        "var S = {alloc: null, allocNet: {}, hand: [], lifted: false, seat: 'p1', offers: {},"
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hand: [], lifted: false, seat: 'p1', offers: {},"
         " occupancy: {city: ['p1','p1','p1','p1','p1'], tile4: ['p1']}};",
         # THE TWO THAT MAP A POSITION TO A TILE, stubbed to the identity so what is measured is
         # which POSITIONS the offers allow, not the deal that happens to be on the wheel.
@@ -3896,7 +3939,7 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
                                       "livePhase": gen.G.as_dict()["livePhase"],
                                       "players": [{"id": i["id"], "label": i["label"]}
                                                   for i in gen.G.as_dict()["players"]]}),
-        "var S = {alloc: null, allocNet: {}, phase: GEO.sowPhase, hand: [], lifted: false, resolved: false,"
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.sowPhase, hand: [], lifted: false, resolved: false,"
         " slot: null, tithe: null};",
         "var SETUP = null, BETWEEN = null, WALK = {at: null};",
         # A WHOLE TURN IS THE OTHER THING THESE THREE ASK ABOUT, and this guard is about a
@@ -4036,7 +4079,7 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         # TAXATION'S TWO ANSWERS ARE PART OF THE SELECTION NOW, and an undeclared one would
         # read as `undefined` and quietly stop narrowing -- which is how the mist guard went
         # green for a round while measuring nothing.
-        "var S = {alloc: null, allocNet: {}, duty: null, slot: null, tithe: null, tax1: null, tax2: []};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: null, slot: null, tithe: null, tax1: null, tax2: []};",
         "var WALK = {at: null, leaf: null};",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
@@ -4142,7 +4185,7 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
                                       "lines": geo["lines"], "phases": geo["phases"],
                                       "players": [{"id": i["id"], "label": i["label"]}
                                                   for i in geo["players"]]}),
-        "var S = {alloc: null, allocNet: {}, phase: GEO.sowPhase, hand: [], lifted: true, resolved: false,"
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.sowPhase, hand: [], lifted: true, resolved: false,"
         " slot: null, tithe: null, duty: null};",
         "var SETUP = null, BETWEEN = null, WALK = {at: null}, SETUP_SOW = null;",
         "var TITHE_SLOT = 'tithe';",
@@ -4989,7 +5032,7 @@ def pool(tmpl, geo):
         # through _node, so the block _node puts in front of every other harness has to be asked
         # for here by name -- not restated, which is the whole reason it is a function.
         _deal_prelude(),
-        "var S = {alloc: null, allocNet: {}, occupancy: %s, seat: null, slot: null, tithe: null, phase: GEO.livePhase};"
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, occupancy: %s, seat: null, slot: null, tithe: null, phase: GEO.livePhase};"
         % json.dumps(occ),
         "function dutyOf(slug){ return DUTIES[slug]; }",
         # THE STANDING RULE THE POOL IS NOW BUILT ON, and the eligibility that reads it beside
@@ -5610,7 +5653,7 @@ def test_the_tile_a_tithe_is_declared_on_wears_the_chosen_rim(tmpl):
         # The phase is part of the rule now, so the stand-in state has to carry one -- and the
         # name comes from the module rather than from this file, exactly as the page reads it.
         'var GEO = {sowPhase: "sow", livePhase: "action"};',
-        'var S = {alloc: null, allocNet: {}, duty: null, slot: null, phase: "action"};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: null, slot: null, phase: "action"};',
         _function(tmpl, "actionPhase"),
         _function(tmpl, "dutyChosen"),
         "function at(duty, slot){ S.duty = duty; S.slot = slot; return dutyChosen('clerical'); }",
@@ -5924,7 +5967,7 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         "var DUTIES = %s;" % json.dumps({d: {"actions": 1 if i % 3 == 0 else 2}
                                          for i, d in enumerate(duties)}),
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
-        'var S = {alloc: null, allocNet: {}, phase: GEO.livePhase, seat: null, duty: null, slot: null, tithe: "stone",'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, seat: null, duty: null, slot: null, tithe: "stone",'
         ' occupancy: {}, editing: false};',
         "var sounded = 0, explained = 0, drawn = 0;",
         "function sfxWake(){}",
@@ -6039,7 +6082,7 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
         g = _load("geometry").as_dict()
         apart = _node("\n".join([
             "var GEO = %s;" % json.dumps({"livePhase": g["livePhase"], "sowPhase": g["sowPhase"]}),
-            'var S = {alloc: null, allocNet: {}, seat: "p1", phase: null, occupancy: {taxation: ["p1"]}};',
+            'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1", phase: null, occupancy: {taxation: ["p1"]}};',
             _function(tmpl, "standsOn"),
             _function(tmpl, "actionPhase"),
             _function(tmpl, "eligible"),
@@ -6124,7 +6167,7 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         "var COMMIT = %s;" % _decl(tmpl, "COMMIT"),
         "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
         "var SOW = {root: 0, seat: 0, nodes: {0: {decision: \"origin\", lit: [0], next: {}}}};",
-        'var S = {alloc: null, allocNet: {}, phase: GEO.livePhase, seat: null, slot: null, tithe: null, duty: null,'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, seat: null, slot: null, tithe: null, duty: null,'
         ' offers: {}, hand: []};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         # THE PAGE'S OWN DECLARATION, sliced rather than typed: hover() READS it before anything
@@ -8939,7 +8982,7 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
     # ---- WHERE THE TURN STANDS, RUN OVER THE STATES A TURN PASSES THROUGH.
     out = _node("\n".join([
         'var GEO = {livePhase: "action"};',
-        'var S = {alloc: null, allocNet: {}, phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
         "var WALK = {at: null};",
         "function sowNode(){ return null; }",
@@ -9073,7 +9116,7 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
                       / "building_state.json").read_text(encoding="utf-8"))
     out = _node("\n".join([
         'var GEO = {livePhase: "action"};',
-        'var S = {alloc: null, allocNet: {}, phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, hand: [], slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
         "var WALK = {at: null};",
         "function sowNode(){ return null; }",
@@ -9189,7 +9232,7 @@ def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
     answers = _node("\n".join([
         'var GEO = {players: [{id: "p1"}, {id: "p2"}, {id: "p3"}, {id: "p4"}],',
         '           sowPhase: "sow", livePhase: "action"};',
-        'var S = {alloc: null, allocNet: {}, phase: "sow", lifted: false, slot: null, tithe: null};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
         'var BUILDINGS = {startOfTurn: ["dormitory"], endOfTurn: ["library"],',
         '                 routes: ["cloisters"]};',
@@ -10056,7 +10099,7 @@ def test_a_short_table_grows_one_neutral_column_and_never_a_fifth(tmpl, gen):
         "var HOOD = %s;" % json.dumps({"order": hood["order"], "dummy": hood["dummy"]}),
         "var LIVE_DUMMIES = null;",
         "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
-        "var S = {alloc: null, allocNet: {}, players: 4};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, players: 4};",
         _function(tmpl, "columnsNow"),
         _function(tmpl, "dummiesAt"),
     ])
@@ -11118,7 +11161,7 @@ def test_where_the_merchant_stands_is_state_and_the_reset_puts_it_back(tmpl):
     if shutil.which("node") is not None:
         pressed = _node("\n".join([
             "var GEO = %s;" % json.dumps({"duties": _load("geometry").as_dict()["duties"]}),
-            "var S = {alloc: null, allocNet: {}, merchant: null};",
+            "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, merchant: null};",
             "var drawn = 0;",
             "function drawGrid(){ drawn++; }",
             _function(tmpl, "nextClockwise"),
@@ -12697,7 +12740,7 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
     out = _node("\n".join([
         'var GEO = {sowPhase: "sow"};',
         "var FIGSIZE = {fw: 52, fh: 62};",
-        "var S = {alloc: null, allocNet: {}, phase: \"sow\", hand: []};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: \"sow\", hand: []};",
         "var WALK = {rel: null};",
         _function(tmpl, "handShowing"),
         "function ask(phase, held, rel){"
@@ -12917,7 +12960,7 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         'var BUILDINGS = {round: 8, rows: ['
         '  {id: "guild", liveRound: 4}, {id: "kogge", liveRound: 4},'
         '  {id: "well", liveRound: 9}]};',
-        'var S = {alloc: null, allocNet: {}, seat: "p1"};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1"};',
         'var GRID = {word: null};',
         'var GEO = {buildings: {wordSize: 14}};',
         'var BUILDING_SEL = null;',
@@ -13111,7 +13154,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         'var GEO = {players: [{id: "p1"}, {id: "p2"}],'
         '           sowPhase: "sow", livePhase: "action",'
         '           buildings: {padX: 10, hire: 50}};',
-        'var S = {alloc: null, allocNet: {}, seat: "p1", phase: "sow", hand: [], lifted: false, resolved: false,'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1", phase: "sow", hand: [], lifted: false, resolved: false,'
         '         slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
         'var BUILDINGS = {round: 8, startOfTurn: ["dormitory"], endOfTurn: ["library"],'
@@ -13262,7 +13305,7 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
     """
     out = _node("\n".join([
         'var GEO = {sowPhase: "sow", livePhase: "action"};',
-        'var S = {alloc: null, allocNet: {}, phase: "sow", lifted: false, slot: null, tithe: null};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
         'var BUILDINGS = {round: 8, startOfTurn: ["dormitory", "inquisition"],'
         '                 endOfTurn: ["library"], routes: ["cloisters", "kogge"]};',
@@ -13624,7 +13667,7 @@ def test_the_extra_tile_is_stepped_onto_with_an_empty_hand_and_paid_for_afterwar
         # THE TILES ARE NAMED BY THE BOARD AND NOT BY THE COMPASS. A ring position is a DUTY
         # slug on the page -- 7 is whichever duty sits at `west` in this layout -- so the stack is
         # built through sowSlug below rather than spelled out here and silently missing.
-        'var S = {alloc: null, allocNet: {}, seat: 0, hand: [], occupancy: {}, offers: {},'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: 0, hand: [], occupancy: {}, offers: {},'
         ' phase: GEO.sowPhase, lifted: false, resolved: false};',
         'var WALK = {at: "", rel: null, leaf: null, shown: null, why: ""};',
         "function sowDraw(){} function sowStopRun(){} function sfx(){} function sfxWake(){}",
@@ -13709,7 +13752,7 @@ def test_the_top_most_acolyte_is_the_one_that_comes_back(tmpl):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     prelude = "\n".join([
-        'var S = {alloc: null, allocNet: {}, seat: 0, hand: [], occupancy: {north: [0, 1, 0], south: [1], east: []}};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: 0, hand: [], occupancy: {north: [0, 1, 0], south: [1], east: []}};',
         _function(tmpl, "takeBackFrom"),
         """
         function run(){
@@ -13771,7 +13814,7 @@ def test_the_frame_keeps_the_hand_until_the_sow_stops_asking(tmpl, geo):
         "var GEO = %s;" % json.dumps(geo.as_dict()),
         "var SOW = %s;" % json.dumps(rec),
         "var FIGSIZE = {fw: 10, fh: 20};",
-        'var S = {alloc: null, allocNet: {}, seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase,'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: 0, hand: [], occupancy: {}, offers: {}, phase: GEO.sowPhase,'
         ' lifted: false};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         _function(tmpl, "sowNode"), _function(tmpl, "askedIn"),
@@ -13909,7 +13952,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         "var SERVED = true, drawn = 0, sounded = 0;",
         "function render(){ drawn++; } function sfx(){ sounded++; } function sfxWake(){}",
         "var TAX = null, TAX_ASKING = null;",
-        'var S = {alloc: null, allocNet: {}, duty: "taxation", slot: "actionA", tithe: null, tax1: null, tax2: []};',
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: "taxation", slot: "actionA", tithe: null, tax1: null, tax2: []};',
         'var WALK = {at: null, leaf: "%s"};' % "/".join(
             [str(_TAX_ORIGIN)] + [str(r) for r in _TAX_ROUTE]),
         "var LEGAL = {action: %s};" % json.dumps(offers),
@@ -13934,6 +13977,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "taxTake1"),
         _function(tmpl, "taxTake2"),
         _function(tmpl, "taxMarkState"),
+        _alms_absent(tmpl),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "dvText"),
@@ -14469,7 +14513,7 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
                                       "players": g["players"]}),
         'var TITHE_SLOT = "tithe";',
         "var BETWEEN = null;",
-        'var S = {alloc: null, allocNet: {}, phase: GEO.livePhase, duty: "taxation", slot: "actionA", tithe: null,'
+        'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, duty: "taxation", slot: "actionA", tithe: null,'
         ' lifted: true, resolved: false};',
         "var WALK = {at: null, leaf: null, why: \"\"};",
         "var LIVE_TURN = [{id: 'one'}], LIVE_END = null, SETUP_SOW = null, MADE = {id: 'one'};",
@@ -14828,7 +14872,7 @@ def test_naming_a_resource_plays_that_resources_own_sound(tmpl):
     pre = "\n".join([
         "var TITHE = %s;" % json.dumps(tithe),
         'var TITHE_SLOT = "tithe";',
-        "var S = {alloc: null, allocNet: {}, duty: null, slot: null, tithe: null};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: null, slot: null, tithe: null};",
         "var CUES = [];",
         "function sfx(c){ CUES.push(c); } function sfxWake(){} function render(){}",
         # NO TAXATION QUESTION IS OPEN, so the press takes the tithe route this guard is about.
@@ -14941,7 +14985,7 @@ def test_the_confirm_sounds_like_what_the_press_actually_does(tmpl, gen):
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"sowPhase": geo["sowPhase"], "livePhase": geo["livePhase"],
                                       "lines": geo["lines"]}),
-        "var S = {alloc: null, allocNet: {}, phase: GEO.livePhase, hand: [], lifted: true, resolved: false,"
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, hand: [], lifted: true, resolved: false,"
         " slot: 'actionA', tithe: null, duty: null};",
         "var WALK = {at: null};",
         "var LIVE_TURN = null, LIVE_END = null, MADE = null, SETUP_SOW = null;",
@@ -15125,7 +15169,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
             json.dumps([{"id": k, "acolytes": _ALLOC_START[k]} for k in acts])),
         "var ALLOC = null, ALLOC_ASKING = null, TAX = null, TAX_ASKING = null;",
         'var S = {duty: "allocation", slot: "actionA", tithe: null, tax1: null, tax2: [],'
-        " alloc: null, allocNet: {}, phase: GEO.livePhase, hand: [], resolved: false};",
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, hand: [], resolved: false};",
         # AND WHAT confirmable READS BESIDES ALLOCATION, so the gate itself can be asked here
         # and not only the question behind it. Held at the values that leave allocation the one
         # thing standing between the board and the press.
@@ -15166,6 +15210,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "allocDraw"),
         _function(tmpl, "allocSpaceState"),
         _function(tmpl, "allocCost"),
+        _alms_absent(tmpl),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "dvText"),
@@ -15568,6 +15613,250 @@ def test_a_raised_duty_value_is_printed_as_arithmetic_and_counted_against(tmpl, 
     assert "infirmary" not in raised["opened"], (
         "the line prints the engine's id rather than what the building is called: %r"
         % raised["opened"])
+
+
+# ---- GIVE ALMS' PAYMENT -----------------------------------------------------------------------
+#
+# A REAL GROUP AND NOT A TIDY ONE. These six are the payments the engine offers in
+# scenarios/give_alms_hire_mill_market_wheat3_001.json: a seat holding one silver and three wheat
+# against a ceiling of three. Every mix it can afford up to that ceiling is on offer and nothing
+# else is -- which held in all 176 Give Alms groups in the corpus -- so the awkward parts are
+# here rather than invented: silver runs out after one, wheat after three, and the ceiling binds
+# before either of them does.
+_ALMS_ORIGIN = 1
+_ALMS_ROUTE = (2,)
+_ALMS_PAYMENTS = ((0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2))
+
+
+def _alms_offer(silver, wheat):
+    return {"type": "FullTurnAction",
+            "decision_id": "turn:alms:s%d:w%d" % (silver, wheat),
+            "fields": {"origin": _ALMS_ORIGIN, "route": list(_ALMS_ROUTE), "selected_duty": 4,
+                       "resolution": "give_alms_paid", "alms_payment_silver": silver,
+                       "alms_payment_wheat": wheat, "ordination_steps": [],
+                       "allocation_moves": [], "tithe_resource": None}}
+
+
+def _alms_prelude(tmpl, geo, offers=None):
+    g = geo.as_dict()
+    return "\n".join([
+        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
+                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"],
+                                      "lines": g["lines"]}),
+        "var TITHE = %s;" % json.dumps(_tithe_token()),
+        'var TITHE_SLOT = "tithe";',
+        "var POS = %s;" % json.dumps({"give_alms": 4}),
+        "function sowPos(slug){ return POS[slug] === undefined ? -1 : POS[slug]; }",
+        'var DUTIES = {give_alms: {actionA: {name: "Alms",'
+        ' engineAction: "give_alms_paid", engineStep: null}}};',
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function canTitheAt(){ return true; }",
+        "var SERVED = true, drawn = 0, panels = 0;",
+        "function render(){ drawn++; } function drawPlayerBoard(){ panels++; }",
+        "var CUES = [];",
+        "function sfx(c){ CUES.push(c); } function sfxWake(){}",
+        _function(tmpl, "resourceCue"),
+        # ALLOCATION IS QUIET HERE, pinned at the one answer this prelude implies: its own
+        # question is never Give Alms', and liveStillOffered asks both.
+        "var ALLOC = null, ALLOC_ASKING = null;",
+        "function allocQuestion(){ return null; }",
+        "function allocStillAsking(){ return false; }",
+        _function(tmpl, "allocNetOf"),
+        _function(tmpl, "allocTrim"),
+        _function(tmpl, "allocSame"),
+        _function(tmpl, "allocMoved"),
+        _function(tmpl, "allocAny"),
+        'var S = {duty: "give_alms", slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},"
+        " phase: GEO.livePhase, hand: [], resolved: false};",
+        "var LIVE_END = null, SETUP_SOW = null;",
+        "function sowRefusable(){ return false; }",
+        "function setupSowMade(){ return null; }",
+        "function committable(){ return false; }",
+        "function taxStillAsking(){ return false; }",
+        'var WALK = {at: null, leaf: "%s"};' % "/".join(
+            [str(_ALMS_ORIGIN)] + [str(r) for r in _ALMS_ROUTE]),
+        "var LEGAL = {action: %s};" % json.dumps(
+            [_alms_offer(s, w) for s, w in _ALMS_PAYMENTS] if offers is None else offers),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "walkedSoFar"),
+        _function(tmpl, "chosenResolution"),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "liveTurnMade"),
+        _alms_quiet(tmpl),
+        _function(tmpl, "almsPress"),
+        _dv_tables(),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
+        _function(tmpl, "putResourcesDown"),
+        _function(tmpl, "confirmable"),
+        "var LIVE_TURN = liveTurnOffers();",
+        "function reading(value, silver, raised, source){"
+        " ALMS = {at: almsQuestion().at, value: value,"
+        " effective: value + (raised || 0),"
+        " bonus: raised ? {amount: raised, source: source || null} : null,"
+        " silver: silver}; }",
+        "function paid(){ return S.alms; }",
+    ])
+
+
+@needs_node
+def test_a_payment_is_pressed_one_stock_at_a_time_and_compared_whole(tmpl, geo):
+    """RUN, NOT READ: a whole Give Alms payment answered a press at a time.
+
+    THE PAIR IS THE ANSWER AND IT IS MATCHED WHOLE. The engine offers one turn per mix it would
+    accept, so the board narrows to one rather than adding two numbers up -- and a part-payment
+    is itself a complete legal payment, which is what makes the confirm light on the first press
+    rather than at the ceiling.
+
+    AND EVERY PAYMENT IS REACHABLE ONE PRESS AT A TIME. Measured over the corpus: none of the 315
+    payments in the 176 groups needs a step through a mix the engine does not offer, because the
+    offers are every affordable mix up to the ceiling. So pressing towards one never passes
+    through a refusal.
+
+    Falsify: light the confirm before anything is paid; keep it lit while no offer matches; let a
+    press past what the group will take; count the presses rather than the pair.
+    """
+    pre = _alms_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " reading(3, 0);"
+        " out.open = {asking: almsStillAsking(), press: confirmable(), line: almsLine(),"
+        "             ceiling: almsCeiling()};"
+        " out.pressedWheat = almsPress('wheat');"
+        " out.oneIn = {asking: almsStillAsking(), press: confirmable(), line: almsLine(),"
+        "              paid: paid()};"
+        " almsPress('wheat');"
+        " out.twoIn = {press: confirmable(), line: almsLine()};"
+        " almsPress('silver');"
+        " out.full = {press: confirmable(), line: almsLine(), paid: paid()};"
+        # AND NOTHING MORE GOES IN. The ceiling is reached, so no offer wants another of either.
+        " out.refusedWheat = almsPress('wheat');"
+        " out.refusedSilver = almsPress('silver');"
+        " out.after = {line: almsLine(), paid: paid()};"
+        " out.cues = CUES;"
+        " return out; })()")
+
+    name = "Alms"
+    assert got["open"] == {"asking": True, "press": False, "ceiling": 3,
+                           "line": name + " (DV 3) \u2014 spend up to 3 (0/3)"}, (
+        "an unpaid payment reads %s" % got["open"])
+    assert got["pressedWheat"] is True
+    assert got["oneIn"] == {"asking": False, "press": True, "paid": {"silver": 0, "wheat": 1},
+                            "line": name + " (DV 3) \u2014 1 wheat (1/3)"}, (
+        "one wheat in, the board reads %s -- a part-payment is a legal payment, so the confirm "
+        "belongs here" % got["oneIn"])
+    assert got["twoIn"] == {"press": True, "line": name + " (DV 3) \u2014 2 wheat (2/3)"}
+    assert got["full"] == {"press": True, "paid": {"silver": 1, "wheat": 2},
+                           "line": name + " (DV 3) \u2014 2 wheat, 1 silver (3/3)"}, (
+        "the whole payment reads %s" % got["full"])
+    # AND THE CEILING IS A WALL. Both presses are refused and nothing is taken.
+    assert (got["refusedWheat"], got["refusedSilver"]) == (False, False)
+    assert got["after"]["paid"] == {"silver": 1, "wheat": 2}, (
+        "a refused press changed the payment: %s" % got["after"])
+    assert got["after"]["line"] == got["full"]["line"]
+    # AND EACH PRESS PLAYED ITS OWN STOCK, which is what taxation's two steps already do.
+    assert got["cues"] == ["wheat", "wheat", "silver"], (
+        "the presses played %s" % got["cues"])
+
+
+@needs_node
+def test_a_stock_is_boxed_only_while_something_on_offer_wants_more(tmpl, geo):
+    """RUN, NOT READ: which stocks the panel offers, and when they go.
+
+    THE BOX IS DRAWN OFF THE OFFERS AND NEVER OFF THE PANEL, which is the whole reason this
+    board can show one at all. What a payment may draw on is settled after the sow and after any
+    hire -- a Mill hired this turn produces the wheat it then pays with -- while the figures on
+    the player board are the position before that. Measured: the two differ in 60 of the 176
+    groups, and in 5 the panel shows FEWER than the payment will take, one reading nought wheat
+    against a payment of two.
+
+    SO ONE TEST DOES THE WORK OF THREE. A stock no offer spends is never boxed, so a seat holding
+    none needs no rule of its own; and at the ceiling nothing wants more of anything, so every box
+    goes at once without that being written down either.
+
+    Falsify: box a stock the group never takes; keep silver boxed past the one it will accept;
+    keep anything boxed once the ceiling is reached; box Piety or Stone.
+    """
+    pre = _alms_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " var look = function(){ return {wheat: almsWantsMore('wheat'),"
+        "                                silver: almsWantsMore('silver'),"
+        "                                stone: almsWantsMore('stone'),"
+        "                                piety: almsWantsMore('piety')}; };"
+        " var out = {open: look()};"
+        " almsPress('silver');"
+        " out.silverSpent = look();"
+        " almsPress('wheat'); almsPress('wheat');"
+        " out.atCeiling = look();"
+        " return out; })()")
+
+    assert got["open"] == {"wheat": True, "silver": True, "stone": False, "piety": False}, (
+        "the panel opens with %s boxed" % got["open"])
+    # THE GROUP TAKES AT MOST ONE SILVER, so the second is not on offer though the ceiling is not
+    # reached -- and the box goes without anything being said about holdings.
+    assert got["silverSpent"] == {"wheat": True, "silver": False,
+                                  "stone": False, "piety": False}, (
+        "after the one silver this group takes, the panel reads %s" % got["silverSpent"])
+    assert got["atCeiling"] == {"wheat": False, "silver": False,
+                                "stone": False, "piety": False}, (
+        "at the ceiling the panel still offers %s" % got["atCeiling"])
+
+
+@needs_node
+def test_the_count_is_what_the_offers_will_take_and_not_the_duty_value(tmpl, geo):
+    """RUN, NOT READ: the number the payment is counted against.
+
+    THE CEILING IS THE DUTY VALUE OR WHAT THE SEAT CAN AFFORD, WHICHEVER IS SMALLER. Measured
+    across the corpus they agree in 154 of the 176 positions and the ceiling is lower in 22,
+    where the turn's own hire spends the silver before Give Alms resolves. "Spend up to 4" over a
+    tile that will take three is the board promising what the engine refuses.
+
+    Falsify: count against the duty value; count against the raised one; drop the raise from the
+    name beside it.
+    """
+    pre = _alms_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " reading(4, 0);"
+        " out.belowTheValue = {line: almsLine(), ceiling: almsCeiling()};"
+        " reading(2, 0, 1, 'alms_house');"
+        " out.raised = almsLine();"
+        " reading(3, 1);"
+        " out.paying = almsLine();"
+        " return out; })()")
+
+    name = "Alms"
+    assert got["belowTheValue"] == {
+        "ceiling": 3, "line": name + " (DV 4) \u2014 spend up to 3 (0/3)"}, (
+        "a seat that cannot afford the whole duty value reads %s" % got["belowTheValue"])
+    # AND THE RAISE IS NAMED WHERE THERE IS ONE, through the same composer the other two lines
+    # use -- the Alms House is the source that raises THIS duty, and it is a Special Activity.
+    assert got["raised"] == name + " (DV 2 + 1 (Alms House)) \u2014 spend up to 3 (0/3)", (
+        "the raised line reads %r" % got["raised"])
+    assert got["paying"] == name + " (DV 3, 1 silver) \u2014 spend up to 3 (0/3)", (
+        "a minority's fee reads %r" % got["paying"])
+
+
+@needs_node
+def test_choosing_another_action_puts_the_payment_down(tmpl, geo):
+    """RUN, NOT READ: a payment belongs to the duty action that asked for it.
+
+    Falsify: carry the payment across to another action, which would send a turn spending stocks
+    nobody chose to spend on a question nobody asked.
+    """
+    pre = _alms_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " reading(3, 0);"
+        " almsPress('wheat'); almsPress('silver');"
+        " var before = {silver: S.alms.silver, wheat: S.alms.wheat};"
+        " putResourcesDown();"
+        " return {before: before, after: {silver: S.alms.silver, wheat: S.alms.wheat}}; })()")
+
+    assert got["before"] == {"silver": 1, "wheat": 1}
+    assert got["after"] == {"silver": 0, "wheat": 0}, (
+        "the payment survived the action being put down: %s" % got["after"])
 
 
 def test_the_panel_arranges_only_on_the_seat_that_is_playing(tmpl, gen):

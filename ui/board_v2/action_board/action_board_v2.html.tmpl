@@ -917,6 +917,18 @@ body.measuring #canvaskeys{display:block}
    takes, so the panel is the height it was -- 358 at the canvas this was measured on, before and
    after. The two numbers add to the 14 that margin used to be, and the guard holds them to it. */
 #mine .pm-r{flex:1 1 0;min-width:0;text-align:center;margin-top:9px}
+/* THE BOX ROUND A STOCK THIS TURN MAY STILL SPEND.
+   ROUND THE WHOLE COLUMN, which is not a style preference. A box hugging the icon made the pair
+   into a comparison the artwork loses: silver is drawn 34 wide and wheat 18.7, so one sat with
+   4px of air and the other with 11. A box about the column has nothing to hug.
+   AND OUT OF FLOW, so the panel is the height it was whether a payment is open or not. Measured
+   on the drawn panel: 23px of clear space above the icon and 18.5 below the label before
+   SPECIAL ACTIVITIES, against the 5 this takes at each end.
+   GOLD IS THE PANEL'S OWN, `.pm-from`'s, which already marks the space a turn is acting on. */
+#mine .pm-pay{position:relative;cursor:pointer}
+#mine .pm-paybox{position:absolute;pointer-events:none;top:-5px;left:-5px;
+  width:calc(100% + 10px);height:calc(100% + 10px);
+  border:1px solid #8a7a4a;border-radius:8px;background:rgba(138,122,74,.10)}
 #mine .pm-r .pm-icon{height:34px;display:flex;align-items:center;justify-content:center}
 #mine .pm-r .pm-icon img{height:34px;width:auto;display:block}
 #mine .pm-num{font:20px/1.1 var(--pm-num-face);color:#f2ead6;
@@ -2534,6 +2546,21 @@ var S = {
   // at once, so a net is only a whole arrangement while nothing is held.
   alloc: null,
   allocNet: {},
+  // AND GIVE ALMS' ANSWER, WHICH IS A PAIR OF AMOUNTS AND IS COMPARED WHOLE.
+  //
+  // A PART-PAYMENT IS ITSELF A COMPLETE LEGAL PAYMENT, which is what makes this unlike taxation's
+  // step II. Step II accumulates towards a count the duty value fixes, so a multiset that is
+  // half-answered is a prefix of the answer; a payment of one wheat is not a prefix of anything,
+  // it is a turn the engine offers. So the pair is matched against the offers whole, and the
+  // confirm lights the moment it names one of them.
+  //
+  // AND IT IS NEVER READ OFF THE PANEL. What a payment may draw on is settled AFTER the sow and
+  // after any hire -- a Mill hired this turn produces the wheat it pays with -- so the seat's
+  // figures on this board are the position before all of that. Measured: in 5 of the 176 Give
+  // Alms positions in the corpus the panel shows FEWER than the payment will accept, one of them
+  // reading nought wheat against a payment of two. Everything this answer needs comes off the
+  // offers instead.
+  alms: {silver: 0, wheat: 0},
   // WHOSE BOARD THIS IS. Demo state -- see V2_SEAT.
   seat: null,
   // AND HOW MANY ARE PLAYING. The board opens on a full table, which is the arrangement the
@@ -2785,7 +2812,7 @@ function phaseLine(){
   // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
   // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
   if (LIVE_TURN && S.slot){
-    var asking = taxLine() || allocLine();
+    var asking = taxLine() || allocLine() || almsLine();
     if (asking) return asking;
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
@@ -4245,6 +4272,9 @@ function drawPlayerBoard(){
   // never take a press, and a panel that drew the arrangement on somebody else's counts would
   // be moving acolytes that are not in the turn.
   var arranging = !!(seat.acting && allocQuestion());
+  // AND WHETHER IT IS BEING ASKED FOR A PAYMENT, which is the same gate for the same reason: an
+  // opponent's board takes no press, and their stocks are not what this turn spends.
+  var paying = !!(seat.acting && almsQuestion());
   // THE VILLAGE IS NOT ONE OF ALLOCATION'S SPACES. It holds serfs, and Ordination is what makes
   // one an acolyte; the engine's AllocationMove names the abbey and the six activities only.
   [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy, null],
@@ -4331,6 +4361,27 @@ function drawPlayerBoard(){
       img.alt = "";
     }
     el("div", "pm-num", null, cell).textContent = String(store[1]);
+    // AND A BOX ROUND THE WHOLE COLUMN WHERE THIS STOCK MAY STILL BE SPENT.
+    //
+    // ROUND THE COLUMN AND NOT ROUND THE ICON, which was the first attempt and looked wrong for
+    // a measurable reason: silver is drawn 34 wide and wheat 18.7, so a box hugging each one
+    // made the pair into a comparison the artwork always loses. A box about the whole column has
+    // nothing to hug, and a 34-high icon has 23px of clear panel above it and 18.5 below the
+    // label before SPECIAL ACTIVITIES -- room enough with 5 to spare on each side.
+    //
+    // AND IT IS OUT OF FLOW, so the panel is the height it was whether a payment is open or not:
+    // absolutely positioned inside the cell, which contributes nothing to the row. The one thing
+    // this board must never do while a question opens is move.
+    var key = store[0].toLowerCase();
+    // ONE STATE AND NOT THREE: a stock something still wants has a box, and a stock nothing
+    // wants has none. No greyed box, because there is no position in the corpus where one would
+    // say anything the count does not -- measured, every refused press has the count full.
+    if (paying && almsWantsMore(key)){
+      cell.classList.add("pm-pay");
+      cell.dataset.alms = key;
+      el("div", "pm-paybox", null, cell);
+      cell.addEventListener("click", almsClick);
+    }
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = store[0] + " ";
     // NO FOURTH ENTRY MEANS NO CEILING IS CLAIMED, which is not the same as a ceiling of
@@ -4377,6 +4428,14 @@ function drawPlayerBoard(){
 function allocClick(ev){
   ev.stopPropagation();
   allocPress(ev.currentTarget.dataset.space);
+}
+
+// THE CELL TAKES THE PRESS AND CARRIES THE NAME, exactly as an allocation pool cell carries its
+// space. The box is out of flow and takes no pointer, so the whole column is the target -- which
+// is what the box is drawn round anyway.
+function almsClick(ev){
+  ev.stopPropagation();
+  almsPress(ev.currentTarget.dataset.alms);
 }
 
 // WHICH KIND OF THING HOLDS SLOT k.
@@ -5312,7 +5371,7 @@ function confirmable(){
   // so there is nothing to fill -- what must be true is that no acolyte is in the air and that
   // at least one has moved, which is the least the engine will take.
   if (LIVE_TURN) return !!chosenResolution() && !!liveTurnMade()
-                     && !taxStillAsking() && !allocStillAsking();
+                     && !taxStillAsking() && !allocStillAsking() && !almsStillAsking();
   // AND ONCE THE TURN IS RESOLVED THE PRESS IS ALWAYS THERE. What is left is ending the turn,
   // which needs nothing chosen -- and Library's offer, if there is one, is an offer rather than
   // something to wait for.
@@ -8449,7 +8508,14 @@ function liveTurnOffers(){
               // which is what the line counts. Worked out here rather than per filter call,
               // because the offers are read once and filtered on every press.
               allocNet: allocNetOf(one.fields.allocation_moves),
-              allocCost: (one.fields.allocation_moves || []).length});
+              allocCost: (one.fields.allocation_moves || []).length,
+              // AND GIVE ALMS' PAYMENT, WHICH IS A PAIR AND NOT A LIST. The engine offers one
+              // turn per mix of silver and wheat it would accept, so the pair IS the answer and
+              // the board narrows on it whole -- a part-payment is itself a complete legal
+              // payment, so there is no partial to be part of a bigger one the way taxation's
+              // step II has.
+              alms: {silver: one.fields.alms_payment_silver || 0,
+                     wheat: one.fields.alms_payment_wheat || 0}});
   }
   return out.length ? out : null;
 }
@@ -8498,13 +8564,16 @@ function chosenResolution(){
 //
 // THE ROUTE IS A PREFIX AND NOT A MATCH, because the walk is answered a tile at a time and a
 // turn is still on offer while its route merely starts the way this one has.
-// `ignoreArrangement` IS ALLOCATION'S ONE EXCEPTION, and it is asked for by name rather than
-// inferred. Every other answer on this board narrows towards the turn it is heading for, so one
-// filtered list serves both the narrowing and the asking. An arrangement is compared WHOLE: once
-// it is applied, the only offer left is the turn the player has already reached, and the press
-// that asks "where may I put this next" has nothing to look at. So allocQuestion asks for the
-// offers the arrangement could still become, and everything else gets the arrangement applied.
-function liveStillOffered(ignoreArrangement){
+// `ignoreWholeAnswer` IS THE ONE EXCEPTION, and it is asked for by name rather than inferred.
+// Every other answer on this board narrows towards the turn it is heading for, so one filtered
+// list serves both the narrowing and the asking. The two answers compared WHOLE do not work that
+// way: once applied, the only offer left is the turn the player has already reached, and the
+// press that asks "what may I add next" has nothing to look at. So allocQuestion and almsQuestion
+// ask for the offers their answer could still become, and everything else gets it applied.
+//
+// ONE FLAG FOR BOTH, because a turn has one resolution: an arrangement and a payment are never
+// being built at the same moment, so a second parameter would be a second name for one idea.
+function liveStillOffered(ignoreWholeAnswer){
   // THE TILE IS ONLY AN ANSWER ONCE A SLOT IS CHOSEN ON IT. `S.duty` names whichever tile
   // the board is showing and carries one from the first frame -- it is what the panel and
   // the action images are about, not a decision. `S.slot` is the decision: the duty action
@@ -8562,8 +8631,13 @@ function liveStillOffered(ignoreArrangement){
       // cost: the exception was invisible on its own, and while it stood it also hid the
       // `ignoreArrangement` parameter, because allocAllows is only ever asked WHILE holding and
       // so never saw a narrowed list to be wrong about.
-      if (!ignoreArrangement && allocMoved()
+      if (!ignoreWholeAnswer && allocMoved()
           && !allocSame(t.allocNet, S.allocNet)) continue;
+      // AND GIVE ALMS' PAYMENT, THE OTHER ONE COMPARED WHOLE. Nothing is narrowed before the
+      // first press: every payment the engine offers spends at least one, so an untouched pair
+      // matches no offer and would filter the question away before it was asked.
+      if (!ignoreWholeAnswer && almsPaid()
+          && !almsSame(t.alms, S.alms)) continue;
     }
     out.push(t);
   }
@@ -8644,6 +8718,11 @@ var TAX_ASKING = null;
 // is out of.
 var ALLOC = null;
 var ALLOC_ASKING = null;
+// AND GIVE ALMS', WHICH IS THE SAME NUMBER FOR A DIFFERENT SENTENCE: the tile's duty value, so
+// the line can name it. What the payment is counted against is NOT this -- see almsCeiling --
+// because a seat that cannot afford the whole duty value is offered less than it.
+var ALMS = null;
+var ALMS_ASKING = null;
 
 function taxReading(){
   var q = taxQuestion();
@@ -9205,6 +9284,162 @@ function allocCost(){
   if (!allocMoved()) return 0;
   var made = liveTurnMade();
   return made ? made.allocCost : 0;
+}
+
+// ============ GIVE ALMS' PAYMENT ==============================================================
+//
+// WHAT THE QUESTION IS: which stocks this seat hands over, and how many of each. The engine
+// offers one whole turn per mix it would accept, so the board narrows to one rather than adding
+// two numbers up -- which is the same answer allocation's arrangement got, for the same reason.
+//
+// WHAT MAY BE PRESSED COMES OFF THE OFFERS AND NEVER OFF THE PANEL, and that one test does the
+// work of three. A stock is pressable while some offer still on the table takes MORE of it than
+// has been paid. A seat holding none of a stock is offered no turn that spends it, so it is
+// never pressable; and once the payment reaches what this tile will take, nothing on offer wants
+// more of anything and every press goes at once. Neither of those is written down here: they
+// follow.
+//
+// AND THE PANEL COULD NOT ANSWER IT ANYWAY. What a payment may draw on is settled after the sow
+// and after any hire -- a Mill hired this turn produces the wheat it then pays with -- while the
+// figures on the player board are the position before all of that. Measured over the scenario
+// corpus: the two differ in 60 of the 176 Give Alms positions, and in 5 of them the panel shows
+// FEWER than the payment will accept, one reading nought wheat against a payment of two. A board
+// deducting its own figures would have counted that seat down past zero.
+//
+// AND THIS IS WHAT THE PREVIOUS BOARD DID. tools/ui_debug/play_view_turn.js asks its offered
+// combinations `resourceCounts(step.value)[resource] > selected` and calls it `needs_more`. That
+// board never consulted a seat's resources for this question and never had to.
+
+// THE SAME READING FOR THE SAME REASON ALLOCATION ASKS FOR ONE: the duty value is a comparison
+// of acolytes made after the sow, so no offer carries it and the board cannot work it out.
+function almsAsk(){
+  if (!SERVED) return;
+  var q = almsQuestion();
+  if (!q || (ALMS && ALMS.at === q.at) || ALMS_ASKING === q.at) return;
+  ALMS_ASKING = q.at;
+  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
+    ALMS_ASKING = null;
+    ALMS = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
+            bonus: said.duty_value_bonus, silver: said.silver_cost};
+    render();
+  }, function(trouble){
+    ALMS_ASKING = null;
+    note(String((trouble && trouble.message) || trouble));
+  });
+}
+
+function almsSame(a, b){ return a.silver === b.silver && a.wheat === b.wheat; }
+
+function almsPaid(){ return almsPaidTotal() > 0; }
+
+function almsPaidTotal(){ return S.alms.silver + S.alms.wheat; }
+
+// THE GROUP THIS PAYMENT BELONGS TO, narrowed the way allocation's is: one sow, one tile, and
+// every turn still on offer under them. Null while the offers disagree about the sow, because a
+// payment answered against two different walks would be answering two questions at once.
+function almsQuestion(){
+  var said = chosenResolution();
+  if (!LIVE_TURN || !said || said.unbuilt || said.resolution !== "give_alms_paid") return null;
+  var live = liveStillOffered(true), first, i, j;
+  if (!live.length) return null;
+  first = live[0];
+  for (i = 1; i < live.length; i++){
+    if (live[i].origin !== first.origin) return null;
+    if (live[i].route.length !== first.route.length) return null;
+    for (j = 0; j < first.route.length; j++)
+      if (live[i].route[j] !== first.route[j]) return null;
+  }
+  return {live: live, id: first.id, duty: first.duty,
+          at: first.duty + "@" + first.origin + ":" + first.route.join(",")};
+}
+
+function almsReading(){
+  var q = almsQuestion();
+  return (q && ALMS && ALMS.at === q.at) ? ALMS : null;
+}
+
+// WHAT THIS TILE WILL ACCEPT IN ALL, which is what the count is read against.
+//
+// NOT THE DUTY VALUE, THOUGH IT USUALLY IS. The ceiling is the duty value or what the seat can
+// afford, whichever is smaller: measured, the two agree in 154 of the 176 positions and the
+// ceiling is lower in 22, where the turn's own hire spends the silver before Give Alms resolves.
+// "Spend up to 3" over a tile that will take two is the board promising something the engine
+// refuses -- so the number comes off the offers, where it is exact and costs nothing.
+function almsCeiling(){
+  var q = almsQuestion(), most = 0, i, total;
+  if (!q) return 0;
+  for (i = 0; i < q.live.length; i++){
+    total = q.live[i].alms.silver + q.live[i].alms.wheat;
+    if (total > most) most = total;
+  }
+  return most;
+}
+
+// WHETHER ANYTHING THE PAYMENT COULD STILL BECOME WANTS ONE MORE OF `key`.
+//
+// AND IT MUST STILL BE REACHABLE FROM WHAT HAS BEEN PAID, which is the part that is easy to
+// leave out: there is no undo, so a payment only ever grows, and an offer spending less of
+// something than is already handed over is not a turn this press can reach. Asking the whole
+// group instead kept a stock boxed on the strength of an offer the player had already walked
+// past -- in the measured group that takes one silver and three wheat, a silver and two wheat
+// left wheat boxed because some OTHER offer took three of it with no silver at all.
+function almsWantsMore(key){
+  var q = almsQuestion(), had = S.alms[key], i, one;
+  if (!q || had === undefined) return false;
+  for (i = 0; i < q.live.length; i++){
+    one = q.live[i].alms;
+    if (one.silver >= S.alms.silver && one.wheat >= S.alms.wheat && one[key] > had) return true;
+  }
+  return false;
+}
+
+function almsPress(key){
+  if (!almsWantsMore(key)) return false;
+  // THE STOCK'S OWN CUE, which is what taxation's two steps already play for a resource.
+  sfxWake(); sfx(resourceCue(key));
+  var next = {silver: S.alms.silver, wheat: S.alms.wheat};
+  next[key] += 1;
+  S.alms = next;
+  render();
+  drawPlayerBoard();
+  return true;
+}
+
+// A PAYMENT IS STILL BEING ASKED FOR UNTIL SOMETHING HAS BEEN PAID, and not until the ceiling is
+// reached. Every payment the engine offers spends at least one, so the first press already names
+// a turn -- and a player who means to give less than the tile allows is answering, not stalling.
+function almsStillAsking(){
+  return !!(almsQuestion() && !almsPaid());
+}
+
+// WHAT HAS BEEN PAID, IN THE PANEL'S OWN ORDER, in the engine's own nouns. "wheat" and "silver"
+// are what the engine calls these and also what anybody calls them, so the sentence is built from
+// the keys rather than from a second table of words that could drift from the first.
+function almsSpent(){
+  var out = [], i, name, had;
+  // IN TITHE'S ORDER, which is the panel's: the counters are drawn in it and the sentence reads
+  // in it. A stock Give Alms never takes is never in the pair and so never reaches the list.
+  for (i = 0; i < TITHE.order.length; i++){
+    name = TITHE.order[i];
+    had = S.alms[name];
+    if (had) out.push(had + " " + name);
+  }
+  return out.join(", ");
+}
+
+function almsLine(){
+  var q = almsQuestion();
+  if (!q) return null;
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  var held = almsReading();
+  if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
+  // THE DUTY VALUE NAMES THE TILE AND THE CEILING COUNTS THE PAYMENT, and they are different
+  // numbers whenever the seat cannot afford the whole of it.
+  var ceiling = almsCeiling();
+  var said = almsPaid() ? almsSpent() : GEO.lines.almsSpend.replace("%s", String(ceiling));
+  return name + " (" + dvText(held) + ") \u2014 " + said
+       + " (" + almsPaidTotal() + "/" + ceiling + ")";
 }
 
 function sowClick(slug){
@@ -10035,7 +10270,7 @@ function pickDuty(slug){
 //
 // IT IS NOT ONLY FOR OPENING. The same press can close a question -- another action on the same
 // tile -- and a panel left arranging would keep offering presses for a turn nobody is taking.
-function dutyActionChosen(){ taxAsk(); allocAsk(); drawPlayerBoard(); }
+function dutyActionChosen(){ taxAsk(); allocAsk(); almsAsk(); drawPlayerBoard(); }
 
 // THE RESOURCES AN ACTION DOES NOT OWN, PUT DOWN IN ONE PLACE.
 //
@@ -10053,6 +10288,9 @@ function putResourcesDown(){
   // a question nobody is asking.
   S.alloc = null;
   S.allocNet = {};
+  // AND THE PAYMENT, for the same reason: it belongs to the duty action that asked for it, and
+  // choosing another action is choosing to stop giving alms.
+  S.alms = {silver: 0, wheat: 0};
 }
 
 // AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.

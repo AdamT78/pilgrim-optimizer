@@ -1500,6 +1500,15 @@ LINES = {
     # allocation's words: the sow counts down to none and says "N left", and allocation holds
     # exactly one, so there is nothing to count and only something to name.
     "allocInHand": "in hand",
+    # AND WHAT GIVE ALMS ASKS, WHICH IS A CEILING AND NOT A COUNT TO REACH. Allocation and
+    # taxation's step II both ask for an exact number of things; a payment may be any size the
+    # seat can afford up to the tile's, and stopping short is an answer rather than a half-
+    # answered question. So the line says "up to" and the confirm lights on the first press.
+    #
+    # AND THE NUMBER IS WHAT THE OFFERS WILL TAKE, not the duty value: measured over the corpus
+    # they agree in 154 of 176 positions and the offers take less in 22, where the turn's own
+    # hire spends the silver first.
+    "almsSpend": "spend up to %s",
     "sowOpen": "Pick up Acolytes and Sow",
     "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been

@@ -1151,6 +1151,56 @@ def test_the_owner_s_board_names_them_and_only_its_own(page, stack, tables):
         "%s against %s" % (sorted(held), sorted(stack["offStack"])))
 
 
+def test_the_payment_box_is_drawn_off_the_offers_and_takes_no_room(page):
+    """The box Give Alms puts round a stock, and the two things about it that can go wrong.
+
+    IT IS DRAWN OFF WHAT THE ENGINE OFFERS AND NEVER OFF THE PANEL'S OWN FIGURES. What a payment
+    may draw on is settled after the sow and after any hire -- a Mill hired this turn produces the
+    wheat it then pays with -- while the figures beside it are the position before all of that.
+    Measured over the scenario corpus: the two differ in 60 of the 176 Give Alms positions, and
+    in 5 the panel shows FEWER than the payment will accept, one reading nought wheat against a
+    payment of two. A box drawn from `seat.resources` would be wrong on exactly those.
+
+    AND IT TAKES NO ROOM, which is the other half. The panel is 23px of clear space above the
+    icons and 18.5 below the labels, and the box stands 5 proud at each end -- but it stands
+    there out of flow. A box in the flow would push SPECIAL ACTIVITIES and the panel's own bottom
+    edge down the moment a payment opened, and put them back when it closed, so the player board
+    would change height twice a turn.
+
+    AND ONLY THE SEAT THAT IS PLAYING IS ASKED. An opponent's stocks are not what this turn
+    spends, and their board takes no press -- the same rule the arrangement follows.
+
+    Falsify: gate the box on the viewed seat; read the figures instead of the offers; let the box
+    into the flow; drop either rule from the stylesheet.
+    """
+    import re
+    start = page.index("function drawPlayerBoard(){")
+    board = page[start:page.index("function slotKind(", start)]
+
+    assert "seat.acting && almsQuestion()" in board, (
+        "the payment box is not gated on the seat that is playing")
+    assert "paying && almsWantsMore(" in board, (
+        "the box is not drawn from what the offers still want")
+    # AND THE FIGURES ARE NOT WHAT DECIDES IT. The condition may not consult the seat's stocks,
+    # which is the one source that is wrong for this question.
+    condition = board[board.index("if (paying &&"):][:120]
+    assert "seat.resources" not in condition and "store[1]" not in condition, (
+        "the box is decided from the panel's own figures: %s" % condition)
+
+    cell = re.search(r"#mine \.pm-pay\{([^}]*)\}", page)
+    mark = re.search(r"#mine \.pm-paybox\{([^}]*)\}", page)
+    assert cell and mark, "the payment box has no rule, so the class is set and nothing is drawn"
+    assert "position:relative" in cell.group(1), (
+        "the cell is not the box's containing block, so the box would be placed against the "
+        "page: %s" % cell.group(1))
+    assert "position:absolute" in mark.group(1), (
+        "the payment box is in the flow, so the panel grows when a payment opens: %s"
+        % mark.group(1))
+    assert "pointer-events:none" in mark.group(1), (
+        "the box takes the press itself rather than the column it is drawn round: %s"
+        % mark.group(1))
+
+
 def test_the_cube_of_whoever_is_playing_carries_the_mark(page):
     """Whose turn it is, said on the cube that already stands for that player.
 
