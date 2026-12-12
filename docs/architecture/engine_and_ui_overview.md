@@ -283,6 +283,35 @@ answers for one offered turn, which the page asks once when it has narrowed to a
 action. Nothing derived enters a decision: the transcript records only what was chosen, so two
 turns cannot differ by a number the engine worked out.
 
+That reading publishes two numbers and not one, and the second is worth the paragraph. **Four of
+the game's resolutions raise their own duty value inside their own branch** — the Infirmary buys
+allocation a move and ordination a step, the Road Engineer pays for more road, the Alms House
+lets a seat give more away — and `duty_value_for_action` deliberately stops short of all four,
+because the reading stops where resolution starts. The base is all that function can honestly
+give.
+
+The line above the tiles counts against the raised one, though. **411 allocation offers in the
+corpus take more moves than their unraised duty value**, every one of them from an Infirmary the
+seat owns or hires, and the line printed the unraised one: "Allocation (DV 1) — move an Acolyte
+(2/1)", a board telling a player they have spent two of their one move.
+
+So the projection asks the turn rather than restating the four branches: `capture_duty` applies
+the offered turn in a sandbox and reads `effective_duty_value` off the turn's own
+`duty_resolution` event, with the amount and its source off the bonus event beside it. That is
+`position_at`'s rule wearing different clothes — ask the engine again rather than remember what it
+would answer — and it costs 2.4ms on a payload the board reads once per narrowed turn rather than
+once per offer. A copy of the arithmetic in `pilgrim/io/board/` would be a fifth opinion that
+drifts, and `duty_enhancements.py` already lists entries marked unimplemented, so a fifth source
+is coming. Measured over the corpus: 3,890 readings, 539 carrying a raise, from three sources —
+the Infirmary 443, the Alms House 92 and the Road Engineer 4, the last of which raises by **two**,
+so nothing may assume a bonus is one.
+
+The board prints both numbers and names what raised it: "DV 2 + 1 (Infirmary)". The total alone
+over a tile drawn with a 2 on it reads as a board that cannot add up, while the arithmetic is
+something a player can check against the tile in front of them. Three lines print a duty value and
+all three compose it in one place, through the two tables the page already carries — two of the
+four sources are buildings and two are Special Activities.
+
 ### Taxation, the first duty action that asks something of its own
 
 It is worth reading as the worked example. Step I takes any resource and step II takes the duty
@@ -389,6 +418,93 @@ is in the air, the other is what says the question has been answered at all.
 Beyond that the server did not change for any of this, and the engine's publishing did not either.
 `legal()` publishes each action's fields as `dataclasses.asdict`, so `allocation_moves` was already
 there, and `duty_text.json` already gave Allocation its `engineAction`.
+
+### Give Alms, where the answer is a pair and the panel cannot be trusted
+
+Taxation's answers accumulate and allocation's arrangement is compared whole. Give Alms is the
+second of the whole kind, and it is worth reading for a different reason: it is the one question
+where the obvious source of truth is the wrong one.
+
+The engine offers **one whole turn per mix of silver and wheat it would accept**, so the board
+narrows to one rather than adding two numbers up. A part-payment is itself a complete legal
+payment — unlike taxation's step II, which accumulates towards a count the duty value fixes — so
+the confirm lights on the first press rather than at the ceiling.
+
+What may be pressed comes off the offers and never off the panel, and that one test does the work
+of three. A stock is pressable while something still on the table takes more of it than has been
+paid and still spends everything already handed over. A seat holding none of a stock is offered no
+turn that spends it, so it is never boxed; at the ceiling nothing wants more of anything, so every
+box goes at once. Neither is written down — both follow. The second half of that test is not
+decoration: without it, in the group that takes one silver and three wheat, a silver and two wheat
+left wheat pressable on the strength of an offer taking three wheat and no silver, which the
+player had already walked past.
+
+**The panel could not have answered it anyway**, and this is the part that generalises. What a
+payment may draw on is settled after the sow and after any hire — a Mill hired this turn produces
+the wheat it then pays with — while the figures on the player board are the position before all of
+that. They differ from what the offers take in **60 of the 176** Give Alms positions, and in
+**five** the panel shows *fewer* than the payment will accept, one reading nought wheat against a
+payment of two. A board deducting its own figures would have counted that seat past zero. It is
+the same trap the duty-value bonus had and takes the same answer: ask the engine.
+
+The previous board reached the same conclusion by the same route. `tools/ui_debug/play_view_turn.js`
+asks its offered combinations whether any takes more of a stock than is selected, calls it
+`needs_more`, and never consulted a seat's resources for this question at all.
+
+Two measurements shaped the rest of it. The offer set is exactly "every mix you can afford, up to
+the ceiling" in **all 176 groups**, which is why **none of the 315 payments** needs a step through
+a mix the engine does not offer — pressing towards one never passes through a refusal. And the
+ceiling is the duty value or what the seat can afford, whichever is smaller: the two agree in
+**154 of 176** and the ceiling is lower in 22, where the turn's own hire spends the silver before
+Give Alms resolves. "Spend up to 3" over a tile that will take two is the board promising what the
+engine refuses, so the count comes off the offers.
+
+On the panel the box is drawn round the whole resource column rather than round the icon, which is
+not a style preference: silver is drawn 34px wide and wheat 18.7, so a frame hugging each made the
+pair a comparison the artwork always loses. It is absolutely positioned inside the column, five
+pixels proud at each end, over the 23px of clear panel above the icons and the 18.5 below the
+labels — out of flow, so the panel is the height it was whether a payment is open or not. That
+last point is the requirement, not a detail: a box in the flow would move SPECIAL ACTIVITIES and
+the panel's own bottom edge twice a turn.
+
+## What narrowing cannot reach yet
+
+The board's whole method is narrowing: it filters the engine's offers by what has been answered
+and the confirm lights when one is left. That has a measurable limit, and it is worth stating
+plainly because it looks like a bug from the outside — the confirm stays dark over a board where
+every question the player can see has been answered.
+
+`liveStillOffered` narrows on the sow route, the duty tile, the resolution, the tithe resource,
+taxation's two answers, the allocation arrangement and the Give Alms payment. It narrows on
+nothing else. So two turns that agree on all of those and differ in **which building was hired**,
+**how that hire was paid for**, **which route building the sow used**, **which location the route
+omitted**, or **how the Bank substituted a resource** both survive the filter, and the press would
+have to pick between them.
+
+Measured across the scenario corpus there are 3,652 distinct answer-sets the board can reach, and
+**841 of them — 23 per cent — still name more than one turn**. The causes, counted by what the
+remaining turns differ in, are led by `sow_route_omitted_location` alone at 182; then
+`hire_payments` together with the route building's id and source and the omitted location at 132;
+`hire_payments` alone at 99; and the omitted location with the secondary route building at 85. By
+resolution the weight sits where the turns are: allocation 287, tithe 224, taxation 54, the two
+produce actions 47 each, Build Roads 45, Give Alms 41 and its donate-building sibling 35.
+
+Give Alms is worth reading as the before-and-after, because it is the most recent answer added.
+Before the payment narrowed anything, the board could reach 3,513 answer-sets of which 887 were
+ambiguous, and 87 of its own 176 Give Alms sets — **very nearly half** — named more than one turn.
+Afterwards it reaches 3,652 sets of which 841 are ambiguous, and 41 of 315 Give Alms sets, or 13
+per cent. Each answer the board learns to ask splits the sets finer and leaves fewer of them
+holding two turns; none of them makes anything worse.
+
+The consequence a player meets is specific. In `give_alms_hire_mill_market_wheat3_001` a seat may
+legally give one wheat, but two turns offer that payment and differ only in which building the
+turn hires — so the confirm is dark at (1/3) and (2/3) and lights at (3/3), where three wheat
+happens to be offered by exactly one turn. The payment is answered; the hire behind it is not.
+
+What this does not mean is that the board is holding a rule. It refuses to send a turn nobody
+chose, which is correct; what is missing is a question, not a filter. The order worth taking them
+in is the order of that count — the omitted location first, then the hire payments — because
+between them they account for most of the 841.
 
 ## Hand-written scenarios
 
