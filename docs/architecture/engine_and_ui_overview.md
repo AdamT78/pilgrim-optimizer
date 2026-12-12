@@ -499,12 +499,32 @@ holding two turns; none of them makes anything worse.
 The consequence a player meets is specific. In `give_alms_hire_mill_market_wheat3_001` a seat may
 legally give one wheat, but two turns offer that payment and differ only in which building the
 turn hires — so the confirm is dark at (1/3) and (2/3) and lights at (3/3), where three wheat
-happens to be offered by exactly one turn. The payment is answered; the hire behind it is not.
+happens to be offered by exactly one turn. The payment is answered; the hire behind it is not
+carried.
 
-What this does not mean is that the board is holding a rule. It refuses to send a turn nobody
-chose, which is correct; what is missing is a question, not a filter. The order worth taking them
-in is the order of that count — the omitted location first, then the hire payments — because
-between them they account for most of the 841.
+**That distinction is the whole of it, and it is easy to state backwards.** The hire is not a
+question the board fails to ask. `takeHireOf` writes the viewer's seat into the row's `hiredBy`,
+the card takes the player's colour, and the terms line stops offering a price — the player says
+"hire the Mill" and the board shows that they said it. What does not happen is the answer reaching
+the filter: `liveStillOffered` has thirteen clauses, covering the route, the duty, the resolution,
+ordination's step kind, the tithe, Taxation's two answers, the allocation arrangement and the Give
+Alms payment, and `HIRED` appears in none of them. So the board asks, paints the answer, and then
+throws it away when deciding which of the engine's turns are still live.
+
+That is the same shape the payment had before it was carried: the offers held
+`alms_payment_silver` all along and nothing dressed it onto them. The work is a dressing and a
+clause, not a new control.
+
+Measured against the same 841, by what each missing clause would resolve: carrying the **hire**
+the board already marks — which building, from whom, and how it was paid for — leaves 497, so it
+settles 41 per cent on its own. Carrying the **sow's route buildings and its omitted location**
+leaves 319, or 62 per cent. The **Bank's substitution** leaves 815 and is worth 3 per cent. The
+two that matter taken together leave **83 of 841**, which is ninety per cent of the dark confirms;
+all three leave 47.
+
+So the order is the hire and the route together, and the question to settle before either is
+whether the route's omission and its route buildings are also already answered on the board and
+merely not carried. If they are, ninety per cent of this is one coherent change rather than two.
 
 ## Hand-written scenarios
 
