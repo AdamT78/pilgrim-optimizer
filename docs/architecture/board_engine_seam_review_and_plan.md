@@ -1,0 +1,697 @@
+# Board and engine seam: review results and implementation plan
+
+Reviewed on 12 December 2026 at commit `14342a0`, in answer to `_probe/review_prompt.md`. Revised
+four times the same day, through three rounds of comments in `_probe/review_reply.md`,
+`_probe/review_reply_2.md` and `_probe/review_reply_3.md`; the last section lists what changed
+each time.
+
+Nothing in the plan has been implemented. The measurement scripts are saved in
+`_probe/seam_measurements/`, which git ignores.
+
+## Verdict
+
+Keep the flat enumeration of whole turns, and keep "narrowing, not building". Change what the
+board narrows.
+
+Today the page narrows the engine's raw fields with the hand-written clauses of
+`liveStillOffered`, and joins the sow tree to the offer list by parsing a node id. Nothing states
+which answers the board can give, so nothing can check that those answers tell every pair of
+offers apart.
+
+The recommendation is one projection in `pilgrim/io/board/` that gives each offered turn its
+answers in the board's own terms, with decision ids on the sow tree's leaves. The page then keeps
+one table of questions and one generic match, and the invariant has something to be stated on.
+
+## Terms used here
+
+- **Offer**: one `FullTurnAction` from `legal_actions`, with its decision id.
+- **Answer set**: everything a player can tell the board about a turn: where they walked, which
+  tile, which action, and so on.
+- **Ambiguous answer set**: one that still names more than one offer, so the confirm stays dark.
+- **Board coordinates**: the sow as the player walks it. Under Cloisters that is the candidate
+  path plus the tile given up, which is not the `route` the action keeps.
+- **Second spelling**: an offer that differs from another only in the order of its kept `route`
+  and reaches the same position.
+- **Top-level corpus**: the 318 files in `scenarios/`, holding 5,336 offers.
+- **Whole corpus**: those plus the nine in `scenarios/playtest/`, 327 positions and 7,952 offers.
+- **Played games**: seven seeded random games from dealt setups at two, three and four players,
+  317 positions and 79,641 offers.
+- **Live question**: one that the offers still standing disagree about. Only a live question is
+  asked.
+
+## Findings
+
+### 1. The route filter switches itself off, and a parser fix would not repair it
+
+`walkedSoFar` splits the node id on `/` and calls `Number()` on each part. A Cloisters leaf ends
+in `|<tile>` and a Dormitory recording starts with `r2:`, so it returns null and the whole route
+block of `liveStillOffered` is skipped.
+
+| Check | Result |
+|---|---|
+| Page's own function over the recorded trees | null at 80 of 80, 36 of 36 and 10 of 10 leaves (default, Cloisters loop, Dormitory) |
+| Four random 2-player games (seeds 1111, 808, 7, 42) | 32 of 152 turns had barred leaves; in 31 of them every leaf was barred |
+| Parser patched to drop the stage and the bar | no offer survives at 80 of 80, 36 of 36 and 19 of 19 leaves (`kogge_and_cloisters_2p`, `cloisters_loop_2p`, `movement_2p`) |
+
+The last row is the important one. The id holds the candidate path the player walked, which is
+one placement longer than the `route` the action keeps. Comparing the two can never match, so
+parsing better turns "does not narrow" into "filters everything away".
+
+`sow.py` already says "The page never parses it". `walkedSoFar` is the only place that does.
+
+### 2. The hire is asked but not carried, and what pays for it is never asked
+
+`takeHireOf` only repaints the card. `HIRED` appears in no clause of `liveStillOffered`.
+
+Against the overview's 841 ambiguous sets (top-level corpus, ordination matched by its full step
+tuple):
+
+| Carried | Sets settled |
+|---|---|
+| Which building was pressed (`hired_building_id`) | 28 (3%) |
+| What the hire is paid with (`hire_payments`) | 344 (41%) |
+| Both | 344 (41%) |
+
+The building the board already marks is worth 3%. The 41% is entirely the payment resource, and
+no control asks it. So this is a dressing, a clause and a new control.
+
+### 3. The measurement, in board coordinates
+
+The overview's 3,652 sets and 841 ambiguous key on `(origin, route)`, which the board cannot
+express under Cloisters. They also match ordination by its full step tuple, where the page's
+clause matches by step kind only. Matching as the page does gives 3,639 and 844 over the same 318
+scenarios. The corpus is the same in both; only the key differs.
+
+The table is over the top-level corpus, with the walk taken as the player walks it and ordination
+matched as the page does. The last column is the same count once the engine keeps one spelling
+per sow, which is step 3 of the plan.
+
+| What the board carries | Answer sets | Ambiguous today | Ambiguous after step 3 |
+|---|---|---|---|
+| Walk joined to offers, nothing else | 4,646 | 480 | 405 |
+| + which buildings are hired | 4,747 | 479 | 410 |
+| + what each hire is paid with | 5,067 | 205 | 119 |
+| + ordination count, donated building, construct answers | 5,203 | 133 | 43 |
+| + Bank, Wagon Yard, Scriptorium, Customs House | 5,246 | 90 | 0 |
+
+The 90 left today cannot be asked away. See finding 6.
+
+**The first two rows moved when the hire became declinable** (#501): 394 to 405, and 393 to 410.
+The second row now RISES. Each of the 51 new offers is a turn that declines a hire, and carrying
+which building is hired cannot tell it from its hired twin -- the twin names a building and it
+names none, but they share every other answer only once the payment is carried too. So step 6a
+alone makes the count worse and step 6b is what repays it; the two should land together rather
+than as separable pull requests. The rows below are unaffected, and the zero still holds.
+
+After step 3 the last row is zero in every source measured. So the separation invariant can be
+stated as an absolute: no two offers share a complete answer set.
+
+| After step 3, carrying | Top-level corpus | Playtest corpus | Played games |
+|---|---|---|---|
+| Walk joined to offers, nothing else | 405 | 75 | 10,983 |
+| + which buildings are hired | 410 | 75 | 9,544 |
+| + what each hire is paid with | 119 | 75 | 1,708 |
+| + ordination count, donated building, construct answers | 43 | 0 | 0 |
+| + Bank, Wagon Yard, Scriptorium, Customs House | 0 | 0 | 0 |
+
+The weights differ by source:
+
+- In played games the payment settles 71% of the ambiguous sets, and about 70% in the top-level
+  corpus.
+- In the playtest corpus the hire settles nothing. Those nine positions are written by hand, own
+  their buildings and hire none.
+- Carrying the smaller answers before the hire would leave 338, 0 and 10,352.
+
+Played games are random play, and the three- and four-player ones stop at the turn limit.
+
+### 4. Turns no press can reach
+
+264 of the 5,336 offers in the top-level corpus survive no sequence of presses:
+
+- 220 are `build_roads_deferred`, which `duty_text.json` already declares as not built.
+- 24 are `construct_building_and_road_deferred`. No box names that resolution.
+- 20 are ordinations that mix `ordain` and `mission` steps. Each box matches one kind only.
+
+A count of ambiguous sets cannot see these. A further 14 groups differ only in ordination step
+count, which nothing asks.
+
+### 5. Committed steps are never sent
+
+The built board calls `sendDecision` four times, always with `"action"`, and never reads
+`LEGAL.turn_step`. In the whole corpus 65 of 327 positions offer 239 committed steps. In the four
+random games above, 57 of 152 turns offered at least one.
+
+### 6. Second spellings (an engine finding)
+
+Two offers can share the same walk and the same tile given up, and differ only in the order of
+`route` (`0->1` and `1->0`). No gesture can separate them.
+
+| Where | Offers | Second spellings |
+|---|---|---|
+| Whole corpus | 7,952 | 962 (12%), all under Cloisters |
+| The 3-player position of finding 7 | 108,626 | 72,517 (67%), in 24,616 groups |
+
+- Every corpus group reaches the identical position after `end_turn`. So did all 150 groups
+  sampled from the large position.
+- In the large position 1,398 of the groups have no tile given up, so this is not only a
+  Cloisters matter. The corpus does not show that.
+- One spelling each leaves 4,706 of the 5,336 top-level offers, and 36,109 of the 108,626.
+- 90 of the groups are what remains at the bottom of the table in finding 3.
+
+This is the allocation story again ("858 ways of doing 42 things") and it costs search as much as
+the board.
+
+### 7. Size at late-game positions
+
+Measured on the committed code, at round 18 of games reached by seeded random play on the printed
+timeline:
+
+| Position | Offers | `/actions.json` | `legal_actions` | `/sow.json` |
+|---|---|---|---|---|
+| 2 players, seed 1 | 7,796 | 13 MB | 0.25 s | 0.9 s |
+| 3 players, seed 1 | 108,626 | 192 MB | 6.0 s | not finished after 30 s |
+
+One decision also enumerates four times today: once for each payload and twice inside `/decide`.
+
+The sow tree is slow because it recomputes every action's candidate paths at every node. Over the
+whole corpus it takes 5.8 s against 0.2 s for the enumeration itself.
+
+Dressing every offer is bounded, as long as each distinct sow's walks are worked out once. At the
+108,626-offer position it adds 1.2 s to the enumeration (1,206 distinct sows). Worked out once per
+offer it took 30 s. Sent as answers, that position is 44 MB raw and 1.0 MB gzipped.
+
+Narrowing in the page is not a cost. The page's own `liveStillOffered`, run under node over 36,109
+synthetic offers that all agree on sow, tile and resolution, takes about 1 ms per press. That
+figure is the reviewer's, from `_probe/review_reply_3.md`.
+
+### 8. The filter's tests use ids typed by hand
+
+The harness in `tests/action_board/test_action_board_v2_grid.py` sets `WALK.at = "1"` and
+`WALK.leaf = "1/2"`. It never feeds the filter an id that `node_id` produced, which is why
+finding 1 passed every test.
+
+## Answers to the four questions
+
+**1. Is filtering by field equality the right coupling?** No, but the alternative is not a
+different engine.
+
+- *Field equality in the page (today).* Cheapest per answer. The page must know the engine's
+  schema and coordinates, and completeness cannot be stated.
+- *Answers dressed at the seam (recommended).* One place owns the mapping, the page is generic,
+  answers are order-free, and it works from a recording.
+- *Partial action sent to the server.* Needs the same vocabulary, adds a round trip per press,
+  and gives the server a decision model. Worth it only for narrowing by the walk, if positions
+  stay as large as finding 7 after step 3.
+- *Question-at-a-time engine.* No. It makes half-turns describable, which `route_hire_design.md`
+  already retreated from, and it loses canonicalisation across questions.
+
+**2. What invariant, enforced where?** Three parts:
+
+- *Separation.* No two offers share a complete answer set. Until step 3, offers that do must
+  reach the same position.
+- *Reachability.* Every offer can be reached by answering only the questions that are live when
+  they are asked, or is on a named not-drawn list.
+- *Exhaustiveness.* Every `FullTurnAction` field is claimed by one answer or named as attributed.
+
+Enforce it in the builder at runtime, by publishing the groups no answer can separate. Back it
+with a fast-lane test over the corpus. The old `tools/play_server.py` had this guard as
+`_residue_fields`; it is worth bringing back without that file's question ordering.
+
+**3. Is the node id a mistake?** The string is fine as an opaque key. Parsing it is the mistake. A
+structured position would have parsed and still compared a candidate path with a kept route. Put
+decision ids on each leaf instead.
+
+**4. Does pay-per-use still hold?** Yes, for `legal_actions`. It does not argue against dressing
+at the seam, where `Session.legal()` already makes a pass that search never runs. The rule to
+write down: what follows from the action and static config may ride on an offer; what needs the
+state after the sow stays pay-per-use.
+
+## Recommended design
+
+Each offer carries its answers, built once on the server from the action and the engine's own
+helpers (`allocation_outcome`, the Cloisters candidate functions `sow.py` already uses):
+
+```json
+{
+  "token": "...",
+  "questions": [{"name": "hire", "label": "which building is hired", "can_be_none": true,
+                 "match": "exact"}],
+  "offers": [
+    {"id": "turn:sow:...", "answers": {"tile": 5, "resolution": "give_alms_paid",
+     "alms": [0, 1], "hire": "mill", "payment": {"mill": "wheat"}}}
+  ],
+  "inseparable": [["turn:sow:...", "turn:sow:..."]]
+}
+```
+
+Each leaf of the sow tree lists the offers it stands for:
+
+```json
+{"decision": "selected_duty", "lit": [3, 5], "offers": ["turn:sow:...", "turn:sow:..."]}
+```
+
+The page keeps one table: each question, where its answer is read from, and how it matches. Each
+control lights from the offers that survive every other answer, which is `ignoreWholeAnswer` made
+general. A row can also say "not answered yet", because an untouched Give Alms pair or an
+untouched allocation matches no offer.
+
+### Which questions are asked
+
+A question is asked only while it is live, which means the offers still standing disagree about
+it. This is one rule for every answer, stated once:
+
+- **Where they all agree, nothing is asked.** The answer is implied in that position, the way a
+  route building is. If it is a hire, the board says the building is in use and what it costs.
+- **Where they disagree, the question is asked.** For an answer that can be "none", such as a
+  hire or a Bank payment, leaving it unpressed stands for "none" only where "none" is among the
+  live values. Otherwise it has to be pressed.
+- **It must not be an equality filter.** Treating an unpressed hire as "no building" would filter
+  every offer away wherever each remaining offer hires the same building. In the top-level
+  corpus that is 155 groups. In the 99 groups where offers disagree about hiring, all 99 include
+  not hiring, so the default is safe there.
+
+Those two counts group offers by every answer except the hire and its payment, with one spelling
+per sow, which is the key the rule itself uses. By origin, kept route, tile given up, tile and
+resolution they are now 0 and 50; without the tile given up, 0 and 40.
+
+**Those last two were 34 and 16, and 25 and 15, before the hire became declinable** (#501). The
+Well, Quarry, Chapel and Mint were offered only with their hire, so under the simpler keys every
+such group had no way to decline; the engine now offers the plain action beside the hired one and
+there are none. The rule is unchanged and still necessary -- 155 groups under its own key still
+have no "none" among their live values, because a hire carried through a sow or demanded by a
+route leaves none -- but the worked example that motivated it has gone, and the four Duty Bonus
+buildings are no longer where to look for it.
+
+The split in the two tables below is static: it says what can ever be a question. Whether a
+question is live depends on the player's other answers, so the page works that out.
+
+The rule is written once. Its parameters are in the sheet's question table on the server: which
+answers can be "none", and how each one matches. The page reads them from the payload and the
+tests read the same module. Its logic exists only in the page's filter. The tests state
+properties of that filter and do not narrow anything themselves.
+
+### Who works out what
+
+- **The server** publishes each offer's answers, a label for each question, and `inseparable`:
+  groups of offers that share every answer, which no press can ever separate. It should be empty
+  after step 3.
+- **The page** works out which questions are live: those that still differ among the offers left
+  after the player's answers. That is a comparison of published values, so it stays inside
+  "filter and reveal". The status line names those questions with the server's labels: as still
+  to answer where the page has a row for them, and as not askable on this board yet where it
+  does not.
+
+### Which fields are answers and which are attributed
+
+Every `FullTurnAction` field is in exactly one of these two tables. Step 1 publishes them and
+holds them against `dataclasses.fields`.
+
+| Answer | Fields |
+|---|---|
+| walk | `origin`, `route`, `sow_route_omitted_location` |
+| tile | `selected_duty` |
+| resolution | `resolution` |
+| ordination | `ordination_steps` |
+| tithe | `tithe_resource` |
+| tax I | `taxation_step1_resource` |
+| tax II | `taxation_step2_resources` |
+| allocation | `allocation_moves` |
+| alms | `alms_payment_silver`, `alms_payment_wheat` |
+| donated building | `donate_building_id` |
+| construct | `construct_plan`, `construct_building_id` |
+| hire | `hired_building_id` |
+| payment | `hire_payments` |
+| Bank | `bank_payment_building_id`, `bank_payment_replaced_resource`, `bank_payment_silver_amount`, `bank_payment_hired_building_id` |
+| Scriptorium | `effective_acolyte_building_id` |
+| Customs House | `taxation_majority_building_id` |
+| Wagon Yard | `free_hire_enabler_building_id`, `free_hire_target_building_id` |
+
+That is 25 fields in 17 answers. The other 10 are attributed: they follow from an answer and are
+never asked.
+
+| Attributed field | Follows from | Evidence over the whole corpus |
+|---|---|---|
+| `sow_route_building_id`, `sow_route_secondary_building_id` | the walk | no two offers differ only in these |
+| `sow_route_building_source`, `sow_route_secondary_building_source` | the building, which stands in one place in a position | one source per building in all 34 and all 8 cases |
+| `hired_building_source` | the same | all 27 cases |
+| `bank_payment_building_source` | the same | all 9 cases |
+| `effective_acolyte_building_source` | the same | both cases |
+| `taxation_majority_building_source` | the same | both cases |
+| `free_hire_target_building_source` | the same | the one case |
+| `action_type` | constant | not applicable |
+
+The last three source rows rest on one or two examples. The step 1 test therefore checks the
+claim itself, and fails if a building is ever offered from two sources in one position.
+
+## Implementation plan
+
+Ten steps, numbered 0 to 9, each its own pull request with its own guard. Only step 3 changes
+what the engine offers, and step 9 is independent of the rest.
+
+### Step 0. Save the measurements (done)
+
+- `_probe/seam_measurements/` holds the 24 scripts behind this document, a README, and the output
+  each one printed when re-run from that folder.
+- Step 1 turns the corpus ones into tests.
+
+### Step 1. Guard first, no behaviour change
+
+- **Change:** add `pilgrim/io/board/offers.py`, which dresses each offer with its answers and
+  publishes the two tables above and the question table with each answer's parameters. Nothing
+  reads it yet.
+- **Guard:** new `tests/test_board_offer_sheet.py`.
+  - Every `FullTurnAction` field is in exactly one of the two tables.
+  - Each attributed field follows from its answer, over the whole corpus.
+  - Offers that share every answer are pinned at today's 212 groups over the whole corpus: 90
+    top-level and 122 playtest. After step 3 the guard asserts zero, not a number.
+  - In the slow lane, each such group reaches the same position, and the played games are a
+    third source.
+  - Wherever offers disagree about an answer that can be "none", "none" is among the values. It
+    is in all 99 such groups for the hire.
+  - The groups where every remaining offer hires the same building are kept as named cases for
+    step 5. There are 155, and since #501 none of them is one of the four Duty Bonus buildings:
+    each is a hire carried through a sow or demanded by a route, where there is genuinely no
+    "none" to offer.
+- **Effect:** adding a 36th field fails a test the day it arrives.
+
+### Step 2. One enumeration per position
+
+- **Change:** `Session` in `pilgrim/io/transcript.py` keeps the legal list for the position it is
+  in. `/actions.json`, `/sow.json` and `/decide` share it.
+- **Guard:** a test that counts enumerations across one decision.
+- **Effect:** four enumerations per decision become one.
+
+### Step 3. Engine: one spelling per sow (finding 6)
+
+- **Change:** the generator keeps one kept-route order per sow outcome: same origin, same
+  placements, same tile given up, everything else equal. The engine exposes every walk that ends
+  in the surviving spelling, and `sow.py` asks for those instead of matching route tuples, so no
+  walk stops being walkable. This is pruning category 5 in `search_and_pruning_model.md`.
+- **Old transcripts are translated on read and never rewritten.** Where
+  `pilgrim/io/transcript.py` matches a stored decision against the engine's offers, an id that is
+  no longer offered is resolved to the one offered turn that equals the stored `fields` in
+  everything but `route` order. It is exact, because the two reach the same position. The
+  allocation prune could not do this, because its removed turn had no equivalent.
+  - The stored decision stays as written, so `/transcript.json` returns the file as saved. The
+    token is a digest of the transcript, so it does not move.
+  - A decision with no stored fields is refused, as today.
+  - The file is not marked. The replay reports which decisions were read under the older
+    spelling, so the server can say so.
+- **Guard:**
+  - Capture tripwires before and after, with the diff reviewed.
+  - Every removed offer has a surviving twin that reaches the same position.
+  - A transcript recorded before the change replays to the same position, and its token is
+    unchanged.
+- **Also regenerated:** the captures and the `docs/audits` snapshots.
+- **Effect:** 630 of the 5,336 top-level offers go, and the 108,626-offer position falls to
+  36,109. The step 1 pin drops from 212 to zero, and from then on the guard asserts zero over
+  both corpora and the played games.
+- **Why here:** it needs step 1 first, because step 1's same-position check is its proof. It
+  comes before the page work so the payload in step 5 is designed against the smaller lists.
+
+### Step 4. Join the walk by id (finding 1)
+
+- **Change:** `sow.py` works out the walks once per position, builds the tree over every offer
+  including hiring ones, and lists decision ids on each leaf. The page deletes `walkedSoFar` and
+  keeps the offers under the node it stands on. The five recorded trees are re-recorded.
+- **Guard:** at every leaf of the nine playtest trees, the page's filter keeps exactly that leaf's
+  ids. This replaces the hand-typed ids of finding 8.
+- **Effect:** 394 ambiguous sets of 4,646, and the route clause can no longer switch itself off.
+- **Checked already:** in the 23 corpus positions with a resolution-level hire, the tree's walks
+  and lit tiles are identical with and without the hiring turns.
+
+### Step 5. The page narrows the answers through one table, in three pieces
+
+- **5a.** `/actions.json` carries each offer's answers beside its raw fields. Nothing reads them.
+  They are added in the route's projection, and `Session.legal()` is not changed.
+- **5b.** `liveStillOffered` becomes a loop over the table and reads the answers. The clause
+  filter stays in the page for this one pull request, as the thing to compare against.
+- **5c.** The raw fields leave `/actions.json`, in the board's projection. `Session.legal()`
+  keeps them: it fills each decision's stored `fields`, which step 3's translation reads. The
+  tests that change are the ones on that route in `tests/test_board_server.py`. The clause
+  filter, the dressing in `liveTurnOffers` and `allocNetOf` go. The status line names the
+  questions that still differ.
+- **Guard for 5b and 5c**, driven from leaves the server built and never from typed ids:
+  - For every offer in the whole corpus, giving the filter that offer's own answers keeps exactly
+    the offers that share them.
+  - Driving the page's own filter under node towards each offer in turn: every question it asks
+    removes at least one offer, the walk ends on that offer alone, and the confirm lights then and
+    not before. The 189 named cases of step 1 are among them.
+- **Speed is not a concern.** See finding 7. The side-by-side comparison in 5b is there for
+  behaviour.
+  - In 5b, the clause filter and the table filter keep the same ids after each answer.
+- **Give Alms (#499):** it becomes one row compared whole, like allocation. Nothing needs
+  unpicking.
+- **Effect:** no dark confirm without a reason. At the 7,796-offer position the payload falls
+  from 13.0 MB to 2.9 MB before compression.
+
+### Step 6. Hire (finding 2), in two parts
+
+- **6a.** Carry the pressed building as a live question, by the rule in the design section, and
+  never as an equality filter. Where every offer hires the same building, the board says it is in
+  use and what it costs. Alone this only splits off the no-hire turn (394 to 393).
+- **6b.** Add a payment control when the remaining offers disagree on what pays for a hire
+  (393 to 119).
+- **Why before step 7:** in played games the payment settles 71% of the ambiguous sets, and the
+  smaller answers 6% if they are carried first. The playtest corpus says the opposite only
+  because nothing is hired in it.
+
+### Step 7. The smaller answers, by weight
+
+- Donated building, construct answers and ordination count (119 to 43, and all 75 in the
+  playtest corpus). This also makes the 44 unreachable turns of finding 4 reachable.
+- Bank, Wagon Yard, Scriptorium and Customs House (43 to 0).
+
+### Step 8. Committed steps (finding 5)
+
+The board reads and sends `turn_step` decisions. This is a separate piece of work that the step 5
+table makes possible, because answers can be re-applied after a step is sent.
+
+### Step 9. The line says what an action pays, not only what it is worth
+
+Independent of steps 1 to 8, and of the seam: it needs only the duty reading, which already
+exists.
+
+- **The problem.** Four of the sixteen entries in `duty_enhancements.py` raise the effective duty
+  value, and the board now prints those as "DV 2 + 1 (Infirmary)". The other twelve change what
+  an action PAYS OUT or costs, and the board says nothing about any of them. So a seat with an
+  active Well takes Produce Wheat under a line reading "Produce Wheat (DV 1)" and receives two
+  wheat. The number on screen is not the number the player is owed, which is the trap
+  `engine_and_ui_overview.md` names in its own closing section.
+
+- **The two sentences are different shapes, and must stay different.** A duty-value raise changes
+  how many things you may do, and belongs inside the DV. A yield raise changes what the one
+  action pays, so the DV is left alone and the bonus goes on the payout side:
+
+      Allocation   (DV 1 + 1 (Infirmary)) -- move an Acolyte (2/2)
+      Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)
+
+  Produce is the clearest case because it asks nothing: the seat always takes the maximum, which
+  is the effective duty value plus the bonuses. Its line states an outcome rather than a question,
+  and never gates the confirm.
+
+- **Measured over the top-level corpus**, across 427 produce groups sharing a sow, a tile and a
+  hire: the amount received is the effective duty value plus +0 in 360 groups, +1 in 64 and +2 in
+  3. The three are two different sentences and the wording must tell them apart --
+  `produce_wheat_fields_and_well_001` is one acolyte on Fields and an active Well, which reads
+  "+1 Fields, +1 Well", while `produce_fields_chapter_house_two_acolytes_001` is Fields alone with
+  a second acolyte the Chapter House allowed, whose bonus scales, and reads "+2 Fields".
+
+- **No engine work.** Applying the turn already emits it. In the first of those two scenarios:
+
+      building_bonus         building=well   wheat_bonus=1 base_amount=2 total_amount=4
+                             player_bonus_amounts='1,1' player_bonus_sources='fields,well'
+      special_activity_bonus activity=fields wheat_bonus=1 base_amount=2 total_amount=4
+
+  So the reading can carry the payout the way it carries the raise: apply the offered turn in a
+  sandbox and report what the turn said. `player_bonus_sources` is already the list to print, and
+  `player_line_suppressed` on the Well's event says something already decides which event speaks
+  for the player -- the board should follow that rather than invent an order of its own.
+
+- **Scope beyond produce.** The same twelve cover Devotion and Silversmith (+1 piety, +1 silver,
+  each from both a building and a Special Activity), the Chapter House's second acolyte, the Road
+  Engineer's extra deferred road, and the Mill, which WAIVES up to two wheat of a cost rather than
+  adding a yield. The Mill touches Give Alms and ordination, so it interacts with the payment
+  ceiling built in #499 and should be checked against the alms line before any wording is settled.
+
+- **While a question that changes the payout is live.** The line states what the confirm would
+  send now, and names what the live question would add and what it costs. This is the
+  live-question rule applied to an explanation, and "say the price before the click that spends
+  it" from `design_principles.md`.
+
+      Unpressed:  Produce Wheat (DV 2) -- 3 wheat (+1 Fields). Well for hire: +1 wheat for 1 silver.
+      Pressed:    Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)
+
+  Not a range, which hides which press gets which number. Not silence until it is settled, which
+  falls exactly while the player is deciding. It costs one reading for the default offer and one
+  for each live value: which values change the payout is what the readings are asked to find
+  out, so it cannot be the test for which to ask. This arises wherever a hire can be declined, which since
+  #501 includes the Well, Quarry, Chapel and Mint -- the example above is a board state the game
+  can now reach.
+
+- **Guard.** For every produce offer in the corpus, the amount the line states equals the
+  resource delta of applying it; and the named sources are exactly the ones the turn's own events
+  report. Where a live question changes the payout, each named extra equals the difference to the
+  offer that takes it.
+
+## Decisions needed
+
+None are open.
+
+**The withheld plain action was a bug and is fixed** (#501). The Well, Quarry, Chapel and Mint add
+to an action rather than enabling it, so `legal_actions` now offers the plain turn beside the
+hired one, as allocation always did for the Infirmary. 18 of those forced hires were paid in a
+resource the action does not produce, so the player lost stock to a decision never offered. The
+repository's own audit vocabulary agrees: 15 hire frontiers that classified as "enabling" now
+classify as "improving".
+
+Two earlier questions are answered. "No hire pressed" means "hire nothing" only where not hiring
+is among the live offers. Saved transcripts are translated on read in step 3.
+
+## Will this hold for a four-player game online?
+
+Yes for the part this plan covers, which is how one seat picks a turn. An online game also needs
+server work the plan does not include, and one thing blocks any four-player game today.
+
+### Why the design holds
+
+- **Latency.** Every press is narrowed in the browser. The network is used once to read a
+  position and once to send a decision id with its token, so the sow never waits on the server.
+- **Authority.** The decision is still an id that the engine matches against its own offers,
+  which is what section 8 of `playable_board_plan.md` asks for.
+- **Four seats.** There is no hidden information, so one position serves every seat. Only the
+  acting seat needs the tree and the offers.
+- **Size on the wire.** Workable once the offers are sent as answers and compressed. At the
+  7,796-offer position of finding 7:
+
+| Payload | Raw | Gzipped |
+|---|---|---|
+| `/actions.json` as served today (sent uncompressed) | 13.0 MB | 186 KB |
+| The same offers as answers (step 5) | 2.9 MB | 72 KB |
+
+The 108,626-offer position is 1.0 MB gzipped as answers, before step 3 shrinks it. Step 2 stops
+four clients each causing an enumeration.
+
+### What it needs beyond this plan
+
+- **Seat identity.** `/decide` does not know who is asking, so any client holding the token can
+  play the acting seat. `/restart` takes no token at all.
+- **One decision at a time.** Requests run on threads and nothing locks the session, so the token
+  check and the apply are not atomic. The cache in step 2 needs the same lock.
+- **Telling the other three boards.** A board re-reads the position only after its own send, so
+  the other seats need polling or a push.
+- **Hosting.** The server holds one game in memory and binds to localhost.
+- **Watching a turn.** Because narrowing is local, the other seats see a turn arrive whole. The
+  answers from step 1 are what a remote board would animate. Several walks can end in the same
+  turn, so an id does not say which was walked; the acting board should send its leaf id
+  alongside, for display only.
+
+### The blocker today
+
+A four-player game cannot get past round 14. It is the turn limit described under "Found in
+passing": the 52nd turn is the last one the engine accepts. Over the board's server the refused
+End Turn is not caught by `/decide`, so the client gets a closed connection and no reply.
+Reproduced over HTTP at 4 players, seed 7, decision 123 of seeded random play.
+
+## How the numbers were measured
+
+The scripts are in `_probe/seam_measurements/`. Its README lists each one, what it measures and
+where this document uses it, and `recorded/` holds what each printed.
+
+- Python 3.13, calling `legal_actions` on the corpus. Scope and key are stated with each table.
+- Answer sets group offers by the fields named in each table row. The walk is recovered with the
+  same engine functions `sow.py` uses.
+- "Same position" means equal `GameState` after applying the offer and then `EndTurnAction`.
+- Page behaviour comes from running the template's own `walkedSoFar` under node.
+- Random games use `Session.start` and `random.Random(seed).choice` over `legal_actions`, so a
+  change in generation order changes the game that is played.
+- Played games are the seven listed in `recorded/ambiguity_one_spelling_by_source.txt`. They are
+  random play, and the three- and four-player ones stop at the turn limit.
+- Timings are from the sandbox on this machine, one run each.
+- Wire sizes are `json.dumps` of the payload, raw and through gzip at level 6.
+- The four-player blocker was sent as real requests to `tools.board_server`.
+
+## Found in passing, not part of this plan
+
+These are engine facts at commit `14342a0`. A fix for the first two was written and then removed
+at your request, so none of this is applied. Each deserves its own ticket.
+
+- **Games end early.** Every generated game ends when the ship reaches pilgrimage site 4. That is
+  19 completed rounds on the printed timeline (sites at rounds 1, 7, 14, 20) and 16 to 22 rounds
+  across 12 rolled seeds. The intended length is 26 rounds. The current rule is the "Fourth-season
+  game end" in `docs/rules/RoundEnd.md`.
+- **Three and four players stop sooner still.** A round is every player taking one turn. The
+  engine also counts individual turns and refuses any turn after the 52nd
+  (`max_absolute_turns` in `configs/timing.json`). 52 turns is 26 rounds for two players, but
+  only 17 full rounds for three and 13 for four. End Turn is offered and then refused.
+- **A Quarry hire is offered and then refused.** `produce_stone` hiring the Quarry from the market
+  for silver is offered to a seat with one silver and fails with "Resources cannot be negative".
+  Seen under seeded random play at 3 players seed 3 (decision 91) and 4 players seed 11
+  (decision 59).
+- **A hire that cannot be declined.** `_legal_action_variants_for_resolution` returns only the
+  hiring versions of Produce Wheat, Produce Stone, Devotion and Silversmith when the Well, Quarry,
+  Chapel or Mint can be hired. The plain action is not offered: across those four resolutions, 0
+  of 800 groups in the top-level corpus offer both. `overview.md` says a hire "must remain an
+  explicit decision". The refused Quarry hire above comes out of the same function.
+
+The turn limit and the Quarry hire are the same class of fault as the rest of this document: the
+engine offers a turn that cannot be taken. One guard covers the class: seeded random games at two, three and four
+players in which every offered action must apply. `turn_limit_in_the_engine.py` and
+`quarry_hire_refused.py` are that guard in script form.
+
+## What changed in each revision
+
+### First revision
+
+- **Step 0 added.** The measurement scripts are saved and re-run.
+- **One spelling per sow moved up**, from step 7 to step 3. It is no longer described as a
+  Cloisters matter, and it gained a transcript migration.
+- **The table step split in three** (now step 5), with a guard driven from server-built leaves.
+- **`undecided` became two things:** `inseparable` from the server, and the questions that still
+  differ, worked out by the page.
+- **Attributed fields listed**, with the evidence for each.
+- **Scope and key stated with each table.** The 3,639 and 844 against 3,652 and 841 is the
+  ordination key, not the corpus.
+- **Finding 2 restated** with the 28, 344 and 344 split.
+- **Finding 3 gained a column** for the counts after step 3.
+- **Dressing cost at scale measured** and added to finding 7.
+
+### Second revision
+
+- **The live-question rule added** to the design, in place of a default answer for the hire.
+- **The zero stated as an absolute**, over the top-level corpus, the playtest corpus and seven
+  played games. Step 1 pins 212 over the whole corpus until step 3 and asserts zero after it.
+- **Reachability restated** as answering only live questions, with a reference walk in step 1
+  that the page's filter must reproduce in step 5.
+- **Step order kept**, with the played-game weights that support it.
+- **A fourth item found in passing:** a hire that cannot be declined.
+
+### Third revision
+
+- **Step 9 added:** the line says what an action pays. Yield bonuses are a different sentence from
+  duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
+  currently says nothing about the twelve entries that are not duty-value raises. Measured, and
+  shown to need no engine work.
+
+### Fifth revision
+
+- **The hire is declinable** (#501), so the four Duty Bonus buildings no longer withhold the plain
+  action. The design section's worked example moved from 34 and 16 to 0 and 50, finding 3's first
+  two rows from 394 and 393 to 405 and 410, and step 9's caveat is gone because its example is now
+  reachable.
+- **Step 6a and 6b should land together.** Carrying the hire alone now raises the ambiguous count
+  rather than lowering it, because a declined turn and its hired twin part only on the payment.
+- **"Decisions needed" is empty.** The withheld plain action was the last open question and was
+  answered as a bug.
+
+### Fourth revision
+
+- **The live-question rule is written once.** Its parameters are in the sheet's question table and
+  its logic only in the page. Step 1 lost its reference walk, and step 5 tests properties of the
+  page's own filter.
+- **Old transcripts are translated on read**, not rewritten, and the file is not marked.
+- **Step 9 says what the line prints while a question is live.**
+- **Step 5c is pinned to the board's projection.** `Session.legal()` is untouched.
+- **The hire groups cite their key:** 189 and 65 under every other answer.
+- **Filter cost recorded** in finding 7, as measured in the third reply.
+- **Header and step count corrected** for step 9.
