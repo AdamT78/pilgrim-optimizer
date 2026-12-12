@@ -1058,7 +1058,10 @@ def test_city_to_east_candidates_share_kogge_cost_before_cloisters_is_settled() 
         if [step["value"] for step in candidate["steps"][:2]] == [0, "city->east"]
     ]
 
-    assert len(city_to_east_candidates) == 58
+    # 40 SINCE THE SOW KEEPS ONE SPELLING PER SET OF PLACEMENTS, from 58. Every hire text below
+    # is still among them, which is what this test is about: the 18 that went were the same hires
+    # sown in another order.
+    assert len(city_to_east_candidates) == 40
     assert {
         next(step["hire_text"] for step in candidate["steps"] if "hire_text" in step)
         for candidate in city_to_east_candidates
@@ -1746,14 +1749,20 @@ def test_kogge_and_cloisters_playtest_position_has_expected_totals() -> None:
             for step in candidate["steps"]
             if step["kind"] == "edge" and str(step["value"]) in CITY_REVERSAL_ARROWS
         )
-        assert len(server.payload["turn_candidates"]) == 991
+        # 781 SINCE THE SOW KEEPS ONE SPELLING PER SET OF PLACEMENTS, from 991. The arrows fall
+        # with it and not evenly: `north->city` is unchanged at 145 because a walk entering the
+        # City can only be ordered one way from these origins, while the three that a Cloisters
+        # walk can reach in either order lose a third of their occurrences. What the page DRAWS
+        # is unchanged -- the same arrows on the same spokes -- there are simply fewer candidates
+        # behind each one.
+        assert len(server.payload["turn_candidates"]) == 781
         assert len(page.encode("utf-8")) < 2_000_000
         assert reversal_occurrences == Counter(
             {
                 "north->city": 145,
-                "south->city": 252,
-                "city->east": 365,
-                "city->west": 338,
+                "south->city": 215,
+                "city->east": 256,
+                "city->west": 241,
             }
         )
     finally:
@@ -1774,9 +1783,14 @@ def test_kogge_and_cloisters_playtest_position_has_expected_totals() -> None:
             ),
         )
 
-    assert len(actions) == 1044
-    assert skipped == 909
-    assert against_flow == 543
+    # 781, 646 AND 352 SINCE THE SOW KEEPS ONE SPELLING PER SET OF PLACEMENTS, from 1044, 909 and
+    # 543. `against_flow` counts the turns whose walk crosses a City spoke the wrong way, which is
+    # the whole point of the Kogge, and it falls by more than a third: a walk that enters and
+    # leaves the City is exactly the shape that can be ordered two ways, so these were the turns
+    # most often spelled twice.
+    assert len(actions) == 781
+    assert skipped == 646
+    assert against_flow == 352
     assert max_on_any_duty_tile_after_turn <= 3
 
 
@@ -2279,61 +2293,55 @@ def test_playtest_positions_have_expected_refused_counts(
         server.server_close()
 
 
-def test_cloisters_route_permutation_spellings_land_in_the_same_state_record(
+def test_no_cloisters_route_order_spelling_is_offered_twice_any_more(
     corpus_actions, playtest_actions
 ) -> None:
-    def completed_turn_record(scenario, action: FullTurnAction) -> dict:
-        result = apply_action(scenario.state, action, scenario.config)
-        state = result.state
-        if state.turn_progress.resolution_committed:
-            state = apply_action(state, EndTurnAction(), scenario.config).state
-        return state_to_record(state)
+    """Falsified by the engine offering one set of placements under two orders again.
 
-    compared = 0
-    mismatches: list[tuple[str, str, str, tuple[int, ...], tuple[int, ...]]] = []
-    for scenario_path, scenario, all_actions in _all_corpus_actions(
+    THIS TEST USED TO PROVE THEY WERE HARMLESS and now proves they are gone. It compared every
+    pair of offers that differed only in the order of a kept Cloisters route and found they
+    landed in the same state record -- 962 pairs across the two corpora, every one identical.
+    That was the evidence the engine acted on: it now keeps one spelling per set of placements,
+    so there is no pair left here to compare.
+
+    THE SAME-STATE CLAIM DID NOT GO WITH THEM. It is held in
+    `tests/test_one_spelling_per_sow.py` against the offers the dedupe removes, which is where it
+    has to live now that this list no longer contains both halves of a pair.
+
+    THE KEY IS THIS PAGE'S OWN, which is why the check stays here rather than moving too:
+    `_FULL_TURN_FIELDS_EXCEPT_ROUTE` is the server's list of what a turn is besides its route,
+    and holding the claim in those terms is a second opinion about what "differs only in the
+    route" means.
+    """
+    spelled_twice: list[tuple[str, tuple[int, ...], tuple[int, ...]]] = []
+    grouped_at_all = 0
+    for scenario_path, _scenario, all_actions in _all_corpus_actions(
         corpus_actions, playtest_actions
     ):
-        actions = [
-            action
-            for action in all_actions
-            if isinstance(action, FullTurnAction) and action.sow_route_omitted_location is not None
-        ]
         grouped: dict[tuple[Any, ...], list[FullTurnAction]] = {}
-        for action in actions:
+        for action in all_actions:
+            if not isinstance(action, FullTurnAction):
+                continue
+            if action.sow_route_omitted_location is None:
+                continue
             key = (
                 tuple(sorted(tuple(action.route or ()))),
                 *(getattr(action, name) for name in play_server._FULL_TURN_FIELDS_EXCEPT_ROUTE),
             )
             grouped.setdefault(key, []).append(action)
 
+        grouped_at_all += len(grouped)
         for spellings in grouped.values():
-            if len(spellings) < 2:
-                continue
-            first, *others = spellings
-            first_route = tuple(first.route or ())
-            first_record = completed_turn_record(scenario, first)
-            for other in others:
-                other_route = tuple(other.route or ())
-                if other_route == first_route:
-                    continue
-                compared += 1
-                other_record = completed_turn_record(scenario, other)
-                if other_record != first_record:
-                    mismatches.append(
-                        (
-                            scenario_path.name,
-                            action_id(first),
-                            action_id(other),
-                            first_route,
-                            other_route,
-                        )
-                    )
+            orders = {tuple(one.route or ()) for one in spellings}
+            if len(orders) > 1:
+                spelled_twice.append((scenario_path.name, *sorted(orders)[:2]))
 
-    assert compared > 0, "corpus offered no route-order Cloisters spelling pairs to compare"
-    assert not mismatches, (
-        f"{len(mismatches)} route-order Cloisters spelling pairs changed resulting state: "
-        f"{mismatches[:10]}"
+    assert not spelled_twice, (
+        "%d sets of placements are offered under more than one order: %s"
+        % (len(spelled_twice), spelled_twice[:10])
+    )
+    assert grouped_at_all > 1000, (
+        "too few Cloisters sows were grouped for this to mean anything: %d" % grouped_at_all
     )
 
 
@@ -2403,8 +2411,13 @@ def test_cloisters_loop_playtest_position_has_expected_action_and_candidate_tota
         for action in actions
         if isinstance(action, FullTurnAction) and action.sow_route_omitted_location is not None
     )
-    assert len(actions) == 870
-    assert skipped == 753
+    # 801 AND 684 SINCE THE SOW KEEPS ONE SPELLING PER SET OF PLACEMENTS, from 870 and 753. The
+    # 69 that went are this position's second spellings, and the candidate count below says what
+    # they were worth: it was ALREADY 801 while the engine offered 870, because this page's own
+    # candidate builder had collapsed the same 69 all along. The engine was carrying them for
+    # nobody.
+    assert len(actions) == 801
+    assert skipped == 684
     server = PlayServer(("127.0.0.1", 0), PLAYTEST_SCENARIOS / PLAYTEST_CLOISTERS_LOOP)
     try:
         assert len(server.payload["turn_candidates"]) == 801
@@ -2511,8 +2524,13 @@ def test_cloisters_loop_fixture_proves_revisit_was_the_counter_bug() -> None:
             fixed_last_not_zero += 1
 
     assert revisits > 0, "loop fixture no longer revisits an omitted space; bug guard lost its case"
-    assert revisits == 140
-    assert old_logic_last_not_zero == 140
+    # 71 SINCE THE SOW KEEPS ONE SPELLING PER SET OF PLACEMENTS, from 140. The bug this guards
+    # against is a counter that reads a revisited space as a fresh one, and the case survives:
+    # the fixture still walks over an omitted tile and comes back to it 71 times.
+    assert revisits == 71
+    # 71 FOR THE SAME REASON THE REVISITS ARE 71, from 140: every candidate the old logic got
+    # wrong is a candidate, and this position offers half as many of them now.
+    assert old_logic_last_not_zero == 71
     assert fixed_last_not_zero == 0
 
 

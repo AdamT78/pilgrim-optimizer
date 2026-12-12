@@ -193,42 +193,40 @@ def test_the_route_building_follows_from_the_walk(corpus_actions, playtest_actio
     )
 
 
-def test_offers_that_share_every_answer_are_pinned_until_the_engine_stops_spelling_them_twice(
-    corpus_actions, playtest_actions
-) -> None:
-    """Falsified by the sheet failing to separate something it used to, in either direction.
+def test_no_two_offers_share_every_answer(corpus_actions, playtest_actions) -> None:
+    """Falsified by an offer the board could narrow to but never choose between.
 
-    THESE ARE THE SECOND SPELLINGS, and they are an engine fact rather than a board one: two
-    offers reaching the same position by the same walk, differing only in the order of the route
-    they kept. Step 3 of the plan removes them and this count becomes zero, so it is pinned now
-    and asserted as an absolute then.
+    THIS IS THE WHOLE INVARIANT, and since step 3 it is an absolute rather than a count. It used
+    to be 212 groups: two offers reaching the same position by the same walk, differing only in
+    the order of the route they kept. That was an engine fact rather than a board one, and the
+    engine now keeps one spelling per set of placements, so there is nothing left to separate.
+
+    THE EVIDENCE THAT MADE THE 212 ACCEPTABLE LIVES IN `tests/test_one_spelling_per_sow.py` --
+    every offer the engine stopped spelling twice has a surviving twin that reaches the same
+    position. It is not lost with the count it justified.
 
     IT DOES NOT COVER THE TWO NORMALISATIONS the sheet performs -- reading step II as a multiset
-    and an allocation as its outcome. Neither changes this count by one, because no two offers
-    here differ only in those. They have their own guard below.
+    and an allocation as its outcome. Neither ever separated two offers here, which is why they
+    have their own guard below.
 
     AND TWO ANSWERS IT CANNOT WITNESS, measured rather than assumed: dropping the hire or the
-    Customs House majority from the sheet entirely leaves this count untouched. The hire never
+    Customs House majority from the sheet entirely left the old count untouched. The hire never
     separates two offers on its own -- what separates them is `hire_payments`, which is why
     carrying the hired building alone settles twenty-eight of eight hundred and forty-one
     ambiguous answer-sets and carrying the payment settles two in five. The two guards below
-    group on the hire explicitly and do notice. Every one of the other fifteen answers fails this
-    when removed.
+    group on the hire explicitly and do notice.
     """
-    counts = {
-        "top-level": sum(
-            len(capture_offers(actions, board)["inseparable"])
-            for _path, _scenario, board, actions in _sheets(corpus_actions)
-        ),
-        "playtest": sum(
-            len(capture_offers(actions, board)["inseparable"])
-            for _path, _scenario, board, actions in _sheets(playtest_actions)
-        ),
-    }
-    assert counts == {"top-level": 90, "playtest": 122}, counts
+    sharing = [
+        (path, ids)
+        for path, _scenario, board, actions in _sheets(corpus_actions) + _sheets(playtest_actions)
+        for ids in capture_offers(actions, board)["inseparable"]
+    ]
+    assert not sharing, (
+        "offers share every answer, so no press can tell them apart: %s" % sharing[:3]
+    )
 
 
-def test_two_spellings_of_one_answer_are_one_answer() -> None:
+def test_two_spellings_of_one_answer_are_one_answer(corpus_actions) -> None:
     """Falsified by a board that matches the player's presses only in the engine's own order.
 
     THE PLAYER PRESSES IN ANY ORDER AND THE ENGINE WRITES CANONICALLY. Thirty-three offers in the
@@ -240,11 +238,15 @@ def test_two_spellings_of_one_answer_are_one_answer() -> None:
     of such a pair differ in something else as well, so the count of inseparable groups never
     moves. What moves is whether the player's own pressing matches the offer at all.
     """
+    board = corpus_actions[0][1].config.board
+
     def one_turn(**fields):
         """The smallest whole turn that will hold the field under test.
 
         THE FOUR REQUIRED FIELDS ARE SCENERY HERE and are the same in every turn below, so the
-        only thing that differs between two of them is the answer being compared.
+        only thing that differs between two of them is the answer being compared. The board is
+        real because the walk answer is asked of the engine: which orders of a set of placements
+        can be walked is a question about the graph, and a board of None cannot answer it.
         """
         return FullTurnAction(
             origin=0,
@@ -255,10 +257,10 @@ def test_two_spellings_of_one_answer_are_one_answer() -> None:
         )
 
     stone_then_silver = answers_for(
-        one_turn(taxation_step2_resources=("stone", "silver")), None
+        one_turn(taxation_step2_resources=("stone", "silver")), board
     )
     silver_then_stone = answers_for(
-        one_turn(taxation_step2_resources=("silver", "stone")), None
+        one_turn(taxation_step2_resources=("silver", "stone")), board
     )
     assert stone_then_silver["tax_ii"] == silver_then_stone["tax_ii"] == ("silver", "stone"), (
         "step II is a multiset and the player presses it in any order"
@@ -268,7 +270,7 @@ def test_two_spellings_of_one_answer_are_one_answer() -> None:
         one_turn(
             allocation_moves=(AllocationMove(source="abbey", destination="fields"),)
         ),
-        None,
+        board,
     )
     roundabout = answers_for(
         one_turn(
@@ -277,7 +279,7 @@ def test_two_spellings_of_one_answer_are_one_answer() -> None:
                 AllocationMove(source="road_engineer", destination="fields"),
             )
         ),
-        None,
+        board,
     )
     assert direct["allocation"] == roundabout["allocation"], (
         "an allocation is where the acolytes end up and not the order they were dragged"
@@ -290,9 +292,9 @@ def test_two_spellings_of_one_answer_are_one_answer() -> None:
                 AllocationMove(source="fields", destination="abbey"),
             )
         ),
-        None,
+        board,
     )
-    nothing = answers_for(one_turn(), None)
+    nothing = answers_for(one_turn(), board)
     assert out_and_back["allocation"] == nothing["allocation"] == (), (
         "a move out and back is no allocation at all, so it must match the offer that moves "
         "nothing"
@@ -320,7 +322,7 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
             if not offer["answers"]["walk"]["paths"]:
                 missing.append((path, offer["id"]))
     assert not missing, "offers with no walk a player could take: %s" % missing[:5]
-    assert (checked, gave_something_up) == (8003, 4658), (
+    assert (checked, gave_something_up) == (7041, 3696), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
@@ -391,37 +393,6 @@ def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_bu
 
 
 @pytest.mark.slow
-def test_offers_the_sheet_cannot_separate_reach_the_same_position(corpus_actions) -> None:
-    """Falsified by two offers that look identical to the board and play differently.
-
-    THIS IS WHAT MAKES THE TWO HUNDRED AND TWELVE ACCEPTABLE RATHER THAN A BUG. The board cannot
-    tell them apart and does not need to: whichever it sends, the game arrives in the same place.
-    If that ever stops being true, the sheet is missing an answer and a player is being denied a
-    choice.
-    """
-    from pilgrim.model.actions import EndTurnAction, action_id
-    from pilgrim.rules.transition import apply_action
-
-    differing = []
-    compared = 0
-    for path, scenario, board, actions in _sheets(corpus_actions):
-        by_id = {action_id(action): action for action in actions}
-        for ids in capture_offers(actions, board)["inseparable"]:
-            landed = set()
-            for one in ids:
-                taken = apply_action(scenario.state, by_id[one], scenario.config)
-                ended = apply_action(taken.state, EndTurnAction(), scenario.config)
-                landed.add(repr(ended.state))
-            compared += 1
-            if len(landed) > 1:
-                differing.append((path, ids))
-    assert not differing, (
-        "offers the board cannot tell apart reach different positions: %s" % differing[:3]
-    )
-    assert compared == 90, "the inseparable groups compared here are not the pinned ninety"
-
-
-@pytest.mark.slow
 def test_the_sheet_holds_over_games_that_were_actually_played() -> None:
     """Falsified by a position the committed corpus does not reach.
 
@@ -455,6 +426,10 @@ def test_the_sheet_holds_over_games_that_were_actually_played() -> None:
                 hires += sum(1 for one in actions if one.hired_building_id is not None)
                 gave_something_up += sum(
                     1 for one in actions if one.sow_route_omitted_location is not None
+                )
+                assert not sheet["inseparable"], (
+                    "a played game offers turns no press can tell apart: %s"
+                    % sheet["inseparable"][:3]
                 )
                 for offer in sheet["offers"]:
                     assert offer["answers"]["walk"]["paths"], (

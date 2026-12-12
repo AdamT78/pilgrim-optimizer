@@ -31,12 +31,7 @@ from typing import Any
 
 from pilgrim.model.actions import FullTurnAction, action_id
 from pilgrim.rules.special_activities import allocation_outcome
-from pilgrim.rules.sow_routes import (
-    cloisters_actual_placements_after_omission,
-    cloisters_candidate_placements,
-    kogge_cloisters_candidate_placements,
-    valid_cloisters_omissions,
-)
+from pilgrim.rules.sow_routes import walks_reaching
 
 # WHAT A PLAYER CAN SAY, and which fields of the action each thing accounts for.
 ANSWERS: dict[str, tuple[str, ...]] = {
@@ -131,37 +126,25 @@ QUESTIONS: dict[str, dict[str, Any]] = {
 
 
 def sown_walks(action: FullTurnAction, board) -> tuple[tuple[int, ...], ...]:
-    """Every path the player could have walked that ends in this action's route.
+    """Every path the player could have walked that ends in this action's placements.
 
-    ONE PATH WHERE NOTHING WAS GIVEN UP, and under the Cloisters every candidate placement whose
-    omission leaves exactly this route. The engine's own helpers answer it, which is what keeps
-    this from becoming a second opinion about where a sow may go.
+    THE ENGINE'S OWN ANSWER, which is what keeps this from becoming a second opinion about where
+    a sow may go. Since step 3 it is also the inverse of the one spelling an offer keeps: the
+    offer holds one order of its placements and `walks_reaching` returns every walk that lands
+    on them, so a player clicking the tiles in another order still arrives here.
     """
-    if action.sow_route_omitted_location is None:
-        return ((action.origin,) + tuple(action.route or ()),)
-    used = {action.sow_route_building_id, action.sow_route_secondary_building_id}
-    candidates = (
-        kogge_cloisters_candidate_placements
-        if "kogge" in used
-        else cloisters_candidate_placements
+    return tuple(
+        (action.origin,) + tuple(placements)
+        for placements in walks_reaching(
+            origin=action.origin,
+            route=tuple(action.route or ()),
+            omitted_location=action.sow_route_omitted_location,
+            board=board,
+            with_kogge="kogge" in {
+                action.sow_route_building_id, action.sow_route_secondary_building_id
+            },
+        )
     )
-    found: list[tuple[int, ...]] = []
-    for placements in candidates(
-        origin=action.origin, picked_up=len(action.route or ()), board=board
-    ):
-        for index, location in valid_cloisters_omissions(
-            origin=action.origin, candidate_placements=placements, board=board
-        ):
-            if location != action.sow_route_omitted_location:
-                continue
-            if cloisters_actual_placements_after_omission(
-                placements, omitted_index=index
-            ) != tuple(action.route or ()):
-                continue
-            walked = (action.origin,) + tuple(placements)
-            if walked not in found:
-                found.append(walked)
-    return tuple(found)
 
 
 def answers_for(action: FullTurnAction, board) -> dict[str, Any]:

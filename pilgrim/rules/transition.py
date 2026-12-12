@@ -104,6 +104,7 @@ from pilgrim.rules.sow_routes import (
     kogge_cloisters_candidate_placements,
     kogge_sow_routes,
     normal_sow_routes,
+    one_spelling_per_outcome,
     valid_cloisters_omissions,
 )
 from pilgrim.rules.sow_routes import (
@@ -5120,6 +5121,11 @@ def _legal_sow_routes_for_origin(
         config,
         building_id=_ROUTE_BUILDING_KOGGE,
     ):
+        # ONE SPELLING PER SET OF PLACEMENTS, here as well as in the Cloisters variants. Kogge
+        # opens the City spokes both ways, which puts cycles in the graph: 624 of the 1,612 walks
+        # it allows on this board are a second order of placements already walked. The Cloisters
+        # variants are deduped by `route_variant_key`; a Kogge-only sow has no variant, because
+        # the kept route IS the walk, so it is deduped here.
         routes.extend(
             _SowRouteOption(
                 route=route,
@@ -5127,24 +5133,35 @@ def _legal_sow_routes_for_origin(
                 building_id=_ROUTE_BUILDING_KOGGE,
                 source=kogge_source,
             )
-            for route in kogge_sow_routes(
+            for route in one_spelling_per_outcome(
+                route
+                for route in kogge_sow_routes(
+                    origin=origin,
+                    picked_up=picked_up,
+                    board=config.board,
+                )
+                if _route_requires_kogge_for_origin_route(
+                    origin=origin,
+                    route=route,
+                    board=config.board,
+                )
+            )
+        )
+
+    # AND A PLAIN SOW TOO, THOUGH NO COMMITTED SCENARIO SHOWS IT. Up to six acolytes a plain
+    # walk's placements determine its order on this board -- the ring runs one way and the spokes
+    # run inward -- which is why the corpus shows second spellings only under the Cloisters. From
+    # seven the ring comes back on itself and they appear: 1 at seven, 8 at eight, 20 at nine.
+    # A stack that large is a late-game position, which is where finding 6 found groups with no
+    # tile given up at all.
+    routes.extend(
+        _SowRouteOption(route=route, state=state)
+        for route in one_spelling_per_outcome(
+            normal_sow_routes(
                 origin=origin,
                 picked_up=picked_up,
                 board=config.board,
             )
-            if _route_requires_kogge_for_origin_route(
-                origin=origin,
-                route=route,
-                board=config.board,
-            )
-        )
-
-    routes.extend(
-        _SowRouteOption(route=route, state=state)
-        for route in normal_sow_routes(
-            origin=origin,
-            picked_up=picked_up,
-            board=config.board,
         )
     )
     routes.extend(

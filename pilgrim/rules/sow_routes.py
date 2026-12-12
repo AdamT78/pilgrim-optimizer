@@ -136,8 +136,41 @@ def selected_duty_is_actual_placement(
 
 
 def route_variant_key(variant: SowRouteVariant) -> tuple[tuple[int, ...], int | None]:
-    """Return deterministic key for route-variant deduplication."""
-    return (variant.route, variant.omitted_location)
+    """Return deterministic key for route-variant deduplication.
+
+    THE PLACEMENTS AND NOT THEIR ORDER. Sowing drops one acolyte at each step, so a route is a
+    walk but its OUTCOME is the multiset it visits: `0->1` and `1->0` leave the board in the same
+    state, and both were offered. Nothing in the rules reads the order -- `sow_vector_from_route`
+    increments each position and the only other reader is the line in the log.
+
+    SO THE SECOND SPELLING WAS NOT A SECOND TURN. The whole corpus held 962 pairs of offers that
+    differed in nothing else, and the 3-player position of finding 7 held 72,517 of 108,626. A
+    board cannot ask which spelling a player meant, because there is nothing to ask about.
+
+    WHAT IS STILL ASKED IS THE WALK, and it is not lost by keeping one spelling: `walks_reaching`
+    returns every walk that ends in the surviving one, so a player clicking the tiles in the
+    other order still arrives at an offer. See
+    `docs/architecture/board_engine_seam_review_and_plan.md`, finding 6 and step 3.
+    """
+    return (tuple(sorted(variant.route)), variant.omitted_location)
+
+
+def one_spelling_per_outcome(routes: Iterable[tuple[int, ...]]) -> tuple[tuple[int, ...], ...]:
+    """One walk per set of placements, first seen kept.
+
+    FOR THE WALKS THAT ARE OFFERED AS THEY STAND, which is the Kogge-only sow: the kept route is
+    the walk itself, so there is no variant to dedupe and this does it. A plain sow needs none --
+    on this board a plain sow's placements determine its order, which is why the committed corpus
+    shows second spellings only under the Cloisters.
+
+    NOT FOR THE CANDIDATE PLACEMENTS A WHEEL IS DRAWN FROM. `kogge_cloisters_candidate_placements`
+    asks `kogge_sow_routes` for walks a player may click, and every one of those must stay: it is
+    the OFFER that keeps one spelling, never the gesture.
+    """
+    kept: dict[tuple[int, ...], tuple[int, ...]] = {}
+    for route in routes:
+        kept.setdefault(tuple(sorted(route)), route)
+    return tuple(kept.values())
 
 
 def dedupe_sow_route_variants(
@@ -253,6 +286,55 @@ def sow_vector_from_route(
             raise ValueError(f"Invalid route position: {position}")
         updated[position] += 1
     return tuple(updated)
+
+
+def walks_reaching(
+    *,
+    origin: int,
+    route: tuple[int, ...],
+    omitted_location: int | None,
+    board: BoardConfig,
+    with_kogge: bool = False,
+) -> tuple[tuple[int, ...], ...]:
+    """Every walk a player could take that ends in this offer's placements.
+
+    THE OFFER KEEPS ONE SPELLING AND THE PLAYER KEEPS EVERY WALK. `route_variant_key` collapses
+    the orders of one set of placements into a single offer; a wheel asks for the walk a tile at
+    a time, so it has to be able to go from that one offer back to every walk that lands there.
+    This is that direction, and it is the engine's answer rather than the page's: a board working
+    out which walks reach an offer would be a second opinion about where a sow may go.
+
+    A WALK IS ONE PLACEMENT LONGER THAN THE ROUTE UNDER THE CLOISTERS, because the player walks
+    over a tile and gives it up. Without the Cloisters the walk IS the route, and the only
+    question is which orders of it the board graph allows.
+
+    The returned walks are placements and do not include `origin`.
+    """
+    wanted = tuple(sorted(route))
+    if omitted_location is None:
+        every = (
+            kogge_sow_routes(origin=origin, picked_up=len(route), board=board)
+            if with_kogge
+            else normal_sow_routes(origin=origin, picked_up=len(route), board=board)
+        )
+        return tuple(walk for walk in every if tuple(sorted(walk)) == wanted)
+
+    candidates = (
+        kogge_cloisters_candidate_placements if with_kogge else cloisters_candidate_placements
+    )
+    found: list[tuple[int, ...]] = []
+    for placements in candidates(origin=origin, picked_up=len(route), board=board):
+        for omitted_index, location in valid_cloisters_omissions(
+            origin=origin, candidate_placements=placements, board=board
+        ):
+            if location != omitted_location:
+                continue
+            kept = cloisters_actual_placements_after_omission(
+                placements, omitted_index=omitted_index
+            )
+            if tuple(sorted(kept)) == wanted and placements not in found:
+                found.append(placements)
+    return tuple(found)
 
 
 def sow_vector_with_optional_city_kogge(
