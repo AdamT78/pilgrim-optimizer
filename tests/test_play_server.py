@@ -3633,6 +3633,12 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
             ("fixed", ("hire", "resource", "arrangement")): 106,
             ("choice", ("hire", "resource", "resource")): 51,
             ("choice", ("hire", "resource", "arrangement")): 42,
+            # AND TWO SHAPES ARRIVED WITH THE DECLINABLE HIRE, 36 and 15, which is the 51 new
+            # turns in the corpus. Both are "none": the question is asked and the answer is to
+            # hire nothing, so no resource leaves the seat. The Produce and Clerical turns that
+            # carry them were withheld while their building was on the market.
+            ("none", ("hire", "resource")): 36,
+            ("none", ("hire",)): 15,
             ("none", ("hire", "resource", "arrangement")): 36,
             ("none", ("hire", "arrangement")): 29,
             ("fixed", ("hire", "resource", "combination")): 20,
@@ -3651,7 +3657,12 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
     ]
     # 533 and 441, each fifteen fewer than the 548 and 456 of before the no-op arrangement was
     # withdrawn: the same fifteen Infirmary hires that bought a move and then moved nobody.
-    assert hire_questions == 533
+    #
+    # AND HIRE QUESTIONS ROSE TO 584 WHEN THE HIRE BECAME DECLINABLE. A question is asked of a
+    # turn that could hire, and the Well, Quarry, Chapel and Mint are now offered declined as
+    # well as taken -- so the fifty-one new turns in the corpus each bring one. The paid count
+    # does not move: the declined turn pays nothing, which is the whole of what it is.
+    assert hire_questions == 584
     assert paid_resolution_hires == 441
     assert shape_counts == expected_shapes
     assert not missing_or_late, f"late or missing hire payments: {missing_or_late[:10]}"

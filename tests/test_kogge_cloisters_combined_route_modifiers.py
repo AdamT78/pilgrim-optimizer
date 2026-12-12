@@ -362,8 +362,14 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7772. The current sum lost 29, which is exactly the number of out-and-back allocation offers
     # measured across the corpus; the legacy sum lost 30, the extra one being the combined-mode
     # route spelling that carried a thirtieth and is the one entry `moved` changed by above.
-    assert sum(legacy_counts.values()) == 8583
-    assert sum(current_counts.values()) == 7772
+    #
+    # AND BOTH ROSE BY 49 WHEN THE HIRE BECAME DECLINABLE, 8583 to 8632 and 7772 to 7821. The
+    # Well, Quarry, Chapel and Mint add to an action rather than enabling it, so each is now
+    # offered with its hire and without it; the corpus gains one plain turn per sow-route context
+    # where one of the four is on the market. Both sums move by the same 49 for the reason the
+    # paragraph above gives: `moved` is unchanged, so no scenario's two representations differ.
+    assert sum(legacy_counts.values()) == 8632
+    assert sum(current_counts.values()) == 7821
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:
