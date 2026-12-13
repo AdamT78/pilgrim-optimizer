@@ -1460,6 +1460,11 @@ LINES = {
     # anything: there is one card to press and the count would always read (0/1) or (1/1).
     "nameABuilding": "choose a building",
     "roadsLaid": "roads laid",
+    # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
+    # nothing more, and for the Bank's silver, because the press is the same gesture; which card
+    # it is on is what says what it does.
+    "useThis": "Use this building this turn",
+    "bankCovers": "The Bank's silver pays for this hire",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark

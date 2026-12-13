@@ -43,8 +43,7 @@ CORPORA = sorted(glob.glob("scenarios/*.json")) + sorted(glob.glob("scenarios/pl
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
-# THE FOURTEEN QUESTIONS THIS BOARD HAS A CONTROL FOR. The other four are published and named by
-# the status line as not askable here yet; step 7c of the plan gives them controls.
+# EVERY QUESTION THE SHEET PUBLISHES, ALL EIGHTEEN, which is where steps 5 to 7 were going.
 ASKED_HERE = (
     "walk", "tile", "resolution", "ordination", "tithe", "tax_i", "tax_ii", "allocation", "alms",
     # AND THE HIRE AND ITS PAYMENT, WHICH ARRIVED TOGETHER IN STEP 6 AND HAD TO. Carrying the
@@ -55,7 +54,12 @@ ASKED_HERE = (
     # AND THE BUILDING A BOX NAMES, AND THE ROADS A PLAN LAYS, which arrived in step 7b. The first
     # two are one field and two rows -- a card is named for a donation or for a construction and
     # never for both, because each belongs to a resolution and a turn has one.
-    "donated_building", "built", "roads",
+    "donated_building", "built",
+    # AND THE FOUR BUILDINGS' OWN ABILITIES, which arrived in step 7c and were the last four
+    # without a control. Three are a yes and nothing more; the Bank is a yes, a count of silver
+    # and which of the turn's hires it covers.
+    "scriptorium", "customs_house", "wagon_yard", "bank",
+    "roads",
 )
 
 # AND WHICH OF THEM ARE MATCHED BY EQUALITY, which is what makes the claim below non-circular: a
@@ -115,7 +119,7 @@ def _prelude(tmpl: str) -> str:
     is what a control does, and it is this harness's job rather than the filter's.
     """
     return "\n".join([
-        "var S = {steps: [], named: null, named_roads: 0, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
+        "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
         "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
         "         hire: null, pay: {}};",
         "var WALK = {at: null, leaf: null};",
@@ -136,6 +140,10 @@ def _prelude(tmpl: str) -> str:
         _function(tmpl, "answeredResolution"),
         _function(tmpl, "allocSamePairs"),
         "var NOTHING_HIRED = %s;" % _decl(tmpl, "NOTHING_HIRED"),
+        "var SILENCES = %s;" % _decl(tmpl, "SILENCES"),
+        _function(tmpl, "firstOf"),
+        _function(tmpl, "silenceAnswers"),
+        _function(tmpl, "abilityTaken"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
         _function(tmpl, "namedUnder"),
@@ -165,6 +173,14 @@ def _prelude(tmpl: str) -> str:
           // because they are never asked at once; whichever the offer carries is the press.
           S.named = a.donated_building !== null ? a.donated_building : a.built;
           S.named_roads = a.roads || 0;
+          // AND THE BUILDINGS WHOSE ABILITIES THE TURN TAKES, which are a press each, plus the
+          // Bank's silver and the hire it covers.
+          S.used = {};
+          if (a.scriptorium) S.used.scriptorium = true;
+          if (a.customs_house) S.used.customs_house = true;
+          if (a.wagon_yard && a.wagon_yard[0]) S.used.wagon_yard = true;
+          S.bankSilver = (a.bank && a.bank[0]) ? a.bank[2] : 0;
+          S.bankFor = (a.bank && a.bank[0]) ? a.bank[3] : null;
           // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
           // pressing nothing, which is the whole of the live-question rule: the row works out for
           // itself whether that silence can mean "no building" here.
@@ -270,8 +286,8 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     """Falsified by a row for a question the server does not publish, or the other way about.
 
     THE TABLE IS THE ONE PLACE A QUESTION IS WRITTEN DOWN on the page, so a row naming a question
-    the sheet has never heard of is a control narrowing on nothing. The four without a row are the
-    ones step 7c gives controls to, and the status line names them as not askable yet.
+    the sheet has never heard of is a control narrowing on nothing. Since step 7c there are none
+    without a row, so the status line's "not on this board yet" has nothing left to say.
     """
     tmpl = TMPL.read_text(encoding="utf-8")
     rows = _ask(
@@ -291,9 +307,10 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
         "the board has a row for a question nothing publishes: %s"
         % sorted(set(rows) - set(QUESTIONS))
     )
-    assert sorted(set(QUESTIONS) - set(rows)) == [
-        "bank", "customs_house", "scriptorium", "wagon_yard",
-    ], sorted(set(QUESTIONS) - set(rows))
+    # AND THERE ARE NONE LEFT. Every question the sheet publishes has a row on this board, which
+    # is what steps 5 to 7 were for; the status line's "not on this board yet" has nothing left to
+    # say about a whole turn.
+    assert sorted(set(QUESTIONS) - set(rows)) == [], sorted(set(QUESTIONS) - set(rows))
 
 
 def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -> None:
@@ -401,7 +418,7 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
           var one = LIVE_TURN.filter(function(t){ return t.id === %s; })[0], a = one.answers, i;
           function clean(){
             S = {duty: a.tile, slot: "actionA", tithe: a.tithe, tax1: a.tax_i, tax2: [],
-                 named: null, named_roads: 0,
+                 named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null,
                  alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},
                  steps: a.ordination.slice(), hire: a.hire, pay: {}};
             SAID = {resolution: a.resolution,
@@ -652,4 +669,50 @@ def test_the_three_smaller_answers_settle_what_step_seven_said_they_would() -> N
     assert rows == [105, 64, 92, 102, 43, 45, 40, 5, 45, 0], (
         "what the three smaller answers settle has moved: %s against "
         "[105, 64, 92, 102, 43, 45, 40, 5, 45, 0]" % rows
+    )
+
+
+def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
+    """Falsified by any of them ceasing to separate the turns it was carried for.
+
+    THE LAST FOUR QUESTIONS, measured one at a time. The Bank carries 36 of the 43 sets left after
+    step 7b; the Scriptorium carries 4 and the Wagon Yard 3.
+
+    AND THE CUSTOMS HOUSE CARRIES NONE, which the plan did not say. It is live in two groups of
+    offers and in both of them the turns are already told apart by what taxation's step II takes,
+    so **three of the four reach zero and the fourth settles nothing at all**. It is carried
+    anyway: the separation invariant is about every answer being askable, not about which ones
+    happen to be the last difference in this corpus, and a board that left one question unaskable
+    would be one engine change away from a dark confirm with no name for it.
+
+    THE PLAYTEST CORPUS WAS ALREADY AT ZERO after 7b, so every number in it is a zero and the
+    guard says so rather than leaving the corpus out.
+    """
+    rows = []
+    for pattern in ("scenarios/*.json", "scenarios/playtest/*.json"):
+        for extra in ((), ("bank",), ("scriptorium",), ("wagon_yard",), ("customs_house",),
+                      ("bank", "scriptorium", "wagon_yard"),
+                      ("bank", "scriptorium", "wagon_yard", "customs_house")):
+            ambiguous = 0
+            for path in sorted(glob.glob(pattern)):
+                scenario = load_scenario(path)
+                held: dict = {}
+                for one in capture_answers(scenario.state, scenario.config)["offers"]:
+                    a = one["answers"]
+                    key = [a["tile"], a["resolution"], json.dumps(sorted(a["ordination"])),
+                           a["tithe"], a["tax_i"], json.dumps(sorted(a["tax_ii"])),
+                           json.dumps(a["allocation"]), json.dumps(a["alms"]),
+                           json.dumps(a["hire"]), json.dumps(sorted(map(tuple, a["payment"]))),
+                           json.dumps(a["donated_building"]), json.dumps(a["built"]),
+                           json.dumps(a["roads"])]
+                    key.extend(json.dumps(a[q]) for q in extra)
+                    for walked in a["walk"]["paths"]:
+                        held.setdefault(
+                            (json.dumps(walked), a["walk"]["given_up"]) + tuple(key), set()
+                        ).add(one["id"])
+                ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
+            rows.append(ambiguous)
+    assert rows == [43, 7, 39, 40, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
+        "what the four buildings settle has moved: %s against "
+        "[43, 7, 39, 40, 43, 0, 0] twice" % rows
     )
