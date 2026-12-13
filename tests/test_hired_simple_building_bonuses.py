@@ -148,6 +148,64 @@ def test_insufficient_resource_prevents_market_well_hire_variant() -> None:
     assert result.state.player_state(PlayerId.PLAYER_ONE).resources.wheat == 2
 
 
+def test_the_duty_is_paid_before_the_hire_and_the_offer_knows_it() -> None:
+    """Falsified by an offered hire the acting player cannot pay once the duty is paid.
+
+    A TURN PAYS FOR ITS DUTY FIRST AND THE HIRE AFTER. The seat here holds one silver and takes a
+    duty it is in the minority on, which costs one silver; the Well in the market also costs one.
+    So the Well cannot be hired on this turn, and the offer has to say so BEFORE the press.
+
+    IT WAS OFFERED AND THEN REFUSED. `building_ability_source` asks whether the stock covers a
+    hire, and the stock it sees is the one before the turn pays for anything, so a seat one silver
+    short was shown a turn that died in its own payment with "Resources cannot be negative". Over
+    seeded games at two, three and four players it refused 72 of the offers made at 4,985
+    positions, and it killed two of every thirteen seeded games outright.
+
+    THE PLAIN PRODUCE STILL STANDS, because the Well adds to the action rather than enabling it.
+    """
+    scenario = load_scenario("scenarios/produce_wheat_hire_well_duty_cost_001.json")
+    actions = legal_actions(scenario.state, scenario.config)
+    produce_wheat_actions = [
+        action for action in actions if action.resolution is TurnResolutionType.PRODUCE_WHEAT
+    ]
+
+    assert produce_wheat_actions, "the duty's cost must not take the action away as well"
+    assert all(action.hired_building_id is None for action in produce_wheat_actions), (
+        "a hire was offered that the duty's own silver leaves nothing to pay for: "
+        + ", ".join(action_summary(action) for action in produce_wheat_actions)
+    )
+
+    # AND THE DUTY REALLY DOES COST THE SILVER, so this is the boundary and not a seat that was
+    # short of the hire all along.
+    plain = _action_for_resolution(actions, TurnResolutionType.PRODUCE_WHEAT)
+    result = apply_action(scenario.state, plain, scenario.config)
+    assert scenario.state.player_state(PlayerId.PLAYER_ONE).resources.silver == 1
+    assert result.state.player_state(PlayerId.PLAYER_ONE).resources.silver == 0
+
+
+def test_one_more_silver_and_the_well_is_offered_again() -> None:
+    """Falsified by a fix that stops offering the hire rather than counting what it costs.
+
+    THE SAME POSITION WITH ONE MORE SILVER PAYS FOR BOTH, so the Well comes back on offer. What
+    the duty costs is what rules the hire out above, and nothing else about this seat does.
+    """
+    scenario = load_scenario("scenarios/produce_wheat_hire_well_duty_cost_001.json")
+    player_one = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    richer = scenario.state.with_player_state(
+        PlayerId.PLAYER_ONE,
+        replace(player_one, resources=replace(player_one.resources, silver=2)),
+    )
+    actions = legal_actions(richer, scenario.config)
+    produce_wheat_actions = [
+        action for action in actions if action.resolution is TurnResolutionType.PRODUCE_WHEAT
+    ]
+
+    hired = [action for action in produce_wheat_actions if action.hired_building_id == "well"]
+    assert hired, "two silver covers the duty and the hire, so the Well is a turn again"
+    for action in hired:
+        apply_action(richer, action, scenario.config)
+
+
 def test_donated_well_is_unavailable_for_hire_source() -> None:
     scenario = load_scenario("scenarios/produce_wheat_hire_well_market_001.json")
     player_two = scenario.state.player_state(PlayerId.PLAYER_TWO)
