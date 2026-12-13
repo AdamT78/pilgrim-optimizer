@@ -64,11 +64,11 @@ def _rounds_to_season_end(state, eng: Engine) -> int | None:
     carries `rounds_per_season: 3`, and pilgrim/rules/timing.py says in its own docstring what that
     is worth -- "Legacy round-cadence season check (ship-triggered seasons are authoritative)".
     configs/ship.json puts pilgrimage sites at 4, 8, 13, 17, 21 and 0 along a 26-step path, and
-    transition.py names the end that follows from them "Legacy full-loop game end". What actually
-    ends a season is transition.py's step 4: four rounds are drawn at setup into
-    state.pilgrimage_rounds, and when timing.round_number reaches one of them the season-end block
-    resolves and the fourth one ends the game. Four drawn rounds, four seasons, four spaces on the
-    alms table.
+    transition.py used to end the game on a full loop of it. What actually ends a season is
+    transition.py's step 4: four rounds are drawn at setup into state.pilgrimage_rounds, and when
+    timing.round_number reaches one of them the season-end block resolves. The fourth of the four
+    is the round the ship comes home on, which is also where the game ends. Four drawn rounds,
+    four seasons, four spaces on the alms table.
 
     SO THE SHIP'S CONFIGURED SITES ARE A WRONG ANSWER THAT LOOKS LIKE THE RIGHT ONE, and looked
     like it here for as long as this recorder walked them. On conversions_2p the draw is 1, 5, 13,
@@ -108,8 +108,8 @@ def _rounds_to_season_end(state, eng: Engine) -> int | None:
     now = int(state.timing.round_number)
     # THE CAP ONLY BOUNDS THE WALK AND DOES NOT DECIDE ANYTHING. Past the last drawn round
     # there is no round left to find, so the loop would fall out to None at any length; what the
-    # cap rules out is an unbounded walk looking for a fifth season that _is_final_season_site
-    # has already made impossible. Widening it changes no answer, which is worth knowing before
+    # cap rules out is an unbounded walk looking for a fifth season, which four drawn rounds
+    # make impossible. Widening it changes no answer, which is worth knowing before
     # anyone widens it in the belief that it does.
     for step in range(1, max(drawn) - now + 1):
         if eng.season_site_index(state, now + step) is not None:

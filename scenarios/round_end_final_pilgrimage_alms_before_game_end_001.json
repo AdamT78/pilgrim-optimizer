@@ -29,8 +29,8 @@
     "completed_rounds": 25,
     "game_over": false,
     "timing": {
-      "absolute_turn": 49,
-      "round_number": 25,
+      "absolute_turn": 51,
+      "round_number": 26,
       "season_number": 3,
       "turn_in_round": 1
     },

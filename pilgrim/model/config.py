@@ -187,7 +187,6 @@ class TimingConfig:
     players_per_round: int
     rounds_per_season: int
     max_rounds: int
-    max_absolute_turns: int
 
     def __post_init__(self) -> None:
         if self.players_per_round < 1:
@@ -196,8 +195,23 @@ class TimingConfig:
             raise ValueError("rounds_per_season must be at least 1.")
         if self.max_rounds < 1:
             raise ValueError("max_rounds must be at least 1.")
-        if self.max_absolute_turns < 1:
-            raise ValueError("max_absolute_turns must be at least 1.")
+
+    def max_absolute_turns(self, player_count: int) -> int:
+        """How many turns a whole game holds at this many players.
+
+        DERIVED AND NOT STORED. It was a number in `configs/timing.json`, 52, which is 26 rounds of
+        two players -- so a three-player game was refused its End Turn after 17 rounds and a
+        four-player game after 13, and twelve of thirteen seeded four-player games never reached an
+        ending at all. A round is every player taking one turn, so the count of turns in a game is
+        not a fact about the game: it is the count of ROUNDS, which is, multiplied by the players
+        at the table.
+
+        SO GAME LENGTH HAS ONE HOME. `max_rounds` says how long a game is and this follows from it;
+        two numbers that had to agree could only disagree, and did.
+        """
+        if player_count < 1:
+            raise ValueError("player_count must be at least 1.")
+        return self.max_rounds * player_count
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,7 +450,6 @@ def timing_from_dict(raw: Mapping[str, Any]) -> TimingConfig:
         players_per_round=int(raw["players_per_round"]),
         rounds_per_season=int(raw["rounds_per_season"]),
         max_rounds=int(raw["max_rounds"]),
-        max_absolute_turns=int(raw["max_absolute_turns"]),
     )
 
 

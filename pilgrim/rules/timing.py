@@ -107,9 +107,14 @@ def advance_timing(
         state.timing,
         absolute_turn=state.timing.absolute_turn + 1,
     )
-    if base_timing.absolute_turn > config.max_absolute_turns:
+    # HOW MANY TURNS A GAME HOLDS IS ASKED OF THE TABLE, because a round is every player taking
+    # one: the same 26 rounds are 52 turns at two players and 104 at four. Read from a stored 52 it
+    # refused a three-player game its End Turn after 17 rounds and a four-player game after 13.
+    allowed = config.max_absolute_turns(state.player_count)
+    if base_timing.absolute_turn > allowed:
         raise ValueError(
-            f"Absolute turn exceeds max_absolute_turns={config.max_absolute_turns}."
+            f"Absolute turn exceeds max_absolute_turns={allowed} "
+            f"({config.max_rounds} rounds at {state.player_count} players)."
         )
 
     # On a round-ending turn "next in order" is not who plays next and never was: the round end

@@ -4741,16 +4741,36 @@ def _resolve_round_end_phases(
         )
     )
 
-    full_loop_nw_return = ship_at_nw and next_state.completed_rounds >= config.ship.path_length
-    projected_round_after_advance = completed_round_number + 1
-    projected_pilgrimage_site_index = _pilgrimage_site_index_for_round_number(
-        next_state,
-        projected_round_after_advance,
-    )
-
-    # Legacy full-loop game end still applies, but if the next round is a configured
-    # pilgrimage round then that season-end block must resolve before GAME_END.
-    if full_loop_nw_return and projected_pilgrimage_site_index is None:
+    # AND THE ROUND JUST FINISHED MAY HAVE BEEN THE LAST ONE THERE IS.
+    #
+    # THE SHIP COMES BACK TO THE SITE IT WAS SET UP ON, AND THAT IS THE FOURTH SEASON END. A game
+    # is `max_rounds` rounds and the ship is how they are counted: it stands on the first hex in
+    # round 1 and moves one hex per round, so after the last round it has gone all the way round
+    # and arrived back where it started. A season ends when a round MOVES the ship onto a site --
+    # which never happens to the starting one during play, because the game is set up on it -- so
+    # this arrival is the one season end the engine never reached, and the fourth of the four.
+    #
+    # IT USED TO END AT THE FOURTH SITE INSTEAD, wherever the roll had put that: round 20 on the
+    # printed deal and round 21 at seed 1, five or six rounds short. Three seasons scored and the
+    # fourth never did.
+    #
+    # AND THE SCORING COMES AFTER THE LAST ROUND'S TURNS, because the arrival is what ends the
+    # round rather than what opens it. Nothing follows it: there is no next round to advance to,
+    # no merchant to move and no start player to name.
+    if completed_round_number >= config.timing.max_rounds:
+        alms_result = resolve_alms_season_end(
+            next_state,
+            config.alms,
+            actor=actor,
+            action_id=action_id,
+            round_number=completed_round_number,
+            season_site_index=_starting_site_index(next_state),
+        )
+        next_state = alms_result.state
+        events.extend(alms_result.events)
+        # AND THE SEASON IS NOT ADVANCED PAST THE LAST ONE. `resolve_season_end` means "move into
+        # the next season", and there is no fifth: the fourth has just been scored and the game is
+        # over. Called here it left every finished game reading `season_number = 5`.
         next_state = next_state.with_game_over(True)
         events.append(
             GameEvent(
@@ -4758,11 +4778,20 @@ def _resolve_round_end_phases(
                 actor=actor,
                 action_id=action_id,
                 details=make_event_details(
-                    reason=("ship returned to NW Pilgrimage Site after full 26-round loop")
+                    reason=(
+                        "the ship returned to the Pilgrimage Site it started on after "
+                        f"{config.timing.max_rounds} rounds"
+                    )
                 ),
             )
         )
         return next_state, tuple(events)
+
+    # AND THERE IS NO SECOND READING OF THE SHIP'S RETURN. Two more blocks here used to end the
+    # game on it, by counting the ship's own steps against `configs/ship.json`'s path length rather
+    # than the rounds against `max_rounds`, and one of them had to be skipped when the next round
+    # was a pilgrimage round so that the season could score before the game stopped. The return is
+    # now read once, above, where it scores and ends the game together.
 
     # RoundEndStep.ROUND_ADVANCE -- second half, and the one the players see.
     next_state = resolve_round_end(next_state, config.timing)
@@ -4797,33 +4826,16 @@ def _resolve_round_end_phases(
         next_state = alms_result.state
         events.extend(alms_result.events)
         next_state = resolve_season_end(next_state, config.timing)
-        if _is_final_season_site(next_state, season_site_index=season_site_index):
-            next_state = next_state.with_game_over(True)
-            events.append(
-                GameEvent(
-                    event_type=EventType.GAME_END,
-                    actor=actor,
-                    action_id=action_id,
-                    details=make_event_details(
-                        reason=("fourth season ended after pilgrimage site 4")
-                    ),
-                )
-            )
-            return next_state, tuple(events)
-
-    if full_loop_nw_return:
-        next_state = next_state.with_game_over(True)
-        events.append(
-            GameEvent(
-                event_type=EventType.GAME_END,
-                actor=actor,
-                action_id=action_id,
-                details=make_event_details(
-                    reason=("ship returned to NW Pilgrimage Site after full 26-round loop")
-                ),
-            )
-        )
-        return next_state, tuple(events)
+        # AND THE SEASON THAT ENDS HERE DOES NOT END THE GAME, which it used to.
+        #
+        # THE FOURTH SITE IS NOT THE END OF THE TRACK. A game ran until the season-end of the
+        # fourth pilgrimage site and stopped, wherever on the board that site had fallen -- round
+        # 20 on the printed deal and round 21 at seed 1, five or six rounds short of the 26 a game
+        # holds. The sites are dealt around a loop of 26 hexes and the last of them is the one the
+        # ship starts on, reached again on the ship's own twenty-sixth move; the rounds after the
+        # third site are rounds like any other.
+        #
+        # SO THE GAME ENDS WHEN THE ROUNDS RUN OUT, below, and this block only scores.
 
     # RoundEndStep.MERCHANT_ADVANCE
     if config.merchant.advance_at_round_end:
@@ -4906,10 +4918,16 @@ def _pilgrimage_site_index_for_round_number(state: GameState, round_number: int)
     return None
 
 
-def _is_final_season_site(state: GameState, *, season_site_index: int) -> bool:
-    if not state.pilgrimage_rounds:
-        return False
-    return season_site_index >= 4
+def _starting_site_index(state: GameState) -> int:
+    """Which of the four sites the game was set up on, which is the one scored on the return.
+
+    IT IS THE FIRST IN SITE ORDER, which is the map's -- NW, NE, SE, SW -- and the NW site is the
+    one the rounds are normalised against. A game with no pilgrimage metadata has no sites to
+    number and the season end is scored against the first all the same, which is what every other
+    reader of this list does with an empty one.
+    """
+    return 1
+
 
 
 def _turn_advance_event(
