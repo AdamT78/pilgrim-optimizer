@@ -1451,6 +1451,15 @@ LINES = {
     # on offer will take -- a bare count could not tell two ordains from an ordain and a
     # mission, which are different turns.
     "ordSteps": "%s",
+    # AND WHAT A PRESS ON A CARD MEANS UNDER THE TWO BOXES THAT ASK FOR ONE. The mark is the
+    # hire control's picture, because there is one gesture for "press this card"; what it does
+    # is the box's, and the words are here so the tooltip and the line agree.
+    "donateThis": "Donate this building",
+    "buildThis": "Put this building up",
+    # AND THE SENTENCE WHILE EITHER IS STILL OPEN, which names the question rather than counting
+    # anything: there is one card to press and the count would always read (0/1) or (1/1).
+    "nameABuilding": "choose a building",
+    "roadsLaid": "roads laid",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark

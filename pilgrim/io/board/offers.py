@@ -32,6 +32,7 @@ from typing import Any
 from pilgrim.model.actions import FullTurnAction, action_id
 from pilgrim.rules.special_activities import allocation_outcome
 from pilgrim.rules.sow_routes import walks_reaching
+from pilgrim.rules.transition import roads_in_construct_plan
 
 # WHAT A PLAYER CAN SAY, and which fields of the action each thing accounts for.
 ANSWERS: dict[str, tuple[str, ...]] = {
@@ -45,12 +46,12 @@ ANSWERS: dict[str, tuple[str, ...]] = {
     "allocation": ("allocation_moves",),
     "alms": ("alms_payment_silver", "alms_payment_wheat"),
     "donated_building": ("donate_building_id",),
-    # IN THE ORDER THE ANSWER IS PUBLISHED IN, which this entry had backwards. The pair on the
-    # wire is (building, plan) -- see `answers_for` -- and only the NAMES in here are read, by the
-    # guard that every field of a turn is an answer or is attributed, so nothing behaved wrongly.
-    # A reader comparing the two tables got the pair the wrong way round, which is how a step 7
-    # measurement first read a plan of "well".
-    "construct": ("construct_building_id", "construct_plan"),
+    # AND CONSTRUCT IS TWO ANSWERS AND NOT ONE, which the pair hid. Which building is put up and
+    # how many roads are laid are asked by different controls -- a card, and a press that adds a
+    # road -- and the engine already keeps them in two fields. One answer per field, so each can
+    # be matched on its own.
+    "built": ("construct_building_id",),
+    "roads": ("construct_plan",),
     "hire": ("hired_building_id",),
     "payment": ("hire_payments",),
     "bank": (
@@ -118,7 +119,12 @@ QUESTIONS: dict[str, dict[str, Any]] = {
     "alms": {"label": "what is given away", "can_be_none": True, "match": "whole"},
     "donated_building": {"label": "which building is donated", "can_be_none": True,
                          "match": "exact"},
-    "construct": {"label": "what is built", "can_be_none": True, "match": "whole"},
+    "built": {"label": "which building is put up", "can_be_none": True, "match": "exact"},
+    # THE COUNT AND NOT THE PHRASE. `construct_plan` is a sentence the engine composes -- "road",
+    # or "road + road_engineer_extra_road" where the Road Engineer has bought another -- and what
+    # a player says is how many. See `roads_in_construct_plan`, which is the engine reading its
+    # own sentence rather than the board learning to.
+    "roads": {"label": "how many roads", "can_be_none": True, "match": "exact"},
     "hire": {"label": "which building is hired", "can_be_none": True, "match": "exact"},
     "payment": {"label": "what each hire is paid with", "can_be_none": True, "match": "whole"},
     "bank": {"label": "what the Bank pays in place of", "can_be_none": True, "match": "whole"},
@@ -175,7 +181,8 @@ def answers_for(action: FullTurnAction, board) -> dict[str, Any]:
         "allocation": allocation_outcome(tuple(action.allocation_moves or ())),
         "alms": (action.alms_payment_silver, action.alms_payment_wheat),
         "donated_building": action.donate_building_id,
-        "construct": (action.construct_building_id, action.construct_plan),
+        "built": action.construct_building_id,
+        "roads": roads_in_construct_plan(action.construct_plan),
         "hire": action.hired_building_id,
         "payment": tuple(action.hire_payments or ()),
         "bank": (

@@ -8221,6 +8221,22 @@ def _construct_plan_extra_road_count(plan: str) -> int:
     )
 
 
+def roads_in_construct_plan(plan: str | None) -> int | None:
+    """How many roads a construct plan lays, or None where it lays none.
+
+    THE ENGINE READS ITS OWN SENTENCE. The plan is a phrase the engine composes -- "road", or
+    "road + road_engineer_extra_road" once the Road Engineer has bought another -- and a board
+    that counted the pluses itself would be a second parser for a string with one author. That is
+    finding 1 of the seam review in miniature: the page used to read node ids the same way.
+
+    PUBLIC BECAUSE THE PROJECTION ASKS IT. `pilgrim/io/board/offers.py` publishes the count as the
+    answer a player gives, so the number crosses the seam rather than the phrase.
+    """
+    if plan is None:
+        return None
+    return 1 + _construct_plan_extra_road_count(plan)
+
+
 def _is_duty_value_building_bonus_event(event: GameEvent) -> bool:
     if event.event_type is not EventType.BUILDING_BONUS:
         return False
