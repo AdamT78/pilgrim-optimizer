@@ -8515,9 +8515,43 @@ function liveTurnOffers(){
               // payment, so there is no partial to be part of a bigger one the way taxation's
               // step II has.
               alms: {silver: one.fields.alms_payment_silver || 0,
-                     wheat: one.fields.alms_payment_wheat || 0}});
+                     wheat: one.fields.alms_payment_wheat || 0},
+              // AND WHAT THE TURN ANSWERS, AS THE SERVER SAYS IT. One shape for every question,
+              // published by `pilgrim/io/board/offers.py` and read by the one table below.
+              //
+              // DERIVED HERE ONLY WHERE THE SERVER DID NOT SEND IT, which is a recorded fixture
+              // and nothing a player ever sees. It goes with the raw fields in step 5c; until
+              // then it is what lets the clause filter and the table filter be driven side by
+              // side over the same offers.
+              answers: one.answers || answersFromFields(one.fields)});
   }
   return out.length ? out : null;
+}
+
+// THE SAME ANSWERS, WORKED OUT FROM THE RAW FIELDS, for an offer that arrived without them.
+//
+// THIS IS THE DRESSING STEP 5C DELETES. A served game carries its answers; a recorded fixture
+// carries the fields the engine wrote and nothing else, and the filter must read one shape.
+function answersFromFields(fields){
+  return {tile: fields.selected_duty,
+          resolution: fields.resolution,
+          ordination: (fields.ordination_steps || []).slice(),
+          tithe: fields.tithe_resource === undefined ? null : fields.tithe_resource,
+          tax_i: fields.taxation_step1_resource || null,
+          tax_ii: (fields.taxation_step2_resources || []).slice().sort(),
+          allocation: allocPairsOf(fields.allocation_moves),
+          alms: [fields.alms_payment_silver || 0, fields.alms_payment_wheat || 0]};
+}
+
+// AN ARRANGEMENT AS THE SERVER SPELLS IT: the spaces that ended up changed, in order, with how
+// many. `allocNetOf` answers the same question as an object because the board adds to it a press
+// at a time; this is the same thing as the pairs an offer carries.
+function allocPairsOf(moves){
+  var net = allocNetOf(moves), keys = [], out = [], k, i;
+  for (k in net) if (net[k]) keys.push(k);
+  keys.sort();
+  for (i = 0; i < keys.length; i++) out.push([keys[i], net[keys[i]]]);
+  return out;
 }
 
 // WHICH TURNS THE WALK HAS REACHED, AS THE TREE SAYS.
@@ -8600,7 +8634,11 @@ function chosenResolution(){
   return {resolution: box.engineAction, step: box.engineStep || null, tithe: null};
 }
 
-// WHICH TURNS ARE STILL ON OFFER, given everything that has been answered.
+// WHICH TURNS ARE STILL ON OFFER, THE WAY THIS BOARD USED TO ASK, kept for one pull request as
+// the thing the table below is held against. It narrows by a clause per question, written out one
+// after another; the table narrows by reading what each turn ANSWERS. Step 5b of
+// docs/architecture/board_engine_seam_review_and_plan.md: the two run side by side here, a guard
+// holds them to the same ids after every answer, and this one goes in 5c.
 //
 // THE ROUTE IS A PREFIX AND NOT A MATCH, because the walk is answered a tile at a time and a
 // turn is still on offer while its route merely starts the way this one has.
@@ -8613,7 +8651,7 @@ function chosenResolution(){
 //
 // ONE FLAG FOR BOTH, because a turn has one resolution: an arrangement and a payment are never
 // being built at the same moment, so a second parameter would be a second name for one idea.
-function liveStillOffered(ignoreWholeAnswer){
+function liveStillOfferedByClause(ignoreWholeAnswer){
   // THE TILE IS ONLY AN ANSWER ONCE A SLOT IS CHOSEN ON IT. `S.duty` names whichever tile
   // the board is showing and carries one from the first frame -- it is what the panel and
   // the action images are about, not a decision. `S.slot` is the decision: the duty action
@@ -8675,6 +8713,137 @@ function liveStillOffered(ignoreWholeAnswer){
           && !almsSame(t.alms, S.alms)) continue;
     }
     out.push(t);
+  }
+  return out;
+}
+
+// THE ONE TABLE THE BOARD NARROWS BY.
+//
+// EVERY QUESTION, WHERE ITS ANSWER IS READ FROM, AND HOW IT IS MATCHED. One row per question;
+// nine of the seventeen the server publishes have a control on this board and the rest are named
+// by the status line as not askable here yet. The filter below is a loop over this and nothing
+// else, which is the whole of step 5b: a question added to the board is a row, not a clause
+// threaded into a function that already had eight.
+//
+// `read` RETURNS NULL FOR "NOT ANSWERED YET", which is a real state and not an empty answer. An
+// untouched Give Alms pair and an untouched arrangement each match no offer the engine makes, so
+// a row that answered zero rather than nothing would filter the question away before it was
+// asked.
+//
+// `whole` MARKS THE TWO COMPARED ENTIRE. Once applied, the only offer left is the turn the player
+// has already reached, so the press that asks "what may I add next" has nothing to look at --
+// which is why allocQuestion and almsQuestion ask for the offers their answer could still become.
+// One flag for both, because a turn has one resolution.
+//
+// THE ANSWER IS THE SERVER'S AND THE MATCHING IS THE BOARD'S. What a turn answers is a fact about
+// the game; how a half-pressed answer narrows is a fact about the controls -- a taxation gain is
+// taken a resource at a time and so accumulates, an arrangement is dragged and so does not.
+var ASKS = [
+  // THE WALK, MATCHED THROUGH THE TREE. The node the walk stands on names the turns it has
+  // reached; see idsUnder. The sheet carries the walk as every path that reaches an offer, which
+  // is the same fact from the other end and is what the tree was built from.
+  {q: "walk", whole: false,
+   read: function(){ return WALK.leaf !== null ? WALK.leaf : WALK.at; },
+   same: function(answer, said, t){
+     var reached = WALK.leaf !== null ? idsEndingAt(said) : idsUnder(said);
+     return !reached || !!reached[t.id];
+   }},
+  // THE TILE, ONLY ONCE A PICTURE ON IT IS PRESSED. `S.duty` names whichever tile the board is
+  // showing and carries one from the first frame; `S.slot` is the decision.
+  {q: "tile", whole: false,
+   read: function(){ return S.slot && S.duty ? sowPos(S.duty) : null; },
+   same: function(answer, said){ return answer === said; }},
+  {q: "resolution", whole: false,
+   read: function(){ var said = answeredResolution(); return said && said.resolution; },
+   same: function(answer, said){ return answer === said; }},
+  // ORDINATION BY THE KIND OF STEP AND NOT THE COUNT. A box that ordains matches every turn
+  // whose steps are all ordaining; how many is the player's to say, and the turns that differ
+  // only in that are what the board asks about next -- which is a question it does not ask yet.
+  {q: "ordination", whole: false,
+   read: function(){ var said = answeredResolution(); return (said && said.step) || null; },
+   same: function(answer, said){
+     var i;
+     if (!answer.length) return false;
+     for (i = 0; i < answer.length; i++) if (answer[i] !== said) return false;
+     return true;
+   }},
+  {q: "tithe", whole: false,
+   read: function(){ var said = answeredResolution(); return (said && said.tithe) || null; },
+   same: function(answer, said){ return answer === said; }},
+  {q: "tax_i", whole: false,
+   read: function(){ return answeredResolution() && S.tax1 ? S.tax1 : null; },
+   same: function(answer, said){ return answer === said; }},
+  // STEP II ACCUMULATES, because the gain is taken a resource at a time and taken in full: two
+  // stone is still on offer after one stone has been pressed. It is the one answer that is
+  // neither exact nor whole.
+  {q: "tax_ii", whole: false,
+   read: function(){
+     return answeredResolution() && S.tax2.length ? S.tax2 : null;
+   },
+   same: function(answer, said){ return taxHoldsAll(answer, said); }},
+  {q: "allocation", whole: true,
+   read: function(){ return answeredResolution() && allocMoved() ? S.allocNet : null; },
+   same: function(answer, said){ return allocSamePairs(answer, said); }},
+  {q: "alms", whole: true,
+   read: function(){ return answeredResolution() && almsPaid() ? S.alms : null; },
+   same: function(answer, said){
+     return answer[0] === said.silver && answer[1] === said.wheat;
+   }}
+];
+
+// THE RESOLUTION, ONCE ONE HAS BEEN PRESSED AND THE BOARD HAS AN ENGINE ACTION FOR IT.
+//
+// AN UNBUILT BOX ANSWERS NOTHING, AND NOTHING AFTER IT DOES EITHER. A picture the engine has no
+// action for is a press the board cannot turn into an answer, so the questions that follow from
+// a resolution -- its tithe, taxation's two, an arrangement, a payment -- are all unanswered
+// while one is showing. The walk and the tile are not: both were answered before any of this.
+//
+// THE CONTROLS CANNOT REACH THIS AND IT STAYS ANYWAY. `putResourcesDown` empties the tithe,
+// taxation's two, the arrangement and the payment on every change of box, so there is no press
+// that leaves one of them standing while an unbuilt picture is showing. The rule here is about
+// what an unbuilt box MEANS, not about what the controls happen to leave behind, and it is held
+// by handing the filter that state directly -- see
+// test_an_unbuilt_box_answers_nothing_whatever_was_pressed_before.
+function answeredResolution(){
+  var said = chosenResolution();
+  return (said && !said.unbuilt) ? said : null;
+}
+
+// AN ARRANGEMENT AS A PAIR LIST AGAINST THE NET THE BOARD HAS BUILT. The offer carries the spaces
+// that ended up changed; the board adds to an object a press at a time. Same fact, two shapes,
+// compared without turning either into the other.
+function allocSamePairs(pairs, net){
+  var seen = 0, i, k;
+  for (i = 0; i < pairs.length; i++){
+    if ((net[pairs[i][0]] || 0) !== pairs[i][1]) return false;
+    seen++;
+  }
+  for (k in net) if (net[k]) seen--;
+  return seen === 0;
+}
+
+// WHICH TURNS ARE STILL ON OFFER, given everything that has been answered.
+//
+// A LOOP OVER THE TABLE AND NOTHING ELSE. Every question is read once, before the offers are
+// walked, so a press costs one read per question and not one per question per offer.
+function liveStillOffered(ignoreWholeAnswer){
+  var out = [], answered = [], i, k, row, said, t, ok;
+  if (!LIVE_TURN) return out;
+  for (k = 0; k < ASKS.length; k++){
+    row = ASKS[k];
+    if (ignoreWholeAnswer && row.whole) continue;
+    said = row.read();
+    if (said === null || said === undefined) continue;
+    answered.push({row: row, said: said});
+  }
+  for (i = 0; i < LIVE_TURN.length; i++){
+    t = LIVE_TURN[i];
+    ok = true;
+    for (k = 0; k < answered.length; k++){
+      row = answered[k].row;
+      if (!row.same(t.answers[row.q], answered[k].said, t)){ ok = false; break; }
+    }
+    if (ok) out.push(t);
   }
   return out;
 }
