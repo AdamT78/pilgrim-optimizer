@@ -369,7 +369,7 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
         "construct_building_and_road_deferred": 68,
         "ordinations that mix kinds, now reachable": 35,
     }, dict(counted)
-    assert offers == 7041, offers
+    assert offers == 7046, offers
 
 
 @needs_node

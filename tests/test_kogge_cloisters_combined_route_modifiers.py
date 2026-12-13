@@ -386,8 +386,13 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # THE LEGACY SIDE LOSES 133 MORE, and `moved` above accounts for all of it: 7 + 7 + 7 + 7 +
     # 105 across the five deltas that changed. Those are the spellings the combined mode offers
     # and the current representation does not, so they were only ever on the legacy side to lose.
-    assert sum(legacy_counts.values()) == 7537
-    assert sum(current_counts.values()) == 6859
+    #
+    # AND BOTH ROSE BY 5 WHEN A FIXTURE JOINED THE CORPUS: 7537 to 7542 and 6859 to 6864.
+    # `produce_wheat_hire_well_duty_cost_001` is the position where the duty's own silver leaves
+    # nothing to hire the Well with; it offers five turns and no route building, so it adds the
+    # same five to each side.
+    assert sum(legacy_counts.values()) == 7542
+    assert sum(current_counts.values()) == 6864
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

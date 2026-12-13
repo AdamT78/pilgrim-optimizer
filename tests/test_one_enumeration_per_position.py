@@ -366,4 +366,4 @@ def test_the_tree_is_the_same_over_every_position_in_the_corpus(
         )
         assert shared == asked_for, "the tree differs at %s" % _path
         checked += 1
-    assert checked == 318, "the positions that project a tree are no longer 318: %d" % checked
+    assert checked == 319, "the positions that project a tree are no longer 319: %d" % checked

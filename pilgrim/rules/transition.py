@@ -2096,6 +2096,7 @@ def _legal_full_turn_actions_for_state(
                                 route=route,
                                 selected_duty=duty_position,
                                 resolution=category_action,
+                                silver_cost=silver_cost,
                             )
                         )
                 for tithe_resource in tithe_resources_for_position(config, duty_position):
@@ -6599,8 +6600,17 @@ def _legal_action_variants_for_resolution(
     route: tuple[int, ...],
     selected_duty: int,
     resolution: TurnResolutionType,
+    silver_cost: int = 0,
 ) -> tuple[FullTurnAction, ...]:
-    """Return deterministic action variants for one duty-resolution option."""
+    """Return deterministic action variants for one duty-resolution option.
+
+    THE HIRE IS PAID OUT OF WHAT THE DUTY LEAVES, which is why `silver_cost` has to come in here.
+    A turn pays for its own duty first and the hire after, so a seat holding one silver and taking
+    a duty that costs one has nothing left to hire with -- and this enumerator used to offer the
+    hire anyway, by asking the stock rather than what the turn would leave of it. Applying that
+    offer died in the payment with "Resources cannot be negative". Ordination and Allocation have
+    always asked `_can_afford_resolution_costs` the joint question; these four did not.
+    """
     building_key = _SIMPLE_BONUS_BUILDING_BY_ACTION.get(resolution)
     if building_key is None:
         return (
@@ -6668,6 +6678,7 @@ def _legal_action_variants_for_resolution(
             selected_duty=selected_duty,
             resolution=resolution,
         )
+        player_state = state.player_state(state.active_player)
         return (plain,) + tuple(
             _with_hire_payment_fields(
                 FullTurnAction(
@@ -6682,7 +6693,12 @@ def _legal_action_variants_for_resolution(
             )
             for hire_option in _legal_hire_payment_options(
                 source=source,
-                player_state=state.player_state(state.active_player),
+                player_state=player_state,
+            )
+            if _can_afford_resolution_costs(
+                player_state,
+                required_silver=silver_cost,
+                hired_source=hire_option.source,
             )
         )
 
