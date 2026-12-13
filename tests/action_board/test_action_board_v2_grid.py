@@ -524,6 +524,14 @@ def _the_table(tmpl) -> str:
     return "\n".join([
         _function(tmpl, "answeredResolution"),
         _function(tmpl, "allocSamePairs"),
+        # AND THE HIRE'S OWN THREE, WHICH ARRIVED WITH STEP 6. `liveValuesOf` is what makes the
+        # live-question rule a rule and not a special case; the sentinel is how a row says "no
+        # building" where null already means "not answered". Lifted, not stubbed, because the
+        # whole claim of 6a is about what the silence means.
+        "var NOTHING_HIRED = %s;" % _decl(tmpl, "NOTHING_HIRED"),
+        _function(tmpl, "liveValuesOf"),
+        _function(tmpl, "paymentsPressed"),
+        _function(tmpl, "paysAll"),
         _table(tmpl, "ASKS"),
     ])
 
@@ -557,6 +565,11 @@ def _as_answers(fields: dict, origin=None, route=None) -> dict:
         "tax_ii": sorted(fields.get("taxation_step2_resources") or ()),
         "allocation": [[space, net[space]] for space in sorted(net) if net[space]],
         "alms": [fields.get("alms_payment_silver") or 0, fields.get("alms_payment_wheat") or 0],
+        # AND THE HIRE AND ITS PAYMENT, which are two answers and not one: a turn may pay for a
+        # building nobody pressed -- the Cloisters and the Kogge are hired by walking -- so the
+        # payment is keyed by building and the pressed hire stands on its own.
+        "hire": fields.get("hired_building_id"),
+        "payment": [list(one) for one in (fields.get("hire_payments") or ())],
     }
 
 
@@ -5957,6 +5970,17 @@ def test_a_change_of_seat_reconciles_a_tithe_already_chosen(tmpl):
     pair = _code(_function(tmpl, "reconcile"))
     assert "reconcileTithe()" in pair and "reconcileDuty()" in pair, (
         "reconcile() no longer does both halves: %s" % pair)
+    # AND EVERY OTHER HALF THERE IS. The pair has grown to five -- taxation, allocation and now
+    # the hire's payment -- and each was added because an answer survived a change that made it
+    # impossible. A function written and then not called from here is that fault again, so what
+    # is pinned is the whole set rather than the names of the day: every `reconcileX` the page
+    # declares has to be in it.
+    halves = set(re.findall(r"^function (reconcile\w+)\(", tmpl, re.M))
+    missing = sorted(one for one in halves if one + "()" not in pair)
+    assert not missing, (
+        "the page declares %s and reconcile() never calls %s, so an answer it was written to put "
+        "down survives whatever changes underneath it" % (sorted(halves), missing)
+    )
     assert "reconcileTithe" not in _code(_function(tmpl, "render")), (
         "render rewrites the state, so what it draws depends on how often it has run")
 
@@ -9027,6 +9051,12 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
         _function(tmpl, "buildingPayee"),
+        # NO POSITION AND SO NO IMPLIED HIRE, for the reason the refusal guard below gives: this
+        # is about what a card's words carry that its colour cannot, and whether every remaining
+        # turn hires it is a fact about offers there are none of here.
+        "function liveStillOffered(){ return []; }",
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "hireIsImplied"),
         _function(tmpl, "buildingTerms"),
         "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
         "               o.donated = !!o.donated; return o; }",
@@ -13266,6 +13296,14 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
         % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
         'function buildingPayee(b){ return "to the bank"; }',
+        # NO POSITION AND SO NO IMPLIED HIRE. The line's refusals are about what the ENGINE
+        # refuses, which this guard holds; whether every remaining turn hires a card is a fact
+        # about the offers, and with none standing `hireIsImplied` is false and the branch is
+        # out of the way. Lifted rather than stubbed so it is the page's own answer that is
+        # out of the way, and the implied wording has a guard of its own below.
+        "function liveStillOffered(){ return []; }",
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "hireIsImplied"),
         _function(tmpl, "buildingTerms"),
         "function row(o){ return {donated: !!o.donated, liveRound: o.liveRound || 4,"
         "   reason: o.reason === undefined ? null : o.reason,"
@@ -13764,9 +13802,21 @@ def test_the_hire_press_stands_on_a_duty_plate_and_adds_nothing(tmpl, geo):
         "the mark is inset by a number of its own rather than by the padding every mark on this "
         "board keeps:\n%s" % drawn)
 
+    # AND IT ASKS THE OFFERS AS WELL AS THE WINDOWS. `hireableNow` answers whether a hire is
+    # POSSIBLE -- the card is live, the window is open, the engine does not refuse it -- and that
+    # is a different question from whether any turn still on offer takes it. A press drawn on the
+    # strength of the first alone leads to a board that refuses every turn; see the guard that
+    # drives someOfferHires itself.
+    assert "someOfferHires(b)" in drawn, (
+        "the press is drawn without asking whether any turn on offer hires the card, so it can "
+        "still be pressed into a dead end:\n%s" % drawn)
+
     # AND `.hplate` SAYS ONE THING. A second copy of what `.iplate` already declares is a copy
     # that stops agreeing with it.
-    rule = _rule(tmpl, ".binfo .hplate,.binfo .hirepress")
+    #
+    # THE PAYMENT PRESSES JOINED THE SAME RULE rather than bringing one of their own, which is the
+    # same claim: `.hirepay` needs the pointer the plate refuses and nothing else.
+    rule = _rule(tmpl, ".binfo .hplate,.binfo .hirepress,.binfo .hirepay")
     assert rule == {"pointer-events": "auto"}, (
         "the press's plate restates the duty plate's own rules rather than adding only the "
         "pointer it needs: %s" % rule)
@@ -16625,4 +16675,444 @@ def test_the_line_names_the_questions_that_are_still_open(tmpl):
     # show one tile's number against the other's action.
     assert got["twoTiles"][0] != got["twoTiles"][1], (
         "two tiles reached by the same walk share a reading key: %s" % (got["twoTiles"],)
+    )
+
+
+def _hire_offer(ident, hire=None, payment=(), tile=4, resolution="produce_wheat"):
+    """One offer as /actions.json sends it, spelled down to the two answers step 6 carries."""
+    return {"id": ident,
+            "answers": {"walk": {"paths": [[0, 1]], "given_up": None},
+                        "tile": tile, "resolution": resolution, "ordination": [],
+                        "tithe": None, "tax_i": None, "tax_ii": [], "allocation": [],
+                        "alms": [0, 0], "hire": hire,
+                        "payment": [list(one) for one in payment]}}
+
+
+@needs_node
+def test_what_pays_for_a_hire_is_asked_only_where_the_offers_disagree(tmpl):
+    """Falsified by a control that offers a resource no turn would take, or asks nothing at all.
+
+    THE RESOURCES ARE THE OFFERS' OWN. Which resources a wildcard hire will accept is
+    affordability -- a rule, read off a stock this board does not hold -- so the turns on offer
+    are asked and their answers are the buttons. A board that listed the three resources would be
+    offering one the engine refuses.
+
+    AND A SETTLED PRICE IS NOT A QUESTION. Where every turn left pays the same resource there is
+    nothing to choose; the terms line already names the price, and a single button that can only
+    be pressed one way is the board asking the player to agree with it.
+
+    AND THE BUTTONS DO NOT VANISH ON THEIR OWN PRESS. They are measured under every OTHER answer,
+    so the one that was pressed stays lit beside the two that were not -- the cornucopia's own
+    behaviour on a tile that has paid, and the only record this board keeps of what was paid.
+
+    Falsify: measure under the payment's own answer, which collapses the three to one on the first
+    press; drop the two-or-more test, which puts a button under a settled price; take the
+    resources from TITHE.order rather than from the offers.
+    """
+    offers = [
+        _hire_offer("well in silver", hire="well", payment=[("well", "silver")]),
+        _hire_offer("well in stone", hire="well", payment=[("well", "stone")]),
+        _hire_offer("mill in wheat", hire="mill", payment=[("mill", "wheat")]),
+    ]
+    pre = "\n".join([
+        'var TITHE = {order: ["wheat", "stone", "silver"], wild: "cornucopia"};',
+        "var WALK = {at: null, leaf: null}, SOW = {nodes: {}}, IDS_UNDER = {};",
+        'var S = {duty: 4, slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hire: null, pay: {}};",
+        'var SAID = {resolution: "produce_wheat", step: null, tithe: null};',
+        "function sowPos(x){ return x; }",
+        "function chosenResolution(){ return SAID; }",
+        "function allocMoved(){ return false; } function almsPaid(){ return false; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "hirePaymentAsk"),
+        _function(tmpl, "payForHire"),
+        "function paintBuildingPanel(){} function setStatus(){}",
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+    ])
+    got = _node(pre, """(function(){
+      var out = {};
+      S.hire = null; S.pay = {};
+      out.unpressed = hirePaymentAsk("well");
+      out.mill = hirePaymentAsk("mill");
+      S.hire = "well";
+      out.hired = hirePaymentAsk("well");
+      payForHire("well", "stone");
+      out.afterPress = hirePaymentAsk("well");
+      out.kept = liveStillOffered().map(function(t){ return t.id; });
+      return out;
+    })()""")
+
+    # THE WELL IS PAID TWO WAYS AND THE QUESTION NAMES BOTH, in the board's own resource order
+    # rather than in the order the offers happened to arrive.
+    assert got["hired"] == ["stone", "silver"], (
+        "the question about what pays for the Well offers %s rather than the two resources the "
+        "turns on offer name" % (got["hired"],)
+    )
+    # AND THE MILL'S PRICE IS SETTLED, so nothing is asked about it.
+    assert got["mill"] is None, (
+        "a building only ever paid for one way is still asked about: %s" % (got["mill"],)
+    )
+    # AND THE PRESS DOES NOT TAKE THE QUESTION WITH IT.
+    assert got["afterPress"] == ["stone", "silver"], (
+        "pressing stone collapsed the question to %s, so the board no longer shows what was "
+        "paid" % (got["afterPress"],)
+    )
+    # AND IT NARROWED, which is the point of pressing it at all.
+    assert got["kept"] == ["well in stone"], (
+        "paying the Well in stone left %s" % (got["kept"],)
+    )
+
+
+@needs_node
+def test_a_payment_pressed_on_one_card_leaves_the_other_hire_open(tmpl):
+    """Falsified by comparing the payment whole, which a turn paying for two hires cannot be.
+
+    A TURN MAY PAY FOR TWO AND THEY ARE PRESSED ONE CARD AT A TIME. The Cloisters is hired by
+    WALKING and the Well by pressing, and both fall due in the same turn -- so a half-answered
+    payment is a prefix of the answer and not a different answer, exactly as taxation's step II
+    is. Compared whole, naming the Cloisters' silver alone would match no turn at all and the
+    board would refuse every one of them before the second card was reached.
+
+    EVERY TURN HERE HIRES THE WELL, which is what leaves the payment as the only open question:
+    the hire row would otherwise read the silence as "no building" and decline it, by the rule
+    that has a guard of its own. Two buildings, two resources each, and the four turns they make.
+
+    Falsify: compare the lists whole; require the same length; match only the first pair.
+    """
+    offers = [
+        _hire_offer("silver and stone", hire="well",
+                    payment=[("cloisters", "silver"), ("well", "stone")]),
+        _hire_offer("silver and wheat", hire="well",
+                    payment=[("cloisters", "silver"), ("well", "wheat")]),
+        _hire_offer("stone and stone", hire="well",
+                    payment=[("cloisters", "stone"), ("well", "stone")]),
+        _hire_offer("stone and wheat", hire="well",
+                    payment=[("cloisters", "stone"), ("well", "wheat")]),
+    ]
+    pre = "\n".join([
+        'var TITHE = {order: ["wheat", "stone", "silver"], wild: "cornucopia"};',
+        "var WALK = {at: null, leaf: null}, SOW = {nodes: {}}, IDS_UNDER = {};",
+        'var S = {duty: 4, slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hire: null, pay: {}};",
+        'var SAID = {resolution: "produce_wheat", step: null, tithe: null};',
+        "function sowPos(x){ return x; }",
+        "function chosenResolution(){ return SAID; }",
+        "function allocMoved(){ return false; } function almsPaid(){ return false; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+    ])
+    got = _node(pre, """(function(){
+      var out = {};
+      S.hire = "well"; S.pay = {};
+      out.neither = liveStillOffered().map(function(t){ return t.id; });
+      S.pay.cloisters = "silver";
+      out.cloistersOnly = liveStillOffered().map(function(t){ return t.id; });
+      S.pay.well = "wheat";
+      out.bothNamed = liveStillOffered().map(function(t){ return t.id; });
+      return out;
+    })()""")
+
+    assert len(got["neither"]) == 4, (
+        "the hire alone already narrowed, so this harness is not measuring the payment: %s"
+        % (got["neither"],)
+    )
+    assert sorted(got["cloistersOnly"]) == ["silver and stone", "silver and wheat"], (
+        "naming the Cloisters' silver kept %s, so a turn whose second hire is still unanswered "
+        "was refused for an answer nobody has given yet" % (got["cloistersOnly"],)
+    )
+    assert got["bothNamed"] == ["silver and wheat"], (
+        "naming both payments left %s" % (got["bothNamed"],)
+    )
+
+
+@needs_node
+def test_a_hire_every_remaining_turn_makes_is_said_and_not_offered(tmpl, geo):
+    """Falsified by a price printed beside a press that is not there.
+
+    THE LIVE-QUESTION RULE'S FIRST CLAUSE, SAID ON A CARD. Where every turn still on offer hires
+    a building the hire has stopped being a choice -- it is carried through the sow, or a route
+    demands it -- and the board owes the player that sentence rather than an offer it has already
+    taken on their behalf. 155 groups in the corpus reach that state.
+
+    AND THE PRICE STAYS, because the player is paying it. What changes is the verb.
+
+    Falsify: keep "Hire:" whatever the offers say; drop the price from the implied line; ask the
+    engine's `usable` instead of the offers, which cannot tell a hire that is possible from one
+    that is unavoidable.
+    """
+    said = _node("\n".join([
+        "var GEO = {lines: {hireImplied: %s}, players: []};"
+        % json.dumps(geo.as_dict()["lines"]["hireImplied"]),
+        'var TITHE = {wild: "cornucopia"};',
+        "var BUILDINGS = {round: 8};",
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        'function buildingPayee(b){ return "to the bank"; }',
+        "var LIVE = [];",
+        "function liveStillOffered(){ return LIVE; }",
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "hireIsImplied"),
+        _function(tmpl, "buildingTerms"),
+        "var CARD = {sourceType: 'live_market_hire', usable: true, liveRound: 1,"
+        "            hireResource: 'silver', hireCost: 1, id: 'well'};",
+    ]), """(function(){
+      var out = {};
+      LIVE = [{id: "a", answers: {hire: "well", payment: [["well", "silver"]]}},
+              {id: "b", answers: {hire: "well", payment: [["well", "silver"]]}}];
+      out.everyTurn = buildingTerms(CARD);
+      // AND A ROUTE HIRE NOBODY PRESSED, which is the case the engine's own reason cannot carry:
+      // the Cloisters is paid for and `hire` names no building at all.
+      LIVE = [{id: "a", answers: {hire: null, payment: [["well", "silver"]]}}];
+      out.walkedInto = buildingTerms(CARD);
+      // AND A TURN THAT DOES WITHOUT IT, which makes the hire a question again.
+      LIVE = [{id: "a", answers: {hire: "well", payment: [["well", "silver"]]}},
+              {id: "b", answers: {hire: null, payment: []}}];
+      out.stillAChoice = buildingTerms(CARD);
+      LIVE = [];
+      out.noPosition = buildingTerms(CARD);
+      return out;
+    })()""")
+
+    assert said["everyTurn"] == "In use this turn — 1 silver to the bank", said["everyTurn"]
+    assert said["walkedInto"] == said["everyTurn"], (
+        "a hire the walk carried, which no press could have taken, is still offered as a press: "
+        "%r" % said["walkedInto"]
+    )
+    assert said["stillAChoice"] == "Hire: 1 silver to the bank", (
+        "a hire a turn on offer does without stopped reading as an offer: %r"
+        % said["stillAChoice"]
+    )
+    assert said["noPosition"] == "Hire: 1 silver to the bank", (
+        "with no turns on offer at all the card claims a hire is already in use: %r"
+        % said["noPosition"]
+    )
+
+
+@needs_node
+def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
+    """Falsified by a hire that repaints the card and narrows nothing, which is what it used to be.
+
+    `HIRED` WAS A RECORD OF A REPAINT AND NOT AN ANSWER. It remembers the seat each row carried so
+    redo turn is free, and the filter could not read it -- so a player who pressed Hire and one
+    who did not were offered the same turns, and the press was the only control on this board that
+    changed nothing but a colour.
+
+    AND PUTTING THE TURN BACK PUTS BOTH ANSWERS BACK, because a hire the board no longer shows
+    that the filter still holds would narrow a turn by a press that has been taken back.
+
+    Falsify: leave `S.hire` unset in the press; clear only the rows and not the answers.
+    """
+    got = _node("\n".join([
+        "var S = {seat: 'p1', hire: null, pay: {}};",
+        "var HIRED = {};",
+        "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}]};",
+        "function seatIndexOf(){ return 0; }",
+        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        _function(tmpl, "takeHireOf"),
+        _function(tmpl, "clearHires"),
+    ]), """(function(){
+      var out = {};
+      takeHireOf("well");
+      S.pay.well = "stone";
+      out.answered = S.hire;
+      out.painted = BUILDINGS.rows[0].hiredBy;
+      clearHires();
+      out.afterRedo = S.hire;
+      out.payAfterRedo = Object.keys(S.pay).length;
+      out.rowAfterRedo = BUILDINGS.rows[0].hiredBy;
+      return out;
+    })()""")
+
+    assert got["answered"] == "well", (
+        "pressing Hire repainted the card and recorded no answer, so the filter cannot see it"
+    )
+    assert got["painted"] == 0, "the press stopped marking the card it answers for"
+    assert got["afterRedo"] is None and got["payAfterRedo"] == 0, (
+        "redo turn left the hire and its payment in the filter: %r" % (got,)
+    )
+    assert got["rowAfterRedo"] is None, "redo turn stopped putting the card back"
+
+
+def test_the_payment_presses_stand_where_the_hire_press_stands(tmpl):
+    """Falsified by a second opinion about how a plate is sized or how three drawings share it.
+
+    THE SPACING IS THE COUNTERS' OWN. `titheTrio` is what lays a cornucopia's three out on a tile;
+    this is the same question in a smaller frame, and a second spelling of it here would drift the
+    day that arithmetic is retuned.
+
+    AND THE PLATE IS A DUTY PLATE, exactly as the hire press's is -- its height, its corner and
+    its padding all read from the same three places, so the one guard above and this one are
+    making the same claim about two controls.
+
+    AND THEY ARE DRAWN ONLY WHERE THE QUESTION IS LIVE, which is `hirePaymentAsk` answering: the
+    function that decides is the one the filter reads, not a test of its own.
+    """
+    drawn = _code(_function(tmpl, "drawHirePayPresses"))
+    assert "hirePaymentAsk(b.id)" in drawn, (
+        "the presses are drawn from something other than the live question:\n%s" % drawn)
+    assert "if (!want) return;" in drawn, (
+        "the presses are drawn even where nothing is being asked:\n%s" % drawn)
+    assert "titheTrio(" in drawn, (
+        "the three are laid out by arithmetic of their own rather than by the one the counters "
+        "use:\n%s" % drawn)
+    assert "plateHeight()" in drawn, (
+        "the ground is sized from something other than a duty plate's own height:\n%s" % drawn)
+    assert "GEO.ribbon.radius" in drawn, (
+        "the corner is not the one every other plate wears:\n%s" % drawn)
+    assert 'IMAGES["tithe:" + r]' in drawn, (
+        "the resource drawings are not the board's own:\n%s" % drawn)
+    # AND THE ONE PRESSED WEARS THE CLASS THAT KEEPS IT BRIGHT, which is the only record of what
+    # was paid once the question has been answered.
+    assert 'S.pay[b.id] === r' in drawn and 'classList.add("on")' in drawn, (
+        "the pressed resource is not marked, so the card forgets what the hire was paid "
+        "with:\n%s" % drawn)
+    rule = _rule(tmpl, ".mark.on")
+    assert rule == {"filter": "brightness(1.12)"}, (
+        "the pressed mark is lit by something other than the brightness every other chosen mark "
+        "on this board wears: %s" % rule
+    )
+
+
+@needs_node
+def test_a_hire_no_turn_on_offer_takes_is_not_pressable(tmpl):
+    """Falsified by a press that leads nowhere, which is what carrying the hire would have made.
+
+    A HIRE IS PRESSED BEFORE THE BOX AND NOT AFTER IT, so a player can pay for a building and then
+    reach for a picture no hired turn reaches. The hire windows cannot see that -- they say WHEN a
+    hire may be taken -- and the engine's reason cannot either, because the card really is
+    available. Only the offers know, and in 51 walks of the corpus a box narrows which hires any
+    turn still holds; the Tithe is the usual one, because nobody hires an Infirmary to take a
+    tithe. Carried without this, the press would have led to a board that refused every turn.
+
+    AND IT IS MEASURED WITHOUT THE HIRE'S OWN ANSWER. Under it, an unpressed hire has already
+    narrowed to the turns that hire nothing and every card would read as unhireable.
+
+    Falsify: measure under every answer, which withdraws every press; return true always, which is
+    the dead end; return false with no position, which empties the board before it has offers.
+    """
+    offers = [
+        _hire_offer("a tithe", hire=None, resolution="tithe"),
+        _hire_offer("wheat with a well", hire="well", payment=[("well", "silver")]),
+    ]
+    got = _node("\n".join([
+        'var TITHE = {order: ["wheat", "stone", "silver"], wild: "cornucopia"};',
+        "var WALK = {at: null, leaf: null}, SOW = {nodes: {}}, IDS_UNDER = {};",
+        'var S = {duty: 4, slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hire: null, pay: {}};",
+        'var SAID = {resolution: "produce_wheat", step: null, tithe: null};',
+        "function sowPos(x){ return x; }",
+        "function chosenResolution(){ return SAID; }",
+        "function allocMoved(){ return false; } function almsPaid(){ return false; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "someOfferHires"),
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+    ]), """(function(){
+      var out = {};
+      out.underTheWheatBox = someOfferHires({id: "well"});
+      out.aBuildingNobodyHires = someOfferHires({id: "mill"});
+      // AND THE TITHE, WHICH NO HIRED TURN REACHES. This is the state the press has to be absent
+      // in: the card is available, its window is open, and there is nothing to press it for.
+      SAID = {resolution: "tithe", step: null, tithe: null};
+      out.underTheTithe = someOfferHires({id: "well"});
+      LIVE_TURN = null;
+      out.noPosition = someOfferHires({id: "well"});
+      return out;
+    })()""")
+
+    assert got["underTheWheatBox"] is True, (
+        "a hire a turn on offer takes is not pressable, so the turn cannot be reached"
+    )
+    assert got["aBuildingNobodyHires"] is False, (
+        "a building no turn on offer hires is still pressable"
+    )
+    assert got["underTheTithe"] is False, (
+        "pressing the Tithe left the Well pressable, so a player can still reach a board that "
+        "refuses every turn"
+    )
+    assert got["noPosition"] is True, (
+        "with no offers at all the board withdraws every hire press"
+    )
+
+
+@needs_node
+def test_a_payment_the_chosen_action_cannot_use_is_put_down(tmpl):
+    """Falsified by a payment held over a picture no turn paying it reaches.
+
+    THE SAME FAULT FROM THE OTHER SIDE, and it needs a different answer. A hire press that leads
+    nowhere can simply be absent; a payment ALREADY PRESSED when the box changes is a press that
+    has been made, and the board has to put it down -- exactly as `putResourcesDown` puts down a
+    tithe, and `reconcileTaxation` puts down step I when the question goes.
+
+    ASKED OF THE OFFERS AND NOT OF THE BOX, so there is no list of actions anywhere in it: a press
+    stays while some turn still on offer holds it.
+
+    Falsify: keep every press; clear the whole of `S.pay` on any change, which would put down a
+    payment the new box still wants.
+    """
+    offers = [
+        _hire_offer("wheat paying stone", hire="well", payment=[("well", "stone")]),
+        _hire_offer("wheat paying silver", hire="well", payment=[("well", "silver")]),
+        _hire_offer("a tithe", hire=None, resolution="tithe"),
+        _hire_offer("stone paying stone", hire="well", resolution="produce_stone",
+                    payment=[("well", "stone")]),
+    ]
+    got = _node("\n".join([
+        'var TITHE = {order: ["wheat", "stone", "silver"], wild: "cornucopia"};',
+        "var WALK = {at: null, leaf: null}, SOW = {nodes: {}}, IDS_UNDER = {};",
+        'var S = {duty: 4, slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, hire: null, pay: {}};",
+        'var SAID = {resolution: "produce_wheat", step: null, tithe: null};',
+        "function sowPos(x){ return x; }",
+        "function chosenResolution(){ return SAID; }",
+        "function allocMoved(){ return false; } function almsPaid(){ return false; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "reconcileHire"),
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+    ]), """(function(){
+      var out = {};
+      S.hire = "well"; S.pay = {well: "silver"};
+      reconcileHire();
+      out.stillWanted = S.pay.well || null;
+      // ANOTHER BOX THAT STILL PAYS IN STONE BUT NEVER IN SILVER.
+      SAID = {resolution: "produce_stone", step: null, tithe: null};
+      reconcileHire();
+      out.afterTheOtherBox = S.pay.well || null;
+      // AND ONE THAT PAYS IN STONE, WHICH IS KEPT.
+      S.pay = {well: "stone"};
+      reconcileHire();
+      out.stoneKept = S.pay.well || null;
+      return out;
+    })()""")
+
+    assert got["stillWanted"] == "silver", (
+        "a payment the chosen action still wants was put down anyway: %r" % (got,)
+    )
+    assert got["afterTheOtherBox"] is None, (
+        "a payment no turn on offer holds any more is still held, so the board refuses every "
+        "turn: %r" % (got,)
+    )
+    assert got["stoneKept"] == "stone", (
+        "the board put down a payment the chosen action does want: %r" % (got,)
     )

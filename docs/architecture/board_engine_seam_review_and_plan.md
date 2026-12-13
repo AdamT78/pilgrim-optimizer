@@ -108,6 +108,12 @@ names none, but they share every other answer only once the payment is carried t
 alone makes the count worse and step 6b is what repays it; the two should land together rather
 than as separable pull requests. The rows below are unaffected, and the zero still holds.
 
+**The second row is keyed on the buildings a turn PAYS FOR, which is not the answer the board
+carries.** The sheet publishes the hire as `hired_building_id` -- the building the player pressed
+-- and under that key the same row is **409** rather than 410. Both reach 119 once the payment is
+carried, and both make 6a alone worse, so nothing about the argument changes; step 6 measures the
+409 because that is the one a player meets.
+
 After step 3 the last row is zero in every source measured. So the separation invariant can be
 stated as an absolute: no two offers share a complete answer set.
 
@@ -383,7 +389,7 @@ what the engine offers, and step 9 is independent of the rest.
 
 ### Step 0. Save the measurements (done)
 
-- `_probe/seam_measurements/` holds the 25 scripts behind this document, a README, and the output
+- `_probe/seam_measurements/` holds the 26 scripts behind this document, a README, and the output
   each one printed when re-run from that folder.
 - Step 1 turns the corpus ones into tests.
 
@@ -640,6 +646,36 @@ what the engine offers, and step 9 is independent of the rest.
 - **Why before step 7:** in played games the payment settles 71% of the ambiguous sets, and the
   smaller answers 6% if they are carried first. The playtest corpus says the opposite only
   because nothing is hired in it.
+- **Built, as one pull request.** The hire is a row with the live-question rule in it and the
+  payment is a row that accumulates; the presses are a card's Hire mark and, where the offers
+  disagree, the resources they name standing in the same plate.
+  - **The rung down is 409 and not 410.** The table above keys that row on the buildings a turn
+    PAYS FOR; `hired_building_id` is what the sheet publishes as the hire and what the board now
+    carries, and under it the corpus goes 405, 409, 119. Either key reaches the same 119, and
+    either way 6a alone makes the board worse, which is why the two landed together.
+  - **The payment is keyed by building because a turn may pay for two**, and because **1,683 of
+    the 1,882 turns that pay for a hire pay for a building nobody pressed** -- 1,441 of them for
+    nothing else. The Cloisters and the Kogge are hired by WALKING, so an answer hung off the
+    press would have missed most of the payments there are. A turn pays for at most two.
+  - **So it accumulates, like taxation's step II.** The cards are pressed one at a time and a
+    half-answered payment is a prefix of the answer. The sheet still calls the answer `whole`,
+    which describes the answer and not the control, exactly as 5b found for the ordination.
+  - **What a wildcard will take comes off the offers.** The choice exists only where the Merchant
+    shows the Cornucopia, and which resources are affordable is a rule read against a stock this
+    board does not hold -- so the buttons are the resources the turns still standing name, and
+    where they name only one nothing is asked.
+  - **Carrying the hire opened a dead end, and it is closed from both sides.** A hire is pressed
+    BEFORE a picture, so a player could pay for a building and then choose a box no hired turn
+    reaches: **in 51 walks of the corpus a box narrows which hires and payments any turn still
+    holds**, the Tithe most often, because nobody hires an Infirmary to take a tithe. The press
+    is now absent where no turn on offer takes the card, and a payment already pressed is put
+    down by `reconcileHire` -- the fifth member of the `reconcile` family, each of which exists
+    because an answer outlived the question. A guard pins that every member is called.
+  - **Measured through the board's own filter**, with the walk unanswered so it is a floor:
+    1,874 of 4,757 offers settled to one before, 1,951 with the hire, **1,994 with both**.
+  - **The wording where nothing is asked.** Where every turn left hires the same building the
+    card says it is in use and still prints the price. That covers the hire a route demands,
+    which the engine's own reason cannot carry: `hired_building_id` names no building there.
 
 ### Step 7. The smaller answers, by weight
 
@@ -871,6 +907,29 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Tenth revision
+
+Written after step 6 was built.
+
+- **Nothing in the engine changed, and nothing on the wire did either.** The hire and its payment
+  were already published as answers by step 5a; step 6 is two rows in the page's table and two
+  controls. That is what the seam was for, and it is the first step that shows it.
+- **The hire's rung is 409, not 410.** The plan's table keyed it on the buildings a turn pays for;
+  the board carries `hired_building_id`. The argument is unchanged -- 6a alone still makes the
+  board worse and 6b still repays it -- and the table now says which key is which.
+- **Most hire payments are for buildings nobody pressed**, which the plan had not noticed: 1,683
+  of 1,882, and 1,441 of those for nothing else. The Cloisters and the Kogge are hired by walking.
+  So the payment is keyed by building, and "the hire" and "what pays for a hire" are not two
+  halves of one answer.
+- **Carrying an answer can open a dead end as well as close one.** A hire is pressed before a
+  picture, and in 51 walks a picture narrows which hires any turn still holds -- so the press had
+  to be withdrawn where no turn takes the card, and a payment already made had to be put down.
+  Neither was in the plan. **Every step after this one should be read for the same question**: an
+  answer given early that a later press can contradict needs a way back that is not redo turn.
+- **`reconcile` is now five.** Each member was written because an answer outlived its question,
+  and the fifth was found by measuring rather than by playing. A guard pins that every member is
+  called, so the sixth cannot be written and then forgotten.
 
 ### Ninth revision
 
