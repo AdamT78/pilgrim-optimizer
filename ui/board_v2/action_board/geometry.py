@@ -1435,6 +1435,11 @@ LINES = {
     # been said and there is nothing to send. Without this the confirm simply sat dark and
     # the board gave no reason.
     "turnStillOpen": "Something in this turn is still to be chosen",
+    # AND WHICH SOMETHING, BY NAME. The line above was the whole answer while the board could not
+    # say which question was holding it up; since step 5c it names them, with the server's own
+    # label for each, and says plainly where this board has no control for one yet.
+    "turnStillOpenNaming": "Still to choose: %s",
+    "turnStillOpenNotHere": "%s (not on this board yet)",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark

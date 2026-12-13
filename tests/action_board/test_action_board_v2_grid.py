@@ -491,6 +491,29 @@ def _alms_absent(tmpl) -> str:
     ])
 
 
+def _still_to_choose_quiet(tmpl) -> str:
+    """The page's own naming of the open questions, with no question table to read.
+
+    LIFTED RATHER THAN STUBBED, for the reason `_alloc_quiet` gives. With `QUESTIONS` empty --
+    which is a board no position has arrived at -- `questionsStillOpen` finds nothing and the line
+    falls back to "Something in this turn is still to be chosen", exactly as the board does. A
+    harness about the line gets the fallback; the naming has a test of its own.
+    """
+    return "\n".join([
+        # NO POSITION HAS ARRIVED, which is one coherent state and not two: no questions
+        # published and no rows to ask them with.
+        "var QUESTIONS = {}, ASKS = [];",
+        # THE OFFERS LEFT, WHICH THESE HARNESSES HOLD AT ONE. Naming the open questions needs two
+        # or more offers to disagree about something; with one there is nothing open, which is
+        # the state a harness about the line is in -- it has already decided whether the turn is
+        # made. The page's own filter needs the whole answer table and would be answering a
+        # question these preludes are not asking.
+        "function liveStillOffered(){ return LIVE_TURN || []; }",
+        _function(tmpl, "questionsStillOpen"),
+        _function(tmpl, "stillToChoose"),
+    ])
+
+
 def _the_table(tmpl) -> str:
     """The one table the board narrows by, and the two helpers it reads with.
 
@@ -503,6 +526,49 @@ def _the_table(tmpl) -> str:
         _function(tmpl, "allocSamePairs"),
         _table(tmpl, "ASKS"),
     ])
+
+
+def _as_answers(fields: dict, origin=None, route=None) -> dict:
+    """What a turn ANSWERS, from the fields a fixture spells, the way the server publishes it.
+
+    THE FIXTURES SPELL FIELDS AND THE WIRE CARRIES ANSWERS since step 5c, so the two have to be
+    joined somewhere. It is here rather than on the page, where it used to be: the page's own
+    `answersFromFields` went with the raw fields, and a harness that kept it alive would be
+    testing the board against a dressing the board no longer has.
+
+    THE WALK IS THE PLACEMENTS AND NOT A TREE. `pilgrim/io/board/offers.py` publishes every path
+    that reaches an offer; a plain fixture sow is reached by its own route and nothing else, which
+    is what these offers are. The filter matches the walk through the tree in any case -- this is
+    here so that two offers sharing a sow share a sow KEY, which is what the three questions ask.
+    """
+    moves = fields.get("allocation_moves") or []
+    net: dict = {}
+    for one in moves:
+        net[one["destination"]] = net.get(one["destination"], 0) + 1
+        net[one["source"]] = net.get(one["source"], 0) - 1
+    walked = [fields["origin"]] + list(fields.get("route") or ())
+    return {
+        "walk": {"paths": [walked], "given_up": fields.get("sow_route_omitted_location")},
+        "tile": fields["selected_duty"],
+        "resolution": fields["resolution"],
+        "ordination": list(fields.get("ordination_steps") or ()),
+        "tithe": fields.get("tithe_resource"),
+        "tax_i": fields.get("taxation_step1_resource") or None,
+        "tax_ii": sorted(fields.get("taxation_step2_resources") or ()),
+        "allocation": [[space, net[space]] for space in sorted(net) if net[space]],
+        "alms": [fields.get("alms_payment_silver") or 0, fields.get("alms_payment_wheat") or 0],
+    }
+
+
+def _offered(entry: dict) -> dict:
+    """A fixture's offer as /actions.json now sends it: an id, its answers, and what it spends."""
+    fields = entry["fields"]
+    return {
+        "type": entry["type"],
+        "decision_id": entry["decision_id"],
+        "answers": _as_answers(fields),
+        "allocation_cost": len(fields.get("allocation_moves") or ()),
+    }
 
 
 def _walk_quiet(tmpl) -> str:
@@ -549,7 +615,10 @@ def _walk_tree_from_the_offers() -> str:
           here, parent;
       for (i = 0; i < LIVE_TURN.length; i++){
         one = LIVE_TURN[i];
-        path = [one.origin].concat(one.route);
+        // THE WALK COMES OFF THE ANSWER SHEET NOW. An offer carried `origin` and `route` until
+        // step 5c took the raw fields off the wire; the sheet publishes every path that reaches
+        // it, and a plain fixture sow is reached by one.
+        path = one.answers.walk.paths[0];
         here = "";
         for (j = 0; j < path.length; j++){
           parent = here;
@@ -595,9 +664,9 @@ def _alloc_quiet(tmpl) -> str:
     """
     return "\n".join([
         "var ALLOC = null, ALLOC_ASKING = null;",
-        # liveTurnOffers WORKS THE ARRANGEMENT OUT AS IT READS, so a harness lifting the offers
-        # needs this whether it looks at an arrangement or not.
-        _function(tmpl, "allocNetOf"),
+        # THE RUNNING TOTAL OF WHAT HAS BEEN DRAGGED, which allocPlus adds to a press at a time.
+        # `allocNetOf` went with the raw fields in step 5c: an offer carries its arrangement as
+        # the engine's own outcome now, so there is nothing left for the page to net up.
         _function(tmpl, "allocTrim"),
         _function(tmpl, "allocSame"),
         _function(tmpl, "allocPlus"),
@@ -624,7 +693,6 @@ def _alloc_absent(tmpl) -> str:
     return "\n".join([
         "var ALLOC = null, ALLOC_ASKING = null;",
         "function allocQuestion(){ return null; }",
-        _function(tmpl, "allocNetOf"),
         _function(tmpl, "allocTrim"),
         _function(tmpl, "allocSame"),
         _function(tmpl, "allocPlus"),
@@ -3698,6 +3766,7 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "var LIVE_END = null;",
         "function liveTurnMade(){ return null; }",
         "function chosenResolution(){ return null; }",
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -3770,6 +3839,7 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
         "var LIVE_END = null;",
         "function liveTurnMade(){ return null; }",
         "function chosenResolution(){ return null; }",
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "statusLine"),
@@ -4085,6 +4155,7 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
         "var SETUP_SOW = null;",
         _function(tmpl, "confirmable"),
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -4148,15 +4219,16 @@ def _whole_turns():
                            "tithe_resource": tithe}}
     return {"token": "tok", "action": [
         # NOT A TURN, and first in the list, so a board that read everything legal as one would
-        # walk a sow out of it.
+        # walk a sow out of it. IT KEEPS ITS FIELDS, because a decision with no answers is still
+        # a decision the board has to draw -- which is what the wire does since step 5c.
         {"decision_id": "end_turn", "type": "EndTurnAction", "fields": {}},
-        turn(1, [2], 2, "ordination", steps=("ordain",)),
-        turn(1, [2], 2, "ordination", steps=("mission",)),
-        turn(1, [2], 2, "tithe", tithe="wheat"),
-        turn(1, [2], 3, "produce_wheat"),
-        turn(1, [2], 3, "tithe", tithe="stone"),
-        turn(1, [2, 3], 3, "produce_wheat"),
-        turn(5, [6], 2, "ordination", steps=("ordain",)),
+        _offered(turn(1, [2], 2, "ordination", steps=("ordain",))),
+        _offered(turn(1, [2], 2, "ordination", steps=("mission",))),
+        _offered(turn(1, [2], 2, "tithe", tithe="wheat")),
+        _offered(turn(1, [2], 3, "produce_wheat")),
+        _offered(turn(1, [2], 3, "tithe", tithe="stone")),
+        _offered(turn(1, [2, 3], 3, "produce_wheat")),
+        _offered(turn(5, [6], 2, "ordination", steps=("ordain",))),
     ]}
 
 
@@ -4205,12 +4277,10 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         "var WALK = {at: null, leaf: null};",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
-        _function(tmpl, "allocPairsOf"),
-        _function(tmpl, "answersFromFields"),
         _the_table(tmpl),
-        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
         _function(tmpl, "liveTurnMade"),
@@ -4351,6 +4421,7 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "var ASKING = false;",
         "function taxStillAsking(){ return ASKING; }",
         _function(tmpl, "confirmable"),
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -6345,6 +6416,7 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # answering undefined.
         "var SETUP_SOW = null;",
         "function setupSowMade(){ return null; }",
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "statusLine"),
@@ -14090,15 +14162,13 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         'var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: "taxation", slot: "actionA", tithe: null, tax1: null, tax2: []};',
         'var WALK = {at: null, leaf: "%s"};' % "/".join(
             [str(_TAX_ORIGIN)] + [str(r) for r in _TAX_ROUTE]),
-        "var LEGAL = {action: %s};" % json.dumps(offers),
+        "var LEGAL = {action: %s};" % json.dumps([_offered(one) for one in offers]),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
-        _function(tmpl, "allocPairsOf"),
-        _function(tmpl, "answersFromFields"),
         _the_table(tmpl),
-        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
         _function(tmpl, "liveTurnMade"),
@@ -14664,6 +14734,7 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -15321,19 +15392,16 @@ def _alloc_prelude(tmpl, geo, offers=None):
         'var WALK = {at: null, leaf: "%s"};' % "/".join(
             [str(_ALLOC_ORIGIN)] + [str(r) for r in _ALLOC_ROUTE]),
         "var LEGAL = {action: %s};" % json.dumps(
-            _ALLOC_OFFERS if offers is None else offers),
+            [_offered(one) for one in (_ALLOC_OFFERS if offers is None else offers)]),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
-        _function(tmpl, "allocPairsOf"),
-        _function(tmpl, "answersFromFields"),
         _the_table(tmpl),
-        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
         'var ABBEY = "abbey";',
-        _function(tmpl, "allocNetOf"),
         _function(tmpl, "allocTrim"),
         _function(tmpl, "allocSame"),
         _function(tmpl, "allocPlus"),
@@ -15388,21 +15456,34 @@ def test_an_arrangement_is_where_the_acolytes_ended_up(tmpl, geo):
 
     Falsify: keep the zeroes; compare one way round only; count moves instead of destinations.
     """
-    pre = _alloc_prelude(tmpl, geo)
+    pre = "\n".join([
+        _alloc_prelude(tmpl, geo),
+        # THE BOARD'S RUNNING TOTAL, ONE DRAG AT A TIME, which is what `allocPlus` is for. This
+        # used to drive `allocNetOf`, the page's own netting-up of an offer's moves; that went
+        # with the raw fields in step 5c, because an offer carries the engine's own outcome now.
+        # The arithmetic being asked about is the same and it is the half that remains: what the
+        # presses so far come to.
+        "function dragged(moves){"
+        " var net = {}, i;"
+        " for (i = 0; i < moves.length; i++){"
+        "   net = allocPlus(net, moves[i].destination, 1);"
+        "   net = allocPlus(net, moves[i].source, -1);"
+        " } return net; }",
+    ])
     got = _node(pre, "{"
         # A DETOUR CANCELS ENTIRELY, which is the engine's own example.
-        ' there_and_back: allocNetOf([{source: "abbey", destination: "fields"},'
-        '                             {source: "fields", destination: "abbey"}]),'
+        ' there_and_back: dragged([{source: "abbey", destination: "fields"},'
+        '                          {source: "fields", destination: "abbey"}]),'
         # AND THE SAME ARRANGEMENT REACHED TWO WAYS IS ONE ARRANGEMENT.
-        ' long_way: allocNetOf([{source: "abbey", destination: "engraver"},'
-        '                       {source: "fields", destination: "abbey"}]),'
-        ' short_way: allocNetOf([{source: "fields", destination: "engraver"}]),'
-        ' order_a: allocNetOf([{source: "abbey", destination: "engraver"},'
-        '                      {source: "fields", destination: "vestry"}]),'
-        ' order_b: allocNetOf([{source: "fields", destination: "vestry"},'
-        '                      {source: "abbey", destination: "engraver"}]),'
-        ' two_from_one: allocNetOf([{source: "abbey", destination: "engraver"},'
-        '                           {source: "abbey", destination: "vestry"}]),'
+        ' long_way: dragged([{source: "abbey", destination: "engraver"},'
+        '                    {source: "fields", destination: "abbey"}]),'
+        ' short_way: dragged([{source: "fields", destination: "engraver"}]),'
+        ' order_a: dragged([{source: "abbey", destination: "engraver"},'
+        '                   {source: "fields", destination: "vestry"}]),'
+        ' order_b: dragged([{source: "fields", destination: "vestry"},'
+        '                   {source: "abbey", destination: "engraver"}]),'
+        ' two_from_one: dragged([{source: "abbey", destination: "engraver"},'
+        '                        {source: "abbey", destination: "vestry"}]),'
         ' same: allocSame({engraver: 1, fields: -1}, {fields: -1, engraver: 1}),'
         ' absent_is_not_zero: allocSame({engraver: 1}, {engraver: 1, fields: 0}),'
         ' missing_key: allocSame({engraver: 1}, {engraver: 1, fields: -1}),'
@@ -15806,7 +15887,6 @@ def _alms_prelude(tmpl, geo, offers=None):
         "var ALLOC = null, ALLOC_ASKING = null;",
         "function allocQuestion(){ return null; }",
         "function allocStillAsking(){ return false; }",
-        _function(tmpl, "allocNetOf"),
         _function(tmpl, "allocTrim"),
         _function(tmpl, "allocSame"),
         _function(tmpl, "allocMoved"),
@@ -15821,16 +15901,15 @@ def _alms_prelude(tmpl, geo, offers=None):
         "function taxStillAsking(){ return false; }",
         'var WALK = {at: null, leaf: "%s"};' % "/".join(
             [str(_ALMS_ORIGIN)] + [str(r) for r in _ALMS_ROUTE]),
-        "var LEGAL = {action: %s};" % json.dumps(
-            [_alms_offer(s, w) for s, w in _ALMS_PAYMENTS] if offers is None else offers),
+        "var LEGAL = {action: %s};" % json.dumps([
+            _offered(one) for one in
+            ([_alms_offer(s, w) for s, w in _ALMS_PAYMENTS] if offers is None else offers)]),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
-        _function(tmpl, "allocPairsOf"),
-        _function(tmpl, "answersFromFields"),
         _the_table(tmpl),
-        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
         _alms_quiet(tmpl),
@@ -16265,10 +16344,7 @@ def _filter_only_the_walk(tmpl: str, recording: dict) -> str:
         _function(tmpl, "idsUnder"),
         "var IDS_UNDER = {};",
         _function(tmpl, "chosenResolution"),
-        _function(tmpl, "allocPairsOf"),
-        _function(tmpl, "answersFromFields"),
         _the_table(tmpl),
-        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         "var LIVE_TURN = %s;" % json.dumps([
             {"id": one, "origin": 0, "route": [], "duty": -1, "resolution": None,
@@ -16458,4 +16534,95 @@ def test_an_unbuilt_box_answers_nothing_whatever_was_pressed_before(tmpl):
     assert got["built"] == ["takes stone"], (
         "the same state with a box the engine can play did not narrow, so the test above passes "
         "for the wrong reason: %s" % got["built"]
+    )
+
+
+@needs_node
+def test_the_line_names_the_questions_that_are_still_open(tmpl):
+    """Falsified by "something in this turn is still to be chosen" and no more.
+
+    A PLAYER WHO HAS PRESSED EVERYTHING THIS BOARD OFFERS AND STILL HAS A DARK CONFIRM was told
+    that something was missing and never which something -- and the something was often a
+    question this board has no control for at all, so looking harder could not have found it.
+    That sentence is the fallback now.
+
+    THE LABEL IS THE SERVER'S AND THE MARKING IS THE BOARD'S. A question's name is a fact about
+    the game, published beside the answers; which questions have a row here is the only part of
+    this the page knows, and the ones without a row are named as not on this board yet.
+
+    A QUESTION IS OPEN WHILE THE OFFERS LEFT DISAGREE ABOUT IT, so answering one closes it and
+    the sentence shortens -- which is what the second half of this drives.
+    """
+    offers = [
+        {"id": "wheat with a hire", "answers": {"tile": 4, "resolution": "produce_wheat",
+                                                "ordination": [], "tithe": None, "tax_i": None,
+                                                "tax_ii": [], "allocation": [], "alms": [0, 0],
+                                                "hire": "well"}},
+        {"id": "wheat alone", "answers": {"tile": 4, "resolution": "produce_wheat",
+                                          "ordination": [], "tithe": None, "tax_i": None,
+                                          "tax_ii": [], "allocation": [], "alms": [0, 0],
+                                          "hire": None}},
+        {"id": "a tithe", "answers": {"tile": 4, "resolution": "tithe",
+                                      "ordination": [], "tithe": "wheat", "tax_i": None,
+                                      "tax_ii": [], "allocation": [], "alms": [0, 0],
+                                      "hire": None}},
+    ]
+    pre = "\n".join([
+        "var QUESTIONS = %s;" % json.dumps({
+            "resolution": {"label": "which duty action", "can_be_none": False, "match": "exact"},
+            "hire": {"label": "which building is hired", "can_be_none": True, "match": "exact"},
+        }),
+        "var GEO = {lines: %s};" % json.dumps({
+            "turnStillOpenNaming": "Still to choose: %s",
+            "turnStillOpenNotHere": "%s (not on this board yet)",
+        }),
+        "var LIVE = %s;" % json.dumps(offers),
+        "var KEEP = null;",
+        "function liveStillOffered(){"
+        " return KEEP === null ? LIVE : LIVE.filter(function(t){"
+        "   return t.answers.resolution === KEEP; }); }",
+        'var ASKS = [{q: "resolution"}];',
+        _function(tmpl, "questionsStillOpen"),
+        _function(tmpl, "stillToChoose"),
+        _function(tmpl, "sowKey"),
+    ])
+    got = _node(pre, "(function(){"
+                     " var out = {open: questionsStillOpen(), line: stillToChoose()};"
+                     ' KEEP = "produce_wheat";'
+                     " out.narrowed = questionsStillOpen().map(function(o){ return o.q; });"
+                     " out.narrowedLine = stillToChoose();"
+                     ' KEEP = "tithe";'
+                     " out.alone = stillToChoose();"
+                     ' KEEP = "nothing the engine offers";'
+                     " out.none = stillToChoose();"
+                     " out.twoTiles = [sowKey({tile: 4, walk: {paths: [[1, 2]], given_up: null}}),"
+                     "                 sowKey({tile: 5, walk: {paths: [[1, 2]], given_up: null}})];"
+                     " return out; })()")
+
+    assert [one["q"] for one in got["open"]] == ["resolution", "hire"], (
+        "the open questions were %s" % got["open"]
+    )
+    assert got["line"] == (
+        "Still to choose: which duty action, which building is hired (not on this board yet)"
+    ), got["line"]
+
+    # ---- AND ANSWERING ONE CLOSES IT, which is what makes the sentence worth reading.
+    assert got["narrowed"] == ["hire"], got["narrowed"]
+    assert got["narrowedLine"] == (
+        "Still to choose: which building is hired (not on this board yet)"
+    ), got["narrowedLine"]
+
+    # ---- AND ONE OFFER LEFT HAS NOTHING OPEN, so the line says nothing and the confirm speaks.
+    assert got["alone"] is None, got["alone"]
+
+    # ---- AND NO OFFER LEFT SAYS NOTHING RATHER THAN THROWING, which is the state a board reaches
+    # when the answers given match no turn the engine makes. It is the dark confirm this whole
+    # plan is about, and the line falling over would leave the player with no sentence at all.
+    assert got["none"] is None, got["none"]
+
+    # ---- AND THE KEY A READING IS HELD UNDER NAMES THE TILE AS WELL AS THE WALK. Two tiles can
+    # be reached by one walk and read different duty values; a key that named only the walk would
+    # show one tile's number against the other's action.
+    assert got["twoTiles"][0] != got["twoTiles"][1], (
+        "two tiles reached by the same walk share a reading key: %s" % (got["twoTiles"],)
     )
