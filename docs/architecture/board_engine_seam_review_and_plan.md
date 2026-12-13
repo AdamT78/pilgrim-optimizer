@@ -383,7 +383,7 @@ what the engine offers, and step 9 is independent of the rest.
 
 ### Step 0. Save the measurements (done)
 
-- `_probe/seam_measurements/` holds the 24 scripts behind this document, a README, and the output
+- `_probe/seam_measurements/` holds the 25 scripts behind this document, a README, and the output
   each one printed when re-run from that folder.
 - Step 1 turns the corpus ones into tests.
 
@@ -577,6 +577,33 @@ what the engine offers, and step 9 is independent of the rest.
   tests that change are the ones on that route in `tests/test_board_server.py`. The clause
   filter, the dressing in `liveTurnOffers` and `allocNetOf` go. The status line names the
   questions that still differ.
+  - **Built.** A whole turn is sent as its answers, its cost and nothing else. `liveTurnOffers`
+    hands on `{id, answers, allocCost}`; `answersFromFields`, `allocPairsOf`, `allocNetOf` and
+    `liveStillOfferedByClause` are gone, and with them the last place the page read a field and
+    decided what it meant.
+  - **The saving, measured through the server's own shaping rather than a sketch of it**
+    (`_probe/seam_measurements/wire_sizes_after_5c.py`, which weighs one position in all three
+    shapes). At a 753-offer position the payload goes 1.22 MB before 5a, 1.79 MB while both were
+    carried, and 0.72 MB now -- 18, 29 and 13 KB gzipped. At a 10,760-offer position, 18.28,
+    26.74 and 11.20 MB -- 268, 445 and 186 KB gzipped. **The fields were 58% and 60% of the raw
+    payload.** The plan's earlier estimate of 13.0 MB falling to 2.9 MB was measured against a
+    hand-built sheet dumped without indentation; the 2.9 MB was never the payload a browser would
+    have been sent.
+  - **What is left is mostly whitespace.** The indent the route has always used is 37% of the
+    remaining 11.20 MB; unindented it is 7.09 MB. Reported, not changed -- it is a question about
+    the route's serialisation and not about the seam.
+  - **`allocation_cost` is published because it does not follow from the answer.** An arrangement
+    says where the acolytes ended up; what it cost in moves is a separate fact, and **100 of the
+    corpus's 2,196 arrangements spend more moves than their outcome lifts** -- an acolyte dragged
+    out and back, or routed through the Road Engineer. The page needs the cost to charge the turn
+    and cannot recover it from the answer.
+  - **Two spellings of one sow are one key.** The three question functions compared origin and
+    route field by field; they now compare `sowKey(answers)`, the tile and the walk together. The
+    tile belongs in the key because two tiles can be reached by one walk and read different duty
+    values -- a key naming only the walk would show one tile's number against the other's action.
+  - **A position with no offer left says nothing rather than falling over.** That is the dark
+    confirm this plan exists to explain, and the status line is the only thing on screen that
+    could say why; it is held by a guard of its own.
 - **Guard for 5b and 5c**, driven from leaves the server built and never from typed ids:
   - For every offer in the whole corpus, giving the filter that offer's own answers keeps exactly
     the offers that share them.
@@ -595,7 +622,9 @@ what the engine offers, and step 9 is independent of the rest.
     refuse a player who pressed the second spelling of a turn that is on offer.
 - **Speed is not a concern.** See finding 7. The side-by-side comparison in 5b is there for
   behaviour.
-  - In 5b, the clause filter and the table filter keep the same ids after each answer.
+  - In 5b, the clause filter and the table filter keep the same ids after each answer. In 5c that
+    comparison goes with the clause filter it compared against; what remains is the table's own
+    guard, that an offer's answers keep exactly the offers sharing them.
 - **Give Alms (#499):** it becomes one row compared whole, like allocation. Nothing needs
   unpicking.
 - **Effect:** no dark confirm without a reason. At the 7,796-offer position the payload falls
@@ -842,6 +871,28 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Ninth revision
+
+Written after step 5 was built, in its three pieces.
+
+- **The saving is 58%, not the four fifths this plan estimated.** The estimate weighed a
+  hand-built answer sheet with no indentation against an indented payload; measured in one shape
+  each through the route's own code, 26.74 MB becomes 11.20 MB at a 10,760-offer position. The
+  prediction of 2.9 MB was never a payload a browser would have been sent.
+- **37% of what remains is the indent**, which is a question about the route and not the seam.
+  Recorded under step 5c and otherwise left alone.
+- **One fact did not follow from the answers and had to be published beside them.** An
+  arrangement says where the acolytes ended; what it cost in moves does not follow, because 100
+  of 2,196 arrangements spend more moves than their outcome lifts. Every other field the page was
+  reading turned out to be derivable or to be a rule that belonged in the sheet.
+- **The filter found finding 4's third class on its own.** An ordination mixing kinds is dropped
+  by its own answers; the first guard written for 5b asserted every offer survives its own
+  answers and failed on exactly those 35 turns. That was the engine answering the plan's open
+  question, not a broken harness.
+- **Two of step 5's guards hold claims the corpora cannot witness** -- a key that forgets its
+  tile, and a position with no offer left -- and both are held by handing the page that state
+  directly rather than by walking a game into it.
 
 ### Eighth revision
 

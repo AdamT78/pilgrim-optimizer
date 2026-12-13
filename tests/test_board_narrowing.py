@@ -9,6 +9,10 @@ THE PAGE'S OWN CODE AND NOT A COPY OF IT. The rows, the matchers and the loop ar
 `action_board_v2.html.tmpl` and run in node. A test that spelled the matching again would agree
 with itself and say nothing about the board.
 
+THE CLAUSE FILTER IT REPLACED IS GONE, and the test that drove the two side by side with it. For
+one pull request they ran together over every offer in both corpora and kept the same turns after
+every answer; that was step 5b's guard and step 5c is where the clauses go.
+
 WHY NOT IN tests/action_board/. That lane runs without the engine on purpose -- see
 `tests/action_board/test_recorder_preamble.py` -- and what is being asked here is how the filter
 behaves over real positions, which needs `legal_actions`. The lane there drives the same filter
@@ -313,114 +317,6 @@ def test_the_turns_no_press_can_reach_are_the_three_classes_finding_four_names()
         "an ordination that mixes kinds": 35,
     }, dict(counted)
     assert offers == 7041, offers
-
-
-def _dressed(answers: dict) -> dict:
-    """The same offer in the shape the clause filter reads.
-
-    THE HARNESS PRESENTS AND THE FILTERS NARROW. One filter reads what a turn answers and the
-    other reads fields dressed by the page; both are handed the same facts here, so a difference
-    between them is a difference in how they narrow and not in what they were told.
-    """
-    net = {space: delta for space, delta in answers["allocation"]}
-    return {
-        "duty": answers["tile"],
-        "resolution": answers["resolution"],
-        "steps": list(answers["ordination"]),
-        "tithe": answers["tithe"],
-        "tax1": answers["tax_i"],
-        "tax2": list(answers["tax_ii"]),
-        "allocNet": net,
-        "allocCost": len(net),
-        "alms": {"silver": answers["alms"][0], "wheat": answers["alms"][1]},
-    }
-
-
-@needs_node
-@pytest.mark.parametrize("path", CORPORA, ids=lambda p: pathlib.Path(p).stem)
-def test_the_table_and_the_clauses_keep_the_same_turns_after_every_answer(path: str) -> None:
-    """Falsified by the table narrowing differently from the clauses it replaces.
-
-    THE WHOLE POINT OF KEEPING BOTH FOR ONE PULL REQUEST. `liveStillOffered` is a loop over one
-    table now; `liveStillOfferedByClause` is the eight clauses it replaced, written out one after
-    another. They are driven side by side here over every offer in the position, answer by answer,
-    and must keep the same ids at every step -- not merely at the end, because a filter that
-    narrowed too far in the middle and recovered would leave controls dark for a press or two.
-
-    ANSWER BY ANSWER AND IN THE ORDER A PLAYER GIVES THEM: the tile, then the box on it, then
-    taxation's two a resource at a time, then an arrangement, then a payment. Step II is pressed
-    one resource at a time on purpose -- it is the one answer that accumulates, so a filter that
-    compared it whole would agree at the end and disagree in the middle.
-
-    THE CLAUSE FILTER GOES IN 5C and this test with it.
-    """
-    scenario = load_scenario(path)
-    offers = capture_answers(scenario.state, scenario.config)["offers"]
-    if not offers:
-        pytest.skip("%s offers no whole turn" % path)
-
-    prelude = "\n".join([
-        _prelude(TMPL.read_text(encoding="utf-8")),
-        "function allocSame(a, b){ var k;"
-        " for (k in a) if (a[k] !== (b[k] || 0)) return false;"
-        " for (k in b) if (b[k] !== (a[k] || 0)) return false; return true; }",
-        "function almsSame(a, b){ return a.silver === b.silver && a.wheat === b.wheat; }",
-        _function(TMPL.read_text(encoding="utf-8"), "liveStillOfferedByClause"),
-        "LIVE_TURN = %s;" % json.dumps(
-            [
-                dict(_dressed(one["answers"]), id=one["id"], answers=one["answers"])
-                for one in offers
-            ],
-            default=list,
-        ),
-        # THE PRESSES, IN THE ORDER THEY HAPPEN, with both filters asked after each one.
-        """
-        function bothAfterEachAnswer(one){
-          var a = one.answers, out = [], i;
-          function both(){
-            var byTable = liveStillOffered().map(function(t){ return t.id; }).sort();
-            var byClause = liveStillOfferedByClause().map(function(t){ return t.id; }).sort();
-            out.push([byTable, byClause]);
-          }
-          S = {duty: null, slot: null, tithe: null, tax1: null, tax2: [],
-               alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};
-          SAID = null;
-          both();
-          S.duty = a.tile; S.slot = "actionA";
-          SAID = {resolution: a.resolution,
-                  step: a.ordination.length ? a.ordination[0] : null,
-                  tithe: a.tithe};
-          both();
-          if (a.tax_i){ S.tax1 = a.tax_i; both(); }
-          for (i = 0; i < a.tax_ii.length; i++){ S.tax2.push(a.tax_ii[i]); both(); }
-          if (a.allocation.length){
-            for (i = 0; i < a.allocation.length; i++)
-              S.allocNet[a.allocation[i][0]] = a.allocation[i][1];
-            both();
-          }
-          if (a.alms[0] || a.alms[1]){
-            S.alms = {silver: a.alms[0], wheat: a.alms[1]};
-            both();
-          }
-          return out;
-        }
-        """,
-    ])
-
-    disagreed = _ask(
-        prelude,
-        "(function(){ var out = [], i, j, steps;"
-        " for (i = 0; i < LIVE_TURN.length; i++){"
-        "   steps = bothAfterEachAnswer(LIVE_TURN[i]);"
-        "   for (j = 0; j < steps.length; j++)"
-        "     if (JSON.stringify(steps[j][0]) !== JSON.stringify(steps[j][1]))"
-        "       out.push([LIVE_TURN[i].id, j, steps[j][0].length, steps[j][1].length]);"
-        " } return out; })()",
-    )
-    assert not disagreed, (
-        "the table and the clauses kept different turns at %d points, first: %s"
-        % (len(disagreed), disagreed[:3])
-    )
 
 
 @needs_node

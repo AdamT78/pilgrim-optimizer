@@ -2817,7 +2817,8 @@ function phaseLine(){
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
     var said = chosenResolution();
-    return said && said.unbuilt ? GEO.lines.turnActionUnbuilt : GEO.lines.turnStillOpen;
+    if (said && said.unbuilt) return GEO.lines.turnActionUnbuilt;
+    return stillToChoose() || GEO.lines.turnStillOpen;
   }
   // A WALK ANSWERS FIRST -- WHEN THE QUESTION IT HAS REACHED IS ASKED IN THIS PHASE.
   //
@@ -8485,73 +8486,36 @@ function liveEndTurn(){
 }
 
 // THE WHOLE TURNS THIS POSITION OFFERS, lifted out of the legal list by their own type.
+//
+// AN ID, WHAT IT ANSWERS, AND WHAT ITS ARRANGEMENT SPENDS. Nothing else, since step 5c: the raw
+// fields are off the wire and the dressing that read them is gone with them. Every field this
+// used to unpack -- the origin and route, the tile, the resolution, the steps, the tithe,
+// taxation's two, an arrangement as a net, a payment as a pair -- was the page interpreting the
+// engine's own spelling, and each interpretation was a second opinion about the rules.
 function liveTurnOffers(){
   if (!LEGAL || !LEGAL.action) return null;
   var out = [], i, one;
   for (i = 0; i < LEGAL.action.length; i++){
     one = LEGAL.action[i];
-    if (one.type !== "FullTurnAction" || !one.fields) continue;
-    out.push({id: one.decision_id, origin: one.fields.origin,
-              route: (one.fields.route || []).slice(),
-              duty: one.fields.selected_duty, resolution: one.fields.resolution,
-              // AND THE TWO ANSWERS A RESOLUTION CAN CARRY WITH IT, which is what tells
-              // an ordaining turn from a missioning one and a wheat tithe from a stone.
-              steps: (one.fields.ordination_steps || []).slice(),
-              tithe: one.fields.tithe_resource,
-              // AND TAXATION'S TWO, WHICH ARE WHAT MAKES ITS TURNS DIFFER FROM EACH OTHER. The
-              // resource step I takes, and the EXACT combination step II takes -- exactly the
-              // duty value of them, with repeats, because a gain is always taken in full.
-              tax1: one.fields.taxation_step1_resource || null,
-              tax2: (one.fields.taxation_step2_resources || []).slice(),
-              // AND ALLOCATION'S, AS A DESTINATION RATHER THAN A PATH. The net is what the board
-              // compares against; the COST is the length of the engine's own shortest spelling,
-              // which is what the line counts. Worked out here rather than per filter call,
-              // because the offers are read once and filtered on every press.
-              allocNet: allocNetOf(one.fields.allocation_moves),
-              allocCost: (one.fields.allocation_moves || []).length,
-              // AND GIVE ALMS' PAYMENT, WHICH IS A PAIR AND NOT A LIST. The engine offers one
-              // turn per mix of silver and wheat it would accept, so the pair IS the answer and
-              // the board narrows on it whole -- a part-payment is itself a complete legal
-              // payment, so there is no partial to be part of a bigger one the way taxation's
-              // step II has.
-              alms: {silver: one.fields.alms_payment_silver || 0,
-                     wheat: one.fields.alms_payment_wheat || 0},
-              // AND WHAT THE TURN ANSWERS, AS THE SERVER SAYS IT. One shape for every question,
-              // published by `pilgrim/io/board/offers.py` and read by the one table below.
-              //
-              // DERIVED HERE ONLY WHERE THE SERVER DID NOT SEND IT, which is a recorded fixture
-              // and nothing a player ever sees. It goes with the raw fields in step 5c; until
-              // then it is what lets the clause filter and the table filter be driven side by
-              // side over the same offers.
-              answers: one.answers || answersFromFields(one.fields)});
+    if (one.type !== "FullTurnAction" || !one.answers) continue;
+    out.push({id: one.decision_id, answers: one.answers,
+              // THE ONE READING THAT IS NOT AN ANSWER. The line counts the moves an arrangement
+              // spends against the duty value, and that count does not follow from the answer:
+              // the answer is where the acolytes ended up, and a net of one can be reached by a
+              // two-move path where the direct move is not open.
+              allocCost: one.allocation_cost || 0});
   }
   return out.length ? out : null;
 }
 
-// THE SAME ANSWERS, WORKED OUT FROM THE RAW FIELDS, for an offer that arrived without them.
+// WHICH SOW A TURN BELONGS TO, as one string.
 //
-// THIS IS THE DRESSING STEP 5C DELETES. A served game carries its answers; a recorded fixture
-// carries the fields the engine wrote and nothing else, and the filter must read one shape.
-function answersFromFields(fields){
-  return {tile: fields.selected_duty,
-          resolution: fields.resolution,
-          ordination: (fields.ordination_steps || []).slice(),
-          tithe: fields.tithe_resource === undefined ? null : fields.tithe_resource,
-          tax_i: fields.taxation_step1_resource || null,
-          tax_ii: (fields.taxation_step2_resources || []).slice().sort(),
-          allocation: allocPairsOf(fields.allocation_moves),
-          alms: [fields.alms_payment_silver || 0, fields.alms_payment_wheat || 0]};
-}
-
-// AN ARRANGEMENT AS THE SERVER SPELLS IT: the spaces that ended up changed, in order, with how
-// many. `allocNetOf` answers the same question as an object because the board adds to it a press
-// at a time; this is the same thing as the pairs an offer carries.
-function allocPairsOf(moves){
-  var net = allocNetOf(moves), keys = [], out = [], k, i;
-  for (k in net) if (net[k]) keys.push(k);
-  keys.sort();
-  for (i = 0; i < keys.length; i++) out.push([keys[i], net[keys[i]]]);
-  return out;
+// FOR THE THREE QUESTIONS THAT ASK WHETHER THE OFFERS AGREE ABOUT THE SOW, and for the key their
+// duty-value reading is held under. The reading belongs to a tile reached by a walk -- two walks
+// onto one tile can leave different numbers of acolytes standing and read different strengths --
+// so the key has to name both and must not move as the other answers narrow.
+function sowKey(answers){
+  return answers.tile + "@" + JSON.stringify(answers.walk);
 }
 
 // WHICH TURNS THE WALK HAS REACHED, AS THE TREE SAYS.
@@ -8634,87 +8598,50 @@ function chosenResolution(){
   return {resolution: box.engineAction, step: box.engineStep || null, tithe: null};
 }
 
-// WHICH TURNS ARE STILL ON OFFER, THE WAY THIS BOARD USED TO ASK, kept for one pull request as
-// the thing the table below is held against. It narrows by a clause per question, written out one
-// after another; the table narrows by reading what each turn ANSWERS. Step 5b of
-// docs/architecture/board_engine_seam_review_and_plan.md: the two run side by side here, a guard
-// holds them to the same ids after every answer, and this one goes in 5c.
+// WHICH QUESTIONS ARE STILL OPEN, NAMED.
 //
-// THE ROUTE IS A PREFIX AND NOT A MATCH, because the walk is answered a tile at a time and a
-// turn is still on offer while its route merely starts the way this one has.
-// `ignoreWholeAnswer` IS THE ONE EXCEPTION, and it is asked for by name rather than inferred.
-// Every other answer on this board narrows towards the turn it is heading for, so one filtered
-// list serves both the narrowing and the asking. The two answers compared WHOLE do not work that
-// way: once applied, the only offer left is the turn the player has already reached, and the
-// press that asks "what may I add next" has nothing to look at. So allocQuestion and almsQuestion
-// ask for the offers their answer could still become, and everything else gets it applied.
+// "SOMETHING IN THIS TURN IS STILL TO BE CHOSEN" WAS THE WHOLE ANSWER. A player who had pressed
+// everything the board offers and still had a dark confirm was told that something was missing
+// and never which something -- and the something was often a question this board has no control
+// for at all, so looking harder could not have found it.
 //
-// ONE FLAG FOR BOTH, because a turn has one resolution: an arrangement and a payment are never
-// being built at the same moment, so a second parameter would be a second name for one idea.
-function liveStillOfferedByClause(ignoreWholeAnswer){
-  // THE TILE IS ONLY AN ANSWER ONCE A SLOT IS CHOSEN ON IT. `S.duty` names whichever tile
-  // the board is showing and carries one from the first frame -- it is what the panel and
-  // the action images are about, not a decision. `S.slot` is the decision: the duty action
-  // or the tithe. Read without that gate this filtered every turn away before the player
-  // had answered anything at all, which is how it was found.
-  var chosen = S.slot ? S.duty : null;
-  var said = chosenResolution();
-  var out = [],
-      reached = WALK.leaf !== null ? idsEndingAt(WALK.leaf) : idsUnder(WALK.at),
-      duty = chosen ? sowPos(chosen) : -1, i, t;
-  if (!LIVE_TURN) return out;
-  for (i = 0; i < LIVE_TURN.length; i++){
-    t = LIVE_TURN[i];
-    // THE WALK IS AN ANSWER LIKE ANY OTHER and it is compared the same way: is this turn one of
-    // the turns this node stands above. A walk still in progress stands above the questions it
-    // has not asked yet, so the turns below it are still on offer; a walk that has reached its
-    // leaf stands above nothing, and the list is the turns that end there.
-    if (reached && !reached[t.id]) continue;
-    // THE TILE WHOSE DUTY IS BEING RESOLVED, once one has been chosen.
-    if (duty >= 0 && t.duty !== duty) continue;
-    // AND WHAT THAT DUTY IS DOING, by the engine's name for the box that was pressed.
-    if (said && !said.unbuilt){
-      if (t.resolution !== said.resolution) continue;
-      // THE STEP NAMES THE KIND AND NOT THE COUNT. A box that ordains matches every turn
-      // whose steps are all ordaining; how many is the player's to say, and the turns that
-      // differ only in that are what the board asks about next.
-      if (said.step !== null){
-        if (!t.steps.length) continue;
-        same = true;
-        for (j = 0; j < t.steps.length; j++){
-          if (t.steps[j] !== said.step){ same = false; break; }
-        }
-        if (!same) continue;
-      }
-      if (said.tithe && t.tithe !== said.tithe) continue;
-      // AND TAXATION'S TWO ANSWERS, WHICH NARROW LIKE EVERY OTHER. Step I is one resource and
-      // matches exactly. Step II is a MULTISET and what has been pressed so far is part of it,
-      // not the whole: two stone is still on offer after one stone has been taken.
-      if (S.tax1 && t.tax1 !== S.tax1) continue;
-      if (S.tax2.length && !taxHoldsAll(t.tax2, S.tax2)) continue;
-      // AND ALLOCATION'S ARRANGEMENT, WHICH NARROWS BY WHERE THE ACOLYTES ENDED UP RATHER THAN
-      // BY WHAT WAS PRESSED. Compared whole, because an arrangement does not accumulate the way
-      // step II's resources do: a detour cancels, so there is no partial answer to be part of a
-      // bigger one.
-      //
-      // AND IT IS APPLIED WHILE AN ACOLYTE IS IN THE AIR TOO, which is not an oversight. A held
-      // net is short by the one in hand, so it matches nothing -- and that is the truth of it: a
-      // position with an acolyte in the air is not a turn the engine offers. This read
-      // `&& !S.alloc`, excusing the hand from the filter, and two mutations showed what that
-      // cost: the exception was invisible on its own, and while it stood it also hid the
-      // `ignoreArrangement` parameter, because allocAllows is only ever asked WHILE holding and
-      // so never saw a narrowed list to be wrong about.
-      if (!ignoreWholeAnswer && allocMoved()
-          && !allocSame(t.allocNet, S.allocNet)) continue;
-      // AND GIVE ALMS' PAYMENT, THE OTHER ONE COMPARED WHOLE. Nothing is narrowed before the
-      // first press: every payment the engine offers spends at least one, so an untouched pair
-      // matches no offer and would filter the question away before it was asked.
-      if (!ignoreWholeAnswer && almsPaid()
-          && !almsSame(t.alms, S.alms)) continue;
+// A QUESTION IS OPEN WHILE THE OFFERS STILL STANDING DISAGREE ABOUT IT, which is the live-question
+// rule and the one place it is written. The offers left are what every answer so far has kept, so
+// a question they all agree on is answered whether or not it was ever asked -- a route building
+// carried by the walk, a hire every remaining turn makes.
+//
+// AND THE LABEL IS THE SERVER'S. A question's name is a fact about the game, published beside the
+// answers; the page says which ones differ and marks the ones it cannot ask, because WHICH ROWS
+// EXIST is the only part of this that is about the board.
+// THE QUESTIONS THE SERVER PUBLISHES, by name: a label and whether the answer may be "none".
+// Empty until a position arrives, which is what a board with no game has.
+var QUESTIONS = {};
+
+function questionsStillOpen(){
+  var live = liveStillOffered(), rows = {}, out = [], k, q, first, i, differs;
+  if (live.length < 2) return out;
+  for (k = 0; k < ASKS.length; k++) rows[ASKS[k].q] = true;
+  for (q in QUESTIONS){
+    if (!QUESTIONS.hasOwnProperty(q)) continue;
+    first = JSON.stringify(live[0].answers[q]);
+    differs = false;
+    for (i = 1; i < live.length; i++){
+      if (JSON.stringify(live[i].answers[q]) !== first){ differs = true; break; }
     }
-    out.push(t);
+    if (differs) out.push({q: q, label: QUESTIONS[q].label, here: !!rows[q]});
   }
   return out;
+}
+
+// AND THE SENTENCE IT MAKES, or null while nothing is open.
+function stillToChoose(){
+  var open = questionsStillOpen(), said = [], i;
+  if (!open.length) return null;
+  for (i = 0; i < open.length; i++){
+    said.push(open[i].here ? open[i].label
+                           : GEO.lines.turnStillOpenNotHere.replace("%s", open[i].label));
+  }
+  return GEO.lines.turnStillOpenNaming.replace("%s", said.join(", "));
 }
 
 // THE ONE TABLE THE BOARD NARROWS BY.
@@ -8898,17 +8825,14 @@ function taxQuestion(){
   if (!live.length) return null;
   first = live[0];
   for (i = 1; i < live.length; i++){
-    if (live[i].origin !== first.origin) return null;
-    if (live[i].route.length !== first.route.length) return null;
-    for (j = 0; j < first.route.length; j++)
-      if (live[i].route[j] !== first.route[j]) return null;
+    if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
   }
-  return {live: live, id: first.id, duty: first.duty,
+  return {live: live, id: first.id, duty: first.answers.tile,
           // THE SOW AND THE TILE, WHICH IS WHAT THE READING IS ABOUT. Keyed by these and not by
           // a decision id: narrowing step I changes which offer is first in the list and the
           // reading does not change at all, so an id would refetch the same answer.
-          at: first.duty + "@" + first.origin + ":" + first.route.join(","),
-          want: first.tax2.length};
+          at: sowKey(first.answers),
+          want: first.answers.tax_ii.length};
 }
 
 // WHAT THE SERVER SAID ABOUT THE SOW AND TILE THE BOARD HAS NARROWED TO.
@@ -8977,7 +8901,7 @@ function taxAllows(key){
   var q = taxQuestion();
   if (!q) return false;
   var want = S.tax2.concat([key]), i;
-  for (i = 0; i < q.live.length; i++) if (taxHoldsAll(q.live[i].tax2, want)) return true;
+  for (i = 0; i < q.live.length; i++) if (taxHoldsAll(q.live[i].answers.tax_ii, want)) return true;
   return false;
 }
 
@@ -9192,24 +9116,13 @@ var ABBEY = "abbey";
 
 // ---- ALLOCATION'S ARITHMETIC, WHICH IS ARITHMETIC AND NOT A RULE ----
 //
-// WHAT A SEQUENCE OF MOVES COMES TO. This is `allocation_outcome` in the page's own hand, and it
-// is allowed to be here for the reason the sow's prefix test is: it reads the engine's answer and
-// adds nothing to it. A move carries one acolyte from one space to another, so a sequence is
-// fully described by the per-space total -- and a space that ends level is DROPPED, which is what
-// makes a detour cancel rather than merely cost nothing.
-function allocNetOf(moves){
-  var net = {}, i, m;
-  moves = moves || [];
-  for (i = 0; i < moves.length; i++){
-    m = moves[i];
-    net[m.destination] = (net[m.destination] || 0) + 1;
-    net[m.source] = (net[m.source] || 0) - 1;
-  }
-  return allocTrim(net);
-}
-
-// A SPACE THAT ENDS LEVEL IS NOT RECORDED AS A ZERO, because then two spellings of the same
-// arrangement would compare unequal and the board would stop recognising the turn it is holding.
+// WHAT THE PRESSES SO FAR COME TO. The board adds to a net a press at a time, and a space that
+// ends level is DROPPED -- which is what makes a detour cancel rather than merely cost nothing.
+// The engine says the same of its own moves, in `allocation_outcome`, and an offer arrives
+// carrying that outcome; this is only the running total of what the player has dragged.
+//
+// `allocNetOf` WENT WITH THE RAW FIELDS in step 5c. It turned an offer's `allocation_moves` into
+// a net, which was the page spelling the engine's own answer a second time.
 function allocTrim(net){
   var out = {}, k;
   for (k in net) if (net[k]) out[k] = net[k];
@@ -9289,13 +9202,10 @@ function allocQuestion(){
   if (!live.length) return null;
   first = live[0];
   for (i = 1; i < live.length; i++){
-    if (live[i].origin !== first.origin) return null;
-    if (live[i].route.length !== first.route.length) return null;
-    for (j = 0; j < first.route.length; j++)
-      if (live[i].route[j] !== first.route[j]) return null;
+    if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
   }
-  return {live: live, id: first.id, duty: first.duty,
-          at: first.duty + "@" + first.origin + ":" + first.route.join(",")};
+  return {live: live, id: first.id, duty: first.answers.tile,
+          at: sowKey(first.answers)};
 }
 
 function allocReading(){
@@ -9357,7 +9267,7 @@ function allocAllows(space){
   // started" is not a turn. It is not a turn. It is the way out of one, and the confirm already
   // refuses it.
   if (!allocAny(want)) return true;
-  for (i = 0; i < q.live.length; i++) if (allocSame(q.live[i].allocNet, want)) return true;
+  for (i = 0; i < q.live.length; i++) if (allocSamePairs(q.live[i].answers.allocation, want)) return true;
   return false;
 }
 
@@ -9548,13 +9458,10 @@ function almsQuestion(){
   if (!live.length) return null;
   first = live[0];
   for (i = 1; i < live.length; i++){
-    if (live[i].origin !== first.origin) return null;
-    if (live[i].route.length !== first.route.length) return null;
-    for (j = 0; j < first.route.length; j++)
-      if (live[i].route[j] !== first.route[j]) return null;
+    if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
   }
-  return {live: live, id: first.id, duty: first.duty,
-          at: first.duty + "@" + first.origin + ":" + first.route.join(",")};
+  return {live: live, id: first.id, duty: first.answers.tile,
+          at: sowKey(first.answers)};
 }
 
 function almsReading(){
@@ -9573,7 +9480,7 @@ function almsCeiling(){
   var q = almsQuestion(), most = 0, i, total;
   if (!q) return 0;
   for (i = 0; i < q.live.length; i++){
-    total = q.live[i].alms.silver + q.live[i].alms.wheat;
+    total = q.live[i].answers.alms[0] + q.live[i].answers.alms[1];
     if (total > most) most = total;
   }
   return most;
@@ -9591,7 +9498,7 @@ function almsWantsMore(key){
   var q = almsQuestion(), had = S.alms[key], i, one;
   if (!q || had === undefined) return false;
   for (i = 0; i < q.live.length; i++){
-    one = q.live[i].alms;
+    one = {silver: q.live[i].answers.alms[0], wheat: q.live[i].answers.alms[1]};
     if (one.silver >= S.alms.silver && one.wheat >= S.alms.wheat && one[key] > had) return true;
   }
   return false;
@@ -11589,6 +11496,9 @@ function takeThePosition(got){
   // one fact, and the two would agree right up until they did not.
   }
   LEGAL = got[4] || null;
+  // AND THE QUESTION TABLE WITH IT. A label is a fact about the game and the page must not spell
+  // one a second time; the status line reads these to say which questions are still open.
+  QUESTIONS = (LEGAL && LEGAL.questions) || {};
   // AND THE SETUP SOW THIS SEAT IS BEING OFFERED, read off that same list.
   SETUP_SOW = setupSowOffers();
   // AND THE WHOLE TURNS, WHICH ARE THE OTHER SHAPE THE SAME LIST COMES IN. A position

@@ -158,10 +158,10 @@ class BoardServer(ThreadingHTTPServer):
     def actions(self) -> dict:
         """Everything that may be decided here, and what each offered turn ANSWERS.
 
-        THE ANSWERS RIDE BESIDE THE FIELDS AND NOTHING READS THEM YET. This is step 5a of
-        `docs/architecture/board_engine_seam_review_and_plan.md`: the page still narrows by its
-        own clauses, and the one table it will narrow by instead arrives first so the two can be
-        held against each other in the pull request that swaps them. The raw fields leave in 5c.
+        THE ANSWERS ARE WHAT A WHOLE TURN IS SENT AS NOW. Steps 5a to 5c of
+        `docs/architecture/board_engine_seam_review_and_plan.md` published the answers beside the
+        fields, swapped the page's clause filter for the one table, and then took the fields away;
+        the board narrows a turn by what it answers and has nothing left to interpret.
 
         AND THE QUESTIONS, WHICH ARE THE SERVER'S TO NAME. A question's label and whether its
         answer may be "none" are facts about the game, so they come from the sheet rather than
@@ -180,14 +180,25 @@ class BoardServer(ThreadingHTTPServer):
         session = self.game()
         legal = session.legal()
         sheet = capture_offers(session.offered_actions(), session.config.board)
-        answers = {one["id"]: one["answers"] for one in sheet["offers"]}
+        dressed = {one["id"]: one for one in sheet["offers"]}
         return {
             "token": session.transcript.token(),
-            # ABSENT ON A DECISION THAT IS NOT A WHOLE TURN, which is a thing the sheet says and
-            # not a gap: ending a turn answers nothing, so there is nothing to carry for it.
+            # AND THE RAW FIELDS ARE GONE FROM A WHOLE TURN, which is step 5c. The board narrows
+            # by what a turn answers; the fields were the page's to dress and interpret, and
+            # every interpretation was a rule living on the wrong side of the seam. Measured at
+            # two positions, they were 58% and 60% of the raw payload: 26.74 MB falls to 11.20 MB
+            # at a 10,760-offer position, and 445 KB to 186 KB gzipped.
+            #
+            # A DECISION THAT IS NOT A WHOLE TURN KEEPS THEM, because it has no answers and the
+            # board still has to draw it: the setup sow walks its own offers by origin and route.
+            #
+            # `Session.legal()` IS STILL UNTOUCHED. It fills each decision's stored `fields`,
+            # which the translation of an older transcript reads.
             KIND_ACTION: [
-                dict(one, answers=answers[one["decision_id"]])
-                if one["decision_id"] in answers else dict(one)
+                {key: value for key, value in one.items() if key != "fields"}
+                | {"answers": dressed[one["decision_id"]]["answers"],
+                   "allocation_cost": dressed[one["decision_id"]]["allocation_cost"]}
+                if one["decision_id"] in dressed else dict(one)
                 for one in legal[KIND_ACTION]
             ],
             KIND_TURN_STEP: legal[KIND_TURN_STEP],

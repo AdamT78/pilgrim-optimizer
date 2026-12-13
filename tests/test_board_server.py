@@ -197,8 +197,9 @@ def _walked_into_a_turn(call):
     call("/start", {"player_count": 2, "seed": 1234})
     for _ in range(8):
         offered = call("/actions.json")[1]["action"]
+        # READ OFF THE ANSWERS AND NOT THE FIELDS, which left the wire in step 5c.
         turns = [one for one in offered if one["type"] == "FullTurnAction"
-                 and one["fields"]["resolution"] != "tithe"]
+                 and one["answers"]["resolution"] != "tithe"]
         if turns:
             return turns
         assert offered, "the game ran out of actions before a whole turn was offered"
@@ -683,11 +684,26 @@ def test_each_offered_turn_carries_what_it_answers(call):
         action = offered.get(entry["decision_id"])
         if action is None:
             # A DECISION THAT IS NOT A WHOLE TURN ANSWERS NOTHING, and says so by carrying no
-            # answers at all rather than an empty set of them.
+            # answers at all rather than an empty set of them. ITS FIELDS STAY: it has no answers
+            # and the board still has to draw it -- the setup sow walks its own offers by origin
+            # and route.
             assert "answers" not in entry, entry
+            assert "fields" in entry, entry
             continue
         assert entry["answers"] == _plain(answers_for(action, board)), (
             "the answers served for %s are not the ones the sheet gives" % entry["decision_id"]
+        )
+        # AND THE RAW FIELDS ARE GONE, which is step 5c. The board narrows by what a turn answers;
+        # the fields were the page's to dress and interpret, and every interpretation was a rule
+        # on the wrong side of the seam.
+        assert "fields" not in entry, (
+            "%s still carries the engine's own fields" % entry["decision_id"]
+        )
+        # AND THE ONE READING THAT IS NOT AN ANSWER rides with them: how many moves this turn's
+        # arrangement spends, which the line counts against the duty value and which does not
+        # follow from the answer.
+        assert entry["allocation_cost"] == len(action.allocation_moves or ()), (
+            "%s does not say how many moves its arrangement spends" % entry["decision_id"]
         )
 
     # AND THE QUESTIONS, WHICH THE PAGE MUST NOT SPELL A SECOND TIME. A label and whether an
@@ -730,6 +746,13 @@ def test_a_decision_that_is_not_a_whole_turn_answers_nothing(call):
     for one in said["action"]:
         assert "answers" not in one, (
             "%s is not a whole turn and carries answers anyway: %s" % (one["type"], one)
+        )
+        # AND IT KEEPS THE ENGINE'S FIELDS, which the whole turns gave up in step 5c. It has no
+        # answers to narrow by and the board still has to draw it: the setup sow walks its own
+        # offers by origin and route, and a start-player choice names a seat.
+        assert "fields" in one, (
+            "%s has no answers and lost its fields too, so nothing can draw it: %s"
+            % (one["type"], one)
         )
     # AND THE QUESTIONS ARE STILL NAMED, because they are facts about the game and not about
     # whichever decision happens to be on offer.

@@ -191,7 +191,20 @@ def answers_for(action: FullTurnAction, board) -> dict[str, Any]:
 def capture_offers(actions, board) -> dict[str, Any]:
     """The sheet: every offered turn with its answers, and the ones no press can separate."""
     offers = [
-        {"id": action_id(action), "answers": answers_for(action, board)}
+        {
+            "id": action_id(action),
+            "answers": answers_for(action, board),
+            # AND HOW MANY MOVES ITS ARRANGEMENT SPENDS, WHICH IS NOT AN ANSWER. The board counts
+            # it against the duty value -- "(1/2)" on the line -- and it is the engine's own
+            # spelling of the arrangement rather than anything a player says.
+            #
+            # IT DOES NOT FOLLOW FROM THE ANSWER, which is why it is published rather than worked
+            # out on the page. The answer is the OUTCOME, the spaces that ended up changed, and a
+            # net of one acolyte can be reached by a two-move path where the direct move is not
+            # open: 100 of the corpus's 2,196 arrangements spend more moves than their outcome
+            # lifts. A page counting the lift would print the wrong number in every one of them.
+            "allocation_cost": len(action.allocation_moves or ()),
+        }
         for action in actions
         if isinstance(action, FullTurnAction)
     ]
