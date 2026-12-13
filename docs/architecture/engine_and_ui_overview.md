@@ -13,6 +13,11 @@ boundary), `search_and_pruning_model.md` (what search does and why it prunes) an
 `player_choice_model.md` (the inventory of choices a player actually makes). Where this document
 and those disagree, they are the authority on their own subject and this one is stale.
 
+**The join between the two has been rebuilt since most of this document was written.** How it used
+to work, what was wrong with it and what it is now are under "How the board narrows: the seam,
+before and after". Read that before reading the repository's history, because the old shape is what
+most of the comments and test names in the page are written against.
+
 ## How the engine represents a game state
 
 A state is an immutable value. `GameState` and `PlayerState` in `pilgrim/model/state.py` are
@@ -213,12 +218,17 @@ decision *chosen* from a position the game has moved on from, and a restart name
 
 ### What the page does with that
 
-It narrows. The offers carry every answer a turn needs as fields on one value, so each press
+It narrows. Each offered turn arrives as the **answers** a player gives to reach it, so each press
 removes the turns it rules out and the confirm lights when one is left. Nothing in the page works
 out what is legal: a tile that lights, a resource that may be pressed and a turn that may be sent
 are all read off the engine's own list. Measured at the first real turn of a two-player game at
 seed 1111: eighty whole turns offered, narrowing to one by the time the sow, the tile and the
 duty's own answers have been pressed.
+
+The answers, the one table the board narrows them through, and what that replaced are described
+under "How the board narrows" below. Everything in this section predates that work and is still
+true of it: the offers, the token, the two decisions a turn is made of and the restart are
+unchanged.
 
 Three things about that are worth stating because every one of them has been got wrong here.
 
@@ -467,64 +477,139 @@ labels — out of flow, so the panel is the height it was whether a payment is o
 last point is the requirement, not a detail: a box in the flow would move SPECIAL ACTIVITIES and
 the panel's own bottom edge twice a turn.
 
-## What narrowing cannot reach yet
+## How the board narrows: the seam, before and after
 
-The board's whole method is narrowing: it filters the engine's offers by what has been answered
-and the confirm lights when one is left. That has a measurable limit, and it is worth stating
-plainly because it looks like a bug from the outside — the confirm stays dark over a board where
-every question the player can see has been answered.
+The board's whole method is narrowing — filter the engine's offers by what has been answered and
+light the confirm when one is left. That method was right from the start and the way it was wired
+was not. Nine steps of work rebuilt the join; this section is what it used to be, what was wrong
+with it, and what it is now, because the old shape is still the thing most of this repository's
+history is written against.
 
-`liveStillOffered` narrows on the sow route, the duty tile, the resolution, the tithe resource,
-taxation's two answers, the allocation arrangement and the Give Alms payment. It narrows on
-nothing else. So two turns that agree on all of those and differ in **which building was hired**,
-**how that hire was paid for**, **which route building the sow used**, **which location the route
-omitted**, or **how the Bank substituted a resource** both survive the filter, and the press would
-have to pick between them.
+### How it worked before
 
-Measured across the scenario corpus there are 3,652 distinct answer-sets the board can reach, and
-**841 of them — 23 per cent — still name more than one turn**. The causes, counted by what the
-remaining turns differ in, are led by `sow_route_omitted_location` alone at 182; then
-`hire_payments` together with the route building's id and source and the omitted location at 132;
-`hire_payments` alone at 99; and the omitted location with the secondary route building at 85. By
-resolution the weight sits where the turns are: allocation 287, tithe 224, taxation 54, the two
-produce actions 47 each, Build Roads 45, Give Alms 41 and its donate-building sibling 35.
+`/actions.json` sent each offered turn as the engine's own **fields**: `origin`, `route`,
+`selected_duty`, `resolution`, `hire_payments`, `allocation_moves`, thirty-five of them on one
+value. The page took those fields and dressed them into something it could compare —
+`answersFromFields`, `allocNetOf`, `allocPairsOf` — and then narrowed with `liveStillOffered`, a
+chain of thirteen hand-written clauses, one per question, each carrying its own idea of what
+counted as a match.
 
-Give Alms is worth reading as the before-and-after, because it is the most recent answer added.
-Before the payment narrowed anything, the board could reach 3,513 answer-sets of which 887 were
-ambiguous, and 87 of its own 176 Give Alms sets — **very nearly half** — named more than one turn.
-Afterwards it reaches 3,652 sets of which 841 are ambiguous, and 41 of 315 Give Alms sets, or 13
-per cent. Each answer the board learns to ask splits the sets finer and leaves fewer of them
-holding two turns; none of them makes anything worse.
+Around that chain, four more things were true:
 
-The consequence a player meets is specific. In `give_alms_hire_mill_market_wheat3_001` a seat may
-legally give one wheat, but two turns offer that payment and differ only in which building the
-turn hires — so the confirm is dark at (1/3) and (2/3) and lights at (3/3), where three wheat
-happens to be offered by exactly one turn. The payment is answered; the hire behind it is not
-carried.
+- **The walk was matched by parsing node ids.** A node's id is the decisions taken to reach it, so
+  the page took the id apart to work out which turns a walk had reached. An id it could not parse —
+  a Cloisters leaf ending in `|<tile>`, a Dormitory stage starting `r2:` — made it skip the route
+  filter altogether and keep every turn on the board.
+- **The hire was painted and never carried.** `takeHireOf` wrote the viewer's seat into the row,
+  the card took their colour, the terms line stopped offering a price — and `HIRED` appeared in no
+  clause of the filter. The board asked, showed the answer, and threw it away.
+- **Eight of the engine's questions had no row at all**: the hire, what pays for it, which building
+  is donated, what is built, and the Bank, the Wagon Yard, the Scriptorium and the Customs House.
+  A ninth had a row that matched too loosely — an ordination was matched by the KIND of step its
+  box drew, so two ordains and three ordains were one answer.
+- **`LEGAL.turn_step` was never read.** A committed building step — a conversion at the Grain
+  Store, a workforce move at the Pulpit — could be offered and the board could not send it.
 
-**That distinction is the whole of it, and it is easy to state backwards.** The hire is not a
-question the board fails to ask. `takeHireOf` writes the viewer's seat into the row's `hiredBy`,
-the card takes the player's colour, and the terms line stops offering a price — the player says
-"hire the Mill" and the board shows that they said it. What does not happen is the answer reaching
-the filter: `liveStillOffered` has thirteen clauses, covering the route, the duty, the resolution,
-ordination's step kind, the tithe, Taxation's two answers, the allocation arrangement and the Give
-Alms payment, and `HIRED` appears in none of them. So the board asks, paints the answer, and then
-throws it away when deciding which of the engine's turns are still live.
+### What was wrong with it
 
-That is the same shape the payment had before it was carried: the offers held
-`alms_payment_silver` all along and nothing dressed it onto them. The work is a dressing and a
-clause, not a new control.
+The symptom a player met was **a dark confirm with nothing on screen saying why**. Every question
+the board could ask had been answered and the turn still was not one of the engine's, because two
+or more offers agreed on everything the board carried and differed in something it did not.
+Measured over the scenario corpus at the time: 3,652 answer-sets the board could reach and **841 of
+them, 23 per cent, naming more than one turn**.
 
-Measured against the same 841, by what each missing clause would resolve: carrying the **hire**
-the board already marks — which building, from whom, and how it was paid for — leaves 497, so it
-settles 41 per cent on its own. Carrying the **sow's route buildings and its omitted location**
-leaves 319, or 62 per cent. The **Bank's substitution** leaves 815 and is worth 3 per cent. The
-two that matter taken together leave **83 of 841**, which is ninety per cent of the dark confirms;
-all three leave 47.
+Underneath that were four faults of shape rather than of behaviour.
 
-So the order is the hire and the route together, and the question to settle before either is
-whether the route's omission and its route buildings are also already answered on the board and
-merely not carried. If they are, ninety per cent of this is one coherent change rather than two.
+**A fact had two homes.** Every dressing in the page was an interpretation of an engine field, and
+every interpretation was a rule living on the wrong side of the seam. The page's idea of what an
+arrangement *was* and the engine's `allocation_outcome` agreed right up until the day one of them
+moved.
+
+**A question cost a clause.** Adding one meant threading a fourteenth condition into a function
+that already had thirteen, each with its own matching rule inline, and no one place that said what
+the questions were.
+
+**Some turns could not be separated by any gesture.** The engine offered two spellings of one sow —
+`0->1` and `1->0` leave the board identically — so a pair of offers could differ in nothing a
+player can do. 962 of them, across both corpora.
+
+**And some could not be reached at all.** An ordination mixing `ordain` and `mission` steps matched
+no press, because a box named one kind and the whole turn had to be that kind.
+
+### How it works now
+
+**The engine keeps one spelling per sow.** `one_spelling_per_outcome` keys a route variant on the
+multiset of its placements rather than their order, and `walks_reaching` answers the inverse: every
+walk that lands on a given set of placements. So a player clicking tiles in another order still
+arrives at the offer the engine kept, and the 962 second spellings are gone.
+
+**`pilgrim/io/board/offers.py` is the answer sheet.** It publishes, for each offered turn, the
+things a player *says* to reach it: **18 answers over 25 fields**, with the other 10 fields
+attributed — each named with the answer it follows from and the reason, held against the corpus by
+a guard. Beside the answers it publishes the **questions**: a label and whether the answer may be
+"none". A question's name is a fact about the game, so the page does not spell one.
+
+**A whole turn arrives as its answers and nothing else.** The raw fields are gone from
+`/actions.json`; what rides with the answers is one derived number, `allocation_cost`, because what
+an arrangement cost in moves does not follow from where the acolytes ended up — 100 of the corpus's
+2,196 arrangements spend more moves than their outcome lifts. `Session.legal()` is untouched and
+still fills each decision's stored fields, which the translation of an older transcript reads.
+
+**The board narrows by one table.** `ASKS` is eighteen rows: a question, where its answer is read
+from, and how it is matched. The filter is a loop over that table and nothing else, so **a question
+added to the board is a row**. Three match modes, each because the game says so: **exact**, for
+most of them; **whole**, for the two compared entire, because an untouched arrangement and an
+untouched payment each match no turn the engine makes and a row answering zero rather than nothing
+would filter the question away before it was asked; and **accumulating**, for the answers held as a
+multiset while they are pressed a piece at a time — taxation's step II, an ordination's steps and a
+hire's payments. Two more are pressed up and then matched exactly, a construct's roads and the
+Bank's silver, because the count is the whole answer rather than a prefix of one.
+
+**The walk is matched through the tree by ids the engine put there.** Every node of a recorded tree
+carries the ids of the offers whose walk ends there, so the page follows `next` and `skip` and
+never reads an id's text.
+
+**Every question has a control**, and where the offers still disagree about one the status line
+names it. The live-question rule is written once: a question is asked while the offers still
+standing disagree about it; where they agree nothing is asked and the answer is implied; and an
+unpressed control stands for "none" only where not-doing-it is among the live values — measured
+against the turns the player's own presses leave standing, because judging the five such questions
+against each other is circular.
+
+**Committed steps are read and sent**, narrowed by a table of their own, and **a turn survives one**:
+a conversion moves the position and leaves the player standing in the same turn, so their answers
+are applied again to whatever it now offers.
+
+### What that solved, in numbers
+
+| | before | after |
+|---|---|---|
+| offers no sequence of presses can separate (top-level corpus) | 405 | **0** |
+| second spellings of one sow | 962 | 0 |
+| turns no press can reach | 358 | 323, all waiting on the map |
+| `/actions.json` at a 10,760-offer position | 26.74 MB | 11.20 MB |
+
+The ladder down from 405 was measured rung by rung and is in
+`board_engine_seam_review_and_plan.md`: the hire takes it to 409 — **up**, because a turn that
+declines a hire and its hired twin differ in the hire and nothing else — then the hire's payment to
+119, the ordination's steps to 105, the donated building, what is built and the roads to 43, and the
+Bank, the Scriptorium and the Wagon Yard to zero. The Customs House settles nothing and is carried
+anyway, because the invariant is that every answer is *askable*, not that every answer happens to be
+the last difference in this corpus.
+
+What remains unreachable is 255 `build_roads_deferred` and 68
+`construct_building_and_road_deferred`, and both wait on the map rather than on anything at the
+seam: no box names either resolution.
+
+### The rule that came out of it
+
+**Carrying an answer can open a dead end as well as close one.** Four of the nine steps added a
+control that could be pressed into a state no offer holds — a third ordination step where the
+longest turn takes two, a payment for a hire the chosen box cannot use, a road past the longest
+plan, a silver past the largest substitution. Each is closed the same way: **the press is refused
+rather than the state mended afterwards**, and where a press has already been made and a later one
+contradicts it, `reconcileHire` puts the earlier one down. Any new control should be read for what
+it can say that no turn on offer says.
 
 ## Hand-written scenarios
 
@@ -637,6 +722,12 @@ from Allocation with one acolyte, extending into Taxation, only the City can giv
 the engine offers no sow that ends with an acolyte in the City. Before calling that a board bug,
 ask the engine.
 
+**A mutation that changes no behaviour is a finding about the code.** Twice in this work a
+mutation was expected to fail a guard and did not, and both times the reason was not a gap in the
+guards: `payWithTheBank` had a branch that could not change an outcome, and `roadPressOf` was being
+asked after the state it compares against had already been overwritten, so it answered yes to every
+first press. Read a surviving mutation before re-aiming it.
+
 **One turn left is not the same as every answer in.** The confirm asked whether the engine had
 exactly one offer standing, which is true before anything has been pressed whenever the position
 narrows that far on its own. Ten decisions into seed 808, sowing from 7 over 0 to 5 leaves one
@@ -668,6 +759,9 @@ decision-generation paths. `search_and_pruning_model.md` for what exact search i
 pruning categories. `player_choice_model.md` for the inventory of real player choices.
 `design_principles.md` for the rules the code is held to. `ui/board_v2/docs/sow-marking.md` for
 what the board's marks mean. `ui/board_v2/docs/buildings_brief.md` for the buildings themselves.
+`board_engine_seam_review_and_plan.md` for the review that found the dark confirm, the nine steps
+that closed it and the measurements behind each -- the authority on everything under "How the board
+narrows", and a record rather than a plan for steps 1 to 8.
 `playable_board_plan.md` for how the board stops reading recorded positions and starts steering
 the game, and the place the save format, playback and internet play are argued out. It was written
 as a plan and is now partly a record: the transcript, the server, the live sow and the live turn
