@@ -2592,6 +2592,22 @@ var S = {
   named: null,
   // AND HOW MANY ROADS A CONSTRUCT LAYS, which the Road Engineer can raise above one.
   named_roads: 0,
+  // AND WHICH BUILDINGS' OWN ABILITIES HAVE BEEN TAKEN THIS TURN.
+  //
+  // THREE OF THE FOUR ARE A YES AND NOTHING MORE. The Scriptorium stands in for an acolyte, the
+  // Customs House carries a taxation majority, the Wagon Yard takes a free hire -- each is used or
+  // it is not, and what it then does is the engine's. Keyed by the question rather than by the
+  // card, because that is what the rows read.
+  used: {},
+  // AND THE BANK, WHICH IS A YES AND TWO MORE THINGS. It pays silver in place of a resource, and
+  // the turns on offer can differ in how much silver and in which of the turn's hires it covers.
+  // Measured over both corpora, the Bank is live in 8 groups of offers: 6 turn on whether it pays
+  // at all, one on how much, and one on which hire. The resource it replaces never separates two
+  // turns in a group -- where it covers a hire it is that hire's own resource in all 35 cases,
+  // and where it covers none it is whatever the action would have cost -- so the board never has
+  // to say it.
+  bankSilver: 0,
+  bankFor: null,
   // AND THE HIRE THE PLAYER PRESSED, WHICH THE BOARD MARKED AND NEVER CARRIED. `HIRED` below
   // remembers what the press overwrote so redo turn is free; it is a record of a repaint, not an
   // answer, and the filter had no way to read it. This is the answer: the building whose Hire was
@@ -3731,6 +3747,68 @@ function payForHire(id, resource){
   return true;
 }
 
+// WHICH QUESTION, IF ANY, THIS CARD'S OWN ABILITY ANSWERS.
+//
+// ASKED OF THE OFFERS AND NOT OF A LIST OF CARDS. Whether the Scriptorium may stand an acolyte in
+// here is a rule; the turns still standing carry the answer, so a press appears where some turn
+// uses the card and nowhere else. Measured without the silences, for the reason SILENCES gives.
+function abilityAskOf(id){
+  var q, live, i;
+  for (q in SILENCES){
+    if (!SILENCES.hasOwnProperty(q) || q === "hire" || q !== id) continue;
+    live = liveValuesOf(q);
+    for (i = 0; i < live.length; i++){
+      if (live[i] === q) return q;
+      if (firstOf(live[i]) === q) return q;
+    }
+  }
+  return null;
+}
+
+// AND WHETHER THIS CARD IS A HIRE THE BANK'S SILVER COULD COVER, which is a second question the
+// Bank's own press cannot answer: the silver covers one of the turn's hires and the hires are on
+// other cards.
+function bankCoversAskOf(id){
+  if (!S.bankSilver) return false;
+  var on = bankCoversOnOffer(), which;
+  if (!on[id]) return false;
+  for (which in on) if (on.hasOwnProperty(which) && which !== id) return true;
+  return false;
+}
+
+// AND DRAWING THE PRESS THAT TAKES EITHER, which is the name press's twin again: one mark on one
+// plate, in the corner every press in this panel stands in.
+function drawAbilityPress(e, f, b){
+  var q = b ? abilityAskOf(b.id) : null;
+  var covers = b ? bankCoversAskOf(b.id) : false;
+  if (!q && !covers) return;
+  var B = GEO.buildings, side = B.hire, pad = GEO.marks.pad, plate = plateHeight();
+  var ground = el("div", "iplate hplate",
+                  {left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate),
+                   width: px(plate), height: px(plate),
+                   borderRadius: px(GEO.ribbon.radius)}, e);
+  var press = el("div", "mark hirepay",
+                 {left: px(pad), top: px(pad), width: px(side), height: px(side)}, ground);
+  press.dataset.mark = covers ? "bankcovers" : "ability";
+  press.dataset.abilityAsk = covers ? "bank_covers" : q;
+  press.title = covers ? GEO.lines.bankCovers : GEO.lines.useThis;
+  var src = IMAGES["control:hire"];
+  if (src){
+    var im = document.createElement("img");
+    im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
+    press.appendChild(im);
+  }
+  if (covers ? (S.bankFor === b.id) : (q === "bank" ? !!S.bankSilver : !!S.used[q]))
+    press.classList.add("on");
+  press.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    sfxWake(); sfx("select");
+    if (covers) bankCovers(b.id);
+    else if (q === "bank") payWithTheBank();
+    else takeTheAbility(q);
+  });
+}
+
 // AND DRAWING THE PRESS THAT NAMES A CARD, which is the hire press's twin: one mark on one plate,
 // in the corner a duty action's icons stand in, drawn only where the question is live.
 //
@@ -4480,6 +4558,11 @@ function clearHires(){
   // be a turn narrowed by a press the board no longer shows.
   S.hire = null;
   S.pay = {};
+  // AND THE ABILITIES TAKEN THIS TURN, AND THE BANK'S SILVER, for the same reason. Nothing was
+  // spent: a turn is one decision and none of this has been sent.
+  S.used = {};
+  S.bankSilver = 0;
+  S.bankFor = null;
 }
 
 
@@ -5229,6 +5312,10 @@ function paintBuildingPanel(){
   // three never want it at once: a hire press is gone from a card the viewer has taken, a payment
   // is asked only of a card being paid for, and these two are asked only under their own box.
   drawNamePress(panel, {width: f.width, height: f.height}, b);
+  // AND THE PRESS THAT TAKES A BUILDING'S OWN ABILITY, or pays with the Bank, or names the hire
+  // the Bank's silver covers. Same corner, same plate: the questions never want it at once,
+  // because each belongs to a resolution or to a card and a turn has one of each.
+  drawAbilityPress(panel, {width: f.width, height: f.height}, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
@@ -8924,10 +9011,11 @@ function stillToChoose(){
 // THE ONE TABLE THE BOARD NARROWS BY.
 //
 // EVERY QUESTION, WHERE ITS ANSWER IS READ FROM, AND HOW IT IS MATCHED. One row per question;
-// fourteen of the eighteen the server publishes have a control on this board and the rest are named
-// by the status line as not askable here yet. The filter below is a loop over this and nothing
-// else, which is the whole of step 5b: a question added to the board is a row, not a clause
-// threaded into a function that already had eight.
+// all eighteen the server publishes now have one, which is where steps 5 to 7 were going: the
+// status line's "not on this board yet" is still written and has nothing left to say about a whole
+// turn. The filter below is a loop over this and nothing else, which is the whole of step 5b: a
+// question added to the board is a row, not a clause threaded into a function that already had
+// eight.
 //
 // `read` RETURNS NULL FOR "NOT ANSWERED YET", which is a real state and not an empty answer. An
 // untouched Give Alms pair and an untouched arrangement each match no offer the engine makes, so
@@ -8963,6 +9051,92 @@ function liveValuesOf(q){
   return out;
 }
 
+// WHETHER A BUILDING'S OWN ABILITY HAS BEEN TAKEN, as the three one-word questions read it.
+//
+// THE SENTINEL AND NOT THE BUILDING'S NAME, because what the board says is "taken" and what the
+// answer names is whatever the engine put in that field. A board that answered "scriptorium"
+// would be spelling an engine value it has no business knowing; the row compares the shape.
+function abilityTaken(q){
+  if (S.used[q]) return q;
+  return silenceAnswers(q) ? NOTHING_HIRED : null;
+}
+
+// AND TAKING ONE, WHICH IS ONE PRESS. Redo turn is the way back, as it is for the hire.
+function takeTheAbility(q){
+  S.used[q] = true;
+  paintBuildingSites();
+  paintBuildingPanel();
+  setStatus();
+  return true;
+}
+
+// AND PAYING WITH THE BANK, WHICH IS THE SAME PRESS WITH A COUNT BEHIND IT. The first press pays
+// one silver, because every substitution the corpora offer pays at least one; a second pays
+// another where a turn still on offer takes it.
+function payWithTheBank(){
+  // ONE RULE AND NOT TWO. A first press read as "pay one" was written here and is the same answer
+  // this already gives: at nought silver, the only way no turn wants more is that no turn uses
+  // the Bank -- and then the press should pay nothing rather than one. A mutation that removed
+  // the first branch changed no behaviour, which is how the branch was found to be saying
+  // nothing.
+  if (bankWantsMore()) S.bankSilver += 1;
+  paintBuildingSites();
+  paintBuildingPanel();
+  setStatus();
+  return true;
+}
+
+// AND WHETHER ANOTHER SILVER IS STILL ON OFFER, which keeps a press from reaching a substitution
+// no turn makes -- the dead end steps 6, 7a and 7b each had to close.
+function bankWantsMore(){
+  var live = liveStillOffered(false, "bank"), i;
+  for (i = 0; i < live.length; i++)
+    if (firstOf(live[i].answers.bank) && live[i].answers.bank[2] > S.bankSilver) return true;
+  return false;
+}
+
+// AND WHICH OF THE TURN'S HIRES THE SILVER COVERS, where the turns left disagree about it. One
+// group of offers in the corpora turns on this; the cards it names are the turns' own.
+function bankCoversOnOffer(){
+  var live = liveStillOffered(false, "bank"), out = {}, i, which;
+  for (i = 0; i < live.length; i++){
+    which = firstOf(live[i].answers.bank) ? live[i].answers.bank[3] : null;
+    if (which) out[which] = true;
+  }
+  return out;
+}
+
+function bankCovers(id){
+  S.bankFor = id;
+  paintBuildingPanel();
+  setStatus();
+  return true;
+}
+
+// WHETHER SAYING NOTHING ABOUT A QUESTION IS ITSELF AN ANSWER HERE.
+//
+// THE LIVE-QUESTION RULE, WRITTEN ONCE FOR THE FIVE ROWS THAT NEED IT. Where the turns still
+// standing include one that does not use the building, the silence means "not used" and the row
+// narrows to those; where every turn left uses it, there is no such turn to keep and a row that
+// matched on the silence would empty the board.
+function silenceAnswers(q){
+  var live = liveValuesOf(q), i;
+  for (i = 0; i < live.length; i++){
+    if (live[i] === null) return true;
+    // AND A PAIR OR A FOUR OF NULLS IS A SILENCE TOO. The sheet publishes "not used" as null for
+    // the questions that are one field and as a row of nulls for the ones that are several, so
+    // the shape differs and the meaning does not.
+    if (Object.prototype.toString.call(live[i]) === "[object Array]" && !firstOf(live[i]))
+      return true;
+  }
+  return false;
+}
+
+// THE FIRST THING A ROW OF ANSWERS NAMES, or null where it names nothing at all.
+function firstOf(answer){
+  return (answer && answer.length) ? answer[0] : null;
+}
+
 // THE BUILDING NAMED, BUT ONLY UNDER THE BOX THAT ASKED FOR ONE.
 //
 // ONE FIELD AND TWO ROWS, which is safe because the two questions are never live together: each
@@ -8973,6 +9147,16 @@ function namedUnder(resolution){
   if (!said || said.resolution !== resolution) return null;
   return S.named || null;
 }
+
+// THE QUESTIONS WHOSE SILENCE CAN BE AN ANSWER, which is every question about a building's own
+// ability: not hiring, not using the Bank, not standing an acolyte in with the Scriptorium.
+//
+// NAMED IN ONE PLACE BECAUSE THEY HAVE TO BE MEASURED TOGETHER. "Is not using the Bank still on
+// offer?" is asked of the turns the player's PRESSES leave standing -- and if it were asked under
+// the other silences' readings, each would be measuring the live values under the other's reading
+// of the live values, which is a loop with no bottom. Step 6 said so when the hire was the only
+// one; it stopped being a note the moment there were five.
+var SILENCES = {hire: true, bank: true, scriptorium: true, customs_house: true, wagon_yard: true};
 
 // AND "NOT HIRING" AS A THING THAT CAN BE SAID, which null cannot be: null is how a row says it
 // has not been answered, and the hire needs to say "answered, and the answer is no building".
@@ -9063,11 +9247,8 @@ var ASKS = [
   // IS the answer -- and all 99 of those hold "not hiring" among their values.
   {q: "hire", whole: false,
    read: function(){
-     var live, i;
      if (S.hire) return S.hire;
-     live = liveValuesOf("hire");
-     for (i = 0; i < live.length; i++) if (live[i] === null) return NOTHING_HIRED;
-     return null;
+     return silenceAnswers("hire") ? NOTHING_HIRED : null;
    },
    same: function(answer, said){
      return said === NOTHING_HIRED ? answer === null : answer === said;
@@ -9086,6 +9267,44 @@ var ASKS = [
   {q: "built", whole: false,
    read: function(){ return namedUnder("construct_building"); },
    same: function(answer, said){ return answer === said; }},
+  // THE THREE ABILITIES THAT ARE A YES AND NOTHING MORE. Each is used or it is not, and what it
+  // then does belongs to the engine: the Scriptorium stands an acolyte in, the Customs House
+  // carries a majority, the Wagon Yard takes a free hire. The silence means "not used" by the
+  // same rule the hire's does.
+  {q: "scriptorium", whole: false,
+   read: function(){ return abilityTaken("scriptorium"); },
+   same: function(answer, said){
+     return said === NOTHING_HIRED ? answer === null : answer !== null;
+   }},
+  {q: "customs_house", whole: false,
+   read: function(){ return abilityTaken("customs_house"); },
+   same: function(answer, said){
+     return said === NOTHING_HIRED ? answer === null : answer !== null;
+   }},
+  // AND THE WAGON YARD, WHOSE ANSWER IS A PAIR: the yard, and the building it hires free. The
+  // board says only whether it was taken -- which free hire is on offer never differs between the
+  // turns of one group, measured over both corpora, so the target follows from the turns that are
+  // left rather than from a second press nobody could witness the need for.
+  {q: "wagon_yard", whole: false,
+   read: function(){ return abilityTaken("wagon_yard"); },
+   same: function(answer, said){
+     return said === NOTHING_HIRED ? !firstOf(answer) : !!firstOf(answer);
+   }},
+  // AND THE BANK, WHICH IS A YES AND TWO MORE THINGS. Pressing its card says it pays and pays one
+  // silver; pressing again pays another where some turn still takes it; and where the turns left
+  // disagree about WHICH hire the silver covers, naming that hire's card settles it. The resource
+  // replaced is never the last difference between two turns, so it is not asked.
+  {q: "bank", whole: false,
+   read: function(){
+     if (!S.bankSilver) return silenceAnswers("bank") ? NOTHING_HIRED : null;
+     return {silver: S.bankSilver, hired: S.bankFor};
+   },
+   same: function(answer, said){
+     if (said === NOTHING_HIRED) return !firstOf(answer);
+     if (!firstOf(answer)) return false;
+     if (answer[2] !== said.silver) return false;
+     return said.hired === null || answer[3] === said.hired;
+   }},
   // AND HOW MANY ROADS. A press lays another, as an ordination press adds another step, and the
   // count is the answer -- the engine's plan is a phrase it composes and the sheet publishes the
   // number so that nothing on this side has to read it.
@@ -9142,8 +9361,14 @@ function liveStillOffered(ignoreWholeAnswer, skip){
     // AND ONE ROW MAY BE LEFT OUT, WHICH IS HOW A LIVE VALUE IS MEASURED. "Is not hiring still
     // on offer?" is a question about the offers standing under every answer EXCEPT the hire;
     // asking it under the hire's own answer would be asking whether what has been said is what
-    // has been said. Only the hire row uses this, and only through liveValuesOf.
-    if (skip && row.q === skip) continue;
+    // has been said.
+    //
+    // AND LEAVING OUT A SILENCE LEAVES OUT ALL OF THEM, for the reason SILENCES gives: five rows
+    // each asking the question under the other four's readings is a loop with no bottom. So a
+    // silence is judged against the turns the player's own presses leave standing, which is a
+    // rule rather than an evasion -- what has been pressed is the only thing that can decide
+    // whether saying nothing was itself an answer.
+    if (skip && (row.q === skip || (SILENCES[skip] && SILENCES[row.q]))) continue;
     said = row.read();
     if (said === null || said === undefined) continue;
     answered.push({row: row, said: said});

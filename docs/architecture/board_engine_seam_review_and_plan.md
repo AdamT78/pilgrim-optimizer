@@ -683,13 +683,40 @@ what the engine offers, and step 9 is independent of the rest.
 
 - Donated building, construct answers and ordination count (119 to 43, and all 75 in the
   playtest corpus). This also makes the 44 unreachable turns of finding 4 reachable.
-- Bank, Wagon Yard, Scriptorium and Customs House (43 to 0).
+- Bank, Wagon Yard, Scriptorium and Customs House (43 to 0) -- in fact the first three reach zero
+  and the Customs House settles nothing at all; see 7c.
 - **In three pull requests, because the first bullet is two unrelated controls.** 7a is the
   ordination; 7b is the donated building and what is built; 7c is the four buildings. Each only
   narrows further, so unlike step 6 they do not have to land together. **Measured before any of
   them was written**, by grouping the corpus on what the board carries after step 6 and asking
   which remaining answer would separate what is left: donated building 41 groups, Bank 37,
   construct 21, ordination 15, Scriptorium 4, Wagon Yard 3, Customs House 2.
+- **7c. Built: the last four questions, and the ambiguity is gone.**
+  - **Three of the four are a yes and nothing more.** The Scriptorium stands an acolyte in, the
+    Customs House carries a taxation majority, the Wagon Yard takes a free hire; each is used or
+    it is not, and what it then does is the engine's. One press on the card answers it, and the
+    row compares the SHAPE of the answer rather than spelling what the engine put in the field.
+  - **The Bank is a yes and two more things.** It is live in 8 groups of offers: 6 turn on whether
+    it pays at all, one on how much silver, and one on which of the turn's two hires the silver
+    covers. So the first press pays a silver, another press pays another where a turn still takes
+    it, and the covered hire is named on its own card. **The resource it replaces is never asked**
+    -- it never separates two turns in a group, and where the Bank covers a hire it is that hire's
+    own resource in all 35 cases.
+  - **The silence rule became a table.** Five questions now have a silence that can mean "not
+    used", and each is measured among the turns the player's own PRESSES leave standing. Measured
+    under one another they would each be reading the live values under the other four's reading of
+    the live values, which is a loop with no bottom -- step 6 said so as a note when the hire was
+    the only one, and it stopped being a note the moment there were five.
+  - **The Customs House settles nothing, which this plan did not say.** It is live in two groups
+    and in both the turns are already told apart by what taxation's step II takes. **Three of the
+    four reach zero and the fourth is carried anyway**: the invariant is that every answer is
+    askable, not that every answer happens to be the last difference in this corpus. 43 becomes 7
+    with the Bank, 0 with the Bank, the Scriptorium and the Wagon Yard, and 0 with all four.
+  - **And `payWithTheBank` was carrying a branch that said nothing**, found by a mutation that
+    changed no behaviour: at nought silver the only way no turn wants more is that no turn uses
+    the Bank at all, and then the press should pay nothing rather than one. The branch is gone.
+  - **Every question the sheet publishes now has a row.** The status line's "not on this board
+    yet" is still written and has nothing left to say about a whole turn.
 - **7b. Built: a card is named, and a road is laid by pressing the box again.**
   - **Construct was two answers and not one.** Which building is put up and how many roads are laid
     are asked by different controls, and the engine already keeps them in two fields; the sheet
@@ -967,6 +994,25 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Thirteenth revision
+
+Written after step 7c was built, which closes steps 5 to 7.
+
+- **No two offers the engine makes share a complete answer set, and the board can now ask for every
+  answer in it.** That was the separation invariant this review opened with; it is held by a guard
+  over both corpora rather than by argument.
+- **A rule that was a note in one row is a table in five.** Whether a silence is an answer has to
+  be judged against what was actually pressed, because judging it against the other silences is
+  circular. Written once, it covers the hire, the Bank and the three one-word abilities.
+- **One of the four buildings settles nothing**, which the plan assumed in listing them together.
+  It is carried for the invariant and not for the count, and the difference is now recorded.
+- **A second branch that said nothing, found the same way as 7b's fault.** Two mutation sweeps in
+  a row have now found dead code by changing it and watching nothing happen. **A mutation that
+  changes no behaviour is a finding about the code, not a gap in the guards.**
+- **What is left of this plan is step 8** -- the board reading and sending committed steps -- and
+  step 9, which was never about the seam. Finding 4's two remaining classes of unreachable turn
+  both wait on the map rather than on anything here.
 
 ### Twelfth revision
 
