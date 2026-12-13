@@ -1464,6 +1464,20 @@ LINES = {
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card
     # it is on is what says what it does.
     "useThis": "Use this building this turn",
+    # AND A COMMITTED STEP'S OWN WORDS. The engine names a conversion `buy_wheat`; the board says
+    # it the way the rest of this page says things, and the wording lives here so the row and the
+    # status line cannot drift. One line per direction the engine offers, named for the direction
+    # rather than for the card, because two cards share none of them.
+    "stepUse": "Use this building now",
+    "stepAmount": "amount: %s",
+    "stepSend": "Commit",
+    "step_buy_wheat": "buy wheat",
+    "step_sell_wheat": "sell wheat",
+    "step_buy_stone": "buy stone",
+    "step_sell_stone": "sell stone",
+    "step_buy_piety": "buy piety",
+    "step_sell_piety": "sell piety",
+    "step_sell_wheat_for_silver": "sell wheat for silver",
     "bankCovers": "The Bank's silver pays for this hire",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot

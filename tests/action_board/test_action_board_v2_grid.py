@@ -6665,7 +6665,17 @@ def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     named = set(re.findall(r"^  [a-z_]+: \"([A-Za-z]+)\",?$",
                            tmpl[tmpl.index("var BETWEEN_LINE = {"):
                                 tmpl.index("var BETWEEN_LINE = {") + 400], re.M))
+    # AND A THIRD WAY, WHICH IS A FAMILY READ THROUGH ONE KEY. The committed steps' direction words
+    # are `step_buy_wheat` and its six siblings, read by `stepWord` as `"step_" + direction` --
+    # the direction being the engine's own, so the page must not spell seven of them. The prefix
+    # is pinned here instead, and a separate guard in the engine lane holds that every direction
+    # the engine can offer has a word published, which is the half this lane cannot see.
+    assert 'GEO.lines["step_" + direction]' in page, (
+        "nothing reads the committed steps' direction words through their one key, so the family "
+        "below is exempted from a rule it is no longer keeping")
     for key in sorted(lines):
+        if key.startswith("step_"):
+            continue
         assert "GEO.lines.%s" % key in page or key in named, (
             "geometry publishes `%s` (%r) and the page never reads it, by name or through "
             "BETWEEN_LINE" % (key, lines[key]))
@@ -17815,3 +17825,146 @@ def test_the_bank_pays_a_silver_at_a_time_and_names_the_hire_it_covers(tmpl):
         "naming the hire does not reach the turn whose silver covers it: %r" % (got["covered"],))
     assert got["onlyOne"] is False, (
         "the board asks which hire the silver covers where only one is on offer")
+
+
+def _step_offer(ident, building, direction=None, amount=None, payment=None, source="market"):
+    """One committed step as /actions.json sends it, read into the board's own shape."""
+    return {"decision_id": ident, "type": "BuildingConversionStep",
+            "fields": {"building_id": building, "source": source,
+                       **({} if direction is None else {"direction": direction}),
+                       **({} if amount is None else {"amount": amount}),
+                       **({} if payment is None else {"hire_payment": payment})}}
+
+
+@needs_node
+def test_a_committed_step_is_narrowed_and_sent_like_a_turn(tmpl):
+    """Falsified by a board that reads `LEGAL.turn_step` and still cannot send one.
+
+    THE OTHER HALF OF THE LIST, WHICH THIS BOARD HAD NEVER READ. `LEGAL.turn_step` has been in
+    every payload since the server was written and nothing looked at it: over four seeded games,
+    96 of 433 positions offered a committed step and the board could not send one of them. That is
+    finding 5.
+
+    AND IT IS NARROWED AND NOT BUILT, by the same rule the turns are: four questions -- which card,
+    which direction, how much, what pays to hire it -- each narrowing where it has been answered
+    and standing aside where it has not. The send lights when one step is left.
+
+    THE AMOUNT IS PRESSED UP AND STOPS WHERE THE STEPS DO. Measured over played games the amounts
+    a card offers run from one without a gap, so another press is another unit -- and a press past
+    the largest is refused, which is the dead end every step since the sixth has closed.
+
+    Falsify: match the amount exactly from the first press; let the amount run past the offers;
+    light the send with two steps left; keep the card's own answer when another card is pressed.
+    """
+    got = _node("\n".join([
+        "var LEGAL = {turn_step: %s};" % json.dumps([
+            _step_offer("sell one", "grain_store", "sell_wheat", 1, "wheat"),
+            _step_offer("sell two", "grain_store", "sell_wheat", 2, "wheat"),
+            _step_offer("sell one in silver", "grain_store", "sell_wheat", 1, "silver"),
+            _step_offer("buy one", "grain_store", "buy_wheat", 1, "wheat"),
+            _step_offer("move a serf", "pulpit"),
+        ]),
+        "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
+        "function paintBuildingPanel(){} function setStatus(){}",
+        _function(tmpl, "liveStepOffers"),
+        _function(tmpl, "stepsStillOffered"),
+        _function(tmpl, "stepMade"),
+        _function(tmpl, "stepValuesOf"),
+        _function(tmpl, "stepsOn"),
+        _function(tmpl, "pressStep"),
+        _function(tmpl, "stepWantsMore"),
+        "var LIVE_STEPS = liveStepOffers();",
+    ]), """(function(){
+      var out = {read: LIVE_STEPS.length,
+                 on: {grain_store: stepsOn("grain_store"), pulpit: stepsOn("pulpit"),
+                      mill: stepsOn("mill")}};
+      // ---- NOTHING PRESSED: every step stands and none can be sent.
+      out.quiet = {left: stepsStillOffered().length, made: stepMade()};
+      pressStep("building", "grain_store");
+      out.card = {left: stepsStillOffered().length,
+                  ways: stepValuesOf("direction"), pays: stepValuesOf("payment")};
+      pressStep("direction", "sell_wheat");
+      out.way = {left: stepsStillOffered().length, amounts: stepValuesOf("amount"),
+                 pays: stepValuesOf("payment")};
+      pressStep("payment", "wheat");
+      out.paid = {left: stepsStillOffered().length, made: (stepMade() || {}).id || null,
+                  wantsMore: stepWantsMore()};
+      // ---- AND AT ONE, TWO IS STILL ON OFFER. The amounts are read under everything pressed
+      // EXCEPT the amount, so the press that was made does not take the rest off the card --
+      // the payment presses' rule, read again for a count.
+      pressStep("amount", 1);
+      out.one = {made: (stepMade() || {}).id || null, amounts: stepValuesOf("amount"),
+                 wantsMore: stepWantsMore()};
+      pressStep("amount", 2);
+      out.two = {made: (stepMade() || {}).id || null, wantsMore: stepWantsMore()};
+      // ---- AND A CARD WITH ONE STEP IS SETTLED BY NAMING IT, which is the Pulpit.
+      pressStep("building", "pulpit");
+      out.pulpit = {made: (stepMade() || {}).id || null,
+                    direction: S.step.direction, amount: S.step.amount};
+      return out;
+    })()""")
+
+    assert got["read"] == 5, "the board did not read the committed steps: %s" % (got["read"],)
+    assert got["on"] == {"grain_store": 4, "pulpit": 1, "mill": 0}, got["on"]
+    assert got["quiet"] == {"left": 5, "made": None}, (
+        "with nothing pressed a step was already sendable: %s" % (got["quiet"],))
+    assert got["card"]["left"] == 4 and got["card"]["ways"] == ["sell_wheat", "buy_wheat"], (
+        "naming the card did not narrow to its own steps: %s" % (got["card"],))
+    assert got["way"]["left"] == 3 and sorted(got["way"]["pays"]) == ["silver", "wheat"], (
+        "naming the direction left %s" % (got["way"],))
+    # ---- AND THE AMOUNT IS NOT AN ANSWER UNTIL IT IS PRESSED, so one and two both stand.
+    assert got["paid"]["left"] == 2 and got["paid"]["made"] is None, (
+        "the amount answered before it was pressed: %s" % (got["paid"],))
+    assert got["paid"]["wantsMore"] is True, got["paid"]
+    assert got["one"] == {"made": "sell one", "amounts": [1, 2], "wantsMore": True}, (
+        "at one wheat the card has forgotten that two is on offer, so the amount cannot be "
+        "pressed up: %s" % (got["one"],))
+    assert got["two"] == {"made": "sell two", "wantsMore": False}, (
+        "pressing the amount up to two does not reach the two-wheat step, or still wants more: %s"
+        % (got["two"],))
+    assert got["pulpit"] == {"made": "move a serf", "direction": None, "amount": 0}, (
+        "naming another card kept the first card's answers, or did not settle a card with one "
+        "step: %s" % (got["pulpit"],))
+
+
+def test_the_turn_survives_a_committed_step_and_nothing_else(tmpl):
+    """Falsified by a board that takes a turn back because somebody sold a wheat.
+
+    A COMMITTED STEP IS THE ONE DECISION THAT DOES NOT END A TURN. The re-read after every send
+    clears what the last turn said, and it is right to: a seat that opened its turn still holding
+    the previous seat's lift was the fault that line was written for. But a conversion at the Grain
+    Store moves the position and leaves the player standing in the same turn -- so clearing there
+    would be the board undoing a decision nobody took back.
+
+    THAT IS THE WHOLE OF STEP 8'S CLAIM, and the reason it waited for the one table: an answer is a
+    thing a player SAID, so it can be applied again to whatever the new position offers.
+
+    AND THE STEP BEING ASSEMBLED GOES EVEN THEN, because it has been sent and the engine takes one
+    use of a building per turn.
+
+    Falsify: clear the answers after every send; clear none of them; keep the half-built step.
+    """
+    send = _code(_function(tmpl, "sendDecision"))
+    assert 'KEEPING_THE_TURN = (kind === "turn_step");' in send, (
+        "the send does not say whether the turn survives it, so the re-read cannot know:\n%s"
+        % send)
+    # THE RE-READ IS `takeThePosition`, which is where every payload lands -- the first draw and
+    # every one after a send both arrive through it.
+    read = _code(_function(tmpl, "takeThePosition"))
+    assert "if (!KEEPING_THE_TURN){" in read, (
+        "the re-read clears the turn's answers whatever was sent:\n%s" % read[-900:])
+    assert "KEEPING_THE_TURN = false;" in read, (
+        "the flag is never cleared, so every later re-read keeps a turn it should not")
+    # AND THE THREE THINGS IT GUARDS ARE THE TURN'S OWN ANSWERS AND NOTHING ELSE. The hand, the
+    # lift and the setup walk are cleared either way: they are about a position rather than about
+    # a turn, and a committed step moves the position.
+    kept = read[read.index("if (!KEEPING_THE_TURN){"):]
+    for answer in ("S.slot = null;", "putResourcesDown();", "S.resolved = false;"):
+        assert answer in kept, "%s is not inside the gate, so it is cleared after a step" % answer
+    for always in ("S.hand = [];", "S.lifted = false;", "SETUP_WALK = [];"):
+        assert always not in kept, (
+            "%s is inside the gate, and it is about the position rather than the turn" % always)
+    # AND THE STEP ITSELF IS PUT DOWN WHATEVER WAS SENT.
+    assert read.index("S.step = {building: null") < read.index("if (!KEEPING_THE_TURN){"), (
+        "the half-built step is only put down when the turn is, so the card just used stays "
+        "named")

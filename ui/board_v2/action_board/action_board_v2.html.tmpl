@@ -1190,6 +1190,13 @@ body.measuring #canvaskeys{display:block}
 /* `.iplate` refuses the pointer because a duty's plate is scenery; this one holds the only
    control in the panel. */
 .binfo .hplate,.binfo .hirepress,.binfo .hirepay{pointer-events:auto}
+/* AND A COMMITTED STEP'S ROW, which is words rather than pictures: a player choosing between
+   buying and selling needs to read both, and three questions can be open at once. */
+.bisteps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;pointer-events:auto}
+.bistep{background:transparent;border:1px solid #46413a;border-radius:3px;color:var(--dim,#8a8a8a);
+  cursor:pointer;font:400 11px/15px Georgia,serif;padding:1px 6px;pointer-events:auto}
+.bistep:hover,.bistep:focus-visible{color:var(--ink);border-color:var(--line)}
+.bistep.on{color:var(--ink);border-color:var(--line)}
 
 /* ===== THE HAND, BESIDE THE SENTENCE THE LINE ALREADY SAYS ================================== */
 #status{white-space:nowrap}
@@ -2592,6 +2599,18 @@ var S = {
   named: null,
   // AND HOW MANY ROADS A CONSTRUCT LAYS, which the Road Engineer can raise above one.
   named_roads: 0,
+  // AND THE COMMITTED STEP BEING ASSEMBLED, which is a decision of its own and not part of a turn.
+  //
+  // A SECOND KIND OF DECISION, SENT SEPARATELY. A conversion at the Grain Store, a workforce move
+  // at the Pulpit, the Guild's merchant step: each is sent BEFORE the turn and moves the position,
+  // and the engine takes one use of a building per turn -- so the amount has to be said before the
+  // send rather than pressed up afterwards.
+  //
+  // FOUR FIELDS BECAUSE THE STEPS DIFFER IN FOUR WAYS: which card, which direction, how much, and
+  // what pays to hire the card where it is not already the player's. Measured over played games, a
+  // card is never offered from two sources at once, so the source follows from the card and is not
+  // asked; the amounts offered run from one without a gap, so they can be pressed up.
+  step: {building: null, direction: null, amount: 0, payment: null},
   // AND WHICH BUILDINGS' OWN ABILITIES HAVE BEEN TAKEN THIS TURN.
   //
   // THREE OF THE FOUR ARE A YES AND NOTHING MORE. The Scriptorium stands in for an acolyte, the
@@ -3745,6 +3764,66 @@ function payForHire(id, resource){
   paintBuildingPanel();
   setStatus();
   return true;
+}
+
+// THE COMMITTED STEPS A CARD OFFERS, DRAWN AS THE THREE QUESTIONS THEY ASK.
+//
+// A ROW RATHER THAN THE CORNER. Every other press in this panel answers one question and the
+// corner holds one at a time; a committed step can have its direction, its amount and its hire
+// payment all open at once, and a player choosing between buying and selling needs to see both
+// words rather than one picture.
+//
+// AND THE SEND IS THE LAST OF THEM, lit only once one step is left -- the turn's own rule, read
+// again for a smaller list. A step half-answered is not a decision the engine has.
+function drawStepPresses(e, f, b){
+  if (!b || !stepsOn(b.id)) return;
+  var row = el("div", "bisteps", null, e);
+  var mine = (S.step.building === b.id);
+  // THE CARD FIRST, because the other three are questions about a step on THIS card and the board
+  // has to know which card is being talked about before it can ask them.
+  if (!mine){
+    stepButton(row, GEO.lines.stepUse, false, function(){ pressStep("building", b.id); });
+    return;
+  }
+  var ways = stepValuesOf("direction"), i;
+  for (i = 0; i < ways.length; i++)
+    stepButton(row, stepWord(ways[i]), S.step.direction === ways[i],
+               (function(which){ return function(){ pressStep("direction", which); }; })(ways[i]));
+  // AND THE AMOUNT, PRESSED UP. One button whose face is the count so far; it stops where no step
+  // on offer takes another, which is the dead end every step since the sixth has had to close.
+  if (stepValuesOf("amount").length)
+    stepButton(row, GEO.lines.stepAmount.replace("%s", String(S.step.amount)),
+               !!S.step.amount,
+               function(){ if (stepWantsMore()) pressStep("amount", S.step.amount + 1); });
+  var pays = stepValuesOf("payment");
+  if (pays.length > 1)
+    for (i = 0; i < pays.length; i++)
+      stepButton(row, pays[i], S.step.payment === pays[i],
+                 (function(which){ return function(){ pressStep("payment", which); }; })(pays[i]));
+  var made = stepMade();
+  if (made)
+    stepButton(row, GEO.lines.stepSend, false, function(){ sendDecision("turn_step", made.id); });
+}
+
+// ONE BUTTON, SO THE ROW HAS ONE SPELLING OF WHAT A BUTTON IS.
+function stepButton(row, words, on, pressed){
+  var one = el("button", "bistep" + (on ? " on" : ""), null, row);
+  one.type = "button";
+  one.textContent = words;
+  one.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    sfxWake(); sfx("select");
+    pressed();
+  });
+  return one;
+}
+
+// AND WHAT A DIRECTION IS CALLED, IN THE GAME'S OWN WORDS. The engine's names are
+// `buy_wheat` and `sell_piety`; the board says them the way the rest of this page says things,
+// and the wording is published rather than written here.
+function stepWord(direction){
+  var said = GEO.lines["step_" + direction];
+  return said || direction.replace(/_/g, " ");
 }
 
 // WHICH QUESTION, IF ANY, THIS CARD'S OWN ABILITY ANSWERS.
@@ -5316,6 +5395,10 @@ function paintBuildingPanel(){
   // the Bank's silver covers. Same corner, same plate: the questions never want it at once,
   // because each belongs to a resolution or to a card and a turn has one of each.
   drawAbilityPress(panel, {width: f.width, height: f.height}, b);
+  // AND THE COMMITTED STEPS THIS CARD OFFERS, which are a decision of their own and are sent on
+  // their own press. They stand in a row of their own rather than in the corner, because unlike
+  // every press above them there can be three questions open at once.
+  drawStepPresses(panel, {width: f.width, height: f.height}, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
@@ -8872,6 +8955,101 @@ function liveTurnOffers(){
   return out.length ? out : null;
 }
 
+// AND THE COMMITTED STEPS, READ OFF THE SAME LIST.
+//
+// THE FIELDS AND NOT A DRESSING. A step's fields are what a press names -- which card, which
+// direction, how much, what pays to hire it -- and unlike a whole turn there is nothing to
+// interpret: the engine's own words are the answers, and the board narrows them rather than
+// building any.
+function liveStepOffers(){
+  if (!LEGAL || !LEGAL.turn_step) return [];
+  var out = [], i, one, f;
+  for (i = 0; i < LEGAL.turn_step.length; i++){
+    one = LEGAL.turn_step[i];
+    f = one.fields || {};
+    out.push({id: one.decision_id, type: one.type, building: f.building_id || null,
+              source: f.source || null,
+              direction: f.direction === undefined ? null : f.direction,
+              amount: f.amount === undefined ? null : f.amount,
+              payment: f.hire_payment === undefined ? null : f.hire_payment});
+  }
+  return out;
+}
+
+// THE COMMITTED STEPS STILL ON OFFER UNDER WHAT HAS BEEN PRESSED.
+//
+// THE SAME SHAPE AS THE TURN'S FILTER AND A SEPARATE ONE, because the two lists are separate
+// decisions: a step is sent on its own and a turn is sent at the end. Four questions, each
+// narrowing where it has been answered and standing aside where it has not -- which is the rule
+// the whole of step 5 is written around, read a second time for a smaller list.
+function stepsStillOffered(){
+  var out = [], i, one;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (S.step.building && one.building !== S.step.building) continue;
+    if (S.step.direction && one.direction !== S.step.direction) continue;
+    // THE AMOUNT ACCUMULATES, like taxation's step II and an ordination's steps: it is pressed up
+    // from one and a step that takes more is still on offer until it is passed.
+    if (S.step.amount && one.amount !== S.step.amount) continue;
+    if (S.step.payment && one.payment !== S.step.payment) continue;
+    out.push(one);
+  }
+  return out;
+}
+
+// AND THE ONE STEP LEFT, or null while the board is still asking. The press that sends it reads
+// this, exactly as the turn's confirm reads liveTurnMade.
+function stepMade(){
+  var live = stepsStillOffered();
+  return live.length === 1 ? live[0] : null;
+}
+
+// WHAT A CARD STILL OFFERS, under everything pressed except the question being asked. Each of the
+// three is read this way for the reason the payment presses gave: measured under its own answer,
+// the list would collapse to the press already made and the board would forget the rest were ever
+// a choice.
+function stepValuesOf(q){
+  var out = [], seen = {}, i, one, which;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (S.step.building && one.building !== S.step.building) continue;
+    if (q !== "direction" && S.step.direction && one.direction !== S.step.direction) continue;
+    if (q !== "amount" && S.step.amount && one.amount !== S.step.amount) continue;
+    if (q !== "payment" && S.step.payment && one.payment !== S.step.payment) continue;
+    which = one[q];
+    if (which === null || which === undefined || seen[which]) continue;
+    seen[which] = true;
+    out.push(which);
+  }
+  return out;
+}
+
+// AND WHETHER A CARD HAS A COMMITTED STEP TO OFFER AT ALL.
+function stepsOn(id){
+  var i, n = 0;
+  for (i = 0; i < LIVE_STEPS.length; i++) if (LIVE_STEPS[i].building === id) n++;
+  return n;
+}
+
+// AND THE PRESSES THEMSELVES, which are one function because they answer one shape of question.
+function pressStep(q, value){
+  if (q === "building" && S.step.building !== value)
+    S.step = {building: value, direction: null, amount: 0, payment: null};
+  else if (q === "amount") S.step.amount = value;
+  else S.step[q] = value;
+  paintBuildingPanel();
+  setStatus();
+  return true;
+}
+
+// AND HOW MUCH, WHICH IS PRESSED UP. The amounts a card offers run from one without a gap --
+// measured over played games -- so another press is another unit while some step still takes it.
+function stepWantsMore(){
+  var more = stepValuesOf("amount"), i;
+  for (i = 0; i < more.length; i++) if (more[i] > S.step.amount) return true;
+  return false;
+}
+
 // WHICH SOW A TURN BELONGS TO, as one string.
 //
 // FOR THE THREE QUESTIONS THAT ASK WHETHER THE OFFERS AGREE ABOUT THE SOW, and for the key their
@@ -12222,6 +12400,10 @@ var LIVE_TURN = null;
 // NULL WHENEVER THE ENGINE IS ASKING FOR ANYTHING ELSE, which is every position with a
 // turn still to choose in it.
 var LIVE_END = null;
+
+// AND THE COMMITTED STEPS A POSITION OFFERS, as the board holds them: an id and the four fields a
+// press can name. Empty where the position offers none, which is most of them.
+var LIVE_STEPS = [];
 //: the positions this walk has put somebody on, in order. The prefix that picks the offer.
 var SETUP_WALK = [];
 
@@ -12359,6 +12541,10 @@ function takeThePosition(got){
   // AND THE WHOLE TURNS, WHICH ARE THE OTHER SHAPE THE SAME LIST COMES IN. A position
   // offers one or the other and never both: a setup sow is not a turn.
   LIVE_TURN = SETUP_SOW ? null : liveTurnOffers();
+  // AND THE COMMITTED STEPS, WHICH THIS BOARD HAD NEVER READ. `LEGAL.turn_step` has been in every
+  // payload since the server was written and nothing on this page looked at it: over four seeded
+  // games, 96 of 433 positions offered one and the board could not send a single one of them.
+  LIVE_STEPS = liveStepOffers();
   LIVE_END = SETUP_SOW ? null : liveEndTurn();
   // EVERY POSITION IS A NEW QUESTION, so nothing is carried into it. Without this the seat
   // after a sent setup sow opened holding the last seat's lift -- `S.lifted` still true,
@@ -12371,11 +12557,32 @@ function takeThePosition(got){
   // that has just arrived, so a seat opened its turn being told that something in it was
   // still to be chosen -- over a sow nobody had started. Seen on the board the moment a
   // whole round could be played.
-  S.slot = null;
-  putResourcesDown();
-  S.resolved = false;
+  //
+  // EXCEPT AFTER A COMMITTED STEP, WHICH IS THE ONE DECISION THAT DOES NOT END A TURN. A
+  // conversion at the Grain Store moves the position and leaves the player standing in the same
+  // turn, still holding whatever they had said about it -- so clearing their answers there would
+  // be the board taking a turn back because somebody sold a wheat. That is the whole of step 8's
+  // claim and the reason it waited for the one table: an answer is a thing a player said, so it
+  // can simply be applied again to the turns the new position offers.
+  //
+  // AND THE STEP BEING ASSEMBLED GOES EVEN THEN, because it has been sent: the engine takes one
+  // use of a building per turn, so the card that was just used is not on offer again.
+  S.step = {building: null, direction: null, amount: 0, payment: null};
+  if (!KEEPING_THE_TURN){
+    S.slot = null;
+    putResourcesDown();
+    S.resolved = false;
+  }
+  KEEPING_THE_TURN = false;
   setupOffers();
 }
+
+// WHETHER THE RE-READ ABOUT TO HAPPEN IS ONE THE TURN SURVIVES.
+//
+// SET BY THE SEND AND CLEARED BY THE RE-READ, because only the press knows which kind it sent and
+// only the re-read can act on it. A flag rather than an argument: the re-read is reached through
+// findTheGame's callback, which is the same path the first draw takes.
+var KEEPING_THE_TURN = false;
 
 // SENDING A DECISION, WHICH IS THE ONE THING THIS BOARD COULD NOT DO.
 //
@@ -12412,6 +12619,9 @@ function tellTheGame(path, said){
 function sendDecision(kind, decisionId){
   if (SENDING) return;
   SENDING = true;
+  // A COMMITTED STEP LEAVES THE PLAYER IN THE SAME TURN, so what they have said about that turn
+  // is still theirs to have said. Every other decision ends one.
+  KEEPING_THE_TURN = (kind === "turn_step");
   tellTheGame("/decide", {kind: kind, decision_id: decisionId,
                           token: LEGAL && LEGAL.token}).then(function(){
     return new Promise(function(done){
