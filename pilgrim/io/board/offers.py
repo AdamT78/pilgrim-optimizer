@@ -45,7 +45,12 @@ ANSWERS: dict[str, tuple[str, ...]] = {
     "allocation": ("allocation_moves",),
     "alms": ("alms_payment_silver", "alms_payment_wheat"),
     "donated_building": ("donate_building_id",),
-    "construct": ("construct_plan", "construct_building_id"),
+    # IN THE ORDER THE ANSWER IS PUBLISHED IN, which this entry had backwards. The pair on the
+    # wire is (building, plan) -- see `answers_for` -- and only the NAMES in here are read, by the
+    # guard that every field of a turn is an answer or is attributed, so nothing behaved wrongly.
+    # A reader comparing the two tables got the pair the wrong way round, which is how a step 7
+    # measurement first read a plan of "well".
+    "construct": ("construct_building_id", "construct_plan"),
     "hire": ("hired_building_id",),
     "payment": ("hire_payments",),
     "bank": (

@@ -2565,6 +2565,20 @@ var S = {
   // reading nought wheat against a payment of two. Everything this answer needs comes off the
   // offers instead.
   alms: {silver: 0, wheat: 0},
+  // AND AN ORDINATION'S STEPS, WHICH ARE A LIST AND NOT A KIND.
+  //
+  // THE TWO BOXES ON THAT TILE ARE STEPS AND NOT ACTIONS. Ordain and Mission both resolve to
+  // `ordination` and differ only in the step they draw, so a turn is a SEQUENCE of them -- and
+  // the engine offers ordain, mission, ordain+mission, ordain+ordain, mission+mission and
+  // ordain+ordain+mission. The board asked which box and never how many, so a turn of two steps
+  // could not be said at all and a turn that mixed kinds matched nothing: 15 groups of offers in
+  // the corpus that no press could separate, and 35 turns no press could reach.
+  //
+  // SO A PRESS ADDS A STEP, exactly as a counter press adds to taxation's step II. The order is
+  // not an answer -- the engine spells every mixed ordination ordains-first and offers no other
+  // spelling of the same multiset, measured over both corpora -- so the list is compared as a
+  // multiset and a player may press the two kinds in either order.
+  steps: [],
   // AND THE HIRE THE PLAYER PRESSED, WHICH THE BOARD MARKED AND NEVER CARRIED. `HIRED` below
   // remembers what the press overwrote so redo turn is free; it is a record of a repaint, not an
   // answer, and the filter had no way to read it. This is the answer: the building whose Hire was
@@ -2829,7 +2843,7 @@ function phaseLine(){
   // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
   // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
   if (LIVE_TURN && S.slot){
-    var asking = taxLine() || allocLine() || almsLine();
+    var asking = taxLine() || ordLine() || allocLine() || almsLine();
     if (asking) return asking;
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
@@ -8901,17 +8915,16 @@ var ASKS = [
   {q: "resolution", whole: false,
    read: function(){ var said = answeredResolution(); return said && said.resolution; },
    same: function(answer, said){ return answer === said; }},
-  // ORDINATION BY THE KIND OF STEP AND NOT THE COUNT. A box that ordains matches every turn
-  // whose steps are all ordaining; how many is the player's to say, and the turns that differ
-  // only in that are what the board asks about next -- which is a question it does not ask yet.
+  // ORDINATION BY ITS STEPS, WHICH ACCUMULATE. It used to be matched by the KIND the pressed box
+  // draws -- every step of the turn had to be that kind -- so a turn of two steps could not be
+  // distinguished from one of three and a turn mixing kinds matched nothing at all. A press adds
+  // a step and the steps are held as a multiset, because the engine spells a mixed ordination
+  // one way only and the player may press the kinds in either order.
   {q: "ordination", whole: false,
-   read: function(){ var said = answeredResolution(); return (said && said.step) || null; },
-   same: function(answer, said){
-     var i;
-     if (!answer.length) return false;
-     for (i = 0; i < answer.length; i++) if (answer[i] !== said) return false;
-     return true;
-   }},
+   read: function(){
+     return answeredResolution() && S.steps.length ? S.steps : null;
+   },
+   same: function(answer, said){ return taxHoldsAll(answer, said); }},
   {q: "tithe", whole: false,
    read: function(){ var said = answeredResolution(); return (said && said.tithe) || null; },
    same: function(answer, said){ return answer === said; }},
@@ -9617,6 +9630,81 @@ function allocSpaceState(space){
 // THE COST IS THE OFFER'S OWN MOVE COUNT and never a tally of presses, because the engine's
 // shortest spelling is what it would take the turn as. A detour brings it back down, which is the
 // line telling the truth about a move that undid itself.
+// AN ORDINATION'S OWN QUESTION, WHICH IS HOW MANY STEPS AND OF WHICH KINDS.
+//
+// NO READING AND NO SERVER CALL, which is what makes this the lightest of the four. Taxation asks
+// the server for a duty value because no field of an action carries it; an ordination's ceiling
+// is the length of the longest turn still on offer, and that is on the wire already. An Infirmary
+// buying a third step changes which turns are offered, so the number follows without being asked
+// for.
+function ordQuestion(){
+  var said = chosenResolution();
+  if (!LIVE_TURN || !said || said.unbuilt || said.resolution !== "ordination") return null;
+  var live = liveStillOffered(), first, i;
+  if (!live.length) return null;
+  first = live[0];
+  for (i = 1; i < live.length; i++){
+    if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
+  }
+  return {live: live, id: first.id, duty: first.answers.tile, at: sowKey(first.answers)};
+}
+
+// HOW MANY STEPS THE LONGEST TURN STILL ON OFFER TAKES, which is what the count is out of.
+function ordCeiling(){
+  var q = ordQuestion(), most = 0, i, many;
+  if (!q) return 0;
+  for (i = 0; i < q.live.length; i++){
+    many = q.live[i].answers.ordination.length;
+    if (many > most) most = many;
+  }
+  return most;
+}
+
+// AND WHETHER ANOTHER STEP OF THIS KIND IS STILL ON OFFER, which is what greys a box that has
+// nothing left to add. Counted rather than compared, because a turn of two ordains wants a second
+// press of the same box.
+function ordWantsMore(kind){
+  var q = ordQuestion(), had = ordHeld(S.steps, kind), i;
+  if (!q) return false;
+  for (i = 0; i < q.live.length; i++)
+    if (ordHeld(q.live[i].answers.ordination, kind) > had) return true;
+  return false;
+}
+
+function ordHeld(steps, kind){
+  var n = 0, i;
+  for (i = 0; i < (steps || []).length; i++) if (steps[i] === kind) n++;
+  return n;
+}
+
+// AND THE SENTENCE, which names the action, the steps taken and what they are out of.
+//
+// THE STEPS ARE NAMED AND NOT COUNTED, because two ordains and an ordain with a mission are
+// different turns and a bare "(2/2)" would not say which had been pressed. The names are the
+// boxes' own, so the line and the pictures agree.
+function ordLine(){
+  var q = ordQuestion();
+  if (!q) return null;
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  var most = ordCeiling();
+  return name + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
+       + " (" + S.steps.length + "/" + most + ")";
+}
+
+// WHAT HAS BEEN PRESSED, IN THE BOXES' OWN WORDS AND IN THE ORDER THEY WERE PRESSED.
+function ordSpelled(){
+  var said = [], i, box, slot, which = dutyOf(S.duty) || {};
+  for (i = 0; i < S.steps.length; i++){
+    box = null;
+    for (slot in which)
+      if (which.hasOwnProperty(slot) && which[slot] && which[slot].engineStep === S.steps[i])
+        box = which[slot];
+    said.push((box && box.name) || S.steps[i]);
+  }
+  return said.join(", ");
+}
+
 function allocLine(){
   var q = allocQuestion();
   if (!q) return null;
@@ -10650,6 +10738,18 @@ function putResourcesDown(){
   // AND THE PAYMENT, for the same reason: it belongs to the duty action that asked for it, and
   // choosing another action is choosing to stop giving alms.
   S.alms = {silver: 0, wheat: 0};
+  // AND THE ORDINATION'S STEPS GO DOWN WITH THEM AND THE FIRST ONE COMES STRAIGHT BACK UP.
+  //
+  // THE PRESS THAT CHOSE THE ACTION IS ALSO ITS FIRST STEP. Ordain and Mission are steps of one
+  // action, so choosing either is saying "ordination, beginning with this one" -- and a board
+  // that cleared the list here and left it empty would have thrown the press away.
+  //
+  // HERE AND NOT AT THE FOUR CALL SITES, which all set `S.slot` and then call this. Said at each
+  // of them it would be four spellings of one rule, and this file has the scars of exactly that:
+  // see the note in pickAction about the tithe resource.
+  S.steps = [];
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  if (box && box.engineStep) S.steps = [box.engineStep];
 }
 
 // AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.
@@ -10758,7 +10858,51 @@ function select(slot){
   // panel that needed its x pressed first would be a modal, which it is not: choosing an action
   // is a statement about the pictures, and the pictures are where the building's words stand.
   BUILDING_SEL = null;
-  sfxWake(); sfx("select"); S.slot = slot; putResourcesDown(); render(); dutyActionChosen();
+  sfxWake(); sfx("select"); takeTheBox(S.duty, slot); render(); dutyActionChosen();
+}
+
+// WHETHER A PRESS ADDS A STEP TO THE ACTION ALREADY CHOSEN RATHER THAN CHOOSING ANOTHER.
+//
+// ONLY WHERE THE TWO BOXES ARE ONE ACTION, which on this board is the ordination tile and
+// nothing else: Ordain and Mission both resolve to `ordination` and carry a step each, while
+// every other pair of boxes on a tile is two different actions. Asked of the boxes rather than
+// of a list of tiles written here, so a duty that grows a second step box is covered on the day
+// it is drawn and not on the day somebody remembers this function.
+//
+// AND THE SAME BOX COUNTS, which is how two ordains are said. Pressing Ordain twice is a turn of
+// two steps; the board had no way to say it.
+function stepPressOf(duty, slot){
+  var box = (dutyOf(duty) || {})[slot];
+  if (!box || !box.engineStep) return null;
+  if (duty !== S.duty) return null;
+  var now = (dutyOf(S.duty) || {})[S.slot];
+  if (!now || !now.engineAction || now.engineAction !== box.engineAction) return null;
+  return box.engineStep;
+}
+
+// AND TAKING A BOX, WHICH IS EITHER OF THOSE TWO THINGS AND IS WRITTEN ONCE.
+//
+// BOTH WAYS INTO AN ACTION COME THROUGH HERE -- the card and the mark on the tile -- because the
+// two used to write this state separately and drifted: see the note in pickAction about the
+// tithe resource, which is the same fault one answer earlier.
+//
+// THE SLOT FOLLOWS THE LAST PRESS EVEN WHEN THE ACTION DOES NOT CHANGE, so the gold rim sits on
+// the step just taken and the line underneath names the whole sequence. A mixed ordination is
+// the one turn where those two are different facts.
+function takeTheBox(duty, slot){
+  var more = stepPressOf(duty, slot);
+  S.duty = duty;
+  S.slot = slot;
+  if (more){
+    // AND A STEP NO TURN STILL ON OFFER TAKES IS NOT ADDED AT ALL. Pressing Ordain a third time
+    // where the longest turn takes two would leave the board matching nothing, with every
+    // question answered and the confirm dark -- the fault this whole plan is about, reached by
+    // pressing one control once too often. The press is refused instead, and the line's count
+    // says why it had nothing to do.
+    if (ordWantsMore(more)) S.steps.push(more);
+    return;
+  }
+  putResourcesDown();
 }
 
 
@@ -10960,13 +11104,12 @@ function pickAction(duty, slot){
   // belongs to the box above the line and to nothing else.
   if (!takeable(duty)) return lookAtDuty(duty);
   sfxWake(); sfx("select");
-  S.duty = duty;
-  S.slot = slot;
   // AND THE RESOURCE GOES DOWN WITH IT, for the reason select() states. This was missed when
   // select() was given the line and pickAction was not: choosing an action by its MARK left the
   // tithe resource set underneath it while choosing the same action by its PICTURE cleared it --
   // two routes to one fact disagreeing, which is the exact failure both of them exist to avoid.
-  putResourcesDown();
+  // Both routes write it through takeTheBox now, so there is one spelling of it to disagree with.
+  takeTheBox(duty, slot);
   render();
   dutyActionChosen();
 }

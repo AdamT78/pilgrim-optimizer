@@ -682,6 +682,36 @@ what the engine offers, and step 9 is independent of the rest.
 - Donated building, construct answers and ordination count (119 to 43, and all 75 in the
   playtest corpus). This also makes the 44 unreachable turns of finding 4 reachable.
 - Bank, Wagon Yard, Scriptorium and Customs House (43 to 0).
+- **In three pull requests, because the first bullet is two unrelated controls.** 7a is the
+  ordination; 7b is the donated building and what is built; 7c is the four buildings. Each only
+  narrows further, so unlike step 6 they do not have to land together. **Measured before any of
+  them was written**, by grouping the corpus on what the board carries after step 6 and asking
+  which remaining answer would separate what is left: donated building 41 groups, Bank 37,
+  construct 21, ordination 15, Scriptorium 4, Wagon Yard 3, Customs House 2.
+- **7a. Built: an ordination is pressed one step at a time.**
+  - **The two boxes on that tile are STEPS and not actions.** Ordain and Mission both resolve to
+    `ordination` and differ only in `engineStep`, so a turn is a sequence of them -- and the
+    engine offers one ordain, two ordains, one mission, two missions, ordain with mission, and
+    ordain twice with a mission. The board matched on the KIND its box drew, so two ordains and
+    three were one answer and "some of each" was no answer at all.
+  - **A press adds a step**, as a counter press adds to taxation's step II, and pressing the other
+    box adds one of the other kind rather than starting again. Both routes into an action --
+    the picture and the mark -- now write that through one function, `takeTheBox`, which is the
+    fault the note in `pickAction` records happening once already.
+  - **The order is not an answer.** The engine spells every mixed ordination ordains-first and
+    offers no other spelling of the same multiset, measured over both corpora; so the steps are
+    compared as a multiset and the two kinds may be pressed either way round.
+  - **This closes finding 4's third class.** 35 turns the board could not reach are reachable,
+    and the guard that used to exempt them from the filter's "keeps its own turn" claim now
+    includes them. **119 sets of offers become 105, and the playtest corpus 75 becomes 45.**
+  - **And it opened a dead end, closed the same way step 6's was.** Pressing Ordain a third time
+    where the longest turn takes two would leave every question answered and nothing matching, so
+    a step no turn still on offer takes is refused rather than added. That is the second step in a
+    row to need this; see the tenth revision.
+  - **The line names the steps rather than counting them**, because two ordains and an ordain with
+    a mission are different turns. It asks the server for nothing: the ceiling is the length of
+    the longest turn still on offer, so an Infirmary buying a third step moves the number by
+    changing which turns are offered.
 
 ### Step 8. Committed steps (finding 5)
 
@@ -907,6 +937,23 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Eleventh revision
+
+Written after step 7a was built.
+
+- **The dead end is a pattern and not an incident.** Step 6 opened one and step 7a opened another,
+  both in the same shape: an answer the board can now give, pressed into a state no offer holds.
+  Both are closed by refusing the press rather than by mending the state afterwards, which is the
+  rule to carry into 7b and 7c -- **a new control should be read for what it can say that no turn
+  on offer says.**
+- **The ordination's "count" was the wrong name for it.** The plan asked for the step COUNT; what
+  the turns actually differ by is the sequence, and a count could not tell two ordains from an
+  ordain and a mission. Carrying the steps gives the count away for nothing and reaches finding
+  4's third class as well.
+- **`ANSWERS["construct"]` listed its two fields in the wrong order** -- `(plan, building)` where
+  the wire carries `(building, plan)`. Only the names are read, so nothing behaved wrongly, but a
+  measurement written from that table read a construct plan of "well". Corrected.
 
 ### Tenth revision
 
