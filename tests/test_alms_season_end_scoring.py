@@ -102,7 +102,19 @@ def test_no_trigger_without_pilgrimage_round_metadata() -> None:
     assert EventType.START_PLAYER_MARKER in event_types
 
 
-def test_fourth_season_scores_then_ends_game_without_continuation_steps() -> None:
+def test_the_fourth_season_scores_and_the_game_runs_on() -> None:
+    """Falsified by a game that stops at the fourth pilgrimage site.
+
+    THE FOURTH SITE IS NOT THE END OF THE TRACK. This used to assert the opposite -- that the
+    fourth season end also ended the game, with none of the continuation steps after it -- and
+    that is what cut every game short: the sites are dealt around a 26-hex loop and the fourth of
+    them falls wherever the roll puts it, round 23 in this scenario. The rounds after it are
+    rounds like any other.
+
+    SO THE SEASON SCORES AND THE TURN CARRIES ON. The game ends when the rounds run out, which is
+    the ship's return to the site it started on; `test_the_game_ends_when_the_rounds_run_out`
+    below is that claim.
+    """
     scenario = load_scenario("scenarios/alms_season_end_fourth_season_game_end_001.json")
     result = apply_declining_confession(scenario.state, _tithe_action(scenario), scenario.config)
     event_types = {event.event_type for event in result.events}
@@ -111,15 +123,85 @@ def test_fourth_season_scores_then_ends_game_without_continuation_steps() -> Non
     assert EventType.ALMS_SEASON_END in event_types
     assert EventType.ALMS_SEASON_REWARD in event_types
     assert EventType.ALMS_RESET in event_types
-    assert EventType.GAME_END in event_types
-    assert EventType.MERCHANT_ADVANCE not in event_types
-    assert EventType.START_PLAYER_MARKER not in event_types
-    assert EventType.TURN_ADVANCE not in event_types
-    assert result.state.game_over is True
+    assert EventType.GAME_END not in event_types, (
+        "the fourth season end stopped the game, which is what cut every game short of 26 rounds"
+    )
+    # AND THE CONTINUATION STEPS RUN, because there is a next round to continue into.
+    assert EventType.MERCHANT_ADVANCE in event_types
+    assert EventType.START_PLAYER_MARKER in event_types
+    assert EventType.TURN_ADVANCE in event_types
+    assert result.state.game_over is False
     assert result.state.timing.season_number == 4
 
 
-def test_event_order_for_non_final_and_final_season_end_paths() -> None:
+def test_the_game_ends_when_the_rounds_run_out() -> None:
+    """Falsified by a game that runs past its last round, or stops before it.
+
+    A GAME IS 26 ROUNDS AT EVERY PLAYER COUNT, and the ship is how they are counted: the last
+    round is the one whose move brings it back to the site it was set up on. Played out at two,
+    three and four players, every seed reaches that round and stops there -- 52, 78 and 104 turns.
+
+    IT USED TO STOP AT THE FOURTH SITE, wherever that fell: 19 or 20 rounds on most seeds, and at
+    three and four players it did not reach an ending at all, because the turn cap was a stored 52
+    and End Turn was refused after 17 rounds and 13.
+
+    AND A REFUSED ACTION IS STEPPED AROUND RATHER THAN SWALLOWED. The engine still offers a hire
+    the acting seat cannot afford -- `produce_stone` taking the Quarry for a silver the seat does
+    not have -- and it is a separate fault with its own measurement script. This guard is about
+    how long a game is, so it drops a refused offer and plays another; a position where EVERY
+    offer is refused fails here rather than passing quietly.
+    """
+    import random
+
+    from pilgrim.io.transcript import Session
+    from pilgrim.rules.validation import TransitionValidationError
+
+    for player_count in (2, 3, 4):
+        session = Session.start(player_count=player_count, seed=4242, deterministic=True)
+        rng = random.Random(player_count)
+        for _ in range(400):
+            legal = session.legal()
+            choices = [("action", one["decision_id"]) for one in legal["action"]]
+            choices += [("turn_step", one["decision_id"]) for one in legal["turn_step"]]
+            if not choices:
+                break
+            rng.shuffle(choices)
+            for kind, which in choices:
+                try:
+                    session.decide(kind, which)
+                except (TransitionValidationError, ValueError):
+                    continue
+                break
+            else:
+                raise AssertionError(
+                    "every one of the %d offers at round %d was refused"
+                    % (len(choices), session.state.timing.round_number)
+                )
+        assert session.state.game_over, (
+            "a %d-player game did not end: it stopped at round %d"
+            % (player_count, session.state.timing.round_number)
+        )
+        assert session.state.timing.round_number == 26, (
+            "a %d-player game ended at round %d rather than 26"
+            % (player_count, session.state.timing.round_number)
+        )
+        assert session.state.timing.absolute_turn == 26 * player_count, (
+            "a %d-player game played %d turns rather than %d"
+            % (player_count, session.state.timing.absolute_turn, 26 * player_count)
+        )
+
+
+def test_every_season_end_takes_the_same_path_now() -> None:
+    """Falsified by a fourth season end that behaves unlike the three before it.
+
+    THERE USED TO BE TWO PATHS. A season end that was not the fourth ran the alms block and then
+    the continuation steps; the fourth ran the alms block and then GAME_END, with no continuation
+    at all. That second path is gone, because the fourth site is not the end of the track: the
+    game ends when the rounds run out, a round later or six, and that end carries no alms events
+    because the season it would score was scored when the round opened.
+
+    SO THE TWO SCENARIOS BELOW NOW ASSERT THE SAME ORDER, which is the point.
+    """
     normal = load_scenario("scenarios/alms_season_end_unique_leader_001.json")
     normal_result = apply_declining_confession(normal.state, _tithe_action(normal), normal.config)
     assert (
@@ -139,7 +221,12 @@ def test_event_order_for_non_final_and_final_season_end_paths() -> None:
         < _event_index(final_result.events, EventType.ALMS_SEASON_END)
         < _event_index(final_result.events, EventType.ALMS_SEASON_REWARD)
         < _event_index(final_result.events, EventType.ALMS_RESET)
-        < _event_index(final_result.events, EventType.GAME_END)
+        < _event_index(final_result.events, EventType.MERCHANT_ADVANCE)
+        < _event_index(final_result.events, EventType.TURN_ADVANCE)
+        < _event_index(final_result.events, EventType.START_PLAYER_MARKER)
+    )
+    assert EventType.GAME_END not in {one.event_type for one in final_result.events}, (
+        "the fourth season end still ends the game, which is what cut every game short"
     )
 
 

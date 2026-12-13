@@ -263,10 +263,10 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
       * configs/timing.json's `rounds_per_season: 3`. pilgrim/rules/timing.py calls its own check
         "Legacy round-cadence season check (ship-triggered seasons are authoritative)".
       * configs/ship.json's pilgrimage site positions -- 4, 8, 13, 17, 21 and 0 on a 26-step
-        path. transition.py names the end that follows from them "Legacy full-loop game end".
+        path. transition.py used to end the game on a full loop of that path.
       * state.pilgrimage_rounds: four rounds rolled at setup. transition.py's step 4 resolves the
-        season end when timing.round_number reaches one of them, and _is_final_season_site ends
-        the GAME on the fourth. Four drawn rounds, four seasons, four spaces on the alms table.
+        season end when timing.round_number reaches one of them. Four drawn rounds, four
+        seasons, four spaces on the alms table.
 
     ONLY THE THIRD IS THE RULE, and the engine asks it of the round it is moving INTO:
     `completed_round_number + 1`. So a season resolves as the round BEFORE a drawn one
@@ -400,9 +400,9 @@ def test_the_capture_carries_the_draw_and_whether_this_round_settles_a_season() 
     anyone looking at the file can do the subtraction themselves.
 
     AND WHETHER THIS ROUND IS ITSELF A SEASON END, numbered as the engine numbers the sites --
-    1 to 4, with 4 the one _is_final_season_site ends the game on. That index is what the alms
-    table will draw its filled space from, so it has to be the engine's numbering rather than a
-    count the page keeps for itself.
+    1 to 4, numbered around the map from the NW site the ship starts on. That index is what the
+    alms table will draw its filled space from, so it has to be the engine's numbering rather than
+    a count the page keeps for itself.
 
     Falsify: publish the countdown without the draw; publish the ship's configured sites as the
     draw; number the sites from zero; report an index on every round rather than only on a drawn

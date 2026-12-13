@@ -23,7 +23,19 @@ def _event_index(events, event_type: EventType) -> int:
     raise AssertionError(f"Missing event type: {event_type}")
 
 
-def test_final_nw_pilgrimage_resolves_alms_before_game_end() -> None:
+def test_the_last_round_scores_the_return_and_then_ends_the_game() -> None:
+    """Falsified by a game that ends before the season it completed is scored, or after a round
+    advance it has no business making.
+
+    THE SHIP COMES HOME AT THE END OF THE LAST ROUND, and that arrival is the fourth season end:
+    the game was set up on that site, so no round ever MOVED the ship onto it before. The scoring
+    and the ending belong to the round that just finished.
+
+    AND NO ROUND IS ADVANCED INTO. This guard used to pin `ROUND_ADVANCE` BEFORE the scoring,
+    because the ending was read twice -- once off the drawn pilgrimage round of the round being
+    entered, once off the ship's own step count against `configs/ship.json` -- and the season was
+    scored for a round 27 that the game then stopped before anybody played.
+    """
     scenario, action = _round_ending_tithe_action(
         "scenarios/round_end_final_pilgrimage_alms_before_game_end_001.json"
     )
@@ -32,21 +44,17 @@ def test_final_nw_pilgrimage_resolves_alms_before_game_end() -> None:
 
     assert result.state.game_over is True
     assert EventType.SHIP_ADVANCE in event_types
-    assert EventType.ROUND_ADVANCE in event_types
     assert EventType.ALMS_SEASON_END in event_types
     assert EventType.ALMS_SEASON_REWARD in event_types
     assert EventType.ALMS_RESET in event_types
     assert EventType.GAME_END in event_types
+    assert EventType.ROUND_ADVANCE not in event_types
     assert EventType.MERCHANT_ADVANCE not in event_types
     assert EventType.TRADE_ROUTE_INCOME not in event_types
     assert EventType.START_PLAYER_MARKER not in event_types
 
     assert (
         _event_index(result.events, EventType.SHIP_ADVANCE)
-        < _event_index(
-            result.events,
-            EventType.ROUND_ADVANCE,
-        )
         < _event_index(result.events, EventType.ALMS_SEASON_END)
         < _event_index(
             result.events,

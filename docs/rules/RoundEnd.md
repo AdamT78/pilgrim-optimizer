@@ -218,18 +218,25 @@ Alms season-end reward:
   - `4 -> 26`
 - all players' `alms_position` reset to `0` after season-end resolution
 
-Fourth-season game end:
+Game end, on the ship's return:
 
-- when season-end occurs on the fourth pilgrimage-site round, game ends immediately after
-  `ALMS_SEASON_END`, `ALMS_SEASON_REWARD`, and `ALMS_RESET`.
-- merchant/start-player continuation steps are skipped.
+- a game is `max_rounds` rounds, and the ship is how they are counted: it stands on the first hex
+  in round 1 and moves one hex per round, so the round after the last brings it back to the
+  pilgrimage site the game was set up on.
+- that arrival is the FOURTH season end. A season ends when a round MOVES the Ship onto a site,
+  which never happens to the starting one during play -- the game is set up on it -- so this is
+  the one scoring that would otherwise be missed.
+- so the last round ends with `ALMS_SEASON_END`, `ALMS_SEASON_REWARD` and `ALMS_RESET`, then
+  `GAME_END`. The season counter is NOT advanced: there is no next season to move into.
+- merchant/start-player continuation steps are skipped, because there is no next round.
 
-Legacy NW return game end remains:
+There is no fourth-site game end:
 
-- if Ship returns to NW pilgrimage site after full 26-round loop and no metadata pilgrimage
-  round is pending, game ends immediately as a fallback.
-- if that NW full-loop return coincides with a metadata pilgrimage round, season-end Alms
-  scoring/reset resolves first, then game ends before Merchant/start-player continuation steps.
+- a game used to end at the season-end of whichever site was dealt fourth, wherever that fell on
+  the track -- round 20 on the printed deal, round 21 at seed 1 -- so most games ran 16 to 22
+  rounds instead of 26 and the fourth season was never scored.
+- the sites are dealt around the loop and the rounds after the last of them are rounds like any
+  other.
 
 ## First Player marker and start-player selection
 

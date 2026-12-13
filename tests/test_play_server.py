@@ -2704,7 +2704,8 @@ def _log_blocks_by_resolution_from_fixture(
     """One transcript block per reached resolution, and the names not reached from this fixture."""
     server = _played_through_setup(_served(tmp_path))
     reached: dict[str, list[str]] = {}
-    max_absolute_turns = int(server.config.timing.max_absolute_turns)
+    # ASKED OF THE TABLE, because how many turns a game holds is the rounds times the players.
+    max_absolute_turns = server.config.timing.max_absolute_turns(server.state.player_count)
     for _ in range(480):
         if len(reached) == len(_RESOLUTION_NAMES):
             break
