@@ -24,6 +24,9 @@ import urllib.request
 import pytest
 
 from pilgrim.io.board import capture_buildings, capture_seats
+from pilgrim.io.board.offers import ANSWERS, QUESTIONS, answers_for
+from pilgrim.io.transcript import _plain
+from pilgrim.model.actions import FullTurnAction, action_id
 from tools.board_server import serve
 
 # THE TEMPLATE AND NOT THE BUILT PAGE, because the built one is generated and a checkout that has
@@ -645,3 +648,89 @@ def test_a_game_started_as_printed_is_dealt_the_printed_timeline(call):
                      "stone_yard": 9, "grain_store": 10, "cloisters": 11, "indulgences": 12,
                      "mill": 16, "pulpit": 17, "kogge": 18, "wagon_yard": 19}, (
         "a game started as printed was dealt something else: %s" % dealt)
+
+
+def test_each_offered_turn_carries_what_it_answers(call):
+    """Falsified by a board that would have to work the answers out for itself.
+
+    THE ANSWERS ARE THE SERVER'S AND THE NARROWING IS THE PAGE'S, which is the whole shape of the
+    seam: what a turn answers is a fact about the game, and which questions are still live is a
+    comparison of those facts. The page used to derive some of them -- the walk by parsing a node
+    id, an allocation by netting the moves -- and every derivation was a second opinion about the
+    rules living on the wrong side.
+
+    NOTHING READS THIS YET. It is step 5a: the sheet arrives while the page still narrows by its
+    own clauses, so the pull request that swaps them can hold the two against each other.
+
+    THE SHEET ITSELF IS NOT RE-DERIVED HERE. `answers_for` is what the page will read, so that is
+    what this compares against -- a test that spelled the answers out again would pass whenever
+    the two spellings agreed and say nothing about either.
+    """
+    turns = _walked_into_a_turn(call)
+    said = call("/actions.json")[1]
+    session = call.server.session
+    board = session.config.board
+
+    offered = {
+        action_id(one): one
+        for one in session.offered_actions()
+        if isinstance(one, FullTurnAction)
+    }
+    assert offered, "this position offers no whole turn, so nothing below is checked"
+    assert turns, turns
+
+    for entry in said["action"]:
+        action = offered.get(entry["decision_id"])
+        if action is None:
+            # A DECISION THAT IS NOT A WHOLE TURN ANSWERS NOTHING, and says so by carrying no
+            # answers at all rather than an empty set of them.
+            assert "answers" not in entry, entry
+            continue
+        assert entry["answers"] == _plain(answers_for(action, board)), (
+            "the answers served for %s are not the ones the sheet gives" % entry["decision_id"]
+        )
+
+    # AND THE QUESTIONS, WHICH THE PAGE MUST NOT SPELL A SECOND TIME. A label and whether an
+    # answer may be "none" are facts about the game; the page reads them.
+    assert said["questions"] == _plain(QUESTIONS), said["questions"]
+    assert set(said["questions"]) == set(ANSWERS), (
+        "a question is published that no answer belongs to, or the other way about"
+    )
+    for entry in said["action"]:
+        if "answers" in entry:
+            assert set(entry["answers"]) == set(ANSWERS), (
+                "%s answers a different set of questions than the board is told about: %s"
+                % (entry["decision_id"], sorted(set(entry["answers"]) ^ set(ANSWERS)))
+            )
+
+    # AND THE OFFERS NO PRESS CAN TELL APART, EMPTY SINCE THE ENGINE KEPT ONE SPELLING PER SOW.
+    # Published rather than assumed: a board that left the confirm dark with nothing on screen
+    # saying why is the one outcome worth naming.
+    assert said["inseparable"] == [], said["inseparable"]
+
+
+def test_a_decision_that_is_not_a_whole_turn_answers_nothing(call):
+    """Falsified by naming an empty set of answers where there are none to give.
+
+    THE OPENING OF A GAME IS NOT A TURN. It offers the start-player choice, and after a
+    resolution is committed it offers the end of the turn -- neither of which answers any of the
+    sheet's questions. ABSENT AND NOT EMPTY, because "this decision has no answers" and "this
+    decision answered nothing" are different things, and a page reading an empty set would narrow
+    on it.
+
+    ITS OWN TEST, because the position the guard above walks to offers nothing but whole turns,
+    so it could never have witnessed this.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    said = call("/actions.json")[1]
+    assert said["action"], said
+    assert not any(one["type"] == "FullTurnAction" for one in said["action"]), (
+        "the opening offers a whole turn, so this no longer measures what it was written for"
+    )
+    for one in said["action"]:
+        assert "answers" not in one, (
+            "%s is not a whole turn and carries answers anyway: %s" % (one["type"], one)
+        )
+    # AND THE QUESTIONS ARE STILL NAMED, because they are facts about the game and not about
+    # whichever decision happens to be on offer.
+    assert set(said["questions"]) == set(ANSWERS), said["questions"]

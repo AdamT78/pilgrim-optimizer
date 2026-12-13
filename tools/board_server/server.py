@@ -44,10 +44,19 @@ from pilgrim.io.board import (
     CannotProject,
     capture_buildings,
     capture_duty,
+    capture_offers,
     capture_seats,
     capture_sow,
 )
-from pilgrim.io.transcript import KINDS, ROLE_HUMAN, ROLES, Session, Transcript
+from pilgrim.io.transcript import (
+    KIND_ACTION,
+    KIND_TURN_STEP,
+    KINDS,
+    ROLE_HUMAN,
+    ROLES,
+    Session,
+    Transcript,
+)
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
 
@@ -147,8 +156,44 @@ class BoardServer(ThreadingHTTPServer):
         }
 
     def actions(self) -> dict:
+        """Everything that may be decided here, and what each offered turn ANSWERS.
+
+        THE ANSWERS RIDE BESIDE THE FIELDS AND NOTHING READS THEM YET. This is step 5a of
+        `docs/architecture/board_engine_seam_review_and_plan.md`: the page still narrows by its
+        own clauses, and the one table it will narrow by instead arrives first so the two can be
+        held against each other in the pull request that swaps them. The raw fields leave in 5c.
+
+        AND THE QUESTIONS, WHICH ARE THE SERVER'S TO NAME. A question's label and whether its
+        answer may be "none" are facts about the game, so they come from the sheet rather than
+        being spelled a second time in the page. WHICH questions are live is the page's: that is
+        a comparison of these published values, and it stays on the side of the seam that filters.
+
+        AND `inseparable`, PUBLISHED RATHER THAN HIDDEN. These are the offers no press can tell
+        apart; a board that simply left the confirm dark would be the one outcome with nothing on
+        screen saying why. It has been empty in every position since the engine kept one spelling
+        per sow (step 3), and the board should say so rather than assume it.
+
+        `Session.legal()` IS UNTOUCHED. It fills each decision's stored `fields`, which the
+        translation of an older transcript reads, and a projection for one page has no business
+        changing what a game records.
+        """
         session = self.game()
-        return {"token": session.transcript.token(), **session.legal()}
+        legal = session.legal()
+        sheet = capture_offers(session.offered_actions(), session.config.board)
+        answers = {one["id"]: one["answers"] for one in sheet["offers"]}
+        return {
+            "token": session.transcript.token(),
+            # ABSENT ON A DECISION THAT IS NOT A WHOLE TURN, which is a thing the sheet says and
+            # not a gap: ending a turn answers nothing, so there is nothing to carry for it.
+            KIND_ACTION: [
+                dict(one, answers=answers[one["decision_id"]])
+                if one["decision_id"] in answers else dict(one)
+                for one in legal[KIND_ACTION]
+            ],
+            KIND_TURN_STEP: legal[KIND_TURN_STEP],
+            "questions": sheet["questions"],
+            "inseparable": sheet["inseparable"],
+        }
 
     def sow(self, **chosen) -> dict:
         """The wheel the page draws, projected from the position this game is in.
