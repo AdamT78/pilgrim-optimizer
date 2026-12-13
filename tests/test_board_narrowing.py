@@ -25,6 +25,7 @@ from __future__ import annotations
 import glob
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -42,10 +43,15 @@ CORPORA = sorted(glob.glob("scenarios/*.json")) + sorted(glob.glob("scenarios/pl
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
-# THE NINE QUESTIONS THIS BOARD HAS A CONTROL FOR. The other eight are published and named by the
-# status line as not askable here yet; steps 6 to 8 of the plan give them controls.
+# THE ELEVEN QUESTIONS THIS BOARD HAS A CONTROL FOR. The other six are published and named by the
+# status line as not askable here yet; steps 7 and 8 of the plan give them controls.
 ASKED_HERE = (
     "walk", "tile", "resolution", "ordination", "tithe", "tax_i", "tax_ii", "allocation", "alms",
+    # AND THE HIRE AND ITS PAYMENT, WHICH ARRIVED TOGETHER IN STEP 6 AND HAD TO. Carrying the
+    # pressed hire alone makes the board WORSE -- a turn that declines a hire and its hired twin
+    # agree on every other answer, so the hire separates them and nothing else does, and the
+    # ambiguous count over the corpus rises from 405 to 409. The payment is what repays it, at 119.
+    "hire", "payment",
 )
 
 # AND WHICH OF THEM ARE MATCHED BY EQUALITY, which is what makes the claim below non-circular: a
@@ -106,7 +112,8 @@ def _prelude(tmpl: str) -> str:
     """
     return "\n".join([
         "var S = {duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
-        "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};",
+        "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
+        "         hire: null, pay: {}};",
         "var WALK = {at: null, leaf: null};",
         "var SOW = {nodes: {}};",
         "var IDS_UNDER = {};",
@@ -124,8 +131,12 @@ def _prelude(tmpl: str) -> str:
         _function(tmpl, "idsUnder"),
         _function(tmpl, "answeredResolution"),
         _function(tmpl, "allocSamePairs"),
+        "var NOTHING_HIRED = %s;" % _decl(tmpl, "NOTHING_HIRED"),
+        _function(tmpl, "paymentsPressed"),
+        _function(tmpl, "paysAll"),
         _table(tmpl, "ASKS"),
         _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "liveValuesOf"),
         # ONE OFFER'S ANSWERS PUT IN AS PRESSES, and the filter asked what is left.
         """
         function pressTowards(one){
@@ -140,10 +151,27 @@ def _prelude(tmpl: str) -> str:
           for (var i = 0; i < a.allocation.length; i++)
             S.allocNet[a.allocation[i][0]] = a.allocation[i][1];
           S.alms = {silver: a.alms[0], wheat: a.alms[1]};
+          // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
+          // pressing nothing, which is the whole of the live-question rule: the row works out for
+          // itself whether that silence can mean "no building" here.
+          S.hire = a.hire;
+          S.pay = {};
+          for (var k = 0; k < a.payment.length; k++) S.pay[a.payment[k][0]] = a.payment[k][1];
           return liveStillOffered().map(function(t){ return t.id; });
         }
         """,
     ])
+
+
+def _decl(text: str, name: str) -> str:
+    """The right-hand side of a top-level `var NAME = ...;` in the template.
+
+    Anchored on the declaration and it raises rather than defaulting, for the reason `_function`
+    above gives: a harness that silently found nothing is the thing these guards exist to stop.
+    """
+    found = re.search(r"^var %s\s*=\s*(.*?);\s*$" % re.escape(name), text, re.M | re.S)
+    assert found, "the template has no top-level `var %s =` to read" % name
+    return found.group(1).strip()
 
 
 def _ask(prelude: str, expression: str):
@@ -233,8 +261,8 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     """Falsified by a row for a question the server does not publish, or the other way about.
 
     THE TABLE IS THE ONE PLACE A QUESTION IS WRITTEN DOWN on the page, so a row naming a question
-    the sheet has never heard of is a control narrowing on nothing. The eight without a row are
-    the ones steps 6 to 8 give controls to, and the status line names them as not askable yet.
+    the sheet has never heard of is a control narrowing on nothing. The six without a row are the
+    ones steps 7 and 8 give controls to, and the status line names them as not askable yet.
     """
     tmpl = TMPL.read_text(encoding="utf-8")
     rows = _ask(
@@ -255,8 +283,7 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
         % sorted(set(rows) - set(QUESTIONS))
     )
     assert sorted(set(QUESTIONS) - set(rows)) == [
-        "bank", "construct", "customs_house", "donated_building", "hire", "payment",
-        "scriptorium", "wagon_yard",
+        "bank", "construct", "customs_house", "donated_building", "scriptorium", "wagon_yard",
     ], sorted(set(QUESTIONS) - set(rows))
 
 
@@ -400,4 +427,137 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
     assert got["outAndBack"] == got["untouched"] and got["untouched"] > 0, (
         "an acolyte dragged out and back narrowed the offers: %d against %d"
         % (got["outAndBack"], got["untouched"])
+    )
+
+
+def _groups_by_everything_but_the_hire(pattern: str):
+    """Offers grouped by every answer except the hire and what pays for it.
+
+    THE KEY THE RULE ITSELF USES. "Is not hiring still on offer?" is asked of the turns standing
+    under every OTHER answer, so the groups that answer it are the groups under that key -- which
+    is what the page's own `liveValuesOf` measures by leaving one row out of the filter.
+    """
+    out = []
+    for path in sorted(glob.glob(pattern)):
+        scenario = load_scenario(path)
+        offers = capture_answers(scenario.state, scenario.config)["offers"]
+        held: dict = {}
+        for one in offers:
+            key = json.dumps(
+                [one["answers"][q] for q in QUESTIONS if q not in ("hire", "payment")],
+                sort_keys=True,
+            )
+            held.setdefault(key, []).append(one)
+        # EVERY GROUP AND NOT ONLY THE CROWDED ONES. A group holding ONE offer that hires a
+        # building is the sharpest case the rule has: there is no turn there that declines, so a
+        # silence read as "no building" would leave the board with nothing at all.
+        out.extend(held.values())
+    return out
+
+
+@needs_node
+def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> None:
+    """Falsified by reading the silence as "no building", which is step 6a's whole risk.
+
+    A HIRE PRESSED IS AN ANSWER AND A HIRE UNPRESSED IS USUALLY NOT ONE. Where the turns still
+    standing disagree about hiring, saying nothing is how a player declines -- and they can,
+    because not hiring is one of the things those turns say. Where every turn standing hires the
+    same building, saying nothing cannot mean "no building": there is no such turn to keep, and a
+    filter that matched on it would empty the board and leave the confirm dark with every question
+    answered. That is the exact fault this plan was opened for.
+
+    MEASURED OVER THE CORPUS, under the key the rule itself uses: 155 groups where every offer
+    hires the same building, and 99 where they disagree -- all 99 of which hold not hiring among
+    their values, which is why the silence is safe in every one of them.
+
+    Falsify: return the sentinel unconditionally, which empties the 155; return null
+    unconditionally, which leaves the 99 unnarrowed and the no-hire turn unreachable.
+    """
+    tmpl = TMPL.read_text(encoding="utf-8")
+    groups = _groups_by_everything_but_the_hire("scenarios/*.json")
+    must_hire = [g for g in groups if all(one["answers"]["hire"] is not None for one in g)
+                 and len({one["answers"]["hire"] for one in g}) == 1]
+    may_decline = [g for g in groups if any(one["answers"]["hire"] is None for one in g)
+                   and len({json.dumps(one["answers"]["hire"]) for one in g}) > 1]
+    assert (len(must_hire), len(may_decline)) == (155, 99), (
+        "the corpus no longer holds the two cases the rule is written for: %d groups where every "
+        "offer hires the same building and %d where they disagree"
+        % (len(must_hire), len(may_decline))
+    )
+
+    got = _ask(
+        "\n".join([
+            _prelude(tmpl),
+            # NOTHING IS PRESSED AT ALL, which is the state the rule is about. Every row reads
+            # "not answered yet" except the hire, which has to work out what the silence means.
+            """
+            function withNothingPressed(group){
+              LIVE_TURN = group;
+              S.hire = null; S.pay = {};
+              return liveStillOffered().map(function(t){ return t.id; });
+            }
+            """,
+        ]),
+        "{mustHire: %s.map(withNothingPressed), mayDecline: %s.map(withNothingPressed)}"
+        % (json.dumps(must_hire), json.dumps(may_decline)),
+    )
+
+    for group, kept in zip(must_hire, got["mustHire"]):
+        assert len(kept) == len(group), (
+            "a group where every turn hires %s lost %d of its %d turns to a hire nobody pressed, "
+            "so the board would refuse them all"
+            % (group[0]["answers"]["hire"], len(group) - len(kept), len(group))
+        )
+    for group, kept in zip(may_decline, got["mayDecline"]):
+        declining = sorted(one["id"] for one in group if one["answers"]["hire"] is None)
+        assert sorted(kept) == declining, (
+            "pressing nothing in a group that offers both kept %d turns rather than the %d that "
+            "hire nothing" % (len(kept), len(declining))
+        )
+
+
+def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
+    """Falsified by either answer quietly ceasing to separate the turns it was carried for.
+
+    THE LADDER, AND THE RUNG THAT GOES DOWN BEFORE IT GOES UP. Carrying the pressed hire makes the
+    board WORSE -- 405 sets of offers no answer can tell apart become 409 -- because each turn
+    that declines a hire now differs from its hired twin in the hire and in nothing else, and a
+    twin pair is still a pair. What pays for the hire is what repays it, at 119. That is why 6a
+    and 6b are one pull request and not two.
+
+    AND THE KEY IS THE ANSWER THE BOARD CARRIES, which is not the one the plan's own table used.
+    That table keyed on the buildings a turn PAYS FOR and reported 410; `hired_building_id` is
+    what the sheet publishes as the hire, and under it the rung is 409. The payment settles both
+    to the same 119.
+    """
+    counts = []
+    for extra in (
+        lambda one: (),
+        lambda one: (json.dumps(one["answers"]["hire"]),),
+        lambda one: (json.dumps(one["answers"]["hire"]), json.dumps(one["answers"]["payment"])),
+    ):
+        ambiguous = 0
+        for path in sorted(glob.glob("scenarios/*.json")):
+            scenario = load_scenario(path)
+            held: dict = {}
+            for one in capture_answers(scenario.state, scenario.config)["offers"]:
+                a = one["answers"]
+                rest = (
+                    a["tile"], a["resolution"],
+                    a["ordination"][0] if a["ordination"] and len(set(a["ordination"])) == 1
+                    else ("mixed" if a["ordination"] else None),
+                    a["tithe"], a["tax_i"], json.dumps(sorted(a["tax_ii"])),
+                    json.dumps(a["allocation"]), json.dumps(a["alms"]),
+                ) + extra(one)
+                # ONE GROUP PER WALK AND NOT ONE PER OFFER. The board stands on a single node of
+                # the wheel, so the turns it is choosing between are the turns reachable by THAT
+                # walk; an offer reachable by several is a candidate under each of them.
+                for path in a["walk"]["paths"]:
+                    key = (json.dumps([path, a["walk"]["given_up"]]),) + rest
+                    held.setdefault(key, set()).add(one["id"])
+            ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
+        counts.append(ambiguous)
+    assert counts == [405, 409, 119], (
+        "the ambiguity the two answers were carried for has moved: %s against [405, 409, 119]"
+        % counts
     )

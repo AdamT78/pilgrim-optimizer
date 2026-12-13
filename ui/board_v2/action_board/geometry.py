@@ -1440,6 +1440,12 @@ LINES = {
     # label for each, and says plainly where this board has no control for one yet.
     "turnStillOpenNaming": "Still to choose: %s",
     "turnStillOpenNotHere": "%s (not on this board yet)",
+    # AND A HIRE NOBODY IS BEING ASKED ABOUT. Where every turn still on offer hires the same
+    # building the hire has stopped being a question, and the live-question rule says so
+    # plainly: nothing is asked and the answer is implied. The card has to say that, because
+    # the alternative is a price printed beside a press that is not there -- the board asking
+    # for a decision it has already made on the player's behalf. 155 groups in the corpus.
+    "hireImplied": "In use this turn \u2014 %s",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark
