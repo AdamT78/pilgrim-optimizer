@@ -149,7 +149,7 @@ count, which nothing asks.
 ### 5. Committed steps are never sent
 
 The built board calls `sendDecision` four times, always with `"action"`, and never reads
-`LEGAL.turn_step`. In the whole corpus 65 of 327 positions offer 239 committed steps. In the four
+`LEGAL.turn_step`. **Closed by step 8.** In the whole corpus 65 of 327 positions offer 239 committed steps. In the four
 random games above, 57 of 152 turns offered at least one.
 
 ### 6. Second spellings (an engine finding)
@@ -775,6 +775,31 @@ what the engine offers, and step 9 is independent of the rest.
 The board reads and sends `turn_step` decisions. This is a separate piece of work that the step 5
 table makes possible, because answers can be re-applied after a step is sent.
 
+- **Built.** `LEGAL.turn_step` has been in every payload since the server was written and nothing
+  on the page looked at it. Over five seeded two-player games, **123 of the positions offering a
+  committed step** could not have one sent from this board.
+- **A step is narrowed and not built**, by the same rule the turns are, over a list of its own:
+  which card, which direction, how much, and what pays to hire it. The send lights when one step
+  is left, which is the turn's own rule read again for a smaller list.
+- **What a step asks, measured over played games:** the cards that offer one are the Grain Store,
+  the Stone Yard, Indulgences, the Pulpit and the Wagon Yard; the directions are the six buy/sell
+  pairs and the Brewery's; **a card is never offered from two sources at once**, so the source
+  follows from the card and is not asked; **the amounts run from one without a gap**, so they are
+  pressed up; and the hire payment takes two or three values on a market card, which is the
+  cornucopia's question one object over.
+- **The turn survives a committed step and nothing else**, which is the claim this step waited for
+  the one table to make. The re-read after every send clears what the last turn said -- rightly,
+  since a seat once opened its turn holding the previous seat's lift -- but a conversion at the
+  Grain Store moves the position and leaves the player standing in the same turn. Clearing there
+  would be the board taking a turn back because somebody sold a wheat. **An answer is a thing a
+  player said, so it is simply applied again to the turns the new position offers.**
+- **And the half-built step goes even then**, because it has been sent and the engine takes one use
+  of a building per turn.
+- **The direction words are published and read through one key**, since the direction is the
+  engine's own and the page must not spell seven of them. The lab lane holds that the page reads
+  them that way; an engine-lane guard holds that every direction the engine can offer has a word,
+  which is the half the lab lane cannot see.
+
 ### Step 9. The line says what an action pays, not only what it is worth
 
 Independent of steps 1 to 8, and of the seam: it needs only the duty reading, which already
@@ -994,6 +1019,24 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Fourteenth revision
+
+Written after step 8 was built, which is the last of the seam work.
+
+- **The board can now take every decision the engine offers it.** Whole turns since step 5, every
+  answer in one since step 7c, and committed steps since this one. Finding 5 is closed.
+- **One rule had to be loosened rather than added**, and it is the only such change in nine steps:
+  "every position is a new question, so nothing is carried into it" was written for a seat opening
+  its turn holding the last seat's lift, and it was right about positions reached by a turn. A
+  committed step reaches a new position inside the same turn, so the rule needed the exception
+  rather than the board needing a second store of answers.
+- **A step's questions needed no new vocabulary.** Narrowing a list by what has been pressed,
+  measuring each question's values without its own answer, pressing a count up while the offers
+  still take one: all three were already written for the turn, and the step's filter is the fourth
+  thing to use them.
+- **What is left of this document is step 9**, which was never about the seam, and finding 4's two
+  remaining classes of unreachable turn, which wait on the map.
 
 ### Thirteenth revision
 

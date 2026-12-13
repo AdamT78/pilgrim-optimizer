@@ -716,3 +716,49 @@ def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
         "what the four buildings settle has moved: %s against "
         "[43, 7, 39, 40, 43, 0, 0] twice" % rows
     )
+
+
+def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> None:
+    """Falsified by a direction the engine offers and the board can only print in engine spelling.
+
+    THE LAB LANE CANNOT SEE THIS HALF. It holds that the page reads the direction words through
+    one key, because the direction is the engine's and the page must not spell seven of them; what
+    it cannot do is ask the engine which directions there are. This does, by playing games until
+    the committed steps have been seen, and holds every one of them against the published words.
+
+    Falsify: add a conversion direction to the engine and no line for it, which would print
+    `sell_wheat_for_silver` to a player.
+    """
+    import ast
+    import random
+
+    from pilgrim.io.transcript import Session
+
+    said = ast.literal_eval(
+        re.search(r"^LINES = (\{.*?^\})", (ROOT / "ui" / "board_v2" / "action_board"
+                                           / "geometry.py").read_text(encoding="utf-8"),
+                  re.S | re.M).group(1)
+    )
+    words = {key[len("step_"):] for key in said if key.startswith("step_")}
+
+    seen: set = set()
+    for seed in (1, 2, 3, 7, 11):
+        session = Session.start(player_count=2, seed=seed, deterministic=True)
+        rng = random.Random(seed)
+        for _ in range(140):
+            legal = session.legal()
+            for one in legal["turn_step"]:
+                if "direction" in one["fields"]:
+                    seen.add(one["fields"]["direction"])
+            choices = [("action", one["decision_id"]) for one in legal["action"]]
+            choices += [("turn_step", one["decision_id"]) for one in legal["turn_step"]]
+            if not choices:
+                break
+            kind, which = rng.choice(choices)
+            session.decide(kind, which)
+
+    assert seen, "no committed step with a direction was offered in five seeded games"
+    assert seen <= words, (
+        "the engine offers %s and the board has no word for it, so the row would print the "
+        "engine's own spelling" % sorted(seen - words)
+    )
