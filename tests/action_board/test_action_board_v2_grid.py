@@ -337,6 +337,30 @@ def _function(text: str, name: str) -> str:
     return text[i:j + 1]
 
 
+def _table(text: str, name: str) -> str:
+    """One whole `var NAME = [...];` from the template, by matching its brackets.
+
+    `_decl` CANNOT READ A TABLE WHOSE ROWS HOLD FUNCTIONS. It matches to the first `;` that ends a
+    line, which inside `ASKS` is a statement in one of the matchers -- so it lifted a third of the
+    table and node failed on the fragment. Brackets are matched here for the same reason
+    `_function` matches braces.
+    """
+    head = "var %s = [" % name
+    assert text.count(head) == 1, "%s is declared %d times" % (name, text.count(head))
+    i = text.index(head)
+    j = text.index("[", i)
+    depth = 0
+    while True:
+        if text[j] == "[":
+            depth += 1
+        elif text[j] == "]":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    return text[i:j + 2]
+
+
 @functools.lru_cache(maxsize=None)
 def _code(text: str) -> str:
     """The same JavaScript with its whole-line `//` comments dropped.
@@ -464,6 +488,20 @@ def _alms_absent(tmpl) -> str:
         _function(tmpl, "almsWantsMore"),
         _function(tmpl, "almsStillAsking"),
         _function(tmpl, "almsLine"),
+    ])
+
+
+def _the_table(tmpl) -> str:
+    """The one table the board narrows by, and the two helpers it reads with.
+
+    LIFTED WHOLE, for the reason `_alloc_quiet` gives: these are the page's own rows and its own
+    matchers, and a harness that spelled either again would be measuring a second opinion. Step 5b
+    of the seam plan.
+    """
+    return "\n".join([
+        _function(tmpl, "answeredResolution"),
+        _function(tmpl, "allocSamePairs"),
+        _table(tmpl, "ASKS"),
     ])
 
 
@@ -4169,6 +4207,10 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         _function(tmpl, "liveTurnOffers"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
+        _function(tmpl, "allocPairsOf"),
+        _function(tmpl, "answersFromFields"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
         _function(tmpl, "liveTurnMade"),
@@ -14053,6 +14095,10 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "liveTurnOffers"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
+        _function(tmpl, "allocPairsOf"),
+        _function(tmpl, "answersFromFields"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
         _function(tmpl, "liveTurnMade"),
@@ -15280,6 +15326,10 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "liveTurnOffers"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
+        _function(tmpl, "allocPairsOf"),
+        _function(tmpl, "answersFromFields"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
         'var ABBEY = "abbey";',
@@ -15777,6 +15827,10 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "liveTurnOffers"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
+        _function(tmpl, "allocPairsOf"),
+        _function(tmpl, "answersFromFields"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
         _alms_quiet(tmpl),
@@ -16211,11 +16265,18 @@ def _filter_only_the_walk(tmpl: str, recording: dict) -> str:
         _function(tmpl, "idsUnder"),
         "var IDS_UNDER = {};",
         _function(tmpl, "chosenResolution"),
+        _function(tmpl, "allocPairsOf"),
+        _function(tmpl, "answersFromFields"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOfferedByClause"),
         _function(tmpl, "liveStillOffered"),
         "var LIVE_TURN = %s;" % json.dumps([
             {"id": one, "origin": 0, "route": [], "duty": -1, "resolution": None,
              "steps": [], "tithe": None, "tax1": None, "tax2": [],
-             "allocNet": {}, "allocCost": 0, "alms": {"silver": 0, "wheat": 0}}
+             "allocNet": {}, "allocCost": 0, "alms": {"silver": 0, "wheat": 0},
+             # THE WALK IS THE ONLY ROW THIS ASKS ABOUT, so the rest of the sheet is empty: with
+             # nothing pressed every other row reads "not answered yet" and narrows nothing.
+             "answers": {}}
             for one in every
         ]),
     ])
@@ -16340,4 +16401,61 @@ def test_a_declined_question_is_a_way_down_the_tree_and_a_new_tree_forgets_the_o
     )
     assert got["fresh"] == ["another_board"], (
         "after the tree was replaced the page still answered for the old one: %s" % got["fresh"]
+    )
+
+
+@needs_node
+def test_an_unbuilt_box_answers_nothing_whatever_was_pressed_before(tmpl):
+    """Falsified by a stale answer narrowing on behalf of a picture the engine cannot play.
+
+    A BOX THE ENGINE HAS NO ACTION FOR IS NOT AN ANSWER. The board draws pictures for duties it
+    does not implement yet; pressing one chooses nothing, so the questions that follow from a
+    resolution are unanswered while it is showing.
+
+    NO SEQUENCE OF PRESSES CAN REACH THIS, which is why the state is handed over directly.
+    `putResourcesDown` empties the tithe, taxation's two, the arrangement and the payment on
+    every change of box, so a stale answer cannot survive a press onto an unbuilt picture. The
+    rule is kept because of what an unbuilt box means, and a rule the controls cannot reach is
+    exactly the kind that rots unguarded.
+    """
+    offers = [
+        {"id": "takes stone", "answers": {"tile": 4, "resolution": "build_roads",
+                                          "ordination": [], "tithe": None, "tax_i": "stone",
+                                          "tax_ii": [], "allocation": [], "alms": [0, 0]}},
+        {"id": "takes wheat", "answers": {"tile": 4, "resolution": "build_roads",
+                                          "ordination": [], "tithe": None, "tax_i": "wheat",
+                                          "tax_ii": [], "allocation": [], "alms": [0, 0]}},
+        {"id": "another tile", "answers": {"tile": 5, "resolution": "build_roads",
+                                           "ordination": [], "tithe": None, "tax_i": "stone",
+                                           "tax_ii": [], "allocation": [], "alms": [0, 0]}},
+    ]
+    pre = "\n".join([
+        "var WALK = {at: null, leaf: null}, SOW = {nodes: {}}, IDS_UNDER = {};",
+        'var S = {duty: 4, slot: "actionA", tithe: null, tax1: "stone", tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};",
+        "var SAID = {unbuilt: true};",
+        "function sowPos(x){ return x; }",
+        "function chosenResolution(){ return SAID; }",
+        "function allocMoved(){ return false; } function almsPaid(){ return false; }",
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "forgetIdsUnder"),
+        _function(tmpl, "idsEndingAt"),
+        _function(tmpl, "idsUnder"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+    ])
+    got = _node(pre, "(function(){"
+                     " var out = {unbuilt: liveStillOffered().map(function(t){ return t.id; })};"
+                     ' SAID = {resolution: "build_roads", step: null, tithe: null};'
+                     " out.built = liveStillOffered().map(function(t){ return t.id; });"
+                     " return out; })()")
+
+    assert got["unbuilt"] == ["takes stone", "takes wheat"], (
+        "an unbuilt box let a resource pressed for another action narrow the turns: %s"
+        % got["unbuilt"]
+    )
+    assert got["built"] == ["takes stone"], (
+        "the same state with a box the engine can play did not narrow, so the test above passes "
+        "for the wrong reason: %s" % got["built"]
     )

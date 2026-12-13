@@ -207,6 +207,19 @@ def capture_offers(actions, board) -> dict[str, Any]:
     }
 
 
+def capture_answers(state, config) -> dict[str, Any]:
+    """The answer sheet for a position, as a projection like the board's others.
+
+    THE SAME SHEET `capture_offers` BUILDS, from a state rather than from a list of offers. The
+    server holds a Session and hands over the list it already enumerated, because enumerating a
+    position twice to draw one page is the thing step 2 removed. A recorder has no session and no
+    list, so it gets this.
+    """
+    from pilgrim.rules.transition import legal_actions
+
+    return capture_offers(legal_actions(state, config), config.board)
+
+
 def every_field_is_accounted_for() -> tuple[set[str], set[str]]:
     """The two tables against the action itself: what is claimed twice, and what is claimed not at all."""
     named = [field for fields in ANSWERS.values() for field in fields] + list(ATTRIBUTED)

@@ -554,6 +554,24 @@ what the engine offers, and step 9 is independent of the rest.
     takes the raw fields off and is where the saving is.
 - **5b.** `liveStillOffered` becomes a loop over the table and reads the answers. The clause
   filter stays in the page for this one pull request, as the thing to compare against.
+  - **Built.** Nine rows, one per question this board has a control for; the other eight are
+    published and named as not askable here yet. The two filters are driven side by side over
+    every offer in both corpora, answer by answer in the order a player gives them, and keep the
+    same turns at every step.
+  - **The match mode is the board's and not the sheet's.** Step II accumulates, because a
+    taxation gain is taken a resource at a time and taken in full; an arrangement and a payment
+    are compared whole; an ordination is matched by the KIND of step its box draws, because how
+    many is a question this board does not ask yet. The sheet's own `match` field describes the
+    answer and not the control.
+  - **Driving the filter towards each offer found finding 4's third class**, measured by the page
+    rather than counted on paper: an ordination mixing kinds is dropped by its own answers,
+    because each box names one kind. Over both corpora that is 35 turns, beside 255
+    `build_roads_deferred` and 68 `construct_building_and_road_deferred` whose resolutions no box
+    names at all. All three are pinned.
+  - **The unbuilt box's rule cannot be reached through the controls**, because `putResourcesDown`
+    empties every answer that follows from a resolution on each change of box. It is kept anyway
+    -- it is about what an unbuilt picture MEANS -- and held by handing the filter that state
+    directly.
 - **5c.** The raw fields leave `/actions.json`, in the board's projection. `Session.legal()`
   keeps them: it fills each decision's stored `fields`, which step 3's translation reads. The
   tests that change are the ones on that route in `tests/test_board_server.py`. The clause
@@ -567,7 +585,8 @@ what the engine offers, and step 9 is independent of the rest.
     not before. The 155 named cases of step 1 are among them -- the Infirmary, the Mill and the
     Chapter House, where the board says the building is in use rather than asking.
   - **Two answers must be normalised before they are compared, and the guard above cannot catch
-    it.** Feeding the filter an offer's own answers back passes whether or not the page
+    it.** Held in 5b by pressing a two-resource gain backwards and by dragging an acolyte out and
+    back. Feeding the filter an offer's own answers back passes whether or not the page
     normalises, because the spelling it is given is the spelling it holds. So, separately: a step
     II pressed in any order matches the offer, and an allocation moved out and back matches the
     offer that moves nothing. 33 offers in the corpus carry a step II the engine did not leave
