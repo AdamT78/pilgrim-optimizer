@@ -111,7 +111,7 @@ def _prelude(tmpl: str) -> str:
     is what a control does, and it is this harness's job rather than the filter's.
     """
     return "\n".join([
-        "var S = {duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
+        "var S = {steps: [], duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
         "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
         "         hire: null, pay: {}};",
         "var WALK = {at: null, leaf: null};",
@@ -151,6 +151,11 @@ def _prelude(tmpl: str) -> str:
           for (var i = 0; i < a.allocation.length; i++)
             S.allocNet[a.allocation[i][0]] = a.allocation[i][1];
           S.alms = {silver: a.alms[0], wheat: a.alms[1]};
+          // AND THE ORDINATION'S STEPS AS THE PRESSES THAT MADE THEM. Since step 7a the two
+          // boxes on that tile are steps of one action, so the answer is the list and not the
+          // kind -- pressed in the order the offer spells them, which the guard below then
+          // presses backwards to show the order is not an answer.
+          S.steps = a.ordination.slice();
           // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
           // pressing nothing, which is the whole of the live-question rule: the row works out for
           // itself whether that silence can mean "no building" here.
@@ -234,17 +239,12 @@ def test_one_offers_answers_keep_the_offers_that_match_them(path: str) -> None:
 
     assert set(kept) == set(answers), "the filter was not driven towards every offer"
     for one, survivors in kept.items():
-        if len(set(answers[one]["ordination"])) > 1:
-            # A TURN NO PRESS CAN REACH, AND THE FILTER IS RIGHT TO DROP IT. An ordination that
-            # mixes ordaining and missioning cannot be pressed for: each box names one kind, so
-            # there is no sequence of presses whose answer is "some of each". Finding 4 of the
-            # plan counts these; the test below pins how many, so this exception cannot quietly
-            # grow to cover a turn that IS reachable.
-            assert one not in survivors, (
-                "%s mixes ordination kinds and the filter kept it anyway, so a press that names "
-                "one kind is matching a turn that does both" % one
-            )
-            continue
+        # AND A TURN THAT MIXES ORDINATION KINDS IS NOW AMONG THEM, which it was not. This loop
+        # used to EXEMPT those turns and assert the filter dropped them: a box named one kind and
+        # the whole ordination had to be that kind, so "some of each" was a turn no sequence of
+        # presses could reach -- one of the three classes finding 4 counts. Step 7a made the two
+        # boxes STEPS of one action, a press adds one, and the answer is the list; so a mixed
+        # ordination is reached by pressing one of each and there is nothing left to exempt.
         assert one in survivors, (
             "%s answered towards its own turn and the filter dropped it" % one
         )
@@ -267,7 +267,7 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     tmpl = TMPL.read_text(encoding="utf-8")
     rows = _ask(
         "\n".join([
-            "var WALK = {at: null, leaf: null}, S = {}, SOW = {nodes: {}}, IDS_UNDER = {};",
+            "var WALK = {at: null, leaf: null}, S = {steps: []}, SOW = {nodes: {}}, IDS_UNDER = {};",
             "function sowPos(){} function chosenResolution(){} function allocMoved(){}",
             "function almsPaid(){} function taxHoldsAll(){} function idsUnder(){}",
             "function idsEndingAt(){}",
@@ -287,25 +287,22 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     ], sorted(set(QUESTIONS) - set(rows))
 
 
-def test_the_turns_no_press_can_reach_are_the_three_classes_finding_four_names() -> None:
-    """Falsified by a fourth class of turn the board cannot ask for, arriving unnoticed.
+def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -> None:
+    """Falsified by a third class of turn the board cannot ask for, arriving unnoticed.
 
-    THREE WAYS A TURN CAN BE UNREACHABLE and all three are the board's doing rather than the
-    engine's:
+    ONE WAY A TURN CAN BE UNREACHABLE NOW, AND IT IS A MISSING BOX. `build_roads_deferred` is
+    declared unbuilt in duty_text.json and `construct_building_and_road_deferred` is named by
+    nothing at all, so no press can say either. Both wait on the map.
 
-      * ITS RESOLUTION HAS NO BOX. `build_roads_deferred` is declared unbuilt in duty_text.json
-        and `construct_building_and_road_deferred` is named by nothing at all, so no press can
-        say either.
-      * ITS ORDINATION MIXES KINDS. Each box ordains or missions; a turn that does some of each
-        answers to no single press, which the filter above demonstrates by dropping it.
+    THE THIRD CLASS IS GONE AND THAT IS STEP 7a. An ordination mixing kinds used to answer to no
+    single press, because a box named one kind and the whole turn had to be that kind; the two
+    boxes are STEPS of one action now, so "some of each" is pressed by pressing one of each. 35
+    turns in the corpora moved from this count to the filter's survivors, and the guard above
+    stopped exempting them.
 
     COUNTED FROM THE SHEET AND THE PAGE'S OWN TABLE OF BOXES, not from a list typed here: which
     resolutions have a box is duty_text.json's to say, and a box added next week moves these
     numbers rather than going unnoticed.
-
-    STEP 7 REACHES THE ORDINATIONS, by asking how many steps; the other two need a box. Until
-    then these are turns the engine offers and the board cannot send, which is worth a number
-    rather than a shrug.
     """
     import collections
 
@@ -333,15 +330,18 @@ def test_the_turns_no_press_can_reach_are_the_three_classes_finding_four_names()
         for one in capture_answers(scenario.state, scenario.config)["offers"]:
             answers = one["answers"]
             offers += 1
-            if len(set(answers["ordination"])) > 1:
-                counted["an ordination that mixes kinds"] += 1
-            elif answers["resolution"] not in boxes and answers["resolution"] != "tithe":
+            if answers["resolution"] not in boxes and answers["resolution"] != "tithe":
                 counted[answers["resolution"]] += 1
+            # AND A MIXED ORDINATION IS COUNTED SEPARATELY SO THE ZERO IS WITNESSED. A guard that
+            # simply stopped counting them would pass on a board that had gone back to refusing
+            # them; this asserts they are still there to be reached.
+            if len(set(answers["ordination"])) > 1:
+                counted["ordinations that mix kinds, now reachable"] += 1
 
     assert dict(counted) == {
         "build_roads_deferred": 255,
         "construct_building_and_road_deferred": 68,
-        "an ordination that mixes kinds": 35,
+        "ordinations that mix kinds, now reachable": 35,
     }, dict(counted)
     assert offers == 7041, offers
 
@@ -392,7 +392,8 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
           var one = LIVE_TURN.filter(function(t){ return t.id === %s; })[0], a = one.answers, i;
           function clean(){
             S = {duty: a.tile, slot: "actionA", tithe: a.tithe, tax1: a.tax_i, tax2: [],
-                 alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};
+                 alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},
+                 steps: a.ordination.slice(), hire: a.hire, pay: {}};
             SAID = {resolution: a.resolution,
                     step: a.ordination.length ? a.ordination[0] : null, tithe: a.tithe};
           }
@@ -560,4 +561,45 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     assert counts == [405, 409, 119], (
         "the ambiguity the two answers were carried for has moved: %s against [405, 409, 119]"
         % counts
+    )
+
+
+def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> None:
+    """Falsified by matching an ordination on the kind of its steps again.
+
+    A BOX NAMED A KIND AND THE WHOLE TURN HAD TO BE THAT KIND, so two ordains and three ordains
+    were one answer and "some of each" was no answer at all. The steps are a list now and the
+    board presses them one at a time, so the count comes for free and the mixed turns come back.
+
+    MEASURED BOTH WAYS OVER BOTH CORPORA: 119 sets of offers no answer separated becomes 105, and
+    the playtest corpus 75 becomes 45 -- which is the half of step 7 the plan credits to the
+    ordination count, here rather than in a key written on paper.
+    """
+    counts = []
+    for pattern in ("scenarios/*.json", "scenarios/playtest/*.json"):
+        for as_steps in (False, True):
+            ambiguous = 0
+            for path in sorted(glob.glob(pattern)):
+                scenario = load_scenario(path)
+                held: dict = {}
+                for one in capture_answers(scenario.state, scenario.config)["offers"]:
+                    a = one["answers"]
+                    # THE TWO WAYS A BOARD CAN CARRY AN ORDINATION: the kind its box draws, which
+                    # is what step 5b matched on, and the steps themselves as a multiset, which
+                    # is what the row does now.
+                    said = (json.dumps(sorted(a["ordination"])) if as_steps else
+                            (a["ordination"][0]
+                             if a["ordination"] and len(set(a["ordination"])) == 1
+                             else ("mixed" if a["ordination"] else None)))
+                    rest = (a["tile"], a["resolution"], said, a["tithe"], a["tax_i"],
+                            json.dumps(sorted(a["tax_ii"])), json.dumps(a["allocation"]),
+                            json.dumps(a["alms"]), json.dumps(a["hire"]),
+                            json.dumps(sorted(map(tuple, a["payment"]))))
+                    for walked in a["walk"]["paths"]:
+                        key = (json.dumps(walked), a["walk"]["given_up"]) + rest
+                        held.setdefault(key, set()).add(one["id"])
+                ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
+            counts.append(ambiguous)
+    assert counts == [119, 105, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [119, 105, 75, 45]" % counts
     )

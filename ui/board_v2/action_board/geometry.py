@@ -1446,6 +1446,11 @@ LINES = {
     # the alternative is a price printed beside a press that is not there -- the board asking
     # for a decision it has already made on the player's behalf. 155 groups in the corpus.
     "hireImplied": "In use this turn \u2014 %s",
+    # AND WHAT AN ORDINATION HAS TAKEN SO FAR. The two boxes on that tile are STEPS of one
+    # action, so the line has to say which have been pressed and how many more the turns still
+    # on offer will take -- a bare count could not tell two ordains from an ordain and a
+    # mission, which are different turns.
+    "ordSteps": "%s",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark
