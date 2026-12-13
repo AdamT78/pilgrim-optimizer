@@ -356,7 +356,9 @@ holds them against `dataclasses.fields`.
 | Customs House | `taxation_majority_building_id` |
 | Wagon Yard | `free_hire_enabler_building_id`, `free_hire_target_building_id` |
 
-That is 25 fields in 17 answers. The other 10 are attributed: they follow from an answer and are
+That is 25 fields in 18 answers -- 17 until step 7b split what is built from how many roads are
+laid, which are asked by different controls and were one answer only because the engine keeps them
+beside each other. The other 10 are attributed: they follow from an answer and are
 never asked.
 
 | Attributed field | Follows from | Evidence over the whole corpus |
@@ -688,6 +690,34 @@ what the engine offers, and step 9 is independent of the rest.
   them was written**, by grouping the corpus on what the board carries after step 6 and asking
   which remaining answer would separate what is left: donated building 41 groups, Bank 37,
   construct 21, ordination 15, Scriptorium 4, Wagon Yard 3, Customs House 2.
+- **7b. Built: a card is named, and a road is laid by pressing the box again.**
+  - **Construct was two answers and not one.** Which building is put up and how many roads are laid
+    are asked by different controls, and the engine already keeps them in two fields; the sheet
+    split them, so each is matched on its own. 17 answers became 18 over the same 25 fields.
+  - **The roads cross the seam as a number.** `construct_plan` is a phrase the engine composes --
+    "road", or "road + road_engineer_extra_road" where the Road Engineer bought another -- and a
+    board counting the pluses would be a second parser for a string with one author, which is
+    finding 1 in miniature. `roads_in_construct_plan` is the engine reading its own sentence and
+    the projection publishes the count.
+  - **Donating a building and putting one up share one field**, because **they are never asked at
+    once**: each belongs to a resolution and a turn has one. Measured over both corpora, 46 groups
+    disagree about which is donated and 56 about which is built, and **not one group disagrees
+    about both**. The box that is chosen says which question the field answers.
+  - **The cards on offer are the offers' own**, measured without the question's own answer so that
+    naming one does not take the others off the board -- the payment presses' rule, and the
+    cornucopia's before them.
+  - **A road press is the ordination press one answer over.** Choosing Construct Road lays one,
+    because every road plan in the corpora lays at least one; pressing again lays another, and a
+    road no plan still on offer lays is refused.
+  - **And asking the two press questions after writing the state was a real fault**, found by a
+    mutation that should have been caught and was not: `roadPressOf` compared the press with
+    `S.duty` AFTER `S.duty` had been overwritten, so it answered yes to every first press --
+    choosing Construct Road from another action laid a road, took the accumulating branch, and
+    never put the other action's tithe and arrangement down. Both questions are asked before
+    anything is written now, and a guard drives that arrival.
+  - **Measured one answer at a time**, from 105 after 7a: the donated building alone reaches 64,
+    what is built 92, the roads 102, **and the three together 43 -- with the playtest corpus at
+    zero**, which is where the plan said this bullet would land.
 - **7a. Built: an ordination is pressed one step at a time.**
   - **The two boxes on that tile are STEPS and not actions.** Ordain and Mission both resolve to
     `ordination` and differ only in `engineStep`, so a turn is a sequence of them -- and the
@@ -937,6 +967,24 @@ players in which every offered action must apply. `turn_limit_in_the_engine.py` 
   duty-value raises -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and the board
   currently says nothing about the twelve entries that are not duty-value raises. Measured, and
   shown to need no engine work.
+
+### Twelfth revision
+
+Written after step 7b was built.
+
+- **The pattern the eleventh revision named caught a fault, and the mutation sweep found it.** Both
+  press questions were being asked after the state they compare against had been overwritten, so
+  the road press answered yes to every first press. Nothing in the suite noticed; a mutation that
+  removed the road seed passed, and chasing why passed found it. **A mutation that survives is
+  worth reading before it is worth re-aiming.**
+- **An answer can be two answers.** `construct` held the building and the plan because the engine
+  keeps them side by side, not because a player says them together. Splitting it is what let each
+  be matched exactly rather than whole.
+- **A phrase the engine composes should not cross the seam.** The road plan is a sentence with one
+  author; the count crosses instead, read by the engine's own function. Worth looking for the same
+  shape in what step 7c carries -- the Bank's substitution is the candidate.
+- **Four questions are left without a control**: the Bank, the Wagon Yard, the Scriptorium and the
+  Customs House. They are 43 sets in the top-level corpus and none at all in the playtest one.
 
 ### Eleventh revision
 

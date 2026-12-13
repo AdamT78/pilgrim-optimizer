@@ -2579,6 +2579,19 @@ var S = {
   // spelling of the same multiset, measured over both corpora -- so the list is compared as a
   // multiset and a player may press the two kinds in either order.
   steps: [],
+  // AND THE BUILDING A DUTY ACTION NAMES, which is one answer and two questions.
+  //
+  // DONATING ONE AND PUTTING ONE UP ARE NEVER ASKED AT ONCE, because each belongs to its own
+  // resolution and a turn has one: measured over both corpora, 46 groups of offers disagree about
+  // which building is donated and 56 about which is built, and not one group disagrees about
+  // both. So one field answers whichever question the chosen box is asking, and the row that
+  // reads it knows which that is.
+  //
+  // AND IT IS NOT THE HIRE. A hire can stand beside either of these -- a building hired this turn
+  // and another donated -- so that answer keeps its own field.
+  named: null,
+  // AND HOW MANY ROADS A CONSTRUCT LAYS, which the Road Engineer can raise above one.
+  named_roads: 0,
   // AND THE HIRE THE PLAYER PRESSED, WHICH THE BOARD MARKED AND NEVER CARRIED. `HIRED` below
   // remembers what the press overwrote so redo turn is free; it is a record of a repaint, not an
   // answer, and the filter had no way to read it. This is the answer: the building whose Hire was
@@ -2843,7 +2856,8 @@ function phaseLine(){
   // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
   // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
   if (LIVE_TURN && S.slot){
-    var asking = taxLine() || ordLine() || allocLine() || almsLine();
+    var asking = taxLine() || ordLine() || nameLine() || roadLine()
+               || allocLine() || almsLine();
     if (asking) return asking;
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
@@ -3633,6 +3647,47 @@ function drawHirePress(e, f, b){
   });
 }
 
+// WHETHER THIS CARD IS ONE OF THE BUILDINGS THE CHOSEN BOX IS ASKING ABOUT.
+//
+// THE CARDS ON OFFER ARE THE OFFERS' OWN. Which buildings may be donated is a rule -- yours, not
+// donated already, and whatever else the engine weighs -- and which may be put up is another; both
+// are answered by the turns still standing, so the board asks them rather than learning either.
+//
+// MEASURED WITHOUT THIS QUESTION'S OWN ANSWER, so the cards on offer do not collapse to the one
+// already pressed. That is the payment presses' rule and the cornucopia's before them: the press
+// that was made has to stay visible beside the ones that were not.
+//
+// AND IT ANSWERS FOR WHICHEVER OF THE TWO THE BOX IS ASKING, by name, because the two are never
+// asked at once and a function that guessed would be the place they got confused.
+function namedOnOffer(q){
+  var live = liveStillOffered(false, q), out = {}, i, which;
+  for (i = 0; i < live.length; i++){
+    which = live[i].answers[q];
+    if (which !== null && which !== undefined) out[which] = true;
+  }
+  return out;
+}
+
+// AND WHICH QUESTION, IF ANY, THIS CARD IS BEING ASKED ABOUT. Null where the chosen box asks for
+// no building at all, which is every box but two.
+function namedAskOf(id){
+  var said = chosenResolution(), q = null;
+  if (!said || said.unbuilt) return null;
+  if (said.resolution === "give_alms_donate_building") q = "donated_building";
+  else if (said.resolution === "construct_building") q = "built";
+  if (!q) return null;
+  return namedOnOffer(q)[id] ? q : null;
+}
+
+// AND NAMING ONE, WHICH IS ONE PRESS LIKE THE HIRE.
+function nameTheBuilding(id){
+  S.named = id;
+  paintBuildingSites();
+  paintBuildingPanel();
+  setStatus();
+  return true;
+}
+
 // WHAT PAYS FOR A HIRE, ASKED ON THE CARD THE HIRE IS READ ON.
 //
 // IT IS THE CORNUCOPIA'S QUESTION AND NOT A NEW ONE. A hire whose resource is the wildcard may be
@@ -3674,6 +3729,42 @@ function payForHire(id, resource){
   paintBuildingPanel();
   setStatus();
   return true;
+}
+
+// AND DRAWING THE PRESS THAT NAMES A CARD, which is the hire press's twin: one mark on one plate,
+// in the corner a duty action's icons stand in, drawn only where the question is live.
+//
+// ITS PICTURE IS THE HIRE CONTROL'S, because there is one for "press this card" and this is that
+// gesture. What it MEANS is in the line and in the box that is lit, which is where the board says
+// what a press does everywhere else.
+function drawNamePress(e, f, b){
+  var q = b ? namedAskOf(b.id) : null;
+  if (!q) return;
+  var B = GEO.buildings, side = B.hire, pad = GEO.marks.pad, plate = plateHeight();
+  var ground = el("div", "iplate hplate",
+                  {left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate),
+                   width: px(plate), height: px(plate),
+                   borderRadius: px(GEO.ribbon.radius)}, e);
+  var press = el("div", "mark hirepay",
+                 {left: px(pad), top: px(pad), width: px(side), height: px(side)}, ground);
+  press.dataset.mark = "name";
+  press.dataset.nameAsk = q;
+  // BY NAME AND NOT BY A KEY WORKED OUT HERE, because a line nobody reads by name is a line the
+  // guard cannot find -- and a wording published and never read is the fault that guard exists
+  // for. Two branches say it twice and both are searchable.
+  press.title = (q === "donated_building") ? GEO.lines.donateThis : GEO.lines.buildThis;
+  var src = IMAGES["control:hire"];
+  if (src){
+    var im = document.createElement("img");
+    im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
+    press.appendChild(im);
+  }
+  if (S.named === b.id) press.classList.add("on");
+  press.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    sfxWake(); sfx("select");
+    nameTheBuilding(b.id);
+  });
 }
 
 // AND DRAWING THE THREE, IN THE PLATE AND BY THE SAME ARITHMETIC THE COUNTERS USE. titheTrio is
@@ -5134,6 +5225,10 @@ function paintBuildingPanel(){
   // Hire makes the card the viewer's own and the press is gone from it -- so the corner holds one
   // question at a time, and the question it holds is the one the turn is still waiting on.
   drawHirePayPresses(panel, {width: f.width, height: f.height}, b);
+  // AND THE PRESS THAT NAMES THIS CARD FOR A DONATION OR A CONSTRUCTION, in the same corner. The
+  // three never want it at once: a hire press is gone from a card the viewer has taken, a payment
+  // is asked only of a card being paid for, and these two are asked only under their own box.
+  drawNamePress(panel, {width: f.width, height: f.height}, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
@@ -8829,7 +8924,7 @@ function stillToChoose(){
 // THE ONE TABLE THE BOARD NARROWS BY.
 //
 // EVERY QUESTION, WHERE ITS ANSWER IS READ FROM, AND HOW IT IS MATCHED. One row per question;
-// nine of the seventeen the server publishes have a control on this board and the rest are named
+// fourteen of the eighteen the server publishes have a control on this board and the rest are named
 // by the status line as not askable here yet. The filter below is a loop over this and nothing
 // else, which is the whole of step 5b: a question added to the board is a row, not a clause
 // threaded into a function that already had eight.
@@ -8866,6 +8961,17 @@ function liveValuesOf(q){
     out.push(live[i].answers[q]);
   }
   return out;
+}
+
+// THE BUILDING NAMED, BUT ONLY UNDER THE BOX THAT ASKED FOR ONE.
+//
+// ONE FIELD AND TWO ROWS, which is safe because the two questions are never live together: each
+// belongs to a resolution and a turn has one. Said here rather than in each row, so the two
+// cannot drift into reading the field under each other's box.
+function namedUnder(resolution){
+  var said = answeredResolution();
+  if (!said || said.resolution !== resolution) return null;
+  return S.named || null;
 }
 
 // AND "NOT HIRING" AS A THING THAT CAN BE SAID, which null cannot be: null is how a row says it
@@ -8970,7 +9076,26 @@ var ASKS = [
   // see paysAll for why that accumulates rather than being compared whole.
   {q: "payment", whole: false,
    read: function(){ return paymentsPressed(); },
-   same: function(answer, said){ return paysAll(answer, said); }}
+   same: function(answer, said){ return paysAll(answer, said); }},
+  // THE BUILDING GIVEN AWAY, AND THE BUILDING PUT UP. One field, two questions, because the box
+  // that asks decides which -- see `S.named`. Each reads only under its own resolution, so a card
+  // pressed for a donation cannot answer a construction.
+  {q: "donated_building", whole: false,
+   read: function(){ return namedUnder("give_alms_donate_building"); },
+   same: function(answer, said){ return answer === said; }},
+  {q: "built", whole: false,
+   read: function(){ return namedUnder("construct_building"); },
+   same: function(answer, said){ return answer === said; }},
+  // AND HOW MANY ROADS. A press lays another, as an ordination press adds another step, and the
+  // count is the answer -- the engine's plan is a phrase it composes and the sheet publishes the
+  // number so that nothing on this side has to read it.
+  {q: "roads", whole: false,
+   read: function(){
+     var said = answeredResolution();
+     if (!said || said.resolution !== "construct_road_deferred") return null;
+     return S.named_roads || null;
+   },
+   same: function(answer, said){ return answer === said; }}
 ];
 
 // THE RESOLUTION, ONCE ONE HAS BEEN PRESSED AND THE BOARD HAS AN ENGINE ACTION FOR IT.
@@ -9703,6 +9828,40 @@ function ordSpelled(){
     said.push((box && box.name) || S.steps[i]);
   }
   return said.join(", ");
+}
+
+// THE TWO QUESTIONS A CARD ANSWERS, AND THE ROADS, SAID IN THE LINE.
+//
+// NO READING AND NO FETCH, for the reason ordLine gives: which buildings are on offer and how many
+// roads a plan lays are both on the wire. A card press has no count worth printing -- there is one
+// building to name -- so the sentence names the question and goes quiet once it is answered.
+function nameLine(){
+  var said = chosenResolution(), q = null, box, name;
+  if (!LIVE_TURN || !said || said.unbuilt) return null;
+  if (said.resolution === "give_alms_donate_building") q = "donated_building";
+  else if (said.resolution === "construct_building") q = "built";
+  if (!q) return null;
+  box = (dutyOf(S.duty) || {})[S.slot];
+  name = (box && box.name) || "";
+  // AND ONCE IT IS NAMED THE LINE STANDS ASIDE, so the questions still open can be named instead.
+  //
+  // ASKED OF THE FIELD AND NOT THROUGH `namedUnder`, because the box has already been tested two
+  // lines above and the field belongs to the box that is chosen: `putResourcesDown` empties it on
+  // every change of action, so a name standing here was pressed under this one.
+  if (S.named) return null;
+  return name + " \u2014 " + GEO.lines.nameABuilding;
+}
+
+// AND THE ROADS, WHICH DO HAVE A COUNT WORTH PRINTING.
+function roadLine(){
+  var said = chosenResolution(), box, name, most;
+  if (!LIVE_TURN || !said || said.unbuilt) return null;
+  if (said.resolution !== "construct_road_deferred") return null;
+  box = (dutyOf(S.duty) || {})[S.slot];
+  name = (box && box.name) || "";
+  most = roadsCeiling();
+  return name + " \u2014 " + GEO.lines.roadsLaid
+       + " (" + S.named_roads + "/" + most + ")";
 }
 
 function allocLine(){
@@ -10750,6 +10909,14 @@ function putResourcesDown(){
   S.steps = [];
   var box = (dutyOf(S.duty) || {})[S.slot];
   if (box && box.engineStep) S.steps = [box.engineStep];
+  // AND THE BUILDING THE ACTION NAMED, AND ITS ROADS. Both belong to the duty action that asked
+  // for them exactly as a resource does: a card named for a donation means nothing under a box
+  // that puts one up, and a road laid under Construct Road is not laid under anything else.
+  S.named = null;
+  // AND CONSTRUCT ROAD LAYS ONE BEFORE ANYTHING IS PRESSED, because that is the plan's base: every
+  // one of the 184 road plans in the corpora lays at least one road, and the Road Engineer adds to
+  // it. So choosing the box answers "one" and a press answers "another".
+  S.named_roads = (box && box.engineAction === "construct_road_deferred") ? 1 : 0;
 }
 
 // AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.
@@ -10880,6 +11047,35 @@ function stepPressOf(duty, slot){
   return box.engineStep;
 }
 
+// WHETHER A PRESS LAYS ANOTHER ROAD, which is the step press's twin for the one other answer on
+// this board that accumulates under a box.
+function roadPressOf(duty, slot){
+  var box = (dutyOf(duty) || {})[slot];
+  if (!box || box.engineAction !== "construct_road_deferred") return false;
+  if (duty !== S.duty) return false;
+  var now = (dutyOf(S.duty) || {})[S.slot];
+  return !!(now && now.engineAction === box.engineAction);
+}
+
+// AND WHETHER ANOTHER ROAD IS STILL ON OFFER, which is what keeps a press from reaching a plan no
+// turn lays -- the dead end steps 6 and 7a each had to close.
+function roadsWanted(){
+  var live = liveStillOffered(false, "roads"), i;
+  for (i = 0; i < live.length; i++)
+    if ((live[i].answers.roads || 0) > S.named_roads) return true;
+  return false;
+}
+
+// AND HOW MANY THE LONGEST PLAN STILL ON OFFER LAYS, which is what the count is out of.
+function roadsCeiling(){
+  var live = liveStillOffered(false, "roads"), most = 0, i, many;
+  for (i = 0; i < live.length; i++){
+    many = live[i].answers.roads || 0;
+    if (many > most) most = many;
+  }
+  return most;
+}
+
 // AND TAKING A BOX, WHICH IS EITHER OF THOSE TWO THINGS AND IS WRITTEN ONCE.
 //
 // BOTH WAYS INTO AN ACTION COME THROUGH HERE -- the card and the mark on the tile -- because the
@@ -10890,9 +11086,23 @@ function stepPressOf(duty, slot){
 // the step just taken and the line underneath names the whole sequence. A mixed ordination is
 // the one turn where those two are different facts.
 function takeTheBox(duty, slot){
+  // BOTH ASKED BEFORE ANYTHING IS WRITTEN, because both compare the press with the action already
+  // chosen -- and `S.duty` and `S.slot` ARE that action until they are overwritten. Asked after,
+  // the road test compared the press with itself and answered yes to every first press: choosing
+  // Construct Road from another action laid a road, took the accumulating branch, and never put
+  // the other action's tithe and arrangement down.
   var more = stepPressOf(duty, slot);
+  var another = roadPressOf(duty, slot);
   S.duty = duty;
   S.slot = slot;
+  // AND A SECOND PRESS OF CONSTRUCT ROAD LAYS ANOTHER ONE, which is the same rule one answer over:
+  // the box is the action already chosen and pressing it again adds to what it has. A road is not
+  // an `engineStep`, so it is asked for by name rather than through the step table -- two
+  // accumulating answers, each said where it is true.
+  if (another){
+    if (roadsWanted()) S.named_roads += 1;
+    return;
+  }
   if (more){
     // AND A STEP NO TURN STILL ON OFFER TAKES IS NOT ADDED AT ALL. Pressing Ordain a third time
     // where the longest turn takes two would leave the board matching nothing, with every

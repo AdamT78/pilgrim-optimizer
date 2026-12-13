@@ -43,8 +43,8 @@ CORPORA = sorted(glob.glob("scenarios/*.json")) + sorted(glob.glob("scenarios/pl
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
-# THE ELEVEN QUESTIONS THIS BOARD HAS A CONTROL FOR. The other six are published and named by the
-# status line as not askable here yet; steps 7 and 8 of the plan give them controls.
+# THE FOURTEEN QUESTIONS THIS BOARD HAS A CONTROL FOR. The other four are published and named by
+# the status line as not askable here yet; step 7c of the plan gives them controls.
 ASKED_HERE = (
     "walk", "tile", "resolution", "ordination", "tithe", "tax_i", "tax_ii", "allocation", "alms",
     # AND THE HIRE AND ITS PAYMENT, WHICH ARRIVED TOGETHER IN STEP 6 AND HAD TO. Carrying the
@@ -52,6 +52,10 @@ ASKED_HERE = (
     # agree on every other answer, so the hire separates them and nothing else does, and the
     # ambiguous count over the corpus rises from 405 to 409. The payment is what repays it, at 119.
     "hire", "payment",
+    # AND THE BUILDING A BOX NAMES, AND THE ROADS A PLAN LAYS, which arrived in step 7b. The first
+    # two are one field and two rows -- a card is named for a donation or for a construction and
+    # never for both, because each belongs to a resolution and a turn has one.
+    "donated_building", "built", "roads",
 )
 
 # AND WHICH OF THEM ARE MATCHED BY EQUALITY, which is what makes the claim below non-circular: a
@@ -111,7 +115,7 @@ def _prelude(tmpl: str) -> str:
     is what a control does, and it is this harness's job rather than the filter's.
     """
     return "\n".join([
-        "var S = {steps: [], duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
+        "var S = {steps: [], named: null, named_roads: 0, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
         "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
         "         hire: null, pay: {}};",
         "var WALK = {at: null, leaf: null};",
@@ -134,6 +138,7 @@ def _prelude(tmpl: str) -> str:
         "var NOTHING_HIRED = %s;" % _decl(tmpl, "NOTHING_HIRED"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
+        _function(tmpl, "namedUnder"),
         _table(tmpl, "ASKS"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveValuesOf"),
@@ -156,6 +161,10 @@ def _prelude(tmpl: str) -> str:
           // kind -- pressed in the order the offer spells them, which the guard below then
           // presses backwards to show the order is not an answer.
           S.steps = a.ordination.slice();
+          // AND THE BUILDING THE BOX NAMED, AND THE ROADS. One field answers both questions
+          // because they are never asked at once; whichever the offer carries is the press.
+          S.named = a.donated_building !== null ? a.donated_building : a.built;
+          S.named_roads = a.roads || 0;
           // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
           // pressing nothing, which is the whole of the live-question rule: the row works out for
           // itself whether that silence can mean "no building" here.
@@ -261,8 +270,8 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     """Falsified by a row for a question the server does not publish, or the other way about.
 
     THE TABLE IS THE ONE PLACE A QUESTION IS WRITTEN DOWN on the page, so a row naming a question
-    the sheet has never heard of is a control narrowing on nothing. The six without a row are the
-    ones steps 7 and 8 give controls to, and the status line names them as not askable yet.
+    the sheet has never heard of is a control narrowing on nothing. The four without a row are the
+    ones step 7c gives controls to, and the status line names them as not askable yet.
     """
     tmpl = TMPL.read_text(encoding="utf-8")
     rows = _ask(
@@ -283,7 +292,7 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
         % sorted(set(rows) - set(QUESTIONS))
     )
     assert sorted(set(QUESTIONS) - set(rows)) == [
-        "bank", "construct", "customs_house", "donated_building", "scriptorium", "wagon_yard",
+        "bank", "customs_house", "scriptorium", "wagon_yard",
     ], sorted(set(QUESTIONS) - set(rows))
 
 
@@ -392,6 +401,7 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
           var one = LIVE_TURN.filter(function(t){ return t.id === %s; })[0], a = one.answers, i;
           function clean(){
             S = {duty: a.tile, slot: "actionA", tithe: a.tithe, tax1: a.tax_i, tax2: [],
+                 named: null, named_roads: 0,
                  alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},
                  steps: a.ordination.slice(), hire: a.hire, pay: {}};
             SAID = {resolution: a.resolution,
@@ -602,4 +612,44 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
             counts.append(ambiguous)
     assert counts == [119, 105, 75, 45], (
         "what the ordination's steps settle has moved: %s against [119, 105, 75, 45]" % counts
+    )
+
+
+def test_the_three_smaller_answers_settle_what_step_seven_said_they_would() -> None:
+    """Falsified by any of the three quietly ceasing to separate the turns it was carried for.
+
+    THE PLAN'S FIRST BULLET FOR STEP 7, measured one answer at a time rather than as a lump. Which
+    building is given away is the heaviest in the top-level corpus and which is put up is the
+    heaviest in the playtest one, because the two corpora hold different games; the roads are
+    worth three sets and are carried because the count is a thing a player says, not because of
+    what it settles.
+
+    AND TOGETHER THEY REACH THE NUMBERS THE PLAN PREDICTED: 43 in the top-level corpus and none at
+    all in the playtest one, which is where that bullet said it would land.
+    """
+    rows = []
+    for pattern in ("scenarios/*.json", "scenarios/playtest/*.json"):
+        for extra in ((), ("donated_building",), ("built",), ("roads",),
+                      ("donated_building", "built", "roads")):
+            ambiguous = 0
+            for path in sorted(glob.glob(pattern)):
+                scenario = load_scenario(path)
+                held: dict = {}
+                for one in capture_answers(scenario.state, scenario.config)["offers"]:
+                    a = one["answers"]
+                    key = [a["tile"], a["resolution"], json.dumps(sorted(a["ordination"])),
+                           a["tithe"], a["tax_i"], json.dumps(sorted(a["tax_ii"])),
+                           json.dumps(a["allocation"]), json.dumps(a["alms"]),
+                           json.dumps(a["hire"]),
+                           json.dumps(sorted(map(tuple, a["payment"])))]
+                    key.extend(json.dumps(a[q]) for q in extra)
+                    for walked in a["walk"]["paths"]:
+                        held.setdefault(
+                            (json.dumps(walked), a["walk"]["given_up"]) + tuple(key), set()
+                        ).add(one["id"])
+                ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
+            rows.append(ambiguous)
+    assert rows == [105, 64, 92, 102, 43, 45, 40, 5, 45, 0], (
+        "what the three smaller answers settle has moved: %s against "
+        "[105, 64, 92, 102, 43, 45, 40, 5, 45, 0]" % rows
     )

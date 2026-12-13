@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import glob
 
 import pytest
 
@@ -37,7 +38,8 @@ from pilgrim.io.board.offers import (
     capture_offers,
     every_field_is_accounted_for,
 )
-from pilgrim.model.actions import AllocationMove, FullTurnAction
+from pilgrim.io.scenarios import load_scenario
+from pilgrim.model.actions import AllocationMove, FullTurnAction, action_id
 from pilgrim.model.enums import TurnResolutionType
 from pilgrim.rules.transition import legal_actions
 
@@ -474,4 +476,46 @@ def test_the_sheet_holds_over_games_that_were_actually_played() -> None:
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (
         "a played game cannot take a duty action without paying for a building that raises its "
         "yield: %s" % sorted(one for one in forced if one in DUTY_BONUS_BUILDINGS)
+    )
+
+
+def test_the_roads_a_plan_lays_are_published_as_a_number() -> None:
+    """Falsified by publishing the engine's phrase and leaving the board to read it.
+
+    A CONSTRUCT PLAN IS A SENTENCE THE ENGINE COMPOSES -- "road", or "road + road_engineer_extra_
+    road" once the Road Engineer has bought another. What a player says about it is HOW MANY, and
+    a board that counted the pluses would be a second parser for a string with one author: that is
+    finding 1 of the seam review in miniature, where the page read node ids the same way.
+
+    SO THE NUMBER CROSSES THE SEAM AND THE PHRASE DOES NOT, counted by the engine's own reader.
+    """
+    from pilgrim.rules.transition import roads_in_construct_plan
+
+    seen: set = set()
+    for path in sorted(glob.glob("scenarios/*.json")):
+        scenario = load_scenario(path)
+        actions = [
+            one for one in legal_actions(scenario.state, scenario.config)
+            if isinstance(one, FullTurnAction)
+        ]
+        if not actions:
+            continue
+        sheet = capture_offers(actions, scenario.config.board)
+        by_id = {action_id(one): one for one in actions}
+        for offer in sheet["offers"]:
+            said = offer["answers"]["roads"]
+            plan = by_id[offer["id"]].construct_plan
+            assert said is None or isinstance(said, int), (
+                "the roads answer is published as %r, so the board would have to read the "
+                "engine's own phrase" % (said,)
+            )
+            assert said == roads_in_construct_plan(plan), (
+                "the published count and the engine's own reading of %r disagree: %r against %r"
+                % (plan, said, roads_in_construct_plan(plan))
+            )
+            seen.add(said)
+    # AND THE CORPUS WITNESSES MORE THAN ONE ANSWER, or this guard is measuring a constant.
+    assert seen == {None, 1, 2, 3}, (
+        "the corpus no longer offers plans of one, two and three roads beside turns that lay "
+        "none: %s" % sorted(seen, key=str)
     )
