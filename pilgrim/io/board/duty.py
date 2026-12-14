@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from pilgrim.io.board.refusal import CannotProject
 from pilgrim.model.actions import FullTurnAction, action_id
-from pilgrim.model.enums import TurnResolutionType
+from pilgrim.model.enums import EventType, TurnResolutionType
+from pilgrim.rules.duties import produce_resource_for_resolution
 from pilgrim.rules.transition import (
     apply_action,
     duty_value_for_action,
@@ -46,7 +47,17 @@ def capture_duty(state, config, *, decision_id: str) -> dict:
         "duty_value": reading.duty_value,
         "silver_cost": reading.silver_cost,
     }
-    payload.update(_effective_duty_value(state, config, action, reading.duty_value))
+    # ONE PROJECTION, AND EVERY READING THAT NEEDS THE TURN TAKEN READS OFF IT. Taking the turn
+    # is the expensive part of this module at 2.4ms; the effective duty value and what the turn
+    # pays are two questions about the same taken turn, so it is taken once.
+    taken = _projected(state, config, action)
+    payload.update(_effective_duty_value(taken, reading.duty_value))
+    payout = _payout(taken, action, payload["effective_duty_value"])
+    if payout is not None:
+        # WHAT THE TURN PAYS IS PUBLISHED WHERE THERE IS AN ANSWER AND NOWHERE ELSE, which is the
+        # rule `majority_unlocks` below follows: a key on a turn whose payout nobody has worked
+        # out yet would read as "it pays nothing" rather than "it was not asked".
+        payload["payout"] = payout
     if action.resolution is TurnResolutionType.TAXATION:
         # ONLY TAXATION ASKS WHICH OTHER TILES PAY, so only Taxation is answered. On every other
         # duty the key would be answering a question nobody put, and an empty list would read as
@@ -66,7 +77,7 @@ def capture_duty(state, config, *, decision_id: str) -> dict:
     return payload
 
 
-def _effective_duty_value(state, config, action: FullTurnAction, base: int) -> dict:
+def _effective_duty_value(taken, base: int) -> dict:
     """What the duty value will actually be, and what raised it, asked of the turn itself.
 
     THE READING STOPS WHERE RESOLUTION STARTS, and that is written into
@@ -93,9 +104,7 @@ def _effective_duty_value(state, config, action: FullTurnAction, base: int) -> d
     reading, against a payload the board asks for once per narrowed turn rather than per offer --
     see this module's own note on why the duty value is not hung on every action.
     """
-    try:
-        taken = apply_action(state, action, config)
-    except Exception:                                                     # pragma: no cover
+    if taken is None:                                                     # pragma: no cover
         # A TURN THAT WILL NOT APPLY HAS NO EFFECTIVE VALUE TO REPORT, and the base is still true.
         # It cannot happen for a turn `legal_actions` just offered, which is the only kind that
         # reaches here; the guard is against that stopping being so without anybody noticing.
@@ -130,6 +139,88 @@ def _effective_duty_value(state, config, action: FullTurnAction, base: int) -> d
             else {"amount": amount, "source": raises[0] if len(raises) == 1 else None}
         ),
     }
+
+def _projected(state, config, action: FullTurnAction):
+    """The turn taken in a sandbox, or None where taking it fails.
+
+    THE CALLER'S STATE IS NOT TOUCHED. `apply_action` returns a new one, which is what lets this
+    module read a turn by taking it without the player having taken it.
+    """
+    try:
+        return apply_action(state, action, config)
+    except Exception:                                                     # pragma: no cover
+        return None
+
+
+def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | None:
+    """What the turn pays the seat, and what each named source added to it.
+
+    THE NUMBER ON SCREEN WAS NOT THE NUMBER THE PLAYER WAS OWED. Four of the sixteen entries in
+    `duty_enhancements.py` raise an effective duty value and the board prints those, as
+    "DV 2 + 1 (Infirmary)". The other twelve change what an action PAYS OUT, and the board said
+    nothing about any of them: a seat with Fields and a Well took Produce Wheat under a line
+    reading "Produce Wheat (DV 2)" and received four wheat.
+
+    A RAISE AND A YIELD ARE DIFFERENT SENTENCES AND STAY DIFFERENT. A raise changes how many
+    things you may do and belongs inside the DV; a yield changes what the one action pays, so the
+    DV is left alone and the bonus goes on the payout side.
+
+    PRODUCE IS ANSWERED AND NOTHING ELSE IS YET. It is the clearest case because it asks nothing:
+    the seat always takes the maximum, so its line states an outcome rather than a question and
+    never gates the confirm. Devotion, Silversmith, the Chapter House's second acolyte, the Road
+    Engineer's extra road and the Mill -- which WAIVES part of a cost rather than adding a yield,
+    and touches Give Alms and ordination -- are the rest of the twelve and are not answered here.
+
+    THE AMOUNTS ARE THE TURN'S OWN AND ARE NOT ADDED UP HERE. Applying the turn emits a bonus
+    event per source carrying `base_amount`, `total_amount` and the bonus itself, and where two
+    sources apply, one event carries both names in `player_bonus_sources` and the other is marked
+    `player_line_suppressed` -- the engine saying which event speaks for the player. So the total
+    is read from the event rather than summed from the parts, and the two are checked against
+    each other by the guard rather than by arithmetic here.
+    """
+    resource = produce_resource_for_resolution(action.resolution)
+    if resource is None or taken is None:
+        return None
+
+    extras: list[dict[str, object]] = []
+    total = effective_duty_value
+    for event in taken.events:
+        if event.event_type not in (EventType.BUILDING_BONUS, EventType.SPECIAL_ACTIVITY_BONUS):
+            continue
+        details = dict(event.details)
+        # AN EVENT THAT STATES A TOTAL IS AN EVENT ABOUT WHAT THE ACTION PAYS, and the others on a
+        # produce turn are about something else entirely: Kogge and Cloisters publish a
+        # BUILDING_BONUS for the WALK they changed, 408 of them over the corpus against 79 payouts,
+        # and the Scriptorium publishes one for an acolyte it stood in. Neither states a total,
+        # because neither is paying anybody.
+        if "total_amount" not in details:
+            continue
+        if details.get("player_line_suppressed"):
+            # ONE EVENT SPEAKS FOR THE PLAYER WHERE TWO SOURCES APPLY, and the engine marks which.
+            continue
+        total = int(details["total_amount"])
+        named = details.get("player_bonus_sources")
+        amounts = details.get("player_bonus_amounts")
+        if named is not None and amounts is not None:
+            extras.extend(
+                {"source": source, "amount": int(amount)}
+                for source, amount in zip(
+                    str(named).split(","), str(amounts).split(","), strict=True
+                )
+            )
+            continue
+        source = details.get("building") or details.get("activity")
+        amount = int(details.get("%s_bonus" % resource, 0))
+        if source is not None and amount:
+            extras.append({"source": str(source), "amount": amount})
+
+    return {
+        "resource": resource,
+        "base_amount": effective_duty_value,
+        "total_amount": total,
+        "extras": extras,
+    }
+
 
 def _offered_turn(state, config, decision_id: str) -> FullTurnAction:
     for action in legal_actions(state, config):

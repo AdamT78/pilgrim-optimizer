@@ -82,6 +82,22 @@ def effect_for_resolution(resolution: TurnResolutionType) -> DutyEffect:
         ) from exc
 
 
+_PRODUCE_RESOURCES: Mapping[TurnResolutionType, str] = {
+    TurnResolutionType.PRODUCE_WHEAT: "wheat",
+    TurnResolutionType.PRODUCE_STONE: "stone",
+}
+
+
+def produce_resource_for_resolution(resolution: TurnResolutionType) -> str | None:
+    """Which stock a produce resolution pays into, or None for a resolution that produces none.
+
+    ASKED RATHER THAN RESTATED, because the board now says what a turn PAYS and not only what the
+    tile is worth -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and a second table
+    of which action fills which stock is a second opinion that drifts.
+    """
+    return _PRODUCE_RESOURCES.get(resolution)
+
+
 def apply_produce_resolution(
     player_state: PlayerState,
     *,
@@ -90,14 +106,11 @@ def apply_produce_resolution(
     silver_cost: int,
 ) -> tuple[PlayerState, tuple[int, int, int]]:
     """Apply produce_wheat or produce_stone resolution with minority silver cost."""
-    if resolution is TurnResolutionType.PRODUCE_WHEAT:
-        stone_delta = 0
-        wheat_delta = duty_value
-    elif resolution is TurnResolutionType.PRODUCE_STONE:
-        stone_delta = duty_value
-        wheat_delta = 0
-    else:
+    resource = produce_resource_for_resolution(resolution)
+    if resource is None:
         raise ValueError(f"Unsupported produce resolution: {resolution.value}")
+    stone_delta = duty_value if resource == "stone" else 0
+    wheat_delta = duty_value if resource == "wheat" else 0
 
     silver_delta = -silver_cost
     new_resources = player_state.resources.add(
