@@ -374,3 +374,122 @@ def test_no_offered_turn_outruns_the_effective_value_the_board_will_print(
             "%s offers %d against a printed ceiling of %d"
             % (action.resolution.value, spent, ceiling)
         )
+
+
+def _produce_offers_of(actions):
+    return [
+        action
+        for action in actions
+        if isinstance(action, FullTurnAction)
+        and action.resolution
+        in (TurnResolutionType.PRODUCE_WHEAT, TurnResolutionType.PRODUCE_STONE)
+    ]
+
+
+def _hire_paid_in(taken, resource: str) -> int:
+    """What this turn's hires took out of the same stock the action pays into.
+
+    A PAYOUT AND A PRICE ARE DIFFERENT SENTENCES. The Well costs one wheat to hire and pays one
+    wheat back, so a turn's net wheat is not what the action paid: `resource_delta` is the whole
+    turn and the line speaks for the action. The hires are read off the turn's own
+    `building_hired` events and added back before the two are compared.
+    """
+    return sum(
+        int(dict(event.details).get("amount", 0))
+        for event in taken.events
+        if event.event_type is EventType.BUILDING_HIRED
+        and dict(event.details).get("resource") == resource
+    )
+
+
+def test_a_produce_offer_says_what_it_pays_and_what_each_source_added() -> None:
+    """Falsified by a line that states the duty value where the seat is owed more than it.
+
+    THE NUMBER ON SCREEN WAS NOT THE NUMBER THE PLAYER WAS OWED. A seat with Fields and a Well
+    took Produce Wheat under a line reading "Produce Wheat (DV 2)" and received four wheat. Four
+    of the sixteen entries in `duty_enhancements.py` raise the duty value and the board prints
+    those; the other twelve change what an action PAYS, and nothing said so.
+
+    AND EACH SOURCE IS NAMED SEPARATELY, because "+2" over a seat that owns one Fields and hired
+    one Well is arithmetic the player cannot check. The two are different claims on the same
+    wheat -- one came with the board, one was paid for this turn.
+    """
+    scenario = load_scenario("scenarios/produce_wheat_fields_and_well_001.json")
+    wanted = _offer_id(scenario, resolution=TurnResolutionType.PRODUCE_WHEAT)
+    payout = capture_duty(scenario.state, scenario.config, decision_id=wanted)["payout"]
+
+    assert payout["resource"] == "wheat"
+    assert payout["base_amount"] == 2
+    assert payout["total_amount"] == 4
+    assert payout["extras"] == [
+        {"source": "fields", "amount": 1},
+        {"source": "well", "amount": 1},
+    ]
+
+
+def test_a_turn_that_pays_no_stock_is_not_answered_with_a_nought() -> None:
+    """Falsified by publishing an empty payout on every other duty, which reads as "pays nothing".
+
+    ONLY PRODUCE IS ANSWERED SO FAR. Devotion and Silversmith pay piety and silver, the Chapter
+    House buys a second acolyte, the Road Engineer an extra road, and the Mill waives part of a
+    cost rather than paying anything -- none of them is worked out here yet. A key saying zero
+    would be this module answering a question nobody has put, which is the rule
+    `majority_unlocks` already follows.
+    """
+    scenario = load_scenario(_THREE_BONUS_TYPES)
+    payload = capture_duty(
+        scenario.state,
+        scenario.config,
+        decision_id=_offer_id(scenario, resolution=TurnResolutionType.TAXATION),
+    )
+
+    assert "payout" not in payload
+
+
+def test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up(corpus_actions) -> None:
+    """Falsified by a published total the turn does not pay, or a source the turn never named.
+
+    THE TOTAL IS CHECKED AGAINST THE STOCK AND THE PARTS SEPARATELY, and they are two different
+    falsifications. The stock says the player really received it; the parts say the sentence the
+    board prints adds up to it. A projection that summed its own parts would satisfy the second
+    while the player received something else.
+    """
+    checked = 0
+    for _path, scenario, actions in corpus_actions:
+        for action in _produce_offers_of(actions):
+            payout = capture_duty(
+                scenario.state, scenario.config, decision_id=action_id(action)
+            )["payout"]
+            taken = apply_action(scenario.state, action, scenario.config)
+            resource = payout["resource"]
+            player = scenario.state.active_player
+            before = getattr(scenario.state.player_state(player).resources, resource)
+            after = getattr(taken.state.player_state(player).resources, resource)
+
+            paid = after - before + _hire_paid_in(taken, resource)
+            assert payout["total_amount"] == paid, (
+                "%s publishes %d and pays %d"
+                % (action_id(action), payout["total_amount"], paid)
+            )
+            assert payout["total_amount"] == payout["base_amount"] + sum(
+                int(one["amount"]) for one in payout["extras"]
+            ), "the printed sentence does not add up to the printed total"
+            named = {
+                value
+                for event in taken.events
+                for details in (dict(event.details),)
+                for value in (
+                    str(details.get("player_bonus_sources", "")).split(",")
+                    + [details.get("building"), details.get("activity")]
+                )
+                if value
+            }
+            for one in payout["extras"]:
+                assert one["source"] in named, (
+                    "%s names %r, which the turn never reported"
+                    % (action_id(action), one["source"])
+                )
+            checked += 1
+    # A FLOOR AND NOT A COUNT, so a corpus that gains a scenario does not fail here while a
+    # corpus that stops offering produce at all does. 510 produce turns are offered today.
+    assert checked > 500, "only %d produce turns were walked; the corpus has shrunk" % checked

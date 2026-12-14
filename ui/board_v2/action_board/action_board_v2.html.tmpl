@@ -2891,8 +2891,10 @@ function phaseLine(){
   // gate below, which speaks only for a turn that is not yet one of the engine's: Taxation's
   // count exists to reach (2/2), and a turn with every answer in IS one of the engine's.
   if (LIVE_TURN && S.slot){
+    // AND A DUTY ACTION THAT ASKS NOTHING STATES WHAT IT WILL PAY, last, because every line
+    // above it describes a question still open and this one describes a turn already settled.
     var asking = taxLine() || ordLine() || nameLine() || roadLine()
-               || allocLine() || almsLine();
+               || allocLine() || almsLine() || payLine();
     if (asking) return asking;
   }
   if (LIVE_TURN && S.slot && !liveTurnMade()){
@@ -3997,6 +3999,9 @@ function takeHireOf(id){
   // AND WHATEVER IS BEING READ, because a hire changes the words in the panel: the terms line
   // stops offering a price and says the building is in effect for the rest of the turn.
   paintBuildingPanel();
+  // AND WHAT THE TURN NOW PAYS, because hiring is how a payout changes: the Well's turn and the
+  // turn without it are two offers with two payouts, and this press is what narrows between them.
+  payAsk();
   setStatus();
   return true;
 }
@@ -9859,6 +9864,97 @@ function dvText(held){
            .replace("%s", shown);
 }
 
+// ============ WHAT THE TURN PAYS, WHICH IS NOT WHAT THE TILE IS WORTH =========================
+//
+// FOUR OF THE SIXTEEN DUTY ENHANCEMENTS RAISE A DUTY VALUE AND TWELVE CHANGE A PAYOUT. This
+// board printed the four -- "DV 2 + 1 (Infirmary)" -- and said nothing about any of the twelve.
+// So a seat with Fields and a Well took Produce Wheat under a line reading "Produce Wheat (DV 2)"
+// and received four wheat: the number on screen was not the number the player was owed.
+//
+// THE AMOUNT IS THE ENGINE'S AND IS NEVER COMPOSED HERE, for dvText's reason and more sharply.
+// A yield can come from a special activity, a building the seat owns, or one this turn hires,
+// and the Chapter House's scales with a second acolyte -- so a board adding it up would be a
+// second rules engine. pilgrim/io/board/duty.py takes the turn in a sandbox and publishes what
+// the turn's own events said it paid.
+//
+// AND PRODUCE IS THE FIRST OF THE TWELVE TO GET A LINE because it asks nothing: the seat always
+// takes the maximum, so the line states an outcome rather than a question and never gates the
+// confirm.
+var PAY = null;
+var PAY_ASKING = null;
+
+// WHICH TURNS THE BOARD ASKS WHAT THEY PAY. Whether a turn HAS a payout to publish is the
+// server's answer -- it works out produce and refuses to guess the rest -- and this names the
+// ones the board asks about, so a page built before a new answer existed does not fetch a reading
+// it has no line for. A reading that comes back without a payout prints none either way.
+var PAYS = {produce_wheat: true, produce_stone: true};
+
+function payQuestion(){
+  // THE NARROWED TURN IS THE KEY AND NOT THE SOW, because hiring the Well is a different turn
+  // with a different payout, and the two are told apart by the hire press rather than the walk.
+  var made = LIVE_TURN ? liveTurnMade() : null;
+  var said = chosenResolution();
+  if (!made || !said || !said.resolution || !PAYS[said.resolution]) return null;
+  return {id: made.id, at: made.id};
+}
+
+function payReading(){
+  var q = payQuestion();
+  return (q && PAY && PAY.at === q.at) ? PAY : null;
+}
+
+// AND ASKING FOR IT ONCE, AT A HUMAN-SPEED MOMENT, which is taxAsk's rule: from the presses that
+// can change which turn is narrowed, and never from a redraw.
+function payAsk(){
+  if (!SERVED) return;
+  var q = payQuestion();
+  if (!q || (PAY && PAY.at === q.at) || PAY_ASKING === q.at) return;
+  PAY_ASKING = q.at;
+  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
+    PAY_ASKING = null;
+    PAY = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
+           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: said.payout || null};
+    render();
+  }, function(trouble){
+    PAY_ASKING = null;
+    note(String((trouble && trouble.message) || trouble));
+  });
+}
+
+// WHAT THE PAYOUT READS AS: "4 wheat (+1 Fields, +1 Well)".
+//
+// EACH SOURCE IS NAMED WITH ITS OWN AMOUNT. "+2" over a seat holding one Fields and one hired
+// Well is arithmetic the player cannot check -- the two are different claims on the same wheat,
+// one that came with the board and one paid for this turn -- and the engine publishes them
+// separately for exactly that reason.
+function payText(pays){
+  var said = GEO.lines.payoutPays
+               .replace("%s", String(pays.total_amount))
+               .replace("%s", String(pays.resource));
+  var extras = pays.extras || [], parts = [], i, named;
+  for (i = 0; i < extras.length; i++){
+    named = dvSourceName(extras[i].source);
+    parts.push((named ? GEO.lines.payoutExtra : GEO.lines.payoutExtraUnnamed)
+                 .replace("%s", String(extras[i].amount))
+                 .replace("%s", named || ""));
+  }
+  return parts.length ? said + " (" + parts.join(", ") + ")" : said;
+}
+
+function payLine(){
+  var q = payQuestion();
+  if (!q) return null;
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  var held = payReading();
+  // AND IT SAYS SO WHILE THE READING IS IN THE AIR, for taxLine's reason: a line that said
+  // nothing would leave the board looking as though the press had missed.
+  if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
+  // A READING WITHOUT A PAYOUT HAS NOTHING TO ADD, and the duty value is still the line's.
+  if (!held.pays) return null;
+  return name + " (" + dvText(held) + ") \u2014 " + payText(held.pays);
+}
+
 // THE LINE TAXATION'S QUESTIONS PUT, which no other duty action has needed.
 //
 // THE DUTY VALUE IS NAMED AND THE COUNT IS NOT TAKEN FROM IT. "DV 2" is what the tile is worth;
@@ -11279,7 +11375,7 @@ function pickDuty(slug){
 //
 // IT IS NOT ONLY FOR OPENING. The same press can close a question -- another action on the same
 // tile -- and a panel left arranging would keep offering presses for a turn nobody is taking.
-function dutyActionChosen(){ taxAsk(); allocAsk(); almsAsk(); drawPlayerBoard(); }
+function dutyActionChosen(){ taxAsk(); allocAsk(); almsAsk(); payAsk(); drawPlayerBoard(); }
 
 // THE RESOURCES AN ACTION DOES NOT OWN, PUT DOWN IN ONE PLACE.
 //

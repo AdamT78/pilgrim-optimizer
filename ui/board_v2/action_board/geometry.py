@@ -1528,6 +1528,27 @@ LINES = {
     # AND THE MOMENT BEFORE THAT READING ARRIVES. One fetch, at a human-speed moment, but a
     # line that said nothing would leave the board looking as though the press had missed.
     "dutyValueReading": "reading the duty value",
+    # AND WHAT THE TURN PAYS, WHICH IS NOT THE SAME NUMBER AS WHAT THE TILE IS WORTH.
+    #
+    # FOUR OF THE SIXTEEN DUTY ENHANCEMENTS RAISE A DUTY VALUE AND TWELVE CHANGE A PAYOUT, and
+    # this board printed the four and said nothing about the twelve. A seat with Fields and a
+    # Well took Produce Wheat under "Produce Wheat (DV 2)" and received four wheat: the number on
+    # screen was not the number the player was owed.
+    # A RAISE AND A YIELD ARE DIFFERENT SENTENCES. A raise changes how many things you may do, so
+    # it goes inside the DV as "2 + 1 (Infirmary)"; a yield changes what the one action pays, so
+    # the DV is left alone and the amount is stated after it.
+    # AND PRODUCE STATES AN OUTCOME RATHER THAN ASKING A QUESTION, which is why it is the first
+    # of the twelve to get a line: the seat always takes the maximum, so there is nothing here to
+    # answer and the line never gates the confirm.
+    "payoutPays": "%s %s",
+    # AND EACH SOURCE IS NAMED WITH ITS OWN AMOUNT, because "+2" over a seat holding a Fields and
+    # a hired Well is arithmetic the player cannot check: the two are different claims on the
+    # same wheat, one that came with the board and one that was paid for this turn.
+    "payoutExtra": "+%s %s",
+    # AND WITHOUT THE NAME WHERE THIS BOARD HAS NO WORDING FOR THE SOURCE, which is
+    # `dutyValueBonusUnnamed`'s rule: a served game can pay a bonus from something added after
+    # this page was built, and the amount is still true.
+    "payoutExtraUnnamed": "+%s",
     # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
     # the arrangement COSTS and never how many times the player has pressed. The engine throws
     # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot

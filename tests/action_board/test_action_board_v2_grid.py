@@ -803,6 +803,24 @@ def _alloc_absent(tmpl) -> str:
         _alms_absent(tmpl),
         _ord_absent(tmpl),
         _name_quiet(tmpl),
+        _pay_absent(tmpl),
+    ])
+
+
+def _pay_absent(tmpl) -> str:
+    """The payout line, for a prelude with no turn narrowed to.
+
+    ONE FUNCTION PINNED AND THE REST LIFTED, by _alloc_absent's rule: payQuestion reads the turn
+    the board has narrowed to, which these harnesses do not have, and the board's own answer with
+    no produce turn narrowed is null. `phaseLine` gives the payout line its chance to speak like
+    every other, so a harness driving it reaches this whether it means to or not.
+    """
+    return "\n".join([
+        "var PAY = null, PAY_ASKING = null;",
+        "function payQuestion(){ return null; }",
+        _function(tmpl, "payReading"),
+        _function(tmpl, "payText"),
+        _function(tmpl, "payLine"),
     ])
 
 
@@ -13578,6 +13596,9 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function paintBuildingSites(){}",
         "function paintBuildingPanel(){}",
         "function setStatus(){}",
+        # AND THE PRESS ASKS WHAT THE TURN NOW PAYS, counted here so the harness can say it did.
+        "var ASKED_PAY = 0;",
+        "function payAsk(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
         _function(tmpl, "hireableNow"),
         _function(tmpl, "takeHireOf"),
@@ -17052,6 +17073,10 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}]};",
         "function seatIndexOf(){ return 0; }",
         "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        # AND WHAT THE TURN NOW PAYS IS RE-READ, because hiring is how a payout changes. Counted
+        # rather than stubbed silently, so the press's own asking is witnessed below.
+        "var ASKED_PAY = 0;",
+        "function payAsk(){ ASKED_PAY++; }",
         _function(tmpl, "takeHireOf"),
         _function(tmpl, "clearHires"),
     ]), """(function(){
@@ -17060,6 +17085,7 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
       S.pay.well = "stone";
       S.used.scriptorium = true; S.bankSilver = 2; S.bankFor = "mill";
       out.answered = S.hire;
+      out.asked = ASKED_PAY;
       out.painted = BUILDINGS.rows[0].hiredBy;
       clearHires();
       out.afterRedo = S.hire;
@@ -17073,6 +17099,11 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
     assert got["answered"] == "well", (
         "pressing Hire repainted the card and recorded no answer, so the filter cannot see it"
     )
+    # AND THE PRESS ASKS WHAT THE TURN NOW PAYS. Hiring the Well is a different turn with a
+    # different payout, and the reading is held per turn -- so a press that did not ask would
+    # leave the line reading the amount of the turn the player has just moved off.
+    assert got["asked"] == 1, (
+        "the hire press did not ask for the payout of the turn it narrowed to: %s" % got["asked"])
     assert got["painted"] == 0, "the press stopped marking the card it answers for"
     assert got["afterRedo"] is None and got["payAfterRedo"] == 0, (
         "redo turn left the hire and its payment in the filter: %r" % (got,)
@@ -17968,3 +17999,184 @@ def test_the_turn_survives_a_committed_step_and_nothing_else(tmpl):
     assert read.index("S.step = {building: null") < read.index("if (!KEEPING_THE_TURN){"), (
         "the half-built step is only put down when the turn is, so the card just used stays "
         "named")
+
+
+# ---- WHAT THE TURN PAYS, which is not what the tile is worth -------------------------------
+
+_PAY_DUTY = 1
+
+
+def _pay_offer(resolution="produce_wheat", hire=None):
+    """One produce turn the engine is offering, spelled the way `fields` spells it."""
+    ident = "turn:sow:0:1:duty:%d:action:%s" % (_PAY_DUTY, resolution)
+    return {"type": "FullTurnAction",
+            "decision_id": ident + (":hire_building:" + hire if hire else ""),
+            "fields": {"origin": 0, "route": [1], "selected_duty": _PAY_DUTY,
+                       "resolution": resolution, "allocation_moves": [],
+                       "ordination_steps": [], "tithe_resource": None,
+                       "hired_building_id": hire}}
+
+
+def _pay_prelude(tmpl, geo, offers=None):
+    g = geo.as_dict()
+    return "\n".join([
+        "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
+                                      "livePhase": g["livePhase"], "sowPhase": g["sowPhase"],
+                                      "lines": g["lines"]}),
+        "var TITHE = %s;" % json.dumps(_tithe_token()),
+        'var TITHE_SLOT = "tithe";',
+        "var POS = %s;" % json.dumps({"produce": _PAY_DUTY}),
+        "function sowPos(slug){ return POS[slug] === undefined ? -1 : POS[slug]; }",
+        'var DUTIES = {produce: {actionA: {name: "Produce Wheat",'
+        ' engineAction: "produce_wheat", engineStep: null}}};',
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function canTitheAt(){ return true; }",
+        "var SERVED = true, drawn = 0;",
+        "function render(){ drawn++; }",
+        "function note(said){ NOTED.push(said); } var NOTED = [];",
+        _dv_tables(),
+        "var PAY = null, PAY_ASKING = null;",
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' bankFor: null, duty: "produce", slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase,"
+        " hand: [], resolved: false};",
+        "var LIVE_END = null, SETUP_SOW = null;",
+        # THE WALK STANDS NOWHERE AND THE SOW IS ALREADY WALKED, which is the moment a payout is
+        # stated in: the acolytes have landed and the turn is waiting for its confirm.
+        'var WALK = {at: null, leaf: "0/1"};',
+        _walk_quiet(tmpl),
+        # ALLOCATION AND GIVE ALMS ANSWER FOR THEMSELVES HERE TOO, for the reason _alloc_quiet
+        # gives: the narrowing table runs their code whatever a harness was built for, and with
+        # Produce chosen they answer exactly as they do on the board.
+        _alloc_quiet(tmpl),
+        _alms_quiet(tmpl),
+        "var LEGAL = {action: %s};" % json.dumps(
+            [_offered(one) for one in (offers if offers is not None else [_pay_offer()])]),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "sowKey"),
+        _function(tmpl, "chosenResolution"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _function(tmpl, "liveTurnMade"),
+        "var LIVE_TURN = liveTurnOffers();",
+        # AND THE TREE THESE OFFERS WERE REACHED THROUGH, for the reason
+        # _walk_tree_from_the_offers gives: the filter asks the tree which turns the walk has
+        # reached, so a harness standing on an id no node produced narrows everything away.
+        _walk_tree_from_the_offers(),
+        "var PAYS = %s;" % json.dumps({"produce_wheat": True, "produce_stone": True}),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
+        _function(tmpl, "payQuestion"),
+        _function(tmpl, "payReading"),
+        _function(tmpl, "payText"),
+        _function(tmpl, "payLine"),
+        # A READING IS PUT IN BY HAND HERE, because what the server answers is guarded against the
+        # engine in tests/test_board_duty_payload.py and this is about the sentence.
+        "function reading(pays, bonus, silver){"
+        " PAY = {at: payQuestion().id, value: 2, effective: 2 + (bonus ? bonus.amount : 0),"
+        " bonus: bonus || null, silver: silver || 0, pays: pays}; }",
+    ])
+
+
+@needs_node
+def test_the_line_says_what_a_produce_turn_pays_and_names_every_source(tmpl, geo):
+    """RUN, NOT READ: the sentence a produce turn's line prints, from the server's own reading.
+
+    THE NUMBER ON SCREEN WAS NOT THE NUMBER THE PLAYER WAS OWED. Four of the sixteen entries in
+    `duty_enhancements.py` raise a duty value and this board printed those; the other twelve
+    change what an action PAYS and it said nothing about any of them. A seat with Fields and a
+    Well took Produce Wheat under "Produce Wheat (DV 2)" and received four wheat.
+
+    EACH SOURCE IS NAMED WITH ITS OWN AMOUNT, because "+2" over a seat holding one Fields and one
+    hired Well is arithmetic the player cannot check.
+
+    AND THE DUTY VALUE IS LEFT ALONE. A raise changes how many things you may do and belongs
+    inside the DV; a yield changes what the one action pays and goes after it. A line that added a
+    yield into the DV would print "DV 4" over a tile with a 2 on it.
+
+    Falsify: add the yield into the duty value; print the total without the parts; print the
+    parts without naming them; name a source this board has no wording for; print a payout the
+    reading does not carry; print the base where the reading carries a total.
+    """
+    pre = _pay_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " out.unread = payLine();"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 4,"
+        "   extras: [{source: 'fields', amount: 1}, {source: 'well', amount: 1}]});"
+        " out.both = payLine();"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 2, extras: []});"
+        " out.plain = payLine();"
+        " reading({resource: 'wheat', base_amount: 1, total_amount: 2,"
+        "   extras: [{source: 'well', amount: 1}]}, null, 1);"
+        " out.silver = payLine();"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 3,"
+        "   extras: [{source: 'nothing_this_board_knows', amount: 1}]});"
+        " out.unnamed = payLine();"
+        " reading(null);"
+        " out.noPayout = payLine();"
+        " return out; })()")
+
+    name = "Produce Wheat"
+    assert got["unread"] == name + " — " + geo.as_dict()["lines"]["dutyValueReading"], (
+        "before the reading arrives the line says %r, so the press looks as though it missed"
+        % got["unread"])
+    assert got["both"] == name + " (DV 2) — 4 wheat (+1 Fields, +1 Well)", (
+        "a seat owed four wheat from two sources reads %r" % got["both"])
+    assert got["plain"] == name + " (DV 2) — 2 wheat", (
+        "a turn nothing added to reads %r, so the board invents a parenthesis" % got["plain"])
+    assert got["silver"] == name + " (DV 2, 1 silver) — 2 wheat (+1 Well)", (
+        "a minority paying for its own tile reads %r" % got["silver"])
+    assert got["unnamed"] == name + " (DV 2) — 3 wheat (+1)", (
+        "a source this board has no wording for reads %r; the amount is still true"
+        % got["unnamed"])
+    assert got["noPayout"] is None, (
+        "a reading carrying no payout printed %r rather than leaving the line to others"
+        % got["noPayout"])
+
+
+@needs_node
+def test_the_payout_is_re_read_when_the_hire_press_changes_which_turn_it_is(tmpl, geo):
+    """RUN, NOT READ: hiring the Well is a different turn, and a payout belongs to one turn.
+
+    THE UNPRESSED BOARD HAS ALREADY NARROWED TO THE TURN THAT HIRES NOTHING, by the live-question
+    rule: "not hiring" is among the values the offers hold, so the silence is an answer. So the
+    line states what the plain turn pays, and the hire press moves it to the other turn.
+
+    AND THE READING IS KEYED ON THE TURN AND NOT ON THE SOW, which both turns share. Keyed on the
+    sow, the hired turn would print the plain turn's amount -- the one number on this board a
+    player would have no way of catching, because it is only wrong by exactly the bonus they just
+    paid for.
+
+    Falsify: key the reading on the sow; keep showing the old reading after the press; narrow to
+    the hired turn before anybody presses Hire.
+    """
+    pre = _pay_prelude(tmpl, geo, offers=[_pay_offer(), _pay_offer(hire="well")])
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " out.plainKey = payQuestion().id;"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 2, extras: []});"
+        " out.plainLine = payLine();"
+        " S.hire = 'well';"
+        " out.hiredKey = payQuestion().id;"
+        " out.stale = payLine();"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 3,"
+        "   extras: [{source: 'well', amount: 1}]});"
+        " out.hiredLine = payLine();"
+        " return out; })()")
+
+    name = "Produce Wheat"
+    plain = "turn:sow:0:1:duty:1:action:produce_wheat"
+    assert got["plainKey"] == plain, (
+        "an unpressed hire reads as the turn that hires nothing, and the key says %r"
+        % got["plainKey"])
+    assert got["plainLine"] == name + " (DV 2) — 2 wheat"
+    assert got["hiredKey"] == plain + ":hire_building:well", (
+        "the hire press did not move the question to the turn it narrowed to: %r"
+        % got["hiredKey"])
+    assert got["stale"] == name + " — " + geo.as_dict()["lines"]["dutyValueReading"], (
+        "after the press the board printed %r, which is the other turn's amount"
+        % got["stale"])
+    assert got["hiredLine"] == name + " (DV 2) — 3 wheat (+1 Well)", (
+        "the hired turn reads %r" % got["hiredLine"])
