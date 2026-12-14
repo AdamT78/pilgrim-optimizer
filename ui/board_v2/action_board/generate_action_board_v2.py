@@ -71,6 +71,10 @@ import hood                                 # noqa: E402  board_v2's own copy of
 import friar                                # noqa: E402  and the drawn alternative to it
 import geometry as G                        # noqa: E402
 
+# THE DORMANT ROUND END, FROM THE ENGINE'S SIDE OF THE SEAM. The build states no reading of its
+# own: it hands the page the same shape a served game would, with nothing running in it.
+from pilgrim.io.board.round_end import DORMANT as ROUND_END_DORMANT   # noqa: E402
+
 # THE CUES THIS BOARD ASKS FOR, which is v1's two and one more.
 #
 # `place` is an acolyte landing and `lift` is a fistful being picked up off a misted tile.
@@ -1826,6 +1830,10 @@ def build() -> tuple[str, list]:
         # THE TWELVE, AND WHICH ROUND THE BOARD IS STANDING IN. See building_stack().
         "__BUILDINGS__": json.dumps(building_stack()),
         "__SEATS__": json.dumps(seat_tables()),
+        # WHERE THE ROUND END STANDS, WHICH IN A BUILD IS NOWHERE. See round_end.DORMANT: the
+        # recordings this build reads are regions of a position in the middle of a round, so
+        # there is no round end to project. A served game refreshes it at every position.
+        "__ROUND_END__": json.dumps(dict(ROUND_END_DORMANT)),
         # THE TWO STATIC TABLES THE PAGE JOINS A PAYLOAD TO. Neither depends on the
         # position: the catalogue is the same 24 buildings in every game, and the six
         # Special Activity names are the board's own wording. Inlining them is what lets

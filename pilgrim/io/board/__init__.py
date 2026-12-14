@@ -10,6 +10,7 @@ from pilgrim.io.board.buildings import capture_buildings
 from pilgrim.io.board.duty import capture_duty
 from pilgrim.io.board.seats import capture_seats
 from pilgrim.io.board.offers import capture_answers, capture_offers
+from pilgrim.io.board.round_end import capture_round_end
 from pilgrim.io.board.sow import capture_sow
 from pilgrim.io.board.refusal import CannotProject
 
@@ -19,6 +20,7 @@ __all__ = [
     "capture_duty",
     "capture_answers",
     "capture_offers",
+    "capture_round_end",
     "capture_seats",
     "capture_sow",
 ]
