@@ -247,6 +247,41 @@ class _ResolvedGrainStoreConversion:
 
 
 @dataclass(frozen=True, slots=True)
+class _OrdinationSeed:
+    """One store an ordination's step sequences may be enumerated from, and what it costs.
+
+    SEVEN BLOCKS SAID THIS FOUR TIMES. An ordination is enumerated from a seat's wheat -- a step
+    costs one and a seat may take as many as it holds -- and there are four stores to ask about:
+    the seat as it stands, the seat with its silver standing in for wheat where the Bank will pay,
+    and the seat with a hire's wheat already gone where this turn hires the Infirmary or the Mill.
+    Each was written out with its own sequences, its own price, its own affordability check and its
+    own bank variants, and the differences between them were four flag spellings deep in three
+    hundred lines.
+
+    THE MILL BUG LIVED IN FOUR OF THEM AT ONCE. "The waiver is of the spending and not of the
+    holding" had to be applied to four separate seeds, and `mill_active` was spelled three ways
+    across the seven blocks -- `no_hire_mill_active`, which was a plain alias, `owns_active_mill`
+    and a bare `True`. One seed in a list is one place to fix.
+
+    `spans` is which lengths this store may be asked for: the plain one up to the duty value, and
+    the Infirmary's extra step beyond it. A hired Infirmary buys nothing but that extra step, so
+    its seed carries the bonus span alone.
+
+    `offers_the_turn` is false for the Bank's seed and true for every other, which is the one real
+    asymmetry here: the Bank's silver standing in for wheat makes a turn legal that the seat cannot
+    otherwise afford, so that seed publishes only the variants that spend the silver, and never the
+    plain turn it could not pay for.
+    """
+
+    player_state: PlayerState
+    mill_active: bool
+    spans: tuple[int, ...]
+    offers_the_turn: bool = True
+    hired_building_id: str | None = None
+    option: _HirePaymentOption | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class _HirePaymentOption:
     """One way of paying for one hire: the resource, and the source resolved to expect it.
 
@@ -1787,290 +1822,156 @@ def _legal_full_turn_actions_for_state(
                     owns_active_mill = (
                         mill_source.source_type == "own_active" and mill_source.usable
                     )
-                    no_hire_mill_active = owns_active_mill
                     # THE MILL WAIVES THE SPENDING AND NOT THE HOLDING, which is what the card
                     # says: the duties "do not expend wheat if the player holds up to 2 wheat",
                     # and a third "must be held and spent". So the wheat is shown and kept, not
                     # conjured -- and the sequences a seat may take are limited by the wheat it
                     # actually has, exactly as they are without a Mill.
                     #
-                    # IT USED TO ADD TWO WHEAT HERE, so a seat holding none was offered two
+                    # IT USED TO ADD TWO WHEAT TO THE SEED, so a seat holding none was offered two
                     # ordination steps and a seat holding none was offered two wheat of alms.
-                    # Measured over the committed corpus: 20 offers named more wheat than the
-                    # seat held, 11 of them the Mill's doing and the rest the Bank's, which
+                    # Measured over the committed corpus at the time: 20 offers named more wheat
+                    # than the seat held, and the eleven that remain are all the Bank's, which
                     # really does pay.
-                    no_hire_player_state = _player_state_with_wheat_delta(
-                        player_state,
-                        wheat_delta=0,
-                    )
-                    if no_hire_player_state is not None:
-                        base_sequences = legal_ordination_step_sequences(
-                            no_hire_player_state,
-                            max_steps=duty_value,
+                    #
+                    # AND IT IS ONE SEED IN A LIST BECAUSE IT WAS FOUR BLOCKS. The same rule had to
+                    # be applied in four places and the flag was spelled three ways between them;
+                    # the stores an ordination may be enumerated from are now named once each and
+                    # walked by one loop.
+                    seeds: list[_OrdinationSeed] = []
+                    # AND THE SPANS ARE THE SAME TWO EVERYWHERE THE INFIRMARY IS OWNED: the plain
+                    # lengths up to the duty value, and the one step beyond it the Infirmary buys.
+                    spans = (duty_value,) + ((duty_value + 1,) if owns_active_infirmary else ())
+
+                    plain_seed = _player_state_with_wheat_delta(player_state, wheat_delta=0)
+                    if plain_seed is not None:
+                        seeds.append(
+                            _OrdinationSeed(
+                                player_state=plain_seed,
+                                mill_active=owns_active_mill,
+                                spans=spans,
+                            )
                         )
-                        for step_sequence in base_sequences:
-                            required_wheat = _ordination_wheat_cost(
-                                len(step_sequence),
-                                mill_active=no_hire_mill_active,
-                            )
-                            if not _can_afford_resolution_costs(
-                                player_state,
-                                required_silver=silver_cost,
-                                required_wheat=required_wheat,
-                            ):
-                                continue
-                            base_action = FullTurnAction(
-                                origin=origin,
-                                route=route,
-                                selected_duty=duty_position,
-                                resolution=TurnResolutionType.ORDINATION,
-                                ordination_steps=step_sequence,
-                            )
-                            actions.add_if_new(base_action)
-                            if bank_modifier_allowed_for_turn:
-                                _append_bank_payment_variants_for_action(
-                                    action=base_action,
-                                    state_for_action=state_for_turn,
-                                    required_silver=silver_cost,
-                                    required_wheat=required_wheat,
-                                )
 
-                        if owns_active_infirmary:
-                            bonus_sequences = legal_ordination_step_sequences(
-                                no_hire_player_state,
-                                max_steps=duty_value + 1,
-                            )
-                            for step_sequence in bonus_sequences:
-                                if len(step_sequence) <= duty_value:
-                                    continue
-                                required_wheat = _ordination_wheat_cost(
-                                    len(step_sequence),
-                                    mill_active=no_hire_mill_active,
-                                )
-                                if not _can_afford_resolution_costs(
-                                    player_state,
-                                    required_silver=silver_cost,
-                                    required_wheat=required_wheat,
-                                ):
-                                    continue
-                                bonus_action = FullTurnAction(
-                                    origin=origin,
-                                    route=route,
-                                    selected_duty=duty_position,
-                                    resolution=TurnResolutionType.ORDINATION,
-                                    ordination_steps=step_sequence,
-                                )
-                                actions.add_if_new(bonus_action)
-                                if bank_modifier_allowed_for_turn:
-                                    _append_bank_payment_variants_for_action(
-                                        action=bonus_action,
-                                        state_for_action=state_for_turn,
-                                        required_silver=silver_cost,
-                                        required_wheat=required_wheat,
-                                    )
-
-                    # Bank can make otherwise-unaffordable Ordination wheat costs legal.
-                    # AND THE BANK'S SILVER STANDS IN FOR WHEAT, which is a different thing
-                    # from the Mill's waiver: the Bank PAYS, so there is no wheat to hold.
-                    bank_sequence_seed = _player_state_with_wheat_delta(
+                    # THE BANK'S SILVER STANDS IN FOR WHEAT, which is a different thing from the
+                    # Mill's waiver: the Bank PAYS, so there is no wheat to hold. Its seed offers
+                    # no plain turn -- the seat cannot afford one -- and publishes only the
+                    # variants that spend the silver.
+                    bank_seed = _player_state_with_wheat_delta(
                         player_state,
                         wheat_delta=player_resources.silver,
                     )
                     if (
                         bank_modifier_allowed_for_turn
-                        and bank_sequence_seed is not None
+                        and bank_seed is not None
                         and player_resources.silver > 0
                     ):
-                        bank_base_sequences = legal_ordination_step_sequences(
-                            bank_sequence_seed,
-                            max_steps=duty_value,
+                        seeds.append(
+                            _OrdinationSeed(
+                                player_state=bank_seed,
+                                mill_active=owns_active_mill,
+                                spans=spans,
+                                offers_the_turn=False,
+                            )
                         )
-                        for step_sequence in bank_base_sequences:
-                            required_wheat = _ordination_wheat_cost(
-                                len(step_sequence),
-                                mill_active=no_hire_mill_active,
+
+                    # A HIRED INFIRMARY BUYS THE EXTRA STEP AND NOTHING ELSE, so its seed carries
+                    # the bonus span alone: the lengths up to the duty value are the plain seed's
+                    # and were already offered without paying for anything.
+                    for hire_option in _legal_hire_payment_options(
+                        source=infirmary_source,
+                        player_state=player_state,
+                    ):
+                        hired_seat = _player_state_with_wheat_delta(
+                            player_state,
+                            wheat_delta=-_hire_wheat_cost(hire_option.source),
+                        )
+                        if hired_seat is not None:
+                            seeds.append(
+                                _OrdinationSeed(
+                                    player_state=hired_seat,
+                                    mill_active=owns_active_mill,
+                                    spans=(duty_value + 1,),
+                                    hired_building_id="infirmary",
+                                    option=hire_option,
+                                )
                             )
-                            base_action = FullTurnAction(
-                                origin=origin,
-                                route=route,
-                                selected_duty=duty_position,
-                                resolution=TurnResolutionType.ORDINATION,
-                                ordination_steps=step_sequence,
+
+                    # AND A MILL HIRED THIS TURN WAIVES THIS TURN'S WHEAT, which is why its seed is
+                    # the only one that does not ask whether the Mill is owned.
+                    for hire_option in _legal_hire_payment_options(
+                        source=mill_source,
+                        player_state=player_state,
+                    ):
+                        hired_seat = _player_state_with_wheat_delta(
+                            player_state,
+                            wheat_delta=-_hire_wheat_cost(hire_option.source),
+                        )
+                        if hired_seat is not None:
+                            seeds.append(
+                                _OrdinationSeed(
+                                    player_state=hired_seat,
+                                    mill_active=True,
+                                    spans=spans,
+                                    hired_building_id="mill",
+                                    option=hire_option,
+                                )
                             )
-                            _append_bank_payment_variants_for_action(
-                                action=base_action,
-                                state_for_action=state_for_turn,
-                                required_silver=silver_cost,
-                                required_wheat=required_wheat,
-                            )
-                        if owns_active_infirmary:
-                            bank_bonus_sequences = legal_ordination_step_sequences(
-                                bank_sequence_seed,
-                                max_steps=duty_value + 1,
-                            )
-                            for step_sequence in bank_bonus_sequences:
-                                if len(step_sequence) <= duty_value:
+
+                    for seed in seeds:
+                        hired_source = None if seed.option is None else seed.option.source
+                        for max_steps in seed.spans:
+                            for step_sequence in legal_ordination_step_sequences(
+                                seed.player_state,
+                                max_steps=max_steps,
+                            ):
+                                # THE BONUS SPAN IS ONLY THE STEP BEYOND THE DUTY VALUE. It is
+                                # enumerated to one more than the plain span and so holds every
+                                # shorter sequence as well, which the plain span has already
+                                # offered -- `add_if_new` would absorb them, and a seed that
+                                # offers no plain turn has nothing to absorb them against.
+                                if max_steps > duty_value and len(step_sequence) <= duty_value:
                                     continue
                                 required_wheat = _ordination_wheat_cost(
                                     len(step_sequence),
-                                    mill_active=no_hire_mill_active,
+                                    mill_active=seed.mill_active,
                                 )
-                                bonus_action = FullTurnAction(
+                                action = FullTurnAction(
                                     origin=origin,
                                     route=route,
                                     selected_duty=duty_position,
                                     resolution=TurnResolutionType.ORDINATION,
                                     ordination_steps=step_sequence,
-                                )
-                                _append_bank_payment_variants_for_action(
-                                    action=bonus_action,
-                                    state_for_action=state_for_turn,
-                                    required_silver=silver_cost,
-                                    required_wheat=required_wheat,
-                                )
-
-                    for hire_option in _legal_hire_payment_options(
-                        source=infirmary_source,
-                        player_state=player_state,
-                    ):
-                        hired_infirmary_player_state = _player_state_with_wheat_delta(
-                            player_state,
-                            wheat_delta=-_hire_wheat_cost(hire_option.source),
-                        )
-                        if hired_infirmary_player_state is not None:
-                            bonus_sequences = legal_ordination_step_sequences(
-                                hired_infirmary_player_state,
-                                max_steps=duty_value + 1,
-                            )
-                            for step_sequence in bonus_sequences:
-                                if len(step_sequence) <= duty_value:
-                                    continue
-                                required_wheat = _ordination_wheat_cost(
-                                    len(step_sequence),
-                                    mill_active=owns_active_mill,
-                                )
-                                if not _can_afford_resolution_costs(
-                                    player_state,
-                                    required_silver=silver_cost,
-                                    required_wheat=required_wheat,
-                                    hired_source=hire_option.source,
-                                ):
-                                    continue
-                                hired_infirmary_action = _with_hire_payment_fields(
-                                    FullTurnAction(
-                                        origin=origin,
-                                        route=route,
-                                        selected_duty=duty_position,
-                                        resolution=TurnResolutionType.ORDINATION,
-                                        ordination_steps=step_sequence,
-                                        hired_building_id="infirmary",
-                                        hired_building_source=(
-                                            _hired_building_source_label(hire_option.source)
-                                        ),
+                                    hired_building_id=seed.hired_building_id,
+                                    hired_building_source=(
+                                        None
+                                        if seed.option is None
+                                        else _hired_building_source_label(seed.option.source)
                                     ),
-                                    option=hire_option,
                                 )
-                                actions.add_if_new(hired_infirmary_action)
-                                if bank_modifier_allowed_for_turn:
-                                    _append_bank_payment_variants_for_action(
-                                        action=hired_infirmary_action,
-                                        state_for_action=state_for_turn,
-                                        required_silver=silver_cost,
-                                        required_wheat=required_wheat,
-                                        hired_source=hire_option.source,
+                                if seed.option is not None:
+                                    action = _with_hire_payment_fields(
+                                        action,
+                                        option=seed.option,
                                     )
-
-                    for hire_option in _legal_hire_payment_options(
-                        source=mill_source,
-                        player_state=player_state,
-                    ):
-                        hired_mill_player_state = _player_state_with_wheat_delta(
-                            player_state,
-                            wheat_delta=-_hire_wheat_cost(hire_option.source),
-                        )
-                        if hired_mill_player_state is not None:
-                            base_sequences = legal_ordination_step_sequences(
-                                hired_mill_player_state,
-                                max_steps=duty_value,
-                            )
-                            for step_sequence in base_sequences:
-                                required_wheat = _ordination_wheat_cost(
-                                    len(step_sequence),
-                                    mill_active=True,
-                                )
-                                if not _can_afford_resolution_costs(
-                                    player_state,
-                                    required_silver=silver_cost,
-                                    required_wheat=required_wheat,
-                                    hired_source=hire_option.source,
-                                ):
-                                    continue
-                                hired_mill_action = _with_hire_payment_fields(
-                                    FullTurnAction(
-                                        origin=origin,
-                                        route=route,
-                                        selected_duty=duty_position,
-                                        resolution=TurnResolutionType.ORDINATION,
-                                        ordination_steps=step_sequence,
-                                        hired_building_id="mill",
-                                        hired_building_source=(
-                                            _hired_building_source_label(hire_option.source)
-                                        ),
-                                    ),
-                                    option=hire_option,
-                                )
-                                actions.add_if_new(hired_mill_action)
-                                if bank_modifier_allowed_for_turn:
-                                    _append_bank_payment_variants_for_action(
-                                        action=hired_mill_action,
-                                        state_for_action=state_for_turn,
-                                        required_silver=silver_cost,
-                                        required_wheat=required_wheat,
-                                        hired_source=hire_option.source,
-                                    )
-
-                            if owns_active_infirmary:
-                                bonus_sequences = legal_ordination_step_sequences(
-                                    hired_mill_player_state,
-                                    max_steps=duty_value + 1,
-                                )
-                                for step_sequence in bonus_sequences:
-                                    if len(step_sequence) <= duty_value:
-                                        continue
-                                    required_wheat = _ordination_wheat_cost(
-                                        len(step_sequence),
-                                        mill_active=True,
-                                    )
+                                if seed.offers_the_turn:
                                     if not _can_afford_resolution_costs(
                                         player_state,
                                         required_silver=silver_cost,
                                         required_wheat=required_wheat,
-                                        hired_source=hire_option.source,
+                                        hired_source=hired_source,
                                     ):
                                         continue
-                                    hired_mill_bonus_action = _with_hire_payment_fields(
-                                        FullTurnAction(
-                                            origin=origin,
-                                            route=route,
-                                            selected_duty=duty_position,
-                                            resolution=TurnResolutionType.ORDINATION,
-                                            ordination_steps=step_sequence,
-                                            hired_building_id="mill",
-                                            hired_building_source=(
-                                                _hired_building_source_label(hire_option.source)
-                                            ),
-                                        ),
-                                        option=hire_option,
-                                    )
-                                    actions.add_if_new(hired_mill_bonus_action)
-                                    if bank_modifier_allowed_for_turn:
-                                        _append_bank_payment_variants_for_action(
-                                            action=hired_mill_bonus_action,
-                                            state_for_action=state_for_turn,
-                                            required_silver=silver_cost,
-                                            required_wheat=required_wheat,
-                                            hired_source=hire_option.source,
-                                        )
+                                    actions.add_if_new(action)
+                                    if not bank_modifier_allowed_for_turn:
+                                        continue
+                                _append_bank_payment_variants_for_action(
+                                    action=action,
+                                    state_for_action=state_for_turn,
+                                    required_silver=silver_cost,
+                                    required_wheat=required_wheat,
+                                    hired_source=hired_source,
+                                )
                 elif TurnResolutionType.TAXATION in category_actions:
                     strength = _taxation_duty_strength_for_position(
                         state,
