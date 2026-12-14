@@ -9890,12 +9890,19 @@ var PAY_ASKING = null;
 var PAYS = {produce_wheat: true, produce_stone: true,
             clerical_devotion: true, clerical_silversmith: true};
 
+// AND WHICH TURNS THE BOARD ASKS WHAT THEY COST, which is a different list because a waiver is a
+// different sentence. The Mill waives the spending of up to two wheat on Give Alms and on
+// ordination, and those two pay no stock at all -- so no turn is in both tables, and the reading
+// carries at most one of the two answers.
+var COSTS = {ordination: true, give_alms_paid: true};
+
 function payQuestion(){
   // THE NARROWED TURN IS THE KEY AND NOT THE SOW, because hiring the Well is a different turn
   // with a different payout, and the two are told apart by the hire press rather than the walk.
   var made = LIVE_TURN ? liveTurnMade() : null;
   var said = chosenResolution();
-  if (!made || !said || !said.resolution || !PAYS[said.resolution]) return null;
+  if (!made || !said || !said.resolution) return null;
+  if (!PAYS[said.resolution] && !COSTS[said.resolution]) return null;
   return {id: made.id, at: made.id};
 }
 
@@ -9914,7 +9921,8 @@ function payAsk(){
   askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
     PAY_ASKING = null;
     PAY = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
-           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: said.payout || null};
+           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: said.payout || null,
+           costs: said.cost || null};
     render();
   }, function(trouble){
     PAY_ASKING = null;
@@ -9949,6 +9957,39 @@ function payText(pays){
                  .replace("%s", named || ""));
   }
   return parts.length ? said + " (" + parts.join(", ") + ")" : said;
+}
+
+// WHAT THE COST READS AS: "costs 1 wheat (2 waived, Mill)".
+//
+// THE PAYMENT IS NOT THE PRICE ON ONE BUILDING. The Mill waives the spending of up to two wheat,
+// so a seat that gives three wheat of alms spends one and a seat that ordains twice spends
+// nothing -- and the line said neither. It is a clause rather than a line of its own because the
+// question it follows already states what the turn NAMES, and the seat must hold all of that:
+// the card's own "a 3rd wheat must be held and spent".
+//
+// AND WHAT WAIVED IT IS NAMED, for payText's reason: a saving a player cannot account for reads
+// as a bug.
+function costText(cost){
+  var said = cost.spent
+    ? GEO.lines.costSpends
+        .replace("%s", String(cost.spent))
+        .replace("%s", String(cost.resource))
+    : GEO.lines.costSpendsNone.replace("%s", String(cost.resource));
+  var named = dvSourceName(cost.source);
+  return said + " (" + (named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
+                         .replace("%s", String(cost.waived))
+                         .replace("%s", named || "") + ")";
+}
+
+// AND IT IS APPENDED BY THE TWO LINES THAT ASK THE QUESTION, rather than being a line of its own.
+//
+// ORDINATION AND GIVE ALMS KEEP THEIR LINE AFTER IT IS ANSWERED -- "(3/3)" is what says the
+// question is answered and the press waiting is the confirm -- so a separate cost line would
+// never be reached. This says nothing at all where the reading carries no cost, which is every
+// turn but the Mill's.
+function costClause(){
+  var held = payReading();
+  return (held && held.costs) ? " " + costText(held.costs) : "";
 }
 
 function payLine(){
@@ -10323,7 +10364,7 @@ function ordLine(){
   var name = (box && box.name) || "";
   var most = ordCeiling();
   return name + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
-       + " (" + S.steps.length + "/" + most + ")";
+       + " (" + S.steps.length + "/" + most + ")" + costClause();
 }
 
 // WHAT HAS BEEN PRESSED, IN THE BOXES' OWN WORDS AND IN THE ORDER THEY WERE PRESSED.
@@ -10516,6 +10557,11 @@ function almsPress(key){
   S.alms = next;
   render();
   drawPlayerBoard();
+  // AND WHAT THE PAYMENT NOW COSTS, for the reason the hire press asks it: each press narrows to
+  // a different turn, and on a board with a Mill the price is not the payment. Two wheat of alms
+  // are free and a third costs one, so the clause changes under the press that changes the
+  // payment.
+  payAsk();
   return true;
 }
 
@@ -10553,7 +10599,7 @@ function almsLine(){
   var ceiling = almsCeiling();
   var said = almsPaid() ? almsSpent() : GEO.lines.almsSpend.replace("%s", String(ceiling));
   return name + " (" + dvText(held) + ") \u2014 " + said
-       + " (" + almsPaidTotal() + "/" + ceiling + ")";
+       + " (" + almsPaidTotal() + "/" + ceiling + ")" + costClause();
 }
 
 function sowClick(slug){

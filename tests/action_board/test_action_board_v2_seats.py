@@ -1155,11 +1155,13 @@ def test_the_payment_box_is_drawn_off_the_offers_and_takes_no_room(page):
     """The box Give Alms puts round a stock, and the two things about it that can go wrong.
 
     IT IS DRAWN OFF WHAT THE ENGINE OFFERS AND NEVER OFF THE PANEL'S OWN FIGURES. What a payment
-    may draw on is settled after the sow and after any hire -- a Mill hired this turn produces the
-    wheat it then pays with -- while the figures beside it are the position before all of that.
-    Measured over the scenario corpus: the two differ in 60 of the 176 Give Alms positions, and
-    in 5 the panel shows FEWER than the payment will accept, one reading nought wheat against a
-    payment of two. A box drawn from `seat.resources` would be wrong on exactly those.
+    may draw on is settled after the sow and after any hire -- a Mill hired for a wheat is paid out
+    of the same store the alms are given from -- while the figures beside it are the position
+    before all of that. Measured over the scenario corpus: the two differ in 59 of the 174 Give
+    Alms groups, and in every one of them the panel shows MORE than any offer will take, so a box
+    drawn from `seat.resources` would offer a press the engine refuses. It showed FEWER in five
+    until the Mill stopped crediting its waiver to the purse before the payment, one reading
+    nought wheat against a payment of two.
 
     AND IT TAKES NO ROOM, which is the other half. The panel is 23px of clear space above the
     icons and 18.5 below the labels, and the box stands 5 proud at each end -- but it stands

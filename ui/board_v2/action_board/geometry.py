@@ -1563,6 +1563,32 @@ LINES = {
     # absorbed together there is no honest way to say which one bought nothing. The ceiling is
     # named instead, which is the fact the player can act on: the marker is at the top.
     "payoutCapped": "%s, the track is full",
+    # AND WHAT THE TURN COSTS, WHICH ON ONE BUILDING IS NOT THE PAYMENT THE PLAYER CHOSE.
+    #
+    # TWO OF THE TWELVE BELONG TO NEITHER SENTENCE ABOVE, and both are the Mill's. A duty-value
+    # raise changes how many things you may do and a yield changes what the action pays; the Mill
+    # waives the SPENDING of up to two wheat on Give Alms and on ordination, so what it changed is
+    # what the turn costs. A seat with a Mill ordains three times and spends one wheat.
+    # AND THE PAYMENT IS ALREADY ON THE LINE, which is why this is a clause and not a sentence of
+    # its own: "Ordain, Ordain, Mission (3/3)" says what the turn names, and what follows says
+    # what naming it costs.
+    # AND THE MARK THAT JOINS THE CLAUSE TO THE QUESTION IS PART OF IT. The line already carries
+    # commas inside both halves -- "Ordain, Ordain, Mission" and "2 waived, Mill" -- so a comma
+    # here would read as one more item in a list. A middle dot separates two statements, and it is
+    # a mark this board makes, so it is spelled here with every other one.
+    "costSpends": "\u00b7 costs %s %s",
+    # AND NOUGHT IS SAID IN WORDS, for payoutNone's reason: "costs 0 wheat" is a sum, and a turn
+    # the Mill pays for entirely is the ordinary case rather than the strange one -- two steps or
+    # two wheat of alms cost nothing at all.
+    "costSpendsNone": "\u00b7 costs no %s",
+    # AND WHAT WAS WAIVED, WITH THE NAME OF WHAT WAIVED IT. The saving is the whole reason the
+    # price is not the payment, and a saving a player cannot account for reads as a bug -- which
+    # is `payoutExtra`'s reason, and `dutyValueBonus`'s before it.
+    "costWaived": "%s waived, %s",
+    # AND WITHOUT THE NAME WHERE THIS BOARD HAS NO WORDING FOR WHAT WAIVED IT, which is
+    # `payoutExtraUnnamed`'s rule: a served game can waive a cost from something added after this
+    # page was built, and the figures are still true.
+    "costWaivedUnnamed": "%s waived",
     # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
     # the arrangement COSTS and never how many times the player has pressed. The engine throws
     # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot

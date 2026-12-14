@@ -470,6 +470,7 @@ def _alms_quiet(tmpl) -> str:
         _function(tmpl, "almsStillAsking"),
         _function(tmpl, "almsSpent"),
         _function(tmpl, "almsLine"),
+        _cost_quiet(tmpl),
     ])
 
 
@@ -491,6 +492,46 @@ def _alms_absent(tmpl) -> str:
     ])
 
 
+def _cost_quiet(tmpl) -> str:
+    """What a turn COSTS, which the two lines that ask a question of their own now append.
+
+    THE MILL IS THE ONE BUILDING WHOSE EFFECT IS A PRICE. It waives the spending of up to two
+    wheat on Give Alms and on ordination, so those two lines carry a clause saying what the turn
+    they name actually costs -- and a harness that lifts either line reaches this whether its
+    subject is the clause or not.
+
+    FUNCTIONS ONLY, AND THE READING IS THE PRELUDE'S. A harness whose chosenResolution is neither
+    of the two never reaches `costClause` at all: both lines answer null before they get there. So
+    the state the clause reads is declared by the preludes that actually drive one of them, and
+    this is the chain that turns a reading into the sentence.
+    """
+    return "\n".join([
+        _function(tmpl, "payQuestion"),
+        _function(tmpl, "payReading"),
+        _function(tmpl, "costText"),
+        _function(tmpl, "costClause"),
+    ])
+
+
+def _cost_reading(tmpl) -> str:
+    """The state behind that clause, for a harness that drives one of the two lines.
+
+    PUT IN BY HAND, for `_pay_prelude`'s reason: what the server answers is guarded against the
+    engine in tests/test_board_duty_payload.py, and these are about the sentence.
+    """
+    return "\n".join([
+        "var PAY = null, PAY_ASKING = null;",
+        "var PAYS = %s;" % _decl(tmpl, "PAYS"),
+        "var COSTS = %s;" % _decl(tmpl, "COSTS"),
+        # AND THE FETCH ITSELF IS NOT DRIVEN HERE, which is how `_pay_prelude` treats it too: the
+        # press that asks is guarded where the asking is the subject.
+        "function payAsk(){}",
+        "function pricing(cost){"
+        " PAY = {at: (payQuestion() || {}).id || null, value: 2, effective: 2,"
+        " bonus: null, silver: 0, pays: null, costs: cost}; }",
+    ])
+
+
 def _ord_quiet(tmpl) -> str:
     """An ordination's own question and line, lifted whole.
 
@@ -505,6 +546,7 @@ def _ord_quiet(tmpl) -> str:
         _function(tmpl, "ordHeld"),
         _function(tmpl, "ordLine"),
         _function(tmpl, "ordSpelled"),
+        _cost_quiet(tmpl),
     ])
 
 
@@ -16147,6 +16189,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
         _alms_quiet(tmpl),
+        _cost_reading(tmpl),
         _function(tmpl, "almsPress"),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
@@ -16231,10 +16274,11 @@ def test_a_stock_is_boxed_only_while_something_on_offer_wants_more(tmpl, geo):
 
     THE BOX IS DRAWN OFF THE OFFERS AND NEVER OFF THE PANEL, which is the whole reason this
     board can show one at all. What a payment may draw on is settled after the sow and after any
-    hire -- a Mill hired this turn produces the wheat it then pays with -- while the figures on
-    the player board are the position before that. Measured: the two differ in 60 of the 176
-    groups, and in 5 the panel shows FEWER than the payment will take, one reading nought wheat
-    against a payment of two.
+    hire -- a Mill hired for a wheat is paid out of the same store the alms are given from --
+    while the figures on the player board are the position before that. Measured: the two differ
+    in 59 of the 174 groups, the panel always showing MORE than any offer will take. It showed
+    FEWER in five of them until the Mill stopped crediting its waiver to the purse before the
+    payment, one reading nought wheat against a payment of two.
 
     SO ONE TEST DOES THE WORK OF THREE. A stock no offer spends is never boxed, so a seat holding
     none needs no rule of its own; and at the ceiling nothing wants more of anything, so every box
@@ -17363,10 +17407,18 @@ def _ord_offer(ident, steps, tile=2, resolution="ordination"):
                         "alms": [0, 0], "hire": None, "payment": []}}
 
 
-def _ord_prelude(tmpl, offers) -> str:
-    """The ordination tile's two boxes, the press, and the one table the board narrows by."""
+def _ord_prelude(tmpl, offers, geo) -> str:
+    """The ordination tile's two boxes, the press, and the one table the board narrows by.
+
+    THE WORDING IS THE BOARD'S OWN AND NOT A PAIR WRITTEN HERE. The line carries a clause saying
+    what the turn costs where a Mill waived part of it, and a hand-written GEO would be this
+    harness inventing the wording it then checks.
+    """
     return "\n".join([
-        'var GEO = {lines: {ordSteps: "%s"}};' % "%s",
+        "var GEO = %s;" % json.dumps({"lines": geo.as_dict()["lines"]}),
+        _dv_tables(),
+        _function(tmpl, "dvSourceName"),
+        _cost_reading(tmpl),
         'var DUTIES = {ordination: {actionA: {name: "Ordain", engineAction: "ordination",'
         '                                     engineStep: "ordain"},'
         '                           actionB: {name: "Mission", engineAction: "ordination",'
@@ -17405,7 +17457,7 @@ def _ord_prelude(tmpl, offers) -> str:
 
 
 @needs_node
-def test_an_ordination_is_pressed_one_step_at_a_time(tmpl):
+def test_an_ordination_is_pressed_one_step_at_a_time(tmpl, geo):
     """Falsified by a board that can say which kind and never how many.
 
     ORDAIN AND MISSION ARE STEPS OF ONE ACTION, not two actions. Both resolve to `ordination` and
@@ -17432,7 +17484,7 @@ def test_an_ordination_is_pressed_one_step_at_a_time(tmpl):
         {"id": "some wheat", "answers": dict(_ord_offer("x", [], tile=3,
                                                         resolution="produce_wheat")["answers"])},
     ]
-    got = _node(_ord_prelude(tmpl, offers), """(function(){
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
       var out = {};
       takeTheBox("ordination", "actionA");
       out.first = {steps: S.steps.slice(), left: liveStillOffered().map(function(t){ return t.id; })};
@@ -17495,7 +17547,7 @@ def test_an_ordination_is_pressed_one_step_at_a_time(tmpl):
 
 
 @needs_node
-def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl):
+def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
     """Falsified by a bare count, which cannot tell two ordains from an ordain and a mission.
 
     THE SENTENCE NAMES WHAT HAS BEEN PRESSED, in the boxes' own words, and counts it against the
@@ -17514,7 +17566,7 @@ def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl):
         _ord_offer("two ordains", ["ordain", "ordain"]),
         _ord_offer("one of each", ["ordain", "mission"]),
     ]
-    got = _node(_ord_prelude(tmpl, offers), """(function(){
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
       var out = {};
       takeTheBox("ordination", "actionA");
       out.one = {line: ordLine(), ordain: ordWantsMore("ordain"),
@@ -18118,6 +18170,9 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         # LIFTED AND NOT SPELLED AGAIN, for _alloc_quiet's reason: which turns the board asks
         # about is the page's own table, and a copy here could answer differently from it.
         "var PAYS = %s;" % _decl(tmpl, "PAYS"),
+        # AND THE OTHER TABLE THE SAME QUESTION READS, because a waiver is asked for on turns that
+        # pay no stock at all: the gate is "has this turn an answer of either kind".
+        "var COSTS = %s;" % _decl(tmpl, "COSTS"),
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "dvText"),
         _function(tmpl, "payQuestion"),
@@ -18412,3 +18467,130 @@ def test_a_scaled_bonus_is_one_name_and_one_amount_on_the_line(tmpl, geo):
         "two acolytes in the Fields read as %r" % got)
     assert "Chapter House" not in got, (
         "the Chapter House is named on a line it pays nothing into: %r" % got)
+
+
+# ---- WHAT THE TURN COSTS, which on one building is not the payment the player chose ----------
+
+
+@needs_node
+def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
+    """RUN, NOT READ: the clause an ordination's line carries where a Mill waived part of it.
+
+    THE MILL IS THE ONLY ONE OF THE SIXTEEN DUTY ENHANCEMENTS THAT IS A PRICE. Four raise a duty
+    value and twelve change what an action pays or costs; ten of the twelve are yields and the
+    Mill's two waive the SPENDING of up to two wheat, so a seat ordaining three times spends one
+    and a seat ordaining twice spends nothing -- and the line said neither.
+
+    IT IS A CLAUSE AND NOT A LINE OF ITS OWN, because ordination keeps its line after the question
+    is answered: "(3/3)" is what says the press waiting is the confirm, so a separate cost line
+    would never be reached.
+
+    AND A TURN THAT IS NOT YET ONE OF THE ENGINE'S HAS NO PRICE TO STATE. Two steps pressed with a
+    third still on offer is a question still open, and there is nothing to charge for it yet. The
+    clause arrives with the answer, exactly as the payout line's does.
+
+    AND THE READING BELONGS TO ONE TURN. Two ordains and two with a mission are different turns
+    with different prices, so the clause goes quiet the moment the press moves off the turn it was
+    read for -- the one sentence here a player could not catch, because it would only be wrong by
+    the step they just took.
+
+    Falsify: print the clause from a reading taken for another turn; print it over a turn still
+    being chosen; print the payment as though it were the price; say "0 wheat" where nothing is
+    spent; drop the name of what waived it; print a clause where the reading carries no cost.
+    """
+    got = _node(_ord_prelude(tmpl, [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("two ordains", ["ordain", "ordain"]),
+    ], geo), """(function(){
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      pricing({resource: "wheat", stated: 2, waived: 2, spent: 0, source: "mill"});
+      out.free = ordLine();
+      pricing(null);
+      out.noCost = ordLine();
+      return out;
+    })()""")
+    reached = _node(_ord_prelude(tmpl, [
+        _ord_offer("two ordains", ["ordain", "ordain"]),
+        _ord_offer("two and a mission", ["ordain", "ordain", "mission"]),
+    ], geo), """(function(){
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      pricing({resource: "wheat", stated: 3, waived: 2, spent: 1, source: "mill"});
+      out.open = {line: ordLine(), made: (liveTurnMade() || {}).id || null};
+      takeTheBox("ordination", "actionB");
+      pricing({resource: "wheat", stated: 3, waived: 2, spent: 1, source: "mill"});
+      out.priced = ordLine();
+      pricing({resource: "wheat", stated: 3, waived: 2, spent: 1,
+               source: "nothing_this_board_knows"});
+      out.unnamed = ordLine();
+      pricing({resource: "wheat", stated: 3, waived: 2, spent: 1, source: "mill"});
+      S.duty = null; S.slot = null; S.steps = [];
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      out.stale = ordLine();
+      return out;
+    })()""")
+
+    assert got["free"] == "Ordain — Ordain, Ordain (2/2) · costs no wheat (2 waived, Mill)", (
+        "a turn the Mill pays for entirely reads %r" % got["free"])
+    assert got["noCost"] == "Ordain — Ordain, Ordain (2/2)", (
+        "a reading carrying no cost still printed a clause: %r" % got["noCost"])
+    assert reached["open"] == {"line": "Ordain — Ordain, Ordain (2/3)", "made": None}, (
+        "two steps with a third still on offer reads %s, and no turn is narrowed to charge for"
+        % (reached["open"],))
+    assert reached["priced"] == (
+        "Mission — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)"
+    ), "the third step reads %r" % reached["priced"]
+    assert reached["unnamed"] == (
+        "Mission — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived)"
+    ), "a waiver this board has no wording for reads %r; the figures are still true" % (
+        reached["unnamed"],
+    )
+    assert reached["stale"] == "Ordain — Ordain, Ordain (2/3)", (
+        "the price read for the three-step turn is printed over the two-step one: %r"
+        % reached["stale"])
+
+
+@needs_node
+def test_the_alms_line_says_what_the_payment_actually_costs(tmpl, geo):
+    """RUN, NOT READ: the same clause under Give Alms, where the player chooses the amount.
+
+    THE PAYMENT IS NOT THE PRICE. Give Alms already states what is being given -- "2 wheat (2/3)"
+    -- and with a Mill standing that gift costs nothing at all; a third wheat costs one. Both
+    numbers belong on the line, because the seat must HOLD everything it gives and spends only
+    part of it.
+
+    AND IT FOLLOWS THE PRESS. Each press narrows to a different turn, so the price is re-read as
+    the payment grows and the clause belongs to the payment on the line beside it.
+
+    Falsify: print the price of the whole payment while less has been pressed; keep a clause from
+    an earlier press; print the clause while the duty value is still being read.
+    """
+    pre = _alms_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " reading(3, 0);"
+        " almsPress('wheat');"
+        " pricing({resource: 'wheat', stated: 1, waived: 1, spent: 0, source: 'mill'});"
+        " out.oneIn = almsLine();"
+        " almsPress('wheat');"
+        " out.stale = almsLine();"
+        " pricing({resource: 'wheat', stated: 2, waived: 2, spent: 0, source: 'mill'});"
+        " out.twoIn = almsLine();"
+        " almsPress('wheat');"
+        " pricing({resource: 'wheat', stated: 3, waived: 2, spent: 1, source: 'mill'});"
+        " out.threeIn = almsLine();"
+        " return out; })()")
+
+    name = "Alms"
+    assert got["oneIn"] == name + " (DV 3) — 1 wheat (1/3) · costs no wheat (1 waived, Mill)", (
+        "one wheat of alms under a Mill reads %r" % got["oneIn"])
+    assert got["stale"] == name + " (DV 3) — 2 wheat (2/3)", (
+        "the price read for one wheat is printed over two: %r" % got["stale"])
+    assert got["twoIn"] == name + " (DV 3) — 2 wheat (2/3) · costs no wheat (2 waived, Mill)"
+    assert got["threeIn"] == (
+        name + " (DV 3) — 3 wheat (3/3) · costs 1 wheat (2 waived, Mill)"
+    ), "the third wheat reads %r" % got["threeIn"]

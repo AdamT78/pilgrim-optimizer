@@ -185,6 +185,55 @@ Example, the only one today:
   empty outcome; the detour is still walked *through*, because a longer spelling of a real outcome
   can run along one.
 
+### 7) Redundant-action pruning — a hire that returns exactly what it cost
+
+**Not implemented, and it belongs in the tree search rather than in the rules.** It is written down
+here because it is the first case where those two are not the same place.
+
+A hire is priced in whatever stock the Merchant's counter shows, and some buildings pay back in
+that same stock. Hiring the Well for one wheat and then taking Produce Wheat returns the wheat the
+hire cost: the seat's own stores end the turn exactly where declining the hire would have left
+them. The Mint does it in silver, and the Mill does it on a one-wheat gift, where the waiver saves
+exactly the wheat the hire took.
+
+**It is legal and it stays legal.** A player may hire a building and gain nothing by it, the board
+offers it, and `legal_actions` keeps it — unlike Allocation's no-op, which was removed from the
+rules because the board was already refusing it. Two reasons the rules are the wrong home here.
+The hire is a tabletop-legal choice with a real effect on somebody: the payment goes to the bank or
+to the owner, and the building counts as hired for the rest of the turn, so it cannot be hired
+again. And whether a hire returns what it cost depends on the Merchant's counter, which moves — the
+same Well hire is net zero in a wheat round and a real trade in a stone one.
+
+**What it is called.** Not dominance of Allocation's shape, where the better option was a
+*different* action on the same tile. Here the better-or-equal option is the same action with the
+hire declined, and there are two cases:
+
+- **Paid to the bank** — the two turns leave every seat's stores identical and differ only in the
+  bank's stock and the hire record. Two move sequences reaching one position are a
+  **transposition**, and dropping one is duplicate-successor elimination, category 5 above wearing
+  search clothes rather than generation clothes. Game-theoretically the declined turn **weakly
+  dominates**: no worse in every continuation, and not better either.
+- **Paid to the owner** — an opponent gains a resource and the hirer gains nothing, so declining is
+  **strictly** better. That is dominance, but it is the hire's own twin that dominates rather than
+  a neighbouring action.
+
+**Why a tree search should omit them even though they are legal.** In MCTS the cost is not the
+extra node, it is the split: identical children divide the visit count between them, so the
+statistics for one real option are spread over several and the tree grows without learning
+anything. An exact search would merely do the same work twice.
+
+**Measured over the committed corpus**: 439 offers hire a building; 100 of them have an otherwise
+identical turn on offer that declines the hire; and **13 of those 100 leave the hirer's own stores
+exactly where declining would** — ten paid to the bank and three to an opponent. By building: the
+Mill 6, the Well 5 and the Mint 2.
+
+**What an implementation has to be careful of.** "Net zero in the hirer's stores" is not "no
+change to the position", so the test cannot be the seat's resources alone: the bank's stock, the
+owner's gain and the hired-this-turn record all move, and a hire declined early may be wanted
+later in the same turn. The honest form is to compare the two resulting positions in everything the
+search can value and prune only where they agree — which also keeps the prune correct when a
+building is added whose payback is not a stock at all.
+
 ## Current pruning rules
 
 | Area | Pruning rule | Reason | Status / notes |
@@ -196,6 +245,7 @@ Example, the only one today:
 | Mixed pre-sow modifiers | explicit `"Combining ... is deferred"` validation checks | hire-order-sensitive composition intentionally deferred | Implemented as scope boundary |
 | Allocation | `_allocation_move_sequences` does not record an outcome that nets to nothing | the no-op turn is dominated by taking the tithe on the same tile, which gains a resource where it gains none | Implemented; rules-driven, see Dominance pruning |
 | Generic exact-search smoke tests | use lightweight scenarios instead of broad sandbox market branching | keep contract tests fast and stable | Implemented in current smoke fixtures |
+| Hires that return what they cost | omit a hired turn whose position matches its own declined twin | identical children split an MCTS visit count, and where the payment went to an opponent the declined twin is strictly better | **Not implemented.** For the tree search only; `legal_actions` keeps the option, see Redundant-action pruning |
 
 ## Search test fixtures vs full rule scenarios
 

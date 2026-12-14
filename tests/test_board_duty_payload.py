@@ -434,11 +434,11 @@ def test_a_produce_offer_says_what_it_pays_and_what_each_source_added() -> None:
 def test_a_turn_that_pays_no_stock_is_not_answered_with_a_nought() -> None:
     """Falsified by publishing an empty payout on every other duty, which reads as "pays nothing".
 
-    ONLY PRODUCE IS ANSWERED SO FAR. Devotion and Silversmith pay piety and silver, the Chapter
-    House buys a second acolyte, the Road Engineer an extra road, and the Mill waives part of a
-    cost rather than paying anything -- none of them is worked out here yet. A key saying zero
-    would be this module answering a question nobody has put, which is the rule
-    `majority_unlocks` already follows.
+    TAXATION PAYS IN WHATEVER ITS TILES UNLOCK, which is not one stock and is not a payout.
+    Produce, Devotion and Silversmith are the three that are, and the Mill's waiver is published
+    beside them as a cost rather than as a payout with a minus sign. A key saying zero here would
+    be this module answering a question nobody has put, which is the rule `majority_unlocks`
+    already follows.
     """
     scenario = load_scenario(_THREE_BONUS_TYPES)
     payload = capture_duty(
@@ -732,3 +732,166 @@ def test_a_second_acolyte_doubles_one_claim_rather_than_making_two(
         "the Chapter House is named as paying something; it bought the placement, and the "
         "activity pays"
     )
+
+
+# ---- WHAT A TURN COSTS, WHICH ON ONE BUILDING IS NOT WHAT THE PLAYER CHOSE -------------------
+
+
+def _waiver_offers_of(actions):
+    return [
+        action
+        for action in actions
+        if isinstance(action, FullTurnAction)
+        and action.resolution
+        in (TurnResolutionType.ORDINATION, TurnResolutionType.GIVE_ALMS_PAID)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scenario_path", "resolution", "predicate", "stated", "waived", "spent"),
+    (
+        (
+            "scenarios/ordination_mill_active_three_steps_one_wheat_001.json",
+            TurnResolutionType.ORDINATION,
+            lambda action: len(action.ordination_steps) == 3,
+            3,
+            2,
+            1,
+        ),
+        (
+            "scenarios/ordination_mill_active_two_steps_free_001.json",
+            TurnResolutionType.ORDINATION,
+            lambda action: len(action.ordination_steps) == 2,
+            2,
+            2,
+            0,
+        ),
+        (
+            "scenarios/give_alms_mill_active_wheat3_spend1_001.json",
+            TurnResolutionType.GIVE_ALMS_PAID,
+            lambda action: action.alms_payment_wheat == 3 and action.alms_payment_silver == 0,
+            3,
+            2,
+            1,
+        ),
+        (
+            "scenarios/ordination_hire_mill_market_three_steps_001.json",
+            TurnResolutionType.ORDINATION,
+            lambda action: len(action.ordination_steps) == 3
+            and action.hired_building_id == "mill",
+            3,
+            2,
+            1,
+        ),
+    ),
+)
+def test_a_turn_a_mill_waived_says_what_it_names_and_what_it_actually_spends(
+    scenario_path: str,
+    resolution: TurnResolutionType,
+    predicate,
+    stated: int,
+    waived: int,
+    spent: int,
+) -> None:
+    """Falsified by a line that states the payment the player chose as though it were the price.
+
+    A WAIVER IS NEITHER A RAISE NOR A YIELD. Four of the sixteen duty enhancements raise a duty
+    value and twelve change what an action pays or costs; ten of the twelve are yields and the
+    other two are the Mill's, which waive the SPENDING of up to two wheat on Give Alms and on
+    ordination -- so what changed there is what the turn costs. A seat with a Mill ordains three
+    times and spends one wheat, and nothing on the board said so.
+
+    ALL THREE FIGURES ARE PUBLISHED, because each answers a question the others cannot. The seat
+    must HOLD what the turn names -- the card's "a 3rd wheat must be held and spent" -- so three
+    is the number the count beside the line is read against; one is what leaves the store; and two
+    is what the Mill is doing, which is the only reason the first two differ.
+
+    Falsify: publish the spending alone; publish what was named as though it were spent; name no
+    source; publish a waiver on a turn the Mill did not touch.
+    """
+    scenario = load_scenario(scenario_path)
+    wanted = _offer_id(scenario, resolution=resolution, predicate=predicate)
+    cost = capture_duty(scenario.state, scenario.config, decision_id=wanted)["cost"]
+
+    assert cost == {
+        "resource": "wheat",
+        "stated": stated,
+        "waived": waived,
+        "spent": spent,
+        "source": "mill",
+    }
+
+
+def test_a_turn_nothing_waived_is_not_answered_with_a_nought() -> None:
+    """Falsified by a cost key on every turn, which reads as "nothing was waived".
+
+    THE MILL IS THE ONLY WAIVER IN THE GAME, so most ordinations and most alms pay what they
+    name. A key saying nought there would be this module answering a question nobody put -- the
+    rule `majority_unlocks` and `payout` both follow -- and the board would have to tell "no
+    waiver applied" apart from "no waiver was asked about" on its own.
+    """
+    scenario = load_scenario("scenarios/ordination_hire_mill_merchant_none_001.json")
+    payload = capture_duty(
+        scenario.state,
+        scenario.config,
+        decision_id=_offer_id(scenario, resolution=TurnResolutionType.ORDINATION),
+    )
+
+    assert "cost" not in payload
+    assert "payout" not in payload, (
+        "an ordination publishes a payout; it pays no stock, and the waiver is a cost"
+    )
+
+
+def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_actions) -> None:
+    """Falsified by a published price the seat does not actually pay.
+
+    HELD AGAINST THE STORE ITSELF, over every ordination and every paid alms the corpus offers.
+    The turn's own hire comes out of the same wheat where the Merchant prices it there -- the Mill
+    hired for a wheat is a price and not a waiver -- so it is read off the turn's `building_hired`
+    events and added back before the two are compared, exactly as `_hire_paid_in` does it for a
+    payout.
+
+    AND THE ARITHMETIC THE LINE PRINTS IS CHECKED SEPARATELY FROM THE STORE, which is
+    `test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up`'s rule: a reading that summed
+    its own parts would add up perfectly while the player paid something else.
+
+    MEASURED: 37 of the 464 ordination and paid-alms offers in the corpus carry a waiver, 23 of
+    them alms and 14 ordinations. The count is pinned so that a corpus which stops offering them
+    fails here rather than passing an empty loop.
+    """
+    waived_offers, counts = 0, {}
+    for _path, scenario, actions in corpus_actions:
+        for action in _waiver_offers_of(actions):
+            payload = capture_duty(
+                scenario.state, scenario.config, decision_id=action_id(action)
+            )
+            cost = payload.get("cost")
+            if cost is None:
+                continue
+            waived_offers += 1
+            counts[action.resolution.value] = counts.get(action.resolution.value, 0) + 1
+            taken = apply_action(scenario.state, action, scenario.config)
+            player = scenario.state.active_player
+            before = scenario.state.player_state(player).resources.wheat
+            after = taken.state.player_state(player).resources.wheat
+            paid = before - after - _hire_paid_in(taken, "wheat")
+
+            assert cost["spent"] == paid, (
+                "%s publishes a price of %d and the store falls by %d"
+                % (action_id(action), cost["spent"], paid)
+            )
+            assert cost["spent"] + cost["waived"] == cost["stated"], (
+                "%s names %d, waives %d and spends %d, which do not add up"
+                % (action_id(action), cost["stated"], cost["waived"], cost["spent"])
+            )
+            assert cost["waived"] == min(cost["stated"], 2), (
+                "%s waives %d of %d, and the Mill waives up to the first two"
+                % (action_id(action), cost["waived"], cost["stated"])
+            )
+            assert cost["source"] == "mill"
+
+    assert (waived_offers, counts) == (
+        37,
+        {"give_alms_paid": 23, "ordination": 14},
+    ), "the corpus offers %d waived turns, as %s" % (waived_offers, counts)

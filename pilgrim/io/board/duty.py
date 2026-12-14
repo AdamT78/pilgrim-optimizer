@@ -58,6 +58,12 @@ def capture_duty(state, config, *, decision_id: str) -> dict:
         # rule `majority_unlocks` below follows: a key on a turn whose payout nobody has worked
         # out yet would read as "it pays nothing" rather than "it was not asked".
         payload["payout"] = payout
+    cost = _cost(taken)
+    if cost is not None:
+        # AND WHAT IT COSTS, ON THE ONE KIND OF TURN WHERE THAT IS NOT THE CHOICE THE PLAYER MADE.
+        # Published under the same rule: a turn nothing waived carries no key at all, because
+        # "nothing was waived" and "no waiver was asked about" are different answers.
+        payload["cost"] = cost
     if action.resolution is TurnResolutionType.TAXATION:
         # ONLY TAXATION ASKS WHICH OTHER TILES PAY, so only Taxation is answered. On every other
         # duty the key would be answering a question nobody put, and an empty list would read as
@@ -178,10 +184,12 @@ def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | 
     out a second time: the move is asked of the engine's own `piety_delta`, which is what the
     marker actually did, and `capped` says the promises came to more than that.
 
-    PRODUCE, DEVOTION AND SILVERSMITH ARE ANSWERED AND NOTHING ELSE IS YET. The Chapter House's
-    second acolyte, the Road Engineer's extra road and the Mill -- which WAIVES part of a cost
-    rather than adding a yield, and touches Give Alms and ordination -- are the rest of the twelve
-    and are not answered here.
+    PRODUCE, DEVOTION AND SILVERSMITH ARE THE PAYOUTS, AND THE MILL IS NOT ONE OF THEM. It waives
+    the spending of a cost rather than adding a yield, so it is `_cost` beside this and not a
+    negative entry here. The Chapter House's second acolyte needs nothing of its own -- every
+    special activity pays one per acolyte, so the placement it buys arrives as "+2 Fields" against
+    the activity's own name -- which leaves the Road Engineer's extra road as the one entry of the
+    sixteen that nothing here answers.
     """
     resource = payout_resource_for_resolution(action.resolution)
     if resource is None or taken is None:
@@ -243,6 +251,53 @@ def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | 
         # which of two absorbed bonuses was the one that bought nothing.
         "capped": total < promised,
     }
+
+
+def _cost(taken) -> dict | None:
+    """What the turn spends where something waived part of the cost, and what waived it.
+
+    A WAIVER IS A THIRD SENTENCE AND NOT A YIELD WITH A MINUS SIGN. Of the sixteen entries in
+    `duty_enhancements.py`, four raise a duty value -- "how many things you may do" -- and twelve
+    change what an action pays or costs. Ten of the twelve are yields; the other two are the
+    Mill's, one on Give Alms and one on ordination, and they belong to neither sentence: they
+    waive the spending of up to two wheat, so the thing that changed is what the turn COSTS, and
+    the line states that after the question rather than inside the DV.
+
+    AND IT IS READ OFF THE TURN AND NOT WORKED OUT HERE, for `_payout`'s reason. Applying the turn
+    emits the Mill's bonus event carrying what was named, what was waived and what was actually
+    spent, so all three figures are the engine's own and the board prints the arithmetic the
+    player can check against the card.
+
+    THE MILL IS THE ONLY WAIVER IN THE GAME AND IT WAIVES WHEAT, which is why the stock is named
+    here rather than looked up. A second waiver of another stock would publish its own key and
+    arrive as its own reading, exactly as a second payout stock does.
+    """
+    if taken is None:                                                     # pragma: no cover
+        # A TURN THAT WILL NOT APPLY HAS NOTHING TO REPORT, which `_effective_duty_value` guards
+        # for the same reason: it cannot happen for a turn `legal_actions` just offered.
+        return None
+    for event in taken.events:
+        if event.event_type is not EventType.BUILDING_BONUS:
+            continue
+        details = dict(event.details)
+        if "wheat_waived" not in details:
+            continue
+        return {
+            "resource": "wheat",
+            # WHAT THE TURN NAMED, WHICH THE SEAT MUST HOLD. The card says a third wheat "must be
+            # held and spent", so the waiver is of the spending and not of the holding -- the
+            # figure is in the payload because it is the one the count beside the line is read
+            # against, and because a board that printed only the spending would say a three-wheat
+            # gift cost one and never say three were needed.
+            "stated": int(details["required_wheat"]),
+            "waived": int(details["wheat_waived"]),
+            "spent": int(details["actual_wheat_spent"]),
+            # AND WHAT WAIVED IT, BY NAME, for `payout`'s reason: a saving a player cannot account
+            # for reads as a bug, and a seat may hold several buildings that could plausibly be
+            # the one.
+            "source": details.get("building"),
+        }
+    return None
 
 
 def _piety_moved(taken) -> int:
