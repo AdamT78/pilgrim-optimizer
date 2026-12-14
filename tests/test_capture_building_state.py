@@ -286,14 +286,12 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
     than the pair of rounds this used to name. A test taken at the recording's own round
     proves nothing about which clock produced the number.
 
-    Falsify: walk configs/ship.json's sites; divide by rounds_per_season; count to the site after
+    Falsify: walk a path of sites; divide by rounds_per_season; count to the site after
     next; answer 0 on a drawn round rather than on the round before it; end a season at
     site 1; count on past the last drawn round; answer 0 rather than nothing when no
     rounds were drawn at all.
     """
     from dataclasses import replace
-
-    from pilgrim.rules.ship import is_pilgrimage_site
 
     # THE CLOCK IS ASKED OF THE PROJECTION, which is where it lives now -- the script that
     # writes the file to disk never had an opinion about it.
@@ -350,14 +348,19 @@ def test_the_season_clock_is_the_drawn_pilgrimage_rounds():
     assert mod._rounds_to_season_end(bare.state, eng) is None, (
         "a scenario with no drawn rounds is given a countdown anyway")
 
-    # ---- AND IT IS NOT THE SHIP'S CONFIGURED SITES, FOR EVERY ALIGNMENT OF THE SHIP AT ONCE.
-    # The ship's path is closed, so walking it answers a number from every position on it and
-    # never runs out; the draw stops because the game does. One round past the last drawn round
-    # therefore separates the two clocks whatever position a round maps onto -- no assumption
-    # about the alignment, which is the one thing a path-walking test cannot help assuming.
+    # ---- AND IT IS NOT A WALK OF THE SHIP'S PATH, FOR EVERY ALIGNMENT OF THE SHIP AT ONCE.
+    # The path is closed, so walking it answers a number from every position on it and never runs
+    # out; the draw stops because the game does. One round past the last drawn round therefore
+    # separates the two clocks whatever position a round maps onto -- no assumption about the
+    # alignment, which is the one thing a path-walking test cannot help assuming.
+    #
+    # THE SIX POSITIONS ARE WRITTEN DOWN HERE BECAUSE THE CONFIG NO LONGER CARRIES THEM. They were
+    # `configs/ship.json`'s own idea of where the pilgrimage sites are -- six of them, against the
+    # four a dealt game has -- and they are gone from the config as a second home for a fact the
+    # deal owns. The walk they produce is still the wrong answer to this question, so it is still
+    # worth asserting that nothing gives it.
     ship = scenario.config.ship
-    sites = {p for p in range(int(ship.path_length)) if is_pilgrimage_site(p, ship)}
-    assert sites, "the ship's path has no sites on it, so this comparison proves nothing"
+    sites = {4, 8, 13, 17, 21, 0}
 
     def ship_says(at):
         return 0 if at in sites else min((s - at) % int(ship.path_length) for s in sites)

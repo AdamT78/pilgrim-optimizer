@@ -593,12 +593,13 @@ def format_event(event: GameEvent, config: GameConfig) -> str | None:
     if event.event_type is EventType.SHIP_ADVANCE:
         from_position = int(details.get("from_position", -1))
         to_position = int(details.get("to_position", -1))
-        pilgrimage = bool(details.get("at_pilgrimage_site", False))
-        nw_site = bool(details.get("at_nw_pilgrimage_site", False))
+        completed_rounds = int(details.get("completed_rounds", 0))
+        # AND IT NO LONGER SAYS WHETHER THAT WAS A PILGRIMAGE SITE, because it was reading six
+        # positions off the ship's path against the four a dealt game has and was wrong at four of
+        # them. The season end says which site it scored, on the line below this one.
         return (
             f"{event_name}: {from_position} -> {to_position}; "
-            f"pilgrimage_site={str(pilgrimage).lower()}; "
-            f"nw_site={str(nw_site).lower()}"
+            f"completed_rounds={completed_rounds}"
         )
 
     if event.event_type is EventType.DUMMY_ACOLYTE_MOVE:

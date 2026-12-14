@@ -394,11 +394,10 @@ def _format_state_summary(
         *setup_lines,
         "Ship:",
         f"  Position: {state.ship_position}",
-        (
-            "  At pilgrimage site: "
-            f"{str(config.ship.is_pilgrimage_site(state.ship_position)).lower()}"
-        ),
-        (f"  At NW pilgrimage site: {str(config.ship.is_nw_site(state.ship_position)).lower()}"),
+        # AND NOT WHETHER THAT POSITION IS A PILGRIMAGE SITE. Two lines here answered it from the
+        # six positions `configs/ship.json` used to name, against the four a dealt game has; the
+        # rounds the sites fall on are on the state and the season end names the one it scored.
+        f"  Pilgrimage site rounds: {', '.join(str(one) for one in state.pilgrimage_rounds) or 'none'}",
         "Merchant:",
         f"  Position: {current_merchant_duty(state, config)}",
         (f"  Resource: {current_merchant_resource(state, config) or 'none'}"),

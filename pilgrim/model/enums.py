@@ -87,7 +87,7 @@ class RoundEndStep(Enum):
     """The round end, named step by step, including the steps that do not exist yet.
 
     THE ROUND END IS A LIST AND WAS ONLY EVER A RUN OF CODE. `_resolve_round_end_phases` walks
-    seven numbered comments; `docs/rules/RoundEnd.md` describes fifteen ordered events; and the
+    seven numbered comments; `docs/rules/RoundEnd.md` describes fourteen ordered events; and the
     steps the rules call for that nobody has built are in neither, except as two lines under a
     "Deferred" heading in the document. A step that exists only in prose is a step nothing can
     check, nothing can report, and nothing trips over when it is skipped.

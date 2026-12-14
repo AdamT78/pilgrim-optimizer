@@ -232,12 +232,25 @@ class MerchantConfig:
 
 @dataclass(frozen=True, slots=True)
 class ShipConfig:
-    """Abstract round-marker path used to trigger round/season/game-end phases."""
+    """The round marker's path: how many hexes it has, where it starts, and how far it steps.
+
+    IT SAYS NOTHING ABOUT WHERE THE PILGRIMAGE SITES ARE, and used to. Two fields here named six
+    positions on the twenty-six-hex loop -- 4, 8, 13, 17, 21 and 0 -- as "the pilgrimage sites",
+    against the FOUR a dealt game actually has. Where the sites fall is rolled at setup and lands
+    on `state.pilgrimage_rounds`, which is what the season end is triggered from; these six were an
+    earlier, abstract model of the same thing and nothing rules-bearing ever read them.
+
+    WHAT THEY DID READ THEM WAS TWO HUMAN-READABLE DUMPS, and both were wrong. On the printed deal
+    the flags said "at a pilgrimage site" at the ends of rounds 4, 8, 13, 17, 21 and 26 while the
+    seasons actually scored at the ends of rounds 6, 13, 19 and 26 -- two of the six agreeing by
+    coincidence. A reader of the log had no way to tell.
+
+    SO WHERE THE SITES ARE HAS ONE HOME AGAIN. The season end names the site it scored, in the
+    event beside this one, which is the same fact told truthfully.
+    """
 
     path_length: int
     start_position: int
-    nw_pilgrimage_site_position: int
-    pilgrimage_site_positions: tuple[int, ...]
     advance_per_round: int
 
     def __post_init__(self) -> None:
@@ -247,34 +260,12 @@ class ShipConfig:
             raise ValueError("Ship advance_per_round must be at least 1.")
         if not (0 <= self.start_position < self.path_length):
             raise ValueError("Ship start_position must be within [0, path_length).")
-        if not (0 <= self.nw_pilgrimage_site_position < self.path_length):
-            raise ValueError("Ship nw_pilgrimage_site_position must be within [0, path_length).")
-        if not self.pilgrimage_site_positions:
-            raise ValueError("Ship pilgrimage_site_positions cannot be empty.")
-        invalid_positions = [
-            position
-            for position in self.pilgrimage_site_positions
-            if position < 0 or position >= self.path_length
-        ]
-        if invalid_positions:
-            raise ValueError(
-                "Ship pilgrimage_site_positions must be within [0, path_length): "
-                f"{invalid_positions}."
-            )
-        if self.nw_pilgrimage_site_position not in self.pilgrimage_site_positions:
-            raise ValueError("NW pilgrimage site must be included in pilgrimage_site_positions.")
 
     def wrap(self, position: int) -> int:
         return position % self.path_length
 
     def advance(self, position: int) -> int:
         return self.wrap(position + self.advance_per_round)
-
-    def is_pilgrimage_site(self, position: int) -> bool:
-        return self.wrap(position) in self.pilgrimage_site_positions
-
-    def is_nw_site(self, position: int) -> bool:
-        return self.wrap(position) == self.nw_pilgrimage_site_position
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,15 +462,10 @@ def merchant_from_dict(raw: Mapping[str, Any]) -> MerchantConfig:
 
 
 def ship_from_dict(raw: Mapping[str, Any]) -> ShipConfig:
-    """Parse abstract round-marker config for round-end sequencing."""
-    pilgrimage_positions_raw = raw["pilgrimage_site_positions"]
-    if not isinstance(pilgrimage_positions_raw, list):
-        raise ValueError("Ship pilgrimage_site_positions must be a list.")
+    """Parse the round marker's path for round-end sequencing."""
     return ShipConfig(
         path_length=int(raw["path_length"]),
         start_position=int(raw["start_position"]),
-        nw_pilgrimage_site_position=int(raw["nw_pilgrimage_site_position"]),
-        pilgrimage_site_positions=tuple(int(value) for value in pilgrimage_positions_raw),
         advance_per_round=int(raw.get("advance_per_round", 1)),
     )
 

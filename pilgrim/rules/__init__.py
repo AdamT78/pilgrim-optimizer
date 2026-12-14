@@ -96,7 +96,7 @@ from pilgrim.rules.scoring import (
     score_all_players,
     score_breakdown,
 )
-from pilgrim.rules.ship import advance_ship_position, is_nw_pilgrimage_site, is_pilgrimage_site
+from pilgrim.rules.ship import advance_ship_position
 from pilgrim.rules.special_activities import (
     alms_house_duty_value_bonus_capacity,
     all_special_activity_ids,
@@ -216,8 +216,6 @@ __all__ = [
     "award_first_player_marker",
     "choosable_start_players",
     "advance_ship_position",
-    "is_nw_pilgrimage_site",
-    "is_pilgrimage_site",
     "all_special_activity_ids",
     "alms_house_duty_value_bonus_capacity",
     "allocate_abbey_to_special_activity",
