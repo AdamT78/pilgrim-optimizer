@@ -117,6 +117,12 @@ ROUTE_HIRE_SCENARIO_PATHS = (
 # Like the target scope, this is a reviewed pre-refactor boundary.  It remains fixed while the
 # current-state measurements below change, so a sow-hire refactor can compare its captures to the
 # scope it was meant to reach.
+#
+# TWO KOGGE SCENARIOS LEFT IT WHEN THE MILL'S WAIVER STOPPED CONJURING WHEAT.  The Mill waives the
+# SPENDING of up to two wheat and not the holding of it, and on both of those boards the Merchant
+# prices a hire in wheat: a seat holding one wheat pays it for the Mill and has nothing left to
+# give, so the alms turns that carried the hire are no longer offered at all.  The boundary is
+# re-reviewed rather than relaxed.
 SOW_CARRIED_HIRE_SCENARIO_PATHS = (
     "scenarios/allocation_hire_infirmary_chapter_house_bank_001.json",
     "scenarios/allocation_hire_infirmary_market_001.json",
@@ -130,8 +136,6 @@ SOW_CARRIED_HIRE_SCENARIO_PATHS = (
     "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
     "scenarios/give_alms_hire_mill_market_wheat3_001.json",
     "scenarios/give_alms_hire_mill_opponent_wheat3_001.json",
-    "scenarios/kogge_donated_no_extra_routes_001.json",
-    "scenarios/kogge_hire_opponent_city_to_west_001.json",
     "scenarios/ordination_hire_infirmary_market_extra_step_001.json",
     "scenarios/ordination_hire_infirmary_opponent_extra_step_001.json",
     "scenarios/ordination_hire_mill_market_three_steps_001.json",

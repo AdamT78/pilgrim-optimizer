@@ -12,7 +12,7 @@
         "resources": {
           "stone": 0,
           "silver": 0,
-          "wheat": 0
+          "wheat": 2
         },
         "workforce": {
           "mancala": [0, 0, 0, 0, 0, 1, 0, 0, 0],

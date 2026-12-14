@@ -105,7 +105,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                     "frontier_count": 8,
                     "opt_out_frontier_count": 8,
                     "no_opt_out_frontier_count": 0,
-                    "declining_full_turn_action_count": 169,
+                    "declining_full_turn_action_count": 167,
                 },
             },
         },

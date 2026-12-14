@@ -407,7 +407,7 @@ def test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out() -> None:
         assert recording["turns_left_out"] == 0, (
             "%s left %d turns out of the tree" % (path.name, recording["turns_left_out"])
         )
-    assert (positions, hiring) == (23, 441), (positions, hiring)
+    assert (positions, hiring) == (21, 439), (positions, hiring)
 
 
 def test_a_sow_is_asked_for_its_walks_once_and_not_once_per_offer(monkeypatch) -> None:

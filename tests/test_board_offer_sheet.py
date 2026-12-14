@@ -324,7 +324,7 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
             if not offer["answers"]["walk"]["paths"]:
                 missing.append((path, offer["id"]))
     assert not missing, "offers with no walk a player could take: %s" % missing[:5]
-    assert (checked, gave_something_up) == (7051, 3696), (
+    assert (checked, gave_something_up) == (7054, 3696), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
@@ -357,7 +357,7 @@ def test_a_question_that_may_be_answered_none_has_none_among_its_live_values(
         "offers disagree about the hire and not hiring is not among them, so an unpressed hire "
         "has no safe default: %s" % without_none[:5]
     )
-    assert disagreeing == 99, (
+    assert disagreeing == 104, (
         "the hire is live in a different number of groups than measured: %d" % disagreeing
     )
 
@@ -384,10 +384,10 @@ def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_bu
         for _rest, hired in _grouped_by_everything_but_the_hire(board, actions).items():
             if len(hired) == 1 and None not in hired:
                 forced[next(iter(hired))] += 1
-    assert dict(forced) == {"infirmary": 143, "mill": 10, "chapter_house": 2}, (
+    assert dict(forced) == {"infirmary": 143, "mill": 3, "chapter_house": 2}, (
         "the groups that must hire have changed: %s" % dict(forced.most_common())
     )
-    assert sum(forced.values()) == 155
+    assert sum(forced.values()) == 148
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (
         "a duty action can only be taken by paying for a building that raises its yield, which "
         "is what #501 removed: %s" % sorted(one for one in forced if one in DUTY_BONUS_BUILDINGS)
@@ -467,10 +467,14 @@ def test_the_sheet_holds_over_games_that_were_actually_played() -> None:
         "the played games reached neither a live hire nor a group that must hire: %d, %s"
         % (disagreeing, dict(forced))
     )
-    # AND THE SAME THREE BUILDINGS THE CORPUS NAMES, over a reach the corpus does not have: these
-    # games pass through twenty times as many groups that must hire. Not one of the four Duty
-    # Bonus buildings is among them, which is the claim of #501 held somewhere nobody chose.
-    assert set(forced) == {"infirmary", "mill", "chapter_house"}, (
+    # AND THE BUILDINGS THE CORPUS NAMES, over a reach the corpus does not have: these games
+    # pass through twenty times as many groups that must hire. Not one of the four Duty Bonus
+    # buildings is among them, which is the claim of #501 held somewhere nobody chose.
+    #
+    # AND THE MILL IS NO LONGER AMONG THEM, which is what it means for its waiver to be about the
+    # spending and not the holding: a seat that holds the wheat may always give it without the
+    # Mill, so the Mill's turn stands beside a plain one rather than in place of it.
+    assert set(forced) == {"infirmary", "chapter_house"}, (
         "a played game must hire a building the corpus never forced: %s" % dict(forced.most_common())
     )
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (

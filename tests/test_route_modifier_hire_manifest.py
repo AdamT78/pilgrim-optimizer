@@ -159,14 +159,14 @@ def test_sow_carried_hire_group_matches_the_reviewed_initial_action_boundary() -
     }
 
     assert tuple(row.scenario_path for row in rows) == manifest.SOW_CARRIED_HIRE_SCENARIO_PATHS
-    assert len(rows) == 22
+    assert len(rows) == 20
     # 148 SINCE THE NO-OP ARRANGEMENT WAS WITHDRAWN: six of the Infirmary hires across these 22
     # scenarios bought the extra move and then moved nobody. Every other building here is
     # unchanged, because only allocation had an arrangement that could be empty.
     assert action_counts == {
         "infirmary": 148,
         "chapter_house": 2,
-        "mill": 28,
+        "mill": 26,
         "well": 17,
         "chapel": 2,
         "mint": 1,
@@ -255,12 +255,12 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
         row for row in payload["scenarios"] if row["scenario"].startswith("scenarios/deep_")
     )
 
-    assert group["current_initial_affected_scenario_count"] == 22
+    assert group["current_initial_affected_scenario_count"] == 20
     assert group["current_initial_action_counts_by_building"] == {
         "chapel": 2,
         "chapter_house": 2,
         "infirmary": 148,          # the same six, read back from the committed manifest
-        "mill": 28,
+        "mill": 26,
         "mint": 1,
         "quarry": 1,
         "well": 17,
@@ -270,19 +270,25 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     # every hire in this corpus can now be declined, which is what "improving" means here.
     assert group["current_initial_hire_frontier_counts_by_kind"] == {
         "enabling": 0,
-        "improving": 28,
+        "improving": 26,
     }
     assert group["current_initial_scenario_counts_by_hire_kind"] == {
         "enabling": 0,
-        "improving": 22,
+        "improving": 20,
     }
-    assert len(group["overlap_with_target_hire_step_group"]) == 3
+    # THE TWO KOGGE SCENARIOS LEFT THIS GROUP WHEN THE MILL STOPPED WAIVING THE HOLDING. Each of
+    # those seats held a single wheat and the Merchant priced its hire in wheat, so paying for the
+    # Mill left nothing to give; the Mill no longer lets a seat name wheat it does not hold, so no
+    # sow-carried hire stands there any more. They fell out of the overlap and out of the later
+    # windows together, which is why the union is still 47: the group lost two and the overlap
+    # lost the same two.
+    assert set(group["overlap_with_target_hire_step_group"]) == {
+        "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
+    }
     assert group["union_with_target_hire_step_group_scenario_count"] == 47
     assert set(later) == {
         "scenarios/bank_hire_market_construct_substitution_001.json",
         "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
-        "scenarios/kogge_donated_no_extra_routes_001.json",
-        "scenarios/kogge_hire_opponent_city_to_west_001.json",
         "scenarios/stone_yard_buy_then_construct_001.json",
     }
     assert later["scenarios/stone_yard_buy_then_construct_001.json"][
@@ -297,8 +303,8 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
 @pytest.mark.parametrize(
     ("group", "capture", "expected_count"),
     (
-        (manifest.SOW_CARRIED_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 22),
-        (manifest.SOW_CARRIED_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 22),
+        (manifest.SOW_CARRIED_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 20),
+        (manifest.SOW_CARRIED_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 20),
         (manifest.UNION_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 47),
         (manifest.UNION_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 47),
     ),
