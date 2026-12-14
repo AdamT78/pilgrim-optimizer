@@ -151,7 +151,9 @@ RUNS = "runs"
 #: a part of the game nobody has built arrives. The code is right and does nothing.
 INERT = "inert"
 #: A step whose rule IS written, and which the pipeline never calls. Not the same as unbuilt, and
-#: worth telling apart: what is missing is one line, not a rule.
+#: worth telling apart: what is missing is one line, not a rule. No step is this today -- the
+#: neutral groups' season move was, for as long as it took somebody to read the table against the
+#: rulebook and ask -- and the word stays because the distinction is what the table is for.
 UNWIRED = "unwired"
 _STATUSES = (RUNS, INERT, UNWIRED)
 
@@ -209,13 +211,10 @@ ROUND_END_SEQUENCE: tuple[RoundEndStepSpec, ...] = (
         RoundEndStep.ALMS_SEASON_END, status=RUNS, pauses=False,
         says="on a pilgrimage round, the Alms leader scores and every marker returns to row 0"),
     RoundEndStepSpec(
-        RoundEndStep.DUMMY_SEASON_MOVE, status=UNWIRED, pauses=False,
+        RoundEndStep.DUMMY_SEASON_MOVE, status=RUNS, pauses=False,
         says="the two neutral groups move at a season end: the rearmost acolyte of each group "
-             "steps to the next unoccupied duty tile",
-        waiting_on="one call. move_dummy_acolytes_end_of_season in pilgrim/rules/dummy.py is "
-                   "written and has its own tests; nothing in the round end calls it, so no "
-                   "played game has ever moved a neutral group. Where inside the season-end "
-                   "block it goes is the part that is genuinely undecided"),
+             "leaps its own file and lands on the next tile that group does not hold, asking "
+             "nothing about the other group or about the players' own acolytes"),
     RoundEndStepSpec(
         RoundEndStep.MERCHANT_ADVANCE, status=RUNS, pauses=False,
         says="the Merchant moves one tile clockwise, once a round and not once a turn"),

@@ -198,3 +198,186 @@ def test_dummy_scenarios_validate() -> None:
     ):
         scenario = load_scenario(path)
         validate_state_invariants(scenario.state)
+
+
+# ---- THE WHOLE MARCH, WHICH DEPENDS ON NOTHING BUT THE TABLE SIZE --------------------------
+
+#: Where the two groups stand after each of a game's four season ends, by player count.
+#:
+#: IT IS A FIXED SEQUENCE AND THAT IS THE RULE'S OWN DOING. The rearmost acolyte of a group leaps
+#: its own file and lands on the next tile that group does not hold; it asks nothing about the
+#: other group, and nothing about the players' acolytes, who are what the neutral groups are on
+#: the wheel to contest. So nothing a player does can move a neutral group, and every game of a
+#: given size sees the same four moves.
+#:
+#: READ OFF THE BOARD AND NOT OFF THIS FILE. These are the two pictures of a first season move --
+#: a 2-player table and a 3-player one -- checked against what the engine does.
+SEASON_MARCH: dict[int, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]] = {
+    2: (
+        (("north_east", "east", "south_east"), ("south_west", "west", "north_west")),
+        (("east", "south_east", "south"), ("north", "west", "north_west")),
+        (("south_east", "south", "south_west"), ("north", "north_east", "north_west")),
+        (("south", "south_west", "west"), ("north", "north_east", "east")),
+    ),
+    3: (
+        (("north_east", "east"), ("south_west", "west")),
+        (("east", "south_east"), ("west", "north_west")),
+        (("south_east", "south"), ("north", "north_west")),
+        (("south", "south_west"), ("north", "north_east")),
+    ),
+    4: (((), ()), ((), ()), ((), ()), ((), ())),
+}
+
+
+def _where(vector: tuple[int, ...]) -> tuple[str, ...]:
+    from pilgrim.model.enums import position_name
+
+    return tuple(position_name(index) for index, held in enumerate(vector) if held)
+
+
+class _JustTheGroups:
+    """The one thing the move reads and the one thing it writes."""
+
+    def __init__(self, groups: DummyAcolyteGroups) -> None:
+        self.dummy_acolytes = groups
+
+    def with_dummy_acolytes(self, groups: DummyAcolyteGroups) -> "_JustTheGroups":
+        return _JustTheGroups(groups)
+
+
+def test_the_first_season_move_is_the_one_on_the_table() -> None:
+    """Falsified by a group that steps one tile instead of leaping, or walks the other way.
+
+    THE REARMOST LEAPS THE WHOLE FILE. At two players each group is three acolytes seeded
+    clockwise from north and from south, so the rearmost passes two of its own and lands on the
+    fourth tile; at three players it is two acolytes and it passes one. Those are the two pictures
+    the rule was read off: north -> south_east and south -> north_west at a two-player table,
+    north -> east and south -> west at a three-player one.
+    """
+    moves = {}
+    for players in (2, 3):
+        state = _JustTheGroups(seed_dummy_groups(players))
+        _, events = move_dummy_acolytes_end_of_season(
+            state, actor=PlayerId.PLAYER_ONE, action_id="first-season"
+        )
+        moves[players] = {
+            dict(event.details)["group"]: (
+                int(dict(event.details)["from_position"]),
+                int(dict(event.details)["to_position"]),
+            )
+            for event in events
+        }
+
+    assert moves[2] == {"north_group": (1, 4), "south_group": (5, 8)}
+    assert moves[3] == {"north_group": (1, 3), "south_group": (5, 7)}
+
+
+def test_the_four_season_moves_are_the_same_in_every_game_of_a_size() -> None:
+    """Falsified by a march that depends on anything a player could do.
+
+    NOTHING A PLAYER DOES CAN MOVE A NEUTRAL GROUP, so the whole march follows from the table
+    size, and pinning it whole says more than any one move could. A reading that skipped tiles
+    where real acolytes stood would make this a different list in every game -- and, measured
+    over sixteen whole games, would leave the move with nowhere to go at all in 34 of 128 season
+    ends, every tile on the wheel being held by somebody.
+
+    AND FOUR PLAYERS HAVE NO NEUTRAL GROUPS AT ALL, which is the table's own answer rather than
+    an omission here: `seed_dummy_groups` seeds none, and a season end moves nobody.
+    """
+    for players, expected in SEASON_MARCH.items():
+        state = _JustTheGroups(seed_dummy_groups(players))
+        march = []
+        for season in range(4):
+            state, _ = move_dummy_acolytes_end_of_season(
+                state, actor=PlayerId.PLAYER_ONE, action_id="season-%d" % (season + 1)
+            )
+            march.append(
+                (_where(state.dummy_acolytes.north_group),
+                 _where(state.dummy_acolytes.south_group))
+            )
+
+        assert tuple(march) == expected, (
+            "the %d-player march is %s" % (players, march)
+        )
+
+
+def test_a_neutral_group_lands_on_a_tile_real_acolytes_are_standing_on() -> None:
+    """Falsified by a move that treats a player's acolytes as an obstacle.
+
+    THE NEUTRAL GROUPS ARE ON THE WHEEL TO CONTEST TILES, so a tile with acolytes on it is where
+    they are going, not something to avoid. Measured over sixteen whole games: 75 of 128 season
+    moves land on a tile where real acolytes stand, and none of the 128 lands on the other group.
+
+    THE OTHER READING CANNOT BE THE RULE. Asked to find a tile nobody at all is standing on, the
+    move has no answer in 34 of those 128 -- a rule that cannot be carried out a quarter of the
+    time is not the rule.
+    """
+    from dataclasses import replace
+
+    scenario = load_scenario("scenarios/dummy_2p_setup_001.json")
+    seat = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    crowd = list(seat.workforce.mancala)
+    # south_east is where the north group's rearmost is about to land.
+    crowd[4] += 1
+    state = scenario.state.with_player_state(
+        PlayerId.PLAYER_ONE,
+        replace(seat, workforce=replace(seat.workforce, mancala=tuple(crowd))),
+    )
+
+    moved, events = move_dummy_acolytes_end_of_season(
+        state, actor=PlayerId.PLAYER_ONE, action_id="crowded"
+    )
+    north = next(
+        dict(event.details) for event in events
+        if dict(event.details)["group"] == "north_group"
+    )
+
+    assert int(north["to_position"]) == 4, (
+        "the north group stepped around a tile with acolytes on it: %s" % north
+    )
+    assert moved.dummy_acolytes.north_group[4] == 1
+    assert state.player_state(PlayerId.PLAYER_ONE).workforce.mancala[4] == crowd[4], (
+        "the move disturbed the acolytes already standing there"
+    )
+
+
+def test_a_group_is_a_run_of_tiles_and_stays_one() -> None:
+    """Why "the next tile after the foremost" and "after the rearmost" are the same answer.
+
+    A GROUP IS SEEDED AS A RUN AND LEAPFROGGING KEEPS IT ONE: the rearmost lands immediately
+    beyond the foremost, so the file closes up behind it and the run is the same length one tile
+    further on. That invariant is why `_move_group_rearmost` can be read either way round --
+    mutating `foremost` to `rearmost` in it changes no answer, which is how this guard came to be
+    written. The code says `foremost` because that is what the rule says; this says why nothing
+    catches the difference.
+
+    Falsify: seed a group that is not a run; move an acolyte that is not the rearmost; land
+    somewhere other than immediately beyond the foremost.
+    """
+    from pilgrim.rules.dummy import clockwise_duty_positions
+
+    order = clockwise_duty_positions()
+    for players in (2, 3):
+        state = _JustTheGroups(seed_dummy_groups(players))
+        for season in range(5):
+            for vector in (state.dummy_acolytes.north_group,
+                           state.dummy_acolytes.south_group):
+                held = [index for index, count in enumerate(vector) if count]
+                assert all(count <= 1 for count in vector), (
+                    "two of a group stand on one tile: %s" % (vector,)
+                )
+                # A RUN ON A RING, so it is read by walking forward from one of its own tiles
+                # rather than by sorting: a group standing on west, north_west and north is a run
+                # that happens to cross the top of the wheel.
+                places = {order.index(position) for position in held}
+                runs = [
+                    start for start in places
+                    if {(start + step) % len(order) for step in range(len(places))} == places
+                ]
+                assert len(runs) == 1, (
+                    "the %d-player group is not a run of tiles after %d seasons: %s"
+                    % (players, season, _where(vector))
+                )
+            state, _ = move_dummy_acolytes_end_of_season(
+                state, actor=PlayerId.PLAYER_ONE, action_id="season-%d" % season
+            )

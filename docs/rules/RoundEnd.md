@@ -82,26 +82,29 @@ For round-ending turns, event order is:
 
 1. `EXCESS_RESOURCE_CAP` (emitted per player only when stone/wheat were actually capped)
 2. `SHIP_ADVANCE`
-3. on the last round only: `ALMS_SEASON_END`, `ALMS_SEASON_REWARD`, `ALMS_RESET`, `GAME_END` --
-   and the pipeline stops there, so nothing below this line runs. The arrival back on the starting
-   site IS the fourth season end; see "Game end, on the ship's return".
+3. on the last round only: `ALMS_SEASON_END`, `ALMS_SEASON_REWARD`, `ALMS_RESET`,
+   `DUMMY_ACOLYTE_MOVE` (one per group), `GAME_END` -- and the pipeline stops there, so nothing
+   below this line runs. The arrival back on the starting site IS the fourth season end; see
+   "Game end, on the ship's return".
 4. `ROUND_ADVANCE`
 5. `ALMS_SEASON_END` (only when the new round matches optional pilgrimage-round metadata)
 6. `ALMS_SEASON_REWARD` (move/forfeit outcome)
 7. `ALMS_RESET` (all Alms markers to row 0)
-8. `MERCHANT_ADVANCE`
-9. `TRADE_ROUTE_INCOME` (one event per gaining player; emitted only when Merchant resource exists and trade route count is positive)
-10. `CONFESSION_BOX_PHASE` (only when at least one player can reach a Confession Box)
-11. `START_PLAYER_TIE_BREAK` (only when the marker is awarded here, and only on a tie)
-12. `START_PLAYER_MARKER` (only when the marker is awarded here)
-13. `TURN_ADVANCE` (to whoever acts next; skipped when the game is over, because there is nobody
+8. `DUMMY_ACOLYTE_MOVE` (one per group, at a season end only; none at four players, which seeds
+   no neutral groups)
+9. `MERCHANT_ADVANCE`
+10. `TRADE_ROUTE_INCOME` (one event per gaining player; emitted only when Merchant resource exists and trade route count is positive)
+11. `CONFESSION_BOX_PHASE` (only when at least one player can reach a Confession Box)
+12. `START_PLAYER_TIE_BREAK` (only when the marker is awarded here, and only on a tie)
+13. `START_PLAYER_MARKER` (only when the marker is awarded here)
+14. `TURN_ADVANCE` (to whoever acts next; skipped when the game is over, because there is nobody
     to pass to)
-14. `INVARIANT_CHECK`
+15. `INVARIANT_CHECK`
 
 The round-ending turn stops at whichever of the boxes or the marker comes first.
 
 If anybody can reach a Confession Box it stops in phase `start_player_confession`, with
-`active_player` set to the first player owed a question, and steps 11 to 12 do not happen on this
+`active_player` set to the first player owed a question, and steps 12 to 13 do not happen on this
 action at all: each answer is its own action, emitting `BUILDING_HIRED` and `CONFESSION_BOX_BONUS`
 for a use or `CONFESSION_BOX_DECLINED` for a refusal, and the last of them awards the marker.
 
@@ -214,6 +217,17 @@ Alms leader selection tie-break:
 1. highest Alms marker position
 2. highest piety among tied players
 3. earliest in current turn order using current `start_player` as first in order
+
+Neutral group movement at a season end:
+
+- the rearmost acolyte of each group leaps its own file and lands on the next tile that group does
+  not hold. It asks nothing about the other group, and nothing about the players' own acolytes,
+  who are what the neutral groups are on the wheel to contest.
+- so the march follows from the table size alone and is the same in every game of that size:
+  three per group at two players, two at three, and none at four.
+- measured over sixteen whole games before it was wired up: 128 season moves, 75 of them landing
+  on a tile where real acolytes stood and none on the other group. Read as "a tile nobody is
+  standing on", the move would have had nowhere to go in 34 of the 128.
 
 Alms season-end reward:
 

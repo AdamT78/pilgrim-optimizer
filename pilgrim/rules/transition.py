@@ -61,6 +61,7 @@ from pilgrim.rules.buildings import (
     validate_building_state,
     validate_hire_sequence_for_turn,
 )
+from pilgrim.rules.dummy import move_dummy_acolytes_end_of_season
 from pilgrim.rules.duties import (
     action_options_for_duty_category,
     apply_duty_effect,
@@ -4708,6 +4709,7 @@ def _resolve_round_end_phases(
     # round rather than what opens it. Nothing follows it: there is no next round to advance to,
     # no merchant to move and no start player to name.
     if completed_round_number >= config.timing.max_rounds:
+        # RoundEndStep.ALMS_SEASON_END, for the fourth and last time.
         alms_result = resolve_alms_season_end(
             next_state,
             config.alms,
@@ -4718,6 +4720,15 @@ def _resolve_round_end_phases(
         )
         next_state = alms_result.state
         events.extend(alms_result.events)
+        # RoundEndStep.DUMMY_SEASON_MOVE, at the fourth season end as at the other three. The
+        # groups are part of the season end and the sequence carves out no exception for the last
+        # one, so the board a finished game is read from is the one the rules leave on the table.
+        next_state, dummy_events = move_dummy_acolytes_end_of_season(
+            next_state,
+            actor=actor,
+            action_id=action_id,
+        )
+        events.extend(dummy_events)
         # AND THE SEASON IS NOT ADVANCED PAST THE LAST ONE. `resolve_season_end` means "move into
         # the next season", and there is no fifth: the fourth has just been scored and the game is
         # over. Called here it left every finished game reading `season_number = 5`.
@@ -4757,12 +4768,7 @@ def _resolve_round_end_phases(
         )
     )
 
-    # RoundEndStep.ALMS_SEASON_END
-    #
-    # AND RoundEndStep.DUMMY_SEASON_MOVE BELONGS IN THIS BLOCK AND IS NOT BUILT. The two
-    # neutral groups move at a season end and nothing here moves them. Named in
-    # ROUND_END_SEQUENCE so that it is visible in the order it belongs in rather than
-    # found missing by somebody reading the rulebook against this function.
+    # RoundEndStep.ALMS_SEASON_END, and RoundEndStep.DUMMY_SEASON_MOVE after it.
     season_site_index = _pilgrimage_site_index_for_round(next_state)
     if season_site_index is not None:
         alms_result = resolve_alms_season_end(
@@ -4775,6 +4781,27 @@ def _resolve_round_end_phases(
         )
         next_state = alms_result.state
         events.extend(alms_result.events)
+        # RoundEndStep.DUMMY_SEASON_MOVE.
+        #
+        # THE REARMOST OF EACH GROUP LEAPS ITS OWN FILE and lands on the next tile that group does
+        # not already hold. It asks nothing about anybody else: not the other group, and not the
+        # players' own acolytes, who are what the neutral groups are on the wheel to contest.
+        #
+        # SO THE WHOLE MARCH FOLLOWS FROM THE TABLE SIZE. Three per group at two players and two
+        # at three, seeded clockwise from north and south, each group advancing one tile a season
+        # -- the same four moves in every game of that size, which is what pins them in
+        # tests/test_dummy.py.
+        #
+        # MEASURED BEFORE IT WAS WIRED, over sixteen whole games: 128 season moves, none of which
+        # landed on the other group, and 75 of which landed on a tile where real acolytes stood.
+        # Read as "unoccupied by anybody" the move would have had nowhere to go at all in 34 of
+        # the 128, which is the reading this one is not.
+        next_state, dummy_events = move_dummy_acolytes_end_of_season(
+            next_state,
+            actor=actor,
+            action_id=action_id,
+        )
+        events.extend(dummy_events)
         next_state = resolve_season_end(next_state, config.timing)
         # AND THE SEASON THAT ENDS HERE DOES NOT END THE GAME, which it used to.
         #

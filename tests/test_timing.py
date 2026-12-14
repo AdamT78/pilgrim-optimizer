@@ -106,6 +106,11 @@ def test_the_ships_return_scores_the_last_season_and_ends_the_game() -> None:
 
     AND NOTHING FOLLOWS IT. There is no next round to advance into, no merchant to move and no
     start player to name.
+
+    AND THE NEUTRAL GROUPS MOVE HERE AS AT ANY OTHER SEASON END. This guard asserted the opposite
+    for as long as nothing moved them at all; a season end is a season end, and the sequence
+    carves out no exception for the fourth, so the board a finished game is read from is the one
+    the rules leave on the table.
     """
     scenario = load_scenario("scenarios/game_end_nw_site_001.json")
     action = legal_actions(scenario.state, scenario.config)[0]
@@ -118,7 +123,9 @@ def test_the_ships_return_scores_the_last_season_and_ends_the_game() -> None:
     assert EventType.ALMS_SEASON_REWARD in event_types
     assert EventType.ALMS_RESET in event_types
     assert EventType.GAME_END in event_types
-    assert EventType.DUMMY_ACOLYTE_MOVE not in event_types
+    assert EventType.DUMMY_ACOLYTE_MOVE in event_types, (
+        "the fourth season end moved no neutral group, and a season end is where they move"
+    )
     assert EventType.MERCHANT_ADVANCE not in event_types
     assert EventType.TURN_ADVANCE not in event_types
     assert result.state.ship_position == 0
