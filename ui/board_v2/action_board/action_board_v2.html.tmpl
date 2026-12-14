@@ -24,6 +24,11 @@
      using one colour is exactly when it stops being a literal. Matching by eye is how a board
      ends up with two nearly-identical greys and no way to tell which is the mistake. */
   --edge:#6a6252; --edge-lit:#9d9079;
+  /* AND THE GROUND A FRAMED TABLE STANDS ON. The alms table typed this, and so did the round
+     end's panel beside it, which is two homes for one colour and two frames that could drift
+     apart without either looking wrong on its own. They are a matched pair across the module
+     -- one band across the top of the board -- so the pair is what this names. */
+  --table-ground:#0b0a08;
   /* THE QUIETEST TYPE ON THE BOARD: a column heading in the seat table, the "Special activities"
      line on a player board, a store's ceiling beside its name -- and the wordmark, which is
      inked in it. Two things matching by eye is exactly when a literal should stop being one;
@@ -1059,8 +1064,8 @@ body.measuring #canvaskeys{display:block}
    `sp`, `l`, `i` and `r` are all live classes on this board: the prototype of this table wore
    `.art` by accident and arrived with a lit frame around its figures, and a bare `.l` would have
    been masked as a figure layer. */
-#alms{position:absolute;z-index:30;background:#0b0a08;
-  outline:1px solid #6a6252;outline-offset:0;padding:8px 9px 8px;
+#alms{position:absolute;z-index:30;background:var(--table-ground);
+  outline:1px solid var(--edge);outline-offset:0;padding:8px 9px 8px;
   font:14px/17.5px Georgia,serif;color:#879099;display:flex;flex-direction:column}
 #alms *{box-sizing:border-box}
 /* The title is the duty image's own name style: Georgia 600 at 14 with 1.54 of letter-spacing,
@@ -1243,6 +1248,30 @@ __ORBIT_CSS__
    fifth value the words slider does not move. See the spend in paintBuildingSites(). */
 .seasonline{text-align:center;pointer-events:none;color:#879099;
   font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);line-height:1.25}
+/* THE ROUND END'S PANEL. Its rect is geometry's; everything here is the dress. The ground and
+   the rules are the board's own -- a panel in the free column that invented a second palette
+   would read as a thing stuck on top of the board rather than as part of it. */
+.rpanel{position:absolute;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--table-ground);outline:1px solid var(--edge);outline-offset:0;
+  padding:12px 16px 11px;font-family:Georgia,serif}
+.rphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding-bottom:9px;border-bottom:1px solid var(--line)}
+.rptitle{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
+.rpwhen{font-size:12px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
+.rprest{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:9px;text-align:center}
+.rpclock{font-size:17px;line-height:1.3;color:var(--ink)}
+.rpnote{font-size:12px;line-height:1.45;color:var(--dim);max-width:360px}
+.rprow{display:grid;grid-template-columns:20px 1fr auto;gap:12px;align-items:baseline;
+  padding:4px 2px 4px 9px;border-left:2px solid transparent;
+  border-bottom:1px solid rgba(44,41,36,.8)}
+.rprow:last-child{border-bottom:0}
+.rpnum{font-size:12px;color:var(--dim);text-align:right}
+.rpname{font-size:16px;line-height:1.3;color:var(--ink)}
+.rpstate{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.rprow.live{border-left-color:var(--line);background:rgba(35,29,18,.5)}
+.rprow.live .rpname,.rprow.live .rpstate{color:var(--line)}
+.rprow.ahead .rpname{color:var(--dim);opacity:.55}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -4659,9 +4688,24 @@ function clearHires(){
 // summarises, and the repetition -- not the space -- is what made it unreadable. The acting
 // seat's board is drawn large and the others are the rows above it.
 //
-// ITS TOP IS THE BUILDING STACK'S FIRST SITE, which geometry states as column.boardY. That line
+// ITS TOP IS THE SEAT TABLE'S FOOT, AND ONLY THE PAGE CAN KNOW IT. The table's height is its
+// rows', so a four-seat table pushes this down and a two-seat table does not. Geometry states
+// where the table starts and how much air goes under it; the measurement belongs here, with the
+// column's width, for the same reason the width does.
+//
+// IT USED TO BE THE BUILDING STACK'S FIRST SITE, which geometry stated as column.boardY. That line
 // could not be named until building_site_y existed: the stack's first row is the browser's
 // answer to a centring, and the prototype read it off a rendered element after layout.
+// WHERE THE PLAYER BOARD STARTS, MEASURED AND NOT STATED. The seat table is in the document by
+// the time this is asked -- every caller draws the table first, and the redraws that follow run
+// with it already standing -- so its foot is readable. With no table there is nothing above the
+// board to push it down, and it starts where the table would have.
+function playerBoardTop(){
+  var table = document.getElementById("seats");
+  if (!table) return GEO.column.tableY;
+  return GEO.column.tableY + table.offsetHeight + GEO.column.stackGap;
+}
+
 function drawPlayerBoard(){
   if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
   var was = document.getElementById("mine");
@@ -4674,7 +4718,7 @@ function drawPlayerBoard(){
   var player = GEO.players[seat.seat];
   var box = el("div", null, {left: px(GEO.column.inset - free),
                              width: px(free - 2 * GEO.column.inset),
-                             top: px(GEO.column.boardY)});
+                             top: px(playerBoardTop())});
   box.id = "mine";
   box.style.setProperty("--pm-seat", player ? player.colour : "var(--line)");
   box.setAttribute("role", "group");
@@ -4935,11 +4979,13 @@ function viewedSeat(){
 //
 // ITS x AND WIDTH ARE MEASURED AND ITS FOOT IS GEOMETRY'S, which is the split the column forces:
 // how wide the room to the left of the module is depends on the canvas the board was dropped
-// into, and drawLogo() already works that out the only way it can be known. Its foot is the alms
-// table's, so the two read as one line across the top of the board.
+// into, and the panel above it already works that out the only way it can be known.
 //
-// AND IT IS PLACED BY ITS FOOT AND NOT BY ITS TOP, because its height is its contents': two
-// seats make a shorter table than four, and the line that has to hold is the bottom one.
+// AND IT IS PLACED BY ITS TOP NOW, WHICH IS A REVERSAL. It used to be placed by its foot, on the
+// alms table's line, because its height is its contents' -- two seats make a shorter table than
+// four -- and the line that had to hold was the bottom one. With the round end's panel standing
+// above it the top is the line that has to hold, and the table grows downward from it into a
+// column with room: at four seats the player board below still ends near 830 of 1200.
 function drawSeatTable(){
   if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
   var was = document.getElementById("seats");
@@ -4949,7 +4995,7 @@ function drawSeatTable(){
   if (free <= 2 * GEO.column.inset) return;
   var box = el("div", null, {left: px(GEO.column.inset - free),
                              width: px(free - 2 * GEO.column.inset),
-                             bottom: px(GEO.canvas.height - GEO.column.footY)});
+                             top: px(GEO.column.tableY)});
   box.id = "seats";
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Seats");
@@ -5518,7 +5564,16 @@ function drawLogo(){
   var src = IMAGES["logo"];
   if (!src) return;
   var free = freeColumnWidth();
-  var top = GEO.slots.actionA.y - LIFT;
+  // AT THE COLUMN'S FOOT, BECAUSE THE ROUND END'S PANEL HAS THE HEAD OF IT.
+  //
+  // ANCHORED TO THE CANVAS AND NOT TO THE BOARD ABOVE IT, so it does not move when a seat is
+  // added: the player board drops as the table grows and would drag the wordmark with it. The
+  // column's foot is the one line in it that nothing else can shift.
+  //
+  // THIS IS A PARKING PLACE. The wordmark is going under the centre cell of the wheel, in the
+  // empty band between that cell's foot and the south face's backdrop; that move wants the ring's
+  // arithmetic stated in geometry.py first, so it is not made here.
+  var top = GEO.canvas.height - GEO.logo.height - GEO.gap;
   var e = el("img", "blogo", {left: px(GEO.logo.x - free), height: px(GEO.logo.height),
                               top: px(top)});
   e.id = "logo";
@@ -5554,8 +5609,12 @@ function drawLogo(){
   else e.onload = place;
 }
 
+// WHAT THE ENGINE WOULD PUBLISH FOR THE PANEL, AND DOES NOT YET. Null is the dormant state and
+// the only state the board can be in today; see drawRoundPanel for the shape.
+var ROUND_END = null;
+
 function drawRound(){
-  unbuild("#roundline", "#seasonline");
+  unbuild("#roundline");
   if (!BUILDINGS || !BUILDINGS.round) return;
   var S = GEO.status;
   // THE SAME TYPE AS THE SENTENCE BESIDE IT, ON THE SAME LINE, IN ITS OWN COLOUR. The status
@@ -5594,20 +5653,77 @@ function drawRound(){
   // no cadence the page could divide by even if it were allowed to. The recorder walks it with
   // the engine's own two functions; this prints the number.
   //
-  // A FOOTNOTE TO THE ROUND AND DRESSED AS ONE. Small and grey, like the go-live round under a
-  // building's name: the round is the headline and this is what follows from it. A second gold
-  // line would be two headlines.
-  //
-  // NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer that means THIS
-  // round, and a board that printed "0" for "the recording is older than this field" would be
-  // announcing a season end that nobody has reached.
-  if (BUILDINGS.roundsToSeasonEnd === null || BUILDINGS.roundsToSeasonEnd === undefined) return;
+}
+
+// WHAT THE SEASON CLOCK SAYS, IN ONE PLACE. It used to be printed as a footnote under the
+// control column and is now the round end's panel to print, which is the step it belongs to:
+// Season End is the one that reads this number. The wording stays here so the two readings of
+// "how far to the end of the season" cannot drift into two sentences.
+//
+// NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer that means THIS round,
+// and a board that printed "0" for "the recording is older than this field" would be announcing
+// a season end that nobody has reached.
+function seasonSentence(){
+  if (!BUILDINGS) return "";
   var n = BUILDINGS.roundsToSeasonEnd;
-  var w = el("div", "seasonline", null);
-  w.id = "seasonline";
-  w.textContent = n === 0 ? "Season ends this round"
-                : n === 1 ? "Season ends next round"
-                          : "Season ends in " + n + " rounds";
+  if (n === null || n === undefined) return "";
+  return n === 0 ? "Season ends this round"
+       : n === 1 ? "Season ends next round"
+                 : "Season ends in " + n + " rounds";
+}
+
+// THE ROUND END, AT THE HEAD OF THE FREE COLUMN.
+//
+// ONE BOX WITH TWO STATES, AND THE SPACE IS RESERVED FOR BOTH. A panel that appeared only at a
+// round end would move the seat table and the player board down when it arrived and back up
+// when it went -- twice a round, twenty-five rounds a game -- and a board that rearranges itself
+// that often is worse than anything the panel could say while it stands there. So it stays, and
+// the question is only what fills it while a round is being played.
+//
+// DORMANT IT CARRIES THE CLOCK, which is a standing fact worth the corner: how far this season
+// has to run. Five rows reading "pending" for the whole of every turn would teach a player not
+// to look here, and then the panel would have to win that attention back at the one moment it
+// matters. The clock and the sequence are the same subject at two scales -- where the round
+// stands, and the round ending -- which is why they share a box rather than needing two.
+//
+// RUNNING IT CARRIES THE RULEBOOK'S FIVE STEPS and whatever they have to ask. The engine does
+// not publish a round end to this page yet, so ROUND_END is null and the panel is dormant; the
+// shape below is what it fills when it does.
+function drawRoundPanel(){
+  unbuild("#roundpanel");
+  var free = freeColumnWidth();
+  if (free <= 2 * GEO.column.inset) return;
+  var P = GEO.panel;
+  var box = el("div", "rpanel", {left: px(GEO.column.inset - free),
+                                 width: px(free - 2 * GEO.column.inset),
+                                 top: px(P.y), height: px(P.height)});
+  box.id = "roundpanel";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "End of round");
+
+  var head = el("div", "rphead", null, box);
+  el("span", "rptitle", null, head).textContent = "End of round";
+  var when = el("span", "rpwhen", null, head);
+  if (BUILDINGS && BUILDINGS.round) when.textContent = "Round " + BUILDINGS.round;
+
+  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
+  if (!steps){
+    var rest = el("div", "rprest", null, box);
+    var clock = seasonSentence();
+    if (clock) el("div", "rpclock", null, rest).textContent = clock;
+    el("div", "rpnote", null, rest).textContent =
+      "The round end resolves here when the last turn of the round is taken.";
+    return;
+  }
+
+  // A STEP STATES THAT IT HAS RESOLVED AND NOT WHAT IT DID. What it did is the log's to tell,
+  // and that is what keeps this panel identical at two seats and at four.
+  steps.forEach(function(step, i){
+    var row = el("div", "rprow " + (step.state || "ahead"), null, box);
+    el("span", "rpnum", null, row).textContent = String(i + 1);
+    el("span", "rpname", null, row).textContent = step.name || "";
+    el("span", "rpstate", null, row).textContent = step.word || "";
+  });
 }
 
 function drawMarks(){
@@ -12283,7 +12399,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawRound(); drawLogo();
+  drawStatus(); drawArt(); drawMarks(); drawRound(); drawRoundPanel(); drawLogo();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go

@@ -389,7 +389,7 @@ def _draw_seat_table(page):
     return page[start:page.index("function freeColumnWidth(){", start)]
 
 
-def test_the_seat_table_stands_on_its_foot_in_a_measured_column(page):
+def test_the_seat_table_stands_under_the_panel_in_a_measured_column(page):
     """TWO HALVES, AND ONLY ONE OF THEM CAN BE GEOMETRY'S.
 
     The column is the room to the LEFT of the 1400-wide module, and how wide that is depends on
@@ -397,25 +397,31 @@ def test_the_seat_table_stands_on_its_foot_in_a_measured_column(page):
     the width are measured here, the way the wordmark's already are, and the FOOT comes from
     geometry: the alms table's foot, which is the card row's.
 
-    AND IT IS PLACED BY ITS FOOT AND NOT ITS TOP, because its height is its contents'. Two seats
-    make a shorter table than four, and the line that has to hold is the bottom one -- "I want
-    the lower edge of the seat table to be on the same horizontal line as the lower edge of the
-    alms table".
+    AND IT IS PLACED BY ITS TOP NOW, WHICH IS A REVERSAL. It used to hang by its foot from the
+    alms table's line, because its height is its contents' and the line that had to hold was the
+    bottom one. The round end's panel stands in that space now, so the top is the line that has
+    to hold and the table grows downward from it -- which is what carries the player board below
+    it down as seats are added.
 
-    Falsify: place it by its top; type the inset or the foot; measure the foot off the alms
-    table's rendered box, which is the same number by a longer route and a second owner.
+    Falsify: place it by its foot again; type the inset or the anchor; measure the panel's
+    rendered box, which is the same number by a longer route and a second owner.
     """
     body = _draw_seat_table(page)
-    assert "GEO.column.footY" in body, "the foot is not geometry's"
+    assert "top: px(GEO.column.tableY)" in body, (
+        "the table's top is not geometry's one anchor for it:\n%s" % body)
+    assert "GEO.column.footY" not in body and "GEO.canvas.height" not in body, (
+        "the table is still hung by its foot, which the panel's arrival reversed:\n%s" % body)
+    assert "318" not in body, "the anchor is typed into the page"
     # THREE READINGS OF THE INSET: the refusal when the column is too narrow to hold anything,
     # the left edge, and the width. A page that typed 16 and 32 into the last two still reads it
     # once for the refusal, so counting is what tells those apart.
     assert body.count("GEO.column.inset") >= 3, (
         "the inset is read %d times, and the left edge and the width are two of the three -- "
         "one of them has been typed" % body.count("GEO.column.inset"))
-    assert "bottom:" in body, "the table is placed by its top, so its foot moves with its height"
-    assert "top:" not in body, "the table is placed by its top as well as its foot"
-    for literal in ("302", "607", "16)", "639"):
+    assert "bottom:" not in body, (
+        "the table is hung by its foot again, so the panel above it and the table would\n"
+        "both own the same line and the seat count would push the table up into it")
+    for literal in ("302", "318", "607", "16)", "639"):
         assert literal not in body, (
             "drawSeatTable contains the literal %s, and the column's numbers are either "
             "geometry's or measured" % literal)
@@ -571,21 +577,33 @@ def _pool_figures(page):
     return page[start:page.index("// THE SEAT TABLE,", start)]
 
 
-def test_the_player_board_starts_where_the_building_stack_does(page):
+def test_the_player_board_stands_on_the_seat_tables_foot(page):
     """THE ANCHOR THAT NEEDED building_site_y. "Move the player board down so it is on the same
     visual horizontal line as the first of 6 building frames" -- and that line is the browser's
     answer to a centring, which is why the prototype read it off a rendered element after layout,
     asynchronously, with a resize listener.
 
-    geometry states it now, so the board is placed and not found.
+    IT STANDS ON THE SEAT TABLE'S FOOT NOW. It used to stand on the building stack's first site,
+    which geometry stated outright; with the round end's panel at the head of the column the
+    table above it grows with the seat count, so the one number this cannot be told is where
+    that table ends. Geometry states where the table starts and how much air goes under it, and
+    the page measures the rest -- the same division the column's width already lives by.
 
-    Falsify: place it below the seat table instead; read a `.bsite` rect; type 341.
+    Falsify: pin it to a line of the board's again; type 318; read the table's rendered rect
+    instead of its height, which brings the viewport into a number that is not in it.
     """
     body = _draw_player_board(page)
-    assert "GEO.column.boardY" in body, "the board's top is not the stack's first site"
-    assert "341" not in body, "the anchor is typed into the page"
-    assert "querySelector" not in body and "getBoundingClientRect" not in body, (
-        "the board measures something to place itself, and geometry states all of it")
+    assert "top: px(playerBoardTop())" in body, (
+        "the board's top is not the measured foot of the table above it:\n%s" % body)
+    assert "GEO.column.boardY" not in body, "the board still stands on the building stack"
+    where = _function(page, "playerBoardTop")
+    assert "GEO.column.tableY" in where and "offsetHeight" in where, (
+        "the board's top is not the table's start plus the table's own height:\n%s" % where)
+    assert "GEO.column.stackGap" in where, (
+        "the air under the table is typed rather than stated:\n%s" % where)
+    assert "318" not in body and "318" not in where, "the anchor is typed into the page"
+    assert "getBoundingClientRect" not in body and "getBoundingClientRect" not in where, (
+        "the board reads a rendered rect, which brings the viewport into a board coordinate")
 
 
 def _function(text, name):

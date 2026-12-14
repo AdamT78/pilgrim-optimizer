@@ -1097,7 +1097,34 @@ def building_site_y(count: int) -> int:
 # check -- and test_every_rect_geometry_publishes_is_on_the_page would send the canvas check
 # looking for it.
 COLUMN_INSET = GAP
-COLUMN_FOOT = ALMS_Y + ALMS_H                    # 302, the alms table's foot
+
+# THE ROUND END'S PANEL, AT THE HEAD OF THE FREE COLUMN.
+#
+# ITS TOP AND ITS FOOT ARE THE ALMS TABLE'S, so the two read as one band across the top of the
+# board with the module standing between them. That line used to be the seat table's and is the
+# panel's now: the request was "one horizontal line under both", and which two things it runs
+# under is the only part of it that has changed.
+#
+# AND NO x OR width, FOR THE REASON THE COLUMN STATES NONE. The free column is a build input, so
+# this file cannot know where it begins or how wide it is; the page insets the panel by
+# COLUMN_INSET on both sides, exactly as it already insets the table and the player board.
+PANEL_Y = ALMS_Y                                 # 55, level with the drawn card row
+PANEL_H = ALMS_H                                 # 247, so its foot is the alms table's
+PANEL = {"y": PANEL_Y, "height": PANEL_H}
+
+# AND THE TWO BLOCKS BELOW IT HANG FROM THE PANEL, NOT FROM THE BOARD.
+#
+# THE SEAT TABLE WAS PLACED BY ITS FOOT, because its height is its contents' -- two seats make a
+# shorter table than four -- and the line that had to hold was the bottom one. With the panel
+# above it that reverses. The top is now the line that has to hold, and the table grows DOWNWARD
+# into a column that has room for it: at four seats the player board still ends near 830 of 1200.
+#
+# WHICH IS WHAT MAKES THE PLAYER BOARD DROP AS SEATS ARE ADDED. It no longer stands on a line of
+# the board's -- it stood on the building stack's first site -- but on the table's own foot, and
+# the table's foot is wherever its rows end. So the file states where the table starts and how
+# much air goes under it; the page measures the rest, as it already measures the column's width.
+COLUMN_TABLE_Y = PANEL_Y + PANEL_H + GAP         # 318, one gap under the panel
+COLUMN_STACK_GAP = GAP                           # and the same gap again under the table
 
 # HOW MANY FIGURES EACH POOL'S BOX IS DRAWN TO HOLD, WHICH IS NOT A CEILING. Nothing in the
 # engine caps the village or the abbey -- Workforce refuses a negative count and nothing else,
@@ -1109,12 +1136,8 @@ COLUMN_FOOT = ALMS_Y + ALMS_H                    # 302, the alms table's foot
 # grow as serfs are ordained and there is no number that is right, so five is a drawing decision
 # and the chip is what makes it safe -- which is the whole reason the chip is here.
 POOL_FIGURES = {"village": 8, "abbey": 5}
-COLUMN = {"inset": COLUMN_INSET, "footY": COLUMN_FOOT,
-          # AND THE PLAYER BOARD'S TOP, WHICH IS THE BUILDING STACK'S. "move player board down so
-          # it is on the same visual horizontal line as the first of 6 building frames" -- and
-          # that line could not be stated until building_site_y existed, because the stack's
-          # first row is the browser's answer to a centring. Twelve is what a game deals.
-          "boardY": building_site_y(12),
+COLUMN = {"inset": COLUMN_INSET, "tableY": COLUMN_TABLE_Y,
+          "stackGap": COLUMN_STACK_GAP,
           "poolFigures": dict(POOL_FIGURES)}
 BUILDINGS_MAX_ROWS = (BUILDINGS_ROOM + BUILDINGS_ROW_GAP) // (BUILDINGS_ROW_H + BUILDINGS_ROW_GAP)
 
@@ -1755,6 +1778,9 @@ def as_dict() -> dict:
         # exists to catch, and it is why this arrived with the table rather than with the
         # anchors.
         "alms": dict(ALMS),
+        # THE ROUND END'S PANEL, WITH NO x AND NO width. See PANEL: the free column is a build
+        # input and the page insets the panel in it, exactly as it does the table below.
+        "panel": dict(PANEL),
         # THE COLUMN'S TWO NUMBERS, AND NOT A RECT. See COLUMN: the width is the stage's less
         # the module's and the page measures it, as the wordmark already does.
         "column": dict(COLUMN),
@@ -2028,17 +2054,21 @@ def check() -> list:
                    % (ALMS["y"] + ALMS["height"], building_site_y(12)))
     if ALMS["x"] < 0:
         bad.append("the alms table starts at %d, which is off the canvas" % ALMS["x"])
-    # ---- AND THE COLUMN'S FOOT IS THE ALMS TABLE'S, which is the request in the form it was
+    # ---- AND THE PANEL RUNS WITH THE ALMS TABLE, which is the request in the form it was
     # made: one horizontal line under both, whatever height either turns out to want.
-    if COLUMN["footY"] != ALMS["y"] + ALMS["height"]:
-        bad.append("the column's foot is %d and the alms table ends at %d"
-                   % (COLUMN["footY"], ALMS["y"] + ALMS["height"]))
-    if COLUMN["boardY"] != building_site_y(12):
-        bad.append("the player board starts at %d and the building stack at %d"
-                   % (COLUMN["boardY"], building_site_y(12)))
-    if COLUMN["boardY"] <= COLUMN["footY"]:
-        bad.append("the player board starts at %d, which is above the foot of the two tables "
-                   "at %d" % (COLUMN["boardY"], COLUMN["footY"]))
+    if PANEL["y"] != ALMS["y"]:
+        bad.append("the panel starts at %d and the alms table at %d"
+                   % (PANEL["y"], ALMS["y"]))
+    if PANEL["y"] + PANEL["height"] != ALMS["y"] + ALMS["height"]:
+        bad.append("the panel ends at %d and the alms table ends at %d"
+                   % (PANEL["y"] + PANEL["height"], ALMS["y"] + ALMS["height"]))
+    # ---- AND THE SEAT TABLE STANDS UNDER THE PANEL, by one gap and not by a number of its own.
+    if COLUMN["tableY"] != PANEL["y"] + PANEL["height"] + GAP:
+        bad.append("the seat table starts at %d and the panel ends at %d, one gap short of it"
+                   % (COLUMN["tableY"], PANEL["y"] + PANEL["height"]))
+    if COLUMN["stackGap"] < 1:
+        bad.append("the player board is given %d of air under the seat table"
+                   % COLUMN["stackGap"])
     for pool, count in POOL_FIGURES.items():
         if count < 1:
             bad.append("the %s box is drawn to hold %d figures" % (pool, count))
