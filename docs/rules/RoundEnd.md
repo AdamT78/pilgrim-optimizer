@@ -28,8 +28,8 @@ Implemented now:
   step -- round advance -- and if a ship marker is later put on the map, it moves at round end.
 - Season-end pilgrimage check from metadata rounds with Alms leader scoring
 - Abstract Ship marker movement on a 26-step path
-- Game-end trigger on fourth season-end pilgrimage site
-- Legacy game-end trigger when Ship returns to NW pilgrimage site after 26 completed rounds
+- Game-end trigger when the Ship returns to the pilgrimage site the game was set up on, which is
+  the fourth season end and the end of round `max_rounds`
 - Merchant movement once per round (not once per turn)
 - Trade-route income after round-end Merchant movement
 - Confession Box temporary piety, decided by each player for themselves in its own phase, before
@@ -82,24 +82,26 @@ For round-ending turns, event order is:
 
 1. `EXCESS_RESOURCE_CAP` (emitted per player only when stone/wheat were actually capped)
 2. `SHIP_ADVANCE`
-3. `GAME_END` (legacy NW full-loop fallback only when no metadata pilgrimage block is pending for the next round; if emitted, pipeline stops)
+3. on the last round only: `ALMS_SEASON_END`, `ALMS_SEASON_REWARD`, `ALMS_RESET`, `GAME_END` --
+   and the pipeline stops there, so nothing below this line runs. The arrival back on the starting
+   site IS the fourth season end; see "Game end, on the ship's return".
 4. `ROUND_ADVANCE`
 5. `ALMS_SEASON_END` (only when the new round matches optional pilgrimage-round metadata)
 6. `ALMS_SEASON_REWARD` (move/forfeit outcome)
 7. `ALMS_RESET` (all Alms markers to row 0)
-8. `GAME_END` (fourth pilgrimage-site season end, or deferred NW full-loop fallback after the Alms block; if emitted, pipeline stops)
-9. `MERCHANT_ADVANCE` (only if game not over)
-10. `TRADE_ROUTE_INCOME` (one event per gaining player; emitted only when Merchant resource exists and trade route count is positive)
-11. `CONFESSION_BOX_PHASE` (only when at least one player can reach a Confession Box)
-12. `START_PLAYER_TIE_BREAK` (only when the marker is awarded here, and only on a tie)
-13. `START_PLAYER_MARKER` (only when the marker is awarded here)
-14. `TURN_ADVANCE` (to whoever acts next; skipped when game over)
-15. `INVARIANT_CHECK`
+8. `MERCHANT_ADVANCE`
+9. `TRADE_ROUTE_INCOME` (one event per gaining player; emitted only when Merchant resource exists and trade route count is positive)
+10. `CONFESSION_BOX_PHASE` (only when at least one player can reach a Confession Box)
+11. `START_PLAYER_TIE_BREAK` (only when the marker is awarded here, and only on a tie)
+12. `START_PLAYER_MARKER` (only when the marker is awarded here)
+13. `TURN_ADVANCE` (to whoever acts next; skipped when the game is over, because there is nobody
+    to pass to)
+14. `INVARIANT_CHECK`
 
 The round-ending turn stops at whichever of the boxes or the marker comes first.
 
 If anybody can reach a Confession Box it stops in phase `start_player_confession`, with
-`active_player` set to the first player owed a question, and steps 12 to 13 do not happen on this
+`active_player` set to the first player owed a question, and steps 11 to 12 do not happen on this
 action at all: each answer is its own action, emitting `BUILDING_HIRED` and `CONFESSION_BOX_BONUS`
 for a use or `CONFESSION_BOX_DECLINED` for a refusal, and the last of them awards the marker.
 
@@ -187,9 +189,15 @@ Ship config comes from `configs/ship.json`:
 
 - `path_length`: abstract number of valid stopping spaces (26)
 - `start_position`: initial NW position (0)
-- `nw_pilgrimage_site_position`: NW site marker (0)
-- `pilgrimage_site_positions`: all pilgrimage-site positions on the abstract path
 - `advance_per_round`: round-end step size (1)
+
+It says nothing about where the pilgrimage sites are, and used to. Two fields named six positions
+on the loop -- 4, 8, 13, 17, 21 and 0 -- against the FOUR a dealt game has: where the sites fall is
+rolled at setup and lands on `pilgrimage_rounds`, which is what the season end is read from. The
+six were an abstract model of the same thing and nothing rules-bearing read them; what did read
+them was the `SHIP_ADVANCE` log line and the CLI's state dump, and on the printed deal both
+announced a pilgrimage site at the ends of rounds 4, 8, 13, 17, 21 and 26 while the seasons scored
+at the ends of 6, 13, 19 and 26.
 
 The abstract path already excludes non-stopping spaces (for example circular Market Ports).
 

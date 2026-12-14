@@ -96,7 +96,7 @@ from pilgrim.rules.round_end import (
     resolve_trade_route_income,
     start_player_confession_order,
 )
-from pilgrim.rules.ship import advance_ship_position, is_nw_pilgrimage_site, is_pilgrimage_site
+from pilgrim.rules.ship import advance_ship_position
 from pilgrim.rules.sow_routes import (
     cloisters_actual_placements_after_omission,
     cloisters_route_variants,
@@ -4673,8 +4673,11 @@ def _resolve_round_end_phases(
     to_ship = advance_ship_position(from_ship, config.ship)
     next_state = next_state.with_ship_position(to_ship)
     next_state = next_state.with_completed_rounds(next_state.completed_rounds + 1)
-    ship_at_pilgrimage = is_pilgrimage_site(to_ship, config.ship)
-    ship_at_nw = is_nw_pilgrimage_site(to_ship, config.ship)
+    # AND IT SAYS WHERE THE MARKER WENT AND NOT WHAT IT LANDED ON. Two flags here read six
+    # positions named in `configs/ship.json` as the pilgrimage sites, against the four a dealt game
+    # has: on the printed deal they fired at the ends of rounds 4, 8, 13, 17, 21 and 26 while the
+    # seasons scored at the ends of 6, 13, 19 and 26. The season end names the site it scored, in
+    # the event just below this one.
     events.append(
         GameEvent(
             event_type=EventType.SHIP_ADVANCE,
@@ -4683,8 +4686,6 @@ def _resolve_round_end_phases(
             details=make_event_details(
                 from_position=from_ship,
                 to_position=to_ship,
-                at_pilgrimage_site=ship_at_pilgrimage,
-                at_nw_pilgrimage_site=ship_at_nw,
                 completed_rounds=next_state.completed_rounds,
             ),
         )

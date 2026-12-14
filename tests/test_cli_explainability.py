@@ -125,8 +125,11 @@ def test_cli_solve_verbose_includes_events_and_state(capsys) -> None:
     assert "Start player:" in output
     assert "Game over:" in output
     assert "Ship:" in output
-    assert "At pilgrimage site:" in output
-    assert "At NW pilgrimage site:" in output
+    # AND WHERE THE SITES FALL, WHICH IS THE DEAL'S AND NOT THE SHIP PATH'S. Two lines here read
+    # six positions named on the marker's path as the pilgrimage sites, against the four a dealt
+    # game has, and said "At pilgrimage site: true" at rounds no season ever scored at.
+    assert "Pilgrimage site rounds:" in output
+    assert "At pilgrimage site:" not in output
     assert "Merchant:" in output
     assert "Building market:" in output
     assert "Level 1: none" in output
