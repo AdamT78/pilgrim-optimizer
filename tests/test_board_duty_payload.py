@@ -9,6 +9,7 @@ it, and no amount of reading the offers produces it.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import pytest
@@ -17,16 +18,19 @@ from pilgrim.io.board import CannotProject, capture_duty
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.io.transcript import Session
 from pilgrim.model.actions import FullTurnAction, action_id
-from pilgrim.model.enums import EventType, TurnResolutionType
+from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
 from pilgrim.rules.transition import apply_action, legal_actions
 
 _THREE_BONUS_TYPES = "scenarios/taxation_three_bonus_types_001.json"
 
 
-def _offer_id(scenario, *, resolution: TurnResolutionType, predicate=lambda action: True) -> str:
+def _offer_id(scenario, *, resolution: TurnResolutionType, predicate=lambda action: True,
+              state=None) -> str:
     action = next(
         candidate
-        for candidate in legal_actions(scenario.state, scenario.config)
+        for candidate in legal_actions(
+            scenario.state if state is None else state, scenario.config
+        )
         if isinstance(candidate, FullTurnAction)
         and candidate.resolution is resolution
         and predicate(candidate)
@@ -474,10 +478,15 @@ def test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up(corpus_actions) 
             assert payout["total_amount"] == payout["base_amount"] + sum(
                 int(one["amount"]) for one in payout["extras"]
             ), "the printed sentence does not add up to the printed total"
+            # AND THE NAMES ARE THE ONES THAT CLAIMED A BONUS IN THIS STOCK, which is not the
+            # same as the names the turn mentions. Kogge and Cloisters publish a bonus event for
+            # the WALK they changed and the Scriptorium for an acolyte it stood in; a reading that
+            # let those through would name buildings that paid nothing, at nought each.
             named = {
                 value
                 for event in taken.events
                 for details in (dict(event.details),)
+                if ("%s_bonus" % resource) in details or "player_bonus_sources" in details
                 for value in (
                     str(details.get("player_bonus_sources", "")).split(",")
                     + [details.get("building"), details.get("activity")]
@@ -486,10 +495,191 @@ def test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up(corpus_actions) 
             }
             for one in payout["extras"]:
                 assert one["source"] in named, (
-                    "%s names %r, which the turn never reported"
+                    "%s names %r, which paid it nothing"
+                    % (action_id(action), one["source"])
+                )
+                assert int(one["amount"]) > 0, (
+                    "%s names %r as adding nothing at all"
                     % (action_id(action), one["source"])
                 )
             checked += 1
     # A FLOOR AND NOT A COUNT, so a corpus that gains a scenario does not fail here while a
     # corpus that stops offering produce at all does. 510 produce turns are offered today.
     assert checked > 500, "only %d produce turns were walked; the corpus has shrunk" % checked
+
+
+_AT_THE_TOP = "scenarios/clerical_devotion_vestry_and_chapel_001.json"
+
+
+def _standing_on(scenario, piety: int):
+    """The same position with the acting seat's Piety marker moved up the track."""
+    one = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    return scenario.state.with_player_state(
+        PlayerId.PLAYER_ONE, dataclasses.replace(one, piety=piety)
+    )
+
+
+def test_a_devotion_offer_says_what_it_pays_in_piety() -> None:
+    """Falsified by stating the duty value where the Chapel and the Vestry add to it.
+
+    DEVOTION IS THE SAME SENTENCE AS PRODUCE IN A DIFFERENT STOCK. The Chapel is a building and
+    the Vestry a special activity; a player reading "+1 Chapel, +1 Vestry" does not care which of
+    the game's two tables each name came out of, and both are published the same way.
+    """
+    scenario = load_scenario(_AT_THE_TOP)
+    wanted = _offer_id(scenario, resolution=TurnResolutionType.CLERICAL_DEVOTION)
+    payout = capture_duty(scenario.state, scenario.config, decision_id=wanted)["payout"]
+
+    assert payout["resource"] == "piety"
+    assert payout["base_amount"] == 2
+    assert payout["total_amount"] == 4
+    assert payout["capped"] is False
+    assert sorted(payout["extras"], key=lambda one: one["source"]) == [
+        {"source": "chapel", "amount": 1},
+        {"source": "vestry", "amount": 1},
+    ]
+
+
+@pytest.mark.parametrize(
+    "standing_on,moves",
+    [(0, 4), (8, 4), (9, 3), (10, 2), (11, 1), (12, 0)],
+)
+def test_the_piety_track_stops_the_move_and_the_reading_says_the_payment(
+    standing_on: int, moves: int
+) -> None:
+    """Falsified by publishing the sum of what the sources promise as what the turn pays.
+
+    THE TRACK STOPS AT TWELVE. A seat standing on eleven with a Chapel and a Vestry is owed two
+    and one and one, and its marker moves one. The promises are still made -- both events claim
+    their bonus -- so a reading that added them up would publish four, and the line would print a
+    number the confirm does not pay. That is the old silence replaced by a new wrong number.
+
+    AND THE MOVE IS ASKED OF THE MOVE. `piety_delta` carries what the marker actually did, with
+    the positions either side of it; a seat already at the top publishes no such event, which is
+    nought moved. Nothing here works the ceiling out a second time -- `configs/piety.json` can
+    move the top of the track and this reading follows it without being told.
+
+    Falsify: publish base plus bonuses; clamp with a ceiling spelled here; report nought as
+    unknown at the top of the track; leave `capped` false where the promises exceeded the move.
+    """
+    scenario = load_scenario(_AT_THE_TOP)
+    state = _standing_on(scenario, standing_on)
+    wanted = _offer_id(
+        scenario, resolution=TurnResolutionType.CLERICAL_DEVOTION, state=state
+    )
+    payout = capture_duty(state, scenario.config, decision_id=wanted)["payout"]
+    taken = apply_action(
+        state,
+        next(
+            action
+            for action in legal_actions(state, scenario.config)
+            if isinstance(action, FullTurnAction) and action_id(action) == wanted
+        ),
+        scenario.config,
+    )
+
+    moved = (
+        taken.state.player_state(PlayerId.PLAYER_ONE).piety
+        - state.player_state(PlayerId.PLAYER_ONE).piety
+    )
+    assert moved == moves, "the fixture no longer stands where this case is about"
+    assert payout["total_amount"] == moved, (
+        "standing on %d the reading publishes %d and the marker moves %d"
+        % (standing_on, payout["total_amount"], moved)
+    )
+    promised = payout["base_amount"] + sum(int(one["amount"]) for one in payout["extras"])
+    assert promised == 4, "both sources still promise their bonus whatever the track does"
+    assert payout["capped"] is (moved < promised), (
+        "standing on %d the reading says capped=%s against a move of %d out of %d"
+        % (standing_on, payout["capped"], moved, promised)
+    )
+
+
+def test_a_silversmith_offer_says_what_it_pays_in_silver() -> None:
+    """Falsified by a total that counts one of the two sources.
+
+    SILVER IS A STOCK AND HAS NO TOP, so this is produce's sentence exactly. Both sources are
+    settled before either event is published, because each event states what the action pays IN
+    ALL and the Engraver's cannot say that while the Mint's bonus is unknown.
+    """
+    scenario = load_scenario("scenarios/clerical_silversmith_engraver_and_mint_001.json")
+    wanted = _offer_id(scenario, resolution=TurnResolutionType.CLERICAL_SILVERSMITH)
+    payout = capture_duty(scenario.state, scenario.config, decision_id=wanted)["payout"]
+
+    assert payout["resource"] == "silver"
+    assert payout["base_amount"] == 2
+    assert payout["total_amount"] == 4
+    assert payout["capped"] is False
+    assert sorted(payout["extras"], key=lambda one: one["source"]) == [
+        {"source": "engraver", "amount": 1},
+        {"source": "mint", "amount": 1},
+    ]
+
+
+def _clerical_offers_of(actions):
+    return [
+        action
+        for action in actions
+        if isinstance(action, FullTurnAction)
+        and action.resolution
+        in (TurnResolutionType.CLERICAL_DEVOTION, TurnResolutionType.CLERICAL_SILVERSMITH)
+    ]
+
+
+def test_what_a_clerical_turn_pays_is_the_turn_s_own(corpus_actions) -> None:
+    """Falsified by a published total the seat does not receive.
+
+    HELD AGAINST THE STOCK AND THE MARKER THEMSELVES, over every clerical turn the corpus offers.
+    Silver is a stock, so the turn's own prices come off it and have to be added back: the hire
+    paid in silver, and the silver a minority pays for its own tile. Piety is a position, and what
+    the marker did is the whole of what the turn paid.
+
+    AND THE PARTS ARE CHECKED TO ADD UP ONLY WHERE THE TRACK TOOK THE WHOLE MOVE, because that is
+    exactly what `capped` reports: at the top of the track the promises come to more than the
+    payment, and saying otherwise is the fault this guard exists for.
+    """
+    checked = 0
+    for _path, scenario, actions in corpus_actions:
+        for action in _clerical_offers_of(actions):
+            payload = capture_duty(
+                scenario.state, scenario.config, decision_id=action_id(action)
+            )
+            payout = payload["payout"]
+            taken = apply_action(scenario.state, action, scenario.config)
+            player = scenario.state.active_player
+            before = scenario.state.player_state(player)
+            after = taken.state.player_state(player)
+
+            if payout["resource"] == "piety":
+                paid = after.piety - before.piety
+            else:
+                paid = (
+                    after.resources.silver
+                    - before.resources.silver
+                    + _hire_paid_in(taken, "silver")
+                    + payload["silver_cost"]
+                )
+            assert payout["total_amount"] == paid, (
+                "%s publishes %d and pays %d"
+                % (action_id(action), payout["total_amount"], paid)
+            )
+            promised = payout["base_amount"] + sum(
+                int(one["amount"]) for one in payout["extras"]
+            )
+            assert payout["capped"] is (paid < promised), (
+                "%s says capped=%s against a payment of %d out of %d"
+                % (action_id(action), payout["capped"], paid, promised)
+            )
+            if not payout["capped"]:
+                assert payout["total_amount"] == promised, (
+                    "the printed sentence does not add up to the printed total"
+                )
+            for one in payout["extras"]:
+                assert int(one["amount"]) > 0, (
+                    "%s names %r as adding nothing at all"
+                    % (action_id(action), one["source"])
+                )
+            checked += 1
+    # A FLOOR AND NOT A COUNT, for the reason the produce walk gives. 318 clerical turns are
+    # offered today.
+    assert checked > 300, "only %d clerical turns were walked; the corpus has shrunk" % checked

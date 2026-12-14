@@ -41,7 +41,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
     }
 
     assert actual == {
-        "corpus_scenario_count": 328,
+        "corpus_scenario_count": 329,
         # AND `legal_actions` DOES NOT MOVE WITH THE OTHER TWO, which reads like a typo and is
         # not one. It counts the TOP-LEVEL corpus and not the playtest boards: scenarios/ holds
         # 318 files beside scenarios/playtest/'s 9, which is the 327 the other two count. So
@@ -49,7 +49,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # one alone -- which is also how the two readings of 318 were told apart, since "318 of
         # 326 have a legal-actions capture" fits the old numbers just as well and predicts 319
         # here. It predicted wrongly.
-        "capture_scenario_counts": {"legal_actions": 319, "turn_steps": 328},
+        "capture_scenario_counts": {"legal_actions": 320, "turn_steps": 329},
         "buildings": {
             "bank": {
                 "standalone_step_scenarios": 1,

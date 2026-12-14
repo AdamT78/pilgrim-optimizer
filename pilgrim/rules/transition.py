@@ -4226,21 +4226,14 @@ def _apply_full_turn_action(
                 clerical_output_bonus = 0
                 selected_simple_source = None
                 if action.resolution is TurnResolutionType.CLERICAL_SILVERSMITH:
-                    bonus = clerical_silversmith_bonus(state_after_sow.player_state(player))
-                    clerical_output_bonus += bonus
-                    if bonus:
-                        special_bonus_events.append(
-                            GameEvent(
-                                event_type=EventType.SPECIAL_ACTIVITY_BONUS,
-                                actor=player,
-                                action_id=transition_action_id,
-                                details=make_event_details(
-                                    activity="engraver",
-                                    action=action.resolution.value,
-                                    silver_bonus=bonus,
-                                ),
-                            )
-                        )
+                    # BOTH SOURCES ARE SETTLED BEFORE EITHER IS PUBLISHED, which is how the
+                    # produce branch does it and for the same reason: each event states what the
+                    # action PAYS IN ALL, and the Engraver's event cannot say that while the
+                    # Mint's bonus is still unknown. The order the two are published in is
+                    # unchanged -- one event each, into the two lists they always went into.
+                    engraver_bonus = clerical_silversmith_bonus(
+                        state_after_sow.player_state(player)
+                    )
                     selected_simple_source = _resolved_simple_bonus_source_for_action(
                         state=state_after_sow,
                         config=config,
@@ -4249,8 +4242,25 @@ def _apply_full_turn_action(
                         building_key="mint",
                         bank_payment=bank_payment,
                     )
-                    if selected_simple_source is not None:
-                        clerical_output_bonus += 1
+                    mint_bonus = 1 if selected_simple_source is not None else 0
+                    clerical_output_bonus += engraver_bonus + mint_bonus
+                    total_silver_gain = duty_value + engraver_bonus + mint_bonus
+                    if engraver_bonus:
+                        special_bonus_events.append(
+                            GameEvent(
+                                event_type=EventType.SPECIAL_ACTIVITY_BONUS,
+                                actor=player,
+                                action_id=transition_action_id,
+                                details=make_event_details(
+                                    activity="engraver",
+                                    action=action.resolution.value,
+                                    silver_bonus=engraver_bonus,
+                                    base_amount=duty_value,
+                                    total_amount=total_silver_gain,
+                                ),
+                            )
+                        )
+                    if mint_bonus:
                         building_bonus_events.append(
                             GameEvent(
                                 event_type=EventType.BUILDING_BONUS,
@@ -4259,7 +4269,9 @@ def _apply_full_turn_action(
                                 details=make_event_details(
                                     building="mint",
                                     action=action.resolution.value,
-                                    silver_bonus=1,
+                                    silver_bonus=mint_bonus,
+                                    base_amount=duty_value,
+                                    total_amount=total_silver_gain,
                                 ),
                             )
                         )

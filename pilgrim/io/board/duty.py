@@ -16,7 +16,7 @@ from __future__ import annotations
 from pilgrim.io.board.refusal import CannotProject
 from pilgrim.model.actions import FullTurnAction, action_id
 from pilgrim.model.enums import EventType, TurnResolutionType
-from pilgrim.rules.duties import produce_resource_for_resolution
+from pilgrim.rules.duties import payout_resource_for_resolution
 from pilgrim.rules.transition import (
     apply_action,
     duty_value_for_action,
@@ -165,41 +165,47 @@ def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | 
     things you may do and belongs inside the DV; a yield changes what the one action pays, so the
     DV is left alone and the bonus goes on the payout side.
 
-    PRODUCE IS ANSWERED AND NOTHING ELSE IS YET. It is the clearest case because it asks nothing:
-    the seat always takes the maximum, so its line states an outcome rather than a question and
-    never gates the confirm. Devotion, Silversmith, the Chapter House's second acolyte, the Road
-    Engineer's extra road and the Mill -- which WAIVES part of a cost rather than adding a yield,
-    and touches Give Alms and ordination -- are the rest of the twelve and are not answered here.
-
     THE AMOUNTS ARE THE TURN'S OWN AND ARE NOT ADDED UP HERE. Applying the turn emits a bonus
     event per source carrying `base_amount`, `total_amount` and the bonus itself, and where two
-    sources apply, one event carries both names in `player_bonus_sources` and the other is marked
+    sources apply, one event may carry both names in `player_bonus_sources` with the other marked
     `player_line_suppressed` -- the engine saying which event speaks for the player. So the total
     is read from the event rather than summed from the parts, and the two are checked against
     each other by the guard rather than by arithmetic here.
+
+    AND PIETY IS A POSITION, NOT A STOCK, WHICH THE TRACK'S TOP MAKES A DIFFERENT QUESTION. The
+    track stops at twelve, so a seat standing on eleven with a Chapel and a Vestry is owed four
+    and moves one. The sum of the promises is not the payment, and no reading here works the cap
+    out a second time: the move is asked of the engine's own `piety_delta`, which is what the
+    marker actually did, and `capped` says the promises came to more than that.
+
+    PRODUCE, DEVOTION AND SILVERSMITH ARE ANSWERED AND NOTHING ELSE IS YET. The Chapter House's
+    second acolyte, the Road Engineer's extra road and the Mill -- which WAIVES part of a cost
+    rather than adding a yield, and touches Give Alms and ordination -- are the rest of the twelve
+    and are not answered here.
     """
-    resource = produce_resource_for_resolution(action.resolution)
+    resource = payout_resource_for_resolution(action.resolution)
     if resource is None or taken is None:
         return None
 
+    bonus_key = "%s_bonus" % resource
     extras: list[dict[str, object]] = []
-    total = effective_duty_value
+    stated_total: int | None = None
     for event in taken.events:
         if event.event_type not in (EventType.BUILDING_BONUS, EventType.SPECIAL_ACTIVITY_BONUS):
             continue
         details = dict(event.details)
-        # AN EVENT THAT STATES A TOTAL IS AN EVENT ABOUT WHAT THE ACTION PAYS, and the others on a
-        # produce turn are about something else entirely: Kogge and Cloisters publish a
-        # BUILDING_BONUS for the WALK they changed, 408 of them over the corpus against 79 payouts,
-        # and the Scriptorium publishes one for an acolyte it stood in. Neither states a total,
-        # because neither is paying anybody.
-        if "total_amount" not in details:
+        named = details.get("player_bonus_sources")
+        # AND THE SAME EVENT TYPE CARRIES THINGS THAT ARE NOT PAYOUTS AT ALL. Kogge and Cloisters
+        # publish a BUILDING_BONUS for the WALK they changed, 408 of them over the corpus against
+        # 79 payouts, and the Scriptorium publishes one for an acolyte it stood in. An event that
+        # names no bonus in the stock this action pays is one of those.
+        if bonus_key not in details and named is None:
             continue
+        if "total_amount" in details:
+            stated_total = int(details["total_amount"])
         if details.get("player_line_suppressed"):
             # ONE EVENT SPEAKS FOR THE PLAYER WHERE TWO SOURCES APPLY, and the engine marks which.
             continue
-        total = int(details["total_amount"])
-        named = details.get("player_bonus_sources")
         amounts = details.get("player_bonus_amounts")
         if named is not None and amounts is not None:
             extras.extend(
@@ -209,17 +215,47 @@ def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | 
                 )
             )
             continue
+        # AND THE SELECTOR ABOVE IS WHAT KEEPS THE WALK'S EVENTS OUT, rather than a second test
+        # on the amount here. Both were written and either alone is inert -- an event about the
+        # walk carries no bonus in this stock, so it is already gone -- which is a guard that
+        # looks like it is protecting something and is not. One of them does the work.
         source = details.get("building") or details.get("activity")
-        amount = int(details.get("%s_bonus" % resource, 0))
-        if source is not None and amount:
-            extras.append({"source": str(source), "amount": amount})
+        if source is not None:
+            extras.append({"source": str(source), "amount": int(details.get(bonus_key, 0))})
 
+    if resource == "piety":
+        total = _piety_moved(taken)
+    elif stated_total is None:
+        # A TURN NOTHING ADDED TO PAYS WHAT THE TILE IS WORTH, and publishes no bonus event to
+        # say so.
+        total = effective_duty_value
+    else:
+        total = stated_total
+
+    promised = effective_duty_value + sum(int(one["amount"]) for one in extras)
     return {
         "resource": resource,
         "base_amount": effective_duty_value,
         "total_amount": total,
         "extras": extras,
+        # AND WHETHER THE PROMISES CAME TO MORE THAN THE PAYMENT, which on the Piety track they
+        # can. The board states the payment either way and names the ceiling rather than guessing
+        # which of two absorbed bonuses was the one that bought nothing.
+        "capped": total < promised,
     }
+
+
+def _piety_moved(taken) -> int:
+    """How far the Piety marker actually went, asked of the move itself.
+
+    THE TRACK HAS A TOP AND THE MOVE KNOWS IT. `piety_delta` is published by the engine with the
+    positions either side of it; a turn that moves the marker nowhere -- a seat already at the
+    top -- publishes no event at all, which is nought moved and not an unknown.
+    """
+    for event in taken.events:
+        if event.event_type is EventType.PIETY_DELTA:
+            return int(dict(event.details).get("amount_gained", 0))
+    return 0
 
 
 def _offered_turn(state, config, decision_id: str) -> FullTurnAction:
