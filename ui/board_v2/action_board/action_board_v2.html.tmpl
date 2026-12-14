@@ -4001,7 +4001,7 @@ function takeHireOf(id){
   paintBuildingPanel();
   // AND WHAT THE TURN NOW PAYS, because hiring is how a payout changes: the Well's turn and the
   // turn without it are two offers with two payouts, and this press is what narrows between them.
-  payAsk();
+  askReadings();
   setStatus();
   return true;
 }
@@ -9628,58 +9628,83 @@ function taxQuestion(){
           want: first.answers.tax_ii.length};
 }
 
-// WHAT THE SERVER SAID ABOUT THE SOW AND TILE THE BOARD HAS NARROWED TO.
+// WHAT THE SERVER SAID ABOUT THE QUESTION THE BOARD HAS NARROWED TO.
 //
-// ONE READING HELD AT A TIME, and only answered for while it is about the question in front of
-// the board. A stale one would name the duty value of a turn the player has moved off.
-var TAX = null;
-var TAX_ASKING = null;
-// AND ALLOCATION'S, WHICH IS THE DUTY VALUE ALONE. Taxation's reading also carries which tiles
-// pay what; allocation asks the server for the same route and needs only the number its count
-// is out of.
-var ALLOC = null;
-var ALLOC_ASKING = null;
-// AND GIVE ALMS', WHICH IS THE SAME NUMBER FOR A DIFFERENT SENTENCE: the tile's duty value, so
-// the line can name it. What the payment is counted against is NOT this -- see almsCeiling --
-// because a seat that cannot afford the whole duty value is offered less than it.
-var ALMS = null;
-var ALMS_ASKING = null;
+// ONE ASKER AND ONE STORE, WHERE THERE WERE FOUR OF EACH. Taxation, allocation, Give Alms and
+// what a turn pays each held a reading of their own, each with a flag for the fetch in flight and
+// each with the same sixteen lines around it: ask once, key the answer on the thing it is about,
+// never fetch from a redraw, clear the flag on both paths. Three of the four kept an identical
+// five-field reading. The rule is written here once instead.
+//
+// KEYED ON WHAT THE READING IS ABOUT, which is each question's own answer and not one rule for
+// all four: taxation's is the sow and the tile, because narrowing step I changes which offer is
+// first in the list and changes the duty value not at all; what a turn PAYS is keyed on the
+// narrowed turn, because hiring the Well is a different turn with a different payout. Give Alms
+// needs both at once -- the tile's duty value for its line and the narrowed turn's price for its
+// clause -- which is why this is a store with keys rather than a single slot.
+//
+// AND IT IS EMPTIED WITH EVERY POSITION. A sow key or a decision id can recur in a later round
+// over different acolytes, so a reading kept across a position would answer for the board the
+// game has moved on from. The four slots were never cleared and were safe only by accident of
+// the keys differing; see where the position lands.
+var READING = {};
+var READING_ASKING = {};
 
-function taxReading(){
-  var q = taxQuestion();
-  return (q && TAX && TAX.at === q.at) ? TAX : null;
+function readingFor(q){
+  return (q && READING[q.at]) || null;
 }
 
-// AND ASKING FOR IT, ONCE, AT A HUMAN-SPEED MOMENT.
+function forgetTheReadings(){
+  READING = {};
+  READING_ASKING = {};
+}
+
+// AND ASKING FOR ONE, ONCE, AT A HUMAN-SPEED MOMENT.
 //
-// NOT FROM render(), WHICH ONLY SETS CLASSES. This is called from the three presses that can
-// choose a duty action, which is every way into the question; a render that fetched would fetch
-// on every slider nudge and on every redraw of a board nobody had touched.
-function taxAsk(){
-  if (!SERVED) return;
-  var q = taxQuestion();
-  if (!q || (TAX && TAX.at === q.at) || TAX_ASKING === q.at) return;
-  TAX_ASKING = q.at;
+// NOT FROM render(), WHICH ONLY SETS CLASSES. This is reached from the presses that can change
+// which question is in front of the board, which is every way into one; a render that fetched
+// would fetch on every slider nudge and on every redraw of a board nobody had touched.
+function askReading(q){
+  if (!SERVED || !q || READING[q.at] || READING_ASKING[q.at]) return;
+  READING_ASKING[q.at] = true;
   askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
-    TAX_ASKING = null;
-    // WHICH TILE PAYS WHICH RESOURCE, BY SLUG. The engine answers in duty POSITIONS, which is
-    // the sow's own numbering -- sowSlug is the same lookup every acolyte on this board goes
-    // through, so the deal is read in one place rather than two.
-    var pays = {}, i, one, slug, unlocks = said.majority_unlocks || [];
-    for (i = 0; i < unlocks.length; i++){
-      one = unlocks[i];
+    delete READING_ASKING[q.at];
+    // THE PAGE'S OWN WORDS FOR THE SERVER'S FIELDS, SPELLED IN ONE PLACE. Every name this payload
+    // uses is read here and nowhere else on the board, which is what tests/test_board_server.py
+    // checks the two spellings of against each other.
+    //
+    // WHICH TILE PAYS WHICH RESOURCE, BY SLUG, for taxation's question: the engine answers in duty
+    // POSITIONS, the sow's own numbering, and sowSlug is the same lookup every acolyte on this
+    // board goes through, so the deal is read in one place rather than two.
+    var unlocks = {}, i, one, slug, said_unlocks = said.majority_unlocks || [];
+    for (i = 0; i < said_unlocks.length; i++){
+      one = said_unlocks[i];
       slug = sowSlug(one.duty_position);
-      if (slug) pays[slug] = (one.resources || []).slice();
+      if (slug) unlocks[slug] = (one.resources || []).slice();
     }
-    TAX = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
-           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: pays};
+    READING[q.at] = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
+                     bonus: said.duty_value_bonus, silver: said.silver_cost,
+                     unlocks: unlocks, pays: said.payout || null, costs: said.cost || null};
     render();
   }, function(trouble){
-    TAX_ASKING = null;
+    delete READING_ASKING[q.at];
     // A REFUSAL IS SHOWN AND NOT SWALLOWED, for the reason sendDecision gives: a board that
     // quietly said nothing looks exactly like a board that missed the press.
     note(String((trouble && trouble.message) || trouble));
   });
+}
+
+// WHICH QUESTIONS NEED ONE, AS A TABLE. A fifth duty action that needs a reading is a row here
+// and not a fifth copy of the asker above.
+var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion];
+
+function askReadings(){
+  var i;
+  for (i = 0; i < READABLE_QUESTIONS.length; i++) askReading(READABLE_QUESTIONS[i]());
+}
+
+function taxReading(){
+  return readingFor(taxQuestion());
 }
 
 function taxStep1Open(){ return !!(taxQuestion() && !S.tax1); }
@@ -9713,7 +9738,7 @@ function taxAllows(key){
 function taxPressable(slug, key){
   var held = taxReading();
   if (!taxStep2Open() || !held || !key) return false;
-  var pays = held.pays[slug];
+  var pays = held.unlocks[slug];
   return !!pays && pays.indexOf(key) >= 0 && taxAllows(key);
 }
 
@@ -9824,7 +9849,7 @@ function taxMarkState(slug, key, mine){
   // that pays nothing; lighting that one too would credit a tile for a resource it did not give.
   // Asked of the reading, which is the only thing that knows who is paying. It outlives the step:
   // once both are in, the two that paid are the only bright things left.
-  return {press: press, lit: S.tax2.indexOf(key) >= 0 && !!(held && held.pays[slug]),
+  return {press: press, lit: S.tax2.indexOf(key) >= 0 && !!(held && held.unlocks[slug]),
           dim: !press};
 }
 
@@ -9880,8 +9905,6 @@ function dvText(held){
 // AND PRODUCE IS THE FIRST OF THE TWELVE TO GET A LINE because it asks nothing: the seat always
 // takes the maximum, so the line states an outcome rather than a question and never gates the
 // confirm.
-var PAY = null;
-var PAY_ASKING = null;
 
 // WHICH TURNS THE BOARD ASKS WHAT THEY PAY. Whether a turn HAS a payout to publish is the
 // server's answer -- it works out produce and refuses to guess the rest -- and this names the
@@ -9907,27 +9930,7 @@ function payQuestion(){
 }
 
 function payReading(){
-  var q = payQuestion();
-  return (q && PAY && PAY.at === q.at) ? PAY : null;
-}
-
-// AND ASKING FOR IT ONCE, AT A HUMAN-SPEED MOMENT, which is taxAsk's rule: from the presses that
-// can change which turn is narrowed, and never from a redraw.
-function payAsk(){
-  if (!SERVED) return;
-  var q = payQuestion();
-  if (!q || (PAY && PAY.at === q.at) || PAY_ASKING === q.at) return;
-  PAY_ASKING = q.at;
-  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
-    PAY_ASKING = null;
-    PAY = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
-           bonus: said.duty_value_bonus, silver: said.silver_cost, pays: said.payout || null,
-           costs: said.cost || null};
-    render();
-  }, function(trouble){
-    PAY_ASKING = null;
-    note(String((trouble && trouble.message) || trouble));
-  });
+  return readingFor(payQuestion());
 }
 
 // WHAT THE PAYOUT READS AS: "4 wheat (+1 Fields, +1 Well)".
@@ -10143,32 +10146,15 @@ function allocQuestion(){
           at: sowKey(first.answers)};
 }
 
-function allocReading(){
-  var q = allocQuestion();
-  return (q && ALLOC && ALLOC.at === q.at) ? ALLOC : null;
-}
-
 // THE DUTY VALUE, WHICH NO OFFER CARRIES. Read from the server for the turn the board has
-// narrowed to, exactly as Taxation reads it and guarded against asking twice.
+// narrowed to, exactly as Taxation reads it.
 //
 // NOT DERIVED FROM THE OFFERS, although it looks as though it could be: the longest sequence on
 // offer is the duty value only while no Infirmary is hired, and a hired one buys a move. Two
 // offers in the corpus share a sow, a tile and an arrangement and differ in exactly that hire,
 // so a board reading the duty value off the offers would report whichever of the two it met.
-function allocAsk(){
-  if (!SERVED) return;
-  var q = allocQuestion();
-  if (!q || (ALLOC && ALLOC.at === q.at) || ALLOC_ASKING === q.at) return;
-  ALLOC_ASKING = q.at;
-  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
-    ALLOC_ASKING = null;
-    ALLOC = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
-             bonus: said.duty_value_bonus, silver: said.silver_cost};
-    render();
-  }, function(trouble){
-    ALLOC_ASKING = null;
-    note(String((trouble && trouble.message) || trouble));
-  });
+function allocReading(){
+  return readingFor(allocQuestion());
 }
 
 // WHAT THE ARRANGEMENT WOULD BE WITH THE HELD ACOLYTE PUT ON `space`.
@@ -10468,24 +10454,6 @@ function allocCost(){
 // combinations `resourceCounts(step.value)[resource] > selected` and calls it `needs_more`. That
 // board never consulted a seat's resources for this question and never had to.
 
-// THE SAME READING FOR THE SAME REASON ALLOCATION ASKS FOR ONE: the duty value is a comparison
-// of acolytes made after the sow, so no offer carries it and the board cannot work it out.
-function almsAsk(){
-  if (!SERVED) return;
-  var q = almsQuestion();
-  if (!q || (ALMS && ALMS.at === q.at) || ALMS_ASKING === q.at) return;
-  ALMS_ASKING = q.at;
-  askServer("/duty.json?decision_id=" + encodeURIComponent(q.id)).then(function(said){
-    ALMS_ASKING = null;
-    ALMS = {at: q.at, value: said.duty_value, effective: said.effective_duty_value,
-            bonus: said.duty_value_bonus, silver: said.silver_cost};
-    render();
-  }, function(trouble){
-    ALMS_ASKING = null;
-    note(String((trouble && trouble.message) || trouble));
-  });
-}
-
 function almsSame(a, b){ return a.silver === b.silver && a.wheat === b.wheat; }
 
 function almsPaid(){ return almsPaidTotal() > 0; }
@@ -10508,9 +10476,12 @@ function almsQuestion(){
           at: sowKey(first.answers)};
 }
 
+// THE SAME READING FOR THE SAME REASON ALLOCATION ASKS FOR ONE: the duty value is a comparison of
+// acolytes made after the sow, so no offer carries it and the board cannot work it out. Give Alms
+// is the one question that holds two readings at once -- this one for its line, and the narrowed
+// turn's for the clause saying what the payment costs.
 function almsReading(){
-  var q = almsQuestion();
-  return (q && ALMS && ALMS.at === q.at) ? ALMS : null;
+  return readingFor(almsQuestion());
 }
 
 // WHAT THIS TILE WILL ACCEPT IN ALL, which is what the count is read against.
@@ -10561,7 +10532,7 @@ function almsPress(key){
   // a different turn, and on a board with a Mill the price is not the payment. Two wheat of alms
   // are free and a third costs one, so the clause changes under the press that changes the
   // payment.
-  payAsk();
+  askReadings();
   return true;
 }
 
@@ -11431,7 +11402,7 @@ function pickDuty(slug){
 //
 // IT IS NOT ONLY FOR OPENING. The same press can close a question -- another action on the same
 // tile -- and a panel left arranging would keep offering presses for a turn nobody is taking.
-function dutyActionChosen(){ taxAsk(); allocAsk(); almsAsk(); payAsk(); drawPlayerBoard(); }
+function dutyActionChosen(){ askReadings(); drawPlayerBoard(); }
 
 // THE RESOURCES AN ACTION DOES NOT OWN, PUT DOWN IN ONE PLACE.
 //
@@ -11861,7 +11832,7 @@ function titheAtTile(ev){
 // them.
 function markSpreadAt(slug){
   if (taxQuestion()){
-    var held = taxReading(), pays = held && held.pays[slug], i;
+    var held = taxReading(), pays = held && held.unlocks[slug], i;
     if (!pays) return false;
     if (taxStep2Open()) return true;
     // AND IT STAYS SPREAD ON A TILE THAT PAID, after the step closes. The lit resource is what
@@ -12749,6 +12720,12 @@ function takeThePosition(got){
   SETUP_WALK = [];
   S.hand = [];
   S.lifted = false;
+  // AND EVERY READING TAKEN ABOUT THE LAST ONE. A reading is keyed on the sow and tile it is
+  // about, or on the narrowed turn, and both of those can recur in a later round over different
+  // acolytes -- so one kept across a position would answer for a board the game has moved on
+  // from, and a committed step moves the position without changing either key. The four readings
+  // this replaced were never cleared and were safe only while their keys happened to differ.
+  forgetTheReadings();
   // AND THE ANSWER THE LAST TURN GAVE, which is not part of this one. `S.slot` is the duty
   // action or the Tithe that was pressed; left standing it read as an answer to the turn
   // that has just arrived, so a seat opened its turn being told that something in it was

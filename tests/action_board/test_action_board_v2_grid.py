@@ -450,6 +450,28 @@ def _deal_prelude() -> str:
     ])
 
 
+def _the_readings(tmpl) -> str:
+    """The one store every duty reading now lives in, and the lookup that keys them apart.
+
+    FOUR STORES BECAME ONE. Taxation, allocation, Give Alms and what a turn pays each held a
+    reading with its own global and its own in-flight flag; the store is keyed on what each reading
+    is ABOUT -- the sow and tile for three of them, the narrowed turn for the fourth -- so a
+    harness that drives any of their lines needs this and the readings it puts in by hand.
+
+    THE FETCH ITSELF IS NOT LIFTED, which is how these harnesses have always treated it: the press
+    that asks is guarded where the asking is the subject, and the sentence is guarded here.
+    """
+    return "\n".join([
+        "var READING = {}, READING_ASKING = {};",
+        _function(tmpl, "readingFor"),
+        _function(tmpl, "forgetTheReadings"),
+        # PUT IN BY HAND AND KEYED THE WAY THE PAGE KEYS IT, so a harness cannot hold a reading
+        # the page would call stale.
+        "function putReading(q, said){ if (q) READING[q.at] = said; }",
+        "function askReading(){} function askReadings(){}",
+    ])
+
+
 def _alms_quiet(tmpl) -> str:
     """Give Alms' own state and functions, for a harness whose subject is something else.
 
@@ -459,7 +481,7 @@ def _alms_quiet(tmpl) -> str:
     false exactly as they do on the board.
     """
     return "\n".join([
-        "var ALMS = null, ALMS_ASKING = null;",
+        _the_readings(tmpl),
         _function(tmpl, "almsSame"),
         _function(tmpl, "almsPaid"),
         _function(tmpl, "almsPaidTotal"),
@@ -481,7 +503,7 @@ def _alms_absent(tmpl) -> str:
     have a chosenResolution that is never Give Alms, and null is the board's own answer there.
     """
     return "\n".join([
-        "var ALMS = null, ALMS_ASKING = null;",
+        _the_readings(tmpl),
         "function almsQuestion(){ return null; }",
         _function(tmpl, "almsSame"),
         _function(tmpl, "almsPaid"),
@@ -520,15 +542,12 @@ def _cost_reading(tmpl) -> str:
     engine in tests/test_board_duty_payload.py, and these are about the sentence.
     """
     return "\n".join([
-        "var PAY = null, PAY_ASKING = null;",
+        _the_readings(tmpl),
         "var PAYS = %s;" % _decl(tmpl, "PAYS"),
         "var COSTS = %s;" % _decl(tmpl, "COSTS"),
-        # AND THE FETCH ITSELF IS NOT DRIVEN HERE, which is how `_pay_prelude` treats it too: the
-        # press that asks is guarded where the asking is the subject.
-        "function payAsk(){}",
         "function pricing(cost){"
-        " PAY = {at: (payQuestion() || {}).id || null, value: 2, effective: 2,"
-        " bonus: null, silver: 0, pays: null, costs: cost}; }",
+        " putReading(payQuestion(), {at: (payQuestion() || {}).at, value: 2, effective: 2,"
+        " bonus: null, silver: 0, unlocks: {}, pays: null, costs: cost}); }",
     ])
 
 
@@ -837,7 +856,7 @@ def _alloc_quiet(tmpl) -> str:
     reads. Where those are absent, _alloc_absent pins the one answer instead.
     """
     return "\n".join([
-        "var ALLOC = null, ALLOC_ASKING = null;",
+        _the_readings(tmpl),
         # THE RUNNING TOTAL OF WHAT HAS BEEN DRAGGED, which allocPlus adds to a press at a time.
         # `allocNetOf` went with the raw fields in step 5c: an offer carries its arrangement as
         # the engine's own outcome now, so there is nothing left for the page to net up.
@@ -867,7 +886,7 @@ def _alloc_absent(tmpl) -> str:
     the real chain with its one input fixed at the value the prelude already implies.
     """
     return "\n".join([
-        "var ALLOC = null, ALLOC_ASKING = null;",
+        _the_readings(tmpl),
         "function allocQuestion(){ return null; }",
         _function(tmpl, "allocTrim"),
         _function(tmpl, "allocSame"),
@@ -893,7 +912,7 @@ def _pay_absent(tmpl) -> str:
     every other, so a harness driving it reaches this whether it means to or not.
     """
     return "\n".join([
-        "var PAY = null, PAY_ASKING = null;",
+        _the_readings(tmpl),
         "function payQuestion(){ return null; }",
         _function(tmpl, "payReading"),
         _function(tmpl, "payText"),
@@ -13677,7 +13696,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function setStatus(){}",
         # AND THE PRESS ASKS WHAT THE TURN NOW PAYS, counted here so the harness can say it did.
         "var ASKED_PAY = 0;",
-        "function payAsk(){ ASKED_PAY++; }",
+        "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
         _function(tmpl, "hireableNow"),
         _function(tmpl, "takeHireOf"),
@@ -14433,7 +14452,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         "function canTitheAt(){ return true; }",
         "var SERVED = true, drawn = 0, sounded = 0;",
         "function render(){ drawn++; } function sfx(){ sounded++; } function sfxWake(){}",
-        "var TAX = null, TAX_ASKING = null;",
+        _the_readings(tmpl),
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, duty: "taxation", slot: "actionA", tithe: null, tax1: null, tax2: []};',
         'var WALK = {at: null, leaf: "%s"};' % "/".join(
             [str(_TAX_ORIGIN)] + [str(r) for r in _TAX_ROUTE]),
@@ -14471,13 +14490,13 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         # THE READING THE SERVER WOULD HAVE SENT, keyed off the question itself so the harness
         # cannot disagree with the page about what a reading is about.
         "function reading(value, silver, pays, raised, source){"
-        " TAX = {at: taxQuestion().at, value: value,"
+        " putReading(taxQuestion(), {at: taxQuestion().at, value: value,"
         # THE RAISED VALUE DEFAULTS TO THE READ ONE, which is what the engine answers for every
         # duty nothing raises -- and the harness must not be able to leave it undefined, because
         # an undefined denominator is exactly the fault the published value was added to end.
         " effective: value + (raised || 0),"
         " bonus: raised ? {amount: raised, source: source || null} : null,"
-        " silver: silver, pays: pays}; }",
+        " silver: silver, unlocks: pays}); }",
     ] + list(extra))
 
 
@@ -15038,47 +15057,62 @@ def test_the_duty_value_is_asked_for_once_and_not_from_render(tmpl):
     it -- it runs on every slider nudge and on every redraw of a board nobody has touched. A fetch
     in there would ask the server for a duty value because somebody moved a rectangle.
 
-    AND IT IS GUARDED AGAINST ASKING TWICE. One reading is held and one request is in the air, so
-    a redraw between the press and the answer cannot start a second.
+    AND IT IS GUARDED AGAINST ASKING TWICE. A reading already held is not asked for again and a
+    request already in the air is not started twice, so a redraw between the press and the answer
+    cannot make a second.
 
-    AND TWO DUTIES WANT THE READING NOW. Taxation needs the number its step II count is out of
-    and Allocation needs the number its move count is out of, so the three sites that choose an
-    action ask in one word -- `dutyAsk` -- and that word is held to calling both. A site asking
-    only one of them would leave the other's count without a number, which is a line that reads
-    "(1/undefined)" rather than a board that fails.
+    AND FOUR QUESTIONS WANT A READING. Taxation needs the number its step II count is out of,
+    allocation the number its move count is out of, Give Alms its tile's duty value, and the
+    payout line what the narrowed turn pays -- so the sites that choose an action ask in one word,
+    `askReadings`, and that word is held to walking the whole table. A site asking for one of them
+    would leave another's count without a number, which is a line reading "(1/undefined)" rather
+    than a board that fails.
 
-    Falsify: call either asker from render; drop either guard from either asker; ask a route
-    other than the duty one; have a press ask only one duty; drop one from dutyAsk.
+    AND THE TABLE IS WHAT MAKES THAT CHECKABLE. Four askers were four chances to forget one; the
+    questions that need a reading are a list now, and this holds the list to naming all four.
+
+    Falsify: call the asker from render; drop either guard from it; ask a route other than the
+    duty one; drop a question from the table; have dutyActionChosen stop walking it.
     """
-    for fn, held, asking in (("taxAsk", "TAX", "TAX_ASKING"),
-                             ("allocAsk", "ALLOC", "ALLOC_ASKING")):
-        body = _code(_function(tmpl, fn))
-        assert "/duty.json?decision_id=" in body, (
-            "%s no longer asks the server for the reading:\n%s" % (fn, body))
-        assert "%s.at === q.at" % held in body and "%s === q.at" % asking in body, (
-            "%s is not guarded against being made twice:\n%s" % (fn, body))
-        assert "encodeURIComponent" in body, (
-            "%s puts the decision id into a query string unescaped, and the ids carry ':' and "
-            "',':\n%s" % (fn, body))
+    body = _code(_function(tmpl, "askReading"))
+    assert "/duty.json?decision_id=" in body, (
+        "the asker no longer asks the server for the reading:\n%s" % body)
+    # THE WHOLE CONDITION AND NOT THE NAMES IN IT, because the body ALSO writes to both maps: a
+    # guard reading for "READING[q.at]" anywhere would pass over an asker that had stopped
+    # checking it and only kept filling it in.
+    assert "if (!SERVED || !q || READING[q.at] || READING_ASKING[q.at]) return;" in body, (
+        "the asker is not guarded against being made twice:\n%s" % body)
+    assert "encodeURIComponent" in body, (
+        "the asker puts the decision id into a query string unescaped, and the ids carry ':' and "
+        "',':\n%s" % body)
+    # AND EVERY QUESTION THAT NEEDS ONE IS IN THE TABLE, by name.
+    table = _decl(tmpl, "READABLE_QUESTIONS")
+    for question in ("taxQuestion", "allocQuestion", "almsQuestion", "payQuestion"):
+        assert question in table, (
+            "%s is not among the questions a reading is asked for, so its line counts against "
+            "nothing: %s" % (question, table))
     render = _code(_function(tmpl, "render"))
-    for fn in ("taxAsk", "allocAsk", "dutyActionChosen"):
+    for fn in ("askReading", "askReadings", "dutyActionChosen"):
         assert fn not in render, (
             "render() asks the server for a duty value through %s, so a slider nudge fetches "
             "one:\n%s" % (fn, render))
     for fn in ("lookAtDuty", "select", "pickAction"):
         assert "dutyActionChosen();" in _code(_function(tmpl, fn)), (
             "%s can choose a duty action without the reading ever being asked for" % fn)
-    # AND THE ONE WORD REACHES BOTH. Three sites calling it is worth nothing if it asks for one.
-    #
+    # AND THE ONE WORD WALKS THE WHOLE TABLE. A fan-out that asks for the first question only
+    # would pass every check above.
+    fan = _code(_function(tmpl, "askReadings"))
+    assert "for (i = 0; i < READABLE_QUESTIONS.length; i++) askReading(READABLE_QUESTIONS[i]());" \
+        in fan, ("the fan-out does not walk the whole table of questions:\n%s" % fan)
     # AND IT REBUILDS THE PANEL, which is the other half of choosing an action: whether the
     # acolytes may be moved is a fact about WHICH action is chosen, and the panel is built from
     # it. Without that the spaces never learn the question has opened -- the line asks for a move
     # over an Abbey that takes no press, which is how it was found.
-    fan = _code(_function(tmpl, "dutyActionChosen"))
-    for does in ("taxAsk()", "allocAsk()", "drawPlayerBoard()"):
-        assert does in fan, (
+    chosen = _code(_function(tmpl, "dutyActionChosen"))
+    for does in ("askReadings()", "drawPlayerBoard()"):
+        assert does in chosen, (
             "dutyActionChosen does not call %s, so choosing an action leaves that undone:\n%s"
-            % (does, fan))
+            % (does, chosen))
 
 
 @needs_node
@@ -15308,6 +15342,40 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
     done = ask("SERVED = true; var out = restartTurn(); return {sending: SENDING, out: out};")
     assert done["sending"] is False, (
         "a finished restart left the board thinking a decision was still in flight")
+
+
+@needs_node
+def test_a_new_position_forgets_every_reading_taken_about_the_last_one(tmpl):
+    """RUN AND READ: a duty reading does not survive the position it was taken in.
+
+    A READING IS KEYED ON WHAT IT IS ABOUT -- the sow and the tile, or the narrowed turn -- and
+    both of those recur. The same origin and route over the same tile come round again in a later
+    round with different acolytes on the board, and a committed step moves the position without
+    changing either key at all. A reading kept across that would name the duty value of a board
+    the game has moved on from, and the line would print it with no sign that anything was stale.
+
+    IT WAS FOUR SLOTS AND NONE OF THEM WAS EVER CLEARED. They were safe only while their keys
+    happened to differ, which is not a rule -- so the store is emptied where every other thing a
+    turn was holding is put down, in takeThePosition.
+
+    Falsify: drop the call from takeThePosition; empty one of the two maps and not the other;
+    leave a reading reachable by its key afterwards.
+    """
+    found = _code(_function(tmpl, "takeThePosition"))
+    assert "forgetTheReadings();" in found, (
+        "a served position does not forget the last one's readings, so a sow key that comes round "
+        "again answers with the old board's duty value:\n%s" % found)
+    got = _node(_the_readings(tmpl), "(function(){"
+        " READING['sow@tile'] = {at: 'sow@tile', value: 2};"
+        " READING_ASKING['turn:id'] = true;"
+        " var before = Object.keys(READING).length;"
+        " forgetTheReadings();"
+        " return {before: before, left: Object.keys(READING).length,"
+        "         flying: Object.keys(READING_ASKING).length,"
+        "         lookup: readingFor({at: 'sow@tile'})}; })()")
+
+    assert got == {"before": 1, "left": 0, "flying": 0, "lookup": None}, (
+        "the readings survive a new position: %s" % got)
 
 
 def test_the_restart_clears_nothing_a_new_position_does_not(tmpl):
@@ -15653,7 +15721,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         " activities: %s}]};" % (
             _ALLOC_START["abbey"],
             json.dumps([{"id": k, "acolytes": _ALLOC_START[k]} for k in acts])),
-        "var ALLOC = null, ALLOC_ASKING = null, TAX = null, TAX_ASKING = null;",
+        _the_readings(tmpl),
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, duty: "allocation", slot: "actionA", tithe: null, tax1: null, tax2: [],'
         " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase, hand: [], resolved: false};",
         # AND WHAT confirmable READS BESIDES ALLOCATION, so the gate itself can be asked here
@@ -15708,10 +15776,10 @@ def _alloc_prelude(tmpl, geo, offers=None):
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
         "function reading(value, silver, raised, source){"
-        " ALLOC = {at: allocQuestion().at, value: value,"
+        " putReading(allocQuestion(), {at: allocQuestion().at, value: value,"
         " effective: value + (raised || 0),"
         " bonus: raised ? {amount: raised, source: source || null} : null,"
-        " silver: silver}; }",
+        " silver: silver}); }",
         "function net(){ return S.allocNet; }",
     ])
 
@@ -16160,7 +16228,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "resourceCue"),
         # ALLOCATION IS QUIET HERE, pinned at the one answer this prelude implies: its own
         # question is never Give Alms', and liveStillOffered asks both.
-        "var ALLOC = null, ALLOC_ASKING = null;",
+        _the_readings(tmpl),
         "function allocQuestion(){ return null; }",
         "function allocStillAsking(){ return false; }",
         _function(tmpl, "allocTrim"),
@@ -16200,10 +16268,10 @@ def _alms_prelude(tmpl, geo, offers=None):
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
         "function reading(value, silver, raised, source){"
-        " ALMS = {at: almsQuestion().at, value: value,"
+        " putReading(almsQuestion(), {at: almsQuestion().at, value: value,"
         " effective: value + (raised || 0),"
         " bonus: raised ? {amount: raised, source: source || null} : null,"
-        " silver: silver}; }",
+        " silver: silver}); }",
         "function paid(){ return S.alms; }",
     ])
 
@@ -17160,7 +17228,7 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         # AND WHAT THE TURN NOW PAYS IS RE-READ, because hiring is how a payout changes. Counted
         # rather than stubbed silently, so the press's own asking is witnessed below.
         "var ASKED_PAY = 0;",
-        "function payAsk(){ ASKED_PAY++; }",
+        "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "takeHireOf"),
         _function(tmpl, "clearHires"),
     ]), """(function(){
@@ -18137,7 +18205,7 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         "function render(){ drawn++; }",
         "function note(said){ NOTED.push(said); } var NOTED = [];",
         _dv_tables(),
-        "var PAY = null, PAY_ASKING = null;",
+        _the_readings(tmpl),
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
         ' bankFor: null, duty: "%s", slot: "actionA", tithe: null, tax1: null, tax2: [],'
         " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase,"
@@ -18182,8 +18250,9 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         # A READING IS PUT IN BY HAND HERE, because what the server answers is guarded against the
         # engine in tests/test_board_duty_payload.py and this is about the sentence.
         "function reading(pays, bonus, silver){"
-        " PAY = {at: payQuestion().id, value: 2, effective: 2 + (bonus ? bonus.amount : 0),"
-        " bonus: bonus || null, silver: silver || 0, pays: pays}; }",
+        " putReading(payQuestion(), {at: payQuestion().at, value: 2,"
+        " effective: 2 + (bonus ? bonus.amount : 0),"
+        " bonus: bonus || null, silver: silver || 0, pays: pays}); }",
     ])
 
 
@@ -18380,7 +18449,7 @@ def _hire_press_prelude(tmpl, geo):
         # Mill is held by another seat and must still be held by them afterwards.
         "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}],"
         " round: 1};",
-        "var HIRED = {}; function seatIndexOf(){ return 0; } function payAsk(){}",
+        "var HIRED = {}; function seatIndexOf(){ return 0; } function askReadings(){}",
         # HELD BY THE SEAT ONCE THE ROW CARRIES ITS INDEX, which is what `takeHireOf` writes.
         "function heldBy(b){ return !!b && b.hiredBy === 0; }",
         "function buildingById(id){ var r = BUILDINGS.rows, i;"

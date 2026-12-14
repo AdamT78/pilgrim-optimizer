@@ -265,23 +265,37 @@ def test_every_field_the_page_reads_off_a_duty_reading_is_one_the_engine_publish
         "the reading serves %s and pilgrim/io/board/duty.py does not spell it, so this guard is "
         "reading the wrong file" % sorted(served - publishes))
 
-    # THE TWO PLACES THE PAGE READS ONE, AND NOT EVERY `said` ON THE BOARD. `said` is the name
-    # this page gives whatever a call answered with, so a sweep of all of them would be asking
-    # the duty reading about the sow's fields.
+    # THE ONE PLACE THE PAGE READS ONE, AND NOT EVERY `said` ON THE BOARD. `said` is the name this
+    # page gives whatever a call answered with, so a sweep of all of them would be asking the duty
+    # reading about the sow's fields.
+    #
+    # AND THERE IS EXACTLY ONE NOW, which is the half of this guard that got easier. Four duty
+    # questions each had an asker of their own and each translated the payload into the page's own
+    # words; one asker does it for all four, so every server field name on this board is read in
+    # one function and a misspelling on either side cannot hide in a second copy of it.
     page = PAGE_SOURCE.read_text(encoding="utf-8")
-    reads, at = set(), 0
-    while True:
-        at = page.find('askServer("/duty.json', at)
-        if at < 0:
-            break
-        reads |= set(re.findall(r"\bsaid\.([a-z_]+)\b", page[at:at + 900]))
-        at += 1
-    assert len(reads) >= 4, "the duty reading's callbacks were not found: %s" % sorted(reads)
+    assert page.count('askServer("/duty.json') == 1, (
+        "the duty reading is fetched in %d places; it is meant to be asked for in one"
+        % page.count('askServer("/duty.json'))
+    at = page.index("function askReading(")
+    body = page[at:page.index("\nfunction ", at + 1)]
+    reads = set(re.findall(r"\bsaid\.([a-z_]+)\b", body))
+    assert len(reads) >= 6, (
+        "the duty reading's callback was not found, or it stopped reading the payload: %s"
+        % sorted(reads))
     assert "effective_duty_value" in reads, (
         "the page does not read the raised duty value, so its line counts against the base")
     assert reads <= publishes, (
         "the page reads %s off a duty reading and the projection publishes %s"
         % (sorted(reads - publishes), sorted(publishes)))
+    # AND NOTHING ELSE ON THE BOARD READS A SERVER FIELD NAME OFF ONE. The page's own words for
+    # them -- `value`, `effective`, `bonus`, `silver`, `unlocks`, `pays`, `costs` -- are what every
+    # line reads, so a field renamed by the engine lands in one place rather than five.
+    elsewhere = set(re.findall(r"\bsaid\.(duty_value|effective_duty_value|duty_value_bonus"
+                               r"|silver_cost|majority_unlocks|payout|cost)\b",
+                               page.replace(body, "")))
+    assert not elsewhere, (
+        "the server's own field names are read outside the one asker: %s" % sorted(elsewhere))
 
 
 def test_a_duty_value_asked_for_without_a_turn_is_refused_and_says_what_is_missing(call):
