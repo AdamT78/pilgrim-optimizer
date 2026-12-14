@@ -589,7 +589,7 @@
         "turn_steps": "bank_active_give_alms_hire_mill_market_wheat3_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 15,
+        "legal_actions_count": 16,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2888,7 +2888,7 @@
         "turn_steps": "give_alms_hire_mill_market_wheat3_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 11,
+        "legal_actions_count": 12,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2936,7 +2936,7 @@
         "turn_steps": "give_alms_hire_mill_opponent_wheat3_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 11,
+        "legal_actions_count": 14,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2980,7 +2980,7 @@
         "turn_steps": "give_alms_mill_donate_building_no_effect_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 4,
+        "legal_actions_count": 2,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4093,12 +4093,10 @@
     {
       "capture_file_groups": {
         "legal_actions": [
-          "target_hire_steps",
-          "sow_carried_hires"
+          "target_hire_steps"
         ],
         "turn_steps": [
-          "target_hire_steps",
-          "sow_carried_hires"
+          "target_hire_steps"
         ]
       },
       "capture_files": {
@@ -4106,7 +4104,7 @@
         "turn_steps": "kogge_donated_no_extra_routes_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 15,
+        "legal_actions_count": 14,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
           "customs_house"
@@ -4149,12 +4147,10 @@
     {
       "capture_file_groups": {
         "legal_actions": [
-          "target_hire_steps",
-          "sow_carried_hires"
+          "target_hire_steps"
         ],
         "turn_steps": [
-          "target_hire_steps",
-          "sow_carried_hires"
+          "target_hire_steps"
         ]
       },
       "capture_files": {
@@ -4162,7 +4158,7 @@
         "turn_steps": "kogge_hire_opponent_city_to_west_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 24,
+        "legal_actions_count": 23,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
           "customs_house"
@@ -4638,7 +4634,7 @@
         "turn_steps": "ordination_hire_mill_market_three_steps_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 8,
+        "legal_actions_count": 9,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -4686,7 +4682,7 @@
         "turn_steps": "ordination_hire_mill_opponent_three_steps_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 8,
+        "legal_actions_count": 9,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -7613,7 +7609,7 @@
     }
   },
   "sow_carried_hire_group": {
-    "baseline_initial_affected_scenario_count": 22,
+    "baseline_initial_affected_scenario_count": 20,
     "building_ids": [
       "infirmary",
       "chapter_house",
@@ -7628,19 +7624,19 @@
       "chapel": 2,
       "chapter_house": 2,
       "infirmary": 148,
-      "mill": 28,
+      "mill": 26,
       "mint": 1,
       "quarry": 1,
       "well": 17
     },
-    "current_initial_affected_scenario_count": 22,
+    "current_initial_affected_scenario_count": 20,
     "current_initial_hire_frontier_counts_by_kind": {
       "enabling": 0,
-      "improving": 28
+      "improving": 26
     },
     "current_initial_scenario_counts_by_hire_kind": {
       "enabling": 0,
-      "improving": 22
+      "improving": 20
     },
     "current_initial_snapshot_matches_reviewed_baseline": true,
     "expected_changed_capture_files": {
@@ -7657,8 +7653,6 @@
         "deep_round_eighteen_seed_seven_two_player_001.txt",
         "give_alms_hire_mill_market_wheat3_001.txt",
         "give_alms_hire_mill_opponent_wheat3_001.txt",
-        "kogge_donated_no_extra_routes_001.txt",
-        "kogge_hire_opponent_city_to_west_001.txt",
         "ordination_hire_infirmary_market_extra_step_001.txt",
         "ordination_hire_infirmary_opponent_extra_step_001.txt",
         "ordination_hire_mill_market_three_steps_001.txt",
@@ -7681,8 +7675,6 @@
         "deep_round_eighteen_seed_seven_two_player_001.txt",
         "give_alms_hire_mill_market_wheat3_001.txt",
         "give_alms_hire_mill_opponent_wheat3_001.txt",
-        "kogge_donated_no_extra_routes_001.txt",
-        "kogge_hire_opponent_city_to_west_001.txt",
         "ordination_hire_infirmary_market_extra_step_001.txt",
         "ordination_hire_infirmary_opponent_extra_step_001.txt",
         "ordination_hire_mill_market_three_steps_001.txt",
@@ -8044,8 +8036,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 15,
-          "complete_turn_without_hire_count": 7,
+          "complete_turn_action_count": 16,
+          "complete_turn_without_hire_count": 8,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Mill from market"
@@ -8076,7 +8068,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 15,
+          "legal_actions_count": 16,
           "options": [
             {
               "action_count": 8,
@@ -8871,8 +8863,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 11,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 12,
+          "complete_turn_without_hire_count": 7,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Mill from market"
@@ -8903,7 +8895,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 11,
+          "legal_actions_count": 12,
           "options": [
             {
               "action_count": 5,
@@ -8943,8 +8935,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 11,
-          "complete_turn_without_hire_count": 6,
+          "complete_turn_action_count": 14,
+          "complete_turn_without_hire_count": 9,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Mill from player_two"
@@ -8975,7 +8967,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 11,
+          "legal_actions_count": 14,
           "options": [
             {
               "action_count": 5,
@@ -8999,238 +8991,6 @@
           "states_examined": 1
         },
         "scenario": "scenarios/give_alms_hire_mill_opponent_wheat3_001.json"
-      },
-      {
-        "capture_file_groups": {
-          "legal_actions": [
-            "target_hire_steps",
-            "sow_carried_hires"
-          ],
-          "turn_steps": [
-            "target_hire_steps",
-            "sow_carried_hires"
-          ]
-        },
-        "capture_files": {
-          "legal_actions": "kogge_donated_no_extra_routes_001.txt",
-          "turn_steps": "kogge_donated_no_extra_routes_001.txt"
-        },
-        "capture_snapshot": {
-          "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
-          "distinct_hire_frontier_option_labels": [
-            "Don't hire",
-            "Hire Mill from market"
-          ],
-          "distinct_hire_option_labels": [
-            "Hire Mill from market"
-          ],
-          "hire_frontiers": [
-            {
-              "candidate_hire_step_index": 4,
-              "candidate_step_prefix": [
-                "origin=0",
-                "edge=\"city->south\"",
-                "duty=5",
-                "resolution=\"give_alms_paid\""
-              ],
-              "complete_option_labels": [
-                "Don't hire",
-                "Hire Mill from market"
-              ],
-              "hire_kind": "improving",
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ],
-              "hired_building_ids": [
-                "mill"
-              ],
-              "offers_opt_out": true
-            }
-          ],
-          "legal_actions_count": 7,
-          "options": [
-            {
-              "action_count": 1,
-              "building_id": "mill",
-              "candidate_hire_step_indices": [
-                4
-              ],
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ]
-            }
-          ],
-          "sow_carried_hire_action_count": 1,
-          "sow_carried_hire_building_ids": [
-            "mill"
-          ],
-          "turn_steps_count": 11
-        },
-        "reachable_committed_step_scan": {
-          "first_later_hire_window": {
-            "after_turn_step_ids": [
-              "turn_step:building_conversion:grain_store:from:market:direction:buy_wheat:amount:1:pay:wheat"
-            ],
-            "hire_frontiers": [
-              {
-                "candidate_hire_step_index": 4,
-                "candidate_step_prefix": [
-                  "origin=0",
-                  "edge=\"city->south\"",
-                  "duty=5",
-                  "resolution=\"give_alms_paid\""
-                ],
-                "complete_option_labels": [
-                  "Don't hire",
-                  "Hire Mill from market"
-                ],
-                "hire_kind": "improving",
-                "hire_option_labels": [
-                  "Hire Mill from market"
-                ],
-                "hired_building_ids": [
-                  "mill"
-                ],
-                "offers_opt_out": true
-              }
-            ],
-            "legal_actions_count": 6,
-            "new_since_initial_building_ids": [],
-            "options": [
-              {
-                "action_count": 1,
-                "building_id": "mill",
-                "candidate_hire_step_indices": [
-                  4
-                ],
-                "hire_option_labels": [
-                  "Hire Mill from market"
-                ]
-              }
-            ],
-            "turn_steps_count": 10
-          },
-          "states_examined": 31
-        },
-        "scenario": "scenarios/kogge_donated_no_extra_routes_001.json"
-      },
-      {
-        "capture_file_groups": {
-          "legal_actions": [
-            "target_hire_steps",
-            "sow_carried_hires"
-          ],
-          "turn_steps": [
-            "target_hire_steps",
-            "sow_carried_hires"
-          ]
-        },
-        "capture_files": {
-          "legal_actions": "kogge_hire_opponent_city_to_west_001.txt",
-          "turn_steps": "kogge_hire_opponent_city_to_west_001.txt"
-        },
-        "capture_snapshot": {
-          "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 7,
-          "complete_turn_without_hire_count": 6,
-          "distinct_hire_frontier_option_labels": [
-            "Don't hire",
-            "Hire Mill from market"
-          ],
-          "distinct_hire_option_labels": [
-            "Hire Mill from market"
-          ],
-          "hire_frontiers": [
-            {
-              "candidate_hire_step_index": 4,
-              "candidate_step_prefix": [
-                "origin=0",
-                "edge=\"city->south\"",
-                "duty=5",
-                "resolution=\"give_alms_paid\""
-              ],
-              "complete_option_labels": [
-                "Don't hire",
-                "Hire Mill from market"
-              ],
-              "hire_kind": "improving",
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ],
-              "hired_building_ids": [
-                "mill"
-              ],
-              "offers_opt_out": true
-            }
-          ],
-          "legal_actions_count": 7,
-          "options": [
-            {
-              "action_count": 1,
-              "building_id": "mill",
-              "candidate_hire_step_indices": [
-                4
-              ],
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ]
-            }
-          ],
-          "sow_carried_hire_action_count": 1,
-          "sow_carried_hire_building_ids": [
-            "mill"
-          ],
-          "turn_steps_count": 11
-        },
-        "reachable_committed_step_scan": {
-          "first_later_hire_window": {
-            "after_turn_step_ids": [
-              "turn_step:building_conversion:grain_store:from:market:direction:buy_wheat:amount:1:pay:wheat"
-            ],
-            "hire_frontiers": [
-              {
-                "candidate_hire_step_index": 4,
-                "candidate_step_prefix": [
-                  "origin=0",
-                  "edge=\"city->south\"",
-                  "duty=5",
-                  "resolution=\"give_alms_paid\""
-                ],
-                "complete_option_labels": [
-                  "Don't hire",
-                  "Hire Mill from market"
-                ],
-                "hire_kind": "improving",
-                "hire_option_labels": [
-                  "Hire Mill from market"
-                ],
-                "hired_building_ids": [
-                  "mill"
-                ],
-                "offers_opt_out": true
-              }
-            ],
-            "legal_actions_count": 6,
-            "new_since_initial_building_ids": [],
-            "options": [
-              {
-                "action_count": 1,
-                "building_id": "mill",
-                "candidate_hire_step_indices": [
-                  4
-                ],
-                "hire_option_labels": [
-                  "Hire Mill from market"
-                ]
-              }
-            ],
-            "turn_steps_count": 10
-          },
-          "states_examined": 31
-        },
-        "scenario": "scenarios/kogge_hire_opponent_city_to_west_001.json"
       },
       {
         "capture_file_groups": {
@@ -9391,8 +9151,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 8,
-          "complete_turn_without_hire_count": 4,
+          "complete_turn_action_count": 9,
+          "complete_turn_without_hire_count": 5,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Mill from market"
@@ -9423,7 +9183,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 8,
+          "legal_actions_count": 9,
           "options": [
             {
               "action_count": 4,
@@ -9463,8 +9223,8 @@
         },
         "capture_snapshot": {
           "candidate_hire_step_index_basis": "zero-based",
-          "complete_turn_action_count": 8,
-          "complete_turn_without_hire_count": 4,
+          "complete_turn_action_count": 9,
+          "complete_turn_without_hire_count": 5,
           "distinct_hire_frontier_option_labels": [
             "Don't hire",
             "Hire Mill from player_two"
@@ -9495,7 +9255,7 @@
               "offers_opt_out": true
             }
           ],
-          "legal_actions_count": 8,
+          "legal_actions_count": 9,
           "options": [
             {
               "action_count": 4,
@@ -10077,100 +9837,6 @@
       {
         "first_later_hire_window": {
           "after_turn_step_ids": [
-            "turn_step:building_conversion:grain_store:from:market:direction:buy_wheat:amount:1:pay:wheat"
-          ],
-          "hire_frontiers": [
-            {
-              "candidate_hire_step_index": 4,
-              "candidate_step_prefix": [
-                "origin=0",
-                "edge=\"city->south\"",
-                "duty=5",
-                "resolution=\"give_alms_paid\""
-              ],
-              "complete_option_labels": [
-                "Don't hire",
-                "Hire Mill from market"
-              ],
-              "hire_kind": "improving",
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ],
-              "hired_building_ids": [
-                "mill"
-              ],
-              "offers_opt_out": true
-            }
-          ],
-          "legal_actions_count": 6,
-          "new_since_initial_building_ids": [],
-          "options": [
-            {
-              "action_count": 1,
-              "building_id": "mill",
-              "candidate_hire_step_indices": [
-                4
-              ],
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ]
-            }
-          ],
-          "turn_steps_count": 10
-        },
-        "scenario": "scenarios/kogge_donated_no_extra_routes_001.json",
-        "states_examined": 31
-      },
-      {
-        "first_later_hire_window": {
-          "after_turn_step_ids": [
-            "turn_step:building_conversion:grain_store:from:market:direction:buy_wheat:amount:1:pay:wheat"
-          ],
-          "hire_frontiers": [
-            {
-              "candidate_hire_step_index": 4,
-              "candidate_step_prefix": [
-                "origin=0",
-                "edge=\"city->south\"",
-                "duty=5",
-                "resolution=\"give_alms_paid\""
-              ],
-              "complete_option_labels": [
-                "Don't hire",
-                "Hire Mill from market"
-              ],
-              "hire_kind": "improving",
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ],
-              "hired_building_ids": [
-                "mill"
-              ],
-              "offers_opt_out": true
-            }
-          ],
-          "legal_actions_count": 6,
-          "new_since_initial_building_ids": [],
-          "options": [
-            {
-              "action_count": 1,
-              "building_id": "mill",
-              "candidate_hire_step_indices": [
-                4
-              ],
-              "hire_option_labels": [
-                "Hire Mill from market"
-              ]
-            }
-          ],
-          "turn_steps_count": 10
-        },
-        "scenario": "scenarios/kogge_hire_opponent_city_to_west_001.json",
-        "states_examined": 31
-      },
-      {
-        "first_later_hire_window": {
-          "after_turn_step_ids": [
             "turn_step:building_conversion:stone_yard:from:own_active:direction:sell_stone:amount:1",
             "turn_step:building_relocation:dormitory:from:market:selected:3:pay:silver"
           ],
@@ -10252,9 +9918,7 @@
       }
     ],
     "overlap_with_target_hire_step_group": [
-      "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
-      "scenarios/kogge_donated_no_extra_routes_001.json",
-      "scenarios/kogge_hire_opponent_city_to_west_001.json"
+      "scenarios/deep_round_eighteen_seed_seven_two_player_001.json"
     ],
     "union_with_target_hire_step_group_scenario_count": 47
   },

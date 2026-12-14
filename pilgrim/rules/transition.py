@@ -1487,23 +1487,32 @@ def _legal_full_turn_actions_for_state(
                             if required_wheat <= 0:
                                 continue
 
-                            mill_wheat_spent = mill_actual_wheat_cost(required_wheat)
-                            if mill_source.source_type == "own_active" and mill_source.usable:
-                                if _can_afford_resolution_costs(
-                                    player_state,
-                                    required_silver=required_silver,
-                                    required_wheat=mill_wheat_spent,
-                                ):
-                                    actions.add_if_new(base_action)
-                            elif _is_hired_source(mill_source) and mill_source.usable:
+                            # AND A MILL ALREADY STANDING MAKES NO PAYMENT LEGAL THAT WAS NOT.
+                            #
+                            # THE MILL WAIVES THE SPENDING AND NOT THE HOLDING. The card says the
+                            # duties "do not expend wheat if the player holds up to 2 wheat", and
+                            # a third "must be held and spent" -- so the wheat is shown and kept
+                            # rather than conjured, and what a seat may GIVE is what it holds.
+                            # The check above is that question, and an own-active Mill had a
+                            # branch of its own here asking it against the REDUCED cost: a seat
+                            # holding no wheat at all was offered two wheat of alms, which it
+                            # then gave away without ever having it.
+                            #
+                            # SO THE BRANCH IS GONE RATHER THAN CORRECTED, because corrected it
+                            # asks exactly what the check above asks and adds the same action a
+                            # second time.
+                            if _is_hired_source(mill_source) and mill_source.usable:
                                 for hire_option in _legal_hire_payment_options(
                                     source=mill_source,
                                     player_state=player_state,
                                 ):
+                                    # AND A MILL HIRED THIS TURN IS THE SAME RULE WITH A PRICE
+                                    # ON IT: the wheat given is held, and the hire is paid on top
+                                    # -- so the seat needs what it gives AND what the Mill costs.
                                     if not _can_afford_resolution_costs(
                                         player_state,
                                         required_silver=required_silver,
-                                        required_wheat=mill_wheat_spent,
+                                        required_wheat=required_wheat,
                                         hired_source=hire_option.source,
                                     ):
                                         continue
@@ -1779,9 +1788,20 @@ def _legal_full_turn_actions_for_state(
                         mill_source.source_type == "own_active" and mill_source.usable
                     )
                     no_hire_mill_active = owns_active_mill
+                    # THE MILL WAIVES THE SPENDING AND NOT THE HOLDING, which is what the card
+                    # says: the duties "do not expend wheat if the player holds up to 2 wheat",
+                    # and a third "must be held and spent". So the wheat is shown and kept, not
+                    # conjured -- and the sequences a seat may take are limited by the wheat it
+                    # actually has, exactly as they are without a Mill.
+                    #
+                    # IT USED TO ADD TWO WHEAT HERE, so a seat holding none was offered two
+                    # ordination steps and a seat holding none was offered two wheat of alms.
+                    # Measured over the committed corpus: 20 offers named more wheat than the
+                    # seat held, 11 of them the Mill's doing and the rest the Bank's, which
+                    # really does pay.
                     no_hire_player_state = _player_state_with_wheat_delta(
                         player_state,
-                        wheat_delta=2 if no_hire_mill_active else 0,
+                        wheat_delta=0,
                     )
                     if no_hire_player_state is not None:
                         base_sequences = legal_ordination_step_sequences(
@@ -1850,9 +1870,11 @@ def _legal_full_turn_actions_for_state(
                                     )
 
                     # Bank can make otherwise-unaffordable Ordination wheat costs legal.
+                    # AND THE BANK'S SILVER STANDS IN FOR WHEAT, which is a different thing
+                    # from the Mill's waiver: the Bank PAYS, so there is no wheat to hold.
                     bank_sequence_seed = _player_state_with_wheat_delta(
                         player_state,
-                        wheat_delta=((2 if no_hire_mill_active else 0) + player_resources.silver),
+                        wheat_delta=player_resources.silver,
                     )
                     if (
                         bank_modifier_allowed_for_turn
@@ -1913,8 +1935,7 @@ def _legal_full_turn_actions_for_state(
                     ):
                         hired_infirmary_player_state = _player_state_with_wheat_delta(
                             player_state,
-                            wheat_delta=(2 if owns_active_mill else 0)
-                            - _hire_wheat_cost(hire_option.source),
+                            wheat_delta=-_hire_wheat_cost(hire_option.source),
                         )
                         if hired_infirmary_player_state is not None:
                             bonus_sequences = legal_ordination_step_sequences(
@@ -1965,7 +1986,7 @@ def _legal_full_turn_actions_for_state(
                     ):
                         hired_mill_player_state = _player_state_with_wheat_delta(
                             player_state,
-                            wheat_delta=2 - _hire_wheat_cost(hire_option.source),
+                            wheat_delta=-_hire_wheat_cost(hire_option.source),
                         )
                         if hired_mill_player_state is not None:
                             base_sequences = legal_ordination_step_sequences(
@@ -3154,6 +3175,13 @@ def _apply_full_turn_action(
                     )
                 )
             give_alms_player_state = state_for_give_alms.player_state(player)
+            _refuse_a_mill_waiver_the_seat_cannot_hold(
+                give_alms_player_state,
+                stated_wheat=required_mill_wheat,
+                bank_wheat_credit=0,
+                mill_waiver=mill_waiver,
+                what="Give Alms",
+            )
             if mill_waiver:
                 give_alms_player_state = replace(
                     give_alms_player_state,
@@ -3713,6 +3741,13 @@ def _apply_full_turn_action(
                 raise TransitionValidationError(
                     "Ordination costs are not affordable for this action."
                 )
+            _refuse_a_mill_waiver_the_seat_cannot_hold(
+                new_player_state,
+                stated_wheat=required_mill_wheat,
+                bank_wheat_credit=bank_wheat_credit,
+                mill_waiver=mill_waiver,
+                what="Ordination",
+            )
             if mill_waiver or bank_wheat_credit:
                 new_player_state = replace(
                     new_player_state,
@@ -8195,6 +8230,39 @@ def _resource_delta_between(before, after) -> tuple[int, int, int]:
         after.silver - before.silver,
         after.wheat - before.wheat,
     )
+
+
+def _refuse_a_mill_waiver_the_seat_cannot_hold(
+    player_state,
+    *,
+    stated_wheat: int,
+    bank_wheat_credit: int,
+    mill_waiver: int,
+    what: str,
+) -> None:
+    """The Mill waives the SPENDING and not the HOLDING, and this is where that is enforced.
+
+    THE CARD SAYS THE WHEAT IS HELD. "Alms and Ordination Duties do not expend wheat if the player
+    holds up to 2 wheat. A 3rd wheat must be held and spent if a 3rd action is taken." So the seat
+    shows the wheat and keeps it; what the Mill saves is the spending of it.
+
+    IT USED TO BE SPENDABLE OUT OF THIN AIR. Both branches credit the waiver to the purse before
+    the payment, which is a neat way to write "not expended" and says nothing about what was
+    there to begin with -- so a seat holding no wheat at all gave two wheat of alms, and a seat
+    holding none took two ordination steps. The offers are no longer made; this is the rule
+    itself, so a hand-made action or a replayed transcript meets the same answer.
+
+    AND THE BANK'S SHARE IS NOT HELD, because the Bank really does pay: it replaces wheat with
+    silver one for one, so the wheat it covers is never the seat's to show.
+    """
+    if mill_waiver <= 0:
+        return
+    held_required = max(0, stated_wheat - bank_wheat_credit)
+    if player_state.resources.wheat < held_required:
+        raise TransitionValidationError(
+            "%s names %d wheat with a Mill, and the seat holds %d: the Mill waives spending it, "
+            "not holding it." % (what, held_required, player_state.resources.wheat)
+        )
 
 
 def _ordination_wheat_cost(step_count: int, *, mill_active: bool) -> int:

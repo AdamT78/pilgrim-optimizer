@@ -367,9 +367,9 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     assert dict(counted) == {
         "build_roads_deferred": 255,
         "construct_building_and_road_deferred": 68,
-        "ordinations that mix kinds, now reachable": 35,
+        "ordinations that mix kinds, now reachable": 37,
     }, dict(counted)
-    assert offers == 7051, offers
+    assert offers == 7054, offers
 
 
 @needs_node
@@ -507,7 +507,7 @@ def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> 
                  and len({one["answers"]["hire"] for one in g}) == 1]
     may_decline = [g for g in groups if any(one["answers"]["hire"] is None for one in g)
                    and len({json.dumps(one["answers"]["hire"]) for one in g}) > 1]
-    assert (len(must_hire), len(may_decline)) == (155, 99), (
+    assert (len(must_hire), len(may_decline)) == (148, 104), (
         "the corpus no longer holds the two cases the rule is written for: %d groups where every "
         "offer hires the same building and %d where they disagree"
         % (len(must_hire), len(may_decline))
@@ -585,8 +585,8 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
                     held.setdefault(key, set()).add(one["id"])
             ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
         counts.append(ambiguous)
-    assert counts == [405, 409, 119], (
-        "the ambiguity the two answers were carried for has moved: %s against [405, 409, 119]"
+    assert counts == [407, 411, 121], (
+        "the ambiguity the two answers were carried for has moved: %s against [407, 411, 121]"
         % counts
     )
 
@@ -627,8 +627,8 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
                         held.setdefault(key, set()).add(one["id"])
                 ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
             counts.append(ambiguous)
-    assert counts == [119, 105, 75, 45], (
-        "what the ordination's steps settle has moved: %s against [119, 105, 75, 45]" % counts
+    assert counts == [121, 105, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [121, 105, 75, 45]" % counts
     )
 
 

@@ -395,8 +395,13 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # AND BY FIVE AGAIN FOR `clerical_silversmith_engraver_and_mint_001`: 7542 to 7547 and 6864
     # to 6869. It is the position where both of Silversmith's sources pay at once, which is what
     # says the published total counts both.
-    assert sum(legacy_counts.values()) == 7547
-    assert sum(current_counts.values()) == 6869
+    #
+    # AND BY FIVE ONCE MORE WHEN THE MILL'S SEATS WERE GIVEN THE WHEAT THEY MUST HOLD: 7547 to
+    # 7552 and 6869 to 6874. The waiver is about the spending and not the holding, so eight
+    # fixtures that gave wheat they never had now carry it, and a seat holding more wheat has
+    # more turns to be offered.
+    assert sum(legacy_counts.values()) == 7552
+    assert sum(current_counts.values()) == 6874
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

@@ -3660,12 +3660,16 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
             ("none", ("hire",)): 15,
             ("none", ("hire", "resource", "arrangement")): 36,
             ("none", ("hire", "arrangement")): 29,
-            ("fixed", ("hire", "resource", "combination")): 20,
-            ("none", ("hire", "combination")): 19,
+            # AND THE MILL'S WAIVER MOVED THREE OF THEM WHEN IT STOPPED CONJURING WHEAT: a
+            # combination and two ordinations that were only affordable because the waiver was
+            # credited before anybody asked what the seat held are now taken with a hire paid for
+            # in full, or not taken at all.
+            ("fixed", ("hire", "resource", "combination")): 18,
+            ("none", ("hire", "combination")): 20,
             ("choice", ("hire", "resource")): 12,
             ("fixed", ("hire", "resource", "ordination")): 10,
             ("fixed", ("hire", "resource")): 9,
-            ("none", ("hire", "ordination")): 8,
+            ("none", ("hire", "ordination")): 10,
             ("fixed", ("hire", "resource", "resource")): 2,
         }
     )
@@ -3681,8 +3685,13 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
     # turn that could hire, and the Well, Quarry, Chapel and Mint are now offered declined as
     # well as taken -- so the fifty-one new turns in the corpus each bring one. The paid count
     # does not move: the declined turn pays nothing, which is the whole of what it is.
-    assert hire_questions == 584
-    assert paid_resolution_hires == 441
+    # AND IT ROSE AGAIN BY ONE, AND THE PAID HIRES FELL BY TWO, WHEN THE MILL'S WAIVER STOPPED
+    # CONJURING WHEAT. The Mill waives the SPENDING of up to two wheat and not the holding of it,
+    # so two hires that were only affordable because the waiver was credited before anybody asked
+    # what the seat held are no longer offered, and the fixtures that held less wheat than they
+    # gave away now carry it.
+    assert hire_questions == 585
+    assert paid_resolution_hires == 439
     assert shape_counts == expected_shapes
     assert not missing_or_late, f"late or missing hire payments: {missing_or_late[:10]}"
     assert not resource_mismatches, f"hire payment stocks disagree: {resource_mismatches[:10]}"
@@ -5389,8 +5398,13 @@ def test_ordination_hire_step_precedes_ordination_and_controls_step_count() -> N
         if _answer(candidate, "hire") != "none"
     }
     assert no_hire_steps and hired_steps
+    # AND THE HIRE BUYS THE PRICE AND NOT THE STEP, which is the Mill's own rule: it waives the
+    # SPENDING of the wheat and not the holding of it, so a seat that holds three wheat may ordain
+    # three times whether or not it pays for a Mill. This used to read "3 not in no_hire_steps" --
+    # the hire was what made the third step possible at all, because the waiver was credited to
+    # the purse before anybody asked what was in it.
     assert 3 in hired_steps
-    assert 3 not in no_hire_steps
+    assert 3 in no_hire_steps
 
 
 @pytest.mark.parametrize(

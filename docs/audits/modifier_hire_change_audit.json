@@ -660,7 +660,7 @@
       },
       "same_frontier_opt_out": {
         "classification": "improving",
-        "declining_full_turn_action_count": 169,
+        "declining_full_turn_action_count": 167,
         "frontier_count": 8,
         "no_opt_out_frontier_count": 0,
         "opt_out_frontier_count": 8
@@ -1232,7 +1232,7 @@
               "only_through_step_action_ids": [],
               "only_through_step_effect_action_ids": [],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 10,
+              "only_without_step_action_count": 9,
               "only_without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
                 "turn:sow:0:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1241,7 +1241,6 @@
                 "turn:sow:0:2:duty:2:action:clerical_silversmith:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat",
                 "turn:sow:0:2:duty:2:action:tithe:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat:gain:silver",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
                 "turn:sow:0:6:duty:6:action:tithe:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=wheat:gain:stone"
               ],
@@ -1262,7 +1261,7 @@
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "without_step_action_count": 15,
+              "without_step_action_count": 14,
               "without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1274,7 +1273,6 @@
                 "turn:sow:0:2:duty:2:action:clerical_silversmith:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat",
                 "turn:sow:0:2:duty:2:action:tithe:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat:gain:silver",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
@@ -1283,7 +1281,7 @@
             },
             "same_frontier_opt_out": {
               "classification": "improving",
-              "declining_full_turn_action_count": 15,
+              "declining_full_turn_action_count": 14,
               "declining_full_turn_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1295,13 +1293,12 @@
                 "turn:sow:0:2:duty:2:action:clerical_silversmith:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat",
                 "turn:sow:0:2:duty:2:action:tithe:sow_route_building:cloisters:from:market:skip:1:hire_payments:cloisters=wheat:gain:silver",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
                 "turn:sow:0:6:duty:6:action:tithe:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=wheat:gain:stone"
               ],
-              "full_turn_action_count": 15
+              "full_turn_action_count": 14
             },
             "scenario": "scenarios/kogge_donated_no_extra_routes_001.json",
             "standalone_hire_step": {
@@ -1330,7 +1327,7 @@
               "only_through_step_action_ids": [],
               "only_through_step_effect_action_ids": [],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 19,
+              "only_without_step_action_count": 18,
               "only_without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
                 "turn:sow:0:1:duty:1:action:produce_wheat:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1341,7 +1338,6 @@
                 "turn:sow:0:3:duty:3:action:build_roads_deferred:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat",
                 "turn:sow:0:3:duty:3:action:tithe:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
                 "turn:sow:0:6:duty:6:action:tithe:sow_route_building:cloisters:from:market:skip:5:hire_payments:cloisters=wheat:gain:stone",
                 "turn:sow:0:7:duty:7:action:allocation:allocation_moves:abbey>alms_house:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat",
@@ -1369,7 +1365,7 @@
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "without_step_action_count": 24,
+              "without_step_action_count": 23,
               "without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1383,7 +1379,6 @@
                 "turn:sow:0:3:duty:3:action:build_roads_deferred:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat",
                 "turn:sow:0:3:duty:3:action:tithe:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
@@ -1399,7 +1394,7 @@
             },
             "same_frontier_opt_out": {
               "classification": "improving",
-              "declining_full_turn_action_count": 24,
+              "declining_full_turn_action_count": 23,
               "declining_full_turn_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:sow_route_building:cloisters:from:market:skip:2:hire_payments:cloisters=wheat",
@@ -1413,7 +1408,6 @@
                 "turn:sow:0:3:duty:3:action:build_roads_deferred:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat",
                 "turn:sow:0:3:duty:3:action:tithe:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:hire_building:mill:from:market:hire_payments:mill=wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:tithe:sow_route_building:cloisters:from:market:skip:6:hire_payments:cloisters=wheat:gain:wheat",
@@ -1426,7 +1420,7 @@
                 "turn:sow:0:7:duty:7:action:allocation:allocation_moves:abbey>vestry:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat",
                 "turn:sow:0:7:duty:7:action:tithe:sow_route_building:kogge:from:player_two:hire_payments:kogge=wheat:gain:silver"
               ],
-              "full_turn_action_count": 24
+              "full_turn_action_count": 23
             },
             "scenario": "scenarios/kogge_hire_opponent_city_to_west_001.json",
             "standalone_hire_step": {
@@ -1904,7 +1898,7 @@
         "only_through_step_action_count": 36,
         "only_through_step_effect_action_count": 36,
         "only_through_step_unused_action_count": 0,
-        "only_without_step_action_count": 62,
+        "only_without_step_action_count": 60,
         "safe_without_first_adding_inline_actions": false,
         "scenarios_with_only_through_step_actions": [
           "scenarios/customs_house_hire_market_taxation_majority_001.json",
@@ -1914,7 +1908,7 @@
         ],
         "shared_action_count": 107,
         "through_step_action_count": 143,
-        "without_step_action_count": 169
+        "without_step_action_count": 167
       }
     }
   ],

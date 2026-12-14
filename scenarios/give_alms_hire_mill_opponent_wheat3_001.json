@@ -21,7 +21,7 @@
         "resources": {
           "stone": 0,
           "silver": 2,
-          "wheat": 1
+          "wheat": 3
         },
         "workforce": {
           "mancala": [0, 0, 0, 0, 1, 0, 0, 0, 0],

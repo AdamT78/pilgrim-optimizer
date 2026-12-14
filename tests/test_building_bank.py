@@ -552,7 +552,7 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
         )
         removed_paid_non_use_end_states += len(legacy_paid_non_use_outcomes)
 
-    assert preserved_non_bank_outcomes == 70
+    assert preserved_non_bank_outcomes == 68
     assert preserved_paid_bank_outcomes == 6
     assert removed_paid_non_use_actions == 24
     assert removed_paid_non_use_end_states == 20
@@ -577,9 +577,21 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
 def test_paid_market_bank_hire_that_pays_in_its_replaced_resource_is_refused(
     scenario_name: str,
 ) -> None:
-    """The two Kogge lines are each worse than their surviving no-Bank twin."""
+    """The two Kogge lines are each worse than their surviving no-Bank twin.
+
+    THE SEAT IS GIVEN A SECOND WHEAT HERE AND NOT IN THE FIXTURE, because the fixture is about
+    Kogge routes and a dozen other guards read it. One wheat pays for the Mill, which the Merchant
+    prices in wheat on this board, and one is given: the Mill waives the SPENDING of what is given
+    and not the holding of it, so a seat holding one has nothing left to give once the hire is
+    paid, and the twin this is about stops existing.
+    """
     scenario = load_scenario(f"scenarios/{scenario_name}")
-    actions = legal_actions(scenario.state, scenario.config)
+    seat = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    state = scenario.state.with_player_state(
+        PlayerId.PLAYER_ONE,
+        replace(seat, resources=replace(seat.resources, wheat=seat.resources.wheat + 1)),
+    )
+    actions = legal_actions(state, scenario.config)
     twin = _first_action(
         actions,
         lambda candidate: (
@@ -605,12 +617,12 @@ def test_paid_market_bank_hire_that_pays_in_its_replaced_resource_is_refused(
     assert twin in actions
     assert refused_bank_action not in actions
 
-    before = scenario.state.player_state(PlayerId.PLAYER_ONE).resources
-    twin_after = apply_action(scenario.state, twin, scenario.config).state.player_state(
+    before = state.player_state(PlayerId.PLAYER_ONE).resources
+    twin_after = apply_action(state, twin, scenario.config).state.player_state(
         PlayerId.PLAYER_ONE
     ).resources
     bank_after = apply_action(
-        scenario.state,
+        state,
         refused_bank_action,
         scenario.config,
     ).state.player_state(PlayerId.PLAYER_ONE).resources
