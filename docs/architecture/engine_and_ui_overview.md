@@ -561,6 +561,63 @@ labels — out of flow, so the panel is the height it was whether a payment is o
 last point is the requirement, not a detail: a box in the flow would move SPECIAL ACTIVITIES and
 the panel's own bottom edge twice a turn.
 
+### What the panel would have to do to keep up — open, and not built
+
+The panel shows the position before the turn, and everything a turn spends arrives at the confirm.
+So a player who hired the Mill four presses ago is holding its price in their head while deciding
+what the Mill then lets them do. The proposal is that the figures keep up with the presses. Nothing
+below is decided; this section is here so the measurements do not have to be taken twice.
+
+**The rule would be per STOCK and not per charge.** One sentence: *the panel states a stock where
+every turn still standing leaves it in the same place, and says nothing about it where they
+differ.* That is the board's existing live-question rule — a question is answered when the offers
+still standing agree about it — asked per stock instead of per question.
+
+**Per charge does not survive this game's rules.** A ledger of lines (*hire −1 wheat, alms −2
+wheat*) is only honest if the lines sum to what leaves the seat, and three rules break the sum. The
+Mill waives up to two wheat of an ordination or an alms payment, so three steps at a wheat each
+plus a one-wheat hire is 4 on the ledger and 2 in the store. The Bank replaces a unit of stone,
+wheat or piety with a silver, so a line already drawn in one stock has to move to another when a
+later press covers it. And a hire is often paid in the very stock the action pays into — measured,
+99 of 834 payout offers — so the ledger shows −1 wheat beside a +1 wheat for the same wheat. There
+are three stocks and a piety track, and no limit on rules that charge: `duty_enhancements.py`
+already carries entries marked unimplemented and deferred, and the Mill needed a third sentence
+shape on the line because it charges rather than pays. Every new charging rule would want a ledger
+line; none of them wants a new stock.
+
+**Measured, by narrowing the real offers and applying each turn still standing.** Six positions,
+press by press:
+
+| position | what the panel can say |
+|---|---|
+| Produce Wheat, Well on the market | wheat settled at the first press and never moves — the hire costs the wheat the Well pays back, where a ledger would flash −1 and +1 |
+| Ordination, Mill hired, three steps | silver settled at the first press; wheat open until the last, because the live turns take one, two or three steps |
+| Give Alms with a Mill, three wheat | wheat settles at 3 → 2: given is not spent |
+| Give Alms, Mill hired, Bank standing | neither stock can be stated until the Bank is answered — one live turn pays the hire in wheat, the other in silver |
+| Round eighteen, allocation, 744 offers | wheat settled among 273 live turns; stone and silver open on an unanswered Cloisters hire |
+| every hire group in the corpus | **19 of 25 settle the moment Hire is pressed**; 3 wait on a cornucopia Merchant and 3 on whether the Bank covers it |
+
+**It cannot ride on the offer sheet.** A spend hung on every offer is a derived number on all 7,084
+of them, which is what taking `/actions.json` from 26.74 MB to 11.20 MB was about, and a search
+would carry it for a number it never reads. It is the pay-per-use reading — `capture_duty` already
+applies the narrowed turn in a sandbox for the duty value, the payout and the Mill's price. What it
+costs to ask, over 3,101 duty-action groups in both corpora: the median group holds **1** turn still
+standing, the 90th percentile 5 (about 12 ms at 2.4 ms a turn), and five groups in the whole corpus
+hold more than forty, the largest 123 at roughly 0.3 s. The common case is free; those five want a
+cap — say nothing above *n* until more has been answered — rather than a redesign.
+
+**Two rules it would have to be built under.** Nothing on the board may READ the pending figures:
+the Give Alms payment box is drawn off the offers precisely because the panel is the wrong source,
+and a panel showing a half-made turn is a more tempting wrong source rather than a less one. And
+the panel says what leaves while the line says what arrives — the line already states the payout
+with its sources named, and a panel that also showed the arrival would be two statements of one
+fact.
+
+**The open question.** When a stock is settled, does the panel simply read 2, or read 3 with a
+pending −1 until the confirm? Nothing is actually spent until the turn is sent, and Redo turn takes
+the whole thing back. Already-spent is quieter and claims something not yet true; pending is honest
+and noisier. Undecided.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
