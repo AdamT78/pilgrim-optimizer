@@ -805,6 +805,19 @@ table makes possible, because answers can be re-applied after a step is sent.
 Independent of steps 1 to 8, and of the seam: it needs only the duty reading, which already
 exists.
 
+**Built so far, in three parts.** Produce (#518): `capture_duty` publishes a `payout` beside the
+effective duty value, read off the projection it already takes, and the line states
+"Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)". Devotion and Silversmith (#519), where the
+Piety track's top is the one thing that makes a yield different from a stock: what the marker did
+is asked of `piety_delta`, and where the promises came to more than the move the line names the
+ceiling instead of listing sources it cannot honour. The Chapter House's second acolyte needs
+nothing of its own -- every special activity pays one per acolyte, so the placement it buys
+arrives as "+2 Fields" against the activity's own name -- and is pinned as one claim rather than
+two.
+
+**Left:** the Road Engineer's extra deferred road, and the Mill. The live-question clause below is
+dropped; see there for why.
+
 - **The problem.** Four of the sixteen entries in `duty_enhancements.py` raise the effective duty
   value, and the board now prints those as "DV 2 + 1 (Infirmary)". The other twelve change what
   an action PAYS OUT or costs, and the board says nothing about any of them. So a seat with an
@@ -847,25 +860,42 @@ exists.
   adding a yield. The Mill touches Give Alms and ordination, so it interacts with the payment
   ceiling built in #499 and should be checked against the alms line before any wording is settled.
 
-- **While a question that changes the payout is live.** The line states what the confirm would
-  send now, and names what the live question would add and what it costs. This is the
-  live-question rule applied to an explanation, and "say the price before the click that spends
-  it" from `design_principles.md`.
+- **While a question that changes the payout is live. DROPPED, and not built.** The line was to
+  state what the confirm would send now and also name what the live question would add and what it
+  cost:
 
       Unpressed:  Produce Wheat (DV 2) -- 3 wheat (+1 Fields). Well for hire: +1 wheat for 1 silver.
       Pressed:    Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)
 
-  Not a range, which hides which press gets which number. Not silence until it is settled, which
-  falls exactly while the player is deciding. It costs one reading for the default offer and one
-  for each live value: which values change the payout is what the readings are asked to find
-  out, so it cannot be the test for which to ask. This arises wherever a hire can be declined, which since
-  #501 includes the Well, Quarry, Chapel and Mint -- the example above is a board state the game
-  can now reach.
+  THE CARD ALREADY SAYS IT, which is the reason this is not being written. Pressing Hire turns the
+  building's card the seat's colour and the price is shown on the card that charges it, so the
+  second sentence would advertise, beside the action, a thing the board states where the decision
+  is actually made. Asked for directly: "I don't think it is necessary to write that any building
+  was hired... I see I have hired well as the text becomes my player colour and cost for hire is
+  deduced, is that not enough?"
+
+  AND THE LINE ALREADY ANSWERS THE QUESTION IT IS FOR. What the player needs is the amount the
+  turn they are now holding will pay, and that is what it states: press Hire and it reads "4 wheat
+  (+1 Fields, +1 Well)"; press it back off through Redo turn and it reads "3 wheat (+1 Fields)".
+  The press is how the player learns what the Well buys, and nothing was spent to find out.
+
+  AND THE LINE NEVER SAYS A BUILDING WAS HIRED, by the same decision: an owned Well and a hired
+  Well both read "+1 Well". What the line is for is what the turn pays, and who owns the building
+  is not part of that sentence.
 
 - **Guard.** For every produce offer in the corpus, the amount the line states equals the
   resource delta of applying it; and the named sources are exactly the ones the turn's own events
-  report. Where a live question changes the payout, each named extra equals the difference to the
-  offer that takes it.
+  report.
+
+  AS BUILT, THE DELTA IS COMPARED WITH THE TURN'S OWN PRICES ADDED BACK. A Well that costs one
+  wheat and pays one wheat back nets to nothing, and the line speaks for the ACTION rather than for
+  the whole turn -- so the hire payments in that stock are added to the delta before the two are
+  compared. 99 of 834 payout offers in the corpus pay a hire in the very stock the action pays,
+  most of them the sow's own Kogge and Cloisters, which have nothing to do with the payout at all.
+
+  AND PIETY IS COMPARED WITH THE MARKER AND NOT WITH A SUM. The track stops at twelve, so what a
+  Devotion turn pays is what `piety_delta` says the marker did; the promises can come to more, and
+  `capped` is what says so.
 
 ## Decisions needed
 

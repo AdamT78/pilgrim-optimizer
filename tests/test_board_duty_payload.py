@@ -683,3 +683,52 @@ def test_what_a_clerical_turn_pays_is_the_turn_s_own(corpus_actions) -> None:
     # A FLOOR AND NOT A COUNT, for the reason the produce walk gives. 318 clerical turns are
     # offered today.
     assert checked > 300, "only %d clerical turns were walked; the corpus has shrunk" % checked
+
+
+@pytest.mark.parametrize(
+    "scenario_path,resolution,source,resource",
+    [
+        (
+            "scenarios/produce_fields_chapter_house_two_acolytes_001.json",
+            TurnResolutionType.PRODUCE_WHEAT,
+            "fields",
+            "wheat",
+        ),
+        (
+            "scenarios/clerical_vestry_chapter_house_two_acolytes_001.json",
+            TurnResolutionType.CLERICAL_DEVOTION,
+            "vestry",
+            "piety",
+        ),
+    ],
+)
+def test_a_second_acolyte_doubles_one_claim_rather_than_making_two(
+    scenario_path: str, resolution: TurnResolutionType, source: str, resource: str
+) -> None:
+    """Falsified by publishing a scaled bonus as one claim per acolyte.
+
+    THE CHAPTER HOUSE PAYS NOTHING AND BUYS A PLACEMENT. Every special activity adds one per
+    acolyte -- `special_activity_count` is the whole rule -- so a second acolyte in the Fields
+    makes that one bonus two. The Chapter House is what let the acolyte stand there, and the
+    payout arrives against the ACTIVITY's name because the activity is what pays it.
+
+    SO IT IS ONE CLAIM WITH ONE AMOUNT. Two extras of one each would read "+1 Fields, +1 Fields"
+    on the line, and every other guard here would pass: the total still adds up and both names are
+    ones the turn reported. This is the one assertion that would catch it.
+
+    Falsify: publish one extra per acolyte; publish the count of acolytes as the amount of a
+    bonus the activity did not pay; name the Chapter House as a source of the yield.
+    """
+    scenario = load_scenario(scenario_path)
+    wanted = _offer_id(scenario, resolution=resolution)
+    payout = capture_duty(scenario.state, scenario.config, decision_id=wanted)["payout"]
+
+    assert payout["resource"] == resource
+    assert payout["extras"] == [{"source": source, "amount": 2}], (
+        "a second acolyte in the %s is published as %s" % (source, payout["extras"])
+    )
+    assert payout["total_amount"] == payout["base_amount"] + 2
+    assert all(one["source"] != "chapter_house" for one in payout["extras"]), (
+        "the Chapter House is named as paying something; it bought the placement, and the "
+        "activity pays"
+    )
