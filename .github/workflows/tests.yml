@@ -342,7 +342,7 @@ jobs:
         if: needs.changes.outputs.engine == 'true'
         run: pytest -m slow -p no:cacheprovider --ignore=tests/test_play_view_clicks.py
 
-  browser:
+  browser-shards:
     needs: changes
     # A NAMED IMAGE, BECAUSE THIS LANE INSTALLS A BROWSER. `ubuntu-latest` moved to Ubuntu
     # 26.04 between 19 October and 19 November 2026 and the Playwright install stopped
@@ -354,8 +354,20 @@ jobs:
     # TO GO BACK: run this lane once on `ubuntu-latest` and check the browser install step
     # passes. Playwright has supported 26.04 since 1.61.0 and `dev` carries no upper bound,
     # so the version half of this is already fixed; what has to hold is the apt step.
+    #
+    # FOUR RUNNERS, BECAUSE THE FILE OUTGREW ONE. The guards cost about five seconds each in a
+    # real browser, so 121 of them is the better part of ten minutes, and this lane was cancelled
+    # mid-run at 59% once the browser install took 3m21s of a ten-minute budget. `--shard i/n`
+    # deals the guards out one at a time, so each runner takes about a quarter of them; the
+    # denominator is `strategy.job-total`, so the list below is the only place the count is
+    # written. A quarter of the file at about 2m30s plus the worst install measured is under six
+    # minutes, and the budget leaves room for a shard that grows.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         if: needs.changes.outputs.engine == 'true'
@@ -379,7 +391,24 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: Run browser click guards
         if: needs.changes.outputs.engine == 'true'
-        run: pytest -q -p no:cacheprovider tests/test_play_view_clicks.py
+        run: pytest -q -p no:cacheprovider --shard ${{ matrix.shard }}/${{ strategy.job-total }} tests/test_play_view_clicks.py
+
+  browser:
+    # THE ONE NAME THIS LANE REPORTS UNDER. The shards are four checks; this is the single verdict
+    # beside them, so anything that asks for the browser lane by name -- a branch rule, a required
+    # check -- still has one name to ask for, and it does not change when the shard count does.
+    needs: browser-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every browser shard passed
+        run: |
+          verdict="${{ needs.browser-shards.result }}"
+          if [ "$verdict" != "success" ]; then
+            echo "the browser shards did not all pass: $verdict"
+            exit 1
+          fi
 
   generation-report:
     needs: changes
