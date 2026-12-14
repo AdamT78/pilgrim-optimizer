@@ -9887,7 +9887,8 @@ var PAY_ASKING = null;
 // server's answer -- it works out produce and refuses to guess the rest -- and this names the
 // ones the board asks about, so a page built before a new answer existed does not fetch a reading
 // it has no line for. A reading that comes back without a payout prints none either way.
-var PAYS = {produce_wheat: true, produce_stone: true};
+var PAYS = {produce_wheat: true, produce_stone: true,
+            clerical_devotion: true, clerical_silversmith: true};
 
 function payQuestion(){
   // THE NARROWED TURN IS THE KEY AND NOT THE SOW, because hiring the Well is a different turn
@@ -9928,9 +9929,18 @@ function payAsk(){
 // one that came with the board and one paid for this turn -- and the engine publishes them
 // separately for exactly that reason.
 function payText(pays){
-  var said = GEO.lines.payoutPays
-               .replace("%s", String(pays.total_amount))
-               .replace("%s", String(pays.resource));
+  var said = pays.total_amount
+    ? GEO.lines.payoutPays
+        .replace("%s", String(pays.total_amount))
+        .replace("%s", String(pays.resource))
+    : GEO.lines.payoutNone.replace("%s", String(pays.resource));
+  // AND WHERE THE PROMISES CAME TO MORE THAN THE PAYMENT, THE CEILING IS NAMED AND THE LIST GOES.
+  //
+  // THE PIETY TRACK STOPS AT TWELVE and the sources promise their bonus all the same, so a seat
+  // standing on eleven with a Chapel and a Vestry is owed four and moves one. Listing the two
+  // beside a figure of one would be a sentence that contradicts itself; naming which of them was
+  // absorbed would be a guess, because they were absorbed together.
+  if (pays.capped) return GEO.lines.payoutCapped.replace("%s", said);
   var extras = pays.extras || [], parts = [], i, named;
   for (i = 0; i < extras.length; i++){
     named = dvSourceName(extras[i].source);

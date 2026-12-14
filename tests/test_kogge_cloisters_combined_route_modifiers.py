@@ -391,8 +391,12 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # `produce_wheat_hire_well_duty_cost_001` is the position where the duty's own silver leaves
     # nothing to hire the Well with; it offers five turns and no route building, so it adds the
     # same five to each side.
-    assert sum(legacy_counts.values()) == 7542
-    assert sum(current_counts.values()) == 6864
+    #
+    # AND BY FIVE AGAIN FOR `clerical_silversmith_engraver_and_mint_001`: 7542 to 7547 and 6864
+    # to 6869. It is the position where both of Silversmith's sources pay at once, which is what
+    # says the published total counts both.
+    assert sum(legacy_counts.values()) == 7547
+    assert sum(current_counts.values()) == 6869
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

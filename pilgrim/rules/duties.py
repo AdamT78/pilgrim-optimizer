@@ -82,20 +82,39 @@ def effect_for_resolution(resolution: TurnResolutionType) -> DutyEffect:
         ) from exc
 
 
-_PRODUCE_RESOURCES: Mapping[TurnResolutionType, str] = {
+_PAYOUT_RESOURCES: Mapping[TurnResolutionType, str] = {
     TurnResolutionType.PRODUCE_WHEAT: "wheat",
     TurnResolutionType.PRODUCE_STONE: "stone",
+    TurnResolutionType.CLERICAL_DEVOTION: "piety",
+    TurnResolutionType.CLERICAL_SILVERSMITH: "silver",
 }
 
+_PRODUCE_RESOLUTIONS = (
+    TurnResolutionType.PRODUCE_WHEAT,
+    TurnResolutionType.PRODUCE_STONE,
+)
 
-def produce_resource_for_resolution(resolution: TurnResolutionType) -> str | None:
-    """Which stock a produce resolution pays into, or None for a resolution that produces none.
+
+def payout_resource_for_resolution(resolution: TurnResolutionType) -> str | None:
+    """What a resolution pays the seat, or None for one that pays no stock of its own.
 
     ASKED RATHER THAN RESTATED, because the board now says what a turn PAYS and not only what the
     tile is worth -- "Produce Wheat (DV 2) -- 4 wheat (+1 Fields, +1 Well)" -- and a second table
     of which action fills which stock is a second opinion that drifts.
+
+    PIETY IS A POSITION AND NOT A STOCK, which is the one difference that matters here: the track
+    stops at twelve, so what a Devotion turn pays is not the sum of what its sources promise. The
+    name is still the stock's -- a player reads "4 piety" -- and what the marker actually did is
+    asked of the move itself. See `_payout` in pilgrim/io/board/duty.py.
     """
-    return _PRODUCE_RESOURCES.get(resolution)
+    return _PAYOUT_RESOURCES.get(resolution)
+
+
+def produce_resource_for_resolution(resolution: TurnResolutionType) -> str | None:
+    """Which stock a produce resolution fills, or None for anything that is not one of the two."""
+    if resolution not in _PRODUCE_RESOLUTIONS:
+        return None
+    return _PAYOUT_RESOURCES.get(resolution)
 
 
 def apply_produce_resolution(

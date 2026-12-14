@@ -1549,6 +1549,20 @@ LINES = {
     # `dutyValueBonusUnnamed`'s rule: a served game can pay a bonus from something added after
     # this page was built, and the amount is still true.
     "payoutExtraUnnamed": "+%s",
+    # AND NOUGHT IS SAID IN WORDS RATHER THAN AS A FIGURE. "0 piety" is a sum; "no piety" is what
+    # a player would say about a turn that paid them nothing, and the Piety track's top is where
+    # that happens.
+    "payoutNone": "no %s",
+    # AND WHERE THE TRACK WOULD NOT TAKE THE WHOLE MOVE, THE FIGURE IS WHAT THE MARKER DID.
+    #
+    # PIETY IS A POSITION AND NOT A STOCK. The track stops at twelve, so a seat standing on eleven
+    # with a Chapel and a Vestry is owed two and one and one, and moves one. "4 piety (+1 Chapel,
+    # +1 Vestry)" there would be a new wrong number in place of the old silence -- and the whole
+    # of this line's reason for existing is that the figure is the one the confirm will pay.
+    # AND THE SOURCES ARE NOT LISTED WHEN THE TRACK HAS SWALLOWED THEM, because when several are
+    # absorbed together there is no honest way to say which one bought nothing. The ceiling is
+    # named instead, which is the fact the player can act on: the marker is at the top.
+    "payoutCapped": "%s, the track is full",
     # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
     # the arrangement COSTS and never how many times the player has pressed. The engine throws
     # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot

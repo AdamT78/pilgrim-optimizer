@@ -341,7 +341,7 @@ def _offers(scenario):
 
 @pytest.mark.parametrize(
     "glob_pattern,before,after",
-    [("scenarios/*.json", 5392, 4762), ("scenarios/playtest/*.json", 2616, 2284)],
+    [("scenarios/*.json", 5397, 4767), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

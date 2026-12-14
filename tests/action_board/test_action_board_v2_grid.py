@@ -18017,7 +18017,8 @@ def _pay_offer(resolution="produce_wheat", hire=None):
                        "hired_building_id": hire}}
 
 
-def _pay_prelude(tmpl, geo, offers=None):
+def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
+                 resolution="produce_wheat"):
     g = geo.as_dict()
     return "\n".join([
         "var GEO = %s;" % json.dumps({"duties": g["duties"], "players": g["players"],
@@ -18025,10 +18026,10 @@ def _pay_prelude(tmpl, geo, offers=None):
                                       "lines": g["lines"]}),
         "var TITHE = %s;" % json.dumps(_tithe_token()),
         'var TITHE_SLOT = "tithe";',
-        "var POS = %s;" % json.dumps({"produce": _PAY_DUTY}),
+        "var POS = %s;" % json.dumps({duty: _PAY_DUTY}),
         "function sowPos(slug){ return POS[slug] === undefined ? -1 : POS[slug]; }",
-        'var DUTIES = {produce: {actionA: {name: "Produce Wheat",'
-        ' engineAction: "produce_wheat", engineStep: null}}};',
+        "var DUTIES = {%s: {actionA: {name: %s, engineAction: %s, engineStep: null}}};" % (
+            duty, json.dumps(name), json.dumps(resolution)),
         "function dutyOf(slug){ return DUTIES[slug]; }",
         "function canTitheAt(){ return true; }",
         "var SERVED = true, drawn = 0;",
@@ -18037,9 +18038,9 @@ def _pay_prelude(tmpl, geo, offers=None):
         _dv_tables(),
         "var PAY = null, PAY_ASKING = null;",
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
-        ' bankFor: null, duty: "produce", slot: "actionA", tithe: null, tax1: null, tax2: [],'
+        ' bankFor: null, duty: "%s", slot: "actionA", tithe: null, tax1: null, tax2: [],'
         " alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: GEO.livePhase,"
-        " hand: [], resolved: false};",
+        " hand: [], resolved: false};" % duty,
         "var LIVE_END = null, SETUP_SOW = null;",
         # THE WALK STANDS NOWHERE AND THE SOW IS ALREADY WALKED, which is the moment a payout is
         # stated in: the acolytes have landed and the turn is waiting for its confirm.
@@ -18051,7 +18052,8 @@ def _pay_prelude(tmpl, geo, offers=None):
         _alloc_quiet(tmpl),
         _alms_quiet(tmpl),
         "var LEGAL = {action: %s};" % json.dumps(
-            [_offered(one) for one in (offers if offers is not None else [_pay_offer()])]),
+            [_offered(one) for one in
+             (offers if offers is not None else [_pay_offer(resolution=resolution)])]),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
         _function(tmpl, "sowKey"),
@@ -18064,7 +18066,9 @@ def _pay_prelude(tmpl, geo, offers=None):
         # _walk_tree_from_the_offers gives: the filter asks the tree which turns the walk has
         # reached, so a harness standing on an id no node produced narrows everything away.
         _walk_tree_from_the_offers(),
-        "var PAYS = %s;" % json.dumps({"produce_wheat": True, "produce_stone": True}),
+        # LIFTED AND NOT SPELLED AGAIN, for _alloc_quiet's reason: which turns the board asks
+        # about is the page's own table, and a copy here could answer differently from it.
+        "var PAYS = %s;" % _decl(tmpl, "PAYS"),
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "dvText"),
         _function(tmpl, "payQuestion"),
@@ -18180,3 +18184,69 @@ def test_the_payout_is_re_read_when_the_hire_press_changes_which_turn_it_is(tmpl
         % got["stale"])
     assert got["hiredLine"] == name + " (DV 2) — 3 wheat (+1 Well)", (
         "the hired turn reads %r" % got["hiredLine"])
+
+
+@needs_node
+def test_the_devotion_line_states_the_move_the_track_will_take(tmpl, geo):
+    """RUN, NOT READ: the sentence a Devotion turn prints, including at the top of the track.
+
+    PIETY IS A POSITION AND NOT A STOCK. The track stops at twelve, so a seat standing on eleven
+    with a Chapel and a Vestry is owed two and one and one, and moves one. The figure on the line
+    is what the confirm will pay -- printing four there would replace the old silence with a new
+    wrong number, and this is the one line on the board whose whole reason for existing is that
+    the figure is right.
+
+    AND THE SOURCES GO WITH IT. Listing "+1 Chapel, +1 Vestry" beside a figure of one is a
+    sentence that contradicts itself, and naming which of the two was absorbed would be a guess:
+    they were absorbed together. The ceiling is named instead, which is the fact the player can
+    act on.
+
+    AND NOUGHT IS SAID IN WORDS. "0 piety" is a sum; "no piety" is what a player would say about
+    a turn that paid them nothing.
+
+    Falsify: print the promises as the payment; list the sources beside a clipped figure; print
+    "0 piety"; name the ceiling on a turn that paid in full.
+    """
+    pre = _pay_prelude(tmpl, geo, duty="clerical", name="Devotion",
+                       resolution="clerical_devotion",
+                       offers=[_pay_offer(resolution="clerical_devotion")])
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " reading({resource: 'piety', base_amount: 2, total_amount: 4, capped: false,"
+        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
+        " out.paidInFull = payLine();"
+        " reading({resource: 'piety', base_amount: 2, total_amount: 1, capped: true,"
+        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
+        " out.clipped = payLine();"
+        " reading({resource: 'piety', base_amount: 2, total_amount: 0, capped: true,"
+        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
+        " out.atTheTop = payLine();"
+        " return out; })()")
+
+    name = "Devotion"
+    assert got["paidInFull"] == name + " (DV 2) — 4 piety (+1 Chapel, +1 Vestry)", (
+        "a seat owed four piety from two sources reads %r" % got["paidInFull"])
+    assert got["clipped"] == name + " (DV 2) — 1 piety, the track is full", (
+        "a marker one step from the top reads %r" % got["clipped"])
+    assert got["atTheTop"] == name + " (DV 2) — no piety, the track is full", (
+        "a marker already at the top reads %r" % got["atTheTop"])
+
+
+@needs_node
+def test_the_silversmith_line_is_the_same_sentence_in_silver(tmpl, geo):
+    """RUN, NOT READ: silver is a stock with no top, so nothing here is ever clipped.
+
+    THE SAME LINE SERVES ALL FOUR. Produce fills a stock, Devotion moves a marker and Silversmith
+    fills a stock again; what differs between them is the reading, which is the server's, and not
+    the sentence, which is this board's.
+    """
+    pre = _pay_prelude(tmpl, geo, duty="clerical", name="Silversmith",
+                       resolution="clerical_silversmith",
+                       offers=[_pay_offer(resolution="clerical_silversmith")])
+    got = _node(pre, "(function(){"
+        " reading({resource: 'silver', base_amount: 2, total_amount: 4, capped: false,"
+        "   extras: [{source: 'mint', amount: 1}, {source: 'engraver', amount: 1}]});"
+        " return payLine(); })()")
+
+    assert got == "Silversmith (DV 2) — 4 silver (+1 Mint, +1 Engraver)", (
+        "the Silversmith line reads %r" % got)
