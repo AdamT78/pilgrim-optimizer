@@ -815,8 +815,15 @@ nothing of its own -- every special activity pays one per acolyte, so the placem
 arrives as "+2 Fields" against the activity's own name -- and is pinned as one claim rather than
 two.
 
-**Left:** the Road Engineer's extra deferred road, and the Mill. The live-question clause below is
-dropped; see there for why.
+The Mill (#523), which is the one entry of the sixteen that is a PRICE rather than a raise or a
+yield: it waives the spending of up to two wheat on Give Alms and on ordination, so the reading
+publishes `cost` beside `payout` and the two lines that ask a question of their own carry a clause
+saying what the answer costs -- "Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)".
+The clause arrives with the answer and not before: a turn the engine has not been narrowed to has
+no price to state, which is the payout line's own rule.
+
+**Left:** the Road Engineer's extra deferred road. The live-question clause below is dropped; see
+there for why.
 
 - **The problem.** Four of the sixteen entries in `duty_enhancements.py` raise the effective duty
   value, and the board now prints those as "DV 2 + 1 (Infirmary)". The other twelve change what
@@ -857,8 +864,15 @@ dropped; see there for why.
 - **Scope beyond produce.** The same twelve cover Devotion and Silversmith (+1 piety, +1 silver,
   each from both a building and a Special Activity), the Chapter House's second acolyte, the Road
   Engineer's extra deferred road, and the Mill, which WAIVES up to two wheat of a cost rather than
-  adding a yield. The Mill touches Give Alms and ordination, so it interacts with the payment
-  ceiling built in #499 and should be checked against the alms line before any wording is settled.
+  adding a yield.
+
+  THE MILL IS A THIRD SENTENCE AND IS BUILT AS ONE. It touches Give Alms and ordination, where the
+  player chooses the amount, so the payment is already on the line and the clause states what that
+  payment costs rather than restating it: the seat must HOLD everything it names -- the card's own
+  "a 3rd wheat must be held and spent", which #522 made the engine enforce -- and spends only what
+  the Mill has not waived. Asked directly before any wording was settled, and the answer was
+  "costs 1 wheat (2 waived, Mill)" over the two alternatives, and that the clause should speak only
+  once the choice is made rather than while it is open.
 
 - **While a question that changes the payout is live. DROPPED, and not built.** The line was to
   state what the confirm would send now and also name what the live question would add and what it

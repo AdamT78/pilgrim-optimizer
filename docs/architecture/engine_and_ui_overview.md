@@ -322,6 +322,75 @@ something a player can check against the tile in front of them. Three lines prin
 all three compose it in one place, through the two tables the page already carries — two of the
 four sources are buildings and two are Special Activities.
 
+### What a turn pays, and what it costs
+
+The duty value was the only number on the line, and it is not the number the player is owed.
+`duty_enhancements.py` lists **sixteen** entries. **Four** raise an effective duty value and the
+board printed those. The other **twelve** change what an action pays or costs, and the board said
+nothing about any of them: a seat with a Fields and a Well took Produce Wheat under a line reading
+"Produce Wheat (DV 2)" and received four wheat. Ten of the twelve are yields; the other **two** are
+both the Mill's, one on Give Alms and one on ordination, and they waive the *spending* of up to two
+wheat — so what they change is what the turn COSTS.
+
+**Three shapes, and they stay different.** A raise changes how many things you may do, so it goes
+inside the duty value. A yield changes what the one action pays, so the duty value is left alone
+and the amount is stated after it. A price is a clause after the question, because the two duties a
+price touches are the two where the player chooses the amount:
+
+    Allocation    (DV 1 + 1 (Infirmary)) — move an Acolyte (2/2)
+    Produce Wheat (DV 2) — 4 wheat (+1 Fields, +1 Well)
+    Ordination    — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)
+
+**Nothing is composed on the board.** `capture_duty` already applies the offered turn in a sandbox
+for the raised duty value; the payout and the price are two more questions about that same taken
+turn, so it is taken once and the turn's own bonus events are read. A yield can come from a
+building the seat owns, one it hires, or a special activity, and the Chapter House's scales with a
+second acolyte — a board adding that up would be a second rules engine. The events already say who
+speaks: where two sources apply, one carries both names in `player_bonus_sources` and the other is
+marked `player_line_suppressed`.
+
+**Each answer is published only where there is one.** A turn with no payout carries no `payout`
+key and a turn nothing waived carries no `cost` key, because "it pays nothing" and "nobody has
+worked out what it pays" are different sentences, and a board cannot tell them apart from a nought.
+That is `majority_unlocks`' own rule, which only Taxation answers.
+
+Four of them needed more than reading an event.
+
+- **Piety is a position, not a stock.** The track stops at twelve, so a seat standing on eleven
+  with a Chapel and a Vestry is owed four and moves one. The reading does not work the ceiling out
+  a second time: the move is asked of the engine's own `piety_delta`, and where the promises came
+  to more than the move the line names the ceiling — "1 piety, the track is full" — rather than
+  listing sources it cannot honour. Naming which of two absorbed bonuses bought nothing would be a
+  guess, because they were absorbed together.
+- **The Chapter House needed nothing of its own.** Every special activity pays one per acolyte, so
+  the second placement it buys arrives as "+2 Fields" against the activity's own name. It is pinned
+  as *one* claim of two rather than two claims of one, which is the only assertion that would catch
+  a line reading "+1 Fields, +1 Fields".
+- **The Mill waives the spending and not the holding.** The card says a third wheat "must be held
+  and spent", and the engine credited the waiver to the purse before the payment — which writes
+  "not expended" correctly and asks nothing about what was there to begin with. A seat holding
+  nothing at all was offered two wheat of alms and gave them away, and a seat holding none took
+  two ordination steps. Measured now, **eleven offers in the corpus still name more wheat than the
+  seat holds, and every one of them is a Bank substitution** — the Bank really does put a silver
+  down in place of a wheat, so that wheat was never the seat's to show. The enumeration limits
+  what a seat may name to what it holds; the rule refuses a waiver the seat cannot hold, so a
+  hand-made action or a replayed transcript meets the same answer as the board; and the Bank's
+  share is subtracted from what must be held, so a seat holding two wheat and a silver takes three
+  ordination steps with a Bank standing and is refused them without one.
+- **And its line states both numbers.** "3 wheat (3/3) · costs 1 wheat (2 waived, Mill)": the seat
+  holds everything it gives and spends only what the Mill has not waived. The clause arrives with
+  the answer and not before — two steps pressed with a third still on offer is a question still
+  open, and a turn the board has not narrowed to has no price to state. Like the payout, the
+  reading belongs to **one turn**, so the clause goes quiet the moment a press moves off the turn
+  it was read for; keyed on the sow instead, it would be wrong by exactly the step the player just
+  took, which is the one number here they would have no way of catching.
+
+Measured: 427 produce groups sharing a sow, a tile and a hire, paying the effective duty value
+plus nothing in 360, plus one in 64 and plus two in 3; 37 of the 464 ordination and paid-alms
+offers carry a waiver, 23 alms and 14 ordinations. **One of the twelve is still unprinted**: the
+Road Engineer's extra deferred road, where it is an open question whether the extra road belongs
+inside the duty value rather than after it.
+
 ### Taxation, the first duty action that asks something of its own
 
 It is worth reading as the worked example. Step I takes any resource and step II takes the duty
@@ -409,6 +478,17 @@ search can enumerate, the best score and the chosen move are identical with and 
 available. The eighteenth is the round-eighteen fixture, which opens on nine committed turn steps
 and which the searcher declines by name rather than guessing at.
 
+**A hire that returns what it cost is a different shape, and the rules keep it.** The Merchant
+prices a hire in one stock and some buildings pay back in that same stock, so hiring the Well for a
+wheat and then taking Produce Wheat leaves the seat's stores exactly where declining would have
+left them — 13 of the corpus's 100 declinable hired offers do. That is not Allocation's dominance,
+where a *different* action on the same tile was strictly better; here it is the same action with
+the hire declined, which only ties. So it is not withdrawn from `legal_actions`: the board offers
+it, a player may take it, the payment really does reach the bank or the owner, and whether the
+trade is even is a fact about this round's Merchant counter. It is a prune for the tree search,
+where identical children split a visit count, and it is written up as such in
+`search_and_pruning_model.md` under redundant-action pruning.
+
 The distinction worth keeping is where it lives. Dominance pruning is normally a *searcher's*
 optimisation, justified by not changing the answer and invisible outside the search. This is a
 **rules** decision, so it removes the turn for everyone who asks `legal_actions` — a bot, a
@@ -450,12 +530,16 @@ left wheat pressable on the strength of an offer taking three wheat and no silve
 player had already walked past.
 
 **The panel could not have answered it anyway**, and this is the part that generalises. What a
-payment may draw on is settled after the sow and after any hire — a Mill hired this turn produces
-the wheat it then pays with — while the figures on the player board are the position before all of
-that. They differ from what the offers take in **60 of the 176** Give Alms positions, and in
-**five** the panel shows *fewer* than the payment will accept, one reading nought wheat against a
-payment of two. A board deducting its own figures would have counted that seat past zero. It is
-the same trap the duty-value bonus had and takes the same answer: ask the engine.
+payment may draw on is settled after the sow and after any hire — a Mill hired for a wheat is paid
+out of the same store the alms are given from — while the figures on the player board are the
+position before all of that. They differ from what the offers take in **59 of the 174** Give Alms
+groups in today's corpus. The panel used to show *fewer* than the payment would accept in five of
+them, one reading nought wheat against a payment of two, and a board deducting its own figures
+would have counted that seat past zero; those five were the Mill crediting its waiver to the purse
+before the payment, which the engine no longer does. So the difference now always runs the other
+way — the panel shows more than any offer will take — and a box drawn from it would offer a press
+the engine refuses. It is the same trap the duty-value bonus had and takes the same answer: ask the
+engine.
 
 The previous board reached the same conclusion by the same route. `tools/ui_debug/play_view_turn.js`
 asks its offered combinations whether any takes more of a stock than is selected, calls it
@@ -615,8 +699,8 @@ it can say that no turn on offer says.
 
 There are two corpora, both written by hand as JSON.
 
-`scenarios/*.json` is the rule corpus: three hundred and eighteen small positions, each named after the
-thing it pins — `cloisters_active_skip_duty_tile_001`, `wagon_yard_cannot_target_self_001`,
+`scenarios/*.json` is the rule corpus: three hundred and twenty small positions, each named after
+the thing it pins — `cloisters_active_skip_duty_tile_001`, `wagon_yard_cannot_target_self_001`,
 `taxation_parity_not_bonus_001`. Each exists so that one rule can be driven in isolation.
 
 `scenarios/playtest/*.json` is the board's corpus, and it is small: nine positions, one per thing
@@ -746,7 +830,10 @@ edge, not an edge.
 
 **A number a rule computes is not the number the player is owed.** Taxation's duty value and the
 count its second step asks for coincide most of the time and are different questions; see above.
-Before printing an engine number in a line, ask what the line is for.
+The duty value and what the action pays are another such pair, and the duty value and what it
+costs a third — a seat with a Fields and a Well took "Produce Wheat (DV 2)" and received four, and
+a seat with a Mill gave three wheat of alms and spent one. Before printing an engine number in a
+line, ask what the line is for.
 
 **One test fails only in the development VM.**
 `test_setup_session_facts_stay_out_of_scenarios_and_view_payloads` fails when the checkout path
