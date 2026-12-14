@@ -8187,9 +8187,10 @@ def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo)
         "table rather than at its edge:\n%s" % draw)
     assert "GEO.logo.x - free" in draw, (
         "the inset is not measured from the canvas's own edge:\n%s" % draw)
-    assert "GEO.logo.height" in draw and "LIFT" in draw and "GEO.slots.actionA.y" in draw, (
+    assert ("GEO.logo.height" in draw and "GEO.canvas.height" in draw
+            and "GEO.gap" in draw), (
         "the wordmark is sized or placed from something other than what is published for it, so "
-        "it stands level with the cards only by luck:\n%s" % draw)
+        "it stands at the column's foot only by luck:\n%s" % draw)
     # A WIDTH MAY COME FROM THE PICTURE AND FROM NOWHERE ELSE. This used to refuse any `width:`
     # at all, which was the same claim while the wordmark was one <img> that sized itself. It is
     # two boxes now -- the picture, which still measures itself, and the ink masked by it, which
@@ -8302,12 +8303,41 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         assert sum_it_up not in body, (
             "the page carries `%s`, which is the legacy cadence the engine's own docstring "
             "warns against" % sum_it_up)
-    assert "BUILDINGS.roundsToSeasonEnd" in draw, (
-        "the season line does not read the number the recording carries:\n%s" % draw)
-    assert not re.search(r"roundsToSeasonEnd[^;]*[%/]", draw), (
-        "the page is doing arithmetic on the season clock rather than printing it:\n%s" % draw)
+    # THE SENTENCE LEFT drawRound FOR THE ROUND END'S PANEL, which is the step that reads this
+    # number: Season End is what the clock counts down to. The wording lives in one function so
+    # the two readings of "how far to the end of the season" cannot drift into two sentences.
+    sentence = _code(_function(tmpl, "seasonSentence"))
+    assert "BUILDINGS.roundsToSeasonEnd" in sentence, (
+        "the season sentence does not read the number the recording carries:\n%s" % sentence)
+    assert not re.search(r"roundsToSeasonEnd[^;]*[%/]", sentence), (
+        "the page is doing arithmetic on the season clock rather than printing it:\n%s"
+        % sentence)
+    assert "roundsToSeasonEnd" not in draw, (
+        "the round line still prints the season footnote under the control column, which the "
+        "panel owns now:\n%s" % draw)
+    # ---- AND THE PANEL WEARS THE ALMS TABLE'S FRAME, because the two stand on one line across
+    # the board and a frame that is nearly the same reads as a mistake nobody can point at.
+    dress = _rule(tmpl, ".rpanel")
+    table = _rule(tmpl, "#alms")
+    for prop, worn in (("outline", "1px solid var(--edge)"),
+                       ("background", "var(--table-ground)")):
+        assert dress.get(prop) == worn, (
+            "the panel's %s is %r and the alms table's is %r" % (prop, dress.get(prop), worn))
+        assert table.get(prop) == worn, (
+            "the alms table's %s is %r, so the pair has drifted apart"
+            % (prop, table.get(prop)))
 
-    # ---- AND THE THREE THINGS IT CAN SAY, RUN.
+    panel = _code(_function(tmpl, "drawRoundPanel"))
+    # THE WHOLE STATEMENT AND NOT THE CALL. A panel that works the sentence out and then drops
+    # it still contains `seasonSentence()`, which is how the first version of this guard passed
+    # a panel that printed nothing.
+    assert 'el("div", "rpclock", null, rest).textContent = clock' in panel, (
+        "the panel does not print the season clock, so the board says it nowhere:\n%s" % panel)
+    assert "seasonSentence()" in panel, (
+        "the panel prints a clock it did not read from the one function that words it:\n%s"
+        % panel)
+
+    # ---- AND THE FOUR THINGS IT CAN SAY, RUN.
     said = _node("\n".join([
         "var SAID = [];",
         "var BUILDINGS = {round: 2, roundsToSeasonEnd: 0};",
@@ -8321,27 +8351,28 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
         "  SAID.push(e); return e; }",
         "var document = {getElementById: function(){ return null; }};",
-        # A BUILDER TAKES ITS OWN LAST OUTPUT DOWN BEFORE IT RUNS, now that it runs more than
-        # once -- a decision sent from the board draws the position that came back. There is no
-        # DOM in here to take anything down from, and what is under test is the words, so the
-        # sweep is a no-op rather than the sandbox growing a document.
         "function unbuild(){}",
         _function(tmpl, "drawRound"),
-        "function at(n){ SAID = []; SETUP = null; BUILDINGS.roundsToSeasonEnd = n;"
-        "  drawRound(); return SAID.map(function(e){ return e.textContent; }); }",
-        "function opening(){ SAID = []; SETUP = {seat: 0};"
-        "  BUILDINGS.roundsToSeasonEnd = 3; drawRound();"
+        _function(tmpl, "seasonSentence"),
+        "function at(n){ BUILDINGS.roundsToSeasonEnd = n; return seasonSentence(); }",
+        "function line(){ SAID = []; drawRound();"
         "  return SAID.map(function(e){ return e.textContent; }); }",
-    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3), setup: opening()})")
+        "function opening(){ SETUP = {seat: 0}; var out = line(); SETUP = null; return out; }",
+    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3),"
+        " round: line(), setup: opening()})")
 
-    assert said["none"] == ["Round: 2"], (
-        "a recording with no season field still printed a footnote: %s" % said["none"])
-    assert said["zero"][1] == "Season ends this round", (
-        "zero prints as a number rather than as what it means: %r" % said["zero"][1])
-    assert said["one"][1] == "Season ends next round", (
-        "one prints as %r" % said["one"][1])
-    assert said["three"][1] == "Season ends in 3 rounds", (
-        "three prints as %r" % said["three"][1])
+    assert said["none"] == "", (
+        "a recording with no season field still printed a sentence: %r" % said["none"])
+    assert said["zero"] == "Season ends this round", (
+        "zero prints as a number rather than as what it means: %r" % said["zero"])
+    assert said["one"] == "Season ends next round", (
+        "one prints as %r" % said["one"])
+    assert said["three"] == "Season ends in 3 rounds", (
+        "three prints as %r" % said["three"])
+
+    # ---- AND THE ROUND LINE IS NOW THE ROUND AND NOTHING ELSE.
+    assert said["round"] == ["Round: 2"], (
+        "the round line prints more than the round: %s" % said["round"])
 
     # ---- AND BEFORE THE FIRST TURN IT DOES NOT ANNOUNCE A ROUND AT ALL.
     #
@@ -8349,16 +8380,12 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
     # so this line read "Round: 1" from the moment the game was dealt: a round whose first
     # turn nobody had taken, announced as under way. The word REPLACES the number rather
     # than joining it, because "Setup -- Round: 1" is two answers to one question.
-    assert said["setup"][0] == gen.G.as_dict()["lines"]["setup"], (
-        "the round line says %r during the opening rather than geometry's one word for it"
-        % said["setup"][0])
+    assert said["setup"] == [gen.G.as_dict()["lines"]["setup"]], (
+        "the round line says %s during the opening rather than geometry's one word for it"
+        % said["setup"])
     assert "Round" not in said["setup"][0], (
         "the opening still announces a round beside the word for not having started: %r"
         % said["setup"][0])
-    # AND THE SEASON FOOTNOTE STAYS UNDER IT, because how far the ship has to go is true of
-    # the game from the moment it is dealt -- it is not a claim about a round having begun.
-    assert said["setup"][1] == "Season ends in 3 rounds", (
-        "the opening lost the season footnote: %s" % said["setup"])
 
     # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
     stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]

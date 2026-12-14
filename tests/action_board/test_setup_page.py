@@ -362,7 +362,8 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
         "drawStatus": ["#status"],
         "drawArt": [".art"],
         "drawMarks": ["#controls"],
-        "drawRound": ["#roundline", "#seasonline"],
+        "drawRound": ["#roundline"],
+        "drawRoundPanel": ["#roundpanel"],
         "drawLogo": ["#logo"],
     }
     for name, selectors in owns.items():
