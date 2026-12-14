@@ -11426,6 +11426,10 @@ function putResourcesDown(){
   // one of the 184 road plans in the corpora lays at least one road, and the Road Engineer adds to
   // it. So choosing the box answers "one" and a press answers "another".
   S.named_roads = (box && box.engineAction === "construct_road_deferred") ? 1 : 0;
+  // AND A HIRE THE NEW ACTION CANNOT USE GOES DOWN TOO, which is reconcileHire's own rule and is
+  // asked here because this is where the action changes. Last, so it is asked of the offers this
+  // press has left standing rather than the ones it found.
+  reconcileHire();
 }
 
 // AND WHAT A CHANGE OF SEAT DOES TO TAXATION'S ANSWERS, which is take them away.
@@ -11454,12 +11458,53 @@ function reconcileTaxation(){
 // decides whether the question was worth asking. A player who presses the box first and the
 // payment second never reaches this: the question only ever offers resources some turn holds.
 //
-// AND THE CARD IS NOT UNPAINTED WITH IT. `S.hire` is the answer and `HIRED` is the repaint; redo
-// turn is what puts a card back, and a board that un-hired a building because a picture was
-// pressed would be undoing a decision the player made in an earlier part of the turn.
+// AND THE HIRE ITSELF GOES WITH THEM, WHICH IT USED TO NOT.
+//
+// IT WAS LEFT STANDING ON PURPOSE, and the reasoning written here was that `S.hire` is the answer
+// and `HIRED` is the repaint, so un-hiring a building because a picture was pressed would undo a
+// decision the player made in an earlier part of the turn. That reasoning stopped at the
+// payments, and what it left behind is the fault the paragraph above describes, one field over:
+// press Hire on the Well, press Produce Stone, and NO turn is left on offer. Driven in node --
+// two presses, both of controls the board draws, and the board reaches a state with no legal
+// move, a dark confirm, and the generic "Something in this turn is still to be chosen" under it.
+//
+// AND A BUILDING THE TURN CANNOT USE MUST NOT BE PAID FOR, which is the whole of why the trade
+// changed. Nothing has been sent when a card is pressed -- see clearHires -- so putting the hire
+// down costs the player nothing and leaves them on a turn they can take, where leaving it up
+// costs them the turn and tells them nothing. The decision is not being overruled so much as
+// finished: the player chose a building for an action they have now chosen against.
+//
+// AND THE CARD IS UNPAINTED WITH IT, because a card still in the seat's colour over a hire the
+// filter no longer holds is the board showing a decision it has stopped acting on. Only the one
+// row goes back; whatever else `HIRED` remembers is another press and stays.
+//
+// ASKED OF THE OFFERS AND NOT OF THE BOX, like the payments below it: the hire stays while some
+// turn still on offer names it and goes when none does. A player who presses the box first and
+// the card second never reaches this, because `someOfferHires` draws no press for a building no
+// standing turn hires.
 function reconcileHire(){
-  var live = liveStillOffered(false, "payment"), id, k, keep = {}, i;
+  // AND WITH NO POSITION THERE IS NOTHING TO RECONCILE AGAINST, asked before the offers are
+  // narrowed rather than after. It read the list first and then returned, which is work done to
+  // reach a branch that ignores it -- and it made every harness driving a press carry the whole
+  // filter to reach a function that was about to give up.
   if (!LIVE_TURN) return;
+  var live = liveStillOffered(false, "payment"), id, k, keep = {}, i;
+  if (S.hire && !someOfferHires(buildingById(S.hire))){
+    var rows = (BUILDINGS && BUILDINGS.rows) || [];
+    if (S.hire in HIRED){
+      for (i = 0; i < rows.length; i++)
+        if (rows[i].id === S.hire) rows[i].hiredBy = HIRED[S.hire];
+      delete HIRED[S.hire];
+    }
+    S.hire = null;
+    // AND THE PAYMENT GOES WITH IT THROUGH THE LOOP BELOW, with nothing added here to make it.
+    //
+    // THE LIST THE LOOP READS WAS NARROWED BY THE VERY HIRE THAT HAS GONE, so where no turn still
+    // names the building, that list is empty and every payment pressed for it falls out. Two
+    // lines were written here to do it a second time -- a `delete S.pay[S.hire]` and a re-read of
+    // the offers -- and neither changed any answer: mutating either away broke nothing, which is
+    // how they were found to be saying nothing.
+  }
   for (i = 0; i < live.length; i++){
     for (k = 0; k < (live[i].answers.payment || []).length; k++)
       keep[live[i].answers.payment[k][0] + ":" + live[i].answers.payment[k][1]] = true;

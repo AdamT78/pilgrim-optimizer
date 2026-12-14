@@ -574,6 +574,11 @@ def _the_press(tmpl) -> str:
     `_ord_prelude` is the one -- lifts the ordination's own chain through `_ord_quiet`, where the
     answer is the page's; the rest never get there, and a stub would be a second opinion waiting
     for the day one of them does.
+
+    AND THE HIRE GOES DOWN WITH THE ACTION THAT WANTED IT, so `putResourcesDown` reaches
+    `reconcileHire` and every harness driving a press reaches it too. `_hire_quiet` lifts that
+    chain over a board holding no buildings, which answers exactly as the page does where nothing
+    has been hired.
     """
     return "\n".join([
         _function(tmpl, "stepPressOf"),
@@ -584,6 +589,36 @@ def _the_press(tmpl) -> str:
         _function(tmpl, "roadsWanted"),
         _function(tmpl, "takeTheBox"),
         _function(tmpl, "putResourcesDown"),
+        _hire_quiet(tmpl),
+    ])
+
+
+def _hire_quiet(tmpl) -> str:
+    """The hire's own reconcile, for a harness whose subject is something else.
+
+    LIFTED RATHER THAN STUBBED, for `_alloc_quiet`'s reason: choosing an action now puts down a
+    hire no remaining turn wants, so every prelude that drives a press runs this code whether it
+    means to or not. Over a board holding no buildings it answers exactly as the page does with
+    nothing hired -- `S.hire` is null, so the first test in `reconcileHire` is false and nothing
+    is touched.
+
+    THE BOARD IS EMPTY AND NOT ABSENT, which is `_walk_quiet`'s rule: `buildingById` reads
+    `BUILDINGS.rows`, so a harness that gave it nothing would throw rather than answer. Where the
+    hire IS the subject, `_hire_press_prelude` builds a board with a Well on it instead.
+    """
+    return "\n".join([
+        # AND WITH NO POSITION AT ALL, reconcileHire gives up on its first line, so a harness that
+        # drives a press without offers needs nothing else from here.
+        "if (typeof LIVE_TURN === 'undefined') var LIVE_TURN = null;",
+        "if (typeof BUILDINGS === 'undefined') var BUILDINGS = {rows: [], round: 1};",
+        "if (typeof HIRED === 'undefined') var HIRED = {};",
+        "if (typeof heldBy === 'undefined') var heldBy = function(b){"
+        " return !!b && b.hiredBy === 0; };",
+        "if (typeof buildingById === 'undefined') var buildingById = function(id){"
+        " var r = (BUILDINGS && BUILDINGS.rows) || [], i;"
+        " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; };",
+        _function(tmpl, "someOfferHires"),
+        _function(tmpl, "reconcileHire"),
     ])
 
 
@@ -4403,6 +4438,7 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         _function(tmpl, "roadsWanted"),
         _function(tmpl, "takeTheBox"),
         _function(tmpl, "putResourcesDown"),
+        _hire_quiet(tmpl),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "liveTurnOffers"),
         _function(tmpl, "sowKey"),
@@ -6345,6 +6381,7 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         "function standsOn(seat, slug){ return (S.occupancy[slug] || []).indexOf(seat) >= 0; }",
         # THE RESOURCES GO DOWN FOR REAL, because the tithe this asserts about is one of them.
         _function(tmpl, "putResourcesDown"),
+        _hire_quiet(tmpl),
         # AND NO SERVER IS ASKED FOR A DUTY VALUE. A press that lands on Taxation asks for one,
         # and there is nothing here to answer.
         # THE READING IS ASKED FOR IN ONE WORD NOW, two duties wanting one; see dutyAsk.
@@ -15624,6 +15661,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "dvText"),
         _function(tmpl, "allocLine"),
         _function(tmpl, "putResourcesDown"),
+        _hire_quiet(tmpl),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -16114,6 +16152,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "dvSourceName"),
         _function(tmpl, "dvText"),
         _function(tmpl, "putResourcesDown"),
+        _hire_quiet(tmpl),
         _function(tmpl, "confirmable"),
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -16477,6 +16516,7 @@ def test_a_one_action_duty_lends_its_second_frame_to_a_building(tmpl):
         _function(tmpl, "roadPressOf"),
         _function(tmpl, "roadsWanted"),
         _function(tmpl, "takeTheBox"),
+        _hire_quiet(tmpl),
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, duty: "taxation", slot: null};',
         _function(tmpl, "select"),
         "function tryslot(duty, slot){ S.duty = duty; S.slot = null; BUILDING_SEL = 'cloisters';"
@@ -17281,7 +17321,10 @@ def test_a_payment_the_chosen_action_cannot_use_is_put_down(tmpl):
         _function(tmpl, "idsUnder"),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
-        _function(tmpl, "reconcileHire"),
+        _function(tmpl, "liveValuesOf"),
+        # THE HIRE'S OWN RECONCILE, WHICH NOW ASKS WHETHER ANY TURN STILL WANTS THE BUILDING before
+        # it trims the payments. `_hire_quiet` carries that chain and the empty board it reads.
+        _hire_quiet(tmpl),
         "var LIVE_TURN = %s;" % json.dumps(offers),
     ]), """(function(){
       var out = {};
@@ -18006,15 +18049,21 @@ def test_the_turn_survives_a_committed_step_and_nothing_else(tmpl):
 _PAY_DUTY = 1
 
 
-def _pay_offer(resolution="produce_wheat", hire=None):
-    """One produce turn the engine is offering, spelled the way `fields` spells it."""
+def _pay_offer(resolution="produce_wheat", hire=None, paid_with="wheat"):
+    """One produce turn the engine is offering, spelled the way `fields` spells it.
+
+    A HIRE COMES WITH WHAT PAYS FOR IT, because the two are separate answers and the board holds
+    them separately: `hire_payments` is keyed by building, so a turn that hires the Well names
+    the stock it pays with beside it.
+    """
     ident = "turn:sow:0:1:duty:%d:action:%s" % (_PAY_DUTY, resolution)
     return {"type": "FullTurnAction",
             "decision_id": ident + (":hire_building:" + hire if hire else ""),
             "fields": {"origin": 0, "route": [1], "selected_duty": _PAY_DUTY,
                        "resolution": resolution, "allocation_moves": [],
                        "ordination_steps": [], "tithe_resource": None,
-                       "hired_building_id": hire}}
+                       "hired_building_id": hire,
+                       "hire_payments": ((hire, paid_with),) if hire else ()}}
 
 
 def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
@@ -18250,3 +18299,91 @@ def test_the_silversmith_line_is_the_same_sentence_in_silver(tmpl, geo):
 
     assert got == "Silversmith (DV 2) — 4 silver (+1 Mint, +1 Engraver)", (
         "the Silversmith line reads %r" % got)
+
+
+def _hire_press_prelude(tmpl, geo):
+    """The hire press and the action press over one produce tile, with both pictures on it."""
+    pre = _pay_prelude(tmpl, geo, offers=[
+        _pay_offer(resolution="produce_wheat"),
+        _pay_offer(resolution="produce_wheat", hire="well"),
+        _pay_offer(resolution="produce_stone"),
+    ])
+    pre = pre.replace(
+        'var DUTIES = {produce: {actionA: {name: "Produce Wheat",'
+        ' engineAction: "produce_wheat", engineStep: null}}};',
+        'var DUTIES = {produce: {actionA: {name: "Produce Wheat", engineAction: "produce_wheat",'
+        ' engineStep: null}, actionB: {name: "Produce Stone", engineAction: "produce_stone",'
+        ' engineStep: null}}};')
+    # NOTHING CHOSEN YET, which is the order this is about: the hire windows put the press at the
+    # start of the turn, so a player may pay for a building before reaching for a picture.
+    pre = pre.replace('duty: "produce", slot: "actionA"', 'duty: "produce", slot: null')
+    assert 'slot: null' in pre, "the harness must open with no action chosen"
+    return "\n".join([
+        pre,
+        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        # TWO CARDS ON THE BOARD, so putting one back can be told from repainting the lot. The
+        # Mill is held by another seat and must still be held by them afterwards.
+        "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}],"
+        " round: 1};",
+        "var HIRED = {}; function seatIndexOf(){ return 0; } function payAsk(){}",
+        # HELD BY THE SEAT ONCE THE ROW CARRIES ITS INDEX, which is what `takeHireOf` writes.
+        "function heldBy(b){ return !!b && b.hiredBy === 0; }",
+        "function buildingById(id){ var r = BUILDINGS.rows, i;"
+        " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }",
+        _function(tmpl, "someOfferHires"),
+        _function(tmpl, "reconcileHire"),
+        _function(tmpl, "takeHireOf"),
+        _function(tmpl, "clearHires"),
+        "function roadsWanted(){ return false; }",
+        "function stepPressOf(){ return null; } function roadPressOf(){ return null; }",
+        _function(tmpl, "putResourcesDown"),
+        _function(tmpl, "takeTheBox"),
+    ])
+
+
+@needs_node
+def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmpl, geo):
+    """RUN, NOT READ: press Hire on the Well, then choose the other picture on the same tile.
+
+    IT USED TO LEAVE THE BOARD WITH NO TURN AT ALL. The hire windows put the press at the start of
+    the turn, so a player pays for a Well and THEN reaches for a picture -- and Produce Stone does
+    not want a Well. Both answers stood, no offer matched either, and the confirm went dark under
+    the generic "Something in this turn is still to be chosen". Two presses, both of controls the
+    board draws.
+
+    AND A BUILDING THE TURN CANNOT USE MUST NOT BE PAID FOR. Nothing is sent when a card is
+    pressed, so putting the hire down costs the player nothing and leaves them on a turn they can
+    take. The card is unpainted with it, because a card in the seat's colour over a hire the
+    filter no longer holds is the board showing a decision it has stopped acting on.
+
+    AND A HIRE THE NEW ACTION DOES WANT STAYS, which is the half that says this is the offers'
+    question and not a rule about pictures.
+
+    Falsify: leave the hire up; leave the card painted; drop a hire the new action still wants;
+    keep the payment of a hire that has gone.
+    """
+    got = _node(_hire_press_prelude(tmpl, geo), "(function(){"
+        " var ids = function(){ return liveStillOffered().map(function(t){"
+        "   return t.id.replace('turn:sow:0:1:duty:1:action:', ''); }); };"
+        " var out = {}; S.pay = {};"
+        " takeHireOf('well'); S.pay.well = 'wheat';"
+        " out.hired = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
+        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
+        " takeTheBox('produce', 'actionB');"
+        " out.thenStone = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
+        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
+        " takeHireOf('well'); S.pay.well = 'wheat';"
+        " takeTheBox('produce', 'actionA');"
+        " out.thenWheat = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
+        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
+        " return out; })()")
+
+    assert got["hired"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
+                            "card": 0, "pay": ["well"], "other": 2}, (
+        "pressing Hire did not narrow to the turn that hires the Well: %s" % got["hired"])
+    assert got["thenStone"] == {"offers": ["produce_stone"], "hire": None,
+                                "card": None, "pay": [], "other": 2}, (
+        "choosing Produce Stone left the board holding %s" % got["thenStone"])
+    assert got["thenWheat"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
+                                "card": 0, "pay": ["well"], "other": 2}, (
+        "a hire the chosen action DOES want was not kept: %s" % got["thenWheat"])
