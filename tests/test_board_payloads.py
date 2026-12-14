@@ -366,6 +366,7 @@ def test_a_sow_tree_names_every_offer_it_recorded_and_invents_none(path: pathlib
             ), "%s names a turn whose walks do not end there: %s" % (key, one)
 
 
+@pytest.mark.corpus_pin
 def test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out() -> None:
     """Falsified by a wheel that cannot reach a turn because it buys a building.
 

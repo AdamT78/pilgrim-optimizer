@@ -60,6 +60,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
   "slow: expensive tests excluded by pytest -m \"not slow\"",
+  "corpus_pin: holds a figure measured over the committed corpus, so a change in what the engine offers lands here. Run them together with pytest -m corpus_pin; see tests/test_corpus_pins.py",
 ]
 
 [tool.ruff]

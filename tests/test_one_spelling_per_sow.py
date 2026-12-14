@@ -339,6 +339,7 @@ def _offers(scenario):
     ]
 
 
+@pytest.mark.corpus_pin
 @pytest.mark.parametrize(
     "glob_pattern,before,after",
     [("scenarios/*.json", 5400, 4770), ("scenarios/playtest/*.json", 2616, 2284)],

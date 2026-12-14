@@ -303,6 +303,7 @@ def test_two_spellings_of_one_answer_are_one_answer(corpus_actions) -> None:
     )
 
 
+@pytest.mark.corpus_pin
 def test_every_offer_has_a_walk_a_player_could_have_taken(
     corpus_actions, playtest_actions
 ) -> None:
@@ -330,6 +331,7 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     )
 
 
+@pytest.mark.corpus_pin
 def test_a_question_that_may_be_answered_none_has_none_among_its_live_values(
     corpus_actions, playtest_actions
 ) -> None:
@@ -362,6 +364,7 @@ def test_a_question_that_may_be_answered_none_has_none_among_its_live_values(
     )
 
 
+@pytest.mark.corpus_pin
 def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_building(
     corpus_actions, playtest_actions
 ) -> None:
@@ -387,7 +390,10 @@ def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_bu
     assert dict(forced) == {"infirmary": 143, "mill": 3, "chapter_house": 2}, (
         "the groups that must hire have changed: %s" % dict(forced.most_common())
     )
-    assert sum(forced.values()) == 148
+    assert sum(forced.values()) == 148, (
+        "the number of groups that must hire has moved: %d against 148"
+        % sum(forced.values())
+    )
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (
         "a duty action can only be taken by paying for a building that raises its yield, which "
         "is what #501 removed: %s" % sorted(one for one in forced if one in DUTY_BONUS_BUILDINGS)
