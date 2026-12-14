@@ -244,6 +244,7 @@ def test_every_sow_carried_hire_scenario_has_a_complete_turn_without_a_hire() ->
     )
 
 
+@pytest.mark.corpus_pin
 def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows() -> None:
     payload = json.loads(manifest.output_path().read_text(encoding="utf-8"))
     group = payload["sow_carried_hire_group"]

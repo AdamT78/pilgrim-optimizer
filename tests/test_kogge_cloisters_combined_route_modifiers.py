@@ -315,6 +315,7 @@ def test_combined_kogge_cloisters_actions_require_kogge_candidate_walk_across_co
     assert not offenders, f"combined Kogge+Cloisters actions with non-Kogge walks: {offenders[:10]}"
 
 
+@pytest.mark.corpus_pin
 def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, playtest_actions) -> None:
     all_actions = tuple(
         entry
@@ -400,8 +401,14 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7552 and 6869 to 6874. The waiver is about the spending and not the holding, so eight
     # fixtures that gave wheat they never had now carry it, and a seat holding more wheat has
     # more turns to be offered.
-    assert sum(legacy_counts.values()) == 7552
-    assert sum(current_counts.values()) == 6874
+    assert sum(legacy_counts.values()) == 7552, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7552"
+        % sum(legacy_counts.values())
+    )
+    assert sum(current_counts.values()) == 6874, (
+        "the corpus offers a different number of turns: %d against 6874"
+        % sum(current_counts.values())
+    )
 
 
 def test_kogge_and_cloisters_playtest_keeps_spoke_using_kogge_route_counts() -> None:

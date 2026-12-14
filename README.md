@@ -50,6 +50,18 @@ Fast lane for local inner-loop checks after merging latest changes:
 pytest -m "not slow"
 ```
 
+After a change to what the engine offers, the guards that count something over the whole corpus
+move together. They carry a marker, so one run reports every figure that moved rather than the
+first one:
+
+```bash
+pytest -m corpus_pin
+```
+
+Each of those assertions prints the figure it measured beside the figure it expected, so one run
+is enough to write the new numbers back. `tests/test_corpus_pins.py` names them and says what that
+lane can and cannot witness.
+
 Browser click-reachability tests are in the slow lane and need a Chromium download:
 
 ```bash

@@ -3478,6 +3478,7 @@ def test_every_hired_candidate_in_the_corpus_asks_the_hire_step(corpus_actions) 
     assert not missing, f"missing hire step on {len(missing)} hired candidates: {missing[:10]}"
 
 
+@pytest.mark.corpus_pin
 def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
     corpus_actions, playtest_actions
 ) -> None:
@@ -3690,8 +3691,12 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
     # so two hires that were only affordable because the waiver was credited before anybody asked
     # what the seat held are no longer offered, and the fixtures that held less wheat than they
     # gave away now carry it.
-    assert hire_questions == 585
-    assert paid_resolution_hires == 439
+    assert hire_questions == 585, (
+        "the corpus asks a different number of hire questions: %d against 585" % hire_questions
+    )
+    assert paid_resolution_hires == 439, (
+        "the corpus pays for a different number of hires: %d against 439" % paid_resolution_hires
+    )
     assert shape_counts == expected_shapes
     assert not missing_or_late, f"late or missing hire payments: {missing_or_late[:10]}"
     assert not resource_mismatches, f"hire payment stocks disagree: {resource_mismatches[:10]}"

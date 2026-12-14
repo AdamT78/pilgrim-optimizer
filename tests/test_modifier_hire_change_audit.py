@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from tools.audits import modifier_hire_change_audit as audit
 
 
@@ -9,6 +11,7 @@ def test_manifest_matches_the_committed_modifier_hire_measurement() -> None:
     assert audit.output_path().read_text(encoding="utf-8") == audit.generate_manifest()
 
 
+@pytest.mark.corpus_pin
 def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
     payload = json.loads(audit.output_path().read_text(encoding="utf-8"))
     buildings = {building["building_id"]: building for building in payload["buildings"]}

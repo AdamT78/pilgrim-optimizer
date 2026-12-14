@@ -450,6 +450,7 @@ def test_a_turn_that_pays_no_stock_is_not_answered_with_a_nought() -> None:
     assert "payout" not in payload
 
 
+@pytest.mark.corpus_pin
 def test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up(corpus_actions) -> None:
     """Falsified by a published total the turn does not pay, or a source the turn never named.
 
@@ -626,6 +627,7 @@ def _clerical_offers_of(actions):
     ]
 
 
+@pytest.mark.corpus_pin
 def test_what_a_clerical_turn_pays_is_the_turn_s_own(corpus_actions) -> None:
     """Falsified by a published total the seat does not receive.
 
@@ -843,6 +845,7 @@ def test_a_turn_nothing_waived_is_not_answered_with_a_nought() -> None:
     )
 
 
+@pytest.mark.corpus_pin
 def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_actions) -> None:
     """Falsified by a published price the seat does not actually pay.
 

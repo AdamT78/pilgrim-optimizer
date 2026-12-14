@@ -313,6 +313,7 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     assert sorted(set(QUESTIONS) - set(rows)) == [], sorted(set(QUESTIONS) - set(rows))
 
 
+@pytest.mark.corpus_pin
 def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -> None:
     """Falsified by a third class of turn the board cannot ask for, arriving unnoticed.
 
@@ -483,6 +484,7 @@ def _groups_by_everything_but_the_hire(pattern: str):
     return out
 
 
+@pytest.mark.corpus_pin
 @needs_node
 def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> None:
     """Falsified by reading the silence as "no building", which is step 6a's whole risk.
@@ -544,6 +546,7 @@ def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> 
         )
 
 
+@pytest.mark.corpus_pin
 def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     """Falsified by either answer quietly ceasing to separate the turns it was carried for.
 
@@ -591,6 +594,7 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     )
 
 
+@pytest.mark.corpus_pin
 def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> None:
     """Falsified by matching an ordination on the kind of its steps again.
 
