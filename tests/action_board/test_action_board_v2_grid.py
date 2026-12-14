@@ -18387,3 +18387,28 @@ def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmp
     assert got["thenWheat"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
                                 "card": 0, "pay": ["well"], "other": 2}, (
         "a hire the chosen action DOES want was not kept: %s" % got["thenWheat"])
+
+
+@needs_node
+def test_a_scaled_bonus_is_one_name_and_one_amount_on_the_line(tmpl, geo):
+    """RUN, NOT READ: two acolytes in the Fields read as one claim of two, not two claims of one.
+
+    THE ACTIVITY PAYS ONE PER ACOLYTE, so a second acolyte makes the bonus two and the line has to
+    say "+2 Fields". "+1 Fields, +1 Fields" is the same arithmetic and a different sentence: it
+    reads as two things the seat owns, when the seat owns one Fields with two people standing in
+    it -- and the Chapter House that let the second one stand there pays nothing itself and is
+    named nowhere.
+
+    Falsify: print one part per acolyte; print the count beside the name as a separate number;
+    name the Chapter House on the line.
+    """
+    pre = _pay_prelude(tmpl, geo)
+    got = _node(pre, "(function(){"
+        " reading({resource: 'wheat', base_amount: 2, total_amount: 4, capped: false,"
+        "   extras: [{source: 'fields', amount: 2}]});"
+        " return payLine(); })()")
+
+    assert got == "Produce Wheat (DV 2) — 4 wheat (+2 Fields)", (
+        "two acolytes in the Fields read as %r" % got)
+    assert "Chapter House" not in got, (
+        "the Chapter House is named on a line it pays nothing into: %r" % got)
