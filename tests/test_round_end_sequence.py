@@ -125,28 +125,40 @@ def test_a_step_that_does_not_happen_says_which_kind_of_not_happening_it_is():
         assert not spec.pauses, (
             "%s does not happen and is marked as pausing, which is a promise about behaviour "
             "nothing makes good on" % spec.step.value)
-    assert {spec.status for spec in idle} == {UNWIRED, INERT}, (
-        "the two kinds of not-happening are no longer both represented: %s"
+    # AND WHAT IS LEFT IS THE ONE WAITING ON A PART OF THE GAME. The other kind -- a rule written
+    # and never called -- was the neutral groups' season move, and it is wired up now, so nothing
+    # here is `unwired` any more. The word stays in the vocabulary because the distinction is what
+    # the table is for; a step that is idle for want of one line is an afternoon, and one that is
+    # idle for want of the map is a milestone.
+    assert {spec.status for spec in idle} == {INERT}, (
+        "a step is idle for a reason this guard does not expect: %s"
         % sorted({spec.status for spec in idle}))
+    assert UNWIRED not in {spec.status for spec in ROUND_END_SEQUENCE}, (
+        "a step is unwired again -- a rule the pipeline does not call -- which is worth saying "
+        "out loud rather than leaving to this assertion's absence")
 
 
-def test_the_unwired_step_has_a_rule_and_no_caller():
+def test_the_season_move_has_a_rule_and_the_pipeline_calls_it():
     """Falsified in BOTH directions, which is the point of reading the tree rather than a flag.
 
-    `unwired` is a claim about two files at once: the rule exists, and nothing in play calls it.
-    If somebody writes the call, this fails and the status is wrong. If somebody deletes the rule
-    as unused -- which is exactly what happens to a function whose only callers are its own tests
-    -- this fails too, and the status is also wrong. Either way the table stops agreeing with the
-    engine, which is the only thing it is for.
+    THIS USED TO ASSERT THE OPPOSITE. `move_dummy_acolytes_end_of_season` was written, tested and
+    called by nothing: the table said `unwired`, and this guard held that claim up in both files
+    at once -- if somebody wrote the call it failed, and if somebody deleted the rule as dead code
+    it failed too. The call is written now, so the claim it holds up is the other one.
+
+    AND IT IS CALLED IN BOTH SEASON-END BLOCKS. There are two: the three that happen inside play,
+    and the fourth, which the ship's return brings with it and which ends the game. A call in one
+    of them is a rule that stops applying three quarters of the way through.
     """
     dummy = ROOT / "pilgrim" / "rules" / "dummy.py"
     pipeline = PIPELINE.read_text(encoding="utf-8")
     rule = "move_dummy_acolytes_end_of_season"
+
     assert "def %s(" % rule in dummy.read_text(encoding="utf-8"), (
-        "the season move's rule is gone, so `unwired` is the wrong word for what is missing")
-    assert rule not in pipeline, (
-        "%s is called in the round end now, so the step is no longer unwired -- the neutral "
-        "groups have started moving and the table still says they do not" % rule)
+        "the season move's rule is gone, and the round end still calls it")
+    assert pipeline.count("%s(" % rule) == 2, (
+        "the round end calls %s %d times; there are two season-end blocks and both are a season "
+        "end" % (rule, pipeline.count("%s(" % rule)))
 
 
 def test_the_inert_step_runs_and_the_engine_says_why_it_cannot_matter():

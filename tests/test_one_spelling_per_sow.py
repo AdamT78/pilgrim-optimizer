@@ -453,10 +453,16 @@ def _a_game_whose_next_sow_lost_a_spelling():
     from pilgrim.io.transcript import KIND_TURN_STEP
 
     # SEEDED PLAY AND NOT THE FIRST OPTION ON EVERY LIST, which does not get here: the Cloisters
-    # has to be hired and then sown with, and this game reaches that at its sixty-first decision.
+    # has to be hired and then sown with, and this game reaches that at its 129th decision.
+    #
+    # IT USED TO BE THE SIXTY-FIRST, and the walk is longer because the game is different: the
+    # neutral groups move at a season end now, so this seeded game parts company with the old one
+    # at its first season and takes a different route to the same kind of position. The number is
+    # a property of one seeded walk and not of the rule -- what is pinned is that the walk finds
+    # a witness, which is why the bound is generous rather than snug.
     rng = random.Random(3)
     session = Session.start(player_count=2, seed=1234)
-    for _ in range(80):
+    for _ in range(200):
         now = _offers(session)
         with pytest.MonkeyPatch.context() as patched:
             _without_the_dedupe(patched)
