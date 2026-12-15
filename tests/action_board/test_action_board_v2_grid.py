@@ -8420,7 +8420,7 @@ def test_the_panel_is_told_where_the_round_end_stands(tmpl):
     assert 'askServer("/round_end.json")' in body, (
         "the page never asks the server where the round end stands")
     taking = _code(_function(tmpl, "takeThePosition"))
-    assert "ROUND_END = roundEndFrom(got[" in taking, (
+    assert "ROUND_END = roundEndFrom(ROUND_END_SAID)" in taking, (
         "the position does not set the panel's reading:\n%s" % taking)
     turning = _code(_function(tmpl, "roundEndFrom"))
     assert "block.live" in turning, (
@@ -8436,6 +8436,31 @@ def test_the_panel_is_told_where_the_round_end_stands(tmpl):
     assert said["absent"] is None, "a server with no such route was taken for a round end"
     assert said["running"]["steps"][0]["name"] == "Excess", (
         "a running round end was dropped: %s" % said["running"])
+
+    # ---- AND THE WALKS SURVIVE A DORMANT READING, which is nearly every one of them.
+    #
+    # The panel asks whether a round end is RUNNING; the movements ask what the last decision
+    # MOVED. A round end has usually finished by the time the board is handed the position --
+    # the engine runs the whole sequence inside one action unless it has to ask -- so a page
+    # that kept only the live block would throw away every walk it was about to draw.
+    walks = _code(_function(tmpl, "roundEndWalks"))
+    assert "ROUND_END_SAID" in walks and ".moves" in walks, (
+        "the walks are not read off the whole reading:\n%s" % walks)
+    assert "ROUND_END_SAID = got[" in taking, (
+        "the position does not keep the whole reading, only the panel's half:\n%s" % taking)
+    kept = _node("\n".join([
+        "var ROUND_END_SAID = null;",
+        _function(tmpl, "roundEndWalks"),
+        "function at(block){ ROUND_END_SAID = block; return roundEndWalks(); }",
+    ]), "({dormant: at({live: false, steps: [], moves: [{from: 1, to: 4}]}),"
+        " none: at({live: false, steps: [], moves: []}),"
+        " absent: at(null)})")
+    assert len(kept["dormant"]) == 1, (
+        "a walk was dropped because the panel was dormant: %s" % kept["dormant"])
+    assert kept["dormant"][0]["from"] == 1, (
+        "the dormant reading lost the movement it was carrying: %s" % kept["dormant"])
+    assert kept["none"] == [] and kept["absent"] == [], (
+        "a position that moved nothing did not say so: %s" % kept)
 
     # ---- AND THE PANEL DRAWS ONE LINE PER STEP, with the live one marked.
     panel = _code(_function(tmpl, "drawRoundPanel"))
