@@ -150,6 +150,69 @@ def test_the_movements_are_the_engines_own_and_in_its_order(tmp_path):
         "a four-player game moved neutral acolytes, which that table does not have: %s" % seen[4])
 
 
+def test_the_record_holds_across_the_answers_inside_one_round_end():
+    """The panel draws the whole sequence, and a sequence is more than one decision.
+
+    THE CONFESSION BOX IS ASKED OF EVERY SEAT THAT CAN REACH ONE, in turn, and each answer is a
+    press that comes back with the same round end a step further on. Read from that one answer's
+    events, the record said the cap had not spoken, the Ship had not moved and the Merchant had
+    stayed where he was -- four of its five steps going quiet, and then filling in again when the
+    next seat answered. Reported from play.
+
+    THE READING IS A FUNCTION OF A POSITION AND SOME EVENTS and is right either way; what was
+    wrong was which events it was handed. So this is driven BOTH ways over the same pauses, and
+    the second of them is the board as it shipped.
+
+    Falsify: hand it the last press; hand it the whole game; clear the sequence at the wrong
+    moment, which shows up as the record going quiet one pause early or never going quiet at all.
+    """
+    session = Session.start(player_count=3, seed=2, deterministic=False)
+    rng = random.Random(2 * 13 + 1)
+    for _ in range(3000):
+        offers = session.legal()[KIND_ACTION]
+        if not offers:
+            break
+        session.decide(KIND_ACTION, rng.choice(offers)["decision_id"])
+        if session.state.phase is TurnPhase.START_PLAYER_CONFESSION:
+            break
+    assert session.state.phase is TurnPhase.START_PLAYER_CONFESSION, (
+        "the game did not reach a Confession Box, so this guard is measuring nothing")
+
+    held, forgotten, pauses = [], [], 0
+    while session.state.phase in PAUSES:
+        pauses += 1
+        whole = capture_round_end(session.state, None, session.round_end_events())
+        press = capture_round_end(session.state, None, session.last_events())
+        held.append({part["key"] for step in whole["steps"]
+                     for part in step["parts"] if part["spoke"]})
+        forgotten.append({part["key"] for step in press["steps"]
+                          for part in step["parts"] if part["spoke"]})
+        offers = session.legal()[KIND_ACTION]
+        if not offers:
+            break
+        session.decide(KIND_ACTION, offers[0]["decision_id"])
+
+    assert pauses >= 3, "the round end stopped %d times, which is not enough to tell" % pauses
+    # ---- WHAT THE FIRST PRESS DID IS STILL IN THE RECORD AT EVERY LATER PAUSE.
+    ran = held[0]
+    assert ran, "the press that ran the round end reports nothing happening"
+    for n, spoke in enumerate(held[1:], start=1):
+        assert ran <= spoke, (
+            "pause %d has lost %s from the record" % (n, sorted(ran - spoke)))
+    # ---- AND THE RECORD ONLY EVER GROWS. Not strictly at every pause: two seats declining the
+    # Box are two answers under one part, so the second says the same as the first and the parts
+    # are what the panel draws.
+    assert all(held[n - 1] <= held[n] for n in range(1, len(held))), (
+        "the record shrank across the pauses: %s" % [sorted(s) for s in held])
+    assert held[0] < held[-1], (
+        "nothing was added over the whole sequence, so the answers are reaching no part: %s"
+        % [sorted(s) for s in held])
+    # ---- AND THE BOARD AS IT SHIPPED IS THE OTHER LIST, which forgets it between presses.
+    assert not (ran <= forgotten[1]), (
+        "the last press alone still carries the first one's work, so the two sources cannot be "
+        "told apart here and this guard proves nothing")
+
+
 def test_the_feed_says_whether_a_figure_reached_the_alms_table(tmp_path):
     """A season end names a winner every time and places a figure only sometimes.
 

@@ -321,8 +321,13 @@ class BoardHandler(BaseHTTPRequestHandler):
             # ANSWERED EVEN WHEN THERE IS NO ROUND END, because the panel is on the board either
             # way -- the space is reserved for it -- so "nothing is running" is an answer the
             # page asks for every time it takes a position, not a refusal it recovers from.
+            # THE WHOLE SEQUENCE AND NOT THE LAST PRESS. A round end spans several decisions --
+            # the Confession Box of each seat that can reach one, then the start player -- and the
+            # engine does all the work in the first of them. Handed `last_events` here, the panel
+            # redrew at the second pause with the cap, the Ship, the season and the Merchant all
+            # silent, because that one answer moved none of them. See Session.round_end_events.
             self._answer(lambda: capture_round_end(
-                server.game().state, server.game().config, server.game().last_events()))
+                server.game().state, server.game().config, server.game().round_end_events()))
         elif route == "/sow.json":
             # THE REACH IS NOT A PARAMETER, BECAUSE IT WAS NEVER A QUESTION. It read as one:
             # different route buildings walk different distances, so a tree merging them looked

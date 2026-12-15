@@ -3936,6 +3936,67 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
         "the clearing survives a stopped telling:\n%s" % stopping)
 
 
+@needs_node
+def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
+    """The Box is asked of every seat that can reach one, and each answer is a press.
+
+    EACH PRESS COMES BACK WITH THE SAME ROUND END ONE STEP FURTHER ON, so a board that told the
+    sequence on every position wound the record back to the cap and walked the neutral groups a
+    second time over a board where they had already arrived. Reported from play: "the round end
+    sequence starts over but looks different".
+
+    THE ROUND IS WHAT NAMES IT. The Ship advances once, inside the sequence, so every pause of one
+    round end reads the same round and the next round end reads another -- and the opening, which
+    has no round, is told once by construction.
+
+    Falsify: tell it every time; tell it never; name it by something that does not change between
+    round ends, which would tell the first and no other for the rest of the game.
+    """
+    pre = "\n".join([
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_TOLD_FOR = null;",
+        "var ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
+        "var ROUND_END_TIMER = null, ALMS_TIMER = null, CLEAR_TIMER = null;",
+        "var BUILDINGS = {round: 14};",
+        "var SAID = [];",
+        "function stopTelling(){}",
+        "function standTheMerchantBack(){ SAID.push('stood back'); }",
+        "function drawGrid(){}",
+        "function drawRoundPanel(){}",
+        "function tellNextStep(){ SAID.push('told from ' + ROUND_END_TOLD); }",
+        "function walkTheNeutrals(){ SAID.push('walked'); }",
+        "function roundEndWalks(){ return [{step: 3}]; }",
+        _function(tmpl, "roundEndRound"),
+        _function(tmpl, "roundEndStandsTold"),
+        _function(tmpl, "narrateRoundEnd"),
+        "function arrive(round, kind){ BUILDINGS = {round: round};"
+        "  ROUND_END = {kind: kind, steps: [{n: 1, parts: []}, {n: 2, parts: []},"
+        "                                   {n: 3, parts: []}, {n: 4, parts: []},"
+        "                                   {n: 5, parts: []}]};"
+        "  SAID = []; narrateRoundEnd();"
+        "  return {said: SAID.slice(), told: ROUND_END_TOLD, forRound: ROUND_END_TOLD_FOR}; }",
+    ])
+    got = _node(pre, "({ first: arrive(14, 'round_end'),"
+                     "   answered: arrive(14, 'round_end'),"
+                     "   againSame: arrive(14, 'round_end'),"
+                     "   next: arrive(15, 'round_end') })")
+
+    assert got["first"]["said"] == ["stood back", "told from 0"], (
+        "a round end arriving is not told from the first block: %s" % got["first"]["said"])
+    assert got["first"]["forRound"] == 14
+
+    # ---- AND AN ANSWER INSIDE IT TELLS NOTHING AND MOVES NOTHING.
+    for key in ("answered", "againSame"):
+        assert got[key]["said"] == [], (
+            "answering inside a round end did %s" % got[key]["said"])
+        assert got[key]["told"] == 5, (
+            "the record stands at %r after an answer rather than wholly told" % got[key]["told"])
+
+    # ---- AND THE NEXT ROUND'S END IS TOLD LIKE ANY OTHER.
+    assert got["next"]["said"] == ["stood back", "told from 0"], (
+        "the next round end was not told: %s" % got["next"]["said"])
+    assert got["next"]["forRound"] == 15
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 
