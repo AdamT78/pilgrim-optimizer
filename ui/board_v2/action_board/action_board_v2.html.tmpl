@@ -2868,11 +2868,19 @@ function el(tag, cls, css, parent){
 }
 function box(o){ return {left:o.x+"px", top:o.y+"px", width:o.width+"px", height:o.height+"px"}; }
 function px(n){ return n + "px"; }
-// A SEAT'S COLOUR IS THE ONE ITS FIGURES ARE DRAWN IN, which is HOOD.swatch and not
-// GEO.players[].colour. Those are two tables and they disagreed: geometry called the fourth seat
-// amber where the figure standing on the board is bone. Nothing read geometry's -- this function
-// was its only reader and had no callers of its own -- so nothing looked wrong, and the first
-// thing to ask it for a colour got the wrong one.
+// A SEAT'S COLOUR IS THE ONE ITS FIGURES ARE DRAWN IN, which is HOOD.swatch and not a second
+// table beside it.
+//
+// GEOMETRY USED TO CARRY ONE AND THE TWO DISAGREED: it called the fourth seat amber where the
+// figure standing on the board is bone. When this function was written nothing read geometry's,
+// so the disagreement was invisible -- and then four things read it anyway, one at a time: the
+// player board's frame, the seat table's swatch, the Alms table's dot and the round end panel's
+// cube. Every one of them drew the fourth seat in a colour no acolyte of that seat has ever worn.
+// Reported from the board, which is the only place four wrong swatches and one right figure can
+// be seen together.
+//
+// SO THE SECOND TABLE IS GONE. geometry.py publishes no colour at all now, and this is the only
+// way to ask for one.
 //
 // JOINED BY POSITION, which is how the two lists are already put together where the key is drawn:
 // the i-th player wears the i-th swatch.
@@ -4248,6 +4256,17 @@ function lastChanceNow(b){
 // least one. Written without a branch for the empty case on purpose -- this file has carried
 // conditions that could not fail and been trusted for protection they were not giving -- and
 // test_every_building_can_be_hired_in_some_window fails if that stops being true.
+// THE ONE BUILDING WHOSE MOMENT IS NOT A MOMENT OF A TURN.
+//
+// The engine files the Confession Box in the end-of-turn HIRE window beside the Guild, the
+// Library and the Wagon Yard, which is a true answer to "when can a hire of this still be
+// reached". It is not the question this line is read for: the card says when a building DOES
+// something, and the Box does its one thing in the round end's own sequence, after the last turn
+// of the round. "At end of turn" sent a player looking for it in the wrong place.
+//
+// KEYED BY BUILDING AND NOT BY WINDOW, because the window is right for the other three.
+var SITE_WHEN_ROUND_END = {confession_box: true};
+
 function siteWhen(b){
   if (!b) return "";
   if (b.liveRound > BUILDINGS.round)
@@ -4265,9 +4284,11 @@ function siteWhen(b){
   // past where the turn stands is the next moment this building can be taken in.
   var here = names.indexOf(now);
   for (var i = 0; i < open.length; i++){
-    if (names.indexOf(open[i]) > here)
-      return open[i] === WINDOW_BEFORE_ACTION ? GEO.lines.siteWhenAfterSow
-                                              : GEO.lines.siteWhenEndOfTurn;
+    if (names.indexOf(open[i]) > here){
+      if (open[i] === WINDOW_BEFORE_ACTION) return GEO.lines.siteWhenAfterSow;
+      return SITE_WHEN_ROUND_END[b.id] ? GEO.lines.siteWhenRoundEnd
+                                       : GEO.lines.siteWhenEndOfTurn;
+    }
   }
   if (now === WINDOW_END_OF_TURN) return "";
   return GEO.lines.siteWhenNotThisTurn;
@@ -4785,7 +4806,7 @@ function drawPlayerBoard(){
                              width: px(free - 2 * GEO.column.inset),
                              top: px(playerBoardTop())});
   box.id = "mine";
-  box.style.setProperty("--pm-seat", player ? player.colour : "var(--line)");
+  box.style.setProperty("--pm-seat", player ? colourOf(player.id) : "var(--line)");
   box.setAttribute("role", "group");
 
   var head = el("div", "pm-h", null, box);
@@ -5129,7 +5150,7 @@ function drawSeatTable(){
       drawSeatTable();
       drawPlayerBoard();
     };
-    tr.style.setProperty("--st-seat", player ? player.colour : "var(--line)");
+    tr.style.setProperty("--st-seat", player ? colourOf(player.id) : "var(--line)");
     var who = el("td", "st-w", null, tr);
     // THE CUBE OF WHOEVER IS PLAYING, which is a fact about the seat and not about the view.
     el("span", "st-swatch" + (row.acting ? " st-acting" : ""), null, who);
@@ -5248,7 +5269,7 @@ function seatsOnAlmsRow(row){
 function almsDisc(seat){
   var dot = el("span", "am-disc", null, document.createDocumentFragment());
   var player = GEO.players[seat];
-  dot.style.setProperty("--am-seat", player ? player.colour : "var(--line)");
+  dot.style.setProperty("--am-seat", player ? colourOf(player.id) : "var(--line)");
   return dot;
 }
 
@@ -6076,7 +6097,7 @@ function drawRoundLead(block, lead){
   // position is drawn for whoever is being asked -- so this is the floor and not a case.
   if (!seat) return;
   var row = el("div", "rpwho", null, block);
-  el("span", "rpcube", {background: seat.colour}, row);
+  el("span", "rpcube", {background: colourOf(seat.id)}, row);
   row.appendChild(document.createTextNode(seat.label + " " + (lead.says || "")));
 }
 

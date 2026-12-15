@@ -35,7 +35,7 @@ class _Groups:
 class _AtPhase:
     """A stand-in position, and the list of questions this reading asks one.
 
-    IT ASKED ONE, THEN TWO, AND NOW FOUR, and each time this class is what said so. The reading
+    IT ASKED ONE, THEN TWO, AND NOW FIVE, and each time this class is what said so. The reading
     was the phase alone; publishing the engine's nine parts added whether the table has neutral
     groups; telling the opening apart from a round boundary added the setup pair and, with it,
     who begins and how many seats have sown. Every one of those arrived as this file failing to
@@ -49,9 +49,13 @@ class _AtPhase:
     """
 
     def __init__(self, phase, neutrals: int = 6, *, opening: bool = False,
-                 sown: tuple = (), seats: int = 2, start_player=None, active=None):
+                 sown: tuple = (), seats: int = 2, start_player=None, active=None,
+                 boxes_used: tuple = ()):
         self.phase = phase
         self.dummy_acolytes = _Groups(neutrals)
+        # WHO HAS BOUGHT THE BOX'S PIETY SO FAR, which the position knows only while the boxes
+        # are still being asked. See _bonus_seats.
+        self.start_player_confession_used = boxes_used
         self.setup_sow_required = opening
         self.setup_sow_complete = not opening
         self.setup_sow_completed_by = sown
@@ -710,3 +714,33 @@ def test_a_real_game_reaches_a_marker_awarded_on_a_box_and_says_so():
     assert seen, (
         "no game reached a marker awarded on a Confession Box, so the field this rests on was "
         "never exercised")
+
+
+def test_the_box_shows_beside_a_piety_as_soon_as_it_is_bought():
+    """The position knows while the boxes are still being asked, and only then.
+
+    THAT IS THE WINDOW A PLAYER IS LOOKING AT THE TABLE IN. They hire a Box and expect their
+    piety to say so at once -- not when the marker lands, which at a full table is three
+    questions later. Read only off the marker's event, the board showed nothing for the whole of
+    the phase, and the phase is where the decision is being made.
+
+    AND THE POSITION FORGETS AT THE AWARD, which is why the event is still the source from the
+    selection pause on. Two places, two moments, and each is asked where it knows.
+
+    Falsify: read only the event; read only the position; carry the position's answer past the
+    award.
+    """
+    asking = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_CONFESSION, boxes_used=(_Seat("PLAYER_TWO"),)), None)
+    boxes = _boosted(asking)["confession_boxes"]
+    assert boxes == ["player_two"], (
+        "a seat that has bought the Box's piety reads as %r while the boxes are asked" % (boxes,))
+
+    # AND THE MARKER'S PART IS SILENT UNTIL THERE IS A MARKER EVENT, so the two never double up.
+    assert _boosted(asking)["first_player_marker"] == []
+
+    # AT THE SELECTION PAUSE THE POSITION HAS FORGOTTEN AND THE EVENT HAS NOT.
+    after = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION), None, (_marker("player_two"),))
+    assert _boosted(after)["confession_boxes"] == []
+    assert _boosted(after)["first_player_marker"] == ["player_two"]
