@@ -19165,6 +19165,11 @@ def _record_prelude(tmpl: str) -> str:
         "var DRESS_NOTES = [];",
         "var GEO = {players: [{id: 'p1', label: 'Player 1'}, {id: 'p2', label: 'Player 2'},"
         " {id: 'p3', label: 'Player 3'}, {id: 'p4', label: 'Player 4'}]};",
+        # A SEAT'S COLOUR COMES OFF THE POPULATION SET AND NOT OFF GEOMETRY, which is why the
+        # stub carries a hood table and the players above carry no colour at all.
+        "var HOOD = {order: ['sage', 'pewter', 'plum', 'bone'],"
+        " swatch: {sage: '#8fae6a', pewter: '#7fa7c8', plum: '#c88fb8', bone: '#d8cdb4'}};",
+        _function(tmpl, "colourOf"),
         "var SEAT_ORDINALS = %s;" % json.dumps(_seat_ordinals()),
         _function(tmpl, "payeeSeat"),
         "var ROUND_END_SAYS = %s;" % _decl_tmpl("ROUND_END_SAYS"),
@@ -19756,3 +19761,73 @@ def test_the_piety_column_keeps_real_piety_and_the_bonus_stands_beside_it(tmpl):
     rule = _rule(text, "#seats .st-boost")
     assert rule.get("color") == "var(--line)", (
         "the bonus is drawn in %r rather than the board's own gold" % rule.get("color"))
+
+
+def test_a_seat_is_drawn_in_the_colour_its_acolytes_wear(tmpl):
+    """One table of colours, and it is the population set's.
+
+    GEOMETRY CARRIED A SECOND OPINION and it was wrong about the fourth seat -- amber, where
+    every acolyte of that seat is bone. Nothing noticed while nothing read it. Then four drawings
+    read it one at a time: the player board's frame, the seat table's swatch, the Alms table's
+    dot and the round end panel's cube, and all four drew the fourth seat in a colour no figure
+    of that seat has ever worn. Reported from the board.
+
+    SO THE SECOND TABLE IS GONE rather than corrected. A colour that agreed today is a colour
+    that can disagree tomorrow, and the figures are the ones a player matches a swatch against.
+
+    Falsify: publish a colour from geometry; read one; add a fifth drawing that does.
+    """
+    geo = _load("geometry")
+    for player in geo.PLAYERS:
+        assert "colour" not in player, (
+            "geometry publishes a colour for %s, and the figures are drawn from another table"
+            % player.get("id"))
+
+    text = _tmpl_text()
+    assert ".colour" not in text, (
+        "something on the page still reads a colour off geometry:\n%s" % "\n".join(
+            line for line in text.split("\n") if ".colour" in line))
+    # AND EVERY SEAT SWATCH ASKS THE ONE FUNCTION THAT KNOWS.
+    for name in ("drawPlayerBoard", "drawSeatTable", "drawRoundLead"):
+        body = _code(_function(text, name))
+        assert "colourOf(" in body, "%s sets a seat's colour without asking colourOf" % name
+
+
+@needs_node
+def test_the_confession_boxs_moment_is_the_round_end_and_not_a_turns(tmpl):
+    """Three buildings share the end-of-turn hire window and one of them is not about a turn.
+
+    THE ENGINE FILES THE BOX IN `end_of_turn` beside the Guild, the Library and the Wagon Yard,
+    which is a true answer to "when can a hire of this still be reached". It is not the question
+    the card is read for: the Box does its one thing in the round end's own sequence, after the
+    last turn of the round, and "At end of turn" sent a player looking for it in the wrong place.
+
+    THE OTHER THREE KEEP THEIRS, which is why this is keyed by building and not by window.
+
+    Falsify: relabel the window; label every end-of-turn building the round end's; drop the
+    override.
+    """
+    pre = "\n".join([
+        'var WINDOW_BEFORE_SOW = "before_sow";',
+        'var WINDOW_BEFORE_ACTION = "before_action";',
+        'var WINDOW_END_OF_TURN = "end_of_turn";',
+        "var GEO = {lines: %s};" % json.dumps(
+            {k: v for k, v in _load("geometry").LINES.items() if k.startswith("siteWhen")}),
+        "var BUILDINGS = {round: 5, hireWindowNames:"
+        ' ["before_sow", "before_action", "end_of_turn"],'
+        ' hireWindows: {before_sow: [], before_action: [],'
+        ' end_of_turn: ["confession_box", "guild", "library", "wagon_yard"]}};',
+        "var S = {seat: 0};",
+        "function hireMoment(){ return WINDOW_BEFORE_SOW; }",
+        "function heldBy(){ return false; }",
+        _function(tmpl, "hireWindowsOf"),
+        "var SITE_WHEN_ROUND_END = %s;" % _decl_tmpl("SITE_WHEN_ROUND_END"),
+        _function(tmpl, "siteWhen"),
+        "function when(id){ return siteWhen({id: id, liveRound: 3, donated: false}); }",
+    ])
+    got = _node(pre, "({ box: when('confession_box'), guild: when('guild'),"
+                     " library: when('library'), wagon: when('wagon_yard') })")
+
+    assert got["box"] == "End of round", "the Box's card says %r" % got["box"]
+    assert got["guild"] == got["library"] == got["wagon"] == "At end of turn", (
+        "a building whose moment IS a turn's was relabelled: %r" % got)

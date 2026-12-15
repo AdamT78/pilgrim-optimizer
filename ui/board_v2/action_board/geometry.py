@@ -1303,11 +1303,15 @@ CITY = {"x": SIDE_X, "y": CITY_Y, "width": SIDE_W, "height": CITY_H}
 # function of how many figures occupy a space.
 FIG_RX_FRAC, FIG_RY_FRAC = 0.385, 0.34
 
+# NO COLOUR HERE. A seat's colour is the one its figures are drawn in, which is the population
+# set's swatch -- see colourOf on the page. This table carried a second opinion for a while and it
+# was wrong about the fourth seat: amber, where every acolyte of that seat is bone. Nothing noticed
+# while nothing read it; four drawings then read it one at a time and all four were wrong.
 PLAYERS = (
-    {"id": "p1", "label": "Player 1", "colour": "#8fae6a"},
-    {"id": "p2", "label": "Player 2", "colour": "#7fa7c8"},
-    {"id": "p3", "label": "Player 3", "colour": "#c88fb8"},
-    {"id": "p4", "label": "Player 4", "colour": "#d6a45c"},
+    {"id": "p1", "label": "Player 1"},
+    {"id": "p2", "label": "Player 2"},
+    {"id": "p3", "label": "Player 3"},
+    {"id": "p4", "label": "Player 4"},
 )
 START_OCCUPANCY = {"clerical": 4, "allocation": 3, "build_roads": 2, "ordination": 1,
                    "give_alms": 4, "produce": 2, "taxation": 3, "construct": 1}
@@ -1697,6 +1701,11 @@ LINES = {
     "siteWhenRound": "Round %s",
     "siteWhenAfterSow": "After the sow",
     "siteWhenEndOfTurn": "At end of turn",
+    # AND ONE BUILDING'S MOMENT IS NOT A MOMENT OF ANYBODY'S TURN. The Confession Box is reached
+    # in the round end's own sequence -- pilgrim/rules/round_end.py's CONFESSION_BOXES step, after
+    # the last turn of the round -- so "at end of turn" answers a question nobody asks of it. See
+    # SITE_WHEN_INSTEAD on the page.
+    "siteWhenRoundEnd": "End of round",
     "siteWhenNotThisTurn": "Not this turn",
 }
 

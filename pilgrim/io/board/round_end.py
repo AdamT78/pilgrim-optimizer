@@ -226,13 +226,27 @@ def _named_by(step, says, events) -> str | None:
     return None
 
 
-def _bonus_seats(step, events) -> list[str]:
-    """The seats that bought the Confession Box's piety, or an empty list for the eight that
+def _bonus_seats(step, events, state) -> list[str]:
+    """The seats that bought the Confession Box's piety, or an empty list for the seven that
     cannot.
+
+    TWO SOURCES, BECAUSE THE FACT LIVES IN TWO PLACES AT TWO MOMENTS. While the boxes are still
+    being asked the position knows -- `start_player_confession_used` grows as each player answers
+    -- and that is the window a player is actually looking at the table in: they hire a Box and
+    expect their piety to say so at once. The field is then cleared by the transition that awards
+    the marker, which is the same transition that creates the pause where the question "why did
+    that seat win" gets asked, so from there the marker's own event is the only place the whole
+    set survives.
+
+    IT WAS ONLY EVER READ OFF THE EVENT, and the board showed nothing between a player hiring a
+    Box and the marker landing -- which is most of the phase, and all of it at a table where
+    several seats are asked in turn. Reported from the board.
 
     A COMMA-JOINED STRING IS WHAT THE ENGINE WRITES and a list is what a page can draw, so the
     splitting happens once and here. An empty field is no seats and not one seat called "".
     """
+    if step is RoundEndStep.CONFESSION_BOXES:
+        return [_seat(player) for player in (state.start_player_confession_used or ())]
     known = BONUS_PLAYERS.get(step)
     if known is None:
         return []
@@ -268,7 +282,7 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             # AND THE SEATS THAT BOUGHT THE BOX'S PIETY, on the one part that can have any. The
             # amount is the rules' own number rather than a 2 written on the page.
             "bonus": CONFESSION_BOX_PIETY_BONUS,
-            "boosted": _bonus_seats(step, events or ()),
+            "boosted": _bonus_seats(step, events or (), state),
             "asking": step is asked,
         })
     return out

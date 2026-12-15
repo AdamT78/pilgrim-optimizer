@@ -77,6 +77,7 @@ LINES = {
     "siteWhenRound": "Round %s",
     "siteWhenAfterSow": "After the sow",
     "siteWhenEndOfTurn": "At end of turn",
+    "siteWhenRoundEnd": "End of round",
     "siteWhenNotThisTurn": "Not this turn",
     "endTurn": "Confirm End of Turn",
     "endTurnHireLibrary": "Confirm End of Turn, or hire Library",
@@ -102,6 +103,7 @@ var BUILDINGS = {
   }
 };
 var S = {seat: 0};
+var SITE_WHEN_ROUND_END = {confession_box: true};
 var MOMENT = null;
 var HELD = {};
 function hireMoment(){ return MOMENT; }
@@ -265,6 +267,7 @@ _END_STUB = """
 var GEO = {lines: __LINES__};
 var BUILDINGS = {endOfTurn: ["library"]};
 var S = {seat: 0};
+var SITE_WHEN_ROUND_END = {confession_box: true};
 var WALK = {at: null, why: __WHY__};
 var LIB = {id: "library", name: "Library"};
 function buildingById(id){ return id === "library" ? LIB : null; }
@@ -360,8 +363,14 @@ def test_every_sentence_the_line_can_say_is_one_that_was_measured(body):
     THE SLOT HANGS BELOW THE SITE AND THE GRID GIVES BACK EXACTLY `roundDrop` FOR IT, and .bsite
     carries white-space:nowrap, so a sentence too wide does not wrap -- it runs out sideways into
     the site beside it. Measured in the page at --word-size 14px Georgia against a 128px site:
-    "After the sow" 65.4, "At end of turn" 67.8, "Not this turn" 60.8, "Round 24" 47.1. All of
-    them clear by half the site, and a new one has to be measured rather than assumed.
+    "After the sow" 65.4, "At end of turn" 67.8, "End of round" 63.4, "Not this turn" 60.8,
+    "Round 24" 47.1. All of them clear by half the site, and a new one has to be measured rather
+    than assumed.
+
+    MEASURED THROUGH THE STAGE AND DIVIDED BACK. The board is drawn scaled, so a .bsite's computed
+    size is 17.5px and a span measured beside it comes out 1.25x these numbers -- which is how the
+    four above were reproduced to the tenth before the fifth was added, and the check that the
+    fifth was measured the same way.
     """
     import importlib.util
     import sys
