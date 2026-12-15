@@ -1833,7 +1833,16 @@ function dressState(payload){
     setup: !!opening.setup_sow_required && !opening.setup_sow_complete,
     asked: asked,
     occupancy: occupancy,
-    dummies: dummies
+    dummies: dummies,
+    // AND WHERE THE MERCHANT STANDS, WHICH THIS BOARD HAD NEVER ASKED FOR. The state record has
+    // carried his ring position since there was a record; nothing read it, so every served
+    // position opened with the wagon on `taxation` -- the LAYOUT page's opening tile -- and a
+    // game whose deal put Taxation on north drew the Merchant on north whatever the engine said.
+    //
+    // KEYED BY DUTY, LIKE EVERY OTHER DRAWING OF HIM. `board_positions` names the place and the
+    // deal says which duty stands there, which is the same two-key rule the acolytes are drawn
+    // under -- see the note at the top of this function.
+    merchant: at[s.merchant_board_position] ? dutyAtFace(at[s.merchant_board_position]) : null
   };
 }
 
@@ -1948,6 +1957,14 @@ var MERCHANT = __MERCHANT__;
 // THE OPENING POSITION AND NOTHING MORE, since the control beside reset walks it from here. The
 // board's own copy is S.merchant; this is what it opens on and what the reset puts back.
 var MERCHANT_AT = __MERCHANT_AT__;
+
+// AND WHERE THE SERVED POSITION SAYS HE STANDS, which is a different question from both.
+//
+// THE TELLING MOVES HIM OFF IT AND HAS TO KNOW WHERE BACK. A round end stands him on the tile he
+// set out from until his step is told, so the tile the position holds cannot be read off
+// S.merchant while that is going on -- and it is not MERCHANT_AT either, which is a layout page's
+// opening and not a game's. Set from every position taken; the lab's opening until one is.
+var MERCHANT_NOW = MERCHANT_AT;
 
 // THE SAME WAGON WITH ITS WHEELS OFF, AND WHERE THE WHEELS GO.
 //
@@ -5257,14 +5274,45 @@ function drawAlmsTable(){
   // the order here is the board's way of showing four counts, and carries no further meaning.
   var seats = el("div", "am-seats", null, body);
   var placed = [];
+  // AND ONE OF THEM MAY NOT BE THERE YET. See almsNotYetTold: a season end's figure is held off
+  // the table until the step that put it there is told.
+  var waiting = almsNotYetTold();
   SEATS.seats.forEach(function(row){
-    for (var i = 0; i < row.almsTable && placed.length < L.almsSpaces; i++) placed.push(row.seat);
+    var standing = row.almsTable - (waiting === row.seat ? 1 : 0);
+    for (var i = 0; i < standing && placed.length < L.almsSpaces; i++) placed.push(row.seat);
   });
   for (var k = 0; k < L.almsSpaces; k++){
     var who = placed[L.almsSpaces - 1 - k];
     var space = el("div", "am-space" + (who == null ? "" : " am-on"), null, seats);
     if (who != null) space.appendChild(almsFigure(who));
   }
+}
+
+// WHOSE FIGURE A SEASON END HAS PUT ON THE TABLE THAT THE PANEL HAS NOT SAID SO ABOUT YET.
+//
+// THE POSITION HAS IT ON THE TABLE ALREADY. The engine resolves the whole round end inside one
+// action, so the board is handed a table with the figure standing on it and the record then takes
+// five seconds to get to the step that put it there -- the figure arriving a step and a half
+// before the line that explains it. Held back until the step is told, exactly as the Merchant is
+// held on the tile he set out from.
+//
+// THE FEED SAYS WHETHER A FIGURE WAS PLACED AT ALL and not just who won: a season end names a
+// winner every time and places a figure only when the abbey has one to give and the table has
+// room. Held back on a season end that placed nobody, the figure would never arrive.
+//
+// NULL IS THE ORDINARY ANSWER -- no telling running, no season this round, or the step already
+// told -- and the table draws what the position says.
+function almsNotYetTold(){
+  if (!tellingRoundEnd() || !ROUND_END || !ROUND_END.steps) return null;
+  var steps = ROUND_END.steps, i, j, parts;
+  for (i = 0; i < steps.length; i++){
+    parts = steps[i].parts || [];
+    for (j = 0; j < parts.length; j++){
+      if (!parts[j].placed || !parts[j].spoke) continue;
+      return i < ROUND_END_TOLD ? null : payeeSeat(parts[j].who);
+    }
+  }
+  return null;
 }
 
 // WHICH SEATS STAND ON ONE ROW, in seat order, because four discs share a row and the order they
@@ -5947,7 +5995,7 @@ function skipTellingRoundEnd(){
   landTheMerchant();
   ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
   drawRoundPanel();
-  drawFigures();
+  drawGrid();
 }
 
 // WHERE THE POSITION SAYS HE IS, whether or not his wagon got there.
@@ -5956,9 +6004,37 @@ function skipTellingRoundEnd(){
 // to land him if he has moved meanwhile, so setting the tile first is what makes this safe: the
 // pending arrival finds him already there and does nothing.
 function landTheMerchant(){
-  if (!MERCHANT_AT || S.merchant === MERCHANT_AT) return;
-  S.merchant = MERCHANT_AT;
+  if (!MERCHANT_NOW || S.merchant === MERCHANT_NOW) return;
+  S.merchant = MERCHANT_NOW;
   drawGrid();
+}
+
+// AND WHERE HE SET OUT FROM, FOR AS LONG AS HIS STEP IS UNTOLD.
+//
+// THE ARRIVAL WAS ON THE BOARD BEFORE THE PANEL SAID HE HAD MOVED. The position holds his
+// destination, so the board drew him there the instant the press came back and the telling then
+// snapped him backwards four blocks later to roll the wagon -- the move shown twice, the second
+// time in reverse. Standing him back at the start of the telling is the same bargain the record
+// makes by laying out all five blocks and hiding them: nothing moves until the step that moved it.
+//
+// IT IS ALSO WHY NOTHING PUTS HIM BACK AT THE STEP ANY MORE. He is already there.
+function standTheMerchantBack(){
+  var part = merchantsPart();
+  if (!part || !part.from || !MERCHANT.src) return;
+  S.merchant = part.from;
+  drawGrid();
+}
+
+// THE ONE PART THAT TRAVELS, or null on a round end where he did not.
+function merchantsPart(){
+  var steps = (ROUND_END && ROUND_END.steps) || [], i, j, parts;
+  for (i = 0; i < steps.length; i++){
+    parts = steps[i].parts || [];
+    for (j = 0; j < parts.length; j++){
+      if (parts[j].key === "merchant_advance" && parts[j].spoke) return parts[j];
+    }
+  }
+  return null;
 }
 
 function narrateRoundEnd(){
@@ -5971,6 +6047,11 @@ function narrateRoundEnd(){
     return;
   }
   ROUND_END_TOLD = 0;
+  standTheMerchantBack();
+  // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
+  // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
+  // still has to come off the table.
+  drawGrid();
   drawRoundPanel();
   tellNextStep();
 }
@@ -5980,11 +6061,16 @@ function tellNextStep(){
   if (ROUND_END_TOLD === null || ROUND_END_TOLD >= steps.length){
     ROUND_END_TOLD = steps.length;
     drawRoundPanel();
+    drawGrid();
     return;
   }
   var step = steps[ROUND_END_TOLD];
   ROUND_END_TOLD += 1;
   drawRoundPanel();
+  // AND THE BOARD, because a step can put something on it. Every beat rather than only the beat
+  // that matters: a predicate here would be a second statement of which step places a figure, and
+  // a telling is five frames.
+  drawGrid();
   tellWhatMoved(step, function(){
     ROUND_END_TIMER = setTimeout(tellNextStep, ROUND_END_BEAT);
   });
@@ -5999,11 +6085,11 @@ function tellWhatMoved(step, done){
   var parts = step.parts || [], i, part;
   for (i = 0; i < parts.length; i++){
     part = parts[i];
-    // THE MERCHANT, PUT BACK BEFORE HE LEAVES. The position has him on the tile he reached, so a
-    // wagon rolling from where he stands would take him one further than the game did.
+    // THE MERCHANT ROLLS, AND HE IS ALREADY STANDING WHERE HE SET OUT FROM -- standTheMerchantBack
+    // put him there before the first block was told, so that nothing on the board moves ahead of
+    // the step that moved it. departMerchant lands him on the next tile clockwise, which is the
+    // tile the position had all along.
     if (part.key === "merchant_advance" && part.spoke && part.from && MERCHANT.src){
-      S.merchant = part.from;
-      drawGrid();
       if (departMerchant()){
         ROUND_END_TIMER = setTimeout(done, ROUND_END_WAGON);
         return;
@@ -13519,8 +13605,12 @@ function takeThePosition(got){
   // that is not at a sow has no tree to read it from. Everything below keys acolytes by the
   // duty standing on their tile, so this line comes before all of it.
   DEAL = dealFrom(got[3]);
-  S.merchant = MERCHANT_AT;
   var here = dressState(got[3]);
+  // THE MERCHANT FROM THE POSITION, FALLING BACK ON THE LAB'S OPENING TILE. A board with no game
+  // behind it still draws him, and `MERCHANT_AT` is what that board opens on; a board with a game
+  // has no business believing it.
+  MERCHANT_NOW = here.merchant || MERCHANT_AT;
+  S.merchant = MERCHANT_NOW;
   if (here.players) S.players = here.players;
   // THE PHASE IS THE ENGINE'S. Without this a served board opened a brand-new game lighting
   // Sowing while the engine was waiting for somebody to name the start player -- which is the

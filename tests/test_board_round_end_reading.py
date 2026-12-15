@@ -150,6 +150,71 @@ def test_the_movements_are_the_engines_own_and_in_its_order(tmp_path):
         "a four-player game moved neutral acolytes, which that table does not have: %s" % seen[4])
 
 
+def test_the_feed_says_whether_a_figure_reached_the_alms_table(tmp_path):
+    """A season end names a winner every time and places a figure only sometimes.
+
+    THE POSITION CANNOT BE ASKED. It holds a table with the figure standing on it, exactly as it
+    holds the Merchant on the tile he arrived at -- so the board drew the figure the instant the
+    press came back and the record took another second and a half to reach the step that put it
+    there. The board holds it off the table until the step is told, and to do that it has to know
+    whether a figure is coming at all: held back on a season end that placed nobody, it would
+    never arrive.
+
+    TWO EVENTS AND TWO FACTS. `ALMS_SEASON_END` names the seat that leads the table and
+    `ALMS_SEASON_REWARD` says whether an acolyte was moved onto it -- the abbey can be empty and
+    the table can be full. This publishes the second and leaves the seat to `who`.
+
+    Falsify: publish the winner as the placement; publish it on every step; publish it on a round
+    end with no season in it.
+    """
+    placed, bare = 0, 0
+    for players in (2, 3):
+        for state, events in _round_ends(tmp_path, players, 5):
+            block = capture_round_end(state, None, events)
+            # AND THE OPENING IS NOT A ROUND END. It is live and it has blocks, and its blocks are
+            # the setup's own two -- no season, no Alms table, nothing to place.
+            if not block["live"] or block["kind"] != ROUND_END:
+                continue
+            parts = {part["key"]: part for step in block["steps"] for part in step["parts"]}
+            # THE ENGINE'S OWN ANSWER, read off the events rather than off the reading beside it.
+            moved = [dict(event.details).get("moved") for event in events
+                     if event.event_type is EventType.ALMS_SEASON_REWARD]
+            assert parts["alms_season_end"]["placed"] == bool(moved and moved[0]), (
+                "the feed says placed=%r and the engine moved %r"
+                % (parts["alms_season_end"]["placed"], moved))
+            # AND NOBODY ELSE PLACES ANYTHING, so nobody else claims to.
+            claims = [key for key, part in parts.items() if part["placed"]]
+            assert claims in ([], ["alms_season_end"]), "%r also claims a placement" % claims
+            if parts["alms_season_end"]["placed"]:
+                placed += 1
+                # AND IT NAMES THE SEAT, because the board has to know whose figure to hold back.
+                assert parts["alms_season_end"]["who"], (
+                    "a figure was placed and the feed names no seat for it")
+            else:
+                bare += 1
+    # BOTH ANSWERS HAPPEN IN ORDINARY PLAY, which is what makes this worth publishing: a round end
+    # with no season in it is most of them, and the seasons are four.
+    assert placed >= 2 and bare >= 4, (
+        "%d round ends placed a figure and %d did not, which is not both answers" % (placed, bare))
+
+    # ---- AND A SEASON END THAT NAMED A WINNER AND MOVED NOBODY SAYS SO, which the played games
+    # above may not reach: the abbey is empty or the table is full, and the engine says `moved`
+    # false over an `ALMS_SEASON_END` that spoke perfectly normally. Driven rather than waited for,
+    # because the difference between "a seat won" and "a figure arrived" is the whole field.
+    at = _AtPhase(TurnPhase.START_PLAYER_SELECTION)
+    won = _Said(EventType.ALMS_SEASON_END, winner="player_two", winning_piety=3)
+    for moved, wanted in ((True, True), (False, False)):
+        gave = _Said(EventType.ALMS_SEASON_REWARD, winner="player_two", moved=moved)
+        said = {part["key"]: part
+                for step in capture_round_end(at, None, (won, gave))["steps"]
+                for part in step["parts"]}
+        assert said["alms_season_end"]["placed"] is wanted, (
+            "the engine moved=%r and the feed says placed=%r"
+            % (moved, said["alms_season_end"]["placed"]))
+        # AND THE SEAT IS NAMED EITHER WAY, because who leads the table is the other question.
+        assert said["alms_season_end"]["who"] == "player_two"
+
+
 def test_a_movement_names_a_block_the_panel_will_find(tmp_path):
     """The step is a reference, and this is the thing it has to refer to.
 

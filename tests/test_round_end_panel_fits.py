@@ -52,7 +52,7 @@ def _walks_under() -> int:
 
 def _part(key: str, spoke: bool, **extra) -> dict:
     part = {"key": key, "status": "inert" if key == "trade_route_income" else "runs",
-            "spoke": spoke, "absent": False, "asking": False, "who": None}
+            "spoke": spoke, "absent": False, "asking": False, "who": None, "placed": False}
     part.update(extra)
     return part
 
@@ -75,7 +75,7 @@ def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> d
             {"n": 2, "name": "Ship", "state": "done", "word": "Resolved",
              "parts": [_part("round_advance", True)]},
             {"n": 3, "name": "Season End", "state": "done", "word": "Resolved",
-             "parts": [_part("alms_season_end", season,
+             "parts": [_part("alms_season_end", season, placed=season,
                              who="player_two" if season else None),
                        _part("dummy_season_move", season and neutrals, absent=not neutrals)]},
             {"n": 4, "name": "Merchant", "state": "done", "word": "Resolved",
@@ -344,8 +344,13 @@ def test_the_start_player_is_asked_once_and_not_twice(panel):
         "the start player is asked twice over: %r" % got["text"])
 
 
+# AND A FIGURE ON THE ALMS TABLE FOR THE SEAT THE SEASON END NAMES. `_reading` names player_two,
+# the second chair, so the count set below is the second row's; the recording behind the page
+# carries Alms counts of its own, which is why the others are cleared rather than trusted.
 _TELL = """([reading, seat]) => {
   S.players = 3;
+  SEATS.seats.forEach(function(row){ row.almsTable = 0; });
+  SEATS.seats[1].almsTable = 1;
   LIVE_FACES = [null, "north", "north_east", "east", "south_east", "south", "south_west",
                 "west", "north_west"];
   LIVE_DUMMIES = {north_east: 1, south_east: 1, east: 1, south_west: 1, west: 1, north_west: 1};
@@ -366,6 +371,8 @@ _SEEN = """() => {
           shown: rec.querySelectorAll(".rpblock:not(.untold)").length,
           skip: !!document.querySelector(".rpskip"),
           walkers: document.querySelectorAll(".walkfig").length,
+          merchant: S.merchant,
+          almsOn: document.querySelectorAll("#alms .am-space.am-on").length,
           spills: rec.scrollWidth > rec.clientWidth + 1};
 }"""
 
@@ -491,3 +498,76 @@ def test_the_measurement_itself_can_fail(panel):
     assert got["spills"], (
         "a record squeezed to 40px reported that it fitted: %dpx of content in %dpx of room"
         % (got["width"], got["room"]))
+
+
+def test_nothing_a_step_put_on_the_board_is_there_before_the_step(panel):
+    """Held back on the real page, measured by what is drawn rather than by what was decided.
+
+    THE POSITION HOLDS THE END OF THE ROUND and the record takes eleven seconds to reach it, so
+    every figure the round end moved is drawn before the line that explains it. Reported twice
+    from play: the Merchant's arrival four blocks early, and the Alms figure a step and a half
+    early.
+
+    THE WAGON IS STOOD ON THE TILE HE SET OUT FROM before the first block, so there is nothing to
+    snap back later; the Alms figure is off the table until its own step. Both come off the feed,
+    which is why the mock above carries `from` and `placed`.
+
+    Falsify: hold nothing back; stand the wagon back at the step that rolls it instead of before
+    the first; release the figure a beat early or a beat late.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    first = panel.evaluate(_SEEN)
+    assert first["told"] == 1
+    assert first["merchant"] == "produce", (
+        "the wagon stands on %r at the first block, and the engine says he set out from produce"
+        % first["merchant"])
+    assert first["almsOn"] == 0, (
+        "%d figures are on the Alms table at the first block, and the season end that placed one "
+        "has not been told" % first["almsOn"])
+
+    # ---- THE FIGURE ARRIVES ON ITS OWN STEP, WHICH IS THE THIRD.
+    panel.wait_for_timeout(1200)
+    assert panel.evaluate(_SEEN)["almsOn"] == 0, "the figure arrived before its own block"
+    panel.wait_for_timeout(1000)
+    told = panel.evaluate(_SEEN)
+    assert told["told"] == 3, "the telling is at %r, not at Season End" % told["told"]
+    assert told["almsOn"] == 1, (
+        "Season End has been told and the Alms table holds %d figures" % told["almsOn"])
+    # ---- AND THE WAGON HAS NOT MOVED, because his block is two further on.
+    assert told["merchant"] == "produce", (
+        "the wagon left on %r, before the block that rolls him" % told["merchant"])
+
+
+def test_the_wagon_rolls_from_where_he_stands_and_is_not_moved_to_get_there(panel):
+    """One movement, drawn once, forwards.
+
+    THE PUT-BACK USED TO HAPPEN AT THE STEP. The position has his arrival, so the board drew him
+    there and the telling then set him to his departure four blocks later and rolled -- the move
+    shown twice, the second time in reverse, which is what "it teleports, then animates" was.
+
+    Falsify: put him back at the step; roll him from the arrival, which carries him one tile
+    further than the game did.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    standing = panel.evaluate(_SEEN)["merchant"]
+    # THE WHOLE TELLING, SAMPLED, rather than a wait per step. Season End holds the record for as
+    # long as the two groups take to walk, so where the beats fall is not a sum of the beat length
+    # -- and a guard that worked that out would be a second copy of the telling's own arithmetic.
+    seen = []
+    for _ in range(32):
+        seen.append(panel.evaluate(_SEEN))
+        panel.wait_for_timeout(400)
+
+    early = [one["merchant"] for one in seen if one["told"] < 4]
+    assert early and set(early) == {standing}, (
+        "the wagon moved before the block that moves him: %s" % early)
+    assert seen[-1]["told"] == 5, (
+        "the telling did not finish inside the sampling, so this proves nothing")
+    landed = seen[-1]["merchant"]
+    assert landed != standing, (
+        "his block was told and the wagon is still on %r" % landed)
+    assert landed == panel.evaluate("() => nextClockwise('%s')" % standing), (
+        "the wagon landed on %r, which is not one tile clockwise of %r" % (landed, standing))
+    # AND IT MOVED ONCE. Two tiles is the put-back rolling him on from the arrival.
+    assert len({one["merchant"] for one in seen}) == 2, (
+        "the wagon stood on %s over one round end" % sorted({one["merchant"] for one in seen}))

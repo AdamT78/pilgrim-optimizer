@@ -3722,6 +3722,129 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         "the seeded arrangement is still showing through beside the served one: %s" % where)
 
 
+@needs_node
+def test_the_board_takes_the_merchant_off_the_position(tmpl, gen):
+    """Where the Merchant stands is the game's, and this board took it from a layout constant.
+
+    MERCHANT_AT IS THE LAYOUT PAGE'S OPENING TILE -- Taxation, wherever Taxation happens to be
+    dealt -- and every served position set the wagon to it. The state record has carried his ring
+    position since there was a record and nothing read it, so a game whose deal put Taxation
+    anywhere but under the wagon drew the Merchant on the wrong tile for the whole game. It was
+    found by playing: the round end then snapped him across the board to roll the wagon, which
+    read as the animation teleporting.
+
+    AND HE IS KEYED BY DUTY, as every other drawing of him is -- `d.slug === S.merchant`. The
+    position names the PLACE and the deal says which duty stands there. A board reading the place
+    as a duty would be right only on a deal where the two agree, which is no deal anybody plays.
+
+    Falsify: return the place; return the duty whose name matches the place; keep the constant.
+    """
+    at = ["city", "north", "north_east", "east", "south_east", "south", "south_west", "west",
+          "north_west"]
+    # THE SAME NON-IDENTITY DEAL THE GUARD ABOVE USES: the Merchant's tile carries a duty whose
+    # name matches no face, so a place read as a duty cannot pass by coincidence -- and Taxation
+    # is somewhere else, so the constant cannot either.
+    dealt = ["clerical", "produce", "ordination", "taxation", "allocation", "give_alms",
+             "construct", "build_roads"]
+    standing = 5
+    assert dealt[standing - 1] == "allocation" and dealt[3] == "taxation", "the deal moved"
+    tiles = [{"position": i + 1, "position_name": at[i + 1], "duty": slug, "tithe": None}
+             for i, slug in enumerate(dealt)]
+    payload = {"board_positions": at,
+               "duty_tiles": tiles,
+               "state": {"table_player_count": 2, "active_player": "player_two", "phase": "sow",
+                         "acolytes": [], "dummy_acolytes": {"total": []},
+                         "merchant_board_position": standing}}
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
+                                                  for i in gen.G.as_dict()["players"]]}),
+        "var CITY_SLOT = \"city\";",
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var DEAL = null;",
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "payeeSeat"),
+        tmpl[tmpl.index("var BOARD_PHASE = {"):tmpl.index("function dressState(")],
+        _function(tmpl, "dressState"),
+    ])
+    got = _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
+                % (json.dumps(payload), json.dumps(payload)))
+    assert got["merchant"] == "allocation", (
+        "the position puts the Merchant on place %d, where this deal stands Allocation, and the "
+        "board reads %r" % (standing, got["merchant"]))
+    assert got["merchant"] != at[standing], "the board took the place for a duty"
+    assert got["merchant"] != "taxation", (
+        "the board is still reading the layout page's opening tile")
+
+    # AND THE BOARD TAKES IT, which is the half that was missing. A field nothing reads is the
+    # same board as no field at all.
+    taking = _code(_function(tmpl, "takeThePosition"))
+    assert "S.merchant = MERCHANT_AT;" not in taking, (
+        "a served position still sets the wagon to the layout page's opening tile:\n%s" % taking)
+    assert "here.merchant" in taking, (
+        "the position's Merchant is read and never used:\n%s" % taking)
+
+
+@needs_node
+def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen):
+    """The position holds the end of the round, and the record takes eleven seconds to reach it.
+
+    SO EVERYTHING THE ROUND END DID IS ALREADY DRAWN when the first block is told, which was
+    reported twice from play: the Merchant's arrival shown four blocks before the wagon rolled --
+    and then the wagon snapping BACKWARDS to roll it -- and the Alms figure standing on the table
+    a step and a half before the line that put it there.
+
+    TWO THINGS ARE HELD AND BOTH ARE HELD BY ASKING THE FEED. The wagon stands on the tile the
+    engine says he set out from; the Alms figure is off the table until its own step is told. A
+    board working either out by comparing two positions would be deciding something the engine
+    already decided.
+
+    Falsify: hold nothing; hold it past its step; hold the figure on a season end that placed
+    nobody; hold the wrong seat's.
+    """
+    # ---- THE WAGON STANDS BACK BEFORE THE FIRST BLOCK, not at the step that rolls it.
+    telling = _code(_function(tmpl, "narrateRoundEnd"))
+    assert telling.index("standTheMerchantBack()") < telling.index("tellNextStep()"), (
+        "the telling begins before the wagon is stood back, so the arrival shows first:\n%s"
+        % telling)
+    rolling = _code(_function(tmpl, "tellWhatMoved"))
+    assert "S.merchant = part.from" not in rolling, (
+        "the step still moves the wagon backwards to roll it:\n%s" % rolling)
+
+    # ---- AND THE ALMS FIGURE IS HELD BY WHAT THE FEED SAYS, asked of each part in turn.
+    reading = {"live": True, "steps": [
+        {"n": 1, "name": "Excess", "parts": [{"key": "excess_cap", "spoke": True,
+                                              "placed": False, "who": None}]},
+        {"n": 2, "name": "Season End", "parts": [
+            {"key": "alms_season_end", "spoke": True, "placed": True, "who": "player_three"}]},
+        {"n": 3, "name": "Merchant", "parts": [{"key": "merchant_advance", "spoke": True,
+                                                "placed": False, "who": None}]}]}
+    pre = "\n".join([
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var ROUND_END = null, ROUND_END_TOLD = null;",
+        _function(tmpl, "payeeSeat"),
+        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "almsNotYetTold"),
+        "function at(told){ ROUND_END_TOLD = told; return almsNotYetTold(); }",
+    ])
+    got = _node(pre, "(function(){ ROUND_END = %s;"
+                     "  var held = [0, 1, 2, 3].map(at);"
+                     "  var none = (ROUND_END_TOLD = null, almsNotYetTold());"
+                     "  ROUND_END.steps[1].parts[0].placed = false;"
+                     "  var unplaced = at(0);"
+                     "  return {held: held, none: none, unplaced: unplaced}; })()"
+                % json.dumps(reading))
+    # THE SEAT IS player_three, WHICH IS THE THIRD CHAIR AND SO INDEX 2.
+    assert got["held"] == [2, 2, None, None], (
+        "the figure is held for the wrong beats: %s -- it belongs off the table until the block "
+        "that placed it has been told" % got["held"])
+    assert got["none"] is None, (
+        "a board that is not telling anything still holds a figure back, so a position arriving "
+        "after the fact would never show it")
+    assert got["unplaced"] is None, (
+        "a season end that placed nobody still holds a figure, which would never then arrive")
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 

@@ -127,6 +127,21 @@ NAMES = {
 # A DUTY AND NOT A POSITION, because that is what the page calls the tile he is standing on. The
 # neutral groups' movements are named by ring position and the Merchant's by duty, which looks
 # like two vocabularies and is one: each is named the way the thing that moves is keyed.
+# AND WHETHER A FIGURE REACHED THE ALMS TABLE, which the position cannot be asked either.
+#
+# THE WINNER AND THE FIGURE ARE TWO FACTS AND TWO EVENTS. A season end always names a seat that
+# leads the table; it moves an acolyte onto it only when the abbey has one to give and the table
+# has a space left, and `moved` is the engine's own word for whether it did. A board holding the
+# figure back until the step is told has to know which of the two happened -- held back on a
+# season end that placed nobody, the figure would never arrive.
+#
+# WHOSE FIGURE IT IS COMES FROM THE OTHER EVENT, because that is where the seat lives: `who` on
+# this part already names the winner, and a second copy of the name beside this flag would be one
+# more thing that can disagree with it.
+PLACED_ON_THE_TABLE = {
+    RoundEndStep.ALMS_SEASON_END: (EventType.ALMS_SEASON_REWARD, "moved"),
+}
+
 DEPARTED_FROM = {
     RoundEndStep.MERCHANT_ADVANCE: (EventType.MERCHANT_ADVANCE, "from_duty"),
 }
@@ -288,6 +303,23 @@ def _departed_from(step, events) -> str | None:
     return None
 
 
+def _placed_a_figure(step, events) -> bool:
+    """Whether a season end put an acolyte on the Alms table, for the one step that can.
+
+    FALSE RATHER THAN NULL ON THE EIGHT THAT CANNOT, because the page asks this of every part and
+    a missing key reads as an oversight where a false reads as the answer -- the same rule `absent`
+    and `asking` are published under.
+    """
+    known = PLACED_ON_THE_TABLE.get(step)
+    if known is None:
+        return False
+    kind, field = known
+    for event in events:
+        if event.event_type is kind:
+            return bool(dict(event.details).get(field))
+    return False
+
+
 def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
@@ -314,6 +346,9 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             "boosted": _bonus_seats(step, events or (), state),
             # AND WHERE THE MERCHANT SET OUT FROM, null on the eight that do not travel.
             "from": _departed_from(step, events or ()),
+            # AND WHETHER THIS STEP PUT A FIGURE ON THE ALMS TABLE, false on the eight that never
+            # do. The board holds that figure off the table until the step is told.
+            "placed": _placed_a_figure(step, events or ()),
             "asking": step is asked,
         })
     return out
