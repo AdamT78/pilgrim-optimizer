@@ -1019,6 +1019,13 @@ body.measuring #canvaskeys{display:block}
    whose press would NAME the start player, because the same gesture in the same place meant two
    very different things depending on the phase. The round end's panel asks that question now,
    with a button a seat, so a row is a view again and needs no warning on it. */
+/* WHAT A CONFESSION BOX LENT A SEAT, FOR AS LONG AS IT IS LENT. The marker goes to the highest
+   EFFECTIVE piety, so a seat showing four can take it off a seat showing five -- and without this
+   the table gives no hint why. Gold, because gold is what this board already uses for the thing
+   being decided, and that is exactly how long the two lasts. Not green: the only green in this
+   sheet is a seat's own robe, and one seat's colour on another seat's row says something it does
+   not mean. In parentheses after the number, the grammar the resource caps already use. */
+#seats .st-boost{color:var(--line);font-size:11px;margin-left:5px}
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
 /* WHOSE TURN IT IS, ON THE CUBE THAT ALREADY STANDS FOR THEM.
@@ -5044,6 +5051,34 @@ function viewedSeat(){
 // four -- and the line that had to hold was the bottom one. With the round end's panel standing
 // above it the top is the line that has to hold, and the table grows downward from it into a
 // column with room: at four seats the player board below still ends near 830 of 1200.
+// WHAT A CONFESSION BOX IS LENDING THIS SEAT, AND ONLY WHILE IT IS LENDING IT.
+//
+// THE BONUS IS TEMPORARY AND THE COLUMN IS NOT. It exists to decide one marker and the engine
+// drops it the moment the marker is awarded, so a "(+2)" standing in the table through the round
+// that follows would be a number about nothing. The round end's own reading is the window: while
+// it is live the marker is being decided, and the rest of the time there is nothing to lend.
+//
+// AND THE OPENING LENDS NOTHING. A game being set up has no marker to award, so a reading of that
+// kind is not a window at all.
+//
+// THE SEATS AND THE AMOUNT ARE BOTH THE ENGINE'S. Who bought it comes off the event that awarded
+// the marker -- the position has already forgotten, which is why it cannot be asked -- and the
+// two is pilgrim/rules/round_end.py's own constant rather than a 2 written here.
+function pietyBoost(seat){
+  if (!ROUND_END || ROUND_END.kind !== "round_end") return 0;
+  var steps = ROUND_END.steps || [], i, j;
+  for (i = 0; i < steps.length; i++){
+    var parts = steps[i].parts || [];
+    for (j = 0; j < parts.length; j++){
+      var boosted = parts[j].boosted;
+      if (!boosted || !boosted.length) continue;
+      for (var k = 0; k < boosted.length; k++)
+        if (payeeSeat(boosted[k]) === seat) return parts[j].bonus || 0;
+    }
+  }
+  return 0;
+}
+
 function drawSeatTable(){
   if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
   var was = document.getElementById("seats");
@@ -5100,7 +5135,14 @@ function drawSeatTable(){
     el("span", "st-swatch" + (row.acting ? " st-acting" : ""), null, who);
     who.appendChild(document.createTextNode(player ? player.label : "Seat " + (row.seat + 1)));
     if (row.firstPlayer) el("span", "st-first", null, who);
-    [row.piety, row.resources.wheat, row.resources.stone, row.resources.silver,
+    // THE PIETY CELL IS DRAWN ON ITS OWN because it is the only one that can carry a second
+    // number, and that number is not part of it: the column is real piety and the bonus is
+    // borrowed. See pietyBoost.
+    var piety = el("td", null, null, tr);
+    piety.appendChild(document.createTextNode(String(row.piety)));
+    var boost = pietyBoost(row.seat);
+    if (boost) el("span", "st-boost", null, piety).textContent = "(+" + boost + ")";
+    [row.resources.wheat, row.resources.stone, row.resources.silver,
      row.score.implemented_total].forEach(function(value){
       el("td", null, null, tr).textContent = String(value);
     });

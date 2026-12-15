@@ -19689,3 +19689,70 @@ def test_the_start_player_offer_is_matched_where_the_question_is_asked(tmpl):
         "nothing matches the start-player offer any more")
     assert "st-choose" in text, (
         "the sheet no longer says why a row that sends something has no rule")
+
+
+@needs_node
+def test_a_confession_box_shows_beside_a_piety_only_while_the_marker_is_decided(tmpl):
+    """The bonus is temporary and the column is not.
+
+    IT EXISTS TO DECIDE ONE MARKER. The engine drops it the moment the marker is awarded, so a
+    "(+2)" standing in the table through the round that follows would be a number about nothing
+    -- and the piety column would silently mean something different for one moment a round.
+
+    THE ROUND END'S OWN READING IS THE WINDOW. While it is live the marker is being decided;
+    dormant is a round being played, and the opening has no marker to award at all.
+
+    Falsify: show it whenever the seats were recorded; show it at the opening; show it dormant;
+    show it on the wrong seat.
+    """
+    pre = "\n".join([
+        "var GEO = {players: [{id:'p1'},{id:'p2'},{id:'p3'},{id:'p4'}]};",
+        "var SEAT_ORDINALS = %s;" % json.dumps(_seat_ordinals()),
+        _function(tmpl, "payeeSeat"),
+        "var ROUND_END = null;",
+        _function(tmpl, "pietyBoost"),
+        "function at(block){ ROUND_END = block; return [0, 1, 2, 3].map(pietyBoost); }",
+    ])
+    def block(kind, boosted):
+        if kind is None:
+            return {"live": False, "kind": None, "steps": []}
+        return {"live": True, "kind": kind, "steps": [
+            {"n": 5, "name": "Start Player", "state": "live", "parts": [
+                {"key": "confession_boxes", "bonus": 2, "boosted": []},
+                {"key": "first_player_marker", "bonus": 2, "boosted": boosted}]}]}
+
+    got = _node(pre, "({ live: at(%s), none: at(%s), dormant: at(%s), opening: at(%s) })" % (
+        json.dumps(block("round_end", ["player_two"])),
+        json.dumps(block("round_end", [])),
+        json.dumps(block(None, [])),
+        json.dumps(block("setup", ["player_two"]))))
+
+    assert got["live"] == [0, 2, 0, 0], (
+        "the bonus is lent to %r rather than to the second seat alone" % got["live"])
+    assert got["none"] == [0, 0, 0, 0]
+    assert got["dormant"] == [0, 0, 0, 0], "a round being played lends piety"
+    assert got["opening"] == [0, 0, 0, 0], "a game being set up lends piety for a marker"
+
+
+def test_the_piety_column_keeps_real_piety_and_the_bonus_stands_beside_it(tmpl):
+    """Two numbers, one of them borrowed, and the cell says which is which.
+
+    THE COLUMN IS REAL PIETY. Adding the two into it would make the table disagree with every
+    other reading of a player's piety for one moment a round, and silently.
+
+    AND IT IS GOLD, WHICH IS WHAT THIS BOARD USES FOR THE THING BEING DECIDED -- and exactly how
+    long the two lasts. The only green in this sheet is a seat's own robe, so a green bonus would
+    put one seat's colour on another seat's row.
+
+    Falsify: add the bonus into the number; drop the parentheses; colour it as a seat.
+    """
+    text = _tmpl_text()
+    seats = _code(_function(text, "drawSeatTable"))
+    assert 'piety.appendChild(document.createTextNode(String(row.piety)))' in seats, (
+        "the piety cell no longer prints real piety on its own:\n%s" % seats)
+    assert '"(+" + boost + ")"' in seats, "the bonus is not drawn in the caps' own grammar"
+    assert "row.piety + boost" not in seats and "boost + row.piety" not in seats, (
+        "the bonus has been added into the column")
+    rule = _rule(text, "#seats .st-boost")
+    assert rule.get("color") == "var(--line)", (
+        "the bonus is drawn in %r rather than the board's own gold" % rule.get("color"))
