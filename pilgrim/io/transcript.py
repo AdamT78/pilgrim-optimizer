@@ -31,6 +31,7 @@ from typing import Any
 
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.actions import GameAction, action_id
+from pilgrim.model.enums import TurnPhase
 from pilgrim.model.state import GameState, TurnProgress
 from pilgrim.rules.transition import (
     apply_action,
@@ -353,6 +354,14 @@ def position_at(transcript: Transcript, index: int | None = None):
 # first turn there is no turn, so this is true at every position there -- and a restart pressed
 # during the opening therefore takes nothing back, rather than reaching into the setup sow of a
 # seat that has already finished one.
+# THE PHASES A ROUND END STANDS IN, which are the only phases a player answers in outside a
+# turn. Named here rather than imported from the board's own reading: this file is what applies
+# decisions, and a projection built on top of it must not be what tells it where a sequence ends.
+_SEQUENCE_PHASES = frozenset(
+    {TurnPhase.START_PLAYER_CONFESSION, TurnPhase.START_PLAYER_SELECTION}
+)
+
+
 def _untouched_turn(state: GameState) -> bool:
     return state.turn_progress == TurnProgress()
 
@@ -381,6 +390,19 @@ class Session:
         # decision's events are kept, and only the last: this is a cache of a position, and the
         # whole game's events belong to the transcript if anything ever wants them.
         self._last_events: tuple[Any, ...] = ()
+        # AND WHAT THE ROUND END HAS DONE SO FAR, WHICH NO SINGLE DECISION HOLDS.
+        #
+        # THE SEQUENCE SPANS SEVERAL DECISIONS AND ALL THE WORK IS IN THE FIRST. The engine
+        # resolves the whole round end inside the action that triggers it and then stops to ask --
+        # the Confession Box of every seat that can reach one, in turn, and then who begins the
+        # next round. So every decision after the first carries only its own answer, and anything
+        # handed the LAST decision's events at the second pause is told that the cap did not
+        # speak, the Ship did not move and the Merchant stayed where he was. All of it happened.
+        #
+        # IT IS NOT A SECOND TRANSCRIPT. The whole game's events belong to the transcript; this is
+        # the events of the sequence the position is standing in, and it empties the moment the
+        # position leaves it.
+        self._round_end_events: tuple[Any, ...] = ()
         # AND THE TWO COUNTS A TURN TAKEN BACK NEEDS, kept as the game is replayed rather than
         # worked out afterwards from the list. See turn_began_at.
         self._taken = 0
@@ -409,6 +431,19 @@ class Session:
         moves nothing on the board that a round end would be drawing.
         """
         return self._last_events
+
+    def round_end_events(self) -> tuple[Any, ...]:
+        """Every event the round end the position stands in has emitted, in the engine's order.
+
+        EMPTY WHENEVER THE POSITION IS NOT IN ONE, which is most of a game: a round end runs from
+        the decision that triggers it to the decision that names the next round's first player,
+        and outside that there is no sequence to describe.
+
+        AND THE OPENING ANSWERS THE SAME WAY BY ITSELF. A game opens in the phase a round end
+        pauses in and emits none of a round end's events there, so this fills with nothing and
+        needs no case of its own.
+        """
+        return self._round_end_events
 
     def offered_actions(self) -> tuple[GameAction, ...]:
         """Every action legal in the position this session is in, enumerated once.
@@ -522,6 +557,14 @@ class Session:
             step = _match(self.offered_steps(), decision.decision_id, turn_step_id)
             self.state = apply_turn_step(self.state, self.config, step)
             self._last_events = ()
+        # AND THE SEQUENCE KEEPS WHAT IT HAS DONE WHILE IT IS STILL STANDING IN ONE. See
+        # `round_end_events`. Asked of the phase the decision landed in rather than of the events
+        # it emitted: "is the game still inside the sequence" is what the question means, and a
+        # decision in the middle of one emits nothing a test of the events could recognise.
+        if self.state.phase in _SEQUENCE_PHASES:
+            self._round_end_events = self._round_end_events + self._last_events
+        else:
+            self._round_end_events = ()
         # AND THE OFFERS GO WITH THE POSITION THEY BELONGED TO. A list kept past the move it was
         # read from would be this file answering for a board that has gone, which is the one
         # thing a cache of a position must never do.

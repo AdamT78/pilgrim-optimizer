@@ -19,6 +19,7 @@ import random
 import pytest
 
 from pilgrim.io.logs import state_to_record
+from pilgrim.model.enums import EventType, TurnPhase
 from pilgrim.io.transcript import (
     KIND_ACTION,
     KIND_TURN_STEP,
@@ -92,6 +93,96 @@ def test_a_session_keeps_what_the_last_decision_did():
         taken += 1
 
     assert taken > 1, "the game did not get far enough to tell one decision from another"
+
+
+# A THREE-PLAYER GAME WHOSE FIRST ROUND END STOPS AT A CONFESSION BOX, three times over, and
+# reaches it in seventeen decisions. The rulebook's fixed timeline never deals a Box -- measured,
+# 0 of 120 games -- so a sequence with more than one pause in it has to be played for.
+SEED_THAT_REACHES_A_CONFESSION_BOX = 2
+
+
+def _to_a_round_end(session: Session, limit: int = 3000) -> None:
+    """Play on until the position stops inside a round end."""
+    rng = random.Random(SEED_THAT_REACHES_A_CONFESSION_BOX * 13 + 1)
+    for _ in range(limit):
+        offers = session.legal()[KIND_ACTION]
+        if not offers:
+            return
+        session.decide(KIND_ACTION, rng.choice(offers)["decision_id"])
+        if session.state.phase is TurnPhase.START_PLAYER_CONFESSION:
+            return
+
+
+def test_a_session_keeps_what_the_whole_round_end_did():
+    """A round end is several decisions and all of its work is in the first.
+
+    THE ENGINE RESOLVES THE WHOLE SEQUENCE INSIDE THE ACTION THAT TRIGGERS IT and then stops to
+    ask: the Confession Box of every seat that can reach one, in turn, and then who begins the
+    next round. So every decision after the first carries only its own answer, and anything
+    handed the LAST decision's events at the second pause is told that the cap did not speak, the
+    Ship did not move and the Merchant stayed where he was. All of it happened. It shipped: the
+    board's panel redrew at the second pause with four of its five steps silent.
+
+    AND IT EMPTIES THE MOMENT THE POSITION LEAVES THE SEQUENCE, which is what keeps it from
+    becoming a second transcript.
+
+    Falsify: keep only the last decision's events; keep them after the sequence ends; accumulate
+    through the turns as well, which would hand a round end the whole game.
+    """
+    session = Session.start(player_count=3, seed=SEED_THAT_REACHES_A_CONFESSION_BOX,
+                            deterministic=False)
+    assert session.round_end_events() == (), "a game nobody has played is inside a round end"
+
+    _to_a_round_end(session)
+    assert session.state.phase is TurnPhase.START_PLAYER_CONFESSION, (
+        "the game did not reach a Confession Box, so this guard is measuring nothing")
+
+    # ---- THE PRESS THAT RAN IT. Everything the round end did belongs to this one decision.
+    ran = session.round_end_events()
+    assert ran == session.last_events(), (
+        "the first decision of a round end holds nothing but its own events")
+    kinds = {event.event_type for event in ran}
+    assert EventType.ROUND_ADVANCE in kinds, (
+        "the decision that ran the round end did not advance the round: %s"
+        % sorted(k.value for k in kinds))
+
+    # ---- AND EVERY ANSWER AFTER IT KEEPS WHAT CAME BEFORE.
+    pauses = 0
+    while session.state.phase in (TurnPhase.START_PLAYER_CONFESSION,
+                                  TurnPhase.START_PLAYER_SELECTION):
+        offers = session.legal()[KIND_ACTION]
+        if not offers:
+            break
+        before = session.round_end_events()
+        session.decide(KIND_ACTION, offers[0]["decision_id"])
+        pauses += 1
+        if session.state.phase not in (TurnPhase.START_PLAYER_CONFESSION,
+                                       TurnPhase.START_PLAYER_SELECTION):
+            break
+        assert session.round_end_events()[: len(before)] == before, (
+            "an answer inside a round end threw away what the sequence had already done")
+        assert len(session.round_end_events()) > len(before), (
+            "an answer inside a round end added nothing, so nothing is being kept")
+        assert EventType.ROUND_ADVANCE in {
+            event.event_type for event in session.round_end_events()}, (
+            "the Ship's own event has gone from a sequence that is still running")
+    assert pauses >= 2, "only %d answer was taken inside the round end" % pauses
+
+    # ---- AND IT EMPTIES ONCE THE GAME IS BACK IN A TURN.
+    assert session.state.phase not in (TurnPhase.START_PLAYER_CONFESSION,
+                                       TurnPhase.START_PLAYER_SELECTION)
+    assert session.round_end_events() == (), (
+        "the round end is over and the session still holds %d of its events"
+        % len(session.round_end_events()))
+
+    # ---- AND A TURN TAKEN AFTERWARDS DOES NOT START FILLING IT AGAIN.
+    offers = session.legal()[KIND_ACTION]
+    if offers:
+        session.decide(KIND_ACTION, offers[0]["decision_id"])
+        if session.state.phase not in (TurnPhase.START_PLAYER_CONFESSION,
+                                       TurnPhase.START_PLAYER_SELECTION):
+            assert session.round_end_events() == (), (
+                "an ordinary turn is being collected as part of a round end")
 
 
 def test_a_transcript_replays_to_the_position_it_came_from(tmp_path):

@@ -156,8 +156,19 @@ def test_what_is_served_is_what_the_projection_says(call):
     assert call("/seats.json")[1] == capture_seats(session.state, session.config)
     # AND THE ROUND END, WHICH ANSWERS EVEN WHEN THERE IS NOT ONE. The panel is on the board
     # either way, so "nothing is running" is a reading the page asks for and not a refusal.
+    #
+    # AND IT IS THE WHOLE SEQUENCE IT IS BUILT FROM, NOT THE LAST PRESS. A round end spans several
+    # decisions and the engine does all the work in the first; handed `last_events`, the panel
+    # went quiet at the second pause. The two are the same thing here -- no round end is running
+    # -- which is why the difference is measured where it exists, in
+    # tests/test_board_round_end_reading.py and tests/test_transcript.py, and named here.
     assert call("/round_end.json")[1] == capture_round_end(
-        session.state, session.config, session.last_events())
+        session.state, session.config, session.round_end_events())
+    asked = (pathlib.Path(__file__).resolve().parents[1]
+             / "tools" / "board_server" / "server.py").read_text(encoding="utf-8")
+    assert "capture_round_end(\n                server.game().state, server.game().config, "\
+           "server.game().round_end_events())" in asked, (
+        "the route is answered from something other than the sequence the position stands in")
 
 
 def test_the_actions_carry_both_kinds_and_the_token_they_were_read_with(call):

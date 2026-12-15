@@ -6034,6 +6034,18 @@ var ALMS_TIMER = null;
 // end with an empty abbey clears the track and puts nothing down.
 var ROUND_END_CLEARED = false;
 var CLEAR_TIMER = null;
+// AND WHICH ROUND'S END HAS BEEN TOLD, so that answering a question inside one does not start it
+// over from the cap.
+//
+// A ROUND END IS SEVERAL DECISIONS AND ONE TELLING. The Confession Box is asked of every seat that
+// can reach one, each answer is a press, and each press comes back with the same round end one
+// step further on. Told again each time, the record wound back to the first block and the groups
+// walked a second time over a board where they had already arrived.
+//
+// THE ROUND IS WHAT NAMES IT. The Ship advances once, inside the sequence, so every pause of one
+// round end reads the same round and the next round end reads another. Null while none has been
+// told, and for the opening, which has no round and is told once by construction.
+var ROUND_END_TOLD_FOR = null;
 
 function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 
@@ -6101,9 +6113,34 @@ function merchantsPart(){
   return null;
 }
 
+// WHICH ROUND THIS READING BELONGS TO, or null for a reading that is not a round end.
+function roundEndRound(){
+  if (!ROUND_END || ROUND_END.kind !== "round_end") return null;
+  return (BUILDINGS && BUILDINGS.round) || null;
+}
+
+// THE WHOLE OF IT TOLD, WITHOUT TELLING IT AGAIN -- every block shown, the figure down, the track
+// clear, and nothing on the board moved, because the board is already where the position put it.
+function roundEndStandsTold(){
+  stopTelling();
+  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
+  ROUND_END_PLACED = true;
+  ROUND_END_CLEARED = true;
+  drawRoundPanel();
+  drawGrid();
+}
+
 function narrateRoundEnd(){
   stopTelling();
   var steps = (ROUND_END && ROUND_END.steps) || [];
+  // THE SAME ROUND END, ONE ANSWER FURTHER ON. Only the question in the last block has changed;
+  // everything above it was told when the sequence arrived and is still true.
+  var round = roundEndRound();
+  if (steps.length && round !== null && round === ROUND_END_TOLD_FOR){
+    roundEndStandsTold();
+    return;
+  }
+  ROUND_END_TOLD_FOR = round;
   if (!steps.length){
     // NOTHING TO TELL AND SOMETHING MAY STILL HAVE MOVED. A round end the board is handed after
     // the fact carries its movements and no sequence to hang them on.
