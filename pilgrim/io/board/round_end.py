@@ -7,9 +7,15 @@ the book does not number resolves inside the step it belongs to -- the neutral a
 Season End, the Trade Routes inside Merchant, the Confession Box and the marker inside Start
 Player -- and none of it is named here.
 
-AND A STEP SAYS THAT IT HAS RESOLVED AND NOT WHAT IT DID. What it did is the log's to tell. That
-is what keeps this reading identical at two seats and at four: a round where four seats returned
-resources and one where nobody did produce the same five lines.
+AND A STEP SAYS WHAT IT DID IN GENERIC WORDS, NOT WHAT THE FIGURES WERE. "The Merchant moves",
+never which tile; "the neutral acolytes move", never from where. The detail is the log's to tell,
+and keeping it there is what lets the panel read the same at two seats and at four.
+
+SO WHAT THIS PUBLISHES IS WHICH PARTS SPOKE, AND THE PAGE SAYS WHAT TO CALL THEM. A round end does
+nine things and most rounds only five of them do anything: whether the cap took anything, whether
+a season ended, whether the groups moved, are facts only the engine's events can settle, and they
+are settled here. The ENGLISH is the board's -- a wording table on the page -- because "Merchant
+moves" is how this board talks and not a rule about the game.
 
 WHERE THE GAME CAN BE STANDING, WHICH IS ONE PLACE. The engine applies a round end inside a single
 action and pauses exactly twice, both of them inside Start Player: the Confession Box, in the turn
@@ -19,7 +25,8 @@ Merchant half-resolved. Pacing the sequence step by step is a different piece of
 the engine to publish the burst as it applies it; this reading is what the panel can be told today.
 """
 
-from pilgrim.model.enums import EventType, TurnPhase
+from pilgrim.model.enums import EventType, RoundEndStep, TurnPhase
+from pilgrim.rules.round_end import round_end_step
 
 # THE RULEBOOK'S OWN STEPS, in its own order and with its own numbers.
 STEPS = ("Excess", "Ship", "Season End", "Merchant", "Start Player")
@@ -32,6 +39,49 @@ PAUSES = {
 }
 
 RESOLVED, LIVE, AHEAD = "done", "live", "ahead"
+
+# THE ENGINE'S NINE UNDER THE RULEBOOK'S FIVE, and the events each one states itself with.
+#
+# THIS IS THE WHOLE OF THE MAPPING AND IT IS WRITTEN DOWN ONCE. Every part belongs to exactly one
+# of the book's steps -- the neutral groups under Season End, the Trade Routes under Merchant
+# where the book puts them, the Confession Box, the marker and the choice under Start Player --
+# and the order here is `ROUND_END_SEQUENCE`'s, so the panel's reading of a round end is the
+# order the engine actually resolved it in.
+#
+# AND "SPOKE" IS AN EVENT AND NEVER A DIFFERENCE BETWEEN TWO POSITIONS. A projection that worked
+# out whether the cap took anything by comparing resources before and after would be deciding
+# something the engine already decided -- and it decides it in these events. Measured over whole
+# games at two, three and four players: the round advance, the Merchant and the marker speak
+# every round; a season end four times a game; the cap between nought and seventeen times; the
+# Trade Routes never, which is what INERT means.
+PARTS = (
+    (RoundEndStep.EXCESS_CAP, "Excess",
+     (EventType.EXCESS_RESOURCE_CAP,)),
+    (RoundEndStep.ROUND_ADVANCE, "Ship",
+     (EventType.ROUND_ADVANCE, EventType.SHIP_ADVANCE)),
+    (RoundEndStep.ALMS_SEASON_END, "Season End",
+     (EventType.ALMS_SEASON_END,)),
+    (RoundEndStep.DUMMY_SEASON_MOVE, "Season End",
+     (EventType.DUMMY_ACOLYTE_MOVE,)),
+    (RoundEndStep.MERCHANT_ADVANCE, "Merchant",
+     (EventType.MERCHANT_ADVANCE,)),
+    (RoundEndStep.TRADE_ROUTE_INCOME, "Merchant",
+     (EventType.TRADE_ROUTE_INCOME,)),
+    (RoundEndStep.CONFESSION_BOXES, "Start Player",
+     (EventType.CONFESSION_BOX_BONUS, EventType.CONFESSION_BOX_DECLINED)),
+    (RoundEndStep.FIRST_PLAYER_MARKER, "Start Player",
+     (EventType.START_PLAYER_MARKER,)),
+    (RoundEndStep.START_PLAYER_SELECTION, "Start Player",
+     (EventType.START_PLAYER_SELECTION,)),
+)
+
+# AND WHICH PART EACH PAUSE IS STANDING IN, beside the words the panel puts on it. Two tables and
+# not one dictionary of pairs, because `asking` is what the panel prints and this is which block
+# the question belongs inside -- the panel needs both and they are different kinds of thing.
+ASKED_BY = {
+    TurnPhase.START_PLAYER_CONFESSION: RoundEndStep.CONFESSION_BOXES,
+    TurnPhase.START_PLAYER_SELECTION: RoundEndStep.START_PLAYER_SELECTION,
+}
 
 # WHICH OF THE RULEBOOK'S STEPS A MOVEMENT BELONGS TO, by the event the engine states it with.
 # The board draws these; the panel names the step they happened under.
@@ -82,13 +132,59 @@ def moves_from(events) -> list[dict]:
 DORMANT = {"live": False, "waiting": None, "asking": None, "steps": [], "moves": []}
 
 
-def _step(index: int, name: str, live_at: int) -> dict:
-    """One line of the panel: its number, its name and how far the sequence has got past it."""
+def _no_neutral_groups(state) -> bool:
+    """Whether this table has neutral groups at all.
+
+    AT FOUR PLAYERS THERE ARE NONE. Every chair is taken, so nothing stands in for an empty one,
+    and the step has no movement to make and no line to draw -- the panel leaves it out rather
+    than printing that nothing happened, because nothing COULD happen.
+
+    ASKED OF THE POSITION AND NOT OF A SEAT COUNT. The board already keys its neutral figures by
+    this same vector, so a `player_count == 4` branch here would be a second way of asking one
+    question, waiting to disagree with the first the day a variant seats four and keeps a group.
+
+    AND ASKED STRAIGHT, WITH NO FALLBACK. This was written `getattr(state, "dummy_acolytes", None)`
+    and then `getattr(groups, "total", None) or ()`, which looked careful and was the opposite:
+    the field is `total_count`, so every table on every round came back with no neutral groups and
+    the step was dropped from the panel at two players as well as at four. A default turned a
+    wrong name into a plausible answer. Nothing here is optional -- a position always has its
+    groups, even when they are empty -- so a missing field should raise and say so.
+    """
+    return state.dummy_acolytes.total_count == 0
+
+
+def _parts_under(block: str, spoken: frozenset, state, asked: object) -> list[dict]:
+    """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
+    out = []
+    for step, under, says in PARTS:
+        if under != block:
+            continue
+        out.append({
+            "key": step.value,
+            # THE ENGINE'S OWN WORD FOR WHETHER THE STEP IS DOING ITS JOB. The Trade Routes are
+            # INERT until the map lands -- the step runs every round and pays nobody -- and a
+            # panel that drew that as an ordinary silence would be hiding a part of the game
+            # that is not built yet. Published rather than inferred from a silent step, because
+            # "did nothing this round" and "does nothing yet" are different sentences.
+            "status": round_end_step(step).status,
+            "spoke": any(kind in spoken for kind in says),
+            # ONLY ONE PART CAN BE MISSING FROM A TABLE, and this is it.
+            "absent": step is RoundEndStep.DUMMY_SEASON_MOVE and _no_neutral_groups(state),
+            "asking": step is asked,
+        })
+    return out
+
+
+def _step(index: int, name: str, live_at: int, parts: list[dict]) -> dict:
+    """One block of the panel: its number, its name, how far the sequence has got past it, and
+    the engine's own parts that resolved under it."""
     if index < live_at:
-        return {"n": index + 1, "name": name, "state": RESOLVED, "word": "Resolved"}
-    if index == live_at:
-        return {"n": index + 1, "name": name, "state": LIVE, "word": "Decision"}
-    return {"n": index + 1, "name": name, "state": AHEAD, "word": "Pending"}
+        said = {"state": RESOLVED, "word": "Resolved"}
+    elif index == live_at:
+        said = {"state": LIVE, "word": "Decision"}
+    else:
+        said = {"state": AHEAD, "word": "Pending"}
+    return dict(said, n=index + 1, name=name, parts=parts)
 
 
 def capture_round_end(state, config, events=()) -> dict:
@@ -100,6 +196,10 @@ def capture_round_end(state, config, events=()) -> dict:
     page asks for every time it takes a position, not an error it recovers from.
     """
     moves = moves_from(events)
+    # WHAT THE ROUND END HAS SAID SO FAR, as a set of kinds. At the first pause the marker has
+    # not been awarded and at the second it has, so the same reading taken twice in one round end
+    # answers differently -- which is the point: a part speaks when the engine says it did.
+    spoken = frozenset(event.event_type for event in events or ())
     asking = PAUSES.get(state.phase)
     if asking is None:
         # A ROUND END CAN BE OVER AND STILL HAVE MOVED SOMETHING. The engine runs the whole
@@ -113,6 +213,8 @@ def capture_round_end(state, config, events=()) -> dict:
         # waiting on somebody. Both pauses wait on a player; nothing else pauses at all.
         "waiting": "player",
         "asking": asking,
-        "steps": [_step(i, name, live_at) for i, name in enumerate(STEPS)],
+        "steps": [_step(i, name, live_at,
+                        _parts_under(name, spoken, state, ASKED_BY.get(state.phase)))
+                  for i, name in enumerate(STEPS)],
         "moves": moves,
     }
