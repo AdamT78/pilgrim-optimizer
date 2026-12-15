@@ -744,3 +744,40 @@ def test_the_box_shows_beside_a_piety_as_soon_as_it_is_bought():
         _AtPhase(TurnPhase.START_PLAYER_SELECTION), None, (_marker("player_two"),))
     assert _boosted(after)["confession_boxes"] == []
     assert _boosted(after)["first_player_marker"] == ["player_two"]
+
+
+def test_the_merchant_says_where_he_set_out_from():
+    """The position has him on the tile he arrived at, so only the event knows the other end.
+
+    A WAGON ANIMATED FROM WHERE HE NOW STANDS ROLLS HIM ONE TILE FURTHER than the game did. The
+    engine resolves the round end inside one action, so the board is always handed the arrival;
+    the departure survives in `MERCHANT_ADVANCE`'s `from_duty` and nowhere else it can reach.
+
+    A DUTY AND NOT A POSITION, because that is what the page calls the tile he stands on. The
+    neutral groups are named by ring position and the Merchant by duty: two vocabularies by
+    appearance, one rule -- each is named the way the thing that moves is keyed.
+
+    Falsify: publish the arrival; read the field off another event; name it by position.
+    """
+    at = _AtPhase(TurnPhase.START_PLAYER_SELECTION)
+    said = _Said(EventType.MERCHANT_ADVANCE, from_duty="produce",
+                 to_duty="construct", to_position="east")
+    parts = {part["key"]: part for step in capture_round_end(at, None, (said,))["steps"]
+             for part in step["parts"]}
+    assert parts["merchant_advance"]["from"] == "produce", (
+        "the Merchant set out from %r" % parts["merchant_advance"]["from"])
+    # AND NOBODY ELSE TRAVELS, so nobody else carries one.
+    travelled = [key for key, part in parts.items() if part["from"]]
+    assert travelled == ["merchant_advance"], "%r also claims to have set out" % travelled
+    # AND A ROUND END WITH NO MERCHANT EVENT CLAIMS NO DEPARTURE.
+    quiet = {part["key"]: part for step in capture_round_end(at, None, ())["steps"]
+             for part in step["parts"]}
+    assert quiet["merchant_advance"]["from"] is None
+    # NOR ONE WHOSE EVENT DOES NOT NAME IT, which is the case the absent one cannot reach: with
+    # no events at all the lookup never runs, so a departure invented inside it would go unseen.
+    nameless = _Said(EventType.MERCHANT_ADVANCE, to_duty="construct", to_position="east")
+    unsaid = {part["key"]: part for step in capture_round_end(at, None, (nameless,))["steps"]
+              for part in step["parts"]}
+    assert unsaid["merchant_advance"]["from"] is None, (
+        "a Merchant event that names no departure was read as %r"
+        % unsaid["merchant_advance"]["from"])
