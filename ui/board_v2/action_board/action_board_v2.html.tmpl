@@ -1325,6 +1325,14 @@ __ORBIT_CSS__
   border:1px solid var(--edge);border-radius:3px;padding:3px 9px;cursor:pointer}
 .rpasks button:hover{color:var(--ink);border-color:var(--line)}
 .rpasks button.yes{background:#2e2718;color:var(--ink);border-color:var(--line)}
+/* HOW LONG IS LEFT TO ANSWER, as a line that runs out from under the answers.
+   TWO PIXELS AND THE PANEL'S OWN GOLD, because it is a clock and not a warning: red would be the
+   board shouting at a table that is only thinking. It is the width that says how long is left.
+   AND ITS WIDTH IS SET IN JS, not animated by a keyframe. The panel is redrawn whenever the
+   reading changes, and an animation would restart from full at every redraw -- which on a board
+   that redraws while a question is open is a clock that never runs out. */
+.rpclock{height:2px;margin-top:7px;background:var(--faint);border-radius:1px;overflow:hidden}
+.rpclock i{display:block;height:100%;background:var(--line)}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -6047,6 +6055,31 @@ var CLEAR_TIMER = null;
 // told, and for the opening, which has no round and is told once by construction.
 var ROUND_END_TOLD_FOR = null;
 
+// HOW LONG A SEAT HAS TO ANSWER THE CONFESSION BOX, and what happens when it runs out.
+//
+// THE BOX ONLY. It is the one question a round end asks of a seat that may have nothing to think
+// about -- most seats decline most of the time -- and a table waiting on somebody who has already
+// decided is the thing this is for. Who begins the next round is a real choice and is left alone.
+//
+// AND IT DECLINES RATHER THAN EXPIRING. A clock that empties and leaves the question standing is
+// a clock that means nothing; this board does not draw things that mean nothing. The press it
+// makes is the Decline the engine is OFFERING -- the same id the button carries, never one the
+// page made up -- so a position where declining is not on the table has no clock at all.
+var BOX_CLOCK_MS = 10000;
+// WHOSE QUESTION IS BEING TIMED AND WHEN IT STARTED. The seat is the identity: one round end asks
+// the Box of each seat in turn, and the clock starts again for each of them rather than running
+// on from the first. Null is no clock running, which is every board but one.
+var BOX_CLOCK_FOR = null;
+var BOX_CLOCK_AT = null;
+var BOX_CLOCK_RAF = null;
+
+// THE CLOCK THE PAGE ALREADY READS. performance.now is monotonic -- it does not jump when the
+// machine's clock is set -- and the board falls back to Date.now where it is missing, which is the
+// same pair the orbit's film is driven from.
+function boxNow(){
+  return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+}
+
 function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 
 function stopTelling(){
@@ -6470,7 +6503,7 @@ function drawRoundBlock(rec, step, index){
     // AND A QUESTION ONLY WHERE THERE IS ONE TO ASK. An empty line is still a line, and the block
     // is measured in lines.
     if (asking.ask) el("div", "rpbask", null, block).textContent = asking.ask;
-    drawRoundAnswers(block, lead && lead.key);
+    drawRoundAnswers(block, lead && lead.key, !untold);
   }
 }
 
@@ -6486,13 +6519,72 @@ function drawRoundLead(block, lead){
   row.appendChild(document.createTextNode(seat.label + " " + (lead.says || "")));
 }
 
+// THE DECLINE THE ENGINE IS OFFERING, or null where it is offering none.
+//
+// READ OFF THE OFFERS AND NOT BUILT. A decision id the page assembled would be the board inventing
+// a move; this is the same answer the button beside it carries.
+function boxDecline(){
+  var answers = confessionAnswers(), i;
+  for (i = 0; i < answers.length; i++) if (!answers[i].yes) return answers[i];
+  return null;
+}
+
+// THE CLOCK STARTS WHEN THE QUESTION IS ON SCREEN, which is not when the board takes the position.
+//
+// THE RECORD LAYS OUT ALL FIVE BLOCKS AND HIDES THE UNTOLD ONES, so the answers exist in the page
+// from the first frame of a telling that runs thirteen seconds. A clock started there would have
+// run out before anybody could read the question it belongs to.
+function startTheBoxClock(seat){
+  if (BOX_CLOCK_FOR === seat && BOX_CLOCK_AT !== null) return;
+  BOX_CLOCK_FOR = seat;
+  BOX_CLOCK_AT = boxNow();
+  if (BOX_CLOCK_RAF === null) BOX_CLOCK_RAF = requestAnimationFrame(runTheBoxClock);
+}
+
+function stopTheBoxClock(){
+  if (BOX_CLOCK_RAF !== null){ cancelAnimationFrame(BOX_CLOCK_RAF); BOX_CLOCK_RAF = null; }
+  BOX_CLOCK_FOR = null;
+  BOX_CLOCK_AT = null;
+}
+
+// HOW MUCH OF IT IS LEFT, 1 to 0.
+function boxClockLeft(){
+  if (BOX_CLOCK_AT === null) return 1;
+  return Math.max(0, 1 - (boxNow() - BOX_CLOCK_AT) / BOX_CLOCK_MS);
+}
+
+function runTheBoxClock(){
+  BOX_CLOCK_RAF = null;
+  var bar = document.querySelector(".rpclock i");
+  // THE LINE WENT, SO THE QUESTION WENT. A redraw that no longer carries a clock is the answer
+  // having been given, by a press or by an earlier run of this.
+  if (!bar || BOX_CLOCK_AT === null) return stopTheBoxClock();
+  var left = boxClockLeft();
+  bar.style.width = (left * 100).toFixed(2) + "%";
+  if (left > 0){
+    BOX_CLOCK_RAF = requestAnimationFrame(runTheBoxClock);
+    return;
+  }
+  var decline = boxDecline();
+  stopTheBoxClock();
+  // AND NOTHING IS SENT IF THERE IS NOTHING TO SEND. The clock is only drawn where a Decline is
+  // offered, so this is the floor rather than a case -- and a board that invented one here would
+  // be answering a question the engine is not asking.
+  if (!decline) return;
+  // THE SAME CUE A PRESSED ANSWER MAKES, because the same thing is happening: an answer is being
+  // given. A move made in silence is the one thing this board does not do.
+  sfxWake();
+  sfx("select");
+  sendDecision("action", decline.id);
+}
+
 // A BUTTON FOR EVERY ANSWER THE ENGINE IS OFFERING, and none for a question it is not.
 //
 // AND IT SAYS SO WHEN IT HAS NONE. A live question with no way to answer it is a board a game
 // cannot be continued from -- which is exactly the state the Confession Box was in before this,
 // with a phase the page had a name for and no press anywhere. The note line is what the board
 // uses to say a thing it cannot draw.
-function drawRoundAnswers(block, key){
+function drawRoundAnswers(block, key, told){
   var answers = roundEndAnswers(key);
   if (!answers.length){
     if (key) DRESS_NOTES.push("the round end is asking about " + key
@@ -6511,6 +6603,20 @@ function drawRoundAnswers(block, key){
       sendDecision("action", answer.id);
     };
   });
+  drawBoxClock(block, key, told);
+}
+
+// THE LINE UNDER THE BOX'S ANSWERS, AND NOWHERE ELSE.
+//
+// NOT WHILE THE BLOCK IS STILL HIDDEN, which is the whole reason the telling is passed in: the
+// record lays out all five blocks from the first frame and hides the ones it has not reached, so
+// a clock drawn there would be counting down a question nobody can see.
+function drawBoxClock(block, key, told){
+  if (key !== "confession_boxes" || !told || !boxDecline()) return stopTheBoxClock();
+  var seat = roundEndAsked();
+  startTheBoxClock(seat);
+  var bar = el("div", "rpclock", null, block);
+  el("i", null, {width: (boxClockLeft() * 100).toFixed(2) + "%"}, bar);
 }
 
 function drawMarks(){
