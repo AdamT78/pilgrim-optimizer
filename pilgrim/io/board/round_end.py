@@ -26,7 +26,7 @@ the engine to publish the burst as it applies it; this reading is what the panel
 """
 
 from pilgrim.model.enums import EventType, RoundEndStep, TurnPhase
-from pilgrim.rules.round_end import round_end_step
+from pilgrim.rules.round_end import CONFESSION_BOX_PIETY_BONUS, round_end_step
 
 # THE RULEBOOK'S OWN STEPS, in its own order and with its own numbers.
 STEPS = ("Excess", "Ship", "Season End", "Merchant", "Start Player")
@@ -102,6 +102,23 @@ PARTS = (
 # does not hold.
 NAMES = {
     RoundEndStep.ALMS_SEASON_END: "winner",
+}
+
+# AND WHICH PART CARRIES A LIST OF SEATS, which exactly one does and for one reason.
+#
+# THE MARKER GOES TO THE HIGHEST EFFECTIVE PIETY, which is real piety plus the Confession Box's
+# two for anyone who spent on it. So a seat showing four can take the marker off a seat showing
+# five, and the table gives no hint why -- the bonus is temporary and the piety column is real
+# piety. The seats who bought it are the explanation, and the board prints them beside their
+# piety for as long as the marker is being decided.
+#
+# READ OFF THE MARKER'S OWN EVENT AND NOT OFF THE POSITION. `start_player_confession_used` is
+# cleared the instant the marker is awarded -- by the same transition that creates the pause the
+# board is standing in -- so by the time a page can ask, the position no longer knows. The event
+# that awarded it lists them, which is the only place the whole set survives: each player answered
+# on a decision of their own, so no single position's events hold more than the last one's.
+BONUS_PLAYERS = {
+    RoundEndStep.FIRST_PLAYER_MARKER: (EventType.START_PLAYER_MARKER, "confession_bonus_players"),
 }
 
 # AND WHICH PART EACH PAUSE IS STANDING IN, beside the words the panel puts on it. Two tables and
@@ -209,6 +226,25 @@ def _named_by(step, says, events) -> str | None:
     return None
 
 
+def _bonus_seats(step, events) -> list[str]:
+    """The seats that bought the Confession Box's piety, or an empty list for the eight that
+    cannot.
+
+    A COMMA-JOINED STRING IS WHAT THE ENGINE WRITES and a list is what a page can draw, so the
+    splitting happens once and here. An empty field is no seats and not one seat called "".
+    """
+    known = BONUS_PLAYERS.get(step)
+    if known is None:
+        return []
+    kind, field = known
+    for event in events:
+        if event.event_type is not kind:
+            continue
+        said = str(dict(event.details).get(field) or "")
+        return [seat for seat in said.split(",") if seat]
+    return []
+
+
 def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
@@ -229,6 +265,10 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             "spoke": any(kind in spoken for kind in says),
             # ONLY ONE PART CAN BE MISSING FROM A TABLE, and this is it.
             "absent": step is RoundEndStep.DUMMY_SEASON_MOVE and _no_neutral_groups(state),
+            # AND THE SEATS THAT BOUGHT THE BOX'S PIETY, on the one part that can have any. The
+            # amount is the rules' own number rather than a 2 written on the page.
+            "bonus": CONFESSION_BOX_PIETY_BONUS,
+            "boosted": _bonus_seats(step, events or ()),
             "asking": step is asked,
         })
     return out

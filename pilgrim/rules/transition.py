@@ -415,7 +415,7 @@ _BANK_REPLACED_RESOURCES: tuple[str, ...] = ("wheat", "stone", "piety")
 _BUILDING_GUILD = "guild"
 _BUILDING_PULPIT = "pulpit"
 _BUILDING_CONFESSION_BOX = "confession_box"
-_CONFESSION_BOX_TEMPORARY_PIETY_BONUS = 2
+CONFESSION_BOX_PIETY_BONUS = 2
 _WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS: frozenset[str] = frozenset(
     {
         _BUILDING_PULPIT,

@@ -14,11 +14,13 @@ import re
 import random
 
 from pilgrim.io.board.round_end import (
-    ASKED_BY, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SETUP_PARTS, SETUP_STEPS, STEPS,
-    capture_round_end)
+    ASKED_BY, BONUS_PLAYERS, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SETUP_PARTS,
+    SETUP_STEPS, STEPS, capture_round_end)
+from pilgrim.rules.round_end import CONFESSION_BOX_PIETY_BONUS
 from pilgrim.rules.round_end import ROUND_END_SEQUENCE
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.enums import TurnPhase
+from pilgrim.io.transcript import KIND_ACTION, Session
+from pilgrim.model.enums import EventType, RoundEndStep, TurnPhase
 from pilgrim.rules.transition import apply_action, legal_actions
 from pilgrim.setup.generator import generate_setup_scenario
 
@@ -589,3 +591,122 @@ def test_the_opening_has_no_movements_to_draw():
         _AtPhase(TurnPhase.SETUP_SOW, opening=True, start_player=_Seat("PLAYER_ONE"),
                  active=_Seat("PLAYER_TWO")), None)
     assert opening["moves"] == []
+
+
+# ---- WHAT A CONFESSION BOX LENT, AND TO WHOM ----------------------------------------------------
+
+
+class _Said:
+    """One event, as the engine shapes one: a kind and a tuple of pairs."""
+
+    def __init__(self, event_type, **details):
+        self.event_type = event_type
+        self.details = tuple(details.items())
+
+
+def _marker(bonus_players: str):
+    return _Said(EventType.START_PLAYER_MARKER, highest_effective_piety=6,
+                 confession_bonus_players=bonus_players)
+
+
+def _boosted(block: dict) -> dict:
+    return {part["key"]: part.get("boosted") for step in block["steps"] for part in step["parts"]}
+
+
+def test_the_seats_that_bought_the_boxs_piety_are_read_off_the_marker_that_used_them():
+    """The comma-joined field becomes a list, and an empty one is nobody.
+
+    AN EMPTY STRING SPLIT NAIVELY IS ONE SEAT CALLED "", which the board would then look up, fail
+    to place, and draw a bonus beside nothing. The split drops the empties here, once.
+
+    Falsify: split without dropping empties; read the field off another event; report the string.
+    """
+    at = _AtPhase(TurnPhase.START_PLAYER_SELECTION)
+    two = _boosted(capture_round_end(at, None, (_marker("player_one,player_two"),)))
+    assert two["first_player_marker"] == ["player_one", "player_two"]
+    none = _boosted(capture_round_end(at, None, (_marker(""),)))
+    assert none["first_player_marker"] == [], "an empty field became %r" % (
+        none["first_player_marker"],)
+    silent = _boosted(capture_round_end(at, None, ()))
+    assert silent["first_player_marker"] == [], "a round end with no marker event lent piety"
+
+
+def test_only_the_marker_can_say_who_bought_the_boxs_piety():
+    """One part carries the list, because one step is where the bonus is spent.
+
+    THE BOX'S OWN STEP CANNOT SAY IT. Each player answers on a decision of their own, so no
+    single position's events hold more than the last one's -- the whole set survives in exactly
+    one place, the event that awarded the marker using them.
+
+    Falsify: file the list under the Confession Box; under every part; under none.
+    """
+    assert set(BONUS_PLAYERS) == {RoundEndStep.FIRST_PLAYER_MARKER}, (
+        "the bonus list is filed under %r" % sorted(step.value for step in BONUS_PLAYERS))
+    boosted = _boosted(capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION), None, (_marker("player_one"),)))
+    carried = [key for key, seats in boosted.items() if seats]
+    assert carried == ["first_player_marker"], "%r also carried seats" % carried
+
+
+def test_the_amount_lent_is_the_rules_number_and_not_a_second_copy_of_it():
+    """Two is pilgrim/rules/round_end.py's, and the board prints what it is told.
+
+    A 2 ON THE PAGE WOULD BE THE RULES' NUMBER SPELLED SOMEWHERE NOTHING CHECKS, and the day the
+    Box lends three the board would go on saying two, confidently, for as long as nobody looked.
+
+    AND COMPARING THE VALUE CANNOT CATCH THAT, which is why the source is read as well. A literal
+    2 in the projection equals the constant today and equals it in this assertion too -- the
+    guard and the fault agree, and the test passes. A mutation showed exactly that. What has to
+    be held is where the number comes from.
+
+    Falsify: write the number in the projection; drop it from the reading; compare only the value.
+    """
+    block = capture_round_end(_AtPhase(TurnPhase.START_PLAYER_SELECTION), None, (_marker(""),))
+    for step in block["steps"]:
+        for part in step["parts"]:
+            assert part["bonus"] == CONFESSION_BOX_PIETY_BONUS, (
+                "%s publishes a bonus of %r" % (part["key"], part["bonus"]))
+
+    source = (pathlib.Path(__file__).resolve().parents[1]
+              / "pilgrim" / "io" / "board" / "round_end.py").read_text(encoding="utf-8")
+    assert "CONFESSION_BOX_PIETY_BONUS" in source, (
+        "the projection no longer asks the rules what a Box lends")
+    assert not re.search(r'"bonus":\s*\d', source), (
+        "the projection publishes a bonus it wrote down itself")
+
+
+def test_a_real_game_reaches_a_marker_awarded_on_a_box_and_says_so():
+    """Measured, because the field this rests on is one the engine could rename in silence.
+
+    THE POSITION HAS ALREADY FORGOTTEN BY THEN. `start_player_confession_used` is cleared by the
+    very transition that creates the pause the board is standing in, so a projection that asked
+    the position would report nobody at exactly the moment the question is asked. The event is
+    the only place it survives, and this drives a game that proves the event carries it.
+
+    Falsify: read the list off the position; off an event the pause does not carry.
+    """
+    seen = []
+    for seed in (2, 8, 15):
+        session = Session.start(player_count=2, seed=seed, deterministic=False)
+        if "confession_box" not in {name for name, _ in session.state.building_availability}:
+            continue
+        rng = random.Random(seed)
+        for _ in range(4000):
+            actions = session.legal()[KIND_ACTION]
+            if not actions:
+                break
+            session.decide(KIND_ACTION, rng.choice(actions)["decision_id"])
+            block = capture_round_end(session.state, session.config, session.last_events())
+            if not block["live"] or block["kind"] != ROUND_END:
+                continue
+            for seats in _boosted(block).values():
+                if seats:
+                    seen.append((seed, tuple(seats)))
+                    break
+            if seen:
+                break
+        if seen:
+            break
+    assert seen, (
+        "no game reached a marker awarded on a Confession Box, so the field this rests on was "
+        "never exercised")

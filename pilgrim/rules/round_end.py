@@ -21,7 +21,11 @@ from pilgrim.rules.validation import TransitionValidationError
 
 EXCESS_RESOURCE_CAP = 6
 _BUILDING_CONFESSION_BOX = "confession_box"
-_CONFESSION_BOX_TEMPORARY_PIETY_BONUS = 2
+#: How much piety a Confession Box lends for the marker, and nothing else. It is public because
+#: the board has to print it: a seat that used one shows "(+2)" beside its piety while the marker
+#: is being decided, and a 2 written on the page would be the rules' number spelled a second time
+#: somewhere nothing checks.
+CONFESSION_BOX_PIETY_BONUS = 2
 
 
 def apply_excess_resource_caps(
@@ -413,8 +417,8 @@ def apply_start_player_confession_box(
                     player=actor.name.lower(),
                     source=expected_source,
                     base_piety=base_piety,
-                    temporary_bonus=_CONFESSION_BOX_TEMPORARY_PIETY_BONUS,
-                    effective_piety=base_piety + _CONFESSION_BOX_TEMPORARY_PIETY_BONUS,
+                    temporary_bonus=CONFESSION_BOX_PIETY_BONUS,
+                    effective_piety=base_piety + CONFESSION_BOX_PIETY_BONUS,
                 ),
             )
         )
@@ -472,7 +476,7 @@ def award_first_player_marker(
     events: list[GameEvent] = []
 
     def effective_piety(player_id: PlayerId) -> int:
-        bonus = _CONFESSION_BOX_TEMPORARY_PIETY_BONUS if player_id in bonus_players else 0
+        bonus = CONFESSION_BOX_PIETY_BONUS if player_id in bonus_players else 0
         return state.player_state(player_id).piety + bonus
 
     effective_piety_by_player = {player: effective_piety(player) for player in players}
