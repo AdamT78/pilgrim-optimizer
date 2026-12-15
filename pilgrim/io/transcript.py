@@ -372,6 +372,15 @@ class Session:
         loaded = _loaded(transcript.setup, pathlib.Path(self._workspace.name))
         self.config = loaded.config
         self.state = loaded.state
+        # AND WHAT THE LAST DECISION DID, WHICH IS THE ONE THING A POSITION CANNOT SAY.
+        #
+        # A position is where the game stands; a movement is the difference between two of them,
+        # and the engine states every movement it makes as an event. The board draws the neutral
+        # acolytes walking from tile to tile and must not work that out by diffing two positions
+        # -- that is the board deciding something the engine already decided. So the last
+        # decision's events are kept, and only the last: this is a cache of a position, and the
+        # whole game's events belong to the transcript if anything ever wants them.
+        self._last_events: tuple[Any, ...] = ()
         # AND THE TWO COUNTS A TURN TAKEN BACK NEEDS, kept as the game is replayed rather than
         # worked out afterwards from the list. See turn_began_at.
         self._taken = 0
@@ -392,6 +401,14 @@ class Session:
             player_count=player_count, seed=seed, deterministic=deterministic
         )
         return cls(Transcript(setup=Setup(player_count, seed, scenario, deterministic)))
+
+    def last_events(self) -> tuple[Any, ...]:
+        """What the last decision did, as the engine said it.
+
+        Empty before any decision, and empty after a turn step, which commits part of a turn and
+        moves nothing on the board that a round end would be drawing.
+        """
+        return self._last_events
 
     def offered_actions(self) -> tuple[GameAction, ...]:
         """Every action legal in the position this session is in, enumerated once.
@@ -498,10 +515,13 @@ class Session:
                 if action is None:
                     raise
                 self._older_spellings.append(self._taken)
-            self.state = apply_action(self.state, action, self.config).state
+            result = apply_action(self.state, action, self.config)
+            self.state = result.state
+            self._last_events = tuple(result.events)
         else:
             step = _match(self.offered_steps(), decision.decision_id, turn_step_id)
             self.state = apply_turn_step(self.state, self.config, step)
+            self._last_events = ()
         # AND THE OFFERS GO WITH THE POSITION THEY BELONGED TO. A list kept past the move it was
         # read from would be this file answering for a board that has gone, which is the one
         # thing a cache of a position must never do.
