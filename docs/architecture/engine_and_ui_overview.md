@@ -629,7 +629,11 @@ separate questions off the one reading.
 
 **The neutral groups now walk.** `walkTheNeutrals` draws the movements of a season end: one figure
 at a time, in the order the engine made them, each stepping round the ring past every tile it leaps
-over, landing with `sfx("place")` — the sound an acolyte makes when it is sown. The destination
+over, landing with `sfx("place")` — the sound an acolyte makes when it is sown. At the sow's own
+tempo, too: `SOW_STEP_MS` is half a second between acolytes and a figure crosses one tile in that
+beat, so a season end runs at the rhythm a player's own sowing runs at rather than at a second
+number beside it. Asked for less motion it gives the travel up and keeps the result, the way a sow
+resolved at once does. The destination
 gives up its drawn figure for as long as the walk carries it, so a tile never shows the two neutral
 acolytes the rules do not allow. It is kicked by the press that sent the decision and by nothing
 else: the first draw and a restart are the board arriving at a position rather than somebody moving

@@ -19049,11 +19049,76 @@ def test_a_neutral_lands_with_the_sound_an_acolyte_lands_with(tmpl):
     rather than once a figure.
     """
     walk = _function(_tmpl_text(), "walkTheNeutrals")
-    assert walk.count('sfx("place")') == 1, (
-        "a walk plays the landing sound %d times" % walk.count('sfx("place")'))
-    land = walk[walk.index("function land()"):]
-    assert 'sfx("place");' in land[:land.index("function frame(")], (
-        "the landing sound is not fired where the figure lands")
+    # ONCE A FIGURE WHEN IT TRAVELS, AND ONCE FOR THE PAIR WHEN IT DOES NOT. The cue is fired in
+    # `land`, which runs per movement, and in the one place that gives the travel up -- the
+    # bargain made for a viewer who asked for less motion, where two cues half a second apart
+    # would be the noise a sow resolved at once already avoids. Those are the only two, which is
+    # what stops a third appearing on the lift.
+    assert walk.count('sfx("place")') == 2, (
+        "a walk plays the landing sound %d times, not once a landing and once for a walk given "
+        "up" % walk.count('sfx("place")'))
+    land = walk[walk.index("function land()"):walk.index("function frame(")]
+    assert land.count('sfx("place");') == 1, (
+        "the landing sound is not fired exactly once where the figure lands")
+    assert walk[:walk.index("function next(")].count('sfx("place")') == 1, (
+        "a walk that travels fires a second cue before anybody has landed")
+
+
+def test_a_neutral_walks_at_the_tempo_an_acolyte_is_sown_at(tmpl):
+    """One tile per beat, and the beat is the sow's -- not a second number beside it.
+
+    THE EAR ALREADY KNOWS THIS BOARD'S RHYTHM. `SOW_STEP_MS` is half a second between acolytes and
+    it is why the automatic sow is paced rather than resolved at once: at that speed they land one
+    at a time and the cue has room to be a rhythm. A neutral acolyte being put down on a duty tile
+    is the same event with the same sound, so it is the same beat -- a figure crosses one tile in
+    it, and the board rests for one more between the two movements of a season end.
+
+    IT HAD A TEMPO OF ITS OWN FOR AN AFTERNOON and that tempo was quicker than the sow. Reported
+    from the board as the acolytes moving too fast, which is exactly what a second number for one
+    fact gets you: not a disagreement anything can detect, just two rhythms in one drawing.
+
+    Falsify: give the walk its own duration again; pace a whole movement rather than each tile;
+    rest for something other than a beat between the two.
+    """
+    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    assert "SOW_STEP_MS * (path.length - 1)" in walk, (
+        "a walk is no longer timed at one tile to the sow's beat:\n%s"
+        % "\n".join(ln for ln in walk.split("\n") if "now - began" in ln or "Math.min(1" in ln))
+    assert "setTimeout(next, SOW_STEP_MS);" in walk, (
+        "the board no longer rests a beat between the two movements")
+    # AND NO SECOND NUMBER ANYWHERE IN IT. A duration the walk carries itself is the fault this
+    # guard exists for, and it would not fail either assertion above.
+    assert not re.search(r"\b(WALK_LEG|WALK_REST|WALK_TRAVEL)\b", _tmpl_text()), (
+        "the walk has a tempo of its own again")
+    assert not re.search(r"setTimeout\(next, *\d", walk), (
+        "the rest between movements is written as a literal")
+
+
+def test_a_walk_gives_up_its_travel_when_less_motion_is_asked_for(tmpl):
+    """The same bargain the sow makes: the travel goes and the result stays.
+
+    THE RESULT IS ALREADY ON THE BOARD, which is what makes this cheap. The position the page
+    holds is the one AFTER the round end, so the figures are standing where the engine put them
+    before anything is drawn -- the walk is the only thing being given up, and giving it up needs
+    no redraw at all. One cue says the groups moved.
+
+    AND IT IS ASKED OF `lessMotion`, which is the page's one reader of the preference. A walk that
+    tested the media query itself would be a second spelling of it, and the two would answer
+    differently the day the preference is read some other way.
+
+    Falsify: travel anyway; stay silent as well as still; ask the media query a second time.
+    """
+    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    assert "lessMotion()" in walk, "a walk ignores a request for less motion"
+    quiet = walk[walk.index("lessMotion()"):]
+    assert 'sfx("place")' in quiet[:quiet.index("function next(")], (
+        "a walk given up in silence says nothing happened")
+    assert "matchMedia" not in walk, (
+        "the walk reads the preference for itself rather than asking lessMotion")
+    # BEFORE ANYTHING IS DRAWN. Asked inside the per-movement step it would place a figure, take
+    # it off again and call that reduced motion.
+    assert walk.index("lessMotion()") < walk.index("function next("), (
+        "the preference is asked after the walk has already begun")
 
 
 def test_drawing_a_pile_and_walking_a_figure_measure_from_one_place(tmpl):

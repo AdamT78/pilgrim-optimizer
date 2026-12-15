@@ -12150,17 +12150,18 @@ function dummiesAt(slug){
 // a tile and neither stacks on itself -- guarded in tests/test_dummy.py -- so the board never has
 // to be told which group a figure belongs to before it can point at one.
 
-// HOW LONG A FIGURE TAKES OVER ONE TILE, AND HOW LONG THE BOARD RESTS BETWEEN TWO OF THEM.
+// AT THE SOW'S OWN TEMPO, WHICH IS NOT A SECOND NUMBER.
+//
+// SOW_STEP_MS IS HALF A SECOND BETWEEN ACOLYTES -- the beat the automatic sow places on, and the
+// rhythm this board is already known by. A neutral acolyte crosses ONE TILE in that beat and the
+// board rests for one more between the two movements, so a season end runs at exactly the pace a
+// player's own sowing runs at. The walk had a tempo of its own for an afternoon and it was quicker
+// than the sow: reported from the board as the acolytes moving too fast.
 //
 // PER TILE AND NOT PER MOVEMENT, because the two movements of a season end are rarely the same
 // distance -- one group may step onto the next tile while the other leaps three -- and a fixed
 // duration makes the long one a dash and the short one a crawl. Priced by the ground covered, a
 // leap simply takes longer, which is what it looks like across a table.
-//
-// A season end moves two, north's group and then south's, and the rest between is what makes it
-// read as two movements rather than one blur. A round end is the slowest thing that happens on
-// this board and hurrying it is what made it unreadable.
-var WALK_LEG = 420, WALK_REST = 450;
 
 // THE FIGURES THAT ARE ON THEIR WAY, counted by the tile they are walking TO. See dummiesAt, which
 // is the only reader: a destination gives up its drawn figure for as long as this carries one.
@@ -12255,6 +12256,11 @@ function walkTheNeutrals(moves, then){
   var queue = [], all = moves || [], i;
   for (i = 0; i < all.length; i++) if (all[i].what === "neutral") queue.push(all[i]);
   function done(){ if (then) then(); }
+  // ASKED FOR LESS MOTION, SO THE TRAVEL GOES AND THE RESULT STAYS -- the same bargain sowRunOn
+  // makes when it takes every forced step at once. There is nothing to redraw: the position the
+  // board is holding already has the figures where the engine put them, so the walk is the only
+  // thing being given up. One cue, because two at once is not a rhythm.
+  if (queue.length && lessMotion()){ sfx("place"); return done(); }
   function next(){
     if (!queue.length) return done();
     var m = queue.shift();
@@ -12285,11 +12291,11 @@ function walkTheNeutrals(moves, then){
       // A second voice for the same event would be the board claiming the two are different
       // things.
       sfx("place");
-      setTimeout(next, WALK_REST);
+      setTimeout(next, SOW_STEP_MS);
     }
     function frame(now){
       if (!began) began = now;
-      var p = Math.min(1, (now - began) / (WALK_LEG * (path.length - 1)));
+      var p = Math.min(1, (now - began) / (SOW_STEP_MS * (path.length - 1)));
       var spot = walkAlong(path, walkEase(p));
       fig.style.left = px(spot.x - from.fw / 2);
       fig.style.top = px(spot.y - from.fh);
