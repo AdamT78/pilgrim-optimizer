@@ -8406,6 +8406,45 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
         % rec["rounds_to_season_end"])
 
 
+def test_the_panel_is_told_where_the_round_end_stands(tmpl):
+    """The reading comes from the position, like every other region of the board.
+
+    pilgrim/io/board/round_end.py answers at every position -- the panel is on the board whether
+    or not a round is ending -- so the page is where "nothing is running" becomes the dormant
+    state, and it is one function rather than a test spelled out at each caller.
+
+    Falsify: build the block on the page; read it from anywhere but the position; treat a
+    dormant answer as a round end, which would draw five pending steps all game.
+    """
+    body = _rule_free(tmpl)
+    assert 'askServer("/round_end.json")' in body, (
+        "the page never asks the server where the round end stands")
+    taking = _code(_function(tmpl, "takeThePosition"))
+    assert "ROUND_END = roundEndFrom(got[" in taking, (
+        "the position does not set the panel's reading:\n%s" % taking)
+    turning = _code(_function(tmpl, "roundEndFrom"))
+    assert "block.live" in turning, (
+        "the page does not ask whether a round end is running:\n%s" % turning)
+
+    # AND THE DORMANT ANSWER IS NOT A ROUND END, which is the whole of that function's job.
+    said = _node("\n".join([
+        _function(tmpl, "roundEndFrom"),
+    ]), "({dormant: roundEndFrom({live: false, steps: []}),"
+        " absent: roundEndFrom(null),"
+        " running: roundEndFrom({live: true, steps: [{name: 'Excess'}]})})")
+    assert said["dormant"] is None, "a dormant reading was taken for a round end"
+    assert said["absent"] is None, "a server with no such route was taken for a round end"
+    assert said["running"]["steps"][0]["name"] == "Excess", (
+        "a running round end was dropped: %s" % said["running"])
+
+    # ---- AND THE PANEL DRAWS ONE LINE PER STEP, with the live one marked.
+    panel = _code(_function(tmpl, "drawRoundPanel"))
+    assert "steps.forEach" in panel, (
+        "the panel does not draw a line per step the reading carries:\n%s" % panel)
+    assert 'el("div", "rprow "' in panel, (
+        "the panel's steps are not rows:\n%s" % panel)
+
+
 def test_looking_and_acting_are_in_two_frames(pool, geo, tmpl):
     """THE MAP IS A VIEW OF THE BOARD. REDO AND CONFIRM ARE THINGS YOU DO TO A TURN.
 

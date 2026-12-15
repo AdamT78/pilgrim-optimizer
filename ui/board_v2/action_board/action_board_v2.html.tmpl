@@ -5609,9 +5609,16 @@ function drawLogo(){
   else e.onload = place;
 }
 
-// WHAT THE ENGINE WOULD PUBLISH FOR THE PANEL, AND DOES NOT YET. Null is the dormant state and
-// the only state the board can be in today; see drawRoundPanel for the shape.
-var ROUND_END = null;
+// WHERE THE ROUND END STANDS, from pilgrim/io/board/round_end.py. Null is the dormant state:
+// a round is being played and the panel carries the season clock instead. A recording is a
+// position like any other, so the build fills this the same way a served game refreshes it.
+var ROUND_END = roundEndFrom(__ROUND_END__);
+
+// AND WHAT COUNTS AS NOTHING RUNNING. The reading always answers -- the panel is on the board
+// either way -- so the page, not the server, is where "no round end" becomes the dormant state.
+function roundEndFrom(block){
+  return block && block.live ? block : null;
+}
 
 function drawRound(){
   unbuild("#roundline");
@@ -12748,7 +12755,11 @@ function findTheGame(then){
       // walk over a recording is still the only thing that button has ever done.
       askServer("/sow.json").then(function(tree){ return tree; }, function(){ return null; }),
       position,
-      askServer("/actions.json")
+      askServer("/actions.json"),
+      // AND WHERE THE ROUND END STANDS. Allowed to be absent like the sow: an older server has
+      // no such route, and a board that refused to draw a position over it would be refusing
+      // the whole game for the sake of one panel.
+      askServer("/round_end.json").then(function(block){ return block; }, function(){ return null; })
     ]);
   }).then(function(got){
     takeThePosition(got);
@@ -12762,6 +12773,7 @@ function findTheGame(then){
 function takeThePosition(got){
   BUILDINGS = dressBuildings(got[0]);
   SEATS = dressSeats(got[1]);
+  ROUND_END = roundEndFrom(got[5]);
   // AND THE BOARD ITSELF, WHICH THE TWO COLUMNS ABOVE ARE NOT. Without this a served game drew
   // its buildings and its seat tables from the position and its wheel from the lab controls --
   // two rows in the seat table, four colours of acolytes on the ring, and nothing on screen

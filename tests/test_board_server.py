@@ -23,7 +23,7 @@ import urllib.request
 
 import pytest
 
-from pilgrim.io.board import capture_buildings, capture_seats
+from pilgrim.io.board import capture_buildings, capture_round_end, capture_seats
 from pilgrim.io.board.offers import ANSWERS, QUESTIONS, answers_for
 from pilgrim.io.transcript import _plain
 from pilgrim.model.actions import FullTurnAction, action_id
@@ -89,7 +89,7 @@ def call():
 
 
 READS = ("/state.json", "/buildings.json", "/seats.json", "/sow.json",
-         "/actions.json", "/duty.json", "/transcript.json")
+         "/actions.json", "/duty.json", "/transcript.json", "/round_end.json")
 
 
 def test_before_a_game_every_question_says_there_is_no_game(call):
@@ -154,6 +154,9 @@ def test_what_is_served_is_what_the_projection_says(call):
     session = call.server.session
     assert call("/buildings.json")[1] == capture_buildings(session.state, session.config)
     assert call("/seats.json")[1] == capture_seats(session.state, session.config)
+    # AND THE ROUND END, WHICH ANSWERS EVEN WHEN THERE IS NOT ONE. The panel is on the board
+    # either way, so "nothing is running" is a reading the page asks for and not a refusal.
+    assert call("/round_end.json")[1] == capture_round_end(session.state, session.config)
 
 
 def test_the_actions_carry_both_kinds_and_the_token_they_were_read_with(call):
