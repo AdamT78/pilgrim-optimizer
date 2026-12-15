@@ -229,6 +229,21 @@ SEASON_MARCH: dict[int, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]] = {
 }
 
 
+def _runs_on_the_ring(held: tuple[int, ...]) -> int:
+    """How many unbroken runs of held tiles there are, counting the wrap as one ring.
+
+    Two groups standing apart are two runs; two groups touching are one, which is the shape
+    that says the gap the leaping needs has closed.
+    """
+    # INDEX 0 IS NOT A TILE. The vector is one longer than the ring because the positions are
+    # numbered from one, and counting the unused slot as an empty tile breaks the wrap -- a group
+    # standing on the last tile and the first would read as two runs instead of one.
+    ring = held[1:]
+    if not any(ring):
+        return 0
+    return sum(1 for i in range(len(ring)) if ring[i] and not ring[i - 1])
+
+
 def _where(vector: tuple[int, ...]) -> tuple[str, ...]:
     from pilgrim.model.enums import position_name
 
@@ -270,6 +285,53 @@ def test_the_first_season_move_is_the_one_on_the_table() -> None:
 
     assert moves[2] == {"north_group": (1, 4), "south_group": (5, 8)}
     assert moves[3] == {"north_group": (1, 3), "south_group": (5, 7)}
+
+
+def test_no_duty_tile_ever_carries_two_neutral_acolytes() -> None:
+    """The invariant the BOARD rests on, and it rests on it twice over.
+
+    A tile carrying one neutral is a figure the drawing can point at: "the neutral acolyte on
+    Produce" names exactly one of them, so a movement can be drawn from a tile to a tile without
+    the board having to know which group a figure belongs to. The moment a tile could carry two
+    identical grey figures, "which one moved" is a question the drawing cannot answer and the
+    board would have to be told the groups apart.
+
+    IT HOLDS FOR TWO REASONS AND BOTH ARE NEEDED. A group never stacks on itself, because the
+    rearmost leaps to the next tile THAT GROUP DOES NOT HOLD. And the two groups never meet,
+    because each advances exactly one tile a season from a fixed seeding four apart on an
+    eight-tile ring -- the gap is an invariant of the march, not an accident of a game. The
+    second half is the one that is easy to lose: the rule asks nothing about the other group,
+    so nothing in the move itself would stop north landing on south.
+
+    Falsify: seed the groups closer together, or give one of them a march the other does not
+    have, and some season lands two neutrals on one tile.
+    """
+    for players in (2, 3, 4):
+        groups = seed_dummy_groups(players)
+        for season in range(5):            # the seeding, then each of the four season ends
+            north = tuple(groups.north_group)
+            south = tuple(groups.south_group)
+            both = [index for index, (n, s) in enumerate(zip(north, south)) if n and s]
+            assert not both, (
+                "at %d players, after %d season ends both groups stand on %s"
+                % (players, season, _where(tuple(1 if i in both else 0 for i in range(len(north))))))
+            crowded = [count for count in groups.total_vector if count > 1]
+            assert not crowded, (
+                "at %d players, after %d season ends a tile carries %d neutral acolytes"
+                % (players, season, max(crowded)))
+            # AND THE EMPTY TILE BETWEEN THEM, which is what the leaping lands in. Six neutrals
+            # on eight tiles leaves exactly two free, one on each side of the ring, and that is
+            # the whole of the room the march has: seed a fourth acolyte into each group at two
+            # players and the gap closes, the rearmost has nowhere its group does not already
+            # hold, and the question stops having an answer. Said as runs because that is what
+            # the gap is -- the held tiles form one unbroken run per group and no more.
+            held = tuple(1 if count else 0 for count in groups.total_vector)
+            assert _runs_on_the_ring(held) == (0 if players == 4 else 2), (
+                "at %d players, after %d season ends the groups are not two separated runs: %s"
+                % (players, season, _where(held)))
+            groups = move_dummy_acolytes_end_of_season(
+                _JustTheGroups(groups), actor=PlayerId.PLAYER_ONE, action_id="season-%d" % season
+            )[0].dummy_acolytes
 
 
 def test_the_four_season_moves_are_the_same_in_every_game_of_a_size() -> None:
