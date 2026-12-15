@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import random
 
 from pilgrim.io.board.round_end import (
@@ -395,3 +396,39 @@ def test_the_part_being_asked_is_the_one_the_pause_stands_in():
         # AND IT IS INSIDE THE BLOCK THE PANEL STANDS LIVE IN, which is the last one.
         assert any(part["asking"] for part in _parts_of(block, "Start Player")), (
             "the question is not inside the step the panel is standing in")
+
+
+TEMPLATE = (pathlib.Path(__file__).resolve().parents[1]
+            / "ui" / "board_v2" / "action_board" / "action_board_v2.html.tmpl")
+
+
+def _page_wording() -> set[str]:
+    """The parts the board has English for, read out of the page's own table."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    start = text.index("var ROUND_END_SAYS = {")
+    body = text[start:text.index("\n};", start)]
+    return set(re.findall(r"^ {2}(\w+):", body, re.M))
+
+
+def test_the_board_has_words_for_every_part_the_engine_publishes():
+    """The feed says which parts spoke; the page says what to call them. Neither side may drift.
+
+    THIS IS THE ONE GUARD THAT SEES BOTH SIDES OF THE SEAM. The lab lane that holds the page is
+    deliberately engine-free -- it imports nothing from pilgrim -- so nothing over there can know
+    the engine has nine steps, and nothing in the projection can know what the board calls them.
+    Here they are both reachable, and a part published with no wording would draw as a step that
+    did nothing: silent, every round, in every game.
+
+    THE PAGE REPORTS IT AT RUNTIME TOO, on the note line, because a served game can meet a step
+    this page has never been built against. This catches it before anybody has to read a note.
+
+    Falsify: add a step to ROUND_END_SEQUENCE and file it in PARTS without wording it; word a
+    part the engine does not publish.
+    """
+    published = {step.value for step, _under, _says in PARTS}
+    worded = _page_wording()
+    assert worded, "the page no longer carries a wording table for the round end"
+    assert published - worded == set(), (
+        "the engine publishes %r and the board has no words for it" % sorted(published - worded))
+    assert worded - published == set(), (
+        "the board has words for %r, which no round end publishes" % sorted(worded - published))

@@ -8464,12 +8464,21 @@ def test_the_panel_is_told_where_the_round_end_stands(tmpl):
     assert kept["none"] == [] and kept["absent"] == [], (
         "a position that moved nothing did not say so: %s" % kept)
 
-    # ---- AND THE PANEL DRAWS ONE LINE PER STEP, with the live one marked.
+    # ---- AND THE PANEL DRAWS ONE BLOCK PER STEP, with the live one marked.
+    #
+    # A ROW UNTIL THE RECORD ARRIVED. The panel drew `number name RESOLVED` per step, which one
+    # state word on the end could carry; a step resolves more than one thing -- the Merchant
+    # moves AND the Trade Routes pay -- so it is a block with its results under its own heading
+    # now, and this pins the spelling it actually has.
     panel = _code(_function(tmpl, "drawRoundPanel"))
     assert "steps.forEach" in panel, (
-        "the panel does not draw a line per step the reading carries:\n%s" % panel)
-    assert 'el("div", "rprow "' in panel, (
-        "the panel's steps are not rows:\n%s" % panel)
+        "the panel does not draw one thing per step the reading carries:\n%s" % panel)
+    assert "drawRoundBlock(" in panel, (
+        "the panel's steps are not blocks:\n%s" % panel)
+    block = _code(_function(tmpl, "drawRoundBlock"))
+    assert 'el("div", "rpblock"' in block, "a step is not drawn as a block:\n%s" % block
+    assert '" live"' in block and '" ahead"' in block and '" quiet"' in block, (
+        "the block does not carry the three states a step can be in:\n%s" % block)
 
 
 def test_looking_and_acting_are_in_two_frames(pool, geo, tmpl):
@@ -19145,3 +19154,200 @@ def test_drawing_a_pile_and_walking_a_figure_measure_from_one_place(tmpl):
     spot = _function(text, "neutralSpot")
     assert "pileFoot(" in spot and "seatColumnX(" in spot, (
         "the walk measures a figure's place for itself")
+
+
+# ---- THE ROUND END'S RECORD -------------------------------------------------------------------
+
+
+def _record_prelude(tmpl: str) -> str:
+    """drawRoundBlock over a stub board, so what it draws can be read back as text."""
+    return "\n".join([
+        "var DRESS_NOTES = [];",
+        "var GEO = {players: [{id: 'p1', label: 'Player 1'}, {id: 'p2', label: 'Player 2'},"
+        " {id: 'p3', label: 'Player 3'}, {id: 'p4', label: 'Player 4'}]};",
+        "var SEAT_ORDINALS = %s;" % json.dumps(_seat_ordinals()),
+        _function(tmpl, "payeeSeat"),
+        "var ROUND_END_SAYS = %s;" % _decl_tmpl("ROUND_END_SAYS"),
+        "var ROUND_END_QUIET = %s;" % _decl_tmpl("ROUND_END_QUIET"),
+        _function(tmpl, "roundEndLine"),
+        # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
+        # with which class, which is exactly what a DOM would make harder to read back.
+        "function el(tag, cls, css, parent){"
+        " var node = {tag: tag, cls: cls || '', kids: [], text: ''};"
+        " node.appendChild = function(k){ node.kids.push(k); return k; };"
+        " Object.defineProperty(node, 'textContent',"
+        "   {set: function(v){ node.text = String(v); }, get: function(){ return node.text; }});"
+        " if (parent) parent.kids.push(node);"
+        " return node; }",
+        "var document = {createTextNode: function(t){ return {tag: '#text', text: String(t),"
+        " cls: '', kids: []}; }};",
+        _function(tmpl, "drawRoundBlock"),
+        "function drawn(step){"
+        " var rec = {kids: []};"
+        " drawRoundBlock(rec, step, 0);"
+        " var block = rec.kids[0];"
+        " function words(node){"
+        "   return node.text + node.kids.map(words).join(''); }"
+        " return {cls: block.cls,"
+        "         lines: block.kids.filter(function(k){ return /rpbline/.test(k.cls); })"
+        "                   .map(function(k){ return {text: k.text, dim: /dim/.test(k.cls)}; }),"
+        "         ask: (block.kids.filter(function(k){ return k.cls === 'rpbask'; })[0] || {}).text"
+        "              || null,"
+        "         head: words(block.kids[0]),"
+        "         notes: DRESS_NOTES.slice()}; }",
+    ])
+
+
+def _seat_ordinals() -> list:
+    """The engine's seat words, read off the GENERATOR rather than typed.
+
+    NOT OFF THE TEMPLATE, which carries `__SEAT_ORDINALS__` and not a literal -- the build fills
+    it, so a harness that read the template would be parsing a placeholder. Read as text for the
+    reason `_grid_defaults` is: importing the generator pulls in v1 and everything v1 imports,
+    for one tuple.
+    """
+    source = (TOOL / "generate_action_board_v2.py").read_text(encoding="utf-8")
+    found = re.search(r"_SEAT_ORDINALS = \(([^)]*)\)", source)
+    assert found, "the generator no longer names the seat ordinals"
+    return [word.strip().strip('"\'') for word in found.group(1).split(",") if word.strip()]
+
+
+def _part(key, spoke=False, **extra):
+    part = {"key": key, "status": "inert" if key == "trade_route_income" else "runs",
+            "spoke": spoke, "absent": False, "asking": False, "who": None}
+    part.update(extra)
+    return part
+
+
+def _step(name, state, parts, n=3):
+    return {"n": n, "name": name, "state": state, "word": "Resolved", "parts": parts}
+
+
+@needs_node
+def test_a_part_is_drawn_when_it_has_landed_and_not_before(tmpl):
+    """Three things keep a part off the panel, and each is a different sentence.
+
+    A PART THAT IS ASKING HAS NOT HAPPENED. It is the question the round end is standing on, so
+    printing its result would be the panel answering a question it is waiting for -- "Start
+    player named" over a board that is still asking who.
+
+    A PART THAT IS ABSENT AND ONE THAT SIMPLY DID NOT SPEAK DRAW THE SAME NOTHING, and that is
+    deliberate. The neutral groups are absent at a full table, where nothing stands in for an
+    empty chair -- and at that table they never speak either, so the drawing reads `spoke` alone
+    and the two cases below are here to hold them identical. A branch on `absent` lived in this
+    function for an afternoon and a mutation showed it changed nothing.
+
+    AND THE ONE THAT IS ALWAYS QUIET STILL DRAWS. The Trade Routes run every round and pay
+    nobody; dimmed, that is a part of the game not built yet, and left out it would be invisible.
+
+    Falsify: draw an asking part as a result; draw an absent one; drop the dim line.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({"
+        " landed: drawn(%s),"
+        " asking: drawn(%s),"
+        " absent: drawn(%s),"
+        " quiet:  drawn(%s) })" % (
+            json.dumps(_step("Merchant", "done",
+                             [_part("merchant_advance", True), _part("trade_route_income")])),
+            json.dumps(_step("Start Player", "live",
+                             [_part("first_player_marker", True),
+                              _part("start_player_selection", asking=True)], n=5)),
+            json.dumps(_step("Season End", "done",
+                             [_part("alms_season_end"), _part("dummy_season_move", absent=True)])),
+            json.dumps(_step("Season End", "done",
+                             [_part("alms_season_end"), _part("dummy_season_move")]))))
+
+    assert [line["text"] for line in got["landed"]["lines"]] == [
+        "Merchant moves", "Trade Routes pay nothing"]
+    assert [line["dim"] for line in got["landed"]["lines"]] == [False, True], (
+        "the Trade Routes are not drawn as the quiet line they always are")
+
+    assert [line["text"] for line in got["asking"]["lines"]] == ["First player marker awarded"], (
+        "a part the round end is still asking about was drawn as a result: %r"
+        % got["asking"]["lines"])
+    assert got["asking"]["ask"] == "Who begins the next round?"
+
+    assert [line["text"] for line in got["absent"]["lines"]] == ["No Pilgrimage site reached"], (
+        "an absent part reached the panel: %r" % got["absent"]["lines"])
+    assert got["quiet"]["lines"] == got["absent"]["lines"], (
+        "a table WITH neutral groups and a silent season reads differently from one without")
+
+
+@needs_node
+def test_a_block_with_nothing_under_it_says_why_and_one_with_a_question_is_not_quiet(tmpl):
+    """`quiet` is a state about the words, and a question is words.
+
+    A HEADING OVER EMPTY SPACE READS AS A PANEL STILL LOADING, which is why a step that did
+    nothing prints the reason instead. But a step that is ASKING has something to say and must
+    not be dimmed as though it did not: it is the one the whole panel is standing on.
+
+    Falsify: dim a block that is asking; leave a silent block empty; dim a block that spoke.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({"
+        " silent: drawn(%s), asking: drawn(%s), spoke: drawn(%s), ahead: drawn(%s) })" % (
+            json.dumps(_step("Excess", "done", [_part("excess_cap")], n=1)),
+            json.dumps(_step("Start Player", "live",
+                             [_part("confession_boxes", asking=True)], n=5)),
+            json.dumps(_step("Excess", "done", [_part("excess_cap", True)], n=1)),
+            json.dumps(_step("Start Player", "ahead", [_part("confession_boxes")], n=5))))
+
+    assert "quiet" in got["silent"]["cls"], "a step that did nothing is not drawn as quiet"
+    assert [line["text"] for line in got["silent"]["lines"]] == ["Wheat and Stone capped"]
+    assert "quiet" not in got["asking"]["cls"], "the step the panel is standing on is dimmed"
+    assert got["asking"]["ask"] == "Use the Confession Box?"
+    assert "live" in got["asking"]["cls"], "the live step carries no mark"
+    assert "quiet" not in got["spoke"]["cls"], "a step that spoke is dimmed"
+    assert "ahead" in got["ahead"]["cls"], "a step still to come is not marked as ahead"
+
+
+@needs_node
+def test_the_alms_leader_is_named_in_the_boards_own_words(tmpl):
+    """The engine's `player_two` becomes the label the seat table uses, and nothing else does.
+
+    ONE TABLE NAMES A SEAT ON THIS BOARD. A panel with its own spelling would call the same
+    player something the seat table beside it does not, which is a disagreement the player sees
+    and nothing reports.
+
+    AND A SEAT THE BOARD CANNOT PLACE STILL DRAWS A LINE. An id this page does not know is a
+    reading it should not pretend to understand -- but the step DID resolve, and a blank where a
+    line belongs is worse than a line that names nobody.
+
+    Falsify: print the engine's id; invent a second spelling; drop the line when the seat is
+    unknown.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({"
+        " known: drawn(%s), unknown: drawn(%s), none: drawn(%s) })" % (
+            json.dumps(_step("Season End", "done",
+                             [_part("alms_season_end", True, who="player_two")])),
+            json.dumps(_step("Season End", "done",
+                             [_part("alms_season_end", True, who="player_nine")])),
+            json.dumps(_step("Season End", "done", [_part("alms_season_end", True)]))))
+
+    assert [line["text"] for line in got["known"]["lines"]] == ["Player 2 leads the Alms table"]
+    assert [line["text"] for line in got["unknown"]["lines"]] == ["leads the Alms table"], (
+        "a seat the board cannot place was drawn as %r" % got["unknown"]["lines"])
+    assert [line["text"] for line in got["none"]["lines"]] == ["leads the Alms table"]
+
+
+@needs_node
+def test_a_part_this_board_has_no_wording_for_is_reported_rather_than_dropped(tmpl):
+    """The engine can add a tenth step under this page, and nothing else here would notice.
+
+    A PART WITH NO WORDING DRAWS AS NOTHING, which is indistinguishable from a part that did not
+    speak -- so the game would be doing something the panel silently never mentions. The note
+    line is the only thing left that can say so, and it is what every other unnameable thing on
+    this board uses.
+
+    Falsify: draw an unknown key as its own id; drop it in silence.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "drawn(%s)" % json.dumps(
+        _step("Merchant", "done", [_part("merchant_advance", True), _part("sea_routes", True)])))
+
+    assert [line["text"] for line in got["lines"]] == ["Merchant moves"], (
+        "a part the board cannot word was drawn anyway: %r" % got["lines"])
+    assert any("sea_routes" in note for note in got["notes"]), (
+        "a part the board cannot word was dropped in silence: %r" % got["notes"])

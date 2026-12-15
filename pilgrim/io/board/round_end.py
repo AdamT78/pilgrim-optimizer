@@ -75,6 +75,21 @@ PARTS = (
      (EventType.START_PLAYER_SELECTION,)),
 )
 
+# WHICH PART NAMES A SEAT, AND WHICH FIELD OF ITS EVENT HOLDS ONE.
+#
+# EXACTLY ONE DOES, AND THAT IS THE DESIGN'S OWN EXCEPTION. A round end reads the same at every
+# table -- that is what keeps the panel identical at two seats and at four -- except for who leads
+# the Alms table at a season end, which with the neutral groups' movement is one of the two things
+# a player cannot pick up off the board at a glance. Everything else is the log's.
+#
+# AND IT IS THE ENGINE'S WINNER, NOT A SEAT THE BOARD WORKED OUT. `ALMS_SEASON_END` carries the
+# leader it scored, tie-break and all; a projection that re-read the alms positions to find the
+# highest would be deciding a thing the engine has already decided, and deciding it by a rule it
+# does not hold.
+NAMES = {
+    RoundEndStep.ALMS_SEASON_END: "winner",
+}
+
 # AND WHICH PART EACH PAUSE IS STANDING IN, beside the words the panel puts on it. Two tables and
 # not one dictionary of pairs, because `asking` is what the panel prints and this is which block
 # the question belongs inside -- the panel needs both and they are different kinds of thing.
@@ -153,7 +168,33 @@ def _no_neutral_groups(state) -> bool:
     return state.dummy_acolytes.total_count == 0
 
 
-def _parts_under(block: str, spoken: frozenset, state, asked: object) -> list[dict]:
+def _named_by(step, says, events) -> str | None:
+    """The seat a part names, read off the event that names it, or None for the eight that do not.
+
+    THE FIRST EVENT OF THE PART'S OWN KINDS THAT CARRIES THE FIELD. A round end emits its events
+    in the order it resolved, and a step emits its own once -- so "the first" and "the only" are
+    the same event here, and asking for the first is what keeps this honest if a step ever emits
+    two.
+
+    AND THE DETAILS ARE TURNED INTO A MAPPING BEFORE THEY ARE ASKED, which is not ceremony. They
+    arrive as a tuple of pairs, so `field in event.details` compares a name against pairs, finds
+    nothing, and reports that no event carried it -- true-looking, always false, and silent. The
+    same shape of fault as a default over a misspelled field, caught the same way: by measuring a
+    real game rather than by reading the line. `moves_from` above takes the dict for this reason.
+    """
+    field = NAMES.get(step)
+    if field is None:
+        return None
+    for event in events:
+        if event.event_type not in says:
+            continue
+        detail = dict(event.details)
+        if field in detail:
+            return str(detail[field])
+    return None
+
+
+def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
     for step, under, says in PARTS:
@@ -161,6 +202,9 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object) -> list[di
             continue
         out.append({
             "key": step.value,
+            # AND THE SEAT IT NAMES, WHERE IT NAMES ONE. Null for the eight that do not, so the
+            # page reads one shape for every part rather than testing which kind it has.
+            "who": _named_by(step, says, events or ()),
             # THE ENGINE'S OWN WORD FOR WHETHER THE STEP IS DOING ITS JOB. The Trade Routes are
             # INERT until the map lands -- the step runs every round and pays nobody -- and a
             # panel that drew that as an ordinary silence would be hiding a part of the game
@@ -214,7 +258,8 @@ def capture_round_end(state, config, events=()) -> dict:
         "waiting": "player",
         "asking": asking,
         "steps": [_step(i, name, live_at,
-                        _parts_under(name, spoken, state, ASKED_BY.get(state.phase)))
+                        _parts_under(name, spoken, state, ASKED_BY.get(state.phase),
+                                     events or ()))
                   for i, name in enumerate(STEPS)],
         "moves": moves,
     }
