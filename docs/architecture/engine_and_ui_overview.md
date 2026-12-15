@@ -618,69 +618,162 @@ pending −1 until the confirm? Nothing is actually spent until the turn is sent
 the whole thing back. Already-spent is quieter and claims something not yet true; pending is honest
 and noisier. Undecided.
 
-### What paces the round end's panel — one movement built, the rest planned
+### The round end's panel — what it draws, what it takes, and what is still planned
 
-The panel is in the board, and `/round_end.json` feeds it: the five rulebook steps, which of them
-is live, who is being asked, and — beside all of that — the movements the round end actually made.
-A round end is usually over by the time the board is handed the position, because the engine
-applies the whole sequence inside one action and only pauses inside Start Player; so the panel is
-dormant most of the time while the movements still have to be drawn, and the two are read as
-separate questions off the one reading.
+The panel stands in the board's free column, cut to the Alms table's height, and
+`/round_end.json` feeds it. The reading has three states and one shape, so the page reads one
+block whichever it is: a round that is being played is **dormant** and the panel carries the
+season clock; a round that has just ended is a **round end**; and a game that has not started is
+the **opening**.
 
-**The neutral groups now walk.** `walkTheNeutrals` draws the movements of a season end: one figure
-at a time, in the order the engine made them, each stepping round the ring past every tile it leaps
-over, landing with `sfx("place")` — the sound an acolyte makes when it is sown. At the sow's own
-tempo, too: `SOW_STEP_MS` is half a second between acolytes and a figure crosses one tile in that
-beat, so a season end runs at the rhythm a player's own sowing runs at rather than at a second
-number beside it. Asked for less motion it gives the travel up and keeps the result, the way a sow
-resolved at once does. The destination
-gives up its drawn figure for as long as the walk carries it, so a tile never shows the two neutral
-acolytes the rules do not allow. It is kicked by the press that sent the decision and by nothing
-else: the first draw and a restart are the board arriving at a position rather than somebody moving
-something.
+**Telling the opening from a round boundary is not optional and not obvious.** A game opens at
+`start_player_selection`, which is also every round boundary — so for as long as the panel
+existed, it went live at the first position of every game and reported the cap, the Ship, a
+season end and the Merchant as Resolved over a table where nothing had been played. Nothing threw.
+The engine publishes the answer as a pair and the reading uses it: a setup sow is required, and
+not every seat has taken one. That is true across both phases of the opening — the naming and the
+sows — and neither half can say it alone. A null start player is true at the same moment and is a
+different question: it stops being true the instant somebody is named, with three sows still to
+come.
 
-The rest of this section is still the plan.
+#### The record
 
-**The sequence is paced by animations and not by a timer.** A step that moves something on the
-board starts that movement and waits for it; the panel advances when the movement lands, not
-after a fixed beat. Two steps have movements to wait for. The neutral walk already paces itself
-this way — the next figure lifts when the last one lands — but nothing yet connects it to the
-panel's own rows, which is the join still to build.
+A block per rulebook step, five of them, across two columns filled in order. A step is a block and
+not a row because a step resolves more than one thing — the Merchant moves *and* the Trade Routes
+pay, the Alms leader scores *and* the neutral groups walk — and a row with one state word on the
+end cannot say which of them happened.
 
-**4 Merchant.** Starting the step starts the Merchant's own animation, and the sequence continues
-when the marker reaches the next Duty tile. The step resolves on arrival rather than on a clock,
+All five keep their block whatever happened, so the columns never reflow between rounds. A step
+that spoke lists its results; one that did not says why it is quiet; one still ahead says "to
+come", because a heading with nothing under it reads as a panel still loading. The quiet lines are
+keyed by **which reading it is** as well as by the block's name: the opening has a Start Player
+block too, and "No Confession Box within reach" under it would be a plausible sentence in entirely
+the wrong place.
+
+The opening draws two blocks and carries no numerals, because the rulebook numbers the round end's
+five and numbers nothing there. Start Player asks and then says who begins; Setup Sow says how far
+along it is — the length of the engine's own `setup_sow_completed_by` — and names the seat the
+table is waiting on.
+
+**The panel cannot grow, so the record has to fit.** 247 pixels, and a multicol that runs out of
+room does not clip or scroll: it opens a third column off the right edge and what is left of the
+record is simply not on the board. Nothing throws and nothing logs. `tests/test_round_end_panel_fits.py`
+drives the fullest states in a browser — a season end, the cap on top of it, and a pause putting a
+question and its answers in the last block — and asserts the record never spills, with at least a
+line of slack. It has caught one real fault already: the start-player block printed its seat line
+*and* its question, one thing said twice, and the second cost a line it did not have.
+
+#### Which parts spoke, and who says what they are called
+
+The round end does nine things and the rulebook numbers five, so each of `ROUND_END_SEQUENCE`'s
+nine steps is published under exactly one of the book's five, in the engine's own order, with the
+event types it would state itself by — and whether it stated any of them at **this** round end.
+Measured over whole games: the round advance, the Merchant and the marker speak every round; the
+cap between nought and seventeen times a game; a season end four times; the Trade Routes never,
+which is what `INERT` means.
+
+Three things ride with them that the panel could not otherwise know. The engine's own `status`, so
+the Trade Routes read as a part that is not built yet rather than a step that happened to do
+nothing. Which part a pause is standing in, because the Confession Box is asked *before* the
+marker is awarded and who begins is asked *after* it, and both are inside Start Player. And that
+the neutral groups are absent at a full table, where nothing stands in for an empty chair.
+
+**The English is the board's.** `pilgrim/rules/round_end.py` carries a rulebook sentence for every
+step — "the Merchant moves one tile clockwise, once a round and not once a turn" — which is the
+right wording for a document and four times too long for a panel 607 wide. So the feed says which
+parts spoke and the page's own table says what to call them. A part the page has no wording for
+goes to the note line rather than being dropped in silence, and
+`test_the_board_has_words_for_every_part_the_engine_publishes` holds the two sides together: it is
+the only guard that can see both, because the lab lane that owns the page imports nothing from
+`pilgrim`.
+
+Generic, with one exception the design names: who leads the Alms table at a season end is not
+readable off the board at a glance, so the feed names that seat and the page prints it with the
+label the seat table uses.
+
+#### The panel takes the answer
+
+The live block carries its question with a button for every answer the engine is offering. The
+offers are read off `/actions.json` the way the seat table has matched its rows since before the
+panel existed, and a hire's price off `/buildings.json` — nothing about either is worked out on
+the page, which would be holding a second opinion about the cost. One button per answer rather
+than a question that enumerates them, so a Box hireable two ways grows a button instead of needing
+its sentence rewritten.
+
+**The Confession Box could not be answered anywhere before this.** The page had a name for the
+phase and no press, so a game that dealt a Box reached a position the board could not be continued
+from. The three sources are the engine's three — `own_active`, `market`, or an opponent's id — and
+the board words each and invents no fourth.
+
+**The start player moved in with it, and the seat table gave the press up.** A seat row had two
+very different weights depending on the phase: a view, or a decision that goes to the engine and
+cannot be taken back. It needed a lit edge and a changing title to say which was live, and needing
+those was the tell. A row is a view again.
+
+Whose question it is rides on a line of its own in that seat's colour, because at a full table the
+Box is asked of each player in turn and the block appears four times over with only the name
+changed. The cube is how this board says "whose" everywhere else.
+
+#### The piety a Confession Box lends
+
+The marker goes to the highest **effective** piety, which is real piety plus two for anyone who
+spent on a Box — so a seat showing four takes the marker off a seat showing five and the table
+gives no hint why. It shows as `(+2)` in gold beside the number, in the parenthetical grammar the
+resource caps already use, and only while the marker is being decided: the bonus settles one award
+and the engine drops it at the award, so a `(+2)` standing through the round that follows would be
+a number about nothing.
+
+**Which seats bought it cannot be asked of the position.** `start_player_confession_used` is
+cleared by the very transition that creates the pause the board is standing in, so by the time a
+page can ask, the position no longer knows. The event that awarded the marker lists them in
+`confession_bonus_players`, and that is the only place the whole set survives: each player answers
+on a decision of their own, so no single position's events hold more than the last one's.
+
+#### The neutral groups walk
+
+`walkTheNeutrals` draws the movements of a season end: one figure at a time, in the order the
+engine made them, each stepping round the ring past every tile it leaps over, landing with
+`sfx("place")` — the sound an acolyte makes when it is sown. The path is the tiles themselves and
+not a line between the two ends: the rearmost of a group leaps three tiles at two players, and
+drawn straight that figure walks through the cathedral in the middle of the board, while an arc
+about the centre misses the tiles too, because the eight are nothing like the same distance from
+it: measured off the board, north's acolyte stands 200 from the middle, north west's 305, south
+east's 506.
+
+At the sow's own tempo: `SOW_STEP_MS` is half a second between acolytes and a figure crosses one
+tile in that beat, so a season end runs at the rhythm a player's own sowing runs at rather than at
+a second number beside it. Asked for less motion it gives the travel up and keeps the result, the
+way a sow resolved at once does. The destination gives up its drawn figure for as long as the walk
+carries it, so a tile never shows the two neutral acolytes the rules do not allow. It is kicked by
+the press that sent the decision and by nothing else: the first draw and a restart are the board
+arriving at a position rather than somebody moving something.
+
+#### What is still planned
+
+**The sequence is paced by the position arriving, not by the animations.** The intent is that a
+step which moves something starts that movement and waits for it, and the panel advances when the
+movement lands. The neutral walk already paces itself that way internally — the next figure lifts
+when the last one lands — but nothing connects it to the panel's own blocks, so the walk runs when
+the position arrives rather than when the record reaches Season End. That join is the piece that
+makes the rest possible.
+
+**4 Merchant.** Starting the step would start the Merchant's own animation, and the sequence would
+continue when the marker reaches the next Duty tile — resolving on arrival rather than on a clock,
 so a slow frame cannot leave the panel claiming a move that is still in flight.
 
-**3 Season End, which has two movements, one after the other.** The sequence pauses at the Alms
-leader's line, and the winner's acolyte walks from the abbey to the Alms table's space for this
-season — season 1 the bottom dashed space, and so on up — with one of the sounds an acolyte makes
-when it is sown. That one is not built. Then the sequence pauses again at the neutral acolytes and
-they move one at a time, not together, with the same sound — that one is built, and what is left is
-the pause: the walk runs when the position arrives rather than when the panel reaches the step.
+**3 Season End's other movement.** The winner's acolyte walks from the abbey to the Alms table's
+space for this season — season 1 the bottom dashed space, and so on up — with one of the sounds an
+acolyte makes when it is sown. The engine already settles it: `ALMS_SEASON_REWARD` carries `moved`,
+`from_pool: abbey`, `to_pool: alms_table` and the running `alms_table_acolytes`, and with an empty
+abbey the winner forfeits it — the event then says `forfeited` with `reason: no_abbey_acolyte`. So
+there is a case where the step resolves and NOTHING walks, and the panel has to say so rather than
+hold a beat for a movement that is not coming.
 
-**Two things the engine already settles, and the board must not re-decide.**
-
-The acolyte that walks to the Alms table is the engine's `ALMS_SEASON_REWARD`, which carries
-`moved`, `from_pool: abbey`, `to_pool: alms_table` and the running `alms_table_acolytes`. It is
-the rule already: the winner moves one abbey acolyte to the table and, with an empty abbey,
-forfeits it — the event then says `forfeited` with `reason: no_abbey_acolyte`. So the board has a
-case where the step pauses and NOTHING walks, and the panel has to say so rather than hold a
-beat for a movement that is not coming.
-
-The neutral acolytes are two movements because there are two groups, north and south, and each
-one's rearmost leaps its own file. **At four players there are no neutral groups at all**, so at
-that table the step has no movement to wait for and no pause to make. The panel already knows how
-to leave a step out at four seats; the pacing has to know it too.
-
-**What it needs from the engine, and what it now has.** The feed exists:
-`pilgrim/io/board/round_end.py` publishes the five steps with which one is live and who is being
-asked, and `moves` — each movement's step, what moved, which group it belonged to, and the two
-positions it went between, named by the engine's own `board_positions` table. The neutral walk is
-drawn from that and needs nothing more.
-
-What is still missing is the other two movements' events in the same shape — the Merchant's
-arrival and `ALMS_SEASON_REWARD` — and a panel that advances on them rather than on the position
-arriving.
+**What the feed would need for either.** `moves` carries each movement's step, what moved, which
+group it belonged to, and the two positions it went between, named by the engine's own
+`board_positions` table. The neutral walk is drawn from that and needs nothing more. What is
+missing is the Merchant's arrival and `ALMS_SEASON_REWARD` in the same shape, and a panel that
+advances on them rather than on the position arriving.
 
 ## How the board narrows: the seam, before and after
 
@@ -955,6 +1048,27 @@ The duty value and what the action pays are another such pair, and the duty valu
 costs a third — a seat with a Fields and a Well took "Produce Wheat (DV 2)" and received four, and
 a seat with a Mill gave three wheat of alms and spent one. Before printing an engine number in a
 line, ask what the line is for.
+
+**The rulebook's fixed timeline never deals a Confession Box.** `deterministic=True` picks the
+timeline the book prints, and across forty seeds at two, three and four players — 120 games — not
+one of them had a Confession Box in it. Turn the timeline off and it is dealt in about half. This
+matters because every measurement and every saved replay in this repository defaults to the
+deterministic game: a Box pause can look impossible, and it is not. Measured over ten ordinary
+two-player games that dealt one, all ten paused at it, between 5 and 36 times a game. If you are
+testing anything that touches the Confession Box, `replays/box_pause_*.json` stands at one.
+
+**A game opens at the phase a round ends at.** Both are `start_player_selection`, so nothing that
+branches on the phase alone can tell the opening from a round boundary. The pair that can is
+`setup_sow_required` and `setup_sow_complete`; a null start player cannot, because it stops being
+true the moment somebody is named with the setup sows still to come. The round end's panel said
+four steps of a round end had resolved at the first position of every game until this was noticed.
+
+**A temporary piety bonus is gone before the question it decides is asked.**
+`start_player_confession_used` is cleared by the transition that awards the marker, which is the
+same transition that creates the pause a board is standing in when it asks who begins. The
+information survives only in the `START_PLAYER_MARKER` event's `confession_bonus_players`. A
+projection that reaches for the state field reports nobody, confidently, at exactly the moment the
+answer matters.
 
 **One test fails only in the development VM.**
 `test_setup_session_facts_stay_out_of_scenarios_and_view_payloads` fails when the checkout path
