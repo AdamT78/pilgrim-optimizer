@@ -1393,6 +1393,19 @@ __ORBIT_CSS__
 /* NO TITLE RULES. A rectangle carries no name at all now -- not a parchment and not a word -- so
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
+/* AND THE ONE THAT IS NOT STANDING ANYWHERE. A neutral acolyte on its way from one duty tile to
+   the next is drawn by walkTheNeutrals rather than by drawFigures, and wears its own class for
+   the reason `.handfig` does: the sweep at the top of drawFigures clears `.fig` whole, and a
+   redraw in the middle of a walk would take the figure off the board mid-stride.
+   ABOVE THE WHEEL AND UNDER THE TABLES. It crosses tiles, seals and other people's piles -- all
+   of which are drawn without a layer of their own -- and must not cross the Alms table or the
+   seat table, which carry 30. A figure sliding over a table reads as a drawing that has come
+   loose from the board. */
+.walkfig{position:absolute;pointer-events:none;z-index:20}
+/* AND IT IS THE SAME DRAWING, which is why it shares every rule below rather than only the box
+   above. A friar is three layers under two masks -- hoodSvg builds the markup and the CSS is what
+   makes it a person -- so a walker selected by its own class alone came out as an unmasked amber
+   blob with the robe's outline showing through. Seen the first time one crossed the ring. */
 /* NO RULES FOR A HAND STANDING IN A FRAME. `.hline`, `.hcap` and `.hmore` dressed a row of
    held acolytes in the buildings frame -- a line to stand on, the count in words under it, and
    a numeral for the ones that did not fit. The hand rides the status line now, at one fixed
@@ -1408,7 +1421,7 @@ __ORBIT_CSS__
 .ftag{position:absolute;pointer-events:none;display:grid;place-items:center;
   border:2px solid #3a2a1c;border-radius:4px;color:#3a2a1c;
   font-family:Georgia,serif;font-weight:700;letter-spacing:.02em}
-.fig svg{width:100%;height:100%;display:block;overflow:visible}
+.fig svg,.walkfig svg{width:100%;height:100%;display:block;overflow:visible}
 /* THE DRAWN ACOLYTE, WHICH IS THREE THINGS STACKED IN ONE BOX. The hood above is a single
    <svg> and needs none of this; a drawing cannot be recoloured by setting a fill, so the robe
    and its shadow arrive as masks the page paints the seat's colour through, and the ink and the
@@ -1416,12 +1429,12 @@ __ORBIT_CSS__
    THE MASKS COME FROM TWO CUSTOM PROPERTIES rather than from each figure's own style, because
    a mask-image is a data URI and a full board carries forty-two figures. Set per figure that is
    the same twenty kilobytes forty-two times; set here it is written once. */
-.fig > .l{position:absolute;inset:0;display:block}
-.fig > .robe{-webkit-mask-image:var(--robe-mask);mask-image:var(--robe-mask)}
-.fig > .shade{-webkit-mask-image:var(--shade-mask);mask-image:var(--shade-mask)}
-.fig > .robe, .fig > .shade{-webkit-mask-size:100% 100%;mask-size:100% 100%;
+.fig > .l,.walkfig > .l{position:absolute;inset:0;display:block}
+.fig > .robe,.walkfig > .robe{-webkit-mask-image:var(--robe-mask);mask-image:var(--robe-mask)}
+.fig > .shade,.walkfig > .shade{-webkit-mask-image:var(--shade-mask);mask-image:var(--shade-mask)}
+.fig > .robe, .fig > .shade,.walkfig > .robe,.walkfig > .shade{-webkit-mask-size:100% 100%;mask-size:100% 100%;
                             -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-.fig > .over{width:100%;height:100%}
+.fig > .over,.walkfig > .over{width:100%;height:100%}
 __FIGURE_VARS__
 
 </style>
@@ -2013,6 +2026,12 @@ var DUMMY = __DUMMY__;
 // AND WHERE A SERVED GAME'S NEUTRAL GROUPS ACTUALLY STAND, which is null until one is
 // found behind the page. See dressState.
 var LIVE_DUMMIES = null;
+// AND WHICH TILE EACH POSITION NUMBER IS, which is the engine's own table and not a second copy of
+// it. `board_positions` arrives with every position -- it is the list dressState keys the neutral
+// groups by -- and a movement names its two ends by the number that indexes it. Without this the
+// page is handed "from 3 to 4" in a vocabulary it cannot read: there is no other place on this
+// board that turns a position number into a face.
+var LIVE_FACES = null;
 
 // AND HOW MANY PLAYERS ARE AT THE TABLE. Demo state, like the seat -- v2 has no game behind it
 // -- and the rules support exactly these three.
@@ -2107,6 +2126,10 @@ function dealFrom(rec){
 var DEAL = dealFrom(SOW);
 function dutyAtFace(face){ return DEAL.duty[face] || null; }
 function faceOfDuty(slug){ return DEAL.face[slug] || null; }
+// WHICH TILE A POSITION NUMBER NAMES, read off the table the engine sent. Null before a game is
+// found behind the page, and null for a number the table does not reach -- the City's slot among
+// them, which no neutral acolyte is ever on.
+function faceAt(position){ return (LIVE_FACES && LIVE_FACES[position]) || null; }
 // THE ONE PLACE THE DEAL REACHES THE DRAWING, and it is a function of its own so that it can be
 // driven. Everything in drawGrid walks RING_FACES and asks this which duty is on each; the grid
 // was already laid out face-first, so dealing from the file is this lookup and nothing else.
@@ -7860,6 +7883,27 @@ function pileFits(r, fh){
   return Math.max(1, 1 + Math.floor((inner / fh - 1) / HOOD.step + 1e-9));
 }
 
+// THE LINE THE FEET STAND ON, named because two drawings now measure from it. drawFigures builds
+// every pile up from here, and a neutral acolyte walking between two tiles has to start and finish
+// standing on it -- so the walk would otherwise hold a second copy of this expression and the two
+// would agree only until one of them was edited.
+function pileFoot(r){ return r.y + r.height - CELL_BORDER; }
+
+// AND WHICH COLUMN OF THE RECTANGLE A SEAT'S PILE STANDS IN, for the same reason.
+//
+// OVER THE SLOT WHERE THERE IS ONE. A duty's line is four places -- its two marks, the merchant,
+// the resource -- and the acolyte that may take each stands over it, centred on the slot's middle
+// and not its left edge, because a figure and a slot are different widths and two objects line up
+// by their middles or not at all. The City has no line and keeps the even spread.
+//
+// AND WHEN THE ROW IS WIDER THAN ITS RECTANGLE THE SLACK GOES NEGATIVE, half of it coming off the
+// left edge: that is how an oversized row ends up centred rather than hanging off the right.
+function seatColumnX(r, j, fw, gap){
+  if (r.seats && r.seats[j] != null) return r.seats[j] - fw / 2;
+  var slack = (r.figRight - r.figLeft) - (fw * 4 + gap * 3);
+  return r.figLeft + slack / 2 + j * (fw + gap);
+}
+
 function drawFigures(){
   // THE TAGS GO WITH THEM. They are siblings of the figures rather than children, so a sweep
   // that cleared only `.fig` would leave one behind on every rebuild -- and a stale tag is a
@@ -7961,7 +8005,7 @@ function drawFigures(){
     // same below, which read as one gap around one rule; the feet are now flush to the inner
     // bottom edge and the plate keeps its drop. So there is no term here at all -- a zero would
     // be a number somebody could change, and there is nothing to change.
-    var foot = r.y + r.height - CELL_BORDER;
+    var foot = pileFoot(r);
     // WHAT THIS RECTANGLE HOLDS, asked once per cell. The City is taller than the eight duties
     // and so holds more; everything else about the two is the same.
     var fits = pileFits(r, fh);
@@ -8011,16 +8055,7 @@ function drawFigures(){
       // CENTRED ON THE SLOT'S MIDDLE AND NOT ON ITS LEFT EDGE, because the figure and the slot
       // are different widths -- a figure is about 51 wide against a 50 mark and a 34 merchant --
       // and two objects line up by their middles or they do not line up at all.
-      var x;
-      if (r.seats && r.seats[j] != null){
-        x = r.seats[j] - fw / 2;
-      } else {
-        // AND THAT DIFFERENCE IS THE WHOLE MECHANISM HERE. When the row is wider than its
-        // rectangle the slack goes NEGATIVE and half of it comes off the left edge, which is how
-        // an oversized row ends up centred rather than hanging off the right of it.
-        var slack = (r.figRight - r.figLeft) - (fw * 4 + gap * 3);
-        x = r.figLeft + slack / 2 + j * (fw + gap);
-      }
+      var x = seatColumnX(r, j, fw, gap);
       if (tag){
         // ON THE ROW THE REPLACED FIGURE STOOD ON, and nudged with it: a tag that ignored the
         // lean would break the zigzag at exactly the point the eye is counting.
@@ -12095,7 +12130,175 @@ function dummiesAt(slug){
   var v = LIVE_DUMMIES || DUMMY[String(S.players)];
   if (!v) return 0;
   var f = faceOfDuty(slug);
-  return (f !== null && v[f]) || 0;
+  if (f === null) return 0;
+  // AND NOT THE ONE CURRENTLY IN FLIGHT TO IT. The position the board holds is the one AFTER the
+  // round end, so the engine already has the figure standing on its destination -- and a figure
+  // drawn there while it is also being drawn mid-stride puts two neutral acolytes on a tile the
+  // rules never let carry two. The tile gives its figure up for as long as the walk carries it.
+  // See walkTheNeutrals.
+  return Math.max(0, (v[f] || 0) - (WALKING[f] || 0));
+}
+
+// ---- WHAT A ROUND END MOVED, WALKED ------------------------------------------------------------
+//
+// A SEASON END MOVES THE NEUTRAL GROUPS AND THE BOARD IS TOLD AFTERWARDS. The engine applies the
+// whole round end inside one action, so the position handed to the page already has the figures on
+// their destinations; pilgrim/io/board/round_end.py publishes the movements beside it, which is the
+// only thing that knows a figure walked at all. This draws them.
+//
+// ONE FIGURE A TILE IS WHAT MAKES "from this tile to that one" ENOUGH. The two groups never share
+// a tile and neither stacks on itself -- guarded in tests/test_dummy.py -- so the board never has
+// to be told which group a figure belongs to before it can point at one.
+
+// HOW LONG A FIGURE TAKES OVER ONE TILE, AND HOW LONG THE BOARD RESTS BETWEEN TWO OF THEM.
+//
+// PER TILE AND NOT PER MOVEMENT, because the two movements of a season end are rarely the same
+// distance -- one group may step onto the next tile while the other leaps three -- and a fixed
+// duration makes the long one a dash and the short one a crawl. Priced by the ground covered, a
+// leap simply takes longer, which is what it looks like across a table.
+//
+// A season end moves two, north's group and then south's, and the rest between is what makes it
+// read as two movements rather than one blur. A round end is the slowest thing that happens on
+// this board and hurrying it is what made it unreadable.
+var WALK_LEG = 420, WALK_REST = 450;
+
+// THE FIGURES THAT ARE ON THEIR WAY, counted by the tile they are walking TO. See dummiesAt, which
+// is the only reader: a destination gives up its drawn figure for as long as this carries one.
+var WALKING = {};
+// AND THE ELEMENTS THEMSELVES, so a walk interrupted can be taken off the board whole. A stale
+// walker is a neutral acolyte standing between two tiles, which is not a position the rules have.
+var WALK_FIGS = [];
+
+function walkStop(){
+  for (var i = 0; i < WALK_FIGS.length; i++)
+    if (WALK_FIGS[i].parentNode) WALK_FIGS[i].parentNode.removeChild(WALK_FIGS[i]);
+  WALK_FIGS = [];
+  WALKING = {};
+}
+
+// WHERE THE ONE NEUTRAL ACOLYTE ON A TILE STANDS, in the arithmetic that draws it rather than in a
+// second copy of that arithmetic. The neutral groups take the last occupied column -- furthest from
+// the two duty marks, which suits figures that never take an action -- and there is only ever one
+// of them, so it is the figure resting on the line and it does not lean.
+//
+// NULL BEFORE ANYBODY HAS BEEN DRAWN. FIGSIZE is set by drawFigures and is how big a person
+// actually is on this board; asked before the first draw there is no size to answer with, and a
+// walk measured from a guess would start in the wrong place and land in the wrong one.
+function neutralSpot(face){
+  var slug = face && dutyAtFace(face), r = slug && GRIDPOS[slug];
+  if (!r || !FIGSIZE) return null;
+  var cols = columnsNow(), j = -1, i;
+  for (i = 0; i < cols.length; i++) if (cols[i].who === HOOD.dummy) j = i;
+  if (j < 0) return null;                   // a full table has no neutral groups to walk
+  var fw = FIGSIZE.fw, fh = FIGSIZE.fh;
+  return {x: seatColumnX(r, j, fw, fw * HOOD.gap), y: pileFoot(r) - fh, fw: fw, fh: fh};
+}
+
+// THE POINT THAT TRAVELS, which is the figure's feet and not its box. A pile stands on the line and
+// the eye follows the feet round the ring; tweening the top-left corner instead makes a figure
+// arriving from the left land a figure's width short of where it is going.
+function walkFoot(spot){ return {x: spot.x + spot.fw / 2, y: spot.y + spot.fh}; }
+
+// A FIGURE WALKING THE RING RATHER THAN CROSSING IT, AND PAST EVERY TILE IT LEAPS OVER.
+//
+// THE REARMOST LEAPS ITS OWN FILE to the next tile its group does not hold, which at two players
+// is a jump of three tiles -- a third of the way round. Tweened straight from one to the other
+// that figure walks through the cathedral in the middle of the board; swung on an arc about the
+// centre it misses the cathedral and misses the tiles too, because the eight of them are nothing
+// like the same distance from the middle -- north's acolyte stands 208 from it and south east's
+// 505. So the path is the tiles themselves: the places a figure would stand on each one it passes.
+//
+// CLOCKWISE, BECAUSE THAT IS THE WAY THE GROUPS GO. pilgrim/rules/dummy.py seeds them clockwise
+// from north and from south and moves them the same way for the whole game, and RING_FACES is that
+// same order -- so the walk is simply the next index, again, until the destination comes up.
+//
+// AND IT GIVES UP RATHER THAN GUESSES. A face the ring does not name, or a tile with nowhere for a
+// figure to stand, ends the path at null and the caller says so on the note line.
+function walkPath(fromFace, toFace){
+  var i = RING_FACES.indexOf(fromFace), here = neutralSpot(fromFace), out = [];
+  if (i < 0 || RING_FACES.indexOf(toFace) < 0 || !here) return null;
+  out.push(walkFoot(here));
+  for (var step = 0; step < RING_FACES.length; step++){
+    i = (i + 1) % RING_FACES.length;
+    var spot = neutralSpot(RING_FACES[i]);
+    if (!spot) return null;
+    out.push(walkFoot(spot));
+    if (RING_FACES[i] === toFace) return out;
+  }
+  return null;
+}
+
+// AND WHERE ALONG THAT PATH A JOURNEY HAS GOT TO. The eased fraction is of the WHOLE walk and not
+// of each leg: a figure passing three tiles gathers once at the start and settles once at the end,
+// where easing every leg would make it stop dead on each tile it is only walking past.
+function walkAlong(path, e){
+  var legs = path.length - 1;
+  var at = e * legs, k = Math.min(legs - 1, Math.floor(at)), f = at - k;
+  var a = path[k], b = path[k + 1];
+  return {x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f};
+}
+
+// SLOW AT BOTH ENDS. A figure that starts and stops at full speed reads as a counter being dragged;
+// one that gathers and settles reads as somebody picking it up and putting it down.
+function walkEase(p){
+  return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+}
+
+// THE MOVEMENTS, IN THE ORDER THE ENGINE MADE THEM, one figure finishing before the next lifts.
+//
+// AND IT SAYS SO WHEN IT CANNOT DRAW ONE. A movement the board cannot place -- no table sent, no
+// figure size yet, a full table with no neutral groups at all -- is a thing the game did that the
+// page is silently not showing, which is the loss this board refuses everywhere else. The note
+// line is the only thing left that can tell anybody.
+function walkTheNeutrals(moves, then){
+  walkStop();
+  var queue = [], all = moves || [], i;
+  for (i = 0; i < all.length; i++) if (all[i].what === "neutral") queue.push(all[i]);
+  function done(){ if (then) then(); }
+  function next(){
+    if (!queue.length) return done();
+    var m = queue.shift();
+    var face = faceAt(m.to);
+    var from = neutralSpot(faceAt(m.from));
+    if (!from || !walkPath(faceAt(m.from), face)){
+      note("a neutral acolyte moved and this board could not draw the walk");
+      return done();
+    }
+    var path = walkPath(faceAt(m.from), face);
+    var fig = el("div", "walkfig", {left: px(from.x), top: px(from.y),
+                                    width: px(from.fw), height: px(from.fh)});
+    fig.innerHTML = hoodSvg(HOOD.dummy, from.fw);
+    WALK_FIGS.push(fig);
+    // THE DESTINATION GIVES UP ITS FIGURE FOR THE LENGTH OF THE WALK, and takes it back when this
+    // one lands. Both redraws are drawFigures and not render(): nothing else on the board changes
+    // while an acolyte is crossing it.
+    WALKING[face] = (WALKING[face] || 0) + 1;
+    drawFigures();
+    var began = 0;
+    function land(){
+      WALKING[face] = Math.max(0, (WALKING[face] || 0) - 1);
+      if (fig.parentNode) fig.parentNode.removeChild(fig);
+      i = WALK_FIGS.indexOf(fig);
+      if (i >= 0) WALK_FIGS.splice(i, 1);
+      drawFigures();
+      // THE SOW'S OWN LANDING SOUND, because this IS one: a figure being put down on a duty tile.
+      // A second voice for the same event would be the board claiming the two are different
+      // things.
+      sfx("place");
+      setTimeout(next, WALK_REST);
+    }
+    function frame(now){
+      if (!began) began = now;
+      var p = Math.min(1, (now - began) / (WALK_LEG * (path.length - 1)));
+      var spot = walkAlong(path, walkEase(p));
+      fig.style.left = px(spot.x - from.fw / 2);
+      fig.style.top = px(spot.y - from.fh);
+      if (p < 1) return requestAnimationFrame(frame);
+      land();
+    }
+    requestAnimationFrame(frame);
+  }
+  next();
 }
 
 // AND NOTHING IS CHOSEN WHILE PEOPLE ARE BEING SOWN, which is the third half of this rule.
@@ -12819,6 +13022,9 @@ function takeThePosition(got){
   if (here.asked !== null && GEO.players[here.asked]) S.seat = GEO.players[here.asked].id;
   S.occupancy = here.occupancy;
   LIVE_DUMMIES = here.dummies;
+  // AND THE TABLE THE MOVEMENTS ARE NAMED AGAINST, taken from the same payload the groups are
+  // keyed from so the two cannot come from different games.
+  LIVE_FACES = (got[3] || {}).board_positions || null;
   if (got[2]){
   got[2].label = "live";
   SOWS = [got[2]];
@@ -12952,6 +13158,15 @@ function sendDecision(kind, decisionId){
         drawPhases();
         draw();
         drawCanvas();
+        // AND WHAT THE DECISION MOVED, WALKED, which is why this is here and not beside the other
+        // two paths that take a position. A restart replays the game from a shorter transcript and
+        // the first draw is the board arriving at a game already in progress; a figure walking on
+        // either would be an animation of something nobody just did. This press IS the thing that
+        // moved it.
+        //
+        // AFTER THE BOARD IS DRAWN, NOT BEFORE. The walk is measured from FIGSIZE and GRIDPOS --
+        // how big a person is and where the rectangles are -- and both are set by draw().
+        walkTheNeutrals(roundEndWalks());
         done();
       });
     });

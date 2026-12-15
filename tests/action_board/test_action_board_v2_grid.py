@@ -2262,6 +2262,7 @@ def test_the_board_draws_the_deal_it_is_handed_and_the_counter_is_the_tiles(tmpl
         _function(tmpl, "dealFrom"), _function(tmpl, "dutyAtFace"),
         _function(tmpl, "faceOfDuty"), _function(tmpl, "clockOfFace"),
         _function(tmpl, "titheAt"), _function(tmpl, "nextClockwise"),
+        "var WALKING = {};",
         _function(tmpl, "dummiesAt"), _function(tmpl, "sowPos"),
         _function(tmpl, "ringDuties"),
         # ringDuties() reads DUTIES for each duty's NAME, so the eight have to be there -- a page
@@ -3709,6 +3710,7 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, players: 2};",
         "var LIVE_DUMMIES = %s;" % json.dumps(moved),
+        "var WALKING = {};",
         _function(tmpl, "dummiesAt"),
     ])
     where = _node(live, "({onNorthWest: dummiesAt(dutyAtFace(\"north_west\")), "
@@ -9018,18 +9020,24 @@ def test_the_acolytes_stand_on_the_line_and_the_plate_hangs_below_it(tmpl):
     THE FEET HAVE NO TERM AT ALL, not a zero. A zero is a number somebody can tune, and there is
     nothing here to tune: the line is where they stand.
 
+    AND THE LINE HAS A NAME NOW, because a walking neutral acolyte has to start and finish
+    standing on it too. The expression moved out of drawFigures into `pileFoot` and is read there;
+    that drawFigures still ASKS rather than keeping a second copy is
+    test_drawing_a_pile_and_walking_a_figure_measure_from_one_place.
+
     Falsify: give `foot` a clearance again, or write the plate's drop as a literal.
     """
     drop = float(_decl(tmpl, "PLATE_DROP"))
     assert drop > 0, "PLATE_DROP is not a positive number"
 
-    figures = _code(_function(tmpl, "drawFigures"))
-    m = re.search(r"var foot = r\.y \+ r\.height - CELL_BORDER;", figures)
+    foot = _code(_function(tmpl, "pileFoot"))
+    m = re.search(r"return r\.y \+ r\.height - CELL_BORDER;", foot)
     assert m, (
-        "the acolytes no longer stand on the rectangle's own inner bottom edge:\n%s"
-        % "\n".join(ln for ln in figures.split("\n") if "foot" in ln))
-    assert not re.search(r"var foot =[^;]*(PLATE_DROP|- \d)", figures), (
+        "the acolytes no longer stand on the rectangle's own inner bottom edge:\n%s" % foot)
+    assert not re.search(r"return r\.y[^;]*(PLATE_DROP|- \d+ *[-+])", foot), (
         "something has put a clearance back under the acolytes' feet")
+    assert "pileFoot(r)" in _code(_function(tmpl, "drawFigures")), (
+        "drawFigures no longer stands its piles on that line")
 
     place = _code(_function(tmpl, "placeFor"))
     assert re.search(r"var y = r\.y \+ r\.height \+ PLATE_DROP;", place), (
@@ -10670,6 +10678,7 @@ def test_a_short_table_grows_one_neutral_column_and_never_a_fifth(tmpl, gen):
         "var DUMMY = %s;" % json.dumps(gen.dummy_seed()),
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, players: 4};",
         _function(tmpl, "columnsNow"),
+        "var WALKING = {};",
         _function(tmpl, "dummiesAt"),
     ])
     for count in (2, 3, 4):
@@ -11063,17 +11072,20 @@ def test_the_figure_row_is_centred_in_its_rectangle(tmpl):
     3 by `fw + gap`, so the row really occupies four figures and three gaps; the slack has to
     subtract exactly that, out of the same two variables.
 
+    AND THE ROW IS MEASURED IN `seatColumnX`, which drawFigures and the neutral groups' walk both
+    ask -- so the expression is read there rather than inside the drawing that used to own it.
+
     Falsify: drop the `/ 2`, subtract the cap's width instead of the drawn one, or step by
     something other than what the slack was measured with.
     """
-    body = _code(_function(tmpl, "drawFigures"))
+    body = _code(_function(tmpl, "seatColumnX"))
     assert re.search(r"var slack = \(r\.figRight - r\.figLeft\) - \(fw \* 4 \+ gap \* 3\);",
                      body), \
         "the row's slack is no longer the span less four figures and three gaps:\n%s" % body
     # THE FALLBACK, WHICH IS NOW THE CITY'S. The eight duties stand their people over the slots
     # on the line below them; the City has no line, so it keeps the even spread -- and the spread
     # is still centred, for the reason this whole guard exists.
-    assert re.search(r"x = r\.figLeft \+ slack / 2 \+ j \* \(fw \+ gap\);", body), (
+    assert re.search(r"return r\.figLeft \+ slack / 2 \+ j \* \(fw \+ gap\);", body), (
         "the row is no longer placed at half the slack, so it is not centred:\n%s" % body)
     assert re.search(r"if \(r\.seats && r\.seats\[j\] != null\)", body), (
         "the figures no longer stand over the duty line's slots, so the spread below is the "
@@ -12069,14 +12081,20 @@ def test_a_figure_stands_centred_on_its_slot_rather_than_beside_it(tmpl):
     exist is the other half of the same mistake: the people would be evenly spaced and line up
     with nothing, which is exactly what the board did before.
 
+    AND IT IS ASKED OF `seatColumnX`, where the expression lives now: a neutral acolyte lifting
+    off a tile has to lift from the column it was standing in, so the two drawings share this
+    rather than each keeping a copy.
+
     Falsify: drop the `- fw / 2`, or place from `r.figLeft` where `r.seats` is set.
     """
-    body = _code(_function(tmpl, "drawFigures"))
-    assert re.search(r"x = r\.seats\[j\] - fw / 2;", body), (
+    body = _code(_function(tmpl, "seatColumnX"))
+    assert re.search(r"return r\.seats\[j\] - fw / 2;", body), (
         "a figure is no longer centred on the slot it stands over:\n%s" % body)
     # THE TWO BRANCHES ARE IN THE RIGHT ORDER, which a regex for each cannot tell on its own.
     i, k = body.index("r.seats[j] - fw / 2"), body.index("r.figLeft + slack / 2")
     assert i < k, "the even spread is being taken before the slots are looked at"
+    assert "seatColumnX(r, j, fw, gap)" in _code(_function(tmpl, "drawFigures")), (
+        "drawFigures no longer stands its people in that column")
 
 
 def test_every_seat_stands_on_every_duty_in_the_demo_deal(geo):
@@ -18754,3 +18772,311 @@ def test_the_alms_line_says_what_the_payment_actually_costs(tmpl, geo):
     assert got["threeIn"] == (
         name + " (DV 3) — 3 wheat (3/3) · costs 1 wheat (2 waived, Mill)"
     ), "the third wheat reads %r" % got["threeIn"]
+
+
+# ---- THE NEUTRAL GROUPS WALKING ----------------------------------------------------------------
+#
+# WHAT THESE COVER. A season end moves the two neutral groups and the engine has already finished
+# doing it by the time the board is handed the position -- the whole round end resolves inside one
+# action. pilgrim/io/board/round_end.py publishes the movements beside the position, and
+# walkTheNeutrals is the only thing on the page that draws one. Every way that drawing can be
+# wrong is silent: a figure crossing the cathedral instead of walking the ring, a destination
+# carrying two neutral acolytes at once, a walker that is not drawn as a person at all, and a walk
+# that plays when nobody pressed anything.
+
+
+def _walk_prelude(tmpl: str) -> str:
+    """walkPath, walkAlong and walkEase over a stubbed board.
+
+    THE SPOTS ARE STUBBED AND THE ORDER IS NOT. What these guards have to say is WHICH tiles a
+    figure passes and in what order; where on a tile it stands is drawFigures' arithmetic, which
+    the sweep above already covers and which the walk now shares rather than copies -- see
+    test_drawing_a_pile_and_walking_a_figure_measure_from_one_place. So each face answers with its
+    own index on the ring and a path reads back as the faces it went through.
+    """
+    return "\n".join([
+        "function neutralSpot(face){"
+        " var i = RING_FACES.indexOf(face);"
+        " return i < 0 ? null : {x: i, y: 0, fw: 0, fh: 0}; }",
+        _function(tmpl, "walkFoot"),
+        _function(tmpl, "walkPath"),
+        _function(tmpl, "walkAlong"),
+        _function(tmpl, "walkEase"),
+        "function asFaces(path){"
+        " return path === null ? null : path.map(function(p){ return RING_FACES[p.x]; }); }",
+    ])
+
+
+@needs_node
+def test_a_walking_neutral_passes_every_tile_it_leaps_over(tmpl):
+    """The path is the ring, clockwise, one tile at a time -- not a line between the two ends.
+
+    THE REARMOST LEAPS ITS OWN FILE. pilgrim/rules/dummy.py moves the back figure of a group to
+    the next tile the group does not hold, so at two players -- three to a group -- that is a jump
+    of three tiles, a third of the way round the wheel. Drawn as a straight line between the two
+    ends that figure walks through the cathedral in the middle of the board; drawn as an arc about
+    the centre it misses the tiles as well, because the eight of them are nothing like the same
+    distance from the middle. The tiles themselves are the path.
+
+    AND CLOCKWISE, because that is the way the groups go and the way RING_FACES is ordered. A walk
+    that took the short way round would send the south group backwards through four tiles it never
+    touched.
+
+    Falsify: step to the destination's index instead of the next one; count the ring backwards;
+    leave the start out of the path or the destination off the end of it.
+    """
+    pre = _walk_prelude(tmpl)
+    got = _node(pre, "({"
+        " one: asFaces(walkPath('north', 'north_east')),"
+        " leap: asFaces(walkPath('north', 'south_east')),"
+        " wrap: asFaces(walkPath('west', 'north')),"
+        " south: asFaces(walkPath('south', 'north_west')) })")
+
+    assert got["one"] == ["north", "north_east"], (
+        "a step onto the next tile goes %r" % got["one"])
+    assert got["leap"] == ["north", "north_east", "east", "south_east"], (
+        "a three-tile leap goes %r, which is not past the two tiles between" % got["leap"])
+    assert got["wrap"] == ["west", "north_west", "north"], (
+        "a walk over the top of the ring goes %r" % got["wrap"])
+    assert got["south"] == ["south", "south_west", "west", "north_west"], (
+        "the south group goes %r" % got["south"])
+
+
+@needs_node
+def test_a_walk_the_ring_cannot_name_is_refused_rather_than_drawn(tmpl):
+    """A face that is not a tile on the ring ends the path at null.
+
+    THE CITY IS THE ONE THAT CAN ACTUALLY ARRIVE. `board_positions` names nine places and the
+    first of them is the City; a neutral acolyte is never on it -- the rules keep them off and a
+    dummy is never recalled anywhere -- so a movement naming it is a reading the board should not
+    believe rather than a drawing it should attempt. walkTheNeutrals says so on the note line,
+    which is the whole reason this answers null instead of inventing two ends.
+
+    Falsify: fall back to the two ends when the ring does not name one; return the start alone.
+    """
+    pre = _walk_prelude(tmpl)
+    got = _node(pre, "({ from: walkPath('city', 'north'), to: walkPath('north', 'city'),"
+                     " nowhere: walkPath(null, 'north') })")
+
+    assert got["from"] is None, "a walk FROM the City is drawn as %r" % (got["from"],)
+    assert got["to"] is None, "a walk TO the City is drawn as %r" % (got["to"],)
+    assert got["nowhere"] is None, "a walk from no tile at all is drawn as %r" % (got["nowhere"],)
+
+
+@needs_node
+def test_a_journey_starts_on_its_first_tile_and_lands_on_its_last(tmpl):
+    """The eased fraction is of the whole walk, and the end of it is the destination.
+
+    THE LAST LEG IS THE ONE THAT CAN GO WRONG. At a fraction of exactly 1 the leg index lands one
+    past the end of the path, and the two points either side of it are the destination and
+    nothing -- which is a figure finishing its walk at NaN, taken off the board at a position no
+    stylesheet can place. Held to the last leg instead, the fraction runs to 1 and the figure
+    stands on its tile.
+
+    AND THE MIDDLE OF A TWO-LEG WALK IS THE TILE BETWEEN THEM, which is what says the legs are
+    walked in order rather than all at once.
+
+    Falsify: drop the cap on the leg index; ease each leg separately so the figure stops dead on
+    every tile it is only passing; walk the path backwards.
+    """
+    pre = _walk_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " var path = walkPath('north', 'south_east');"
+        " var two = walkPath('west', 'north');"
+        " var step = walkPath('north', 'north_east');"
+        " return {begins: walkAlong(path, 0), lands: walkAlong(path, 1),"
+        "         third: walkAlong(path, 1 / 3), middle: walkAlong(two, 0.5),"
+        "         quarter: walkAlong(step, 0.25),"
+        "         legs: path.length - 1}; })()")
+
+    assert got["legs"] == 3
+    assert got["begins"]["x"] == 0, "a walk begins at %r rather than on north" % got["begins"]
+    assert got["lands"]["x"] == 3, (
+        "a walk ends at %r rather than standing on south east" % got["lands"])
+    assert got["third"]["x"] == 1, (
+        "a third of the way along a three-tile walk is %r, not north east" % got["third"])
+    assert got["middle"]["x"] == 7, (
+        "halfway from west to north is %r, not north west" % got["middle"])
+    # AND THE FRACTION HANDED IN IS ALREADY EASED, so inside a leg it is read straight. Easing it
+    # a second time per leg leaves every tile boundary exactly where it was -- which is why the
+    # three readings above cannot see it -- and bends the walk between them, so a figure gathers
+    # and settles once per tile it merely passes.
+    assert got["quarter"]["x"] == pytest.approx(0.25), (
+        "a quarter of the way onto the next tile is %r, so the ease is applied twice"
+        % got["quarter"]["x"])
+
+
+@needs_node
+def test_the_ease_on_a_walk_gathers_and_settles_and_never_overshoots(tmpl):
+    """Still at both ends, forwards throughout, and never past the tile it is going to.
+
+    AN OVERSHOOT IS A FIGURE THAT WALKS PAST ITS TILE AND COMES BACK, which on a board where the
+    tiles are 154 apart is not a flourish, it is the acolyte landing on the wrong duty and then
+    correcting itself. The easings that do this are the popular ones -- back, elastic -- and they
+    are one edit away from the two lines here.
+
+    Falsify: ease past 1 anywhere; start or finish in motion; let the fraction go backwards.
+    """
+    pre = _walk_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " var out = []; for (var i = 0; i <= 100; i++) out.push(walkEase(i / 100));"
+        " return out; })()")
+
+    assert got[0] == 0, "a walk starts at %r rather than standing still" % got[0]
+    assert got[-1] == 1, "a walk finishes at %r rather than on its tile" % got[-1]
+    assert min(got) >= 0 and max(got) <= 1, (
+        "the ease reaches %r..%r, so a figure leaves the path" % (min(got), max(got)))
+    assert all(b >= a for a, b in zip(got, got[1:])), "a walking figure turns back on itself"
+    # STILL AT BOTH ENDS AND MOVING IN THE MIDDLE, which is the difference between an ease and a
+    # straight line. A linear tween passes every one of the tests above.
+    assert got[50] == pytest.approx(0.5), "the ease is not symmetric about its middle"
+    assert got[5] < 0.05 and got[95] > 0.95, "the walk does not gather at its ends"
+
+
+@needs_node
+def test_a_tile_gives_up_its_figure_while_one_is_walking_to_it(tmpl):
+    """The destination is not drawn holding the figure that is still crossing the board.
+
+    THE POSITION THE BOARD HOLDS IS THE ONE AFTER THE ROUND END. The engine applies the whole
+    sequence inside one action, so by the time the page is handed anything the neutral acolyte is
+    already standing on the tile it moved to -- and a page that draws it there AND draws it in
+    flight puts two neutral acolytes on one tile, which is a board state the rules do not have and
+    tests/test_dummy.py guards against ever arising in the engine.
+
+    IT IS SUBTRACTED AND NOT CLEARED, because the count is the tile's and the walk is one figure.
+
+    Falsify: draw the tile's own count while a walk is in flight; subtract everywhere rather than
+    at the destination; let the answer go negative.
+    """
+    pre = "\n".join([
+        "var LIVE_DUMMIES = {north: 1, north_east: 1, south_east: 1};",
+        "var DUMMY = {};",
+        "var S = {players: 2};",
+        "var WALKING = {};",
+        _function(tmpl, "dummiesAt"),
+    ])
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " out.settled = dummiesAt(dutyAtFace('south_east'));"
+        " WALKING = {south_east: 1};"
+        " out.inFlight = dummiesAt(dutyAtFace('south_east'));"
+        " out.elsewhere = dummiesAt(dutyAtFace('north'));"
+        " out.empty = dummiesAt(dutyAtFace('east'));"
+        " WALKING = {east: 1};"
+        " out.nonsense = dummiesAt(dutyAtFace('east'));"
+        " return out; })()")
+
+    assert got["settled"] == 1, "a tile the groups hold draws %r" % got["settled"]
+    assert got["inFlight"] == 0, (
+        "the destination draws %r while a figure is still walking to it" % got["inFlight"])
+    assert got["elsewhere"] == 1, "a walk took a figure off a tile it was not going to"
+    assert got["empty"] == 0
+    assert got["nonsense"] == 0, (
+        "a tile nobody stands on draws %r once something claims to be walking there"
+        % got["nonsense"])
+
+
+def _fig_selectors(tmpl: str) -> list:
+    """Every selector list in the sheet that begins `.fig` or `.walkfig`, as written."""
+    out = []
+    for line in tmpl.split("\n"):
+        if (line.startswith(".fig") or line.startswith(".walkfig")) and "{" in line:
+            out.append([part.strip() for part in line.split("{", 1)[0].split(",")])
+    assert out, "the sheet no longer carries a rule for a figure"
+    return out
+
+
+def test_a_walking_figure_is_drawn_by_every_rule_that_makes_a_figure_a_person(tmpl):
+    """A walker wears its own class, so every rule that dresses a figure has to name it too.
+
+    THIS IS THE BUG IT WAS WRITTEN FROM. A friar is three layers under two masks -- hoodSvg builds
+    the markup and the stylesheet is what turns it into a person -- and a walker selected by
+    `.walkfig` alone arrived with none of those rules applied. It crossed the ring as an unmasked
+    amber blob with the robe's outline showing through, which is not a drawing anybody would call
+    a figure and is not an error anything would report.
+
+    AND THE BOX ITSELF IS DELIBERATELY NOT SHARED: `.fig` and `.walkfig` differ by the layer the
+    walker rides on, which is the whole point of the second class. Only the rules that dress what
+    is INSIDE one are held together here.
+
+    Falsify: drop `.walkfig` from any child rule; drop the class from the markup and share `.fig`,
+    which the sweep at the top of drawFigures would then clear mid-stride.
+    """
+    text = _tmpl_text()
+    for parts in _fig_selectors(text):
+        for part in parts:
+            if not part.startswith(".fig ") and not part.startswith(".fig>"):
+                continue
+            twin = ".walkfig" + part[len(".fig"):]
+            assert any(other.replace(" ", "") == twin.replace(" ", "") for other in parts), (
+                "%r dresses a figure and no rule beside it dresses a walking one: %r"
+                % (part, parts))
+    # AND THE WALKER HAS A BOX OF ITS OWN, which is the half that is not shared.
+    assert ".walkfig{" in text, "a walking figure has no rule of its own"
+
+
+def test_the_walk_is_what_a_decision_moved_and_not_what_a_page_opened_on(tmpl):
+    """One call, and it is the press that sent the decision.
+
+    THREE PATHS TAKE A POSITION and only one of them is somebody doing something. The page's first
+    draw is the board arriving at a game already in progress, and a restart replays it from a
+    shorter transcript; a figure walking on either is an animation of a movement nobody just made,
+    and on the first draw it would play every time the page was reloaded against the same game.
+
+    Falsify: call it from firstDraw or from restartFromTheGame; call it twice; move it above the
+    draw it is measured from.
+    """
+    text = _tmpl_text()
+    assert text.count("walkTheNeutrals(roundEndWalks())") == 1, (
+        "the walk is kicked %d times" % text.count("walkTheNeutrals(roundEndWalks())"))
+    press = _function(text, "sendDecision")
+    assert "walkTheNeutrals(roundEndWalks());" in press, (
+        "the walk is not kicked by the press that moved the figures")
+    # AFTER THE BOARD IS DRAWN, NOT BEFORE: the walk is measured from FIGSIZE and GRIDPOS, and
+    # draw() is what sets them.
+    assert press.index("draw();") < press.index("walkTheNeutrals("), (
+        "the walk is measured before the board it is measured from has been drawn")
+
+
+def test_a_neutral_lands_with_the_sound_an_acolyte_lands_with(tmpl):
+    """The sow's own landing cue, because a figure being put down on a duty tile IS one.
+
+    A SECOND VOICE WOULD BE THE BOARD CLAIMING THE TWO ARE DIFFERENT THINGS. They are the same
+    event -- an acolyte's feet reaching a tile -- and the board has three recorded voices for it
+    already, picked so the same one is never heard twice running.
+
+    Falsify: name another cue; fire it on lift rather than on landing; fire it once for the pair
+    rather than once a figure.
+    """
+    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    assert walk.count('sfx("place")') == 1, (
+        "a walk plays the landing sound %d times" % walk.count('sfx("place")'))
+    land = walk[walk.index("function land()"):]
+    assert 'sfx("place");' in land[:land.index("function frame(")], (
+        "the landing sound is not fired where the figure lands")
+
+
+def test_drawing_a_pile_and_walking_a_figure_measure_from_one_place(tmpl):
+    """drawFigures and the walk ask the same two functions where a figure stands.
+
+    A SECOND SPELLING IS THE FAILURE HERE AND IT IS A QUIET ONE. Where the feet go and which
+    column a seat stands in are two expressions that used to live inside drawFigures alone; a walk
+    that started and finished by its own copy of them would agree on the day it was written and
+    come apart the first time either was edited -- a figure lifting off a tile a few pixels from
+    where it had been standing, which reads as the drawing jittering rather than as a rule that
+    has been broken.
+
+    Falsify: inline either expression back into drawFigures; give the walk its own copy.
+    """
+    text = _tmpl_text()
+    drawn = _function(text, "drawFigures")
+    assert "var foot = pileFoot(r);" in drawn, "drawFigures no longer asks where the feet go"
+    assert "var x = seatColumnX(r, j, fw, gap);" in drawn, (
+        "drawFigures no longer asks which column a seat stands in")
+    assert "r.y + r.height - CELL_BORDER" not in drawn, (
+        "drawFigures spells the foot out as well as asking for it")
+    assert "r.figLeft + slack / 2" not in drawn, (
+        "drawFigures spells the column out as well as asking for it")
+    spot = _function(text, "neutralSpot")
+    assert "pileFoot(" in spot and "seatColumnX(" in spot, (
+        "the walk measures a figure's place for itself")
