@@ -3722,6 +3722,220 @@ def test_the_served_position_puts_its_acolytes_on_duties_and_its_dummies_on_plac
         "the seeded arrangement is still showing through beside the served one: %s" % where)
 
 
+@needs_node
+def test_the_board_takes_the_merchant_off_the_position(tmpl, gen):
+    """Where the Merchant stands is the game's, and this board took it from a layout constant.
+
+    MERCHANT_AT IS THE LAYOUT PAGE'S OPENING TILE -- Taxation, wherever Taxation happens to be
+    dealt -- and every served position set the wagon to it. The state record has carried his ring
+    position since there was a record and nothing read it, so a game whose deal put Taxation
+    anywhere but under the wagon drew the Merchant on the wrong tile for the whole game. It was
+    found by playing: the round end then snapped him across the board to roll the wagon, which
+    read as the animation teleporting.
+
+    AND HE IS KEYED BY DUTY, as every other drawing of him is -- `d.slug === S.merchant`. The
+    position names the PLACE and the deal says which duty stands there. A board reading the place
+    as a duty would be right only on a deal where the two agree, which is no deal anybody plays.
+
+    Falsify: return the place; return the duty whose name matches the place; keep the constant.
+    """
+    at = ["city", "north", "north_east", "east", "south_east", "south", "south_west", "west",
+          "north_west"]
+    # THE SAME NON-IDENTITY DEAL THE GUARD ABOVE USES: the Merchant's tile carries a duty whose
+    # name matches no face, so a place read as a duty cannot pass by coincidence -- and Taxation
+    # is somewhere else, so the constant cannot either.
+    dealt = ["clerical", "produce", "ordination", "taxation", "allocation", "give_alms",
+             "construct", "build_roads"]
+    standing = 5
+    assert dealt[standing - 1] == "allocation" and dealt[3] == "taxation", "the deal moved"
+    tiles = [{"position": i + 1, "position_name": at[i + 1], "duty": slug, "tithe": None}
+             for i, slug in enumerate(dealt)]
+    payload = {"board_positions": at,
+               "duty_tiles": tiles,
+               "state": {"table_player_count": 2, "active_player": "player_two", "phase": "sow",
+                         "acolytes": [], "dummy_acolytes": {"total": []},
+                         "merchant_board_position": standing}}
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
+                                                  for i in gen.G.as_dict()["players"]]}),
+        "var CITY_SLOT = \"city\";",
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var DEAL = null;",
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        _function(tmpl, "payeeSeat"),
+        tmpl[tmpl.index("var BOARD_PHASE = {"):tmpl.index("function dressState(")],
+        _function(tmpl, "dressState"),
+    ])
+    got = _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
+                % (json.dumps(payload), json.dumps(payload)))
+    assert got["merchant"] == "allocation", (
+        "the position puts the Merchant on place %d, where this deal stands Allocation, and the "
+        "board reads %r" % (standing, got["merchant"]))
+    assert got["merchant"] != at[standing], "the board took the place for a duty"
+    assert got["merchant"] != "taxation", (
+        "the board is still reading the layout page's opening tile")
+
+    # AND THE BOARD TAKES IT, which is the half that was missing. A field nothing reads is the
+    # same board as no field at all.
+    taking = _code(_function(tmpl, "takeThePosition"))
+    assert "S.merchant = MERCHANT_AT;" not in taking, (
+        "a served position still sets the wagon to the layout page's opening tile:\n%s" % taking)
+    assert "here.merchant" in taking, (
+        "the position's Merchant is read and never used:\n%s" % taking)
+
+
+@needs_node
+def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen):
+    """The position holds the end of the round, and the record takes eleven seconds to reach it.
+
+    SO EVERYTHING THE ROUND END DID IS ALREADY DRAWN when the first block is told, which was
+    reported twice from play: the Merchant's arrival shown four blocks before the wagon rolled --
+    and then the wagon snapping BACKWARDS to roll it -- and the Alms figure standing on the table
+    a step and a half before the line that put it there.
+
+    TWO THINGS ARE HELD AND BOTH ARE HELD BY ASKING THE FEED. The wagon stands on the tile the
+    engine says he set out from; the Alms figure is off the table until its own step is told. A
+    board working either out by comparing two positions would be deciding something the engine
+    already decided.
+
+    Falsify: hold nothing; hold it past its step; hold the figure on a season end that placed
+    nobody; hold the wrong seat's.
+    """
+    # ---- THE WAGON STANDS BACK BEFORE THE FIRST BLOCK, not at the step that rolls it.
+    telling = _code(_function(tmpl, "narrateRoundEnd"))
+    assert telling.index("standTheMerchantBack()") < telling.index("tellNextStep()"), (
+        "the telling begins before the wagon is stood back, so the arrival shows first:\n%s"
+        % telling)
+    rolling = _code(_function(tmpl, "tellWhatMoved"))
+    assert "S.merchant = part.from" not in rolling, (
+        "the step still moves the wagon backwards to roll it:\n%s" % rolling)
+
+    # ---- AND THE ALMS FIGURE IS HELD UNTIL IT IS PUT DOWN, which is not "until its step is told".
+    #
+    # HALF A BEAT AFTER THE LINE WAS ASKED FOR, so a count of told steps cannot answer this: there
+    # is a moment when the step has been told and the figure is still off the table. The putting
+    # down is its own fact, and the table asks for that.
+    reading = {"live": True, "steps": [
+        {"n": 1, "name": "Excess", "parts": [{"key": "excess_cap", "spoke": True,
+                                              "placed": False, "who": None}]},
+        {"n": 2, "name": "Season End", "parts": [
+            {"key": "alms_season_end", "spoke": True, "placed": True, "who": "player_three"}]},
+        {"n": 3, "name": "Merchant", "parts": [{"key": "merchant_advance", "spoke": True,
+                                                "placed": False, "who": None}]}]}
+    pre = "\n".join([
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_PLACED = false;",
+        _function(tmpl, "payeeSeat"),
+        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "almsNotYetTold"),
+        _function(tmpl, "_placesTheFigure"),
+        "function at(told, down){ ROUND_END_TOLD = told; ROUND_END_PLACED = down;"
+        " return almsNotYetTold(); }",
+    ])
+    got = _node(pre, "(function(){ ROUND_END = %s;"
+                     "  var answers = {"
+                     "    beforeItsStep: at(1, false),"
+                     "    toldNotYetDown: at(2, false),"
+                     "    putDown: at(2, true),"
+                     "    after: at(3, true),"
+                     "    notTelling: at(null, false)};"
+                     "  answers.placesIt = ROUND_END.steps.map(_placesTheFigure);"
+                     "  ROUND_END.steps[1].parts[0].placed = false;"
+                     "  answers.unplaced = at(2, false);"
+                     "  return answers; })()"
+                % json.dumps(reading))
+    # THE SEAT IS player_three, THE THIRD CHAIR, SO INDEX 2.
+    assert got["beforeItsStep"] == 2, "the figure is on the table before its own block"
+    assert got["toldNotYetDown"] == 2, (
+        "the figure arrives with its line rather than half a beat after it, so a count of told "
+        "steps is all this board knows")
+    assert got["putDown"] is None and got["after"] is None, (
+        "the figure is still held after it was put down: %s" % got)
+    assert got["notTelling"] is None, (
+        "a board that is not telling anything still holds a figure back, so a position arriving "
+        "after the fact would never show it")
+    assert got["unplaced"] is None, (
+        "a season end that placed nobody still holds a figure, which would never then arrive")
+    # ---- AND THE STEP THAT PUTS IT DOWN IS THE ONE THE FEED SAYS PLACED IT.
+    assert got["placesIt"] == [False, True, False], (
+        "the putting down hangs on %s of the three blocks" % got["placesIt"])
+
+    # ---- AND THE DISCS STAND WHERE THEY STOOD UNTIL THE CLEARING IS TOLD, which is the other
+    # half of a season end and is NOT the half that places a figure: the track is cleared every
+    # season and a figure put down only sometimes, so a board holding the discs on the placement
+    # would hold them for the rest of a game whose abbey was empty.
+    rows = {"live": True, "steps": [
+        {"n": 1, "name": "Excess", "parts": [{"key": "excess_cap", "spoke": True,
+                                              "placed": False, "discs": None}]},
+        {"n": 2, "name": "Season End", "parts": [
+            {"key": "alms_season_end", "spoke": True, "placed": False, "who": None,
+             "discs": [4, 1, 0]}]}]}
+    seats = [{"seat": 0, "almsPosition": 0}, {"seat": 1, "almsPosition": 0},
+             {"seat": 2, "almsPosition": 0}]
+    pre = "\n".join([
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_CLEARED = false;",
+        "var SEATS = {seats: %s};" % json.dumps(seats),
+        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "almsDiscsHeld"),
+        _function(tmpl, "_clearsTheDiscs"),
+        _function(tmpl, "seatsOnAlmsRow"),
+        "function rowsNow(){ return [0, 1, 2, 3, 4].map(seatsOnAlmsRow); }",
+    ])
+    got = _node(pre, "(function(){ ROUND_END = %s; ROUND_END_TOLD = 2;"
+                     "  var held = rowsNow();"
+                     "  ROUND_END_CLEARED = true;"
+                     "  var cleared = rowsNow();"
+                     "  ROUND_END_TOLD = null; ROUND_END_CLEARED = false;"
+                     "  var idle = rowsNow();"
+                     "  return {held: held, cleared: cleared, idle: idle,"
+                     "          clears: ROUND_END.steps.map(_clearsTheDiscs)}; })()"
+                % json.dumps(rows))
+    # THE TRACK THE FEED NAMED: seat 0 on row 4, seat 1 on row 1, seat 2 on the floor.
+    assert got["held"] == [[2], [1], [], [], [0]], (
+        "the discs are not standing where the season end cleared them from: %s" % got["held"])
+    # ---- AND THE POSITION'S OWN TRACK ONCE THE CLEARING IS TOLD, which is every disc on the floor.
+    assert got["cleared"] == [[0, 1, 2], [], [], [], []], (
+        "the clearing was told and the discs are at %s" % got["cleared"])
+    assert got["idle"] == got["cleared"], (
+        "a board telling nothing draws a held track, so a position taken after the fact would "
+        "never show the reset: %s" % got["idle"])
+    assert got["clears"] == [False, True], (
+        "the clearing hangs on %s of the two blocks" % got["clears"])
+
+    # ---- AND IT IS SCHEDULED BY THAT STEP, HALF A BEAT ON, IN THE SOW'S OWN VOICE.
+    moved = _code(_function(tmpl, "tellWhatMoved"))
+    assert "setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS)" in moved, (
+        "nothing puts the figure down half a beat after its line:\n%s" % moved)
+    putting = _code(_function(tmpl, "putTheAlmsFigureDown"))
+    assert 'sfx("place")' in putting, (
+        "the figure is put down in silence; a sown acolyte lands with a voice:\n%s" % putting)
+    # AND THE SAME CUE THE WALK LANDS IN, because the three are one thing happening.
+    walking = _code(_function(tmpl, "walkTheNeutrals"))
+    assert 'sfx("place")' in walking, (
+        "the walk's own landing no longer uses the cue this is held against")
+    # AND A TELLING STOPPED BETWEEN THE LINE AND THE FIGURE PUTS NOTHING DOWN AFTERWARDS.
+    stopping = _code(_function(tmpl, "stopTelling"))
+    assert "ALMS_TIMER" in stopping, (
+        "the figure's own wait survives a stopped telling:\n%s" % stopping)
+
+    # ---- AND THE TRACK IS CLEARED AFTER THE FIGURE, NOT WITH IT OR BEFORE IT.
+    assert "setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS)" in moved, (
+        "the track is not cleared half a second after the figure lands:\n%s" % moved)
+    # TIMED FROM THE STEP AND NOT CHAINED TO THE FIGURE, because a season end with an empty abbey
+    # clears the track and places nothing -- a chained clear would wait for a figure never coming.
+    putting_down = _code(_function(tmpl, "putTheAlmsFigureDown"))
+    assert "clearTheAlmsDiscs" not in putting_down, (
+        "the clearing hangs off the figure, so a season end that placed nobody never clears:\n%s"
+        % putting_down)
+    clearing = _code(_function(tmpl, "clearTheAlmsDiscs"))
+    assert "sfx(" not in clearing, (
+        "the track is wiped with a voice; a second cue half a second after the figure reads as "
+        "two acolytes rather than one:\n%s" % clearing)
+    assert "CLEAR_TIMER" in stopping, (
+        "the clearing survives a stopped telling:\n%s" % stopping)
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 
@@ -9579,11 +9793,17 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         "function at(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
         "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
-        "  S.tithe = st.tithe || null; return hireMoment(); }",
+        "  S.tithe = st.tithe || null; BETWEEN = st.between || null; return hireMoment(); }",
     ]), "({untouched: at({}),"
+        "  between: at({between: {phase: 'start_player_selection'}}),"
+        "  betweenAfterAChoice: at({phase: 'action', lifted: true, slot: 'actionA',"
+        "                           between: {phase: 'start_player_confession'}}),"
         "  holding: at({held: 2}),"
         "  lastDown: at({lifted: true}),"
         "  acting: at({phase: 'action', lifted: true}),"
@@ -9611,6 +9831,21 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "a tithe box with no resource in it ends the turn, so the last window would open on a "
         "choice that has not been made: %s" % out["titheHalfPicked"])
     assert out["titheWhole"] == "end_of_turn"
+    # ---- AND BETWEEN TURNS THERE IS NO MOMENT AT ALL, for the reason a sow has none.
+    #
+    # REPORTED AS THE DORMITORY SHIMMERING AT THE END OF A TURN. Its one window is the start of a
+    # turn and the light means "the last moment to take this" -- so a round end being told, with
+    # the turn over and the next not begun, lit a building nobody could hire. `BETWEEN` is set
+    # from the engine's own phase and is exactly the state where no turn is running; it covers the
+    # whole of a round end, because the engine stops at the start player.
+    assert out["between"] is None, (
+        "a board between turns is reported at the moment %r, so a hire could be offered and a "
+        "light shown when nobody has a turn" % out["between"])
+    # AND IT OUTRANKS WHAT THE BOARD WAS LEFT HOLDING. The lab board keeps a chosen slot across a
+    # sent turn, so a between-turns answer worked out from S alone would still say end_of_turn.
+    assert out["betweenAfterAChoice"] is None, (
+        "the board's own leftover turn state still names a moment between turns: %r"
+        % out["betweenAfterAChoice"])
 
 
 def test_a_hire_wears_your_colour_all_turn_and_the_light_is_not_about_money(tmpl, gen):
@@ -9691,6 +9926,10 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     opening. Dormitory has one moment and is therefore urgent for the whole of it.
 
     AND NOTHING IS URGENT DURING THE SOW, because nothing may be taken during the sow at all.
+    NOR BETWEEN TURNS, for the same reason and found the same way -- by playing. The Dormitory
+    shimmered while a round end was being told: its one window is the start of a turn, the turn
+    was over and the next had not begun, and the light said time was running out to take a
+    building nobody could hire.
 
     THE WINDOWS COME FROM THE RECORDING, so this asks the rule against the engine's real list
     rather than a hand-made one that could agree with a mistake.
@@ -9715,6 +9954,9 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -9723,6 +9965,7 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
             set().union(*(set(v) for v in rec["hire_windows"].values())))),
         "function sweep(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
         "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
+        "  BETWEEN = st.between || null;",
         "  var lit = [], open = [];",
         "  IDS.forEach(function(id){ var b = {id: id};",
         "    if (lastChanceNow(b)) lit.push(id);",
@@ -9731,7 +9974,8 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     ]), "({opening: sweep({}),"
         "  sowing: sweep({held: 2}),"
         "  beforeAction: sweep({phase: 'action', lifted: true}),"
-        "  endOfTurn: sweep({phase: 'action', lifted: true, slot: 'actionA'})})")
+        "  endOfTurn: sweep({phase: 'action', lifted: true, slot: 'actionA'}),"
+        "  between: sweep({between: {phase: 'start_player_selection'}})})")
 
     names = rec["hire_window_names"]
     last_of = {}
@@ -9750,6 +9994,19 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     assert set(seen) == set(last_of), (
         "%s are never urgent at any moment, so their window closes without being announced"
         % sorted(set(last_of) - set(seen)))
+
+    # ---- AND NOTHING AT ALL IS URGENT BETWEEN TURNS, where there is no turn to run out of.
+    assert out["between"]["lit"] == [] and out["between"]["open"] == [], (
+        "between turns the board lights %s and offers %s, over a table where nobody has a turn"
+        % (out["between"]["lit"], out["between"]["open"]))
+    # AND THE DORMITORY IS THE ONE IT WAS REPORTED ON, so it is named rather than left to the
+    # sweep: its only window is the first, which is why it was lit by a board that had reset to
+    # the start of a turn it was not in.
+    assert last_of["dormitory"] == names[0], (
+        "the Dormitory's last window is %r, so this no longer guards what was reported"
+        % last_of["dormitory"])
+    assert "dormitory" in out["opening"]["lit"], (
+        "the Dormitory is not urgent at the start of a turn, which is its one moment")
 
     # ---- AND IT IS THE LAST ONE AND NOT THE FIRST. Named buildings rather than a formula: a
     # loop recomputing "the last of its windows" would agree with the page's own mistake.
@@ -13799,6 +14056,9 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function askedIn(){ return null; }",
         "function declinableSkip(){ return false; }",
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -19853,11 +20113,22 @@ def test_a_round_end_is_told_a_step_at_a_time_and_a_beat_apart(tmpl):
     every quiet step take two -- and three of a round end's five steps usually show nothing, so
     the panel read as slow rather than paced. Measured at 2s a step before and 1s after.
 
+    AND IT HAS BEEN SLOWED TWICE SINCE, BY EYE AND NOT BY ARITHMETIC. A second still read as fast
+    once the double wait was gone: five lines of a record in five seconds is quicker than anyone
+    reads a line they have not seen. 1.5s is the number asked for, which is why it is pinned here
+    rather than derived -- it is a decision about tempo, and nothing else in the page implies it.
+
     Falsify: wait in both places; wait in neither; make the beat a second number beside itself.
     """
     text = _tmpl_text()
     beat = _decl_tmpl("ROUND_END_BEAT")
-    assert beat.strip() == "1000", "the beat is %s" % beat
+    assert beat.strip() == "1500", "the beat is %s" % beat
+    # AND THE FIGURE'S OWN WAIT IS NOT A SHARE OF IT. Slowing the record should not move the Alms
+    # figure further from the line that explains it, so the two are separate numbers on purpose.
+    half = _decl_tmpl("ALMS_PLACE_MS")
+    assert half.strip() == "500", "the figure waits %s" % half
+    assert "ROUND_END_BEAT" not in half, (
+        "the figure's wait is a share of the beat, so slowing the record moves the figure")
     moved = _code(_function(text, "tellWhatMoved"))
     assert "done();" in moved, (
         "a step with nothing to show does not answer at once:\n%s" % moved)
@@ -19904,19 +20175,42 @@ def test_the_walks_hang_on_the_step_the_engine_says_moved_them(tmpl):
     MOVES -- so a page matching on the words in a heading would be holding a second opinion about
     where they happen, and would be wrong the day a heading is reworded.
 
+    AND THE MOVEMENT IS BUILT FROM THE ENGINE HERE RATHER THAN WRITTEN DOWN BESIDE IT. This guard
+    used to invent one -- `{"step": "Season End"}`, a shape the engine has never published -- and
+    so agreed with a page that compared the engine's NUMBER against a heading and matched nothing.
+    The groups stood still through every telling and both guards on the telling passed. A guard
+    that writes the other side's half of a seam is a guard that cannot see the seam come apart.
+
     Falsify: match on the block's name spelled on the page; hang them on every step; hang them on
     none.
     """
+    feed = (ROOT / "pilgrim" / "io" / "board" / "round_end.py").read_text(encoding="utf-8")
+    filed = re.search(r"MOVES = \{\s*EventType\.DUMMY_ACOLYTE_MOVE: \((\d+),", feed)
+    assert filed, "the engine no longer files the neutral walk under a numbered step"
+    numbered = int(filed.group(1))
+    listed = re.search(r"^STEPS = \((.*?)\)$", feed, re.M)
+    assert listed, "the engine no longer lists the book's five steps"
+    book = [one.strip().strip('"') for one in listed.group(1).split(",") if one.strip()]
+    assert book[numbered - 1] == "Season End", (
+        "the engine files the neutral walk under step %d, which the book calls %r"
+        % (numbered, book[numbered - 1]))
+
     pre = "\n".join([
         "var ROUND_END_SAID = null;",
         _function(tmpl, "roundEndWalks"),
         _function(tmpl, "_tellsTheWalks"),
-        "function at(moves, name){ ROUND_END_SAID = {moves: moves};"
-        " return _tellsTheWalks({name: name}); }",
+        "function at(moves, block){ ROUND_END_SAID = {moves: moves};"
+        " return _tellsTheWalks(block); }",
     ])
-    moves = json.dumps([{"step": "Season End", "what": "neutral", "from": 1, "to": 4}])
-    got = _node(pre, "({ season: at(%s, 'Season End'), merchant: at(%s, 'Merchant'),"
-                     "   none: at([], 'Season End') })" % (moves, moves))
-    assert got["season"] is True
-    assert got["merchant"] is False, "the walks were hung on a step that did not move them"
-    assert got["none"] is False
+    # THE BLOCKS AS THE FEED SHAPES THEM: a number and a name, which is what `_step` returns.
+    blocks = json.dumps([{"n": i + 1, "name": name} for i, name in enumerate(book)])
+    moves = json.dumps([{"step": numbered, "what": "neutral", "from": 1, "to": 4}])
+    got = _node(pre, "(function(){ var blocks = %s, moves = %s, hung = [], i;"
+                     "  for (i = 0; i < blocks.length; i++)"
+                     "    if (at(moves, blocks[i])) hung.push(blocks[i].name);"
+                     "  return {hung: hung, none: at([], blocks[%d])}; })()"
+                     % (blocks, moves, numbered - 1))
+    assert got["hung"] == ["Season End"], (
+        "the walks hang under %s, and the engine filed them under %r"
+        % (got["hung"], book[numbered - 1]))
+    assert got["none"] is False, "a round end that moved nothing still hangs a walk"

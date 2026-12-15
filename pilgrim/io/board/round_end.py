@@ -127,6 +127,34 @@ NAMES = {
 # A DUTY AND NOT A POSITION, because that is what the page calls the tile he is standing on. The
 # neutral groups' movements are named by ring position and the Merchant's by duty, which looks
 # like two vocabularies and is one: each is named the way the thing that moves is keyed.
+# AND WHETHER A FIGURE REACHED THE ALMS TABLE, which the position cannot be asked either.
+#
+# THE WINNER AND THE FIGURE ARE TWO FACTS AND TWO EVENTS. A season end always names a seat that
+# leads the table; it moves an acolyte onto it only when the abbey has one to give and the table
+# has a space left, and `moved` is the engine's own word for whether it did. A board holding the
+# figure back until the step is told has to know which of the two happened -- held back on a
+# season end that placed nobody, the figure would never arrive.
+#
+# WHOSE FIGURE IT IS COMES FROM THE OTHER EVENT, because that is where the seat lives: `who` on
+# this part already names the winner, and a second copy of the name beside this flag would be one
+# more thing that can disagree with it.
+PLACED_ON_THE_TABLE = {
+    RoundEndStep.ALMS_SEASON_END: (EventType.ALMS_SEASON_REWARD, "moved"),
+}
+
+# AND WHERE THE ALMS DISCS STOOD BEFORE THE SEASON END CLEARED THEM.
+#
+# THE SAME SHAPE OF FACT AS THE MERCHANT'S DEPARTURE, and published for the same reason: the
+# clearing happens inside the action, so the board is handed a track at zero and the row each seat
+# stood on survives nowhere it can reach. A panel that reached the step and reset the discs then
+# would be resetting something that had been at zero on screen for the whole telling.
+#
+# NOT PAIRED WITH THE FIGURE. A season end clears the track every time and puts a figure on the
+# table only sometimes, so these are two facts about one step and neither implies the other.
+CLEARED_FROM = {
+    RoundEndStep.ALMS_SEASON_END: (EventType.ALMS_RESET, "from_positions"),
+}
+
 DEPARTED_FROM = {
     RoundEndStep.MERCHANT_ADVANCE: (EventType.MERCHANT_ADVANCE, "from_duty"),
 }
@@ -288,6 +316,48 @@ def _departed_from(step, events) -> str | None:
     return None
 
 
+def _placed_a_figure(step, events) -> bool:
+    """Whether a season end put an acolyte on the Alms table, for the one step that can.
+
+    FALSE RATHER THAN NULL ON THE EIGHT THAT CANNOT, because the page asks this of every part and
+    a missing key reads as an oversight where a false reads as the answer -- the same rule `absent`
+    and `asking` are published under.
+    """
+    known = PLACED_ON_THE_TABLE.get(step)
+    if known is None:
+        return False
+    kind, field = known
+    for event in events:
+        if event.event_type is kind:
+            return bool(dict(event.details).get(field))
+    return False
+
+
+def _cleared_from(step, events) -> list[int] | None:
+    """The row each seat's disc stood on before a season end cleared the track, in seat order.
+
+    NULL ON EVERY STEP BUT THE ONE, and on a round end with no season in it -- there is a
+    difference between "the track was cleared from here" and "nothing cleared it", and a board
+    holding discs back on the second would hold them for ever.
+
+    A LIST, BECAUSE THE PAGE DRAWS ONE ROW PER SEAT. The event carries them joined, a detail value
+    being a string, an int or a bool; the splitting belongs on this side of the seam rather than in
+    a page that would then own a format it did not choose.
+    """
+    known = CLEARED_FROM.get(step)
+    if known is None:
+        return None
+    kind, field = known
+    for event in events:
+        if event.event_type is not kind:
+            continue
+        said = dict(event.details).get(field)
+        if said is None:
+            return None
+        return [int(one) for one in str(said).split(",") if one.strip() != ""]
+    return None
+
+
 def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
@@ -314,6 +384,12 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             "boosted": _bonus_seats(step, events or (), state),
             # AND WHERE THE MERCHANT SET OUT FROM, null on the eight that do not travel.
             "from": _departed_from(step, events or ()),
+            # AND WHETHER THIS STEP PUT A FIGURE ON THE ALMS TABLE, false on the eight that never
+            # do. The board holds that figure off the table until the step is told.
+            "placed": _placed_a_figure(step, events or ()),
+            # AND WHERE THE ALMS DISCS STOOD BEFORE IT CLEARED THEM, null on the eight that clear
+            # nothing. The board holds them there until the step is told.
+            "discs": _cleared_from(step, events or ()),
             "asking": step is asked,
         })
     return out
