@@ -1262,16 +1262,35 @@ __ORBIT_CSS__
   gap:9px;text-align:center}
 .rpclock{font-size:17px;line-height:1.3;color:var(--ink)}
 .rpnote{font-size:12px;line-height:1.45;color:var(--dim);max-width:360px}
-.rprow{display:grid;grid-template-columns:20px 1fr auto;gap:12px;align-items:baseline;
-  padding:4px 2px 4px 9px;border-left:2px solid transparent;
-  border-bottom:1px solid rgba(44,41,36,.8)}
-.rprow:last-child{border-bottom:0}
-.rpnum{font-size:12px;color:var(--dim);text-align:right}
-.rpname{font-size:16px;line-height:1.3;color:var(--ink)}
-.rpstate{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
-.rprow.live{border-left-color:var(--line);background:rgba(35,29,18,.5)}
-.rprow.live .rpname,.rprow.live .rpstate{color:var(--line)}
-.rprow.ahead .rpname{color:var(--dim);opacity:.55}
+/* THE RECORD: one block a step, all five, across two columns.
+   A STEP IS A BLOCK AND NOT A ROW, because a step resolves more than one thing -- the Merchant
+   moves AND the Trade Routes pay, the Alms leader scores AND the neutral groups walk -- and a
+   row with one state word on the end cannot say which of them happened. A block carries its
+   results under its own heading, which is also what lets the panel stay the same height while
+   the number of lines changes.
+   TWO COLUMNS, FILLED IN ORDER. `column-fill:auto` runs the left column to its full height
+   before starting the right, so the steps stay in the book's order down and then across. The
+   balanced default would reflow the split every time a line appeared, and the eye reads that as
+   the panel rearranging itself mid-sequence.
+   AND IT CLIPS RATHER THAN SPILLS. The panel is cut to the Alms table's 247 and cannot grow; an
+   overflowing multicol opens a THIRD column off the right edge, which looks like a layout bug
+   rather than a full panel. The guard drives the fullest states a round end has. */
+.rprec{flex:1 1 auto;min-height:0;overflow:hidden;columns:2;column-gap:26px;column-fill:auto}
+.rpblock{break-inside:avoid;padding:0 0 13px 10px;border-left:2px solid transparent}
+.rpbhead{display:block;font-size:11px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--line);line-height:1.35}
+.rpbhead i{font-style:normal;color:var(--dim);margin-right:7px}
+.rpbline{font-size:15px;line-height:1.45;color:var(--ink)}
+.rpbline.dim{color:var(--dim)}
+.rpblock.quiet .rpbhead{color:var(--dim);opacity:.85}
+.rpblock.quiet .rpbline{color:var(--dim)}
+.rpblock.ahead .rpbhead{color:var(--dim);opacity:.5}
+.rpblock.ahead .rpbline{color:var(--dim);opacity:.5;font-style:italic}
+.rpblock.live{border-left-color:var(--line)}
+/* A STEP THAT IS STILL ASKING SAYS SO, and says it where the question will be answered once the
+   panel can take the answer. The words are the question's; the buttons are not built yet, and a
+   line that read as a result would be the panel claiming something that has not happened. */
+.rpbask{font-size:15px;line-height:1.3;color:var(--line);padding-top:2px}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -5657,6 +5676,56 @@ function roundEndWalks(){
   return (ROUND_END_SAID && ROUND_END_SAID.moves) || [];
 }
 
+// WHAT THE BOARD CALLS EACH OF THE ENGINE'S NINE PARTS.
+//
+// THE FEED SAYS WHICH OF THEM SPOKE AND THIS SAYS WHAT TO PRINT, which is the whole seam. The
+// engine carries a sentence for every step of its own -- "the Merchant moves one tile clockwise,
+// once a round and not once a turn" -- and that is the right wording for a document and four
+// times too long for a panel 607 wide. So the English is the board's, and the rules hold no
+// opinion about it.
+//
+// GENERIC, EXCEPT WHERE THE BOARD CANNOT SHOW IT. A line says a thing resolved and not what the
+// figures were, so the panel reads the same at two seats and at four and the log carries the
+// detail. Season End is the exception: who leads the Alms table is not readable off the board at
+// a glance, so the feed names the seat and this prints it.
+//
+// `dim` IS NOT A RESULT AND NOT A SILENCE EITHER. The Trade Routes run every round and pay
+// nobody, because a trade route is built on a map that does not exist yet -- so the line is
+// always there and always quiet, which is a different sentence from a step that happened to do
+// nothing this round. See the feed's `status`.
+var ROUND_END_SAYS = {
+  excess_cap:             {line: "Wheat and Stone capped"},
+  round_advance:          {line: "Round marker moves"},
+  alms_season_end:        {line: "leads the Alms table", seat: true},
+  dummy_season_move:      {line: "Neutral acolytes move"},
+  merchant_advance:       {line: "Merchant moves"},
+  trade_route_income:     {line: "Trade Routes pay nothing", dim: true},
+  confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?"},
+  first_player_marker:    {line: "First player marker awarded"},
+  start_player_selection: {line: "Start player named", ask: "Who begins the next round?"}
+};
+
+// AND WHAT A STEP THAT DID NOTHING SAYS, which is not the same as saying nothing. A heading over
+// empty space reads as a panel still loading, and a step that vanished would make the two columns
+// reflow every round. All five keep their block and a quiet one says why it is quiet.
+//
+// SHIP AND MERCHANT HAVE NO QUIET LINE AND NEED NONE: the round advances and the Merchant moves
+// at every round end there has ever been.
+var ROUND_END_QUIET = {
+  "Excess": "Wheat and Stone capped",
+  "Season End": "No Pilgrimage site reached",
+  "Start Player": "No Confession Box within reach"
+};
+
+// A PART'S LINE, WITH THE SEAT WHERE IT NAMES ONE. The feed hands over the engine's own winner --
+// `player_one` -- and the board's table is what turns that into the name on the seat table, so
+// the panel and the seats cannot call the same player two different things.
+function roundEndLine(part, said){
+  if (!said.seat) return said.line;
+  var at = payeeSeat(part.who), seat = at === null ? null : GEO.players[at];
+  return seat ? seat.label + " " + said.line : said.line;
+}
+
 function drawRound(){
   unbuild("#roundline");
   if (!BUILDINGS || !BUILDINGS.round) return;
@@ -5760,14 +5829,59 @@ function drawRoundPanel(){
     return;
   }
 
-  // A STEP STATES THAT IT HAS RESOLVED AND NOT WHAT IT DID. What it did is the log's to tell,
-  // and that is what keeps this panel identical at two seats and at four.
-  steps.forEach(function(step, i){
-    var row = el("div", "rprow " + (step.state || "ahead"), null, box);
-    el("span", "rpnum", null, row).textContent = String(i + 1);
-    el("span", "rpname", null, row).textContent = step.name || "";
-    el("span", "rpstate", null, row).textContent = step.word || "";
+  var rec = el("div", "rprec", null, box);
+  rec.id = "roundrec";
+  steps.forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+}
+
+// ONE OF THE BOOK'S FIVE, WITH WHAT RESOLVED UNDER IT.
+//
+// A PART IS DRAWN WHEN IT HAS SPOKEN, and the three cases are exclusive by construction rather
+// than by an early return that could be deleted without anything noticing. One that is ASKING has
+// not happened yet -- it is the question, and printing its result would be the panel answering
+// it. One that spoke draws its line. One that did not draws nothing, unless it is the kind that
+// is always quiet.
+//
+// AND `absent` IS NOT READ HERE, WHICH IS A CLAIM AND NOT AN OMISSION. The feed marks the neutral
+// groups absent at a full table, where nothing stands in for an empty chair -- and at that table
+// they never speak either, so a branch on it drew exactly what leaving it out draws. It was in
+// this function for an afternoon and a mutation proved it changed nothing: deleting it left every
+// guard green, which is the definition of a line that is not doing its job. The fact is still
+// published and still true, and the piece that will need it is the pacing -- a step with no parts
+// present has nothing to wait for. Drawing reads `spoke`.
+function drawRoundBlock(rec, step, index){
+  var lines = [], asking = null;
+  (step.parts || []).forEach(function(part){
+    var said = ROUND_END_SAYS[part.key];
+    // A PART THE BOARD HAS NO WORDING FOR IS A THING THE GAME DID THAT THE PANEL CANNOT SAY, and
+    // the note line is the only thing left that can report it. The engine can add a step under
+    // this page; nothing else here would notice.
+    if (!said){
+      DRESS_NOTES.push("the round end has a step called " + part.key
+                       + " and this board has no wording for it");
+      return;
+    }
+    if (part.asking) asking = said;
+    else if (part.spoke) lines.push({text: roundEndLine(part, said), dim: false});
+    else if (said.dim) lines.push({text: said.line, dim: true});
   });
+
+  // A BLOCK WITH NOTHING UNDER IT SAYS WHY, and a block with a question is not quiet.
+  var quiet = !lines.length && !asking;
+  if (quiet && ROUND_END_QUIET[step.name])
+    lines.push({text: ROUND_END_QUIET[step.name], dim: false});
+
+  var block = el("div", "rpblock"
+                 + (step.state === "live" ? " live" : "")
+                 + (step.state === "ahead" ? " ahead" : quiet ? " quiet" : ""), null, rec);
+  var head = el("span", "rpbhead", null, block);
+  el("i", null, null, head).textContent = String(step.n || index + 1);
+  head.appendChild(document.createTextNode(step.name || ""));
+  lines.forEach(function(line){
+    el("div", "rpbline" + (line.dim ? " dim" : ""), null, block).textContent = line.text;
+  });
+  // AND THE QUESTION LAST, under the results that got the step this far.
+  if (asking) el("div", "rpbask", null, block).textContent = asking.ask || "";
 }
 
 function drawMarks(){

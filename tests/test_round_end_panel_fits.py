@@ -1,0 +1,279 @@
+"""The round end's panel is cut to the Alms table and cannot grow, so the record has to fit.
+
+WHY A BROWSER AND NOT A NODE RUN. Everything else about this panel is arithmetic that can be
+driven without a layout -- which part is drawn, what it says, which block it lands in. Whether the
+five blocks FIT is not: the record is a two-column flow inside a box 247 tall, and only a browser
+knows how deep a block of two lines in Georgia at 15px actually is.
+
+AND SPILLING IS THE FAILURE, NOT OVERFLOWING. A multicol that runs out of room does not clip and
+does not scroll: it opens a THIRD column, off the right edge of the panel, and what is left of the
+record is simply not on the board. Nothing throws, nothing logs, and the panel looks like a layout
+bug rather than a full one. The width is the honest test -- see `spills` below.
+
+THE STATES DRIVEN HERE ARE THE FULLEST A ROUND END HAS. A season end is the only round that gives
+Season End two lines instead of none; the cap speaks on top of it; and the two pauses put a
+question in the last block. The combination of all of them is the deepest the record ever gets,
+and it is the one nobody plays often enough to find by looking.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+BUILD = REPO / "ui" / "board_v2" / "action_board" / "generate_action_board_v2.py"
+PAGE = REPO / "ui" / "board_v2" / "action_board" / "generated" / "action_board_v2.html"
+
+
+def _part(key: str, spoke: bool, **extra) -> dict:
+    part = {"key": key, "status": "inert" if key == "trade_route_income" else "runs",
+            "spoke": spoke, "absent": False, "asking": False, "who": None}
+    part.update(extra)
+    return part
+
+
+def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> dict:
+    """A live reading in the shape pilgrim/io/board/round_end.py publishes.
+
+    BUILT HERE RATHER THAN PLAYED FOR. The fullest state wants a season end, the cap and a pause
+    at once, and no seed reaches all three to order -- the point of this file is the deepest
+    record the panel can be handed, not a game that happens to produce it. What the engine really
+    publishes is held against this shape in tests/test_board_round_end_reading.py.
+    """
+    marker = not box_asks
+    return {
+        "live": True, "waiting": "player", "moves": [],
+        "asking": "Confession Box" if box_asks else "Start player",
+        "steps": [
+            {"n": 1, "name": "Excess", "state": "done", "word": "Resolved",
+             "parts": [_part("excess_cap", excess)]},
+            {"n": 2, "name": "Ship", "state": "done", "word": "Resolved",
+             "parts": [_part("round_advance", True)]},
+            {"n": 3, "name": "Season End", "state": "done", "word": "Resolved",
+             "parts": [_part("alms_season_end", season,
+                             who="player_two" if season else None),
+                       _part("dummy_season_move", season and neutrals, absent=not neutrals)]},
+            {"n": 4, "name": "Merchant", "state": "done", "word": "Resolved",
+             "parts": [_part("merchant_advance", True), _part("trade_route_income", False)]},
+            {"n": 5, "name": "Start Player", "state": "live", "word": "Decision",
+             "parts": [_part("confession_boxes", False, asking=box_asks),
+                       _part("first_player_marker", marker),
+                       _part("start_player_selection", False, asking=marker)]},
+        ],
+    }
+
+
+# EVERY COMBINATION THAT CHANGES THE RECORD'S DEPTH, named by what it is.
+CASES = [
+    ("an ordinary round", dict(season=False, excess=False, neutrals=True, box_asks=False)),
+    ("the cap took something", dict(season=False, excess=True, neutrals=True, box_asks=False)),
+    ("a season end", dict(season=True, excess=False, neutrals=True, box_asks=False)),
+    ("a season end and the cap", dict(season=True, excess=True, neutrals=True, box_asks=False)),
+    ("a full table", dict(season=True, excess=True, neutrals=False, box_asks=False)),
+    ("the Box is asking", dict(season=True, excess=True, neutrals=True, box_asks=True)),
+]
+
+MEASURE = """(reading) => {
+  S.players = 2;
+  ROUND_END_SAID = reading;
+  ROUND_END = roundEndFrom(reading);
+  draw();
+  drawCanvas();
+  const rec = document.getElementById("roundrec");
+  if (!rec) { return {missing: true}; }
+  const top = rec.getBoundingClientRect().top;
+  let deepest = 0;
+  Array.prototype.forEach.call(rec.children, (block) => {
+    const bottom = block.getBoundingClientRect().bottom - top;
+    if (bottom > deepest) { deepest = bottom; }
+  });
+  return {
+    blocks: rec.children.length,
+    // AN OVERFLOWING MULTICOL SPILLS SIDEWAYS, so width is what says it did not fit.
+    spills: rec.scrollWidth > rec.clientWidth + 1,
+    free: Math.round(rec.clientHeight - deepest),
+    text: rec.innerText
+  };
+}"""
+
+
+@pytest.fixture(scope="module")
+def built_page(tmp_path_factory):
+    """The board page, built once. It is an 8 MB page; building it per case would dominate."""
+    if not BUILD.is_file():
+        pytest.skip("the action board generator is not in this checkout")
+    done = subprocess.run([sys.executable, str(BUILD)], capture_output=True, text=True,
+                          cwd=str(REPO), env={**os.environ, "PYTHONPATH": str(REPO)})
+    if done.returncode != 0:
+        pytest.fail("the board page failed to build:\n%s" % done.stderr.strip()[-2000:])
+    assert PAGE.is_file(), "the generator reported success and wrote no page"
+    return PAGE
+
+
+@pytest.fixture(scope="module")
+def panel(built_page):
+    sync_api = pytest.importorskip("playwright.sync_api", reason="playwright is not installed")
+    with sync_api.sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(headless=True)
+        except Exception as trouble:                       # noqa: BLE001 -- no browser installed
+            pytest.skip("chromium is not available: %s" % trouble)
+        page = browser.new_page(viewport={"width": 2039, "height": 1200})
+        page.goto(built_page.as_uri())
+        page.wait_for_timeout(1500)
+        yield page
+        browser.close()
+
+
+def _measured(panel, **flags) -> dict:
+    return panel.evaluate(MEASURE, _reading(**flags))
+
+
+def test_the_record_fits_in_every_state_a_round_end_has(panel):
+    """No state of the panel pushes the record into a third column.
+
+    Falsify: deepen a block -- a second line on the Merchant, a third on Start Player; take the
+    `column-fill: auto` off so the browser balances and reflows; give the panel a smaller height
+    than the Alms table's.
+    """
+    for name, flags in CASES:
+        got = _measured(panel, **flags)
+        assert not got.get("missing"), "the panel drew no record at all"
+        assert not got["spills"], (
+            "%s pushes the record off the panel; what is drawn is %r" % (name, got["text"]))
+        assert got["blocks"] == 5, (
+            "%s drew %d blocks, and all five steps keep one" % (name, got["blocks"]))
+        assert got["free"] >= 0, "%s overruns the record by %dpx" % (name, -got["free"])
+
+
+def test_the_fullest_round_end_still_leaves_the_panel_room(panel):
+    """And it fits with room to spare, so the next line added is not the one that breaks it.
+
+    A RECORD THAT FITS BY A PIXEL IS A RECORD THAT DOES NOT FIT. Georgia is not the only face
+    this could render in -- a viewer without it falls back to Times, which sets wider -- and a
+    panel that passes here and spills on somebody's machine is the failure this file exists to
+    stop. Twenty pixels is a line's worth of margin, which is the honest unit.
+
+    Falsify: fill the record to the brim and call it fitting.
+    """
+    deepest = min(_measured(panel, **flags)["free"] for _name, flags in CASES)
+    assert deepest >= 20, (
+        "the fullest round end leaves %dpx, which is less than a line of slack" % deepest)
+
+
+def test_a_step_with_nothing_to_say_still_keeps_its_block(panel):
+    """All five blocks, always, so the columns never reflow mid-sequence.
+
+    A step that vanished when it did nothing would move every block after it between one round
+    and the next -- the two columns would re-split, and the eye reads that as the panel
+    rearranging itself rather than as the game moving on.
+
+    Falsify: draw only the steps that spoke.
+    """
+    quiet = _measured(panel, season=False, excess=False, neutrals=True, box_asks=False)
+    full = _measured(panel, season=True, excess=True, neutrals=True, box_asks=False)
+    assert quiet["blocks"] == full["blocks"] == 5
+    assert "SEASON END" in quiet["text"].upper(), (
+        "a season end that did not happen left the panel: %r" % quiet["text"])
+    assert "No Pilgrimage site reached" in quiet["text"], (
+        "a quiet step says nothing at all rather than saying it was quiet")
+
+
+def test_the_neutral_groups_line_is_the_only_one_a_table_can_lose(panel):
+    """At four seats the groups have no line; everything else is drawn at every table.
+
+    AND THE LINE IS GONE BECAUSE THE STEP NEVER SPOKE, not because the panel took it out. At a
+    full table the engine moves no neutral acolyte, so the part is silent and silence draws
+    nothing -- the feed's `absent` says the same thing a second way and the drawing does not read
+    it. What this holds is the outcome: one line leaves and no other does.
+
+    Falsify: draw the line at a table with no neutral acolytes; drop a different line instead.
+    """
+    seated = _measured(panel, season=True, excess=True, neutrals=True, box_asks=False)
+    full_table = _measured(panel, season=True, excess=True, neutrals=False, box_asks=False)
+    assert "Neutral acolytes move" in seated["text"]
+    assert "Neutral acolytes move" not in full_table["text"], (
+        "a table with no neutral acolytes still draws their line")
+    lost = set(_lines(seated)) - set(_lines(full_table))
+    assert lost == {"Neutral acolytes move"}, "%r left the panel as well" % (lost,)
+
+
+def test_a_step_that_is_still_asking_prints_the_question_and_not_a_result(panel):
+    """The live block carries its question; it does not report the answer it is waiting for.
+
+    THE TWO PAUSES ARE DIFFERENT QUESTIONS and the parts behind them have different results. A
+    panel that printed "Start player named" while it was still asking who begins would be
+    answering, which is the one thing a record must not do.
+
+    Falsify: draw an asking part as a landed result; print both; print neither.
+    """
+    box = _measured(panel, season=True, excess=True, neutrals=True, box_asks=True)
+    start = _measured(panel, season=True, excess=True, neutrals=True, box_asks=False)
+    assert "Use the Confession Box?" in box["text"]
+    assert "Confession Box resolved" not in box["text"], (
+        "the panel reports the Box as resolved while it is asking about it")
+    assert "Who begins the next round?" in start["text"]
+    assert "Start player named" not in start["text"], (
+        "the panel names a start player while it is asking who it is")
+    # AND THE MARKER IS AWARDED BEFORE ONE IS ASKED FOR AND NOT BEFORE THE OTHER.
+    assert "First player marker awarded" in start["text"]
+    assert "First player marker awarded" not in box["text"], (
+        "the marker is drawn as awarded at the pause that comes before it")
+
+
+def test_the_panel_names_a_seat_the_way_the_seat_table_does(panel):
+    """"Player 2", which is the board's own label, not a second spelling of a seat.
+
+    THE FEED HANDS OVER THE ENGINE'S OWN WINNER -- `player_two` -- and the board has one table
+    that turns a seat into a name. A panel with its own would call the same player something the
+    seat table beside it does not, which is a disagreement the player sees and nothing reports.
+
+    Falsify: print the engine's id; invent a second spelling; print the line with no seat at all.
+    """
+    season = _measured(panel, season=True, excess=False, neutrals=True, box_asks=False)
+    labels = panel.evaluate("() => GEO.players.map(p => p.label)")
+    assert "%s leads the Alms table" % labels[1] in season["text"], (
+        "the Alms leader is named %r" % season["text"])
+    assert "player_two" not in season["text"], "the engine's own id reached the panel"
+
+
+def _lines(measured: dict) -> list[str]:
+    return [line.strip() for line in measured["text"].split("\n") if line.strip()]
+
+
+def test_the_measurement_itself_can_fail(panel):
+    """The harness detects a record that does not fit, so the guards above are not vacuous.
+
+    EVERY GUARD IN THIS FILE RESTS ON `spills`, and a `spills` that is always false would make the
+    whole file pass against any panel at all. Squeeze the record to a fifth of its height and the
+    same measurement has to report the overflow.
+
+    AND IT IS SQUEEZED WITH `max-height` FOR A REASON THIS GUARD FOUND. Written `style.height`
+    first, it changed nothing at all and reported a 40px record as fitting -- the record is a
+    flex item at `flex: 1 1 auto`, so its height comes from the panel and an inline one is
+    simply the basis the flex line then overrides. The self-check caught its own squeeze doing
+    nothing, which is the whole reason it is here.
+
+    Falsify: measure height, where a multicol overflows sideways; compare the wrong two numbers;
+    squeeze with a property the layout ignores.
+    """
+    got = panel.evaluate("""() => {
+      const rec = document.getElementById("roundrec");
+      const was = rec.style.maxHeight;
+      rec.style.maxHeight = "40px";
+      const out = {spills: rec.scrollWidth > rec.clientWidth + 1,
+                   width: rec.scrollWidth, room: rec.clientWidth,
+                   squeezed: rec.clientHeight};
+      rec.style.maxHeight = was;
+      return out;
+    }""")
+    assert got["squeezed"] <= 40, (
+        "the squeeze did not take: the record is still %dpx tall" % got["squeezed"])
+    assert got["spills"], (
+        "a record squeezed to 40px reported that it fitted: %dpx of content in %dpx of room"
+        % (got["width"], got["room"]))
