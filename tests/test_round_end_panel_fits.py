@@ -210,6 +210,10 @@ def test_a_step_that_is_still_asking_prints_the_question_and_not_a_result(panel)
     panel that printed "Start player named" while it was still asking who begins would be
     answering, which is the one thing a record must not do.
 
+    THE START PLAYER HAS NO QUESTION LINE OF ITS OWN ANY MORE, because its seat line is the
+    question -- see test_the_start_player_is_asked_once_and_not_twice. What is held here is the
+    half that matters either way: neither pause reports the answer it is waiting for.
+
     Falsify: draw an asking part as a landed result; print both; print neither.
     """
     box = _measured(panel, season=True, excess=True, neutrals=True, box_asks=True)
@@ -217,7 +221,6 @@ def test_a_step_that_is_still_asking_prints_the_question_and_not_a_result(panel)
     assert "Use the Confession Box?" in box["text"]
     assert "Confession Box resolved" not in box["text"], (
         "the panel reports the Box as resolved while it is asking about it")
-    assert "Who begins the next round?" in start["text"]
     assert "Start player named" not in start["text"], (
         "the panel names a start player while it is asking who it is")
     # AND THE MARKER IS AWARDED BEFORE ONE IS ASKED FOR AND NOT BEFORE THE OTHER.
@@ -244,6 +247,81 @@ def test_the_panel_names_a_seat_the_way_the_seat_table_does(panel):
 
 def _lines(measured: dict) -> list[str]:
     return [line.strip() for line in measured["text"].split("\n") if line.strip()]
+
+
+# THE OFFERS AND THE BOX'S ROW, which is what an answer is worded from. Stubbed at the two
+# boundaries the page reads them across, so the question here stays "does it fit".
+_ASKING = """([reading, seat, offers]) => {
+  S.players = 4;
+  BETWEEN = {phase: "x", line: null, seat: seat};
+  LEGAL = {action: offers, questions: {}};
+  BUILDINGS.rows = (BUILDINGS.rows || []).filter(r => r.id !== "confession_box").concat([
+    {id: "confession_box", hireCost: 1, hireResource: "silver", payableTo: "bank",
+     payableToSeat: null, usable: true, sourceType: "live_market_hire"}]);
+  ROUND_END_SAID = reading;
+  ROUND_END = roundEndFrom(reading);
+  draw();
+  drawCanvas();
+  const rec = document.getElementById("roundrec");
+  return {spills: rec.scrollWidth > rec.clientWidth + 1,
+          buttons: Array.prototype.map.call(rec.querySelectorAll(".rpasks button"),
+                                            b => b.textContent),
+          text: rec.innerText};
+}"""
+
+
+def _box_offers():
+    return [{"type": "StartPlayerConfessionBoxAction", "decision_id": "d",
+             "fields": {"use": False, "source": None}},
+            {"type": "StartPlayerConfessionBoxAction", "decision_id": "m",
+             "fields": {"use": True, "source": "market"}}]
+
+
+def _seat_offers(seats=4):
+    return [{"type": "StartPlayerSelectionAction", "decision_id": "sp:%d" % i,
+             "fields": {"chosen_start_player": i}} for i in range(seats)]
+
+
+def test_a_question_and_its_answers_fit_in_the_block_that_asks_them(panel):
+    """The two pauses, with their buttons, at the fullest round end there is.
+
+    THIS IS WHERE THE PANEL IS DEEPEST. A season end gives Season End two lines, the cap speaks
+    on top of it, and the live block carries a seat line, a question and a row of answers -- four
+    at a full table, because the start player may be any chair. If anything in this panel pushes
+    the record into a third column it is this.
+
+    IT ALREADY HAS ONCE. The start-player block printed its seat line AND its question -- "Player
+    2 decides who starts the next round" over "Who begins the next round?", one thing said twice
+    -- and the second of them cost a line the block did not have. The question went; the seat
+    line was always the better half.
+
+    Falsify: give the live block another line; put the question back beside the seat line; widen
+    a button label past its column.
+    """
+    for name, flags, seat, offers, asking in (
+            ("the Box, four seats", dict(season=True, excess=True, neutrals=True, box_asks=True),
+             1, _box_offers(), "Use the Confession Box?"),
+            ("the start player, four seats",
+             dict(season=True, excess=True, neutrals=True, box_asks=False),
+             1, _seat_offers(), None)):
+        got = panel.evaluate(_ASKING, [_reading(**flags), seat, offers])
+        assert not got["spills"], (
+            "%s pushes the record off the panel; what is drawn is %r" % (name, got["text"]))
+        assert got["buttons"], "%s drew a question with no way to answer it" % name
+        if asking:
+            assert asking in got["text"], "%s lost its question" % name
+
+
+def test_the_start_player_is_asked_once_and_not_twice(panel):
+    """The seat line carries the question, so no second line repeats it.
+
+    Falsify: print the question beside the seat line again.
+    """
+    got = panel.evaluate(_ASKING, [
+        _reading(season=True, excess=True, neutrals=True, box_asks=False), 1, _seat_offers()])
+    assert "decides who starts the next round" in got["text"]
+    assert "Who begins the next round?" not in got["text"], (
+        "the start player is asked twice over: %r" % got["text"])
 
 
 def test_the_measurement_itself_can_fail(panel):

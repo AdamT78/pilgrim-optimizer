@@ -19186,6 +19186,28 @@ def _record_prelude(tmpl: str) -> str:
         " cls: '', kids: []}; }};",
         _function(tmpl, "drawRoundBlock"),
         "function drawnAs(kind, step){ ROUND_END = {kind: kind}; return drawn(step); }",
+        # THE OFFERS, THE SEAT BEING ASKED AND THE BOX'S OWN ROW -- the three things an answer is
+        # worded from, each stubbed at the boundary the page reads it across.
+        "var LEGAL = null, BETWEEN = null, BUILDINGS = {rows: []}, SENT = [], CUES = [];",
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "startPlayerChoice"),
+        _function(tmpl, "seatLabel"),
+        _function(tmpl, "roundEndAsked"),
+        _function(tmpl, "confessionLabel"),
+        _function(tmpl, "confessionAnswers"),
+        _function(tmpl, "seatAnswers"),
+        _function(tmpl, "roundEndAnswers"),
+        "var ROUND_END_ANSWERS = %s;" % _decl_tmpl("ROUND_END_ANSWERS"),
+        "function sendDecision(kind, id){ SENT.push([kind, id]); }",
+        "function sfx(cue){ CUES.push(cue); }",
+        "function sfxWake(){}",
+        _function(tmpl, "drawRoundLead"),
+        _function(tmpl, "drawRoundAnswers"),
+        "function asked(seat, offers, box){"
+        " BETWEEN = seat === null ? null : {seat: seat};"
+        " LEGAL = {action: offers};"
+        " BUILDINGS = {rows: box ? [box] : []};"
+        " DRESS_NOTES = []; SENT = []; CUES = []; }",
         "function drawn(step){"
         " var rec = {kids: []};"
         " drawRoundBlock(rec, step, 0);"
@@ -19197,6 +19219,8 @@ def _record_prelude(tmpl: str) -> str:
         "                   .map(function(k){ return {text: k.text, dim: /dim/.test(k.cls)}; }),"
         "         ask: (block.kids.filter(function(k){ return k.cls === 'rpbask'; })[0] || {}).text"
         "              || null,"
+        "         lead: (function(w){ return w ? words(w) : null; })("
+        "           block.kids.filter(function(k){ return k.cls === 'rpwho'; })[0]),"
         "         head: words(block.kids[0]),"
         "         notes: DRESS_NOTES.slice()}; }",
     ])
@@ -19270,7 +19294,11 @@ def test_a_part_is_drawn_when_it_has_landed_and_not_before(tmpl):
     assert [line["text"] for line in got["asking"]["lines"]] == ["First player marker awarded"], (
         "a part the round end is still asking about was drawn as a result: %r"
         % got["asking"]["lines"])
-    assert got["asking"]["ask"] == "Who begins the next round?"
+    # AND THE START PLAYER CARRIES NO QUESTION LINE, because its seat line is the question. The
+    # Box keeps one, which the block below holds; this one would be the same sentence twice.
+    assert got["asking"]["ask"] is None, (
+        "the start player is asked in words as well as by its seat line: %r"
+        % got["asking"]["ask"])
 
     assert [line["text"] for line in got["absent"]["lines"]] == ["No Pilgrimage site reached"], (
         "an absent part reached the panel: %r" % got["absent"]["lines"])
@@ -19465,3 +19493,199 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
     assert re.search(r"if \(!opening && BUILDINGS", panel), (
         "a round number is printed over a game that has not started one:\n%s" % panel)
+
+
+# ---- THE PANEL TAKES THE ANSWER ----------------------------------------------------------------
+
+
+_BOX_ROW = {"id": "confession_box", "hireCost": 1, "hireResource": "silver",
+            "payableTo": "bank", "payableToSeat": None, "usable": True,
+            "sourceType": "live_market_hire"}
+
+
+def _box_offer(use, source=None, ident="x"):
+    return {"type": "StartPlayerConfessionBoxAction", "decision_id": ident,
+            "fields": {"use": use, "source": source}}
+
+
+def _seat_offer(seat):
+    return {"type": "StartPlayerSelectionAction", "decision_id": "sp:%d" % seat,
+            "fields": {"chosen_start_player": seat}}
+
+
+@needs_node
+def test_the_box_is_answered_in_the_words_of_what_the_answer_would_do(tmpl):
+    """Decline, use your own, or hire -- and a hire says from whom and for what.
+
+    THE PRICE IS THE BUILDING'S OWN AND IS NOT WORKED OUT HERE. `/buildings.json` carries the
+    Box's row with what a hire costs and who it is payable to; the offer says which source it is
+    from. Between them there is nothing left to calculate, and a panel that priced a hire itself
+    would be holding a second opinion about the cost.
+
+    AND THE THREE SOURCES ARE THE ENGINE'S THREE: `own_active`, `market`, or an opponent's id.
+    The board words each one and invents no fourth.
+
+    Falsify: price a hire on the page; label every use the same; drop the source.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " asked(1, %s, %s); out.market = roundEndAnswers('confession_boxes');"
+        " asked(1, %s, %s); out.own = roundEndAnswers('confession_boxes');"
+        " asked(1, %s, %s); out.player = roundEndAnswers('confession_boxes');"
+        " asked(1, %s, %s); out.dearer = roundEndAnswers('confession_boxes');"
+        " return out; })()" % (
+            json.dumps([_box_offer(False, None, "d"), _box_offer(True, "market", "m")]),
+            json.dumps(_BOX_ROW),
+            json.dumps([_box_offer(False, None, "d"), _box_offer(True, "own_active", "o")]),
+            json.dumps(_BOX_ROW),
+            json.dumps([_box_offer(False, None, "d"), _box_offer(True, "player_one", "p")]),
+            json.dumps(_BOX_ROW),
+            json.dumps([_box_offer(False, None, "d"), _box_offer(True, "market", "m")]),
+            json.dumps(dict(_BOX_ROW, hireCost=2, hireResource="stone"))))
+
+    assert [a["label"] for a in got["market"]] == ["Decline", "Hire from the Market · 1 silver"]
+    assert [a["label"] for a in got["own"]] == ["Decline", "Use the Box"]
+    assert [a["label"] for a in got["player"]] == ["Decline", "Hire from Player 1 · 1 silver"]
+    # AND THE PRICE IS THE ROW'S, WHICH A SECOND ROW IS WHAT PROVES. One price in one test is a
+    # label that could be a literal and nobody would know.
+    assert [a["label"] for a in got["dearer"]] == [
+        "Decline", "Hire from the Market · 2 stone"], (
+        "the price is not read off the building's row: %r" % [a["label"] for a in got["dearer"]])
+    # AND THE ID SENT IS THE OFFER'S OWN, never a spelling the page built.
+    assert [a["id"] for a in got["market"]] == ["d", "m"]
+    # AND THE USE IS MARKED AS THE ANSWER THAT DOES SOMETHING, which is what the lit button is.
+    assert [a["yes"] for a in got["market"]] == [False, True]
+
+
+@needs_node
+def test_a_seat_is_offered_for_every_chair_the_engine_will_take(tmpl):
+    """One button a seat, labelled as the seat table labels it, and none for a chair not offered.
+
+    THE ENGINE DECIDES WHICH CHAIRS MAY BE NAMED and sometimes that is all of them; a board that
+    offered four at a three-player table would be offering a chair nobody is sitting in.
+
+    Falsify: offer every seat the board knows; label from the engine's id; drop the matching.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " asked(1, %s, null); out.all = roundEndAnswers('start_player_selection');"
+        " asked(1, %s, null); out.two = roundEndAnswers('setup_start_player');"
+        " asked(1, [], null); out.none = roundEndAnswers('start_player_selection');"
+        " return out; })()" % (
+            json.dumps([_seat_offer(i) for i in range(4)]),
+            json.dumps([_seat_offer(0), _seat_offer(2)])))
+
+    assert [a["label"] for a in got["all"]] == ["Player 1", "Player 2", "Player 3", "Player 4"]
+    assert [a["label"] for a in got["two"]] == ["Player 1", "Player 3"], (
+        "a chair the engine did not offer was offered anyway: %r" % got["two"])
+    assert [a["id"] for a in got["two"]] == ["sp:0", "sp:2"]
+    assert got["none"] == []
+
+
+@needs_node
+def test_a_question_with_no_answer_on_offer_is_reported_rather_than_drawn_dead(tmpl):
+    """A live question the board cannot answer is a game it cannot be continued from.
+
+    THAT IS THE STATE THE CONFESSION BOX WAS IN. The engine pauses and asks; the page had a name
+    for the phase and no press anywhere, so a game that dealt a Box simply stopped. Drawing the
+    question with no buttons would look the same. The note line is what this board uses to say a
+    thing it cannot draw.
+
+    Falsify: draw an empty answer row; say nothing.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " asked(1, [], null);"
+        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " drawRoundAnswers(block, 'confession_boxes');"
+        " return {rows: block.kids.length, notes: DRESS_NOTES.slice()}; })()")
+
+    assert got["rows"] == 0, "an answer row was drawn with no answers in it"
+    assert any("confession_boxes" in note for note in got["notes"]), (
+        "a question with nothing to answer it was drawn in silence: %r" % got["notes"])
+
+
+@needs_node
+def test_pressing_an_answer_sends_the_offers_own_id_and_sounds_like_a_choice(tmpl):
+    """The press sends what the engine offered, and makes the cue a duty action makes.
+
+    THE ID IS NEVER BUILT BY THE PAGE. `start_player_selection:player_two` is readable and is
+    still a spelling; the offer carries its own id and that is what goes back.
+
+    Falsify: send a constructed id; send the label; press in silence.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "(function(){"
+        " asked(1, %s, %s);"
+        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " drawRoundAnswers(block, 'confession_boxes');"
+        " var row = block.kids[0];"
+        " row.kids[1].onclick();"
+        " return {sent: SENT, cues: CUES}; })()" % (
+            json.dumps([_box_offer(False, None, "d"), _box_offer(True, "market", "m")]),
+            json.dumps(_BOX_ROW)))
+
+    assert got["sent"] == [["action", "m"]], "the press sent %r" % got["sent"]
+    assert got["cues"] == ["select"], "the press sounded like %r" % got["cues"]
+
+
+@needs_node
+def test_a_block_names_the_seat_its_question_belongs_to(tmpl):
+    """At a full table this block appears four times over with only the name changed.
+
+    THE SEAT IS THE POSITION'S AND NOT THE READING'S. The board is drawn for whoever is being
+    asked, so `BETWEEN.seat` is that seat at every moment the engine has handed the table back --
+    and a second copy inside the round end's own payload is one more thing that can disagree.
+
+    AND A PART CAN NAME A SEAT WITHOUT ASKING ONE. A setup sow is taken on the wheel, so the sow
+    block points at a player and offers nothing.
+
+    Falsify: drop the lead; take the seat from the reading; let the sow block ask.
+    """
+    pre = _record_prelude(tmpl)
+    asking = json.dumps(_step("Start Player", "live",
+                              [_part("confession_boxes", asking=True)], n=5))
+    waiting = json.dumps(dict(_step("Setup Sow", "live",
+                                    [_part("setup_sow", True, who="player_four",
+                                           done=2, of=4)]), n=None))
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " asked(1, %s, %s); out.asking = drawn(%s);"
+        " asked(null, [], null); out.waiting = drawn(%s);"
+        " return out; })()" % (
+            json.dumps([_box_offer(False, None, "d")]), json.dumps(_BOX_ROW),
+            asking, waiting))
+
+    assert got["asking"]["lead"] == "Player 2 to decide", (
+        "the asking block leads with %r" % got["asking"]["lead"])
+    assert got["waiting"]["lead"] == "Player 4 to sow", (
+        "the waiting block leads with %r" % got["waiting"]["lead"])
+    assert got["waiting"]["ask"] is None, "a sow block asks a question it cannot take"
+    # AND IT OFFERS NOTHING AND REPORTS NOTHING. A block marked as asking reaches for answers, and
+    # a part with none puts a line on the note saying the board cannot answer it -- which over a
+    # sow would be the board reporting a fault in itself for a question nobody asked.
+    assert got["waiting"]["notes"] == [], (
+        "a sow block went looking for answers: %r" % got["waiting"]["notes"])
+
+
+def test_the_start_player_offer_is_matched_where_the_question_is_asked(tmpl):
+    """The seat table stopped matching it; something had to keep doing so.
+
+    `startPlayerChoice` FINDS THE OFFER THAT NAMES A SEAT and it is unchanged -- what moved is who
+    asks it. The seat table matched its own rows against it and sent from there; the panel asks
+    now, so the panel matches. A board where neither did would draw a question with no answers
+    and report it on the note line, which is better than silence and still a game nobody can
+    continue.
+
+    THE ROW ITSELF IS GUARDED WHERE SEAT ROWS LIVE -- tests/action_board/test_setup_page.py --
+    rather than twice over.
+
+    Falsify: match the offer in neither place; build the id instead of matching.
+    """
+    text = _tmpl_text()
+    assert "startPlayerChoice(i)" in _code(_function(text, "seatAnswers")), (
+        "nothing matches the start-player offer any more")
+    assert "st-choose" in text, (
+        "the sheet no longer says why a row that sends something has no rule")

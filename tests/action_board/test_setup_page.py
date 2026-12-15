@@ -261,27 +261,40 @@ def test_a_seat_is_named_by_the_field_the_engine_answers_with():
     assert got[4] is None, "with nothing legal read yet, a row still thinks it can send"
 
 
-def test_a_row_that_sends_something_does_not_look_like_a_row_that_changes_a_view():
-    """Falsified by one gesture with two weights and nothing saying which is live.
+def test_a_seat_row_has_one_weight_and_changes_a_view():
+    """Falsified by a row that sends a decision, which is a different gesture wearing the same
+    clothes.
 
-    Pressing a seat NAMES the player who begins -- a decision that goes to the engine and cannot
-    be taken back -- where every other moment it only decides whose board is drawn. Same gesture,
-    same place, two different consequences, so the row carries a lit edge and says in its title
-    which one it is about to do.
+    IT USED TO SEND ONE. While the engine waited on `start_player_selection`, pressing a seat
+    NAMED the player who begins -- a decision that goes to the engine and cannot be taken back --
+    where every other moment the same press only decided whose board was drawn. One gesture, one
+    place, two very different weights. The arrangement needed a lit edge and a changing title to
+    say which one was live, and needing those was the tell.
+
+    THE ROUND END'S PANEL ASKS THAT QUESTION NOW, with a button a seat, where the question is
+    actually being put. So the answer has one home and this table has one job.
+
+    AND THE WARNINGS WENT WITH THE WEIGHT. `.st-choose` lit the heavy press and the title said
+    what it would do; a rule nothing applies and a sentence nothing prints are not harmless
+    leftovers, they are the sheet saying something untrue about the board.
+
+    Falsify: send a decision from a row; bring back the lit edge; make the title depend on the
+    phase again.
     """
     tmpl = BOARD_TMPL.read_text(encoding="utf-8")
-    assert "#seats .st-row.st-choose td{" in tmpl, (
-        "a row that will send a decision is drawn exactly like one that changes a view")
-    at = tmpl.index("var choice = startPlayerChoice(row.seat);")
-    wiring = tmpl[at:at + 900]
-    assert 'tr.classList.add("st-choose")' in wiring, "the lit edge is never put on"
-    assert "as the player who begins the round" in wiring, (
-        "the row does not say what pressing it will do:\n%s" % wiring[:300])
-    assert "draw this seat's board" in wiring, (
-        "the row says nothing in the ordinary case, so the two states are told apart only by a "
-        "colour")
-    assert "if (choice) return sendDecision(" in wiring, (
-        "a press does not send the decision it advertised:\n%s" % wiring[:400])
+    at = tmpl.index("function drawSeatTable(")
+    wiring = tmpl[at:tmpl.index("\nfunction ", at + 10)]
+    assert "sendDecision" not in wiring, (
+        "a seat row still sends a decision:\n%s" % "\n".join(
+            line for line in wiring.split("\n") if "sendDecision" in line))
+    assert "startPlayerChoice" not in wiring, (
+        "the seat table still matches the start-player offer it no longer sends")
+    assert "draw this seat's board" in wiring, "a row no longer says what pressing it does"
+    assert "as the player who begins the round" not in tmpl, (
+        "the sheet still offers to name a start player from a seat row")
+    import re as _re
+    assert not _re.search(r"(?m)^[^/\n]*\.st-choose[^\n]*\{", tmpl), (
+        "the lit edge for a sending row is still a rule in the sheet")
 
 
 def test_a_press_carries_the_token_and_redraws_from_what_comes_back():

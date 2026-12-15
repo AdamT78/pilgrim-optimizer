@@ -1015,13 +1015,10 @@ body.measuring #canvaskeys{display:block}
 #seats .st-row.st-viewed td{color:#e2d7bc;background:#121009}
 #seats .st-row:hover td{background:#17150f}
 #seats .st-row.st-viewed:hover td{background:#121009}
-/* A ROW THAT SENDS SOMETHING IS NOT A ROW THAT CHANGES A VIEW, and the two must not look alike.
-   While the marker holder is being asked who begins, pressing a seat NAMES that player -- a
-   decision that goes to the engine and cannot be taken back -- where every other moment it only
-   decides whose board is drawn. Same gesture, same place, two different weights, so the lit edge
-   says which one is live. */
-#seats .st-row.st-choose td{box-shadow:inset 0 -1px 0 var(--line)}
-#seats .st-row.st-choose:hover td{background:#1d1a12}
+/* NO RULE FOR A ROW THAT SENDS SOMETHING, BECAUSE NO ROW DOES ANY MORE. `.st-choose` lit the row
+   whose press would NAME the start player, because the same gesture in the same place meant two
+   very different things depending on the phase. The round end's panel asks that question now,
+   with a button a seat, so a row is a view again and needs no warning on it. */
 #seats .st-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;
   background:var(--st-seat);margin-right:9px}
 /* WHOSE TURN IT IS, ON THE CUBE THAT ALREADY STANDS FOR THEM.
@@ -1295,6 +1292,21 @@ __ORBIT_CSS__
    panel can take the answer. The words are the question's; the buttons are not built yet, and a
    line that read as a result would be the panel claiming something that has not happened. */
 .rpbask{font-size:15px;line-height:1.3;color:var(--line);padding-top:2px}
+/* WHOSE QUESTION IT IS, IN THEIR OWN COLOUR. At a full table the Confession Box is asked of each
+   player in turn, so this block appears four times over with only the name changed -- and the
+   cube is how this board says "whose" everywhere else, on every seat row and every figure on the
+   wheel. A name in words has to be read; a colour lands before anything is read. */
+.rpwho{font-size:12px;color:var(--dim);letter-spacing:.06em;padding-top:2px;
+  display:flex;align-items:center;gap:6px}
+.rpcube{width:9px;height:9px;border-radius:2px;display:inline-block;flex:0 0 auto}
+/* ONE BUTTON PER LEGAL ANSWER, each saying what it does. A question that enumerated its own
+   answers would have to be rewritten the day a Box can be hired two ways; a row of answers grows
+   a button instead. */
+.rpasks{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px}
+.rpasks button{font-family:Georgia,serif;font-size:12px;color:var(--dim);background:#1b1915;
+  border:1px solid var(--edge);border-radius:3px;padding:3px 9px;cursor:pointer}
+.rpasks button:hover{color:var(--ink);border-color:var(--line)}
+.rpasks button.yes{background:#2e2718;color:var(--ink);border-color:var(--line)}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -5062,26 +5074,19 @@ function drawSeatTable(){
   var viewed = viewedSeat();
   SEATS.seats.forEach(function(row){
     var tr = el("tr", "st-row" + (row.seat === viewed ? " st-viewed" : ""), null, table);
-    // PRESSING A ROW DRAWS THAT SEAT'S BOARD -- UNLESS IT NAMES THE START PLAYER.
+    // PRESSING A ROW DRAWS THAT SEAT'S BOARD, AND THAT IS ALL IT DOES AGAIN.
     //
-    // The seat table already knew which seat holds the marker and already took a press; what it
-    // could not do was send one. While the engine waits on `start_player_selection` the press
-    // NAMES that player and the game moves on; every other moment it decides whose board is
-    // drawn and nothing leaves the page.
+    // IT USED TO NAME THE START PLAYER TOO. While the engine waited on `start_player_selection`
+    // the press sent that decision and the game moved on; every other moment it only chose whose
+    // board was drawn. One gesture in one place with two very different weights, which is the
+    // arrangement that needed a word of warning on it -- and the word was the tell.
     //
-    // THE ROW SAYS WHICH IT WILL DO rather than leaving it to be discovered. One gesture in one
-    // place with two very different weights is exactly the arrangement that needs a word on it.
+    // THE ROUND END'S PANEL ASKS NOW, where the question is actually being put, with a button a
+    // seat. So the answer has one home and this table has one job: a row is a view. See
+    // seatAnswers, which still finds the offers this table used to match.
     var player = GEO.players[row.seat];
-    var choice = startPlayerChoice(row.seat);
-    if (choice){
-      tr.classList.add("st-choose");
-      tr.title = "name " + (player ? player.label : "seat " + (row.seat + 1))
-               + " as the player who begins the round";
-    } else {
-      tr.title = "draw this seat's board";
-    }
+    tr.title = "draw this seat's board";
     tr.onclick = function(){
-      if (choice) return sendDecision("action", choice.decision_id);
       // Only the two things that depend on the choice are redrawn -- this table's own lit row
       // and the board below it -- because a full render would rebuild the wheel and every figure
       // on it to move one highlight.
@@ -5704,14 +5709,21 @@ var ROUND_END_SAYS = {
   dummy_season_move:      {line: "Neutral acolytes move"},
   merchant_advance:       {line: "Merchant moves"},
   trade_route_income:     {line: "Trade Routes pay nothing", dim: true},
-  confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?"},
+  confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?",
+                           decides: "to decide"},
   first_player_marker:    {line: "First player marker awarded"},
-  start_player_selection: {line: "Start player named", ask: "Who begins the next round?"},
+  // NO QUESTION LINE WHERE THE SEAT'S OWN LINE IS THE QUESTION. "Player 2 decides who starts the
+  // next round" over "Who begins the next round?" says one thing twice, and the second of them
+  // cost the block a line it did not have: at a season end, with the marker awarded above it and
+  // four buttons below, the pair pushed the record into a third column. The Box keeps its
+  // question because its seat line carries no content -- "Player 2 to decide" decides what?
+  start_player_selection: {line: "Start player named",
+                           decides: "decides who starts the next round"},
   // AND THE OPENING'S OWN TWO, which are not round-end steps and are worded here beside them for
   // the reason they are drawn by the same block: one table, one renderer, one place to look.
   setup_start_player:     {line: "begins the first round", seat: true,
-                           ask: "Who begins the first round?"},
-  setup_sow:              {line: "seats sown", count: true}
+                           decides: "decides who begins"},
+  setup_sow:              {line: "seats sown", count: true, waits: "to sow"}
 };
 
 // AND WHAT A STEP THAT DID NOTHING SAYS, which is not the same as saying nothing. A heading over
@@ -5741,6 +5753,81 @@ var ROUND_END_AHEAD = "to come";
 // A PART'S LINE, WITH THE SEAT WHERE IT NAMES ONE. The feed hands over the engine's own winner --
 // `player_one` -- and the board's table is what turns that into the name on the seat table, so
 // the panel and the seats cannot call the same player two different things.
+// WHICH KIND OF ANSWER A QUESTION TAKES, and nothing else about it. The answers themselves are
+// the engine's, read off /actions.json the way every other decision on this board is read -- the
+// seat table has matched its own rows that way since before this panel existed. This table says
+// only which shape to read them in, so the labelling is two functions rather than a branch per key.
+var ROUND_END_ANSWERS = {
+  confession_boxes:       "confession",
+  start_player_selection: "seat",
+  setup_start_player:     "seat"
+};
+
+// THE NAME ON A SEAT, ASKED IN ONE PLACE. The engine says `player_two` and this board has one
+// table that turns that into the words on the seat table; a second spelling anywhere would let
+// the panel call a player something the table beside it does not.
+function seatLabel(who){
+  var at = payeeSeat(who);
+  return at === null || !GEO.players[at] ? null : GEO.players[at].label;
+}
+
+// WHOSE QUESTION THE PANEL IS STANDING ON. Not published by the reading, because the position
+// already says it: the board is drawn for whoever is being asked, and `BETWEEN.seat` is that seat
+// at every moment the engine has handed the table back. A second copy in the round end's own
+// payload would be one more thing that can disagree.
+function roundEndAsked(){
+  return BETWEEN && BETWEEN.seat !== null && BETWEEN.seat !== undefined ? BETWEEN.seat : null;
+}
+
+// EVERY LEGAL ANSWER TO THE CONFESSION BOX, worded from what the answer would do.
+//
+// THE PRICE IS THE BUILDING'S OWN AND IS NOT WORKED OUT HERE. /buildings.json carries the Box's
+// row with what a hire costs and who it is payable to; the offer says which source it is from.
+// Between them there is nothing left to calculate, which is the point -- a panel that priced a
+// hire itself would be holding a second opinion about the cost.
+function confessionAnswers(){
+  var offers = (LEGAL && LEGAL.action) || [], box = buildingById("confession_box"), out = [], i;
+  for (i = 0; i < offers.length; i++){
+    if (offers[i].type !== "StartPlayerConfessionBoxAction") continue;
+    var fields = offers[i].fields || {};
+    out.push({id: offers[i].decision_id, yes: !!fields.use,
+              label: confessionLabel(fields, box)});
+  }
+  return out;
+}
+
+function confessionLabel(fields, box){
+  if (!fields.use) return "Decline";
+  if (fields.source === "own_active") return "Use the Box";
+  // AN UNKNOWN SOURCE IS NAMED AS THE ENGINE NAMED IT rather than silently dropped: a button the
+  // board cannot word is still a legal answer, and one the player cannot press is worse than one
+  // labelled oddly.
+  var from = fields.source === "market" ? "the Market"
+           : (seatLabel(fields.source) || String(fields.source));
+  var price = box && box.hireCost
+            ? " \u00b7 " + box.hireCost + " " + (box.hireResource || "") : "";
+  return "Hire from " + from + price;
+}
+
+// AND EVERY SEAT THAT MAY BE NAMED TO BEGIN A ROUND, which is the question the seat table used to
+// take. One press, one home: the rows draw a board again and the answer is given where it is
+// asked. See drawSeatTable.
+function seatAnswers(){
+  var out = [], i;
+  for (i = 0; i < GEO.players.length; i++){
+    var choice = startPlayerChoice(i);
+    if (choice) out.push({id: choice.decision_id, yes: false, label: GEO.players[i].label});
+  }
+  return out;
+}
+
+function roundEndAnswers(key){
+  var kind = ROUND_END_ANSWERS[key];
+  if (kind === "confession") return confessionAnswers();
+  if (kind === "seat") return seatAnswers();
+  return [];
+}
+
 function roundEndLine(part, said){
   // THE SETUP SOW'S LINE IS A COUNT AND THE COUNT IS THE ENGINE'S. How many seats have sown is
   // the length of a list the position carries; the page does the English and not the arithmetic.
@@ -5879,7 +5966,7 @@ function drawRoundPanel(){
 // published and still true, and the piece that will need it is the pacing -- a step with no parts
 // present has nothing to wait for. Drawing reads `spoke`.
 function drawRoundBlock(rec, step, index){
-  var lines = [], asking = null;
+  var lines = [], asking = null, lead = null;
   (step.parts || []).forEach(function(part){
     var said = ROUND_END_SAYS[part.key];
     // A PART THE BOARD HAS NO WORDING FOR IS A THING THE GAME DID THAT THE PANEL CANNOT SAY, and
@@ -5890,9 +5977,18 @@ function drawRoundBlock(rec, step, index){
                        + " and this board has no wording for it");
       return;
     }
-    if (part.asking) asking = said;
+    if (part.asking){
+      asking = said;
+      // THE QUESTION BELONGS TO A SEAT, and at a full table that is the only thing distinguishing
+      // this block from the three times it is about to appear again.
+      lead = {seat: roundEndAsked(), says: said.decides, key: part.key};
+    }
     else if (part.spoke) lines.push({text: roundEndLine(part, said), dim: false});
     else if (said.dim) lines.push({text: said.line, dim: true});
+    // AND A PART CAN NAME A SEAT IT IS MERELY WAITING ON. A setup sow is taken on the wheel and
+    // not answered here, so it asks nothing and still has somebody to point at.
+    if (said.waits && part.who !== null && part.who !== undefined)
+      lead = {seat: payeeSeat(part.who), says: said.waits, key: part.key};
   });
 
   // A BLOCK WITH NOTHING UNDER IT SAYS WHY, and a block with a question is not quiet. A step the
@@ -5919,8 +6015,54 @@ function drawRoundBlock(rec, step, index){
   lines.forEach(function(line){
     el("div", "rpbline" + (line.dim ? " dim" : ""), null, block).textContent = line.text;
   });
-  // AND THE QUESTION LAST, under the results that got the step this far.
-  if (asking) el("div", "rpbask", null, block).textContent = asking.ask || "";
+  // THEN WHOSE IT IS, THEN THE QUESTION, THEN THE ANSWERS -- under the results that got the step
+  // this far, because those are what the question follows from.
+  if (lead) drawRoundLead(block, lead);
+  if (asking){
+    // AND A QUESTION ONLY WHERE THERE IS ONE TO ASK. An empty line is still a line, and the block
+    // is measured in lines.
+    if (asking.ask) el("div", "rpbask", null, block).textContent = asking.ask;
+    drawRoundAnswers(block, lead && lead.key);
+  }
+}
+
+function drawRoundLead(block, lead){
+  var seat = lead.seat === null || lead.seat === undefined ? null : GEO.players[lead.seat];
+  // A SENTENCE WITH NO SUBJECT IS NOT DRAWN AT ALL. "decides who starts the next round" over
+  // nobody is worse than nothing: the line exists to say WHOSE question this is, and without a
+  // seat it has nothing to say. A board at one of the engine's pauses always has one -- the
+  // position is drawn for whoever is being asked -- so this is the floor and not a case.
+  if (!seat) return;
+  var row = el("div", "rpwho", null, block);
+  el("span", "rpcube", {background: seat.colour}, row);
+  row.appendChild(document.createTextNode(seat.label + " " + (lead.says || "")));
+}
+
+// A BUTTON FOR EVERY ANSWER THE ENGINE IS OFFERING, and none for a question it is not.
+//
+// AND IT SAYS SO WHEN IT HAS NONE. A live question with no way to answer it is a board a game
+// cannot be continued from -- which is exactly the state the Confession Box was in before this,
+// with a phase the page had a name for and no press anywhere. The note line is what the board
+// uses to say a thing it cannot draw.
+function drawRoundAnswers(block, key){
+  var answers = roundEndAnswers(key);
+  if (!answers.length){
+    if (key) DRESS_NOTES.push("the round end is asking about " + key
+                              + " and this board has no answer to offer");
+    return;
+  }
+  var row = el("div", "rpasks", null, block);
+  answers.forEach(function(answer){
+    var button = el("button", answer.yes ? "yes" : null, null, row);
+    button.type = "button";
+    button.textContent = answer.label;
+    button.onclick = function(){
+      // THE SAME CUE A DUTY ACTION MAKES, because this is the same gesture: an answer being given.
+      sfxWake();
+      sfx("select");
+      sendDecision("action", answer.id);
+    };
+  });
 }
 
 function drawMarks(){
