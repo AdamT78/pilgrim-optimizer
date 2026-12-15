@@ -6025,9 +6025,15 @@ function tellWhatMoved(step, done){
 // WHICH BLOCK THE WALKS BELONG UNDER, asked of the movements rather than of the block's name. The
 // engine says which step moved them -- see pilgrim/io/board/round_end.py's MOVES -- and a page
 // matching on the English would be holding a second opinion about where they happen.
+//
+// AND IT SAYS IT WITH THE BOOK'S NUMBER, WHICH IS THE WHOLE OF THIS. Matching `name` compared a
+// number against a heading, so it was false at every step of every round end: the groups stood
+// still through the entire telling while the panel reported them moved. Nothing threw, and both
+// guards on this agreed with it, because each wrote a movement of its own shape rather than the
+// shape the engine publishes. See the number pinned in tests/test_board_round_end_reading.py.
 function _tellsTheWalks(step){
   var moves = roundEndWalks(), i;
-  for (i = 0; i < moves.length; i++) if (moves[i].step === step.name) return true;
+  for (i = 0; i < moves.length; i++) if (moves[i].step === step.n) return true;
   return false;
 }
 

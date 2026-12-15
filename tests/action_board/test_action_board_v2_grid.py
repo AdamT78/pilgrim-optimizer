@@ -19904,19 +19904,42 @@ def test_the_walks_hang_on_the_step_the_engine_says_moved_them(tmpl):
     MOVES -- so a page matching on the words in a heading would be holding a second opinion about
     where they happen, and would be wrong the day a heading is reworded.
 
+    AND THE MOVEMENT IS BUILT FROM THE ENGINE HERE RATHER THAN WRITTEN DOWN BESIDE IT. This guard
+    used to invent one -- `{"step": "Season End"}`, a shape the engine has never published -- and
+    so agreed with a page that compared the engine's NUMBER against a heading and matched nothing.
+    The groups stood still through every telling and both guards on the telling passed. A guard
+    that writes the other side's half of a seam is a guard that cannot see the seam come apart.
+
     Falsify: match on the block's name spelled on the page; hang them on every step; hang them on
     none.
     """
+    feed = (ROOT / "pilgrim" / "io" / "board" / "round_end.py").read_text(encoding="utf-8")
+    filed = re.search(r"MOVES = \{\s*EventType\.DUMMY_ACOLYTE_MOVE: \((\d+),", feed)
+    assert filed, "the engine no longer files the neutral walk under a numbered step"
+    numbered = int(filed.group(1))
+    listed = re.search(r"^STEPS = \((.*?)\)$", feed, re.M)
+    assert listed, "the engine no longer lists the book's five steps"
+    book = [one.strip().strip('"') for one in listed.group(1).split(",") if one.strip()]
+    assert book[numbered - 1] == "Season End", (
+        "the engine files the neutral walk under step %d, which the book calls %r"
+        % (numbered, book[numbered - 1]))
+
     pre = "\n".join([
         "var ROUND_END_SAID = null;",
         _function(tmpl, "roundEndWalks"),
         _function(tmpl, "_tellsTheWalks"),
-        "function at(moves, name){ ROUND_END_SAID = {moves: moves};"
-        " return _tellsTheWalks({name: name}); }",
+        "function at(moves, block){ ROUND_END_SAID = {moves: moves};"
+        " return _tellsTheWalks(block); }",
     ])
-    moves = json.dumps([{"step": "Season End", "what": "neutral", "from": 1, "to": 4}])
-    got = _node(pre, "({ season: at(%s, 'Season End'), merchant: at(%s, 'Merchant'),"
-                     "   none: at([], 'Season End') })" % (moves, moves))
-    assert got["season"] is True
-    assert got["merchant"] is False, "the walks were hung on a step that did not move them"
-    assert got["none"] is False
+    # THE BLOCKS AS THE FEED SHAPES THEM: a number and a name, which is what `_step` returns.
+    blocks = json.dumps([{"n": i + 1, "name": name} for i, name in enumerate(book)])
+    moves = json.dumps([{"step": numbered, "what": "neutral", "from": 1, "to": 4}])
+    got = _node(pre, "(function(){ var blocks = %s, moves = %s, hung = [], i;"
+                     "  for (i = 0; i < blocks.length; i++)"
+                     "    if (at(moves, blocks[i])) hung.push(blocks[i].name);"
+                     "  return {hung: hung, none: at([], blocks[%d])}; })()"
+                     % (blocks, moves, numbered - 1))
+    assert got["hung"] == ["Season End"], (
+        "the walks hang under %s, and the engine filed them under %r"
+        % (got["hung"], book[numbered - 1]))
+    assert got["none"] is False, "a round end that moved nothing still hangs a walk"

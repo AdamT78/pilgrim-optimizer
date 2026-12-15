@@ -122,6 +122,12 @@ def test_the_movements_are_the_engines_own_and_in_its_order(tmp_path):
     whole before-and-after instead of the one figure that moved, which is the board being handed
     a picture to compare rather than a movement to draw.
     """
+    # WHAT THE NUMBER MEANS, SAID ONCE, because the number is the whole of the join: the page
+    # hangs the walk under the block whose own number matches, so a movement filed under 3 while
+    # the book's third step is something else would put the walk in the wrong block of the panel.
+    assert STEPS[2] == "Season End", (
+        "the book's third step is %r, and the neutral walk is filed under 3 below" % STEPS[2])
+
     seen = {}
     for players in (2, 3, 4):
         seen[players] = _moves_over_a_game(tmp_path, players)
@@ -142,6 +148,46 @@ def test_the_movements_are_the_engines_own_and_in_its_order(tmp_path):
     # ---- AND AT FOUR PLAYERS THERE ARE NO NEUTRAL GROUPS, so there is nothing to draw.
     assert seen[4] == [], (
         "a four-player game moved neutral acolytes, which that table does not have: %s" % seen[4])
+
+
+def test_a_movement_names_a_block_the_panel_will_find(tmp_path):
+    """The step is a reference, and this is the thing it has to refer to.
+
+    THE PAGE HANGS A WALK UNDER THE BLOCK WHOSE OWN NUMBER MATCHES -- `_tellsTheWalks` in the
+    board's template -- so a movement naming a step no block carries is a walk that never plays,
+    over a panel reporting the step resolved. That is what shipped: the page compared the number
+    against the block's heading instead, matched nothing at any step of any round end, and the
+    neutral groups stood still through the whole telling.
+
+    AND THE BLOCK IS FOUND BY WHAT IT CARRIES, not by its number. Saying the reference lands on
+    block 3 says nothing if block 3 is not where the neutral move resolved; saying it lands on
+    the block whose own parts include that move says the reference is right whatever the book is
+    renumbered to.
+
+    Falsify: file the movement under a step the book does not have; file it under a block that
+    does not carry the neutral move; publish the heading instead of the number.
+    """
+    seen = 0
+    for players in (2, 3):
+        for state, events in _round_ends(tmp_path, players, 11):
+            block = capture_round_end(state, None, events)
+            if not (block["live"] and block["moves"]):
+                continue
+            seen += 1
+            numbers = {step["n"] for step in block["steps"]}
+            carries = [step["n"] for step in block["steps"]
+                       if any(part["key"] == "dummy_season_move" and part["spoke"]
+                              for part in step["parts"])]
+            for move in block["moves"]:
+                assert move["step"] in numbers, (
+                    "a movement names step %r and the panel draws blocks %s"
+                    % (move["step"], sorted(numbers)))
+                assert [move["step"]] == carries, (
+                    "the walk is filed under step %r and the neutral move resolved under %s"
+                    % (move["step"], carries))
+    # AND A LIVE ROUND END CARRYING MOVEMENTS IS THE ORDINARY CASE, not a rarity this had to hunt
+    # for: the sequence pauses at the start player every round, with the season's walks behind it.
+    assert seen >= 4, "only %d live round ends carried a movement to check" % seen
 
 
 def _moves_over_a_game(tmp_path, players):

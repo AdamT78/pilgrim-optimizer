@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -28,6 +29,25 @@ import pytest
 REPO = pathlib.Path(__file__).resolve().parents[1]
 BUILD = REPO / "ui" / "board_v2" / "action_board" / "generate_action_board_v2.py"
 PAGE = REPO / "ui" / "board_v2" / "action_board" / "generated" / "action_board_v2.html"
+FEED = REPO / "pilgrim" / "io" / "board" / "round_end.py"
+
+
+def _walks_under() -> int:
+    """Which of the book's steps the engine files a neutral walk under, read from the engine.
+
+    READ AND NOT WRITTEN DOWN. What this file needs is the value the page will really be handed;
+    a literal here would be a second opinion about it, and a second opinion is how the walk came
+    to be filed under a number and matched against a heading with every guard green. The number's
+    meaning is pinned against played games in tests/test_board_round_end_reading.py.
+
+    SOURCE TEXT RATHER THAN AN IMPORT, because this file is also driven against a page served
+    outside the tree, where the engine is not importable and a stub would be the same second
+    opinion wearing the engine's name.
+    """
+    filed = re.search(r"MOVES = \{\s*EventType\.DUMMY_ACOLYTE_MOVE: \((\d+),",
+                      FEED.read_text(encoding="utf-8"))
+    assert filed, "the engine no longer files the neutral walk under a numbered step"
+    return int(filed.group(1))
 
 
 def _part(key: str, spoke: bool, **extra) -> dict:
@@ -351,11 +371,17 @@ _SEEN = """() => {
 
 
 def _telling(season=True, excess=True):
-    """A live round end with everything to show, and the movements to show it with."""
+    """A live round end with everything to show, and the movements to show it with.
+
+    THE STEP A MOVEMENT NAMES IS TAKEN FROM THE ENGINE AND NOT WRITTEN DOWN HERE. This mock used
+    to say `"step": "Season End"`, which the engine has never published -- it names the book's
+    number -- and the page agreed with the mock rather than with the engine, so the groups stood
+    still through every telling with these guards green. See MOVES in pilgrim/io/board/round_end.py.
+    """
     reading = _reading(season=season, excess=excess, neutrals=True, box_asks=True)
     reading["moves"] = [
-        {"step": "Season End", "what": "neutral", "group": "north_group", "from": 2, "to": 4},
-        {"step": "Season End", "what": "neutral", "group": "south_group", "from": 6, "to": 8},
+        {"step": _walks_under(), "what": "neutral", "group": "north_group", "from": 2, "to": 4},
+        {"step": _walks_under(), "what": "neutral", "group": "south_group", "from": 6, "to": 8},
     ]
     for step in reading["steps"]:
         for part in step["parts"]:
