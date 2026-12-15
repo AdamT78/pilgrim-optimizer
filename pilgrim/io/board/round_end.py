@@ -142,6 +142,19 @@ PLACED_ON_THE_TABLE = {
     RoundEndStep.ALMS_SEASON_END: (EventType.ALMS_SEASON_REWARD, "moved"),
 }
 
+# AND WHERE THE ALMS DISCS STOOD BEFORE THE SEASON END CLEARED THEM.
+#
+# THE SAME SHAPE OF FACT AS THE MERCHANT'S DEPARTURE, and published for the same reason: the
+# clearing happens inside the action, so the board is handed a track at zero and the row each seat
+# stood on survives nowhere it can reach. A panel that reached the step and reset the discs then
+# would be resetting something that had been at zero on screen for the whole telling.
+#
+# NOT PAIRED WITH THE FIGURE. A season end clears the track every time and puts a figure on the
+# table only sometimes, so these are two facts about one step and neither implies the other.
+CLEARED_FROM = {
+    RoundEndStep.ALMS_SEASON_END: (EventType.ALMS_RESET, "from_positions"),
+}
+
 DEPARTED_FROM = {
     RoundEndStep.MERCHANT_ADVANCE: (EventType.MERCHANT_ADVANCE, "from_duty"),
 }
@@ -320,6 +333,31 @@ def _placed_a_figure(step, events) -> bool:
     return False
 
 
+def _cleared_from(step, events) -> list[int] | None:
+    """The row each seat's disc stood on before a season end cleared the track, in seat order.
+
+    NULL ON EVERY STEP BUT THE ONE, and on a round end with no season in it -- there is a
+    difference between "the track was cleared from here" and "nothing cleared it", and a board
+    holding discs back on the second would hold them for ever.
+
+    A LIST, BECAUSE THE PAGE DRAWS ONE ROW PER SEAT. The event carries them joined, a detail value
+    being a string, an int or a bool; the splitting belongs on this side of the seam rather than in
+    a page that would then own a format it did not choose.
+    """
+    known = CLEARED_FROM.get(step)
+    if known is None:
+        return None
+    kind, field = known
+    for event in events:
+        if event.event_type is not kind:
+            continue
+        said = dict(event.details).get(field)
+        if said is None:
+            return None
+        return [int(one) for one in str(said).split(",") if one.strip() != ""]
+    return None
+
+
 def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
@@ -349,6 +387,9 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             # AND WHETHER THIS STEP PUT A FIGURE ON THE ALMS TABLE, false on the eight that never
             # do. The board holds that figure off the table until the step is told.
             "placed": _placed_a_figure(step, events or ()),
+            # AND WHERE THE ALMS DISCS STOOD BEFORE IT CLEARED THEM, null on the eight that clear
+            # nothing. The board holds them there until the step is told.
+            "discs": _cleared_from(step, events or ()),
             "asking": step is asked,
         })
     return out

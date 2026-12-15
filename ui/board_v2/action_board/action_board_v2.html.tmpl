@@ -5324,11 +5324,33 @@ function almsNotYetTold(){
   return null;
 }
 
+// WHERE THE DISCS STOOD BEFORE A SEASON END CLEARED THEM, while the clearing is still untold.
+//
+// THE POSITION HAS THE TRACK AT ZERO. The clearing happens inside the same action as the season
+// end, so a board that waited for the step and then reset the discs would be resetting a track
+// that had read zero for the whole telling -- there is nothing on screen for the step to do. The
+// rows come off the feed, which publishes them because only the transition knows them.
+//
+// NULL IS THE ORDINARY ANSWER: nothing being told, no season this round, or the clearing done.
+function almsDiscsHeld(){
+  if (!tellingRoundEnd() || ROUND_END_CLEARED || !ROUND_END || !ROUND_END.steps) return null;
+  var steps = ROUND_END.steps, i, j, parts;
+  for (i = 0; i < steps.length; i++){
+    parts = steps[i].parts || [];
+    for (j = 0; j < parts.length; j++){
+      if (parts[j].discs && parts[j].spoke) return parts[j].discs;
+    }
+  }
+  return null;
+}
+
 // WHICH SEATS STAND ON ONE ROW, in seat order, because four discs share a row and the order they
 // are drawn in should not depend on the order the recording happens to list them.
 function seatsOnAlmsRow(row){
-  return SEATS.seats.filter(function(s){ return s.almsPosition === row; })
-                    .map(function(s){ return s.seat; });
+  var held = almsDiscsHeld();
+  return SEATS.seats.filter(function(s){
+    return (held ? held[s.seat] : s.almsPosition) === row;
+  }).map(function(s){ return s.seat; });
 }
 
 // A SEAT'S DISC, IN THE SEAT'S OWN COLOUR, read off geometry's player table rather than a second
@@ -5990,6 +6012,11 @@ var ROUND_END_WAGON = MERCHANT_LEAVE_MS + MERCHANT_GAP_MS;
 // move the figure further from the line that explains it.
 var ALMS_PLACE_MS = 500;
 
+// AND HOW LONG AFTER THE FIGURE THE TRACK IS CLEARED. Its own number beside the figure's for the
+// same reason the figure's is not a share of the beat: these are two decisions about what a season
+// end looks like, and one of them can be retuned without the other.
+var ALMS_CLEAR_MS = 500;
+
 // HOW MANY OF THE BOOK'S STEPS HAVE BEEN TOLD. Null is not telling: the whole reading is drawn at
 // once, which is what a board arriving at a position already past a round end should show.
 var ROUND_END_TOLD = null;
@@ -6001,6 +6028,12 @@ var ROUND_END_TIMER = null;
 // fact with its own timer, and the table asks for that rather than for the count.
 var ROUND_END_PLACED = false;
 var ALMS_TIMER = null;
+// AND WHETHER THE TRACK HAS BEEN CLEARED, which is a season end's other movement.
+//
+// IT CLEARS EVERY SEASON AND PLACES A FIGURE ONLY SOMETIMES, so the two are not one flag: a season
+// end with an empty abbey clears the track and puts nothing down.
+var ROUND_END_CLEARED = false;
+var CLEAR_TIMER = null;
 
 function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 
@@ -6009,6 +6042,7 @@ function stopTelling(){
   // AND THE FIGURE'S OWN WAIT, which is not the beat's. A telling stopped between the line and
   // the figure would otherwise put one down on a board that had moved on.
   if (ALMS_TIMER !== null){ clearTimeout(ALMS_TIMER); ALMS_TIMER = null; }
+  if (CLEAR_TIMER !== null){ clearTimeout(CLEAR_TIMER); CLEAR_TIMER = null; }
 }
 
 // THE WHOLE OF IT, AT ONCE, WITH EVERY FIGURE WHERE THE ENGINE PUT IT.
@@ -6023,6 +6057,7 @@ function skipTellingRoundEnd(){
   landTheMerchant();
   ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
   ROUND_END_PLACED = true;
+  ROUND_END_CLEARED = true;
   drawRoundPanel();
   drawGrid();
 }
@@ -6077,6 +6112,7 @@ function narrateRoundEnd(){
   }
   ROUND_END_TOLD = 0;
   ROUND_END_PLACED = false;
+  ROUND_END_CLEARED = false;
   standTheMerchantBack();
   // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
   // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
@@ -6132,6 +6168,11 @@ function tellWhatMoved(step, done){
   if (!ROUND_END_PLACED && _placesTheFigure(step)){
     ALMS_TIMER = setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS);
   }
+  // AND THE TRACK CLEARED AFTER IT. Timed from the figure rather than chained to it, because a
+  // season end that places no figure still clears the track and would otherwise wait for ever.
+  if (!ROUND_END_CLEARED && _clearsTheDiscs(step)){
+    CLEAR_TIMER = setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS);
+  }
   // AND THE NEUTRAL GROUPS, after a beat -- long enough that the figure is down before the first
   // acolyte lifts, which is the order the rules resolve them in.
   if (roundEndWalks().length && _tellsTheWalks(step)){
@@ -6155,10 +6196,29 @@ function putTheAlmsFigureDown(){
   sfx("place");
 }
 
+// AND THE TRACK CLEARED BEHIND IT, which is the season end's other movement and the last of them.
+//
+// IN SILENCE. The figure being put down has a voice because an acolyte is being put down; the
+// track going back to nothing is a board being wiped, and a second cue half a second after the
+// first would read as two acolytes rather than one.
+function clearTheAlmsDiscs(){
+  CLEAR_TIMER = null;
+  if (ROUND_END_CLEARED) return;
+  ROUND_END_CLEARED = true;
+  drawGrid();
+}
+
 // WHETHER THIS STEP IS THE ONE THAT PUT A FIGURE THERE, asked of the feed. See almsNotYetTold.
 function _placesTheFigure(step){
   var parts = step.parts || [], i;
   for (i = 0; i < parts.length; i++) if (parts[i].placed && parts[i].spoke) return true;
+  return false;
+}
+
+// AND WHETHER IT IS THE ONE THAT CLEARED THE TRACK, which is the other half of a season end.
+function _clearsTheDiscs(step){
+  var parts = step.parts || [], i;
+  for (i = 0; i < parts.length; i++) if (parts[i].discs && parts[i].spoke) return true;
   return false;
 }
 

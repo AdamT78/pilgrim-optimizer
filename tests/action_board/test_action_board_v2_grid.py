@@ -3861,6 +3861,48 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     assert got["placesIt"] == [False, True, False], (
         "the putting down hangs on %s of the three blocks" % got["placesIt"])
 
+    # ---- AND THE DISCS STAND WHERE THEY STOOD UNTIL THE CLEARING IS TOLD, which is the other
+    # half of a season end and is NOT the half that places a figure: the track is cleared every
+    # season and a figure put down only sometimes, so a board holding the discs on the placement
+    # would hold them for the rest of a game whose abbey was empty.
+    rows = {"live": True, "steps": [
+        {"n": 1, "name": "Excess", "parts": [{"key": "excess_cap", "spoke": True,
+                                              "placed": False, "discs": None}]},
+        {"n": 2, "name": "Season End", "parts": [
+            {"key": "alms_season_end", "spoke": True, "placed": False, "who": None,
+             "discs": [4, 1, 0]}]}]}
+    seats = [{"seat": 0, "almsPosition": 0}, {"seat": 1, "almsPosition": 0},
+             {"seat": 2, "almsPosition": 0}]
+    pre = "\n".join([
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_CLEARED = false;",
+        "var SEATS = {seats: %s};" % json.dumps(seats),
+        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "almsDiscsHeld"),
+        _function(tmpl, "_clearsTheDiscs"),
+        _function(tmpl, "seatsOnAlmsRow"),
+        "function rowsNow(){ return [0, 1, 2, 3, 4].map(seatsOnAlmsRow); }",
+    ])
+    got = _node(pre, "(function(){ ROUND_END = %s; ROUND_END_TOLD = 2;"
+                     "  var held = rowsNow();"
+                     "  ROUND_END_CLEARED = true;"
+                     "  var cleared = rowsNow();"
+                     "  ROUND_END_TOLD = null; ROUND_END_CLEARED = false;"
+                     "  var idle = rowsNow();"
+                     "  return {held: held, cleared: cleared, idle: idle,"
+                     "          clears: ROUND_END.steps.map(_clearsTheDiscs)}; })()"
+                % json.dumps(rows))
+    # THE TRACK THE FEED NAMED: seat 0 on row 4, seat 1 on row 1, seat 2 on the floor.
+    assert got["held"] == [[2], [1], [], [], [0]], (
+        "the discs are not standing where the season end cleared them from: %s" % got["held"])
+    # ---- AND THE POSITION'S OWN TRACK ONCE THE CLEARING IS TOLD, which is every disc on the floor.
+    assert got["cleared"] == [[0, 1, 2], [], [], [], []], (
+        "the clearing was told and the discs are at %s" % got["cleared"])
+    assert got["idle"] == got["cleared"], (
+        "a board telling nothing draws a held track, so a position taken after the fact would "
+        "never show the reset: %s" % got["idle"])
+    assert got["clears"] == [False, True], (
+        "the clearing hangs on %s of the two blocks" % got["clears"])
+
     # ---- AND IT IS SCHEDULED BY THAT STEP, HALF A BEAT ON, IN THE SOW'S OWN VOICE.
     moved = _code(_function(tmpl, "tellWhatMoved"))
     assert "setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS)" in moved, (
@@ -3876,6 +3918,22 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     stopping = _code(_function(tmpl, "stopTelling"))
     assert "ALMS_TIMER" in stopping, (
         "the figure's own wait survives a stopped telling:\n%s" % stopping)
+
+    # ---- AND THE TRACK IS CLEARED AFTER THE FIGURE, NOT WITH IT OR BEFORE IT.
+    assert "setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS)" in moved, (
+        "the track is not cleared half a second after the figure lands:\n%s" % moved)
+    # TIMED FROM THE STEP AND NOT CHAINED TO THE FIGURE, because a season end with an empty abbey
+    # clears the track and places nothing -- a chained clear would wait for a figure never coming.
+    putting_down = _code(_function(tmpl, "putTheAlmsFigureDown"))
+    assert "clearTheAlmsDiscs" not in putting_down, (
+        "the clearing hangs off the figure, so a season end that placed nobody never clears:\n%s"
+        % putting_down)
+    clearing = _code(_function(tmpl, "clearTheAlmsDiscs"))
+    assert "sfx(" not in clearing, (
+        "the track is wiped with a voice; a second cue half a second after the figure reads as "
+        "two acolytes rather than one:\n%s" % clearing)
+    assert "CLEAR_TIMER" in stopping, (
+        "the clearing survives a stopped telling:\n%s" % stopping)
 
 
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):

@@ -404,6 +404,21 @@ def resolve_alms_season_end(
         )
     )
 
+    # WHERE EVERY DISC STOOD BEFORE THIS, READ BEFORE THE CLEARING RATHER THAN AFTER IT.
+    #
+    # A POSITION CANNOT BE ASKED. The clearing is part of the same action as the season end, so a
+    # board is handed a track already at zero and the row each seat stood on survives in no state
+    # it can reach -- the same reason MERCHANT_ADVANCE names the tile he set out from. A board
+    # retelling a round end has to hold the discs where they were until it reaches the step that
+    # cleared them, and without this it would be inventing them.
+    #
+    # IN SEAT ORDER AND AS ONE STRING, because a detail value is a string, an int or a bool. The
+    # same spelling DUMMY_ACOLYTE_MOVE's `before_positions` uses, for the same reason.
+    stood_on = [
+        updated_state.player_state(PlayerId(index)).alms_position
+        for index in range(state.player_count)
+    ]
+
     for player_id in (PlayerId(index) for index in range(state.player_count)):
         player_state = updated_state.player_state(player_id)
         if player_state.alms_position != 0:
@@ -417,7 +432,10 @@ def resolve_alms_season_end(
             event_type=EventType.ALMS_RESET,
             actor=event_actor,
             action_id=action_id,
-            details=make_event_details(reset_to=0),
+            details=make_event_details(
+                reset_to=0,
+                from_positions=", ".join(str(one) for one in stood_on),
+            ),
         )
     )
 

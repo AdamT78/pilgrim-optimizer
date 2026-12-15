@@ -52,7 +52,8 @@ def _walks_under() -> int:
 
 def _part(key: str, spoke: bool, **extra) -> dict:
     part = {"key": key, "status": "inert" if key == "trade_route_income" else "runs",
-            "spoke": spoke, "absent": False, "asking": False, "who": None, "placed": False}
+            "spoke": spoke, "absent": False, "asking": False, "who": None, "placed": False,
+            "discs": None}
     part.update(extra)
     return part
 
@@ -76,6 +77,7 @@ def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> d
              "parts": [_part("round_advance", True)]},
             {"n": 3, "name": "Season End", "state": "done", "word": "Resolved",
              "parts": [_part("alms_season_end", season, placed=season,
+                             discs=[3, 2, 4, 1] if season else None,
                              who="player_two" if season else None),
                        _part("dummy_season_move", season and neutrals, absent=not neutrals)]},
             {"n": 4, "name": "Merchant", "state": "done", "word": "Resolved",
@@ -373,6 +375,12 @@ _SEEN = """() => {
           walkers: document.querySelectorAll(".walkfig").length,
           merchant: S.merchant,
           almsOn: document.querySelectorAll("#alms .am-space.am-on").length,
+          // WHICH ROW EACH DISC STANDS ON, read off the track rather than off the state: the
+          // row's own number is printed beside it, so this is what a player can see.
+          discRows: Array.prototype.map.call(
+            document.querySelectorAll("#alms .am-trk .am-step"),
+            (row) => [row.querySelector(".am-i").textContent,
+                      row.querySelectorAll(".am-disc").length]).filter((r) => r[1] > 0),
           spills: rec.scrollWidth > rec.clientWidth + 1};
 }"""
 
@@ -589,3 +597,50 @@ def test_the_wagon_rolls_from_where_he_stands_and_is_not_moved_to_get_there(pane
     # AND IT MOVED ONCE. Two tiles is the put-back rolling him on from the arrival.
     assert len({one["merchant"] for one in seen}) == 2, (
         "the wagon stood on %s over one round end" % sorted({one["merchant"] for one in seen}))
+
+
+def test_the_alms_track_is_cleared_after_the_figure_and_not_before_it(panel):
+    """A season end's other movement, and the last of them.
+
+    THE POSITION HAS THE TRACK AT ZERO. The clearing happens inside the same action, so a board
+    that waited for the step and then reset the discs would be resetting a track that had read
+    zero for the whole telling -- there is nothing on screen for the step to do. The rows come off
+    the feed, which publishes them because only the transition knows them.
+
+    AND THE ORDER WAS ASKED FOR: the figure lands, then half a second later the track clears.
+
+    Falsify: clear it with the line; clear it with the figure; never clear it; draw the position's
+    track throughout, which is the board as it was.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    # WHAT THE TRACK SHOULD SHOW, WORKED OUT FROM THE SEATS THE PAGE ACTUALLY HAS. The recording
+    # behind it seats its own number of players, and the claim is "each disc stands on the row the
+    # feed named for its seat" -- not "on row three", which would be a fact about this mock.
+    chairs = panel.evaluate("() => SEATS.seats.map((s) => s.seat)")
+    named = _telling()["steps"][2]["parts"][0]["discs"]
+    rows: dict = {}
+    for seat in chairs:
+        rows.setdefault(named[seat], 0)
+        rows[named[seat]] += 1
+    wanted = sorted(([str(row), n] for row, n in rows.items()), key=lambda r: -int(r[0]))
+
+    standing = panel.evaluate(_SEEN)["discRows"]
+    assert standing == wanted, (
+        "the discs are not standing where the season end cleared them from: %s, and the feed named "
+        "%s for seats %s" % (standing, named, chairs))
+
+    panel.wait_for_function("() => ROUND_END_TOLD === 3", timeout=20000)
+    assert panel.evaluate(_SEEN)["discRows"] == standing, (
+        "the track cleared with the line that explains it")
+    # ---- THE FIGURE FIRST.
+    panel.wait_for_timeout(int(panel.evaluate("() => ALMS_PLACE_MS")) + 300)
+    with_figure = panel.evaluate(_SEEN)
+    assert with_figure["almsOn"] == 1, "the figure is not down yet, so the order proves nothing"
+    assert with_figure["discRows"] == standing, (
+        "the track cleared with the figure rather than after it: %s" % with_figure["discRows"])
+    # ---- AND THEN THE TRACK, EVERY DISC ON THE FLOOR, which is what the position says.
+    panel.wait_for_timeout(int(panel.evaluate("() => ALMS_CLEAR_MS")) + 400)
+    after = panel.evaluate(_SEEN)
+    assert after["discRows"] == [["0", len(chairs)]], (
+        "half a second after the figure landed the track shows %s" % after["discRows"])
+    assert after["almsOn"] == 1, "the figure left the table when the track cleared"

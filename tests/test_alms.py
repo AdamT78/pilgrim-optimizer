@@ -397,6 +397,65 @@ def test_season_end_highest_alms_wins_and_resets_track() -> None:
     }
 
 
+def test_the_reset_names_the_rows_it_cleared() -> None:
+    """Where every disc stood, read before the clearing and published by the event that did it.
+
+    A POSITION CANNOT BE ASKED. The clearing happens inside the same action as the season end, so
+    anything handed the result sees a track already at zero -- the row each seat stood on survives
+    in no state it can reach. A board retelling a round end has to hold the discs where they were
+    until it reaches the step that cleared them, and without this it would be inventing them. The
+    same reason MERCHANT_ADVANCE names the tile he set out from.
+
+    IN SEAT ORDER, JOINED, because an event detail is a string, an int or a bool. Which seat is
+    which is the order itself, so the order is the load-bearing part and is compared as a sequence.
+
+    Falsify: read the rows after the clearing; publish them for the winner alone; publish them in
+    another order; publish the row the winner won from, which is a different fact and already has
+    a field.
+    """
+    scenario = load_scenario("scenarios/mancala_sandbox_001.json")
+    # ROWS THAT ARE NOT EACH OTHER AND ARE NOT THE SEAT'S OWN NUMBER, so a sequence read off the
+    # wrong end, or off the seats, cannot pass by coincidence.
+    stood = (4, 1)
+    before = GameState(
+        active_player=PlayerId.PLAYER_TWO,
+        phase=TurnPhase.SOW,
+        players=tuple(
+            PlayerState(
+                piety=3 + seat,
+                alms_position=row,
+                workforce=Workforce(
+                    mancala=(0, 0, 0, 0, 0, 0, 0, 0, 0),
+                    village=0,
+                    abbey=1,
+                    committed=CommittedAcolytes(alms_table=0),
+                ),
+            )
+            for seat, row in enumerate(stood)
+        ),
+        turn=0,
+    )
+    result = resolve_alms_season_end(before, scenario.config.alms)
+    reset = [e for e in result.events if e.event_type is EventType.ALMS_RESET]
+    assert len(reset) == 1, "a season end cleared the track %d times" % len(reset)
+    said = dict(reset[0].details)
+    assert said["from_positions"] == "4, 1", (
+        "the reset says the discs stood on %r and they stood on %s"
+        % (said.get("from_positions"), list(stood)))
+    # ---- AND IT IS READ BEFORE THE CLEARING. Every disc is at zero afterwards, so a reading taken
+    # after it would say so -- which is the one wrong answer that looks entirely plausible.
+    assert said["from_positions"] != "0, 0"
+    for seat in range(len(stood)):
+        assert result.state.player_state(PlayerId(seat)).alms_position == 0, (
+            "the track was not cleared, so this guard is measuring nothing")
+    # ---- AND IT IS NOT THE WINNER'S ROW UNDER ANOTHER NAME. That is published by the season end
+    # itself and answers a different question: which row won, not where everybody stood.
+    ended = dict([e for e in result.events if e.event_type is EventType.ALMS_SEASON_END][0].details)
+    assert ended["winning_alms_position"] == max(stood), "the fixture no longer has one leader"
+    assert str(ended["winning_alms_position"]) != said["from_positions"], (
+        "the reset publishes the winning row rather than the rows it cleared")
+
+
 def test_season_end_uses_piety_then_turn_order_for_tie_breaks() -> None:
     scenario = load_scenario("scenarios/mancala_sandbox_001.json")
     tie_by_alms_state = GameState(

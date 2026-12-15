@@ -215,6 +215,65 @@ def test_the_feed_says_whether_a_figure_reached_the_alms_table(tmp_path):
         assert said["alms_season_end"]["who"] == "player_two"
 
 
+def test_the_feed_says_where_the_alms_discs_stood(tmp_path):
+    """The other half of a season end, and not the half that places a figure.
+
+    A SEASON END CLEARS THE TRACK EVERY TIME AND PLACES A FIGURE ONLY SOMETIMES, so these are two
+    facts about one step and neither implies the other -- an empty abbey clears the track and puts
+    nothing down. Held back on the wrong one of the two, the discs would never come back.
+
+    SPLIT HERE RATHER THAN ON THE PAGE. The event carries the rows joined, a detail value being a
+    string, an int or a bool; a page handed the string would own a format it did not choose.
+
+    Falsify: publish the string; publish it on every step; pair it with the placement; publish it
+    on a round end with no season in it.
+    """
+    seen, cleared = 0, 0
+    for players in (2, 3):
+        for state, events in _round_ends(tmp_path, players, 3):
+            block = capture_round_end(state, None, events)
+            if not block["live"] or block["kind"] != ROUND_END:
+                continue
+            seen += 1
+            parts = {part["key"]: part for step in block["steps"] for part in step["parts"]}
+            said = [dict(event.details).get("from_positions") for event in events
+                    if event.event_type is EventType.ALMS_RESET]
+            if not said:
+                assert parts["alms_season_end"]["discs"] is None, (
+                    "no season end cleared the track and the feed says the discs stood on %r"
+                    % parts["alms_season_end"]["discs"])
+                continue
+            cleared += 1
+            # ONE ROW PER SEAT, AS NUMBERS, IN SEAT ORDER.
+            assert parts["alms_season_end"]["discs"] == [
+                int(one) for one in str(said[0]).split(",")], (
+                "the feed says %r where the engine cleared %r"
+                % (parts["alms_season_end"]["discs"], said[0]))
+            assert len(parts["alms_season_end"]["discs"]) == players, (
+                "%d rows for a table of %d" % (len(parts["alms_season_end"]["discs"]), players))
+            # AND NOBODY ELSE CLEARS ANYTHING.
+            claims = [key for key, part in parts.items() if part["discs"]]
+            assert claims == ["alms_season_end"], "%r also claims to have cleared the track" % claims
+    assert seen >= 6 and cleared >= 2, (
+        "%d live round ends and %d of them cleared the track, which is not both answers"
+        % (seen, cleared))
+
+    # ---- AND THE TRACK IS CLEARED BY A SEASON END THAT PLACED NOBODY, which the played games may
+    # not reach. The two are published apart because a board holding the discs on the placement
+    # would hold them for the rest of the game on a season end with an empty abbey.
+    at = _AtPhase(TurnPhase.START_PLAYER_SELECTION)
+    won = _Said(EventType.ALMS_SEASON_END, winner="player_two", winning_piety=3)
+    gave = _Said(EventType.ALMS_SEASON_REWARD, winner="player_two", moved=False)
+    wiped = _Said(EventType.ALMS_RESET, reset_to=0, from_positions="2, 5, 0")
+    said = {part["key"]: part
+            for step in capture_round_end(at, None, (won, gave, wiped))["steps"]
+            for part in step["parts"]}
+    assert said["alms_season_end"]["placed"] is False, "the fixture no longer places nobody"
+    assert said["alms_season_end"]["discs"] == [2, 5, 0], (
+        "a season end that placed nobody still cleared the track, and the feed says %r"
+        % said["alms_season_end"]["discs"])
+
+
 def test_a_movement_names_a_block_the_panel_will_find(tmp_path):
     """The step is a reference, and this is the thing it has to refer to.
 
