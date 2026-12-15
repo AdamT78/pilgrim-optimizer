@@ -156,7 +156,8 @@ def test_what_is_served_is_what_the_projection_says(call):
     assert call("/seats.json")[1] == capture_seats(session.state, session.config)
     # AND THE ROUND END, WHICH ANSWERS EVEN WHEN THERE IS NOT ONE. The panel is on the board
     # either way, so "nothing is running" is a reading the page asks for and not a refusal.
-    assert call("/round_end.json")[1] == capture_round_end(session.state, session.config)
+    assert call("/round_end.json")[1] == capture_round_end(
+        session.state, session.config, session.last_events())
 
 
 def test_the_actions_carry_both_kinds_and_the_token_they_were_read_with(call):

@@ -57,6 +57,43 @@ def _play(session: Session, count: int, *, policy: int = 3) -> list[str]:
     return taken
 
 
+def test_a_session_keeps_what_the_last_decision_did():
+    """A position says where the game stands; only the transition says what moved.
+
+    The board draws the neutral acolytes walking from tile to tile, and it must not work that
+    out by comparing two positions -- that would be the board deciding something the engine
+    already decided. The engine states every movement as an event, so the session keeps the
+    last decision's events for whatever is drawing.
+
+    AND ONLY THE LAST. This is a cache of a position, not of a game; the whole game's events
+    belong to the transcript if anything ever wants them.
+
+    Falsify: drop the events on the floor, as this did before; keep them from an older decision,
+    which would have the board drawing a movement that has already been drawn.
+    """
+    session = Session.start(player_count=2, seed=1234)
+    assert session.last_events() == (), "a game nobody has played yet has moved something"
+
+    taken = 0
+    for _ in range(12):
+        legal = session.legal()
+        pool = [(KIND_ACTION, o) for o in legal[KIND_ACTION]]
+        if not pool:
+            break
+        decision_id = pool[0][1]["decision_id"]
+        session.decide(KIND_ACTION, decision_id)
+        events = session.last_events()
+        assert events, "a decision that changed the position reported moving nothing"
+        # EVERY EVENT NAMES THE DECISION IT CAME FROM, which is what tells this decision's
+        # events from the one before it even when the two moved the same kinds of thing.
+        assert {event.action_id for event in events} == {decision_id}, (
+            "the session is holding another decision's events: %s against %r"
+            % (sorted({event.action_id for event in events}), decision_id))
+        taken += 1
+
+    assert taken > 1, "the game did not get far enough to tell one decision from another"
+
+
 def test_a_transcript_replays_to_the_position_it_came_from(tmp_path):
     """Falsified by any hidden input the transcript does not record.
 

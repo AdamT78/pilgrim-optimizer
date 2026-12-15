@@ -19,7 +19,7 @@ Merchant half-resolved. Pacing the sequence step by step is a different piece of
 the engine to publish the burst as it applies it; this reading is what the panel can be told today.
 """
 
-from pilgrim.model.enums import TurnPhase
+from pilgrim.model.enums import EventType, TurnPhase
 
 # THE RULEBOOK'S OWN STEPS, in its own order and with its own numbers.
 STEPS = ("Excess", "Ship", "Season End", "Merchant", "Start Player")
@@ -33,12 +33,53 @@ PAUSES = {
 
 RESOLVED, LIVE, AHEAD = "done", "live", "ahead"
 
+# WHICH OF THE RULEBOOK'S STEPS A MOVEMENT BELONGS TO, by the event the engine states it with.
+# The board draws these; the panel names the step they happened under.
+#
+# ONE ENTRY AND NOT THREE. The Merchant's walk and the Alms acolyte's are movements this will
+# carry too, and the shape below has room for them -- what it does not have is a diff. A board
+# that worked a movement out from two positions would be deciding something the engine already
+# decided, and the engine decides it in these events.
+MOVES = {
+    EventType.DUMMY_ACOLYTE_MOVE: (3, "neutral"),
+}
+
+
+def moves_from(events) -> list[dict]:
+    """The movements a round end made, in the order the engine made them.
+
+    A POSITION CANNOT SAY THIS. Where the neutral groups stand is a fact about a position; which
+    figure walked from which tile to which is the difference between two of them, and only the
+    transition knows. So this is a projection of what a decision DID, beside the projection of
+    where it left the game.
+
+    AND IT IS ONE FIGURE A TILE, which is what makes "from this tile to that one" enough for the
+    board to draw: the two groups never share a tile and neither stacks on itself, guarded in
+    tests/test_dummy.py. Without that the board would have to be told which group a figure
+    belongs to before it could point at one.
+    """
+    moves = []
+    for event in events or ():
+        known = MOVES.get(event.event_type)
+        if known is None:
+            continue
+        step, what = known
+        detail = dict(event.details)
+        moves.append({
+            "step": step,
+            "what": what,
+            "group": detail.get("group"),
+            "from": int(detail["from_position"]),
+            "to": int(detail["to_position"]),
+        })
+    return moves
+
 # THE READING FOR A BOARD WITH NO ROUND END RUNNING, named rather than restated. The build needs
 # to say it too -- the recordings it reads are regions of a position in the middle of a round, so
 # there is no recorded round end to project and inventing one would put a sequence on the page
 # that no game produced -- and two statements of one shape is how a field goes missing from one
 # of them.
-DORMANT = {"live": False, "waiting": None, "asking": None, "steps": []}
+DORMANT = {"live": False, "waiting": None, "asking": None, "steps": [], "moves": []}
 
 
 def _step(index: int, name: str, live_at: int) -> dict:
@@ -50,7 +91,7 @@ def _step(index: int, name: str, live_at: int) -> dict:
     return {"n": index + 1, "name": name, "state": AHEAD, "word": "Pending"}
 
 
-def capture_round_end(state, config) -> dict:
+def capture_round_end(state, config, events=()) -> dict:
     """What the round end's panel draws, or that there is nothing for it to draw.
 
     `live` false is the ordinary state of the board: a round is being played and the panel
@@ -58,9 +99,13 @@ def capture_round_end(state, config) -> dict:
     always on screen -- the space is reserved either way -- so "no round end" is an answer the
     page asks for every time it takes a position, not an error it recovers from.
     """
+    moves = moves_from(events)
     asking = PAUSES.get(state.phase)
     if asking is None:
-        return dict(DORMANT)
+        # A ROUND END CAN BE OVER AND STILL HAVE MOVED SOMETHING. The engine runs the whole
+        # sequence inside one action unless it has to ask, so the position the board is handed
+        # is often past the end of it -- and the movements still have to be drawn.
+        return dict(DORMANT, moves=moves)
     live_at = len(STEPS) - 1
     return {
         "live": True,
@@ -69,4 +114,5 @@ def capture_round_end(state, config) -> dict:
         "waiting": "player",
         "asking": asking,
         "steps": [_step(i, name, live_at) for i, name in enumerate(STEPS)],
+        "moves": moves,
     }

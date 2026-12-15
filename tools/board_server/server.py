@@ -13,7 +13,7 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /state.json     the engine's own view of the position
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
-    GET  /round_end.json where the round end stands, if one is running
+    GET  /round_end.json where the round end stands, and what the last decision moved
     GET  /sow.json       the offer tree for this turn: every route, and every reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     GET  /duty.json      the duty strength and value one offered turn would settle on
@@ -321,7 +321,8 @@ class BoardHandler(BaseHTTPRequestHandler):
             # ANSWERED EVEN WHEN THERE IS NO ROUND END, because the panel is on the board either
             # way -- the space is reserved for it -- so "nothing is running" is an answer the
             # page asks for every time it takes a position, not a refusal it recovers from.
-            self._answer(lambda: capture_round_end(server.game().state, server.game().config))
+            self._answer(lambda: capture_round_end(
+                server.game().state, server.game().config, server.game().last_events()))
         elif route == "/sow.json":
             # THE REACH IS NOT A PARAMETER, BECAUSE IT WAS NEVER A QUESTION. It read as one:
             # different route buildings walk different distances, so a tree merging them looked

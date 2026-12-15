@@ -76,6 +76,74 @@ def test_the_dormant_reading_and_a_live_one_carry_the_same_fields():
     assert set(DORMANT) == set(live)
 
 
+def test_the_movements_are_the_engines_own_and_in_its_order(tmp_path):
+    """What the board draws a walk from, and why it cannot be a diff.
+
+    Where the neutral groups stand is a fact about a position; which figure walked from which
+    tile to which is the difference between two positions, and only the transition knows it. So
+    the movements come from the events the decision emitted, in the order the engine emitted
+    them -- north before south, because that is the order the rule moves them in.
+
+    Falsify: read the movements off two positions; publish them unordered; carry the group's
+    whole before-and-after instead of the one figure that moved, which is the board being handed
+    a picture to compare rather than a movement to draw.
+    """
+    seen = {}
+    for players in (2, 3, 4):
+        seen[players] = _moves_over_a_game(tmp_path, players)
+
+    for players in (2, 3):
+        rounds = seen[players]
+        assert len(rounds) == 4, (
+            "%d players: %d round ends moved something, and a game has four seasons"
+            % (players, len(rounds)))
+        for moves in rounds:
+            assert [move["group"] for move in moves] == ["north_group", "south_group"], (
+                "the two groups moved out of order, or one of them did not move: %s" % moves)
+            for move in moves:
+                assert move["step"] == 3, "a neutral walk was filed under step %d" % move["step"]
+                assert move["what"] == "neutral"
+                assert move["from"] != move["to"], "a figure walked to the tile it stood on"
+
+    # ---- AND AT FOUR PLAYERS THERE ARE NO NEUTRAL GROUPS, so there is nothing to draw.
+    assert seen[4] == [], (
+        "a four-player game moved neutral acolytes, which that table does not have: %s" % seen[4])
+
+
+def _moves_over_a_game(tmp_path, players):
+    """Every round end's movements, in order, over one deterministic game."""
+    state, config = _a_game(tmp_path, players)
+    rng = random.Random(7)
+    rounds = []
+    for _ in range(400):
+        if state.game_over:
+            break
+        actions = legal_actions(state, config)
+        if not actions:
+            break
+        result = apply_action(state, rng.choice(actions), config)
+        block = capture_round_end(result.state, config, result.events)
+        if block["moves"]:
+            rounds.append(block["moves"])
+        state = result.state
+    return rounds
+
+
+def _a_game(tmp_path, players):
+    """A deterministic game, loadable from outside the tree."""
+    raw = generate_setup_scenario(players, 7, deterministic=True)
+    # THE CONFIG PATHS ARE THE SCENARIO FILE'S OWN, so a game written outside the tree has to
+    # carry them absolute or the load goes looking beside the temporary file.
+    root = pathlib.Path.cwd().resolve()
+    for field in ("board_file", "duties_file", "piety_file", "alms_file", "timing_file",
+                  "merchant_file", "ship_file", "buildings_file"):
+        raw[field] = str((root / str(raw[field])).resolve())
+    path = tmp_path / ("game-%d.json" % players)
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    scenario = load_scenario(path)
+    return scenario.state, scenario.config
+
+
 def test_a_whole_game_is_dormant_except_where_the_engine_pauses(tmp_path):
     """The same property, read off a real game rather than a stand-in.
 
