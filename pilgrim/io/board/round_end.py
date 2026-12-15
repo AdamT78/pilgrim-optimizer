@@ -117,6 +117,20 @@ NAMES = {
 # board is standing in -- so by the time a page can ask, the position no longer knows. The event
 # that awarded it lists them, which is the only place the whole set survives: each player answered
 # on a decision of their own, so no single position's events hold more than the last one's.
+# AND WHERE THE MERCHANT SET OUT FROM, which only his own event knows.
+#
+# THE POSITION HAS HIM ON THE TILE HE ARRIVED AT. The engine resolves the whole round end inside
+# one action, so by the time a board is handed anything the Merchant has already moved -- and a
+# wagon animated from where he now stands would roll him one tile further than the game did. The
+# event names both ends; this publishes the one the position cannot.
+#
+# A DUTY AND NOT A POSITION, because that is what the page calls the tile he is standing on. The
+# neutral groups' movements are named by ring position and the Merchant's by duty, which looks
+# like two vocabularies and is one: each is named the way the thing that moves is keyed.
+DEPARTED_FROM = {
+    RoundEndStep.MERCHANT_ADVANCE: (EventType.MERCHANT_ADVANCE, "from_duty"),
+}
+
 BONUS_PLAYERS = {
     RoundEndStep.FIRST_PLAYER_MARKER: (EventType.START_PLAYER_MARKER, "confession_bonus_players"),
 }
@@ -259,6 +273,21 @@ def _bonus_seats(step, events, state) -> list[str]:
     return []
 
 
+def _departed_from(step, events) -> str | None:
+    """The tile a mover set out from, for the one step whose figure the position has already
+    moved."""
+    known = DEPARTED_FROM.get(step)
+    if known is None:
+        return None
+    kind, field = known
+    for event in events:
+        if event.event_type is not kind:
+            continue
+        said = dict(event.details).get(field)
+        return None if said is None else str(said)
+    return None
+
+
 def _parts_under(block: str, spoken: frozenset, state, asked: object, events) -> list[dict]:
     """The engine's parts belonging to one of the rulebook's steps, in the engine's order."""
     out = []
@@ -283,6 +312,8 @@ def _parts_under(block: str, spoken: frozenset, state, asked: object, events) ->
             # amount is the rules' own number rather than a 2 written on the page.
             "bonus": CONFESSION_BOX_PIETY_BONUS,
             "boosted": _bonus_seats(step, events or (), state),
+            # AND WHERE THE MERCHANT SET OUT FROM, null on the eight that do not travel.
+            "from": _departed_from(step, events or ()),
             "asking": step is asked,
         })
     return out

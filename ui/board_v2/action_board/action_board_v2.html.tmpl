@@ -1299,6 +1299,17 @@ __ORBIT_CSS__
    panel can take the answer. The words are the question's; the buttons are not built yet, and a
    line that read as a result would be the panel claiming something that has not happened. */
 .rpbask{font-size:15px;line-height:1.3;color:var(--line);padding-top:2px}
+/* A STEP NOT YET TOLD IS HIDDEN AND NOT ABSENT. The record is two columns filled in order, so
+   drawing four blocks and then five would re-split them -- every block after the new one would
+   jump to a different column, and the eye reads that as the panel rearranging itself rather than
+   as a round end being told. Hidden, the five are laid out once and appear where they will stay. */
+.rpblock.untold{visibility:hidden}
+/* AND THE WAY PAST IT, which exists only while there is something to be past. A control that sat
+   there on a board doing nothing would be a question about what it skips. */
+.rpskip{font-family:Georgia,serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);background:none;border:0;border-bottom:1px solid var(--edge);
+  padding:0 0 1px;margin-left:12px;cursor:pointer}
+.rpskip:hover{color:var(--ink);border-bottom-color:var(--line)}
 /* WHOSE QUESTION IT IS, IN THEIR OWN COLOUR. At a full table the Confession Box is asked of each
    player in turn, so this block appears four times over with only the name changed -- and the
    cube is how this board says "whose" everywhere else, on every seat row and every figure on the
@@ -5900,6 +5911,126 @@ function roundEndLine(part, said){
   return seat ? seat.label + " " + said.line : said.line;
 }
 
+// TELLING A ROUND END THAT HAS ALREADY HAPPENED.
+//
+// THE ENGINE RESOLVES THE WHOLE SEQUENCE INSIDE ONE ACTION. By the time a board is handed the
+// position, all five steps have run, both figures are standing on their destinations and the
+// only thing still open is whatever the engine stopped to ask. So this is not a feed being
+// followed -- it is a retelling, and everything it shows is already true.
+//
+// WHICH IS WHY SKIPPING COSTS NOTHING. The way past lands the panel exactly where the telling
+// would have ended; it cancels no decision, because there is no decision in it to cancel.
+var ROUND_END_BEAT = 1000;
+// AND HOW LONG THE WAGON NEEDS, which is its own two numbers and not a third beside them.
+var ROUND_END_WAGON = MERCHANT_LEAVE_MS + MERCHANT_GAP_MS;
+
+// HOW MANY OF THE BOOK'S STEPS HAVE BEEN TOLD. Null is not telling: the whole reading is drawn at
+// once, which is what a board arriving at a position already past a round end should show.
+var ROUND_END_TOLD = null;
+var ROUND_END_TIMER = null;
+
+function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
+
+function stopTelling(){
+  if (ROUND_END_TIMER !== null){ clearTimeout(ROUND_END_TIMER); ROUND_END_TIMER = null; }
+}
+
+// THE WHOLE OF IT, AT ONCE, WITH EVERY FIGURE WHERE THE ENGINE PUT IT.
+//
+// NOT A CANCEL. The walk is taken off the board and the Merchant is landed on the tile he had
+// already reached -- both of them finishing rather than stopping, because the position says they
+// are there and the telling was only catching the board up.
+function skipTellingRoundEnd(){
+  if (!tellingRoundEnd()) return;
+  stopTelling();
+  walkStop();
+  landTheMerchant();
+  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
+  drawRoundPanel();
+  drawFigures();
+}
+
+// WHERE THE POSITION SAYS HE IS, whether or not his wagon got there.
+//
+// A DEPARTURE LEFT MID-ROLL IS A WAGON ON A TILE HE HAS LEFT. departMerchant's own timer refuses
+// to land him if he has moved meanwhile, so setting the tile first is what makes this safe: the
+// pending arrival finds him already there and does nothing.
+function landTheMerchant(){
+  if (!MERCHANT_AT || S.merchant === MERCHANT_AT) return;
+  S.merchant = MERCHANT_AT;
+  drawGrid();
+}
+
+function narrateRoundEnd(){
+  stopTelling();
+  var steps = (ROUND_END && ROUND_END.steps) || [];
+  if (!steps.length){
+    // NOTHING TO TELL AND SOMETHING MAY STILL HAVE MOVED. A round end the board is handed after
+    // the fact carries its movements and no sequence to hang them on.
+    walkTheNeutrals(roundEndWalks());
+    return;
+  }
+  ROUND_END_TOLD = 0;
+  drawRoundPanel();
+  tellNextStep();
+}
+
+function tellNextStep(){
+  var steps = (ROUND_END && ROUND_END.steps) || [];
+  if (ROUND_END_TOLD === null || ROUND_END_TOLD >= steps.length){
+    ROUND_END_TOLD = steps.length;
+    drawRoundPanel();
+    return;
+  }
+  var step = steps[ROUND_END_TOLD];
+  ROUND_END_TOLD += 1;
+  drawRoundPanel();
+  tellWhatMoved(step, function(){
+    ROUND_END_TIMER = setTimeout(tellNextStep, ROUND_END_BEAT);
+  });
+}
+
+// WHAT A STEP HAS TO SHOW BEFORE THE NEXT ONE IS TOLD.
+//
+// A STEP WITH NOTHING TO SHOW ANSWERS AT ONCE, and the beat between steps is the caller's. It
+// waited here as well to begin with, which made every quiet step take two -- the panel read as
+// slow rather than paced, and the three steps that show nothing are most of a round end.
+function tellWhatMoved(step, done){
+  var parts = step.parts || [], i, part;
+  for (i = 0; i < parts.length; i++){
+    part = parts[i];
+    // THE MERCHANT, PUT BACK BEFORE HE LEAVES. The position has him on the tile he reached, so a
+    // wagon rolling from where he stands would take him one further than the game did.
+    if (part.key === "merchant_advance" && part.spoke && part.from && MERCHANT.src){
+      S.merchant = part.from;
+      drawGrid();
+      if (departMerchant()){
+        ROUND_END_TIMER = setTimeout(done, ROUND_END_WAGON);
+        return;
+      }
+      landTheMerchant();
+    }
+  }
+  // AND THE NEUTRAL GROUPS, after a beat in which the Alms acolyte is placed. That placement is
+  // not drawn yet; the beat is where it will go, and the step reads as two things either way.
+  if (roundEndWalks().length && _tellsTheWalks(step)){
+    ROUND_END_TIMER = setTimeout(function(){
+      walkTheNeutrals(roundEndWalks(), done);
+    }, ROUND_END_BEAT);
+    return;
+  }
+  done();
+}
+
+// WHICH BLOCK THE WALKS BELONG UNDER, asked of the movements rather than of the block's name. The
+// engine says which step moved them -- see pilgrim/io/board/round_end.py's MOVES -- and a page
+// matching on the English would be holding a second opinion about where they happen.
+function _tellsTheWalks(step){
+  var moves = roundEndWalks(), i;
+  for (i = 0; i < moves.length; i++) if (moves[i].step === step.name) return true;
+  return false;
+}
+
 function drawRound(){
   unbuild("#roundline");
   if (!BUILDINGS || !BUILDINGS.round) return;
@@ -5997,6 +6128,13 @@ function drawRoundPanel(){
   var when = el("span", "rpwhen", null, head);
   // AND NO ROUND NUMBER OVER A GAME THAT HAS NOT STARTED ONE.
   if (!opening && BUILDINGS && BUILDINGS.round) when.textContent = "Round " + BUILDINGS.round;
+  // AND THE WAY PAST THE TELLING, BESIDE IT, while there is telling left to be past.
+  if (tellingRoundEnd() && ROUND_END.steps && ROUND_END_TOLD < ROUND_END.steps.length){
+    var skip = el("button", "rpskip", null, head);
+    skip.type = "button";
+    skip.textContent = "Skip";
+    skip.onclick = skipTellingRoundEnd;
+  }
 
   var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
   if (!steps){
@@ -6065,7 +6203,11 @@ function drawRoundBlock(rec, step, index){
     if (said) lines.push({text: said, dim: false});
   }
 
+  // A STEP THE TELLING HAS NOT REACHED IS LAID OUT AND NOT SHOWN, so the two columns are split
+  // once and nothing moves as the round end is told. See .rpblock.untold.
+  var untold = tellingRoundEnd() && index >= ROUND_END_TOLD;
   var block = el("div", "rpblock"
+                 + (untold ? " untold" : "")
                  + (step.state === "live" ? " live" : "")
                  + (step.state === "ahead" ? " ahead" : quiet ? " quiet" : ""), null, rec);
   var head = el("span", "rpbhead", null, block);
@@ -13174,6 +13316,12 @@ function toggleFull(){
   if (p && p.catch) p.catch(function(){}); // refused: keep the chrome off, say nothing
 }
 
+// AND A KEY FOR THE WAY PAST, because anybody watching their fifth season end wants one hand on
+// the table rather than a mouse. Escape and nothing else: it is the key for "I have seen this".
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && tellingRoundEnd()) skipTellingRoundEnd();
+});
+
 document.addEventListener("keydown", function(e){
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   var t = e.target;
@@ -13522,15 +13670,16 @@ function sendDecision(kind, decisionId){
         drawPhases();
         draw();
         drawCanvas();
-        // AND WHAT THE DECISION MOVED, WALKED, which is why this is here and not beside the other
-        // two paths that take a position. A restart replays the game from a shorter transcript and
-        // the first draw is the board arriving at a game already in progress; a figure walking on
-        // either would be an animation of something nobody just did. This press IS the thing that
-        // moved it.
+        // AND THE ROUND END IS TOLD, which is why this is here and not beside the other two
+        // paths that take a position. A restart replays the game from a shorter transcript and
+        // the first draw is the board arriving at a game already in progress; telling a round end
+        // on either would be narrating something nobody just did. This press IS the thing that
+        // did it.
         //
-        // AFTER THE BOARD IS DRAWN, NOT BEFORE. The walk is measured from FIGSIZE and GRIDPOS --
-        // how big a person is and where the rectangles are -- and both are set by draw().
-        walkTheNeutrals(roundEndWalks());
+        // AFTER THE BOARD IS DRAWN, NOT BEFORE. The walk inside it is measured from FIGSIZE and
+        // GRIDPOS -- how big a person is and where the rectangles are -- and both are set by
+        // draw().
+        narrateRoundEnd();
         done();
       });
     });

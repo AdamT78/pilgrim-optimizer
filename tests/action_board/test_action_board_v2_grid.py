@@ -19024,27 +19024,35 @@ def test_a_walking_figure_is_drawn_by_every_rule_that_makes_a_figure_a_person(tm
     assert ".walkfig{" in text, "a walking figure has no rule of its own"
 
 
-def test_the_walk_is_what_a_decision_moved_and_not_what_a_page_opened_on(tmpl):
+def test_a_round_end_is_told_by_the_press_that_ended_it_and_by_nothing_else(tmpl):
     """One call, and it is the press that sent the decision.
 
     THREE PATHS TAKE A POSITION and only one of them is somebody doing something. The page's first
     draw is the board arriving at a game already in progress, and a restart replays it from a
-    shorter transcript; a figure walking on either is an animation of a movement nobody just made,
-    and on the first draw it would play every time the page was reloaded against the same game.
+    shorter transcript; telling a round end on either is narrating something nobody just did, and
+    on the first draw it would play again every time the page was reloaded against the same game.
+
+    THE WALK USED TO BE KICKED HERE DIRECTLY and is now kicked inside the telling, at the step the
+    engine says moved the figures. What is held is unchanged: one path, after the draw.
 
     Falsify: call it from firstDraw or from restartFromTheGame; call it twice; move it above the
-    draw it is measured from.
+    draw the walk inside it is measured from.
     """
     text = _tmpl_text()
-    assert text.count("walkTheNeutrals(roundEndWalks())") == 1, (
-        "the walk is kicked %d times" % text.count("walkTheNeutrals(roundEndWalks())"))
+    assert text.count("narrateRoundEnd();") == 1, (
+        "the round end is told %d times" % text.count("narrateRoundEnd();"))
     press = _function(text, "sendDecision")
-    assert "walkTheNeutrals(roundEndWalks());" in press, (
-        "the walk is not kicked by the press that moved the figures")
-    # AFTER THE BOARD IS DRAWN, NOT BEFORE: the walk is measured from FIGSIZE and GRIDPOS, and
-    # draw() is what sets them.
-    assert press.index("draw();") < press.index("walkTheNeutrals("), (
-        "the walk is measured before the board it is measured from has been drawn")
+    assert "narrateRoundEnd();" in press, (
+        "the round end is not told by the press that ended it")
+    # AFTER THE BOARD IS DRAWN, NOT BEFORE: the walk inside it is measured from FIGSIZE and
+    # GRIDPOS, and draw() is what sets them.
+    assert press.index("draw();") < press.index("narrateRoundEnd("), (
+        "the telling is measured before the board it is measured from has been drawn")
+    # AND THE WALK IS REACHED ONLY FROM THE TELLING, which is the one place that knows when the
+    # record has got to the step the figures moved on.
+    for name in ("firstDraw", "restartFromTheGame"):
+        assert "walkTheNeutrals" not in _code(_function(text, name)), (
+            "%s walks figures for a movement nobody just made" % name)
 
 
 def test_a_neutral_lands_with_the_sound_an_acolyte_lands_with(tmpl):
@@ -19177,6 +19185,11 @@ def _record_prelude(tmpl: str) -> str:
         "var ROUND_END_AHEAD = %s;" % _decl_tmpl("ROUND_END_AHEAD"),
         # WHICH READING IS BEING DRAWN, because the quiet lines are keyed by it. Set per case.
         "var ROUND_END = {kind: 'round_end'};",
+        # AND WHETHER IT IS BEING TOLD, because a block not yet reached is hidden rather than
+        # left out. Null is not telling, which is how a block is drawn when the whole reading
+        # arrives at once -- which is what every case in this harness is about.
+        "var ROUND_END_TOLD = null;",
+        _function(tmpl, "tellingRoundEnd"),
         _function(tmpl, "roundEndLine"),
         # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
         # with which class, which is exactly what a DOM would make harder to read back.
@@ -19831,3 +19844,79 @@ def test_the_confession_boxs_moment_is_the_round_end_and_not_a_turns(tmpl):
     assert got["box"] == "End of round", "the Box's card says %r" % got["box"]
     assert got["guild"] == got["library"] == got["wagon"] == "At end of turn", (
         "a building whose moment IS a turn's was relabelled: %r" % got)
+
+
+def test_a_round_end_is_told_a_step_at_a_time_and_a_beat_apart(tmpl):
+    """One beat between steps, and a step with nothing to show does not wait twice.
+
+    THE BEAT BELONGS TO THE CALLER. `tellWhatMoved` waited as well to begin with, which made
+    every quiet step take two -- and three of a round end's five steps usually show nothing, so
+    the panel read as slow rather than paced. Measured at 2s a step before and 1s after.
+
+    Falsify: wait in both places; wait in neither; make the beat a second number beside itself.
+    """
+    text = _tmpl_text()
+    beat = _decl_tmpl("ROUND_END_BEAT")
+    assert beat.strip() == "1000", "the beat is %s" % beat
+    moved = _code(_function(text, "tellWhatMoved"))
+    assert "done();" in moved, (
+        "a step with nothing to show does not answer at once:\n%s" % moved)
+    assert "setTimeout(done, ROUND_END_BEAT)" not in moved, (
+        "a step with nothing to show waits a beat of its own, and the caller waits another")
+    nextstep = _code(_function(text, "tellNextStep"))
+    assert "setTimeout(tellNextStep, ROUND_END_BEAT)" in nextstep, (
+        "nothing paces the steps:\n%s" % nextstep)
+    # AND THE WAGON'S WAIT IS ITS OWN TWO NUMBERS, not a third beside them.
+    wagon = _decl_tmpl("ROUND_END_WAGON")
+    assert "MERCHANT_LEAVE_MS" in wagon and "MERCHANT_GAP_MS" in wagon, (
+        "the wagon's wait is written out rather than asked for: %s" % wagon)
+
+
+def test_a_step_not_yet_told_is_hidden_and_not_left_out(tmpl):
+    """The record is two columns filled in order, so a block that appears re-splits them.
+
+    DRAWING FOUR AND THEN FIVE MOVES EVERY BLOCK AFTER THE NEW ONE to a different column, and the
+    eye reads that as the panel rearranging itself rather than as a round end being told. Laid
+    out and hidden, the five are split once and each appears where it will stay.
+
+    Falsify: render only the blocks told so far; hide with display:none, which takes the box out
+    of the flow and re-splits the columns exactly as omitting it would.
+    """
+    text = _tmpl_text()
+    block = _code(_function(text, "drawRoundBlock"))
+    assert '" untold"' in block, "a step not yet told is not marked:\n%s" % block
+    panel = _code(_function(text, "drawRoundPanel"))
+    assert "steps.forEach" in panel, "the panel no longer draws every step it was given"
+    assert "slice(" not in panel, (
+        "the panel draws a slice of the record, which re-splits the columns:\n%s" % panel)
+    rule = _rule(text, ".rpblock.untold")
+    assert rule.get("visibility") == "hidden", (
+        "a step not yet told is hidden with %r" % rule)
+    assert "display" not in rule, (
+        "the hidden step is taken out of the flow, which re-splits the columns: %r" % rule)
+
+
+@needs_node
+def test_the_walks_hang_on_the_step_the_engine_says_moved_them(tmpl):
+    """Asked of the movements, not of the block's English.
+
+    THE ENGINE NAMES THE STEP each movement belongs to -- see pilgrim/io/board/round_end.py's
+    MOVES -- so a page matching on the words in a heading would be holding a second opinion about
+    where they happen, and would be wrong the day a heading is reworded.
+
+    Falsify: match on the block's name spelled on the page; hang them on every step; hang them on
+    none.
+    """
+    pre = "\n".join([
+        "var ROUND_END_SAID = null;",
+        _function(tmpl, "roundEndWalks"),
+        _function(tmpl, "_tellsTheWalks"),
+        "function at(moves, name){ ROUND_END_SAID = {moves: moves};"
+        " return _tellsTheWalks({name: name}); }",
+    ])
+    moves = json.dumps([{"step": "Season End", "what": "neutral", "from": 1, "to": 4}])
+    got = _node(pre, "({ season: at(%s, 'Season End'), merchant: at(%s, 'Merchant'),"
+                     "   none: at([], 'Season End') })" % (moves, moves))
+    assert got["season"] is True
+    assert got["merchant"] is False, "the walks were hung on a step that did not move them"
+    assert got["none"] is False

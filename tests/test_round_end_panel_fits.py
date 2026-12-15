@@ -324,6 +324,116 @@ def test_the_start_player_is_asked_once_and_not_twice(panel):
         "the start player is asked twice over: %r" % got["text"])
 
 
+_TELL = """([reading, seat]) => {
+  S.players = 3;
+  LIVE_FACES = [null, "north", "north_east", "east", "south_east", "south", "south_west",
+                "west", "north_west"];
+  LIVE_DUMMIES = {north_east: 1, south_east: 1, east: 1, south_west: 1, west: 1, north_west: 1};
+  BETWEEN = {phase: "x", line: null, seat: seat};
+  LEGAL = {action: [], questions: {}};
+  ROUND_END_SAID = reading;
+  ROUND_END = roundEndFrom(reading);
+  draw();
+  drawCanvas();
+  narrateRoundEnd();
+  return true;
+}"""
+
+_SEEN = """() => {
+  const rec = document.getElementById("roundrec");
+  return {told: ROUND_END_TOLD,
+          blocks: rec.querySelectorAll(".rpblock").length,
+          shown: rec.querySelectorAll(".rpblock:not(.untold)").length,
+          skip: !!document.querySelector(".rpskip"),
+          walkers: document.querySelectorAll(".walkfig").length,
+          spills: rec.scrollWidth > rec.clientWidth + 1};
+}"""
+
+
+def _telling(season=True, excess=True):
+    """A live round end with everything to show, and the movements to show it with."""
+    reading = _reading(season=season, excess=excess, neutrals=True, box_asks=True)
+    reading["moves"] = [
+        {"step": "Season End", "what": "neutral", "group": "north_group", "from": 2, "to": 4},
+        {"step": "Season End", "what": "neutral", "group": "south_group", "from": 6, "to": 8},
+    ]
+    for step in reading["steps"]:
+        for part in step["parts"]:
+            part.setdefault("from", None)
+            if part["key"] == "merchant_advance":
+                part["from"] = "produce"
+    return reading
+
+
+def test_a_round_end_is_told_one_step_at_a_time(panel):
+    """The blocks arrive in the book's order, and all five are laid out from the first frame.
+
+    THE RECORD IS TWO COLUMNS FILLED IN ORDER, so a block that APPEARS would re-split them --
+    everything after it jumping to the other column, which reads as the panel rearranging itself
+    rather than as a round end being told. All five are present throughout and hidden until told.
+
+    Falsify: render only what has been told; hide with display:none; tell them out of order.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    first = panel.evaluate(_SEEN)
+    assert first["told"] == 1, "the telling began at %r" % first["told"]
+    assert first["blocks"] == 5, "only %d blocks are laid out while telling" % first["blocks"]
+    assert first["shown"] == 1
+    assert not first["spills"], "the record spills while it is being told"
+
+    panel.wait_for_timeout(1200)
+    second = panel.evaluate(_SEEN)
+    assert second["told"] == 2 and second["shown"] == 2, (
+        "a beat later the telling is at %r" % second["told"])
+    assert second["blocks"] == 5
+
+
+def test_the_way_past_a_telling_exists_only_while_there_is_telling_left(panel):
+    """A control that sat there on a board doing nothing would be a question about what it skips.
+
+    Falsify: draw it when nothing is being told; keep it after the last step.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    assert panel.evaluate(_SEEN)["skip"], "nothing offers a way past the telling"
+    panel.click(".rpskip")
+    panel.wait_for_timeout(300)
+    done = panel.evaluate(_SEEN)
+    assert not done["skip"], "the way past outlives the telling"
+    assert done["shown"] == 5, "skipping left %d of five steps told" % done["shown"]
+
+
+def test_skipping_lands_everything_where_the_position_already_put_it(panel):
+    """Not a cancel. The engine did all of it before the board was handed anything.
+
+    A WALK LEFT MID-STRIDE IS A FIGURE BETWEEN TWO TILES, which is not a position the rules have,
+    and a wagon left mid-roll is a Merchant on a tile he has left. Both finish rather than stop.
+
+    Falsify: leave a walker on the board; leave the Merchant where the telling had put him back
+    to; let a pending arrival move him on after the skip.
+    """
+    panel.evaluate(_TELL, [_telling(), 1])
+    panel.wait_for_timeout(3400)              # mid-walk
+    assert panel.evaluate(_SEEN)["walkers"] == 1, "nothing was walking to interrupt"
+    panel.keyboard.press("Escape")
+    panel.wait_for_timeout(400)
+    after = panel.evaluate(_SEEN)
+    assert after["walkers"] == 0, "a figure was left standing between two tiles"
+    assert after["shown"] == 5
+    settled = panel.evaluate("() => ({merchant: S.merchant, position: MERCHANT_AT, "
+                             "figs: document.querySelectorAll('#board .fig').length})")
+    assert settled["merchant"] == settled["position"], (
+        "the Merchant was left on %r where the position says %r"
+        % (settled["merchant"], settled["position"]))
+    # AND NOTHING MOVES AFTERWARDS. A pending arrival that fired would walk him one tile on from
+    # a position nobody pressed for.
+    panel.wait_for_timeout(3500)
+    later = panel.evaluate("() => ({merchant: S.merchant, "
+                           "walkers: document.querySelectorAll('.walkfig').length, "
+                           "told: ROUND_END_TOLD})")
+    assert later["merchant"] == settled["position"], "the Merchant moved on after the skip"
+    assert later["walkers"] == 0 and later["told"] == 5
+
+
 def test_the_measurement_itself_can_fail(panel):
     """The harness detects a record that does not fit, so the guards above are not vacuous.
 
