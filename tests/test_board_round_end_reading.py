@@ -14,7 +14,8 @@ import re
 import random
 
 from pilgrim.io.board.round_end import (
-    ASKED_BY, DORMANT, PARTS, PAUSES, STEPS, capture_round_end)
+    ASKED_BY, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SETUP_PARTS, SETUP_STEPS, STEPS,
+    capture_round_end)
 from pilgrim.rules.round_end import ROUND_END_SEQUENCE
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.enums import TurnPhase
@@ -30,20 +31,31 @@ class _Groups:
 
 
 class _AtPhase:
-    """A stand-in position, because this reading asks a position exactly two questions.
+    """A stand-in position, and the list of questions this reading asks one.
 
-    IT ASKED ONE UNTIL THE PANEL LEARNED ITS PARTS. The reading was the phase and nothing else;
-    publishing the engine's nine parts under the book's five added a second -- whether this table
-    has neutral groups at all, which is what decides whether Season End carries their line or
-    leaves it out. Both are named here, and the default is a two-player table's six.
+    IT ASKED ONE, THEN TWO, AND NOW FOUR, and each time this class is what said so. The reading
+    was the phase alone; publishing the engine's nine parts added whether the table has neutral
+    groups; telling the opening apart from a round boundary added the setup pair and, with it,
+    who begins and how many seats have sown. Every one of those arrived as this file failing to
+    construct a position, which is exactly what it is for.
 
-    Falsify: make capture_round_end read a third thing off the state, and this stops the file
-    dead rather than passing by luck. It already has once, which is how the parts arrived.
+    THE DEFAULT IS A GAME IN PROGRESS -- setup done, nobody still to sow -- because that is what
+    every guard about a round end is about. The opening is asked for by name.
+
+    Falsify: make capture_round_end read a fifth thing off the state, and this stops the file
+    dead rather than passing by luck.
     """
 
-    def __init__(self, phase, neutrals: int = 6):
+    def __init__(self, phase, neutrals: int = 6, *, opening: bool = False,
+                 sown: tuple = (), seats: int = 2, start_player=None, active=None):
         self.phase = phase
         self.dummy_acolytes = _Groups(neutrals)
+        self.setup_sow_required = opening
+        self.setup_sow_complete = not opening
+        self.setup_sow_completed_by = sown
+        self.player_count = seats
+        self.start_player = start_player
+        self.active_player = active
 
 
 def test_the_five_steps_are_the_rulebooks_own():
@@ -184,8 +196,12 @@ def test_a_whole_game_is_dormant_except_where_the_engine_pauses(tmp_path):
     """The same property, read off a real game rather than a stand-in.
 
     Falsified by a reading that depends on anything the engine does not pause for: drive the
-    deterministic two-seat game and every position either is one of the engine's own pauses or
-    is told there is no round end.
+    deterministic two-seat game and every position either is one of the engine's own pauses, or
+    is the opening, or is told there is no round end.
+
+    THE OPENING IS THE THIRD ANSWER AND IT WAS NOT ALWAYS. It shares a phase with a round
+    boundary, so until the reading could tell them apart every game's first position was read as
+    a round end -- and this guard passed, because a round end is what it was looking for.
     """
     raw = generate_setup_scenario(2, 7, deterministic=True)
     # THE CONFIG PATHS ARE THE SCENARIO FILE'S OWN, so a game written outside the tree has to
@@ -200,20 +216,26 @@ def test_a_whole_game_is_dormant_except_where_the_engine_pauses(tmp_path):
     state, config = scenario.state, scenario.config
 
     rng = random.Random(7)
-    seen_live = 0
+    seen = {ROUND_END: 0, OPENING: 0, None: 0}
     for _ in range(400):
         if state.game_over:
             break
         block = capture_round_end(state, config)
-        assert block["live"] == (state.phase in PAUSES), (
+        opening = bool(state.setup_sow_required) and not bool(state.setup_sow_complete)
+        expected = OPENING if opening else (ROUND_END if state.phase in PAUSES else None)
+        assert block["kind"] == expected, (
+            "%s was read as %r and is %r" % (state.phase, block["kind"], expected))
+        assert block["live"] == (expected is not None), (
             "%s was read as live=%s" % (state.phase, block["live"]))
-        seen_live += bool(block["live"])
+        seen[block["kind"]] += 1
         actions = legal_actions(state, config)
         if not actions:
             break
         state = apply_action(state, rng.choice(actions), config).state
 
-    assert seen_live, "the whole game never stood in a round end, so nothing was tested"
+    assert seen[ROUND_END], "the whole game never stood in a round end, so nothing was tested"
+    assert seen[OPENING], "the game never passed through its own opening"
+    assert seen[None], "the game was never read as an ordinary moment of a round"
 
 
 # ---- THE ENGINE'S NINE, UNDER THE BOOK'S FIVE --------------------------------------------------
@@ -425,10 +447,145 @@ def test_the_board_has_words_for_every_part_the_engine_publishes():
     Falsify: add a step to ROUND_END_SEQUENCE and file it in PARTS without wording it; word a
     part the engine does not publish.
     """
-    published = {step.value for step, _under, _says in PARTS}
+    # THE OPENING'S TWO COUNT TOO. They are drawn by the same block and worded from the same
+    # table, so a setup part with no English fails in exactly the way a round end's would.
+    published = {step.value for step, _under, _says in PARTS} | set(SETUP_PARTS)
     worded = _page_wording()
     assert worded, "the page no longer carries a wording table for the round end"
     assert published - worded == set(), (
         "the engine publishes %r and the board has no words for it" % sorted(published - worded))
     assert worded - published == set(), (
         "the board has words for %r, which no round end publishes" % sorted(worded - published))
+
+
+# ---- THE OPENING, WHICH IS NOT A ROUND END ------------------------------------------------------
+
+
+class _Seat:
+    """A seat, as the engine names one."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+
+def test_a_game_that_has_not_started_is_not_read_as_a_round_that_has_ended():
+    """The first position of every game was reporting four resolved steps of a round end.
+
+    A GAME OPENS AT `start_player_selection`, WHICH IS ALSO EVERY ROUND BOUNDARY. So the reading
+    went live at the opening and said the cap, the Ship, a season end and the Merchant had
+    resolved -- over a table where nothing had been played and no round existed to end. Nothing
+    threw and nothing looked broken; the panel simply said it.
+
+    THE PAIR IS WHAT TELLS THEM APART, and neither half can do it alone: a setup sow is required,
+    and not every seat has taken one. That is true across both phases of the opening and false
+    the moment a round is being played.
+
+    Falsify: key the opening off the phase; off a null start player, which stops being true as
+    soon as somebody is named with three sows still to come; read a round end at the opening.
+    """
+    opening = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION, opening=True, seats=4), None)
+    assert opening["kind"] == OPENING, "a game's first position is read as %r" % opening["kind"]
+    assert [step["name"] for step in opening["steps"]] == list(SETUP_STEPS)
+    assert "Excess" not in [step["name"] for step in opening["steps"]], (
+        "the opening reports steps of a round end")
+
+    # AND THE SAME PHASE MID-GAME IS STILL A ROUND END, which is the other half of the claim.
+    boundary = capture_round_end(_AtPhase(TurnPhase.START_PLAYER_SELECTION), None)
+    assert boundary["kind"] == ROUND_END
+    assert [step["name"] for step in boundary["steps"]] == list(STEPS)
+
+
+def test_the_opening_carries_no_numerals_because_the_rulebook_numbers_nothing_there():
+    """The book numbers the round end's five and numbers the opening's steps not at all.
+
+    A "1" OVER THE ONLY STEP THERE IS WOULD BE A COUNT OF NOTHING. The panel's own title says
+    which phase it is drawing; the numerals are the rulebook's and belong to the five.
+
+    Falsify: number the opening's steps; drop the numbers off the round end's.
+    """
+    opening = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION, opening=True), None)
+    assert [step["n"] for step in opening["steps"]] == [None, None]
+    boundary = capture_round_end(_AtPhase(TurnPhase.START_PLAYER_SELECTION), None)
+    assert [step["n"] for step in boundary["steps"]] == [1, 2, 3, 4, 5]
+
+
+def test_the_opening_asks_who_begins_and_then_waits_on_the_sows():
+    """Two phases, two different blocks live, and nothing claimed before it has happened.
+
+    NOTHING IS SAID ABOUT WHO BEGINS WHILE IT IS STILL BEING ASKED, for the reason the round
+    end's live block says nothing about the step it is standing on: a line naming a start player
+    over a table still choosing one is the panel answering itself.
+
+    AND A SETUP SOW IS NOT ANSWERED IN THE PANEL. It is taken on the wheel, so the sow block
+    names the seat the table is waiting on and does not ask.
+
+    Falsify: name a start player while the question is open; mark the sow as asking; leave the
+    sow block live while the naming is.
+    """
+    naming = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION, opening=True, seats=4), None)
+    first, second = naming["steps"]
+    assert first["state"] == "live" and second["state"] == "ahead"
+    assert first["parts"][0]["asking"] is True
+    assert first["parts"][0]["who"] is None, "a start player is named while it is being asked"
+    assert first["parts"][0]["spoke"] is False
+
+    sowing = capture_round_end(
+        _AtPhase(TurnPhase.SETUP_SOW, opening=True, seats=4, sown=(1, 2),
+                 start_player=_Seat("PLAYER_THREE"), active=_Seat("PLAYER_FOUR")), None)
+    first, second = sowing["steps"]
+    assert first["state"] == "done" and second["state"] == "live"
+    assert first["parts"][0]["who"] == "player_three", (
+        "the named start player is %r" % first["parts"][0]["who"])
+    assert second["parts"][0]["asking"] is False, "the panel claims to be taking a sow"
+    assert second["parts"][0]["who"] == "player_four", "the sow does not say who it waits on"
+
+
+def test_the_sows_counted_are_the_ones_the_engine_recorded():
+    """How many seats have sown is the length of the engine's own list, and not a guess.
+
+    THE POSITION CARRIES `setup_sow_completed_by`, the seats that have taken one. A projection
+    that counted acolytes on the board, or subtracted phases, would be working out a thing the
+    engine has already written down -- and would answer differently the first time a sow placed
+    more than one.
+
+    Falsify: count something else; report the seats as the count; swap the pair.
+    """
+    for sown, seats in ((0, 2), (1, 2), (0, 4), (3, 4)):
+        block = capture_round_end(
+            _AtPhase(TurnPhase.SETUP_SOW, opening=True, seats=seats,
+                     sown=tuple(range(sown)), start_player=_Seat("PLAYER_ONE"),
+                     active=_Seat("PLAYER_TWO")), None)
+        part = block["steps"][1]["parts"][0]
+        assert (part["done"], part["of"]) == (sown, seats), (
+            "%d of %d seats sown reads as %r of %r" % (sown, seats, part["done"], part["of"]))
+
+
+def test_every_reading_carries_the_same_fields_whichever_it_is():
+    """Dormant, a round end and the opening are one shape, so the page reads one block.
+
+    A FIELD THAT EXISTS ON ONE SIDE ONLY IS A FIELD THE PAGE READS AS UNDEFINED, and the build
+    hands the page DORMANT directly -- it has no recorded round end to project -- so a key the
+    dormant reading lacks is one the built board never sees.
+
+    Falsify: add a field to one reading and not the others.
+    """
+    boundary = capture_round_end(_AtPhase(next(iter(PAUSES))), None)
+    opening = capture_round_end(
+        _AtPhase(TurnPhase.START_PLAYER_SELECTION, opening=True), None)
+    assert set(DORMANT) == set(boundary) == set(opening), (
+        "the three readings carry different fields: %r" % [
+            sorted(set(DORMANT)), sorted(set(boundary)), sorted(set(opening))])
+
+
+def test_the_opening_has_no_movements_to_draw():
+    """A setup sow moves acolytes and never a neutral group, so there is never a walk.
+
+    Falsify: carry a round end's movements into the opening.
+    """
+    opening = capture_round_end(
+        _AtPhase(TurnPhase.SETUP_SOW, opening=True, start_player=_Seat("PLAYER_ONE"),
+                 active=_Seat("PLAYER_TWO")), None)
+    assert opening["moves"] == []

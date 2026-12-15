@@ -40,6 +40,20 @@ PAUSES = {
 
 RESOLVED, LIVE, AHEAD = "done", "live", "ahead"
 
+# WHICH OF THE TWO THINGS THIS PANEL IS DRAWING, because they share a phase and do not share a
+# meaning. ROUND_END is a round that has just finished; OPENING is a game that has not started.
+ROUND_END, OPENING = "round_end", "setup"
+
+# THE OPENING'S OWN TWO STEPS. The rulebook numbers the round end's five and numbers nothing here,
+# so these carry no numerals -- the panel's own title says which phase it is drawing and a "1"
+# over the only step there is would be a count of nothing.
+SETUP_STEPS = ("Start Player", "Setup Sow")
+
+# AND THE PARTS UNDER THEM, named rather than spelled inline, so the one guard that holds the
+# engine's parts against the board's wording can see the opening's two as well as the round end's
+# nine. A key the page has no English for draws as a step that did nothing.
+SETUP_PARTS = ("setup_start_player", "setup_sow")
+
 # THE ENGINE'S NINE UNDER THE RULEBOOK'S FIVE, and the events each one states itself with.
 #
 # THIS IS THE WHOLE OF THE MAPPING AND IT IS WRITTEN DOWN ONCE. Every part belongs to exactly one
@@ -144,7 +158,8 @@ def moves_from(events) -> list[dict]:
 # there is no recorded round end to project and inventing one would put a sequence on the page
 # that no game produced -- and two statements of one shape is how a field goes missing from one
 # of them.
-DORMANT = {"live": False, "waiting": None, "asking": None, "steps": [], "moves": []}
+DORMANT = {"live": False, "kind": None, "waiting": None, "asking": None,
+           "steps": [], "moves": []}
 
 
 def _no_neutral_groups(state) -> bool:
@@ -231,6 +246,87 @@ def _step(index: int, name: str, live_at: int, parts: list[dict]) -> dict:
     return dict(said, n=index + 1, name=name, parts=parts)
 
 
+def _opening(state) -> bool:
+    """Whether this game has not started yet, which no phase can answer on its own.
+
+    A GAME OPENS AT `start_player_selection`, THE SAME PHASE AS EVERY ROUND BOUNDARY, and then
+    takes one setup sow per seat, which is a phase of its own. So the opening spans a phase with
+    a question and a phase without one, and neither alone says which it is.
+
+    THE ENGINE PUBLISHES THE ANSWER AS A PAIR and the pair is read rather than rebuilt: a setup
+    sow is required and not every seat has taken one. A null start player is true at the same
+    moment and is NOT this question -- it stops being true the instant somebody is named, with
+    three setup sows still to come.
+
+    UNTIL THIS EXISTED THE PANEL LIED AT EVERY GAME'S FIRST POSITION. The phase is a pause, so
+    the reading went live and reported the cap, the Ship, a season end and the Merchant as
+    Resolved over a table where nothing had been played. Nothing threw; it simply said so.
+    """
+    return bool(state.setup_sow_required) and not bool(state.setup_sow_complete)
+
+
+def _seat(player) -> str | None:
+    """A seat in the engine's own words, or None where there is no seat to name."""
+    return None if player is None else str(player.name).lower()
+
+
+def _setup_part(key: str, *, spoke: bool, asking: bool = False, who=None, **extra) -> dict:
+    """One line of the opening, in the shape the round end's parts have.
+
+    THE SAME SHAPE SO THE PANEL HAS ONE DRAWING. A block is a block: the page words a part by its
+    key and knows nothing about which reading it came from, so the opening gets blocks and lines
+    for free rather than a second renderer that would drift from the first.
+
+    AND THE SOW'S TWO NUMBERS RIDE ON ITS OWN PART AND NOWHERE ELSE. Giving the round end's nine a
+    null `done` and a null `of` apiece, so that every part has every field, would be nine
+    placeholders for a thing only one of them can say.
+    """
+    return dict({"key": key, "status": "runs", "spoke": spoke, "absent": False,
+                 "asking": asking, "who": who}, **extra)
+
+
+def _setup_reading(state) -> dict:
+    """The opening, as two blocks: who begins, and how far the setup sows have got."""
+    naming = state.phase is TurnPhase.START_PLAYER_SELECTION
+    sown = len(state.setup_sow_completed_by or ())
+    steps = [
+        # NOTHING IS SAID ABOUT WHO BEGINS WHILE IT IS STILL BEING ASKED. The block carries the
+        # question and no result, for the reason the round end's live block does: a line naming
+        # a start player over a table still choosing one would be the panel answering itself.
+        #
+        # AND `spoke` IS WHAT SAYS SO, NOT A BLANKED SEAT. This was written to blank `who` while
+        # the question was open as well, which a mutation showed changed nothing twice over: the
+        # position carries no start player at the opening until one is named, and the page draws
+        # a part's line only when it has spoken. Two guards on one claim, neither reachable. The
+        # seat is read straight, and `spoke` is the claim.
+        {"n": None, "name": "Start Player",
+         "state": LIVE if naming else RESOLVED,
+         "word": "Decision" if naming else "Resolved",
+         "parts": [_setup_part(SETUP_PARTS[0], spoke=not naming, asking=naming,
+                               who=_seat(state.start_player))]},
+        {"n": None, "name": "Setup Sow",
+         "state": AHEAD if naming else LIVE,
+         "word": "Pending" if naming else "Decision",
+         # AND WHO IT IS WAITING FOR, which is the one thing a watcher wants off this block. A
+         # setup sow is not answered in the panel -- it is taken on the wheel -- so the part is
+         # not `asking`; it names the seat the table is waiting on and nothing more.
+         "parts": [_setup_part(SETUP_PARTS[1], spoke=not naming,
+                               who=None if naming else _seat(state.active_player),
+                               done=sown, of=int(state.player_count))]},
+    ]
+    return {
+        "live": True,
+        "kind": OPENING,
+        "waiting": "player",
+        # THE OPENING ASKS THE SAME QUESTION A ROUND BOUNDARY DOES and then asks for sows, which
+        # nothing pauses on -- a sow is taken on the wheel, not answered here.
+        "asking": PAUSES.get(state.phase),
+        "steps": steps,
+        # A SETUP SOW MOVES ACOLYTES AND NOT THE NEUTRAL GROUPS, so there is never a walk to draw.
+        "moves": [],
+    }
+
+
 def capture_round_end(state, config, events=()) -> dict:
     """What the round end's panel draws, or that there is nothing for it to draw.
 
@@ -239,6 +335,11 @@ def capture_round_end(state, config, events=()) -> dict:
     always on screen -- the space is reserved either way -- so "no round end" is an answer the
     page asks for every time it takes a position, not an error it recovers from.
     """
+    # THE OPENING FIRST, BECAUSE IT SHARES A PHASE WITH A ROUND BOUNDARY AND NOT ITS MEANING.
+    # Asked before the pause table, so a game's first position is never read as a round that has
+    # just finished.
+    if _opening(state):
+        return _setup_reading(state)
     moves = moves_from(events)
     # WHAT THE ROUND END HAS SAID SO FAR, as a set of kinds. At the first pause the marker has
     # not been awarded and at the second it has, so the same reading taken twice in one round end
@@ -253,6 +354,7 @@ def capture_round_end(state, config, events=()) -> dict:
     live_at = len(STEPS) - 1
     return {
         "live": True,
+        "kind": ROUND_END,
         # THE ONE THING THE PANEL HAS TO KNOW ABOUT A LIVE STEP: whether it is resolving or
         # waiting on somebody. Both pauses wait on a player; nothing else pauses at all.
         "waiting": "player",

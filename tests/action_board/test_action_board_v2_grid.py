@@ -19169,6 +19169,9 @@ def _record_prelude(tmpl: str) -> str:
         _function(tmpl, "payeeSeat"),
         "var ROUND_END_SAYS = %s;" % _decl_tmpl("ROUND_END_SAYS"),
         "var ROUND_END_QUIET = %s;" % _decl_tmpl("ROUND_END_QUIET"),
+        "var ROUND_END_AHEAD = %s;" % _decl_tmpl("ROUND_END_AHEAD"),
+        # WHICH READING IS BEING DRAWN, because the quiet lines are keyed by it. Set per case.
+        "var ROUND_END = {kind: 'round_end'};",
         _function(tmpl, "roundEndLine"),
         # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
         # with which class, which is exactly what a DOM would make harder to read back.
@@ -19182,6 +19185,7 @@ def _record_prelude(tmpl: str) -> str:
         "var document = {createTextNode: function(t){ return {tag: '#text', text: String(t),"
         " cls: '', kids: []}; }};",
         _function(tmpl, "drawRoundBlock"),
+        "function drawnAs(kind, step){ ROUND_END = {kind: kind}; return drawn(step); }",
         "function drawn(step){"
         " var rec = {kids: []};"
         " drawRoundBlock(rec, step, 0);"
@@ -19351,3 +19355,113 @@ def test_a_part_this_board_has_no_wording_for_is_reported_rather_than_dropped(tm
         "a part the board cannot word was drawn anyway: %r" % got["lines"])
     assert any("sea_routes" in note for note in got["notes"]), (
         "a part the board cannot word was dropped in silence: %r" % got["notes"])
+
+
+@needs_node
+def test_a_block_carries_a_numeral_only_where_the_rulebook_has_one(tmpl):
+    """The round end's five are numbered and the opening's two are not.
+
+    A "1" OVER THE ONLY STEP THERE IS WOULD BE A COUNT OF NOTHING. The panel's own title says
+    which phase it is drawing, so the numerals belong to the book's five and to nothing else.
+
+    AND A NULL NUMBER IS NOT A MISSING ONE. It was drawn as `step.n || index + 1`, which turns a
+    deliberate null into the block's position in the list -- so the opening would have been
+    numbered 1 and 2 by the very expression meant to protect against a missing number.
+
+    Falsify: fall back to the index; number the opening; drop the round end's numbers.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({ numbered: drawn(%s), unnumbered: drawn(%s) })" % (
+        json.dumps(_step("Excess", "done", [_part("excess_cap", True)], n=1)),
+        json.dumps(dict(_step("Start Player", "done",
+                              [_part("setup_start_player", True, who="player_three")]), n=None))))
+
+    assert got["numbered"]["head"] == "1Excess", (
+        "a numbered step reads %r" % got["numbered"]["head"])
+    assert got["unnumbered"]["head"] == "Start Player", (
+        "an unnumbered step reads %r, so a null number became a position" % (
+            got["unnumbered"]["head"],))
+
+
+@needs_node
+def test_a_step_the_sequence_has_not_reached_says_so(tmpl):
+    """"to come", which is a different sentence from a step that reached it and did nothing.
+
+    A HEADING WITH NOTHING UNDER IT IS THE ONE THING A BLOCK MUST NEVER BE -- it reads as a panel
+    still loading. A step still ahead has a reason for being empty and says it.
+
+    Falsify: leave an ahead block empty; give it the quiet line instead, which would claim it
+    resolved and did nothing.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({ ahead: drawn(%s), quiet: drawn(%s) })" % (
+        json.dumps(dict(_step("Setup Sow", "ahead", [_part("setup_sow", False)]), n=None)),
+        json.dumps(_step("Excess", "done", [_part("excess_cap", False)], n=1))))
+
+    assert [line["text"] for line in got["ahead"]["lines"]] == ["to come"]
+    assert "ahead" in got["ahead"]["cls"]
+    assert [line["text"] for line in got["quiet"]["lines"]] == ["Wheat and Stone capped"], (
+        "a step that resolved and did nothing says %r" % got["quiet"]["lines"])
+
+
+@needs_node
+def test_the_quiet_lines_are_keyed_by_which_reading_it_is(tmpl):
+    """The opening has a Start Player block too, and it does not mean the same thing.
+
+    "No Confession Box within reach" IS A SENTENCE ABOUT A ROUND END. Printed under the opening's
+    Start Player block it would be a plausible line in entirely the wrong place -- a game
+    choosing who goes first has not failed to reach a Confession Box. Two names collide in one
+    table, so the key is the kind as well as the name.
+
+    Falsify: key the quiet lines by name alone; let the opening fall through to the round end's.
+    """
+    pre = _record_prelude(tmpl)
+    silent = json.dumps(dict(_step("Start Player", "done",
+                                   [_part("setup_start_player", False)]), n=None))
+    got = _node(pre, "({ asRoundEnd: drawnAs('round_end', %s),"
+                     "   asOpening: drawnAs('setup', %s) })" % (silent, silent))
+
+    assert [line["text"] for line in got["asRoundEnd"]["lines"]] == [
+        "No Confession Box within reach"]
+    assert got["asOpening"]["lines"] == [], (
+        "the opening borrowed a round end's sentence: %r" % got["asOpening"]["lines"])
+
+
+@needs_node
+def test_the_sows_are_counted_in_the_boards_english_and_the_engines_numbers(tmpl):
+    """"2 of 4 seats sown" -- the words are the board's and both numbers are the engine's.
+
+    THE PAGE DOES THE ENGLISH AND NOT THE ARITHMETIC. How many seats have sown is the length of a
+    list the position carries; a page that counted acolytes, or subtracted, would be working out
+    something already written down.
+
+    Falsify: swap the pair; count the seats as the sown; spell either number on the page.
+    """
+    pre = _record_prelude(tmpl)
+    got = _node(pre, "({ early: drawn(%s), late: drawn(%s) })" % (
+        json.dumps(dict(_step("Setup Sow", "live",
+                              [_part("setup_sow", True, done=0, of=4)]), n=None)),
+        json.dumps(dict(_step("Setup Sow", "live",
+                              [_part("setup_sow", True, done=3, of=4)]), n=None))))
+
+    assert [line["text"] for line in got["early"]["lines"]] == ["0 of 4 seats sown"]
+    assert [line["text"] for line in got["late"]["lines"]] == ["3 of 4 seats sown"]
+
+
+def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
+    """"Setup phase" over a game that has not started, and no round number with it.
+
+    A GAME OPENS AT THE PHASE A ROUND ENDS AT, so the page cannot tell them apart by looking at
+    one -- the reading says which it is. And a round number over a game that has not begun one
+    is a number about nothing: the board's `BUILDINGS.round` is 1 before anybody has played.
+
+    Falsify: title from the phase; print the round at the opening; title the round end as setup.
+    """
+    panel = _code(_function(_tmpl_text(), "drawRoundPanel"))
+    assert 'ROUND_END.kind === "setup"' in panel, (
+        "the panel does not take its title from the reading:\n%s" % panel)
+    assert '"Setup phase"' in panel and '"End of round"' in panel, (
+        "the panel does not carry both titles:\n%s" % panel)
+    # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
+    assert re.search(r"if \(!opening && BUILDINGS", panel), (
+        "a round number is printed over a game that has not started one:\n%s" % panel)
