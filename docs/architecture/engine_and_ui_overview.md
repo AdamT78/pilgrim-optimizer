@@ -618,15 +618,34 @@ pending −1 until the confirm? Nothing is actually spent until the turn is sent
 the whole thing back. Already-spent is quieter and claims something not yet true; pending is honest
 and noisier. Undecided.
 
-### What paces the round end's panel — planned, not built
+### What paces the round end's panel — one movement built, the rest planned
 
-The panel is in the board and dormant: it carries the season clock while a round is played, and
-`ROUND_END` is null because nothing publishes a round end to the page yet. This records how the
-sequence should run once something does, so the shape is written down before it is built.
+The panel is in the board, and `/round_end.json` feeds it: the five rulebook steps, which of them
+is live, who is being asked, and — beside all of that — the movements the round end actually made.
+A round end is usually over by the time the board is handed the position, because the engine
+applies the whole sequence inside one action and only pauses inside Start Player; so the panel is
+dormant most of the time while the movements still have to be drawn, and the two are read as
+separate questions off the one reading.
+
+**The neutral groups now walk.** `walkTheNeutrals` draws the movements of a season end: one figure
+at a time, in the order the engine made them, each stepping round the ring past every tile it leaps
+over, landing with `sfx("place")` — the sound an acolyte makes when it is sown. At the sow's own
+tempo, too: `SOW_STEP_MS` is half a second between acolytes and a figure crosses one tile in that
+beat, so a season end runs at the rhythm a player's own sowing runs at rather than at a second
+number beside it. Asked for less motion it gives the travel up and keeps the result, the way a sow
+resolved at once does. The destination
+gives up its drawn figure for as long as the walk carries it, so a tile never shows the two neutral
+acolytes the rules do not allow. It is kicked by the press that sent the decision and by nothing
+else: the first draw and a restart are the board arriving at a position rather than somebody moving
+something.
+
+The rest of this section is still the plan.
 
 **The sequence is paced by animations and not by a timer.** A step that moves something on the
 board starts that movement and waits for it; the panel advances when the movement lands, not
-after a fixed beat. Two steps have movements to wait for.
+after a fixed beat. Two steps have movements to wait for. The neutral walk already paces itself
+this way — the next figure lifts when the last one lands — but nothing yet connects it to the
+panel's own rows, which is the join still to build.
 
 **4 Merchant.** Starting the step starts the Merchant's own animation, and the sequence continues
 when the marker reaches the next Duty tile. The step resolves on arrival rather than on a clock,
@@ -635,8 +654,9 @@ so a slow frame cannot leave the panel claiming a move that is still in flight.
 **3 Season End, which has two movements, one after the other.** The sequence pauses at the Alms
 leader's line, and the winner's acolyte walks from the abbey to the Alms table's space for this
 season — season 1 the bottom dashed space, and so on up — with one of the sounds an acolyte makes
-when it is sown. Then the sequence pauses again at the neutral acolytes and they move one at a
-time, not together, with the same sound.
+when it is sown. That one is not built. Then the sequence pauses again at the neutral acolytes and
+they move one at a time, not together, with the same sound — that one is built, and what is left is
+the pause: the walk runs when the position arrives rather than when the panel reaches the step.
 
 **Two things the engine already settles, and the board must not re-decide.**
 
@@ -652,10 +672,15 @@ one's rearmost leaps its own file. **At four players there are no neutral groups
 that table the step has no movement to wait for and no pause to make. The panel already knows how
 to leave a step out at four seats; the pacing has to know it too.
 
-**What it needs from the engine.** The page is fed round-end events today only as the log's
-blocks. Pacing wants them as a sequence with a place to stand: which step is live, whether it is
-waiting on a movement or on a player, and the one event the movement is drawn from. That is the
-feed, and it is the next piece of work.
+**What it needs from the engine, and what it now has.** The feed exists:
+`pilgrim/io/board/round_end.py` publishes the five steps with which one is live and who is being
+asked, and `moves` — each movement's step, what moved, which group it belonged to, and the two
+positions it went between, named by the engine's own `board_positions` table. The neutral walk is
+drawn from that and needs nothing more.
+
+What is still missing is the other two movements' events in the same shape — the Merchant's
+arrival and `ALMS_SEASON_REWARD` — and a panel that advances on them rather than on the position
+arriving.
 
 ## How the board narrows: the seam, before and after
 
