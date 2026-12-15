@@ -1253,9 +1253,13 @@ __ORBIT_CSS__
    would read as a thing stuck on top of the board rather than as part of it. */
 .rpanel{position:absolute;display:flex;flex-direction:column;overflow:hidden;
   background:var(--table-ground);outline:1px solid var(--edge);outline-offset:0;
-  padding:12px 16px 11px;font-family:Georgia,serif}
+  padding:12px 16px 11px;font-family:Georgia,serif;gap:12px}
+/* THE RULE SITS UNDER THE TITLE AND NOT ON TOP OF THE RECORD. It carried 9px above it and
+   nothing below -- the panel had no gap at all -- so the first two headings ran straight into
+   the line and read as though they belonged above it. Reported from a screenshot. The 2 off the
+   top and the 12 on the panel put the air where the eye needs it, which is under the rule. */
 .rphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
-  padding-bottom:9px;border-bottom:1px solid var(--line)}
+  padding-bottom:7px;border-bottom:1px solid var(--line)}
 .rptitle{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
 .rpwhen{font-size:12px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
 .rprest{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -5702,7 +5706,12 @@ var ROUND_END_SAYS = {
   trade_route_income:     {line: "Trade Routes pay nothing", dim: true},
   confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?"},
   first_player_marker:    {line: "First player marker awarded"},
-  start_player_selection: {line: "Start player named", ask: "Who begins the next round?"}
+  start_player_selection: {line: "Start player named", ask: "Who begins the next round?"},
+  // AND THE OPENING'S OWN TWO, which are not round-end steps and are worded here beside them for
+  // the reason they are drawn by the same block: one table, one renderer, one place to look.
+  setup_start_player:     {line: "begins the first round", seat: true,
+                           ask: "Who begins the first round?"},
+  setup_sow:              {line: "seats sown", count: true}
 };
 
 // AND WHAT A STEP THAT DID NOTHING SAYS, which is not the same as saying nothing. A heading over
@@ -5711,16 +5720,31 @@ var ROUND_END_SAYS = {
 //
 // SHIP AND MERCHANT HAVE NO QUIET LINE AND NEED NONE: the round advances and the Merchant moves
 // at every round end there has ever been.
+//
+// KEYED BY WHICH READING IT IS, AND NOT BY THE BLOCK'S NAME ALONE. The opening has a Start Player
+// block too, and it means something else: a game choosing who goes first has not failed to reach
+// a Confession Box. Two names that collide in one table is the kind of wrong that draws a
+// plausible sentence in the wrong place, so the kind is part of the key.
 var ROUND_END_QUIET = {
-  "Excess": "Wheat and Stone capped",
-  "Season End": "No Pilgrimage site reached",
-  "Start Player": "No Confession Box within reach"
+  round_end: {
+    "Excess": "Wheat and Stone capped",
+    "Season End": "No Pilgrimage site reached",
+    "Start Player": "No Confession Box within reach"
+  },
+  setup: {}
 };
+
+// AND WHAT A STEP THE SEQUENCE HAS NOT REACHED SAYS. Dimmed and italic by its own rule; the words
+// are here because a heading with nothing under it is the one thing a block must never be.
+var ROUND_END_AHEAD = "to come";
 
 // A PART'S LINE, WITH THE SEAT WHERE IT NAMES ONE. The feed hands over the engine's own winner --
 // `player_one` -- and the board's table is what turns that into the name on the seat table, so
 // the panel and the seats cannot call the same player two different things.
 function roundEndLine(part, said){
+  // THE SETUP SOW'S LINE IS A COUNT AND THE COUNT IS THE ENGINE'S. How many seats have sown is
+  // the length of a list the position carries; the page does the English and not the arithmetic.
+  if (said.count) return part.done + " of " + part.of + " " + said.line;
   if (!said.seat) return said.line;
   var at = payeeSeat(part.who), seat = at === null ? null : GEO.players[at];
   return seat ? seat.label + " " + said.line : said.line;
@@ -5814,10 +5838,15 @@ function drawRoundPanel(){
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "End of round");
 
+  // WHICH OF THE TWO THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
+  // at, so the reading says which it is rather than the page guessing from a phase that cannot
+  // tell them apart. Dormant is a round being played, and the title is the round end's.
+  var opening = ROUND_END && ROUND_END.kind === "setup";
   var head = el("div", "rphead", null, box);
-  el("span", "rptitle", null, head).textContent = "End of round";
+  el("span", "rptitle", null, head).textContent = opening ? "Setup phase" : "End of round";
   var when = el("span", "rpwhen", null, head);
-  if (BUILDINGS && BUILDINGS.round) when.textContent = "Round " + BUILDINGS.round;
+  // AND NO ROUND NUMBER OVER A GAME THAT HAS NOT STARTED ONE.
+  if (!opening && BUILDINGS && BUILDINGS.round) when.textContent = "Round " + BUILDINGS.round;
 
   var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
   if (!steps){
@@ -5866,16 +5895,26 @@ function drawRoundBlock(rec, step, index){
     else if (said.dim) lines.push({text: said.line, dim: true});
   });
 
-  // A BLOCK WITH NOTHING UNDER IT SAYS WHY, and a block with a question is not quiet.
+  // A BLOCK WITH NOTHING UNDER IT SAYS WHY, and a block with a question is not quiet. A step the
+  // sequence has not reached says that instead, which is a different sentence from one that
+  // reached it and did nothing.
   var quiet = !lines.length && !asking;
-  if (quiet && ROUND_END_QUIET[step.name])
-    lines.push({text: ROUND_END_QUIET[step.name], dim: false});
+  if (quiet && step.state === "ahead"){
+    lines.push({text: ROUND_END_AHEAD, dim: false});
+  } else if (quiet){
+    var said = (ROUND_END_QUIET[(ROUND_END && ROUND_END.kind) || "round_end"] || {})[step.name];
+    if (said) lines.push({text: said, dim: false});
+  }
 
   var block = el("div", "rpblock"
                  + (step.state === "live" ? " live" : "")
                  + (step.state === "ahead" ? " ahead" : quiet ? " quiet" : ""), null, rec);
   var head = el("span", "rpbhead", null, block);
-  el("i", null, null, head).textContent = String(step.n || index + 1);
+  // A NUMERAL ONLY WHERE THE RULEBOOK HAS ONE. The round end's five are numbered in the book and
+  // the opening's two are not -- a "1" over the only step there is would be a count of nothing --
+  // so a null number is drawn as no numeral rather than as the block's position in the list.
+  if (step.n !== null && step.n !== undefined)
+    el("i", null, null, head).textContent = String(step.n);
   head.appendChild(document.createTextNode(step.name || ""));
   lines.forEach(function(line){
     el("div", "rpbline" + (line.dim ? " dim" : ""), null, block).textContent = line.text;
