@@ -618,6 +618,45 @@ pending −1 until the confirm? Nothing is actually spent until the turn is sent
 the whole thing back. Already-spent is quieter and claims something not yet true; pending is honest
 and noisier. Undecided.
 
+### What paces the round end's panel — planned, not built
+
+The panel is in the board and dormant: it carries the season clock while a round is played, and
+`ROUND_END` is null because nothing publishes a round end to the page yet. This records how the
+sequence should run once something does, so the shape is written down before it is built.
+
+**The sequence is paced by animations and not by a timer.** A step that moves something on the
+board starts that movement and waits for it; the panel advances when the movement lands, not
+after a fixed beat. Two steps have movements to wait for.
+
+**4 Merchant.** Starting the step starts the Merchant's own animation, and the sequence continues
+when the marker reaches the next Duty tile. The step resolves on arrival rather than on a clock,
+so a slow frame cannot leave the panel claiming a move that is still in flight.
+
+**3 Season End, which has two movements, one after the other.** The sequence pauses at the Alms
+leader's line, and the winner's acolyte walks from the abbey to the Alms table's space for this
+season — season 1 the bottom dashed space, and so on up — with one of the sounds an acolyte makes
+when it is sown. Then the sequence pauses again at the neutral acolytes and they move one at a
+time, not together, with the same sound.
+
+**Two things the engine already settles, and the board must not re-decide.**
+
+The acolyte that walks to the Alms table is the engine's `ALMS_SEASON_REWARD`, which carries
+`moved`, `from_pool: abbey`, `to_pool: alms_table` and the running `alms_table_acolytes`. It is
+the rule already: the winner moves one abbey acolyte to the table and, with an empty abbey,
+forfeits it — the event then says `forfeited` with `reason: no_abbey_acolyte`. So the board has a
+case where the step pauses and NOTHING walks, and the panel has to say so rather than hold a
+beat for a movement that is not coming.
+
+The neutral acolytes are two movements because there are two groups, north and south, and each
+one's rearmost leaps its own file. **At four players there are no neutral groups at all**, so at
+that table the step has no movement to wait for and no pause to make. The panel already knows how
+to leave a step out at four seats; the pacing has to know it too.
+
+**What it needs from the engine.** The page is fed round-end events today only as the log's
+blocks. Pacing wants them as a sequence with a place to stand: which step is live, whether it is
+waiting on a movement or on a player, and the one event the movement is drawn from. That is the
+feed, and it is the next piece of work.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
