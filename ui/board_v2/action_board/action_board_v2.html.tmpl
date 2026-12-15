@@ -4217,6 +4217,16 @@ var WINDOW_END_OF_TURN = "end_of_turn";
 // for the confirm; a sow done with no choice yet is the moment before the action; and before
 // anything has been lifted the turn has not started, which is the first moment.
 function hireMoment(){
+  // AND A BOARD BETWEEN TURNS IS NOT STANDING IN ONE EITHER, which is the same answer a sow in
+  // progress gets and for the same reason: there is no moment to name.
+  //
+  // IT WAS REPORTED AS THE DORMITORY SHIMMERING AT THE END OF A TURN. Its one window is the start
+  // of a turn, and the light says "this is the last moment to take it" -- so a round end being
+  // told, with the turn over and the next one not begun, lit a building nobody could hire and
+  // said time was running out to. The three moments are a TURN'S, and between turns the board is
+  // in none of them: `BETWEEN` is exactly that state, set from the engine's own phase, and it
+  // covers the whole of a round end because the engine stops at the start player.
+  if (BETWEEN) return null;
   if (!sowDone()) return null;
   if (committable()) return WINDOW_END_OF_TURN;
   return S.lifted ? WINDOW_BEFORE_ACTION : WINDOW_BEFORE_SOW;
@@ -5303,13 +5313,12 @@ function drawAlmsTable(){
 // NULL IS THE ORDINARY ANSWER -- no telling running, no season this round, or the step already
 // told -- and the table draws what the position says.
 function almsNotYetTold(){
-  if (!tellingRoundEnd() || !ROUND_END || !ROUND_END.steps) return null;
+  if (!tellingRoundEnd() || ROUND_END_PLACED || !ROUND_END || !ROUND_END.steps) return null;
   var steps = ROUND_END.steps, i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
     for (j = 0; j < parts.length; j++){
-      if (!parts[j].placed || !parts[j].spoke) continue;
-      return i < ROUND_END_TOLD ? null : payeeSeat(parts[j].who);
+      if (parts[j].placed && parts[j].spoke) return payeeSeat(parts[j].who);
     }
   }
   return null;
@@ -5968,19 +5977,38 @@ function roundEndLine(part, said){
 //
 // WHICH IS WHY SKIPPING COSTS NOTHING. The way past lands the panel exactly where the telling
 // would have ended; it cancels no decision, because there is no decision in it to cancel.
-var ROUND_END_BEAT = 1000;
+// A SECOND AND A HALF, WHICH IS THE SECOND TIME THIS HAS BEEN SLOWED. A second read as fast
+// once the steps stopped taking two of them -- five lines of a record arriving in five seconds is
+// quicker than anyone reads a line they have not seen before.
+var ROUND_END_BEAT = 1500;
 // AND HOW LONG THE WAGON NEEDS, which is its own two numbers and not a third beside them.
 var ROUND_END_WAGON = MERCHANT_LEAVE_MS + MERCHANT_GAP_MS;
+
+// AND HOW LONG AFTER ITS OWN LINE THE ALMS FIGURE IS PUT DOWN. Half a beat, so the line is read
+// before the figure appears under it rather than with it -- the same reason the walks wait a beat
+// before the first acolyte lifts. It is not a share of the beat: slowing the record should not
+// move the figure further from the line that explains it.
+var ALMS_PLACE_MS = 500;
 
 // HOW MANY OF THE BOOK'S STEPS HAVE BEEN TOLD. Null is not telling: the whole reading is drawn at
 // once, which is what a board arriving at a position already past a round end should show.
 var ROUND_END_TOLD = null;
 var ROUND_END_TIMER = null;
+// AND WHETHER THE ALMS FIGURE HAS BEEN PUT DOWN, which is not "has its step been told".
+//
+// IT WAS THE STEP, AND THE FIGURE APPEARED WITH THE LINE. Half a beat later was asked for, and a
+// count of told steps cannot say "told, but not yet placed" -- so the putting down is its own
+// fact with its own timer, and the table asks for that rather than for the count.
+var ROUND_END_PLACED = false;
+var ALMS_TIMER = null;
 
 function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 
 function stopTelling(){
   if (ROUND_END_TIMER !== null){ clearTimeout(ROUND_END_TIMER); ROUND_END_TIMER = null; }
+  // AND THE FIGURE'S OWN WAIT, which is not the beat's. A telling stopped between the line and
+  // the figure would otherwise put one down on a board that had moved on.
+  if (ALMS_TIMER !== null){ clearTimeout(ALMS_TIMER); ALMS_TIMER = null; }
 }
 
 // THE WHOLE OF IT, AT ONCE, WITH EVERY FIGURE WHERE THE ENGINE PUT IT.
@@ -5994,6 +6022,7 @@ function skipTellingRoundEnd(){
   walkStop();
   landTheMerchant();
   ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
+  ROUND_END_PLACED = true;
   drawRoundPanel();
   drawGrid();
 }
@@ -6047,6 +6076,7 @@ function narrateRoundEnd(){
     return;
   }
   ROUND_END_TOLD = 0;
+  ROUND_END_PLACED = false;
   standTheMerchantBack();
   // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
   // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
@@ -6097,8 +6127,13 @@ function tellWhatMoved(step, done){
       landTheMerchant();
     }
   }
-  // AND THE NEUTRAL GROUPS, after a beat in which the Alms acolyte is placed. That placement is
-  // not drawn yet; the beat is where it will go, and the step reads as two things either way.
+  // THE ALMS FIGURE, HALF A BEAT AFTER THE LINE THAT PUT IT THERE -- and not waited on, because
+  // the groups walk from the same step and the figure is put down while they are still standing.
+  if (!ROUND_END_PLACED && _placesTheFigure(step)){
+    ALMS_TIMER = setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS);
+  }
+  // AND THE NEUTRAL GROUPS, after a beat -- long enough that the figure is down before the first
+  // acolyte lifts, which is the order the rules resolve them in.
   if (roundEndWalks().length && _tellsTheWalks(step)){
     ROUND_END_TIMER = setTimeout(function(){
       walkTheNeutrals(roundEndWalks(), done);
@@ -6106,6 +6141,25 @@ function tellWhatMoved(step, done){
     return;
   }
   done();
+}
+
+// THE FIGURE PUT DOWN ON THE ALMS TABLE, in the same voice a sown acolyte lands in.
+//
+// THE SAME CUE AS THE WALK'S OWN LANDING, and the sow's: this IS one acolyte being put down on a
+// space, and a second voice for it would be the board claiming the three are different things.
+function putTheAlmsFigureDown(){
+  ALMS_TIMER = null;
+  if (ROUND_END_PLACED) return;
+  ROUND_END_PLACED = true;
+  drawGrid();
+  sfx("place");
+}
+
+// WHETHER THIS STEP IS THE ONE THAT PUT A FIGURE THERE, asked of the feed. See almsNotYetTold.
+function _placesTheFigure(step){
+  var parts = step.parts || [], i;
+  for (i = 0; i < parts.length; i++) if (parts[i].placed && parts[i].spoke) return true;
+  return false;
 }
 
 // WHICH BLOCK THE WALKS BELONG UNDER, asked of the movements rather than of the block's name. The

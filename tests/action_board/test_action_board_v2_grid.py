@@ -3811,7 +3811,11 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     assert "S.merchant = part.from" not in rolling, (
         "the step still moves the wagon backwards to roll it:\n%s" % rolling)
 
-    # ---- AND THE ALMS FIGURE IS HELD BY WHAT THE FEED SAYS, asked of each part in turn.
+    # ---- AND THE ALMS FIGURE IS HELD UNTIL IT IS PUT DOWN, which is not "until its step is told".
+    #
+    # HALF A BEAT AFTER THE LINE WAS ASKED FOR, so a count of told steps cannot answer this: there
+    # is a moment when the step has been told and the figure is still off the table. The putting
+    # down is its own fact, and the table asks for that.
     reading = {"live": True, "steps": [
         {"n": 1, "name": "Excess", "parts": [{"key": "excess_cap", "spoke": True,
                                               "placed": False, "who": None}]},
@@ -3821,28 +3825,57 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
                                                 "placed": False, "who": None}]}]}
     pre = "\n".join([
         "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
-        "var ROUND_END = null, ROUND_END_TOLD = null;",
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_PLACED = false;",
         _function(tmpl, "payeeSeat"),
         _function(tmpl, "tellingRoundEnd"),
         _function(tmpl, "almsNotYetTold"),
-        "function at(told){ ROUND_END_TOLD = told; return almsNotYetTold(); }",
+        _function(tmpl, "_placesTheFigure"),
+        "function at(told, down){ ROUND_END_TOLD = told; ROUND_END_PLACED = down;"
+        " return almsNotYetTold(); }",
     ])
     got = _node(pre, "(function(){ ROUND_END = %s;"
-                     "  var held = [0, 1, 2, 3].map(at);"
-                     "  var none = (ROUND_END_TOLD = null, almsNotYetTold());"
+                     "  var answers = {"
+                     "    beforeItsStep: at(1, false),"
+                     "    toldNotYetDown: at(2, false),"
+                     "    putDown: at(2, true),"
+                     "    after: at(3, true),"
+                     "    notTelling: at(null, false)};"
+                     "  answers.placesIt = ROUND_END.steps.map(_placesTheFigure);"
                      "  ROUND_END.steps[1].parts[0].placed = false;"
-                     "  var unplaced = at(0);"
-                     "  return {held: held, none: none, unplaced: unplaced}; })()"
+                     "  answers.unplaced = at(2, false);"
+                     "  return answers; })()"
                 % json.dumps(reading))
-    # THE SEAT IS player_three, WHICH IS THE THIRD CHAIR AND SO INDEX 2.
-    assert got["held"] == [2, 2, None, None], (
-        "the figure is held for the wrong beats: %s -- it belongs off the table until the block "
-        "that placed it has been told" % got["held"])
-    assert got["none"] is None, (
+    # THE SEAT IS player_three, THE THIRD CHAIR, SO INDEX 2.
+    assert got["beforeItsStep"] == 2, "the figure is on the table before its own block"
+    assert got["toldNotYetDown"] == 2, (
+        "the figure arrives with its line rather than half a beat after it, so a count of told "
+        "steps is all this board knows")
+    assert got["putDown"] is None and got["after"] is None, (
+        "the figure is still held after it was put down: %s" % got)
+    assert got["notTelling"] is None, (
         "a board that is not telling anything still holds a figure back, so a position arriving "
         "after the fact would never show it")
     assert got["unplaced"] is None, (
         "a season end that placed nobody still holds a figure, which would never then arrive")
+    # ---- AND THE STEP THAT PUTS IT DOWN IS THE ONE THE FEED SAYS PLACED IT.
+    assert got["placesIt"] == [False, True, False], (
+        "the putting down hangs on %s of the three blocks" % got["placesIt"])
+
+    # ---- AND IT IS SCHEDULED BY THAT STEP, HALF A BEAT ON, IN THE SOW'S OWN VOICE.
+    moved = _code(_function(tmpl, "tellWhatMoved"))
+    assert "setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS)" in moved, (
+        "nothing puts the figure down half a beat after its line:\n%s" % moved)
+    putting = _code(_function(tmpl, "putTheAlmsFigureDown"))
+    assert 'sfx("place")' in putting, (
+        "the figure is put down in silence; a sown acolyte lands with a voice:\n%s" % putting)
+    # AND THE SAME CUE THE WALK LANDS IN, because the three are one thing happening.
+    walking = _code(_function(tmpl, "walkTheNeutrals"))
+    assert 'sfx("place")' in walking, (
+        "the walk's own landing no longer uses the cue this is held against")
+    # AND A TELLING STOPPED BETWEEN THE LINE AND THE FIGURE PUTS NOTHING DOWN AFTERWARDS.
+    stopping = _code(_function(tmpl, "stopTelling"))
+    assert "ALMS_TIMER" in stopping, (
+        "the figure's own wait survives a stopped telling:\n%s" % stopping)
 
 
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
@@ -9702,11 +9735,17 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         "function at(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
         "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
-        "  S.tithe = st.tithe || null; return hireMoment(); }",
+        "  S.tithe = st.tithe || null; BETWEEN = st.between || null; return hireMoment(); }",
     ]), "({untouched: at({}),"
+        "  between: at({between: {phase: 'start_player_selection'}}),"
+        "  betweenAfterAChoice: at({phase: 'action', lifted: true, slot: 'actionA',"
+        "                           between: {phase: 'start_player_confession'}}),"
         "  holding: at({held: 2}),"
         "  lastDown: at({lifted: true}),"
         "  acting: at({phase: 'action', lifted: true}),"
@@ -9734,6 +9773,21 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "a tithe box with no resource in it ends the turn, so the last window would open on a "
         "choice that has not been made: %s" % out["titheHalfPicked"])
     assert out["titheWhole"] == "end_of_turn"
+    # ---- AND BETWEEN TURNS THERE IS NO MOMENT AT ALL, for the reason a sow has none.
+    #
+    # REPORTED AS THE DORMITORY SHIMMERING AT THE END OF A TURN. Its one window is the start of a
+    # turn and the light means "the last moment to take this" -- so a round end being told, with
+    # the turn over and the next not begun, lit a building nobody could hire. `BETWEEN` is set
+    # from the engine's own phase and is exactly the state where no turn is running; it covers the
+    # whole of a round end, because the engine stops at the start player.
+    assert out["between"] is None, (
+        "a board between turns is reported at the moment %r, so a hire could be offered and a "
+        "light shown when nobody has a turn" % out["between"])
+    # AND IT OUTRANKS WHAT THE BOARD WAS LEFT HOLDING. The lab board keeps a chosen slot across a
+    # sent turn, so a between-turns answer worked out from S alone would still say end_of_turn.
+    assert out["betweenAfterAChoice"] is None, (
+        "the board's own leftover turn state still names a moment between turns: %r"
+        % out["betweenAfterAChoice"])
 
 
 def test_a_hire_wears_your_colour_all_turn_and_the_light_is_not_about_money(tmpl, gen):
@@ -9814,6 +9868,10 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     opening. Dormitory has one moment and is therefore urgent for the whole of it.
 
     AND NOTHING IS URGENT DURING THE SOW, because nothing may be taken during the sow at all.
+    NOR BETWEEN TURNS, for the same reason and found the same way -- by playing. The Dormitory
+    shimmered while a round end was being told: its one window is the start of a turn, the turn
+    was over and the next had not begun, and the light said time was running out to take a
+    building nobody could hire.
 
     THE WINDOWS COME FROM THE RECORDING, so this asks the rule against the engine's real list
     rather than a hand-made one that could agree with a mistake.
@@ -9838,6 +9896,9 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -9846,6 +9907,7 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
             set().union(*(set(v) for v in rec["hire_windows"].values())))),
         "function sweep(st){ S.phase = st.phase || 'sow'; S.lifted = !!st.lifted;",
         "  S.hand = new Array(st.held || 0).fill('p1'); S.slot = st.slot || null;",
+        "  BETWEEN = st.between || null;",
         "  var lit = [], open = [];",
         "  IDS.forEach(function(id){ var b = {id: id};",
         "    if (lastChanceNow(b)) lit.push(id);",
@@ -9854,7 +9916,8 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     ]), "({opening: sweep({}),"
         "  sowing: sweep({held: 2}),"
         "  beforeAction: sweep({phase: 'action', lifted: true}),"
-        "  endOfTurn: sweep({phase: 'action', lifted: true, slot: 'actionA'})})")
+        "  endOfTurn: sweep({phase: 'action', lifted: true, slot: 'actionA'}),"
+        "  between: sweep({between: {phase: 'start_player_selection'}})})")
 
     names = rec["hire_window_names"]
     last_of = {}
@@ -9873,6 +9936,19 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
     assert set(seen) == set(last_of), (
         "%s are never urgent at any moment, so their window closes without being announced"
         % sorted(set(last_of) - set(seen)))
+
+    # ---- AND NOTHING AT ALL IS URGENT BETWEEN TURNS, where there is no turn to run out of.
+    assert out["between"]["lit"] == [] and out["between"]["open"] == [], (
+        "between turns the board lights %s and offers %s, over a table where nobody has a turn"
+        % (out["between"]["lit"], out["between"]["open"]))
+    # AND THE DORMITORY IS THE ONE IT WAS REPORTED ON, so it is named rather than left to the
+    # sweep: its only window is the first, which is why it was lit by a board that had reset to
+    # the start of a turn it was not in.
+    assert last_of["dormitory"] == names[0], (
+        "the Dormitory's last window is %r, so this no longer guards what was reported"
+        % last_of["dormitory"])
+    assert "dormitory" in out["opening"]["lit"], (
+        "the Dormitory is not urgent at the start of a turn, which is its one moment")
 
     # ---- AND IT IS THE LAST ONE AND NOT THE FIRST. Named buildings rather than a formula: a
     # loop recomputing "the last of its windows" would agree with the page's own mistake.
@@ -13922,6 +13998,9 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function askedIn(){ return null; }",
         "function declinableSkip(){ return false; }",
         _function(tmpl, "sowDone"),
+        # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
+        # between-turns answer has a guard of its own; see the three moments.
+        "var BETWEEN = null;",
         _function(tmpl, "hireMoment"),
         _function(tmpl, "hireWindowsOf"),
         _function(tmpl, "windowOpenNow"),
@@ -19976,11 +20055,22 @@ def test_a_round_end_is_told_a_step_at_a_time_and_a_beat_apart(tmpl):
     every quiet step take two -- and three of a round end's five steps usually show nothing, so
     the panel read as slow rather than paced. Measured at 2s a step before and 1s after.
 
+    AND IT HAS BEEN SLOWED TWICE SINCE, BY EYE AND NOT BY ARITHMETIC. A second still read as fast
+    once the double wait was gone: five lines of a record in five seconds is quicker than anyone
+    reads a line they have not seen. 1.5s is the number asked for, which is why it is pinned here
+    rather than derived -- it is a decision about tempo, and nothing else in the page implies it.
+
     Falsify: wait in both places; wait in neither; make the beat a second number beside itself.
     """
     text = _tmpl_text()
     beat = _decl_tmpl("ROUND_END_BEAT")
-    assert beat.strip() == "1000", "the beat is %s" % beat
+    assert beat.strip() == "1500", "the beat is %s" % beat
+    # AND THE FIGURE'S OWN WAIT IS NOT A SHARE OF IT. Slowing the record should not move the Alms
+    # figure further from the line that explains it, so the two are separate numbers on purpose.
+    half = _decl_tmpl("ALMS_PLACE_MS")
+    assert half.strip() == "500", "the figure waits %s" % half
+    assert "ROUND_END_BEAT" not in half, (
+        "the figure's wait is a share of the beat, so slowing the record moves the figure")
     moved = _code(_function(text, "tellWhatMoved"))
     assert "done();" in moved, (
         "a step with nothing to show does not answer at once:\n%s" % moved)

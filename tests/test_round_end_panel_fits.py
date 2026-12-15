@@ -377,6 +377,17 @@ _SEEN = """() => {
 }"""
 
 
+def _beat(panel) -> int:
+    """The telling's beat, asked of the page.
+
+    WRITTEN HERE IT WOULD BE A SECOND COPY OF A TEMPO THAT HAS CHANGED TWICE. These guards are
+    about the ORDER things happen in, not about how long a beat is, so the one number they wait
+    on comes from the page -- and `test_a_round_end_is_told_a_step_at_a_time_and_a_beat_apart`
+    is where the tempo itself is pinned.
+    """
+    return int(panel.evaluate("() => ROUND_END_BEAT"))
+
+
 def _telling(season=True, excess=True):
     """A live round end with everything to show, and the movements to show it with.
 
@@ -414,7 +425,7 @@ def test_a_round_end_is_told_one_step_at_a_time(panel):
     assert first["shown"] == 1
     assert not first["spills"], "the record spills while it is being told"
 
-    panel.wait_for_timeout(1200)
+    panel.wait_for_timeout(_beat(panel) + 300)
     second = panel.evaluate(_SEEN)
     assert second["told"] == 2 and second["shown"] == 2, (
         "a beat later the telling is at %r" % second["told"])
@@ -445,14 +456,17 @@ def test_skipping_lands_everything_where_the_position_already_put_it(panel):
     to; let a pending arrival move him on after the skip.
     """
     panel.evaluate(_TELL, [_telling(), 1])
-    panel.wait_for_timeout(3400)              # mid-walk
+    # MID-WALK IS WAITED FOR AND NOT WORKED OUT. Season End holds the record for as long as the
+    # groups take to cross, so when the first figure lifts is not a multiple of the beat.
+    panel.wait_for_function("() => document.querySelectorAll('.walkfig').length === 1",
+                            timeout=20000)
     assert panel.evaluate(_SEEN)["walkers"] == 1, "nothing was walking to interrupt"
     panel.keyboard.press("Escape")
     panel.wait_for_timeout(400)
     after = panel.evaluate(_SEEN)
     assert after["walkers"] == 0, "a figure was left standing between two tiles"
     assert after["shown"] == 5
-    settled = panel.evaluate("() => ({merchant: S.merchant, position: MERCHANT_AT, "
+    settled = panel.evaluate("() => ({merchant: S.merchant, position: MERCHANT_NOW, "
                              "figs: document.querySelectorAll('#board .fig').length})")
     assert settled["merchant"] == settled["position"], (
         "the Merchant was left on %r where the position says %r"
@@ -525,17 +539,19 @@ def test_nothing_a_step_put_on_the_board_is_there_before_the_step(panel):
         "%d figures are on the Alms table at the first block, and the season end that placed one "
         "has not been told" % first["almsOn"])
 
-    # ---- THE FIGURE ARRIVES ON ITS OWN STEP, WHICH IS THE THIRD.
-    panel.wait_for_timeout(1200)
-    assert panel.evaluate(_SEEN)["almsOn"] == 0, "the figure arrived before its own block"
-    panel.wait_for_timeout(1000)
-    told = panel.evaluate(_SEEN)
-    assert told["told"] == 3, "the telling is at %r, not at Season End" % told["told"]
-    assert told["almsOn"] == 1, (
-        "Season End has been told and the Alms table holds %d figures" % told["almsOn"])
+    # ---- AND IT ARRIVES AFTER ITS OWN LINE, NOT WITH IT.
+    panel.wait_for_function("() => ROUND_END_TOLD === 3", timeout=20000)
+    with_line = panel.evaluate(_SEEN)
+    assert with_line["almsOn"] == 0, (
+        "the figure arrived with the line that explains it; half a beat later was asked for")
+    panel.wait_for_timeout(int(panel.evaluate("() => ALMS_PLACE_MS")) + 400)
+    down = panel.evaluate(_SEEN)
+    assert down["told"] == 3, "the telling ran on to %r while the figure waited" % down["told"]
+    assert down["almsOn"] == 1, (
+        "half a beat after Season End the Alms table holds %d figures" % down["almsOn"])
     # ---- AND THE WAGON HAS NOT MOVED, because his block is two further on.
-    assert told["merchant"] == "produce", (
-        "the wagon left on %r, before the block that rolls him" % told["merchant"])
+    assert down["merchant"] == "produce", (
+        "the wagon left on %r, before the block that rolls him" % down["merchant"])
 
 
 def test_the_wagon_rolls_from_where_he_stands_and_is_not_moved_to_get_there(panel):
@@ -554,8 +570,10 @@ def test_the_wagon_rolls_from_where_he_stands_and_is_not_moved_to_get_there(pane
     # long as the two groups take to walk, so where the beats fall is not a sum of the beat length
     # -- and a guard that worked that out would be a second copy of the telling's own arithmetic.
     seen = []
-    for _ in range(32):
+    for _ in range(80):
         seen.append(panel.evaluate(_SEEN))
+        if seen[-1]["told"] == 5 and len(seen) > 2 and seen[-2]["told"] == 5:
+            break
         panel.wait_for_timeout(400)
 
     early = [one["merchant"] for one in seen if one["told"] < 4]
