@@ -4042,8 +4042,8 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
         "var document = {querySelector: function(){ return DRAWN; }};",
         "function el(tag, cls, css, parent){ var n = {tag: tag, cls: cls || '', css: css || {},"
         "   kids: [], style: {}}; if (parent) parent.kids.push(n);"
-        "   if (cls === 'rpclock') DRAWN = null;"
-        "   if (!cls && parent && parent.cls === 'rpclock') DRAWN = n;"
+        "   if (cls === 'rpboxclock') DRAWN = null;"
+        "   if (!cls && parent && parent.cls === 'rpboxclock') DRAWN = n;"
         "   if (css && css.width) n.style.width = css.width; return n; }",
         _function(tmpl, "buildingById"),
         _function(tmpl, "seatLabel"),
@@ -4058,7 +4058,7 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
         _function(tmpl, "drawBoxClock"),
         "function draw(key, told){ var block = {cls: 'rpblock', kids: []};"
         "  drawBoxClock(block, key, told);"
-        "  return block.kids.filter(function(k){ return k.cls === 'rpclock'; }).length; }",
+        "  return block.kids.filter(function(k){ return k.cls === 'rpboxclock'; }).length; }",
         "function tick(ms){ CLOCK += ms; var due = FRAMES; FRAMES = [];"
         "  due.forEach(function(fn){ if (fn) fn(); }); }",
     ])
