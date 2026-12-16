@@ -1489,6 +1489,12 @@ LINES = {
     # AND THE SENTENCE WHILE EITHER IS STILL OPEN, which names the question rather than counting
     # anything: there is one card to press and the count would always read (0/1) or (1/1).
     "nameABuilding": "choose a building",
+    # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
+    # both: a player with no buildings of their own and a player with nothing left worth putting
+    # up are different facts about different piles, and a sentence written for the two would be
+    # wrong about whichever it was not written for. Only the donation has one yet, because
+    # Construct Building is not built; the other keeps `nameABuilding` until it does.
+    "nothingToDonate": "you have no buildings to donate",
     "roadsLaid": "roads laid",
     # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card
