@@ -100,10 +100,11 @@ var BUILDINGS = {
     before_sow: ["dormitory", "guild"],
     before_action: ["mill", "guild", "wagon_yard"],
     end_of_turn: ["library", "guild", "wagon_yard"]
-  }
+  },
+  hiredOutsideATurn: ["confession_box"]
 };
 var S = {seat: 0};
-var SITE_WHEN_ROUND_END = {confession_box: true};
+__HIRED_OUTSIDE__
 var MOMENT = null;
 var HELD = {};
 function hireMoment(){ return MOMENT; }
@@ -117,6 +118,7 @@ function ask(b, moment){ MOMENT = moment; return siteWhen(b); }
 def _prelude(body):
     return (_STUB
             .replace("__LINES__", json.dumps(LINES))
+            .replace("__HIRED_OUTSIDE__", _function(body, "hiredOutsideATurn"))
             .replace("__HIRE_WINDOWS_OF__", _function(body, "hireWindowsOf"))
             .replace("__SITE_WHEN__", _function(body, "siteWhen")))
 
@@ -265,9 +267,8 @@ def test_a_building_open_at_every_moment_never_prints_anything(body):
 
 _END_STUB = """
 var GEO = {lines: __LINES__};
-var BUILDINGS = {endOfTurn: ["library"]};
+var BUILDINGS = {endOfTurn: ["library"], hiredOutsideATurn: ["confession_box"]};
 var S = {seat: 0};
-var SITE_WHEN_ROUND_END = {confession_box: true};
 var WALK = {at: null, why: __WHY__};
 var LIB = {id: "library", name: "Library"};
 function buildingById(id){ return id === "library" ? LIB : null; }
@@ -388,21 +389,36 @@ def test_every_sentence_the_line_can_say_is_one_that_was_measured(body):
         "measure the new set in the page against GEO.site.width before repinning it")
 
 
-def test_every_building_can_be_hired_in_some_window(body, recording):
-    """Falsified by an engine that gives a building no hire window at all.
+def test_every_building_is_hired_in_a_window_or_outside_a_turn(body, recording):
+    """Falsified by an engine that says nothing at all about when a building is hired.
 
-    siteWhen is written without a branch for the empty case, deliberately -- this file has
-    carried conditions that could not fail and been trusted for protection they were not giving.
-    What keeps that honest is this: all 24 are in at least one of the three sets today, and the
-    day one is not, "Not this turn" would be printed under something that can never be hired at
-    all, which is a different sentence.
+    THE DAY CAME. This guard used to say "all 24 are in at least one of the three sets today, and
+    the day one is not, 'Not this turn' would be printed under something that can never be hired
+    at all, which is a different sentence". The Confession Box is that building: it is taken in
+    the round end's own sequence and in no moment of a turn, and the different sentence is "End of
+    round".
+
+    SO THE CLAIM IS A PARTITION AND NOT A COVER. Every building is named by the windows or by the
+    set of those hired outside a turn, and by exactly one of the two -- a building in both would
+    have the board saying "at this moment of your turn" and "when nobody has a turn" under one
+    name. What the original guard protected against is untouched: a building named by neither is
+    still a card whose hire the line would never explain.
     """
     windows = recording.get("hire_windows") or {}
     assert windows, "the recording carries no hire windows"
     covered = set()
     for ids in windows.values():
         covered.update(ids)
-    missing = sorted(b["id"] for b in recording["buildings"] if b["id"] not in covered)
+    outside = set(recording.get("hired_outside_a_turn") or [])
+    assert outside, (
+        "the recording names nothing as hired outside a turn, and the Confession Box is")
+    missing = sorted(b["id"] for b in recording["buildings"]
+                     if b["id"] not in covered and b["id"] not in outside)
     assert not missing, (
-        "these are on the board and in no hire window, so the line would say 'Not this turn' "
-        "about something that can never be hired: %s" % ", ".join(missing))
+        "these are on the board, in no hire window, and not named as hired outside a turn, so "
+        "the line would say 'Not this turn' about something that can never be hired in one: %s"
+        % ", ".join(missing))
+    both = sorted(covered & outside)
+    assert not both, (
+        "%s is named as hired at a moment of a turn AND as hired outside one, and the line has "
+        "to pick: %s" % ("one building" if len(both) == 1 else "these", ", ".join(both)))

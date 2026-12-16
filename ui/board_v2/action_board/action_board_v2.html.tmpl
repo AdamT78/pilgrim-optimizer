@@ -640,6 +640,12 @@ body.measuring #canvaskeys{display:block}
    it computed to `auto` until this was written. The look needs no such help, because nothing
    else declares a filter on a mark. */
 #controls .mark.off{pointer-events:none}
+/* AND THE HIRE PRESS IS THE SECOND PLACE A MARK GOES GREY, for the same reason and with the same
+   need: `.hirepress` is given the pointer by its own rule below, so the bare `.mark.off` loses to
+   it exactly as it lost to the column's. The press is drawn on every card now and greyed where
+   the hire cannot be made, which is the confirm's rule rather than the one this used to follow --
+   a control that is simply absent cannot say "not yet". */
+.mark.hirepress.off{pointer-events:none}
 .mark img{width:100%;height:100%;object-fit:contain;display:block}
 @media (prefers-reduced-motion:reduce){.mark{transition:none}}
 /* THE `#tithe` RULES ARE GONE WITH THE BOX. There was a label tracked like the two action
@@ -1708,6 +1714,10 @@ function dressBuildings(rec){
     // anything the page can trust.
     hireWindowNames: rec.hire_window_names || [],
     hireWindows: rec.hire_windows || {},
+    // AND THE ONES HIRED OUTSIDE A TURN ALTOGETHER, which is one building. Empty on a payload
+    // that predates the field, which reads as "every building is hired in a turn" -- the board as
+    // it was, rather than a hole.
+    hiredOutsideATurn: rec.hired_outside_a_turn || [],
     // AND HOW MANY MORE ROUNDS THIS SEASON HAS. Null and not zero when a payload predates the
     // field, because zero is a real answer meaning "this round". A board handed nothing says
     // nothing.
@@ -3781,17 +3791,26 @@ function handShowing(){
 // checked the board meant the same card you did. In the frame the thing you click IS the card
 // you are reading, so the second press stopped paying for itself. Redo turn is the way back.
 function drawHirePress(e, f, b){
-  if (!hireableNow(b)) return;
-  // AND NO TURN STILL ON OFFER HIRES IT IS A REFUSAL TOO, which the hire windows cannot see. The
-  // windows say WHEN a hire may be pressed and the engine's reason says whether the card is
-  // available; neither knows that the player has already pressed a picture no hired turn
-  // reaches. Measured over the corpus: in 51 walks a box narrows which hires any turn still
-  // holds, the Tithe most often, because nobody hires an Infirmary to take a tithe.
+  // A CARD HIRED OUTSIDE A TURN HAS NO PRESS HERE AT ALL. The Confession Box is taken in the round
+  // end's sequence and answered in the panel that asks about it -- one press, one home -- so a
+  // control on the card would be a second way to make one decision, and the second would have to
+  // be refused at the moment somebody reached for it.
+  if (hiredOutsideATurn(b)) return;
+  // AND THE REST KEEP THEIR PRESS AND WEAR IT GREY WHERE THE HIRE CANNOT BE MADE, which is the
+  // confirm's rule and not the one this followed.
   //
-  // IT IS THE PRESS THAT GOES AND NOT THE HIRE, which is the whole of the fix: the press is
-  // absent before it can be made, rather than taken back afterwards. A hire already pressed is a
-  // decision from an earlier part of the turn, and redo turn is the way back from it.
-  if (!someOfferHires(b)) return;
+  // IT USED TO BE SIMPLY ABSENT, and the note here said a press that is not there says "you
+  // cannot take this" better than a dead one. It says it earlier and less: a slot that is empty
+  // on one card and full on the next reads as a board that has not finished drawing, and it
+  // cannot say "not yet" -- which is what a window that has not opened means. The confirm has
+  // answered this the other way since it was built: it keeps its slot and goes grey.
+  //
+  // WHAT GREYS IT IS BOTH REFUSALS. The hire windows say WHEN a hire may be pressed; the engine's
+  // own reason says whether the card is available at all; and neither knows that the player has
+  // already pressed a picture no hired turn reaches -- measured over the corpus, in 51 walks a
+  // box narrows which hires any turn still holds, the Tithe most often, because nobody hires an
+  // Infirmary to take a tithe.
+  var can = hireableNow(b) && someOfferHires(b);
   var B = GEO.buildings, side = B.hire;
   // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
   // two. The class carries the stylesheet's own border, ground and corner, and the size is built
@@ -3802,7 +3821,7 @@ function drawHirePress(e, f, b){
                   {left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate),
                    width: px(plate), height: px(plate),
                    borderRadius: px(GEO.ribbon.radius)}, e);
-  var press = el("div", "mark hirepress",
+  var press = el("div", "mark hirepress" + (can ? "" : " off"),
                  {left: px(pad), top: px(pad),
                   width: px(side), height: px(side)}, ground);
   press.dataset.mark = "hire";
@@ -3815,6 +3834,10 @@ function drawHirePress(e, f, b){
     im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
     press.appendChild(im);
   }
+  // AND A GREYED PRESS TAKES NO HANDLER, not merely a refusal inside one: a control that listens
+  // and then declines is a control that can be made to act by anything that reaches past the
+  // stylesheet, and the pointer rule above is a look rather than a lock.
+  if (!can) return;
   press.addEventListener("click", function(ev){
     ev.stopPropagation();
     sfxWake(); sfx("select");
@@ -4302,16 +4325,17 @@ function lastChanceNow(b){
 // least one. Written without a branch for the empty case on purpose -- this file has carried
 // conditions that could not fail and been trusted for protection they were not giving -- and
 // test_every_building_can_be_hired_in_some_window fails if that stops being true.
-// THE ONE BUILDING WHOSE MOMENT IS NOT A MOMENT OF A TURN.
+// WHETHER THIS CARD IS HIRED OUTSIDE A TURN ALTOGETHER, asked of the engine.
 //
-// The engine files the Confession Box in the end-of-turn HIRE window beside the Guild, the
-// Library and the Wagon Yard, which is a true answer to "when can a hire of this still be
-// reached". It is not the question this line is read for: the card says when a building DOES
-// something, and the Box does its one thing in the round end's own sequence, after the last turn
-// of the round. "At end of turn" sent a player looking for it in the wrong place.
-//
-// KEYED BY BUILDING AND NOT BY WINDOW, because the window is right for the other three.
-var SITE_WHEN_ROUND_END = {confession_box: true};
+// THIS WAS A MAP OF ONE BUILDING WRITTEN ON THE PAGE -- `{confession_box: true}` -- because the
+// engine filed the Box in the end-of-turn hire window beside the Guild and the Library and the
+// board had to say something truer than that. The filing was simply wrong: the Box is taken in
+// the round end's own sequence, after the last turn of the round, with nobody's turn running. The
+// rules say so now and this reads it, so the page holds no opinion about which building it is.
+function hiredOutsideATurn(b){
+  var named = (BUILDINGS && BUILDINGS.hiredOutsideATurn) || [];
+  return !!b && named.indexOf(b.id) >= 0;
+}
 
 function siteWhen(b){
   if (!b) return "";
@@ -4324,6 +4348,10 @@ function siteWhen(b){
   // give about a moment the turn is not standing in.
   var now = hireMoment();
   if (now === null) return "";
+  // A CARD HIRED OUTSIDE A TURN SAYS SO AT EVERY MOMENT OF ONE, because no moment of a turn is
+  // the moment it is taken in. It is the only sentence this line can give about it, and it is the
+  // same sentence whether the turn has started, is halfway through or is waiting to be confirmed.
+  if (hiredOutsideATurn(b)) return GEO.lines.siteWhenRoundEnd;
   var names = (BUILDINGS && BUILDINGS.hireWindowNames) || [], open = hireWindowsOf(b);
   if (open.indexOf(now) >= 0) return "";
   // THE NEXT ONE, IN THE TURN'S ORDER. hireWindowsOf returns them in that order, so the first
@@ -4332,8 +4360,7 @@ function siteWhen(b){
   for (var i = 0; i < open.length; i++){
     if (names.indexOf(open[i]) > here){
       if (open[i] === WINDOW_BEFORE_ACTION) return GEO.lines.siteWhenAfterSow;
-      return SITE_WHEN_ROUND_END[b.id] ? GEO.lines.siteWhenRoundEnd
-                                       : GEO.lines.siteWhenEndOfTurn;
+      return GEO.lines.siteWhenEndOfTurn;
     }
   }
   if (now === WINDOW_END_OF_TURN) return "";
