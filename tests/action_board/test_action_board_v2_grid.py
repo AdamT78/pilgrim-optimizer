@@ -4119,6 +4119,81 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
     assert bare["sent"] == [], "the clock answered with %s, which nobody offered" % bare["sent"]
 
 
+@needs_node
+def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
+    """A control that is simply absent cannot say "not yet".
+
+    THE PRESS USED TO BE DRAWN ONLY WHERE A HIRE COULD BE MADE, and the note beside it argued that
+    a button that is not there says "you cannot take this" better than a dead one. It says it
+    earlier and it says less: a corner that is empty on one card and full on the next reads as a
+    board still drawing itself, and nothing in it distinguishes a window that has closed from one
+    that has not opened. The confirm has answered this the other way since it was built -- it
+    keeps its slot and greys -- and this now follows it.
+
+    AND A GREYED PRESS TAKES NO HANDLER. A control that listens and then declines can be made to
+    act by anything that reaches past the stylesheet; the pointer rule is a look, not a lock.
+
+    AND A CARD HIRED OUTSIDE A TURN HAS NO PRESS AT ALL, which is a different claim from a grey
+    one. The Confession Box is answered in the panel that asks about it; a control on its card
+    would be a second way to make one decision.
+
+    Falsify: hide the press again; grey it and keep the handler; draw one on the Box.
+    """
+    pre = "\n".join([
+        "var GEO = {buildings: {padX: 10, padY: 10, hire: 50},"
+        "           marks: {pad: 4}, ribbon: {radius: 3}};",
+        "var CONTROLS = {hire: {name: 'Hire Building'}};",
+        "var IMAGES = {};",
+        "var BUILDINGS = {hiredOutsideATurn: ['confession_box']};",
+        "var CAN = true, OFFERS = true, TOOK = [];",
+        "function hireableNow(){ return CAN; }",
+        "function someOfferHires(){ return OFFERS; }",
+        "function takeHireOf(id){ TOOK.push(id); }",
+        "function plateHeight(){ return 60; }",
+        "function px(n){ return n + 'px'; }",
+        "function sfx(){} function sfxWake(){}",
+        "var document = {createElement: function(){ return {setAttribute: function(){}}; }};",
+        "function el(tag, cls, css, parent){"
+        "  var n = {tag: tag, cls: cls || '', kids: [], dataset: {}, listeners: 0,"
+        "           appendChild: function(k){ n.kids.push(k); return k; },"
+        "           addEventListener: function(){ n.listeners++; }};"
+        "  if (parent) parent.kids.push(n); return n; }",
+        _function(tmpl, "hiredOutsideATurn"),
+        _function(tmpl, "drawHirePress"),
+        "function draw(id, can, offers){ CAN = can; OFFERS = offers;"
+        "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
+        "  drawHirePress(frame, {width: 300, height: 300}, {id: id});"
+        "  var ground = frame.kids[0];"
+        "  if (!ground) return null;"
+        "  var press = ground.kids[0];"
+        "  return {cls: press.cls, listeners: press.listeners}; }",
+    ])
+    got = _node(pre, "({ live: draw('guild', true, true),"
+                     "   refused: draw('guild', false, true),"
+                     "   noTurnHiresIt: draw('guild', true, false),"
+                     "   box: draw('confession_box', true, true) })")
+
+    assert got["live"] is not None, "a card that may be hired has no press at all"
+    assert "off" not in got["live"]["cls"], (
+        "a press that may be made is drawn grey: %r" % got["live"]["cls"])
+    assert got["live"]["listeners"] == 1, "the press that may be made is wired to nothing"
+
+    for key in ("refused", "noTurnHiresIt"):
+        assert got[key] is not None, (
+            "the press is absent where the hire cannot be made (%s), so the corner empties and "
+            "the card cannot say 'not yet'" % key)
+        assert "off" in got[key]["cls"], (
+            "the press is drawn ungreyed where the hire cannot be made (%s): %r"
+            % (key, got[key]["cls"]))
+        assert got[key]["listeners"] == 0, (
+            "a greyed press is still listening (%s), so it can be made to act past the "
+            "stylesheet" % key)
+
+    assert got["box"] is None, (
+        "a card hired outside a turn carries a hire press, which is a second way to make the "
+        "one decision the round end's panel asks")
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 
@@ -9953,14 +10028,24 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "match nothing and no building would have a window at all"
         % (names, rec["hire_window_names"]))
 
-    # AND THE WINDOWS COVER THE CATALOGUE, which is what makes "its last window" always defined.
+    # AND THE WINDOWS AND THE ONE SET BESIDE THEM COVER THE CATALOGUE, which is what makes "its
+    # last window" defined for everything the light is asked about.
+    #
+    # NOT THE WINDOWS ALONE ANY MORE. The Confession Box is hired in the round end's own sequence
+    # and in no moment of a turn, so it is in no window on purpose -- and a building in neither
+    # place would still be one the board can never explain, which is what this guards.
     everywhere = set()
     for name in rec["hire_window_names"]:
         everywhere |= set(rec["hire_windows"][name])
+    outside = set(rec.get("hired_outside_a_turn") or [])
+    assert outside, "the recording names nothing as hired outside a turn, and the Box is"
     cat = json.loads((ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))
-    assert everywhere == {str(e["id"]) for e in cat["catalogue"]}, (
-        "the windows do not cover the catalogue, so some building has no last moment and can "
-        "never be urgent: %s" % sorted(everywhere ^ {str(e["id"]) for e in cat["catalogue"]}))
+    ids = {str(e["id"]) for e in cat["catalogue"]}
+    assert everywhere | outside == ids, (
+        "the windows and the buildings hired outside a turn do not cover the catalogue, so some "
+        "building has no moment at all: %s" % sorted((everywhere | outside) ^ ids))
+    assert not everywhere & outside, (
+        "%s is in a window of a turn AND hired outside one" % sorted(everywhere & outside))
 
     # ---- WHERE THE TURN STANDS, RUN OVER THE STATES A TURN PASSES THROUGH.
     out = _node("\n".join([
@@ -14283,11 +14368,15 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
 
     # ---- AND THE DRAWING ASKS THAT PREDICATE RATHER THAN A COPY OF IT. Everything below is
     # about hireableNow; if the press did not consult it, every answer here could be right and
-    # the button could still be sitting on a card the engine would refuse.
+    # the button could still be live on a card the engine would refuse.
+    #
+    # WHAT IT DOES WITH THE ANSWER CHANGED. The press used to be absent where a hire could not be
+    # made; it keeps its slot now and goes grey, which is the confirm's rule -- see the guard
+    # below, which drives it. So this says the predicate is consulted, not what it returns to.
     drawn = _code(_function(tmpl, "drawHirePress"))
-    assert "if (!hireableNow(b)) return;" in drawn, (
-        "the press is drawn without asking whether the card may be hired, so it appears on "
-        "cards that would refuse it:\n%s" % drawn)
+    assert "hireableNow(b)" in drawn, (
+        "the press is drawn without asking whether the card may be hired, so it would be live "
+        "on cards that would refuse it:\n%s" % drawn)
     assert "takeHireOf(" in drawn, (
         "the press is drawn but wired to nothing, so it is a button that does not hire")
 
@@ -20255,18 +20344,23 @@ def test_a_seat_is_drawn_in_the_colour_its_acolytes_wear(tmpl):
 
 
 @needs_node
-def test_the_confession_boxs_moment_is_the_round_end_and_not_a_turns(tmpl):
-    """Three buildings share the end-of-turn hire window and one of them is not about a turn.
+def test_a_card_hired_outside_a_turn_says_so_at_every_moment_of_one(tmpl):
+    """The Confession Box is taken in the round end's sequence and in no moment of a turn.
 
-    THE ENGINE FILES THE BOX IN `end_of_turn` beside the Guild, the Library and the Wagon Yard,
-    which is a true answer to "when can a hire of this still be reached". It is not the question
-    the card is read for: the Box does its one thing in the round end's own sequence, after the
-    last turn of the round, and "At end of turn" sent a player looking for it in the wrong place.
+    THE ENGINE USED TO FILE IT IN `end_of_turn` beside the Guild, the Library and the Wagon Yard,
+    and the page carried a map of one building to print "End of round" over the top of that. Both
+    halves were wrong in the same way: the filing said the Box was a turn's hire, and the override
+    was the page holding an opinion about the rules. The Box is in no window now and the set of
+    buildings hired outside a turn is the engine's, which this reads.
 
-    THE OTHER THREE KEEP THEIRS, which is why this is keyed by building and not by window.
+    AND THE SENTENCE IS THE SAME AT EVERY MOMENT, because no moment of a turn is the one it is
+    taken in -- there is nothing to count down to and nothing that has passed.
 
-    Falsify: relabel the window; label every end-of-turn building the round end's; drop the
-    override.
+    THE OTHER THREE KEEP THEIRS, which is what says this is about the Box and not about the
+    end-of-turn window.
+
+    Falsify: read the window instead of the set; print it at one moment and not another; label
+    every end-of-turn building the round end's.
     """
     pre = "\n".join([
         'var WINDOW_BEFORE_SOW = "before_sow";',
@@ -20277,19 +20371,25 @@ def test_the_confession_boxs_moment_is_the_round_end_and_not_a_turns(tmpl):
         "var BUILDINGS = {round: 5, hireWindowNames:"
         ' ["before_sow", "before_action", "end_of_turn"],'
         ' hireWindows: {before_sow: [], before_action: [],'
-        ' end_of_turn: ["confession_box", "guild", "library", "wagon_yard"]}};',
-        "var S = {seat: 0};",
-        "function hireMoment(){ return WINDOW_BEFORE_SOW; }",
+        ' end_of_turn: ["guild", "library", "wagon_yard"]},'
+        ' hiredOutsideATurn: ["confession_box"]};',
+        "var S = {seat: 0}, MOMENT = null;",
+        "function hireMoment(){ return MOMENT; }",
         "function heldBy(){ return false; }",
         _function(tmpl, "hireWindowsOf"),
-        "var SITE_WHEN_ROUND_END = %s;" % _decl_tmpl("SITE_WHEN_ROUND_END"),
+        _function(tmpl, "hiredOutsideATurn"),
         _function(tmpl, "siteWhen"),
-        "function when(id){ return siteWhen({id: id, liveRound: 3, donated: false}); }",
+        "function when(id, moment){ MOMENT = moment;"
+        "  return siteWhen({id: id, liveRound: 3, donated: false}); }",
     ])
-    got = _node(pre, "({ box: when('confession_box'), guild: when('guild'),"
-                     " library: when('library'), wagon: when('wagon_yard') })")
+    got = _node(pre, "({ box: ['before_sow', 'before_action', 'end_of_turn'].map(function(m){"
+                     "         return when('confession_box', m); }),"
+                     "   guild: when('guild', 'before_sow'),"
+                     "   library: when('library', 'before_sow'),"
+                     "   wagon: when('wagon_yard', 'before_sow') })")
 
-    assert got["box"] == "End of round", "the Box's card says %r" % got["box"]
+    assert got["box"] == ["End of round"] * 3, (
+        "the Box's card says %s at the three moments of a turn" % got["box"])
     assert got["guild"] == got["library"] == got["wagon"] == "At end of turn", (
         "a building whose moment IS a turn's was relabelled: %r" % got)
 

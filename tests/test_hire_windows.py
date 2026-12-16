@@ -37,6 +37,7 @@ from pilgrim.rules.buildings import (
     HIRE_WINDOW_NAMES,
     hire_windows_for,
 )
+from pilgrim.rules.buildings import HIRED_OUTSIDE_A_TURN
 from pilgrim.rules.building_windows import building_ability_windows
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,23 +53,71 @@ def _catalogue() -> set[str]:
 
 
 def test_every_building_in_the_catalogue_has_a_moment_and_no_window_invents_one() -> None:
-    """The list covers the catalogue exactly, in both directions.
+    """The windows and the one set beside them cover the catalogue exactly, in both directions.
 
-    A BUILDING WITH NO WINDOW IS INVISIBLE RATHER THAN WRONG, which is why this is worth a guard
-    of its own: the board would simply never offer its hire, and nothing would say so. The
-    failure arrives the day a building is added to the catalogue, which is exactly when nobody
-    is thinking about this file.
+    A BUILDING WITH NO MOMENT IS INVISIBLE RATHER THAN WRONG, which is why this is worth a guard
+    of its own: the board would simply never say when to hire it, and nothing would say so. The
+    failure arrives the day a building is added to the catalogue, which is exactly when nobody is
+    thinking about this file.
 
-    Falsify: drop a building from every window; name a building no catalogue holds.
+    AND NOT HAVING A WINDOW IS NOW AN ANSWER, which is the change. The Confession Box is taken in
+    the round end's own sequence, in no moment of a turn, and `HIRED_OUTSIDE_A_TURN` is where that
+    is said. The two together are the catalogue; neither alone is.
+
+    AND A BUILDING IS IN ONE OR THE OTHER AND NOT BOTH. Both would have the board saying "at this
+    moment of your turn" and "when nobody has a turn" under one name, and the line has to pick.
+
+    Falsify: drop a building from every window and from the set; name a building no catalogue
+    holds; name one in both.
     """
     catalogue = _catalogue()
-    named = set().union(*HIRE_WINDOW_BUILDING_IDS.values())
+    windowed = set().union(*HIRE_WINDOW_BUILDING_IDS.values())
+    named = windowed | set(HIRED_OUTSIDE_A_TURN)
     assert not (catalogue - named), (
-        "%s are in the catalogue and in no hire window, so the board can never say when to hire "
-        "them" % ", ".join(sorted(catalogue - named)))
+        "%s are in the catalogue, in no hire window, and not named as hired outside a turn, so "
+        "the board can never say when to hire them" % ", ".join(sorted(catalogue - named)))
     assert not (named - catalogue), (
         "the hire windows name %s, which the catalogue does not hold -- a rename leaves its old "
         "name behind in a window" % ", ".join(sorted(named - catalogue)))
+    assert not (windowed & set(HIRED_OUTSIDE_A_TURN)), (
+        "%s is named both as hired at a moment of a turn and as hired outside one"
+        % ", ".join(sorted(windowed & set(HIRED_OUTSIDE_A_TURN))))
+    # AND IT IS THE BOX, NAMED. A set that emptied would pass everything above by putting its one
+    # member back in a window, which is the mistake this file exists to notice.
+    assert set(HIRED_OUTSIDE_A_TURN) == {"confession_box"}, (
+        "the buildings hired outside a turn are %s" % sorted(HIRED_OUTSIDE_A_TURN))
+    assert not any("confession_box" in ids for ids in HIRE_WINDOW_BUILDING_IDS.values()), (
+        "the Confession Box is back in a window of a turn, and it is hired in the round end")
+
+
+def test_the_four_trades_are_open_at_the_same_moments() -> None:
+    """Four cards that buy or sell a resource for silver, and one of them is not like the others.
+
+    THE GRAIN STORE AND THE BREWERY WERE OPEN ONLY AFTER THE SOW while the Stone Yard and
+    Indulgences were open before it as well -- the same question answered two ways. Nothing
+    distinguishes them: a trade is worth having before the acolytes go up for the same reason in
+    every case, which is that what the turn is about to cost is not yet known. Found by reading
+    the cards against the sets, not by anything failing, which is why it is written down here.
+
+    NAMED RATHER THAN DERIVED FROM THE CARDS. A loop that worked out "which buildings are trades"
+    from the catalogue's wording would agree with whatever the wording happened to be, and the
+    claim is about these four.
+
+    Falsify: take the first moment back from either wheat trade; take it from the stone or the
+    piety one, which would make the four agree by making them all wrong.
+    """
+    trades = ("brewery", "grain_store", "indulgences", "stone_yard")
+    windows = {one: hire_windows_for(one) for one in trades}
+    assert all(HIRE_WINDOW_BEFORE_SOW in w for w in windows.values()), (
+        "a trade cannot be hired before the sow: %s"
+        % {k: v for k, v in windows.items() if HIRE_WINDOW_BEFORE_SOW not in v})
+    assert all(HIRE_WINDOW_BEFORE_ACTION in w for w in windows.values()), (
+        "a trade cannot be hired before the action: %s"
+        % {k: v for k, v in windows.items() if HIRE_WINDOW_BEFORE_ACTION not in v})
+    # AND THEY AGREE WITH EACH OTHER, which is the thing that was wrong rather than any one of
+    # them being wrong on its own.
+    assert len(set(windows.values())) == 1, (
+        "the four trades are open at different moments: %s" % windows)
 
 
 def test_the_windows_are_the_turns_own_three_and_hire_windows_for_keeps_their_order() -> None:
@@ -182,6 +231,14 @@ def test_the_recorder_puts_the_windows_in_what_it_writes() -> None:
             HIRE_WINDOW_BUILDING_IDS[window]), (
             "the recorder writes a %s window of %r"
             % (window, (record.get("hire_windows") or {}).get(window)))
+    # AND THE SET BESIDE THEM, FOR THE SAME REASON AND FOUND THE SAME WAY. A building hired
+    # outside a turn is in no window, so a projection that stopped emitting this would leave the
+    # board with a card it can say nothing about -- and the recordings on disk would go on
+    # carrying it, exactly as they went on carrying the windows. The mutation that dropped this
+    # line survived until it was written.
+    assert record.get("hired_outside_a_turn") == sorted(HIRED_OUTSIDE_A_TURN), (
+        "the recorder writes the buildings hired outside a turn as %r"
+        % (record.get("hired_outside_a_turn"),))
 
 
 def test_the_recorder_refuses_a_position_it_cannot_date() -> None:
