@@ -514,6 +514,14 @@ body.measuring #canvaskeys{display:block}
      the ink becoming 5.15:1. A wider, heavier stack reaches 5.69:1 and starts to read as a smudge
      behind the word, which is the scrim coming back by another route. */
   text-shadow:0 0 3px #000, 0 0 3px #000, 0 1px 2px #000}
+/* AND A BOARD WITH NO TILE CHOSEN SHOWS PICTURES RATHER THAN TWO BLACK RECTANGLES. The frames
+   fall back to the tile on north -- see framedDuty -- so the row is never empty; reported from a
+   served game, where nothing is chosen until somebody chooses.
+   THEY ARE NOT BUTTONS WHILE THEY STAND FOR NOBODY'S CHOICE. `select` has always refused a press
+   with no duty chosen, so this is the look agreeing with what the press already does: no warming
+   under the pointer, and the pointer itself says nothing is being offered. */
+.art.preview{cursor:default}
+.art.preview img.hot,.art.preview:hover img.hot{opacity:0}
 .art .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:14px;color:#5d5648;
   font:400 12px/1.6 Georgia,serif;letter-spacing:.07em;
   background:radial-gradient(70% 70% at 50% 45%,#141210,#000 82%)}
@@ -1106,7 +1114,8 @@ body.measuring #canvaskeys{display:block}
   display:inline-flex;align-items:center;gap:8px;margin:0 0 var(--am-row-gap)}
 .am-goal .am-i{font:600 13px/16px Georgia,serif;letter-spacing:.8px;color:#c8bfa8}
 /* The empty space at "1st", drawn at the disc's own size so what is missing reads as a disc. */
-.am-dot{width:12px;height:12px;border-radius:999px;border:1px dashed #4a4740;flex:0 0 auto}
+.am-dot{width:var(--am-disc);height:var(--am-disc);border-radius:999px;
+  border:1px dashed #4a4740;flex:0 0 auto}
 .am-step{display:flex;align-items:center;gap:3px;flex:0 0 var(--am-row-h);
   height:var(--am-row-h);border:1px solid #1d1a14;background:#0a0908;padding:0 4px}
 /* The step's number is the type the building rows use for "Round 11": Georgia 14 in #879099. */
@@ -1115,8 +1124,12 @@ body.measuring #canvaskeys{display:block}
    that says something happens here is what was asked for instead. */
 .am-step .am-r{flex:1 1 auto;text-align:right;font:14px/17.5px Georgia,serif;color:#879099}
 /* FOUR DISCS FIT ON EVERY STEP, because four seats can share one row. */
-.am-discs{display:flex;gap:1px;flex:0 0 auto;width:51px}
-.am-disc{width:12px;height:12px;border-radius:999px;background:var(--am-seat);
+.am-discs{display:flex;gap:var(--am-disc-gap);flex:0 0 auto;width:var(--am-discs-w)}
+/* AS BIG AS THE ROW CAN HOLD, WHICH IS NOT ONE NUMBER. Four seats share the box above, so twelve
+   was the answer for a full table and was being used for every table -- at two seats the row
+   carried two small discs and half an empty box. The page divides the box between the seats
+   actually at the table and stops at the row's height less its margin; see almsDiscSize. */
+.am-disc{width:var(--am-disc);height:var(--am-disc);border-radius:999px;background:var(--am-seat);
   box-shadow:0 0 0 1px #0b0a08;flex:0 0 auto}
 /* FOUR BOXES, EDGE TO EDGE AND TWO TRACK ROWS EACH. They share the column's height rather than
    being given one, so each is two rows tall whatever the frame's height turns out to be. */
@@ -3144,10 +3157,18 @@ function phaseLine(){
 // swaps to each of their boards as they do, with nothing until now saying whose it was.
 function statusLine(){
   var said = phaseLine();
-  if (!SETUP || !said) return said;
-  var who = S.phase === null ? null : GEO.players[SETUP.seat];
-  return GEO.lines.setup + " \u00b7 "
-       + (who ? (who.label || who.id) + " \u2014 " : "") + said;
+  // AND IT SAYS NOTHING WHILE THE SETUP PANEL IS UP.
+  //
+  // THE PANEL IS THE INSTRUCTION DURING THE OPENING. It names the seat, says what that seat is
+  // deciding and carries the buttons it is decided with -- so the line above the cards was the
+  // same sentence a second time, in the one phase where the board already has somewhere to put
+  // it. The round's own word still says "Setup" where the round number goes.
+  //
+  // phaseLine IS STILL ASKED, and not only out of habit: it is the one route this line has, and
+  // a wrapper that stopped calling it would leave the board silent in every phase rather than in
+  // this one.
+  if (SETUP) return "";
+  return said;
 }
 // WHAT A CONTROL IS CALLED, from the same wording the tooltip and the icon lab read.
 // AND THE CONFIRM SAYS WHICH BOUNDARY IT CROSSES. The other two marks are one thing each and
@@ -5278,6 +5299,12 @@ function drawAlmsTable(){
   box.style.setProperty("--am-row-h", px(R.rowH));
   box.style.setProperty("--am-row-gap", px(R.rowGap));
   box.style.setProperty("--am-space-h", px(R.spaceH));
+  // AND THE DISCS, SIZED TO THIS TABLE. The box they share is the same width at every table and
+  // the seats at it are not, so how big one may be is a fact about the game and not about the
+  // stylesheet. See almsDiscSize.
+  box.style.setProperty("--am-discs-w", px(R.discsW));
+  box.style.setProperty("--am-disc-gap", px(R.discGap));
+  box.style.setProperty("--am-disc", px(almsDiscSize(R, SEATS.seats.length)));
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Alms table");
   var ttl = el("div", "am-ttl", null, box);
@@ -5331,6 +5358,20 @@ function drawAlmsTable(){
     var space = el("div", "am-space" + (who == null ? "" : " am-on"), null, seats);
     if (who != null) space.appendChild(almsFigure(who));
   }
+}
+
+// HOW BIG ONE OF THE TRACK'S DISCS IS, WHICH IS AS BIG AS ITS ROW CAN HOLD.
+//
+// WIDTH FIRST: the box is sized for four seats sharing a row and keeps that width whatever the
+// table is, so the room each seat gets is the box divided between the seats actually at it. At
+// four that comes to the twelve this was fixed at and the row is full to the pixel; at two there
+// is half a box of slack, which is what was noticed.
+//
+// AND THE ROW'S HEIGHT IS THE CEILING, less the margin geometry names. A disc taller than its row
+// is clipped by it, and one exactly as tall touches the border top and bottom and reads as a bar.
+function almsDiscSize(R, seats){
+  var room = Math.floor((R.discsW - (seats - 1) * R.discGap) / Math.max(1, seats));
+  return Math.max(1, Math.min(R.rowH - R.discMargin * 2, room));
 }
 
 // WHOSE FIGURE A SEASON END HAS PUT ON THE TABLE THAT THE PANEL HAS NOT SAID SO ABOUT YET.
@@ -5601,8 +5642,20 @@ function setSweep(site, i){
 // asked it that way; the first version of the lending below asked the record instead and so
 // never fired, which the unit fixture agreed with because it had been written from the same
 // wrong idea of the record's shape. Found by driving the real board.
+// WHICH DUTY THE TWO FRAMES ARE SHOWING: the chosen one, or the tile on north when none is.
+//
+// THE PICTURES ARE WHAT THE ROW IS FOR, and a board with nothing chosen drew two black rectangles
+// with a placeholder in them. The tile on north is where the ring starts, so that is what it
+// opens on -- the lab board has always opened with a tile chosen and the served one never did.
+//
+// A PREVIEW AND NOT A CHOICE. Nothing is selected by this: `select` refuses a press while no duty
+// is chosen, the wheel shows no gold rim, and `.art.preview` says so under the pointer.
+function framedDuty(){
+  return S.duty || dutyAtFace("north");
+}
+
 function slotSpare(slot){
-  var info = dutyOf(S.duty);
+  var info = dutyOf(framedDuty());
   return !!(info && info.actions === 1 && slot === "actionB");
 }
 
@@ -13328,7 +13381,7 @@ function render(){
   });
   drawExpansion();
   markStanding();
-  var info = dutyOf(S.duty);
+  var info = dutyOf(framedDuty());
   ["actionA","actionB"].forEach(function(slot){
     var art = document.getElementById("art-" + slot);
     var a = info && info[slot];
@@ -13367,7 +13420,10 @@ function render(){
     // AND IT GATES THE HOVER AS WELL AS THE PICTURE. `.art:hover` warms the colour layer part of
     // the way towards chosen, which on a card select() will refuse is a promise the click does
     // not keep.
-    art.classList.toggle("locked", !takeable(S.duty) && !!grey);
+    // AND A PREVIEW CLAIMS NEITHER STATE. Charcoal means your people are not on the tile you
+    // chose; over a tile nobody has chosen it would be answering a question that was not asked.
+    art.classList.toggle("preview", !S.duty);
+    art.classList.toggle("locked", !!S.duty && !takeable(S.duty) && !!grey);
     // AND A FRAME WITH NO ACTION OF ITS OWN IS LENT TO A BUILDING'S WORDS.
     //
     // Taxation and Allocation have one action each, so the second frame is hidden -- and a

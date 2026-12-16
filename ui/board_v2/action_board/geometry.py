@@ -1045,9 +1045,24 @@ ALMS_FIG_H = 46
 ALMS_ROW_H = 24
 ALMS_ROW_GAP = 2
 ALMS_SPACE_H = (ALMS_ROW_H + ALMS_ROW_GAP) * 2   # 52
+# THE ROOM A ROW KEEPS FOR DISCS, AND HOW BIG ONE MAY BE IN IT.
+#
+# FOUR SEATS CAN SHARE A ROW, so the box is sized for four and keeps that width whatever the table
+# turns out to be -- a row that narrowed with the table would move the arrow at its end from game
+# to game. The page divides this between the seats actually at the table, which is why a disc is
+# not a constant here: at four it is 12 and the box is full to the pixel, at two it is as tall as
+# the row allows and the width is spare.
+#
+# AND THE ROW'S HEIGHT IS THE CEILING, LESS A MARGIN. A disc as tall as its row touches the row's
+# border on both edges and reads as a bar; two pixels is what was asked for -- "only a very small
+# margin" -- and it is a margin rather than a proportion so it does not grow with the disc.
+ALMS_DISCS_W = 51
+ALMS_DISC_GAP = 1
+ALMS_DISC_MARGIN = 2
 ALMS = {"x": ALMS_X, "y": ALMS_Y, "width": ALMS_W, "height": ALMS_H,
         "figH": ALMS_FIG_H, "rowH": ALMS_ROW_H, "rowGap": ALMS_ROW_GAP,
-        "spaceH": ALMS_SPACE_H}
+        "spaceH": ALMS_SPACE_H, "discsW": ALMS_DISCS_W, "discGap": ALMS_DISC_GAP,
+        "discMargin": ALMS_DISC_MARGIN}
 
 def building_grid_height() -> int:
     """The box the sites are centred in, which is the canvas below the grid less the round."""
@@ -2092,6 +2107,19 @@ def check() -> list:
     if ALMS_FIG_H > ALMS_SPACE_H - 2:
         bad.append("an acolyte is %d tall in a space %d deep with a 1px border each side"
                    % (ALMS_FIG_H, ALMS_SPACE_H))
+    # ---- AND A FULL TABLE'S FOUR DISCS FIT THE BOX THEY SHARE. The page sizes a disc by dividing
+    # this room between the seats at the table, so four is the case where the arithmetic is tight
+    # and the only one where it can come out wrong.
+    _four = (ALMS_DISCS_W - 3 * ALMS_DISC_GAP) // 4
+    if _four < 1:
+        bad.append("four discs with %dpx gaps leave %d for each in a box %d wide"
+                   % (ALMS_DISC_GAP, _four, ALMS_DISCS_W))
+    if 4 * _four + 3 * ALMS_DISC_GAP > ALMS_DISCS_W:
+        bad.append("four discs of %d with %dpx gaps come to %d in a box %d wide"
+                   % (_four, ALMS_DISC_GAP, 4 * _four + 3 * ALMS_DISC_GAP, ALMS_DISCS_W))
+    if ALMS_DISC_MARGIN * 2 >= ALMS_ROW_H:
+        bad.append("a disc is given %d of margin in a row %d tall, which leaves nothing of it"
+                   % (ALMS_DISC_MARGIN * 2, ALMS_ROW_H))
 
     if BUILDING_GRID_Y < ART_FOOT_LIFTED:
         bad.append("the building grid starts at %d, which is inside the card row that ends at %d"
