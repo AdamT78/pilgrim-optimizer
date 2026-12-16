@@ -644,3 +644,50 @@ def test_the_alms_track_is_cleared_after_the_figure_and_not_before_it(panel):
     assert after["discRows"] == [["0", len(chairs)]], (
         "half a second after the figure landed the track shows %s" % after["discRows"])
     assert after["almsOn"] == 1, "the figure left the table when the track cleared"
+
+
+_DORMANT = """() => {
+  BUILDINGS.roundsToSeasonEnd = 2;
+  ROUND_END_SAID = {live: false, kind: null, waiting: null, asking: null, steps: [], moves: []};
+  ROUND_END = roundEndFrom(ROUND_END_SAID);
+  ROUND_END_TOLD = null;
+  drawRoundPanel();
+  const said = document.querySelector("#roundpanel .rpclock");
+  const note = document.querySelector("#roundpanel .rpnote");
+  const box = (n) => { if (!n) return null; const r = n.getBoundingClientRect();
+    return {text: n.textContent, h: Math.round(r.height), w: Math.round(r.width),
+            size: Math.round(parseFloat(getComputedStyle(n).fontSize))}; };
+  return {clock: box(said), note: box(note)};
+}"""
+
+
+def test_the_dormant_panel_says_where_the_season_stands(panel):
+    """A round being played, and the sentence that is the whole of what the panel then carries.
+
+    IT WENT INVISIBLE AND NOBODY SAW. A rule for the Confession Box's countdown was added to this
+    panel under `.rpclock`, which is the name the season sentence already had: same panel, same
+    prefix, later rule, so the sentence became a two-pixel bar with its text clipped away. It
+    shipped. Every guard on this file drives a LIVE round end or an opening, and the one state
+    that was broken is the one a board spends almost all of its time in.
+
+    SO THIS DRIVES THE DORMANT PANEL AND MEASURES WHAT IT DREW, rather than asking whether the
+    text was set: `textContent` was correct throughout, and the sentence was nowhere on screen.
+
+    Falsify: clip it; give it another rule's height; set the text and never draw it.
+    """
+    got = panel.evaluate(_DORMANT)
+    assert got["clock"], "a round being played draws no season sentence at all"
+    assert "Season ends" in got["clock"]["text"], (
+        "the season sentence reads %r" % got["clock"]["text"])
+    # ---- AND IT IS A SENTENCE ON THE PANEL, NOT A BAR. Its own rule is 17px over 1.3, so a line
+    # of it cannot be short; the number here is well under that and well over a decoration.
+    assert got["clock"]["h"] >= 14, (
+        "the season sentence is %dpx tall, which is not a line of text: %s"
+        % (got["clock"]["h"], got["clock"]))
+    assert got["clock"]["size"] >= 14, (
+        "the season sentence is set at %dpx" % got["clock"]["size"])
+    assert got["clock"]["w"] > 40, (
+        "the season sentence is %dpx wide, so it is clipped" % got["clock"]["w"])
+    # ---- AND THE LINE UNDER IT, which says what the panel is waiting for.
+    assert got["note"] and got["note"]["h"] >= 14, (
+        "the dormant panel's note is not drawn: %s" % got["note"])

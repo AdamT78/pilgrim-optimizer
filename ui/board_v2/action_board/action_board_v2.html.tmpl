@@ -1350,8 +1350,13 @@ __ORBIT_CSS__
    AND ITS WIDTH IS SET IN JS, not animated by a keyframe. The panel is redrawn whenever the
    reading changes, and an animation would restart from full at every redraw -- which on a board
    that redraws while a question is open is a clock that never runs out. */
-.rpclock{height:2px;margin-top:7px;background:var(--faint);border-radius:1px;overflow:hidden}
-.rpclock i{display:block;height:100%;background:var(--line)}
+/* NAMED FOR WHOSE CLOCK IT IS, because the panel already had one. `.rpclock` is the season
+   sentence the dormant panel carries -- "Season ends next round", 17px of the board's ink -- and
+   this rule landed under the same name: same panel, same prefix, and a later rule, so the
+   sentence became a two-pixel bar with its text clipped away. It shipped and went unseen, because
+   the states that show it are not the states this was being written in. */
+.rpboxclock{height:2px;margin-top:7px;background:var(--faint);border-radius:1px;overflow:hidden}
+.rpboxclock i{display:block;height:100%;background:var(--line)}
 /* THE CONTROL COLUMN IS GROUND. It positions two frames and paints nothing itself.
    AND THE FRAMES TAKE THE POINTER, which `.iplate` otherwise refuses: a duty's plate is scenery
    and these two hold the only three controls on the board. Named on the mark rather than on the
@@ -6655,7 +6660,7 @@ function boxClockLeft(){
 
 function runTheBoxClock(){
   BOX_CLOCK_RAF = null;
-  var bar = document.querySelector(".rpclock i");
+  var bar = document.querySelector(".rpboxclock i");
   // THE LINE WENT, SO THE QUESTION WENT. A redraw that no longer carries a clock is the answer
   // having been given, by a press or by an earlier run of this.
   if (!bar || BOX_CLOCK_AT === null) return stopTheBoxClock();
@@ -6715,7 +6720,7 @@ function drawBoxClock(block, key, told){
   if (key !== "confession_boxes" || !told || !boxDecline()) return stopTheBoxClock();
   var seat = roundEndAsked();
   startTheBoxClock(seat);
-  var bar = el("div", "rpclock", null, block);
+  var bar = el("div", "rpboxclock", null, block);
   el("i", null, {width: (boxClockLeft() * 100).toFixed(2) + "%"}, bar);
 }
 
