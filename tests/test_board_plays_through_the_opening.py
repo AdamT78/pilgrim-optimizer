@@ -11,7 +11,8 @@ game tells one before its first turn; the press that finishes the setup is the p
 that reading away. So the shortest game that reaches the fault is the one every game starts with.
 
 WHAT IT ASSERTS IS NEGATIVE AND THAT IS THE POINT. Nothing threw, the frames still hold their
-pictures, and the control column is still where it was placed. A board that half-draws passes
+pictures, the control column and the round panel are still where they were placed, and the board
+is not reporting that a draw fell over. A board that half-draws passes
 every guard that asks it a question about what it drew.
 """
 
@@ -92,8 +93,14 @@ _DREW = """() => {
     const r = n.getBoundingClientRect(); return Math.round(r.x); };
   const frame = (slot) => { const a = document.getElementById("art-" + slot);
     return a ? a.children.length : null; };
-  return {controls: where("controls"), round: where("roundline"),
-          A: frame("actionA"), B: frame("actionB")};
+  const said = document.getElementById("note");
+  return {controls: where("controls"), panel: where("roundpanel"),
+          A: frame("actionA"), B: frame("actionB"),
+          // AND WHAT THE BOARD SAYS ABOUT ITSELF. A draw that falls over now reports it here,
+          // so a half-drawn board can be caught by reading rather than only by catching a throw
+          // -- which matters on the press path, where the throw is an unhandled rejection.
+          trouble: said ? (said.textContent || "").split("\u00b7")
+                            .filter((part) => part.indexOf("stopped drawing") >= 0) : []};
 }"""
 
 
@@ -113,6 +120,8 @@ def test_the_board_draws_every_press_of_the_opening(board):
         "the two action frames are empty on the first draw: %s" % first)
     assert first["controls"] is not None and first["controls"] > 0, (
         "the control column was never placed: %s" % first)
+    assert first["panel"] is not None, "the round panel was never placed: %s" % first
+    assert not first["trouble"], "the first draw reported %s" % first["trouble"]
 
     seen = 0
     for _ in range(8):
@@ -132,9 +141,19 @@ def test_the_board_draws_every_press_of_the_opening(board):
         assert now["controls"] == first["controls"], (
             "press %d (%s) moved the control column from %s to %s"
             % (seen, taken, first["controls"], now["controls"]))
-        assert now["round"] == first["round"], (
-            "press %d (%s) moved the round line from %s to %s"
-            % (seen, taken, first["round"], now["round"]))
+        # ---- THE ROUND PANEL, WHICH IS WHAT STANDS WHERE THE ROUND LINE DID. This read
+        # `where("roundline")` until the round moved into the panel's own title, and from that
+        # day it compared null with null on every press: a guard measuring an element nothing
+        # builds is a guard that cannot fail. The panel is placed the same late way and is the
+        # thing a half-draw leaves behind.
+        assert now["panel"] is not None and now["panel"] == first["panel"], (
+            "press %d (%s) moved the round panel from %s to %s"
+            % (seen, taken, first["panel"], now["panel"]))
+        # ---- AND THE BOARD ITSELF SAYS NOTHING FELL OVER. The original fault reached the page
+        # as an unhandled rejection on exactly this path; the note line is where that lands now,
+        # so this asks the board rather than only watching for a throw that may not surface.
+        assert not now["trouble"], (
+            "press %d (%s) left the board reporting %s" % (seen, taken, now["trouble"]))
         if speak("/state.json")["state"]["phase"] == "sow" and seen >= PLAYERS + 1:
             break
 

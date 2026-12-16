@@ -618,13 +618,23 @@ pending −1 until the confirm? Nothing is actually spent until the turn is sent
 the whole thing back. Already-spent is quieter and claims something not yet true; pending is honest
 and noisier. Undecided.
 
-### The round end's panel — what it draws, what it takes, and what is still planned
+### The round panel — what it carries, what it takes, and what is still planned
 
 The panel stands in the board's free column, cut to the Alms table's height, and
 `/round_end.json` feeds it. The reading has three states and one shape, so the page reads one
-block whichever it is: a round that is being played is **dormant** and the panel carries the
-season clock; a round that has just ended is a **round end**; and a game that has not started is
-the **opening**.
+block whichever it is: a round that is being played is **dormant** and the panel carries that
+round's standing facts; a round that has just ended is a **round end**; and a game that has not
+started is the **opening**.
+
+**Its title names the round, not the state, and that is what let the board stop saying which
+round it is twice.** "Round 14 · Autumn" is true in every state the panel has, so the corner
+opposite is free to say what the panel is *doing* with that round: the season's clock while the
+round is played, "End of round" while the end is being told. The two never want the line at once.
+Before this the title named the state and the round sat in the corner, while `drawRound` printed
+the same number in gold on the status line and `placeControlColumn` placed both by hand against a
+column that moves with three sliders. The status line's counter is gone with the function that
+drew it, and so is a season footnote that nothing had built for a long time — a stylesheet rule,
+a placement and a lookup for an element that was never there.
 
 **Telling the opening from a round boundary is not optional and not obvious.** A game opens at
 `start_player_selection`, which is also every round boundary — so for as long as the panel
@@ -635,6 +645,45 @@ not every seat has taken one. That is true across both phases of the opening —
 sows — and neither half can say it alone. A null start player is true at the same moment and is a
 different question: it stops being true the instant somebody is named, with three sows still to
 come.
+
+#### While a round is being played
+
+Two facts, down the left, and nothing that changes while the round runs. **Who begins**, in words
+and in that seat's own colour — the seat table marks the same seat with a dot in its own row, and
+this says it where the round's other facts are. And **what went live with the round**, drawn as
+the building stack's own mask at the size geometry gives the stack, so the picture in the panel
+and the picture in the stack are recognisably one object. Pressing it opens that building's card
+in the frame its site answers on; which side that is, is read off the site in the stack rather
+than held here, so the panel has no opinion about it. No name under the engraving, because the
+press is about to show one. A round that brought nothing says "None this round" and keeps the
+space its picture would have taken, so the heading above does not move between a round with a
+building and a round without one.
+
+**There is no turn order block, and that is not an omission.** Play passes to the next seat and
+wraps — `rules/timing.py` is the whole of the rule — so the order is the start player written the
+long way: the same fact as the line above it. What a marked turn order would have added that
+nothing else says is how far through the round play has got, which was not worth a block.
+
+**The season's clock can be silent for two different reasons.** `rounds_to_season_end` is `None`
+both for a game whose last drawn round is behind it — the final season, which runs to the end of
+the game — and for a scenario that drew no rounds at all. The first is worth saying and the second
+would be an invention, and from the number alone the page cannot tell them apart, so the recorder
+answers it: `last_season` is computed from the same clock rather than from a second comparison of
+round numbers, which is the fault `_rounds_to_season_end`'s own docstring is mostly about. The
+header reads "The game ends this season" for one and says nothing for the other. A payload older
+than the field says nothing either, which is why the reading carries it exactly as it arrived
+instead of folding an absent field to null.
+
+**And the panel is built for art it does not have.** One picture per season — spring, summer,
+autumn, winter, the order the game plays them — is bundled if it is filed under
+`ui/board_v2/seasons/`, newest version number winning and gated by the attribution record exactly
+as every other cut is. None of the four is required: a season with nothing filed leaves the panel
+the dark ground it has always had, and the build names the seasons that have no picture rather
+than saying nothing. The darkening is the stylesheet's and not the painting's — a picture dark
+enough on the left today is a picture somebody repaints tomorrow — so legibility cannot be lost
+to a repaint. The four names are spelled in two places, the bundler and the page, and a guard
+holds them together: nothing else would notice if one of them said "Fall", and the panel would
+quietly stand on its own ground forever.
 
 #### The record
 
@@ -661,8 +710,9 @@ words are otherwise the same at the opening and at every round boundary, and the
 could tell them apart is a round number that reads 1 for the whole of the opening. The panel says
 all of it now, including the buttons it is decided with, so the line was the same sentence a second
 time in the one phase where the board already had somewhere to put it. It starts speaking when the
-game does. The round's own word still reads "Setup" where the number goes, which is what keeps the
-two apart.
+game does. The panel's title reads "Setup phase" over the same moment, which is what keeps the two
+apart — and geometry's own word for it went with the round counter that used to print it, rather
+than being left in the config for a page that no longer asks for it.
 
 **The panel cannot grow, so the record has to fit.** 247 pixels, and a multicol that runs out of
 room does not clip or scroll: it opens a third column off the right edge and what is left of the
@@ -888,9 +938,9 @@ two things either way, but the walk from the abbey to the season's space is the 
 already describes — `ALMS_SEASON_REWARD` carries `moved`, `from_pool: abbey`, `to_pool: alms_table`
 and the running count, and with an empty abbey says `forfeited` with `reason: no_abbey_acolyte`.
 
-**And a draw that throws still says nothing**, which is not about this panel and bit through it
-twice. See the pitfalls below: the note line is where an exception mid-draw belongs, and until it
-goes there a half-drawn board looks like a layout bug and gets reported as one.
+A draw that throws used to be the third item here. It is done: the board watches for one and says
+so on the note line. See the pitfalls below for what it took and why it is a watcher rather than a
+catch.
 
 ## How the board narrows: the seam, before and after
 
@@ -1124,15 +1174,31 @@ mutation was killed inside a world the guards had built, and the neutral groups 
 every game. Where a guard needs the other side's data, read it from the other side — out of the
 engine's source if the lane cannot import it — rather than writing down what it is expected to be.
 
-**A draw that throws stops silently, and the board has no way to say so.** `render` and `drawGrid`
-clear things early and place things late, so an exception in the middle leaves whatever was cleared
-cleared and whatever was unplaced unplaced — and nothing on screen says anything happened. One
-stale count inside `drawRoundPanel` was reported as two unrelated faults, "the duty action frames
-render as black" and "the icons are moved to the left": the frames are emptied early and refilled
-late, and `placeControlColumn` sets the left of the control column AND of the round line at the
-very end, so both kept their static position on top of each other. *This should be fixed:* the note
-line already exists for "a thing the game did that this board cannot show", and an exception
-mid-draw belongs in it. Until it is, a half-drawn board looks like a layout bug.
+**A draw that throws leaves a board whose symptoms are nowhere near its cause.** `render` and
+`drawGrid` clear things early and place things late, so an exception in the middle leaves whatever
+was cleared cleared and whatever was unplaced unplaced. One stale count inside `drawRoundPanel`
+was reported as two unrelated faults, "the duty action frames render as black" and "the icons are
+moved to the left": the frames are emptied early and refilled late, and `placeControlColumn` sets
+the left of the control column on its very last line, so it kept the position it was built with.
+Neither symptom pointed anywhere near the round panel, and finding it took a board server in a
+sandbox and a page driven by pressing.
+
+The board says so now, and the shape of the fix is the interesting part. **Two roads, two
+listeners.** A draw called from a handler raises an `error` event. The press path's draw does not:
+`findTheGame` ends in a `.then(function(got){ takeThePosition(got); then(true); }, ...)` whose
+result nobody holds, so a throw inside the draw it runs is an unhandled *rejection* — it
+dispatches no `error` event, and it never reaches `sendDecision`'s own catch either, because the
+promise that catch waits on is settled by a `done()` the throw skipped. The first fault of this
+kind travelled the second road, which is why one listener would have missed it.
+
+**Watched and not caught**, which is the line between a report and a cover-up. A listener leaves
+the error to go on being an error: it still reaches the console and still reaches anything driving
+the page, including `tests/test_board_plays_through_the_opening.py`, which presses through an
+opening and asserts that nothing threw. A try/catch around the draw would have left that guard
+permanently green and blind — worse than no report at all. The report goes at the FRONT of the
+note line, because a full board carries ten or eleven build notes and a sentence appended after
+all of them is a sentence nobody reads; the same failure is said once, however many draws repeat
+it, and a different one is still worth saying.
 
 **State left over from a previous draw is invisible to a guard that hands the page a payload.**
 The same fault: `ROUND_END_TOLD` is a count of told steps that outlived the reading it counted, so
@@ -1140,8 +1206,11 @@ The same fault: `ROUND_END_TOLD` is a count of told steps that outlived the read
 never happened, because a fresh page has nothing left over — it reproduces only by PRESSING, which
 is what a player does. `tests/test_board_plays_through_the_opening.py` is the answer: it starts the
 real server, opens the real page, plays the opening by pressing, and asserts that nothing threw,
-that the frames still hold their pictures and that neither the control column nor the round line
-has moved. It is a negative test on purpose — a board that half-draws passes every guard that asks
+that the frames still hold their pictures, that neither the control column nor the round panel has
+moved, and that the board is not reporting a draw that fell over. That last one is new and is the
+half that works on the press path, where the throw never surfaces as one. The round panel replaced
+a reading of `#roundline` there: the round moved into the panel's title and from that day the
+assertion compared null with null on every press, which is a guard that cannot fail. It is a negative test on purpose — a board that half-draws passes every guard that asks
 it what it drew.
 
 **The board's three hire moments are a turn's, and between turns there are none.** `hireMoment()`

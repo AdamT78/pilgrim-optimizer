@@ -20575,3 +20575,92 @@ def test_the_walks_hang_on_the_step_the_engine_says_moved_them(tmpl):
         "the walks hang under %s, and the engine filed them under %r"
         % (got["hung"], book[numbered - 1]))
     assert got["none"] is False, "a round end that moved nothing still hangs a walk"
+
+
+@needs_node
+def test_a_draw_that_falls_over_is_watched_and_not_caught(tmpl):
+    """The board reports a redraw that threw, and the error still goes on being an error.
+
+    A REDRAW CLEARS EARLY AND PLACES LATE. An exception in the middle leaves the duty frames
+    emptied and the control column where it was built, and both get reported as layout bugs by
+    somebody looking at a board that never said anything had gone wrong.
+
+    TWO ROADS, TWO LISTENERS. A draw called from a handler raises an `error` event. The press
+    path's draw runs inside a promise nobody holds -- findTheGame discards the result of its last
+    `.then` -- so a throw there is an unhandled REJECTION and dispatches no `error` event at all.
+    The first fault of this kind travelled the second road.
+
+    AND NOTHING IS SWALLOWED, which is the line between a report and a cover-up. A try/catch
+    around the draw would have left tests/test_board_plays_through_the_opening.py -- which presses
+    through an opening and asserts that nothing threw -- permanently green and blind.
+
+    Falsify: catch instead of watch; install one listener; call preventDefault; report behind the
+    build's notes; compose the line in a second place.
+    """
+    body = _code(tmpl)
+    watcher = _code(_function(tmpl, "watchForTrouble"))
+
+    # ---- BOTH ROADS ARE WATCHED.
+    for road in ('"error"', '"unhandledrejection"'):
+        assert road in watcher, (
+            "the board does not watch %s, so a draw that falls over that way says nothing:\n%s"
+            % (road, watcher))
+    # ---- AND NOTHING IS SWALLOWED, on either of them.
+    assert "preventDefault" not in watcher and "preventDefault" not in _code(
+        _function(tmpl, "sawTrouble")), (
+        "the page stops the error being reported, so anything driving it sees a clean run")
+
+    # ---- AND THE WATCHER IS IN PLACE BEFORE ANYTHING IS DRAWN, because a first draw that falls
+    # over has no later draw to be reported at.
+    at_watch = body.index("watchForTrouble();")
+    at_first = body.index("firstDraw();")
+    assert at_watch < at_first, (
+        "the board starts drawing before it is watching, so a failure in the first draw is the "
+        "one failure nothing reports")
+
+    # ---- THE LINE IS COMPOSED IN ONE PLACE, AND TROUBLE LEADS IT. A full board carries ten or
+    # eleven build notes, and a sentence appended after all of them is a sentence nobody reads.
+    says = _code(_function(tmpl, "sayTheNotes"))
+    assert "TROUBLE.concat" in says, (
+        "what is wrong now is reported behind what has always been true:\n%s" % says)
+    assert "sayTheNotes()" in _code(_function(tmpl, "firstDraw")), (
+        "the first draw composes the note line itself, so there are two places that word it")
+    assert body.count("BUILD.notes") == 1, (
+        "the note line is composed in %d places" % body.count("BUILD.notes"))
+
+    # ---- AND WHAT IT SAYS, RUN. The function name comes off the stack, so a report names where
+    # the board stopped rather than only what it said.
+    said = _node("\n".join([
+        "var TROUBLE = [];",
+        "var BUILD = {notes: ['a build note']};",
+        "var DRESS_NOTES = ['a dressing note'];",
+        "var SAID = '';",
+        "function note(t){ SAID = t; }",
+        _function(tmpl, "sayTheNotes"),
+        _function(tmpl, "whereItFellOver"),
+        _function(tmpl, "sawTrouble"),
+        "function fell(message, stack){ var e = new TypeError(message);"
+        "  if (stack) e.stack = stack; sawTrouble(e); return SAID; }",
+    ]), """({
+      named: fell("Cannot read properties of null (reading 'steps')",
+                  "TypeError: x\\n    at drawRoundPanel (page:1:1)\\n    at draw (page:2:2)"),
+      twice: (fell("Cannot read properties of null (reading 'steps')",
+                   "TypeError: x\\n    at drawRoundPanel (page:1:1)"), TROUBLE.length),
+      other: (fell("deal is not iterable", "TypeError: y\\n    at dealFrom (page:3:3)"),
+              TROUBLE.length),
+      line: SAID
+    })""")
+
+    assert "drawRoundPanel" in said["named"] and "reading 'steps'" in said["named"], (
+        "a report names neither where the board stopped nor what it said: %r" % said["named"])
+    assert said["named"].startswith("the board stopped drawing"), (
+        "the report opens with %r" % said["named"][:40])
+    # ---- THE SAME FAILURE ONCE, because a draw that throws usually throws again.
+    assert said["twice"] == 1, (
+        "the same failure was recorded %d times" % said["twice"])
+    # ---- AND A DIFFERENT ONE IS STILL WORTH SAYING: the second fault usually explains the first.
+    assert said["other"] == 2, (
+        "a second, different failure was not recorded: %d" % said["other"])
+    # ---- AND NOTHING THAT WAS ALREADY ON THE LINE IS LOST.
+    assert "a build note" in said["line"] and "a dressing note" in said["line"], (
+        "reporting trouble dropped what the line already carried: %r" % said["line"])
