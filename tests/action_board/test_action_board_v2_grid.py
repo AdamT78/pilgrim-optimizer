@@ -3997,6 +3997,128 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
     assert got["next"]["forRound"] == 15
 
 
+@needs_node
+def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
+    """A line that empties, and a press at the end of it.
+
+    THE BOX IS THE ONE QUESTION A ROUND END ASKS OF A SEAT THAT MAY HAVE NOTHING TO THINK ABOUT.
+    Most seats decline most rounds, and a table waiting on somebody who has already decided is
+    what this is for. Who begins the next round is a real choice and carries no clock.
+
+    AND IT DECLINES RATHER THAN MERELY EXPIRING. A clock that empties and leaves the question
+    standing means nothing. The press it makes is the Decline the ENGINE is offering -- the same
+    id the button beside it carries -- so a position offering no decline has no clock at all,
+    which is the floor rather than a case.
+
+    NOT WHILE THE BLOCK IS HIDDEN. The record lays out all five blocks from the first frame and
+    hides the ones the telling has not reached, so the answers are in the page for the whole of a
+    thirteen-second telling. A clock started there would run out before the question was readable.
+
+    Falsify: clock every question; clock a hidden block; send an id the page assembled; send
+    nothing at zero; start the clock again for the seat already being timed.
+    """
+    # TEN SECONDS, ASKED FOR. Pinned like the telling's beat and for the same reason: it is a
+    # decision about how a table feels, and nothing else in the page implies it.
+    assert _decl_tmpl("BOX_CLOCK_MS").strip() == "10000", (
+        "the clock runs for %s" % _decl_tmpl("BOX_CLOCK_MS"))
+    offers = [
+        {"type": "StartPlayerConfessionBoxAction", "decision_id": "box:decline",
+         "fields": {"use": False, "source": None}},
+        {"type": "StartPlayerConfessionBoxAction", "decision_id": "box:market",
+         "fields": {"use": True, "source": "market"}},
+    ]
+    pre = "\n".join([
+        "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+        "var LEGAL = {action: %s}, BETWEEN = {seat: 1}, BUILDINGS = {rows: []};" % json.dumps(offers),
+        "var SENT = [], CUES = [], FRAMES = [], CLOCK = 0, DRAWN = null;",
+        "var BOX_CLOCK_MS = %s;" % _decl_tmpl("BOX_CLOCK_MS"),
+        "var BOX_CLOCK_FOR = null, BOX_CLOCK_AT = null, BOX_CLOCK_RAF = null;",
+        "function boxNow(){ return CLOCK; }",
+        "function requestAnimationFrame(fn){ FRAMES.push(fn); return FRAMES.length; }",
+        "function cancelAnimationFrame(n){ FRAMES[n - 1] = null; }",
+        "function sendDecision(kind, id){ SENT.push([kind, id]); }",
+        "function sfx(cue){ CUES.push(cue); }",
+        "function sfxWake(){}",
+        "var document = {querySelector: function(){ return DRAWN; }};",
+        "function el(tag, cls, css, parent){ var n = {tag: tag, cls: cls || '', css: css || {},"
+        "   kids: [], style: {}}; if (parent) parent.kids.push(n);"
+        "   if (cls === 'rpclock') DRAWN = null;"
+        "   if (!cls && parent && parent.cls === 'rpclock') DRAWN = n;"
+        "   if (css && css.width) n.style.width = css.width; return n; }",
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "seatLabel"),
+        _function(tmpl, "roundEndAsked"),
+        _function(tmpl, "confessionLabel"),
+        _function(tmpl, "confessionAnswers"),
+        _function(tmpl, "boxDecline"),
+        _function(tmpl, "startTheBoxClock"),
+        _function(tmpl, "stopTheBoxClock"),
+        _function(tmpl, "boxClockLeft"),
+        _function(tmpl, "runTheBoxClock"),
+        _function(tmpl, "drawBoxClock"),
+        "function draw(key, told){ var block = {cls: 'rpblock', kids: []};"
+        "  drawBoxClock(block, key, told);"
+        "  return block.kids.filter(function(k){ return k.cls === 'rpclock'; }).length; }",
+        "function tick(ms){ CLOCK += ms; var due = FRAMES; FRAMES = [];"
+        "  due.forEach(function(fn){ if (fn) fn(); }); }",
+    ])
+    got = _node(pre, "(function(){"
+                     "  var out = {};"
+                     "  out.hidden = draw('confession_boxes', false);"
+                     "  out.otherQuestion = draw('start_player_selection', true);"
+                     "  out.shown = draw('confession_boxes', true);"
+                     "  out.startedAt = BOX_CLOCK_AT;"
+                     "  tick(0);"
+                     "  out.full = DRAWN.style.width;"
+                     "  tick(BOX_CLOCK_MS / 2);"
+                     "  out.half = DRAWN.style.width;"
+                     "  out.sentSoFar = SENT.slice();"
+                     "  tick(BOX_CLOCK_MS / 2);"
+                     "  out.sent = SENT.slice(); out.cues = CUES.slice();"
+                     "  out.running = BOX_CLOCK_AT;"
+                     "  return out; })()")
+
+    assert got["hidden"] == 0, "a hidden block carries a clock, which runs out unread"
+    assert got["otherQuestion"] == 0, "the start player's question carries a clock"
+    assert got["shown"] == 1, "the Box's question carries no clock"
+    assert got["startedAt"] is not None, "the clock was drawn and never started"
+    assert got["full"] == "100.00%", "the clock does not begin full: %r" % got["full"]
+    assert got["half"] == "50.00%", (
+        "halfway through, the line is at %r rather than half" % got["half"])
+    assert got["sentSoFar"] == [], "the clock answered before it had run out"
+    # ---- AND AT ZERO IT PRESSES THE ENGINE'S OWN DECLINE, with the cue a pressed answer makes.
+    assert got["sent"] == [["action", "box:decline"]], (
+        "the clock ran out and sent %s" % got["sent"])
+    assert got["cues"] == ["select"], "the clock answered in silence: %s" % got["cues"]
+    assert got["running"] is None, "the clock is still running after it answered"
+
+    # ---- AND REDRAWING THE BLOCK DOES NOT WIND IT BACK, which is the failure that makes a clock
+    # look perfect and never run out: the panel is redrawn whenever anything on the board renders,
+    # and a clock that started again each time would sit near full for ever.
+    again = _node(pre, "(function(){ draw('confession_boxes', true);"
+                       "  tick(BOX_CLOCK_MS / 2);"
+                       "  var half = DRAWN.style.width;"
+                       "  draw('confession_boxes', true);"
+                       "  tick(0);"
+                       "  var redrawn = DRAWN.style.width;"
+                       "  tick(BOX_CLOCK_MS / 2);"
+                       "  return {half: half, redrawn: redrawn, sent: SENT.slice()}; })()")
+    assert again["half"] == "50.00%"
+    assert again["redrawn"] == "50.00%", (
+        "redrawing the block put the clock back to %r, so it never runs out on a board that "
+        "renders while the question is open" % again["redrawn"])
+    assert again["sent"] == [["action", "box:decline"]], (
+        "the clock redrawn halfway did not run out on time: %s" % again["sent"])
+
+    # ---- AND A POSITION OFFERING NO DECLINE HAS NO CLOCK, so nothing can be sent.
+    only_yes = "\n".join([pre, "LEGAL = {action: [%s]};" % json.dumps(offers[1])])
+    bare = _node(only_yes, "(function(){ var drew = draw('confession_boxes', true);"
+                           "  tick(BOX_CLOCK_MS * 2);"
+                           "  return {drew: drew, sent: SENT.slice()}; })()")
+    assert bare["drew"] == 0, "a question with no decline on offer still carries a clock"
+    assert bare["sent"] == [], "the clock answered with %s, which nobody offered" % bare["sent"]
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 
@@ -19541,6 +19663,11 @@ def _record_prelude(tmpl: str) -> str:
         "function sfx(cue){ CUES.push(cue); }",
         "function sfxWake(){}",
         _function(tmpl, "drawRoundLead"),
+        # THE CLOCK IS STUBBED HERE AND GUARDED OF ITS OWN. These cases are about the buttons --
+        # which answers are offered, what they say, and what a press sends -- and the line that
+        # counts a Confession Box down is a different claim with a different sandbox. Running the
+        # real one here would need a clock, a frame loop and a document, for nothing asked about.
+        "function drawBoxClock(){}",
         _function(tmpl, "drawRoundAnswers"),
         "function asked(seat, offers, box){"
         " BETWEEN = seat === null ? null : {seat: seat};"
