@@ -859,29 +859,52 @@ def test_one_board_is_drawn_and_it_opens_on_the_acting_seat(page):
     assert body.count('box.id = "mine"') == 1, "more than one board is drawn"
 
 
-def test_the_alms_row_holds_a_disc_for_every_seat_the_build_allows(page):
-    """FOUR SEATS CAN SHARE ONE ROW, and the row is sized for exactly that.
+def test_a_disc_is_as_big_as_its_row_can_hold_at_every_table(page, geo_dict):
+    """FOUR SEATS CAN SHARE ONE ROW, and the box they share is sized for exactly four.
 
-    `.am-discs` is a fixed width with a fixed gap, so a fifth disc would not wrap or widen it --
-    it would overflow the frame silently, which is the kind of thing that looks like a rendering
-    glitch and is a counting error. seat_tables() refuses more than four seats, so the two halves
-    hold together; this asserts the arithmetic rather than the eye, because at four the row fits
-    to the pixel and there is nothing left to see.
+    IT WAS ONE NUMBER FOR EVERY TABLE. Twelve is what four discs and three gaps fit in, and it was
+    what two seats got as well -- two small discs and half an empty box. Asked for bigger, and the
+    room is there: the box keeps its width whatever the table is, because a row that narrowed with
+    the table would move the arrow at its end from game to game.
 
-    Falsify: shrink the row without shrinking the discs; grow a disc without growing the row;
-    let the build accept a fifth seat.
+    SO THE SIZE IS A FACT ABOUT THE GAME. The box divided between the seats actually at the table,
+    stopped at the row's height less the margin geometry names -- a disc taller than its row is
+    clipped by it, and one exactly as tall touches the border top and bottom and reads as a bar.
+
+    AND FOUR IS STILL THE TIGHT CASE, which is why it is checked to the pixel: at four the row is
+    full and there is nothing left to see by eye.
+
+    Falsify: fix the size again; let it exceed the row; let four overflow the box; let a fifth
+    seat through the build.
     """
-    import re
+    R = geo_dict["alms"]
+    sizes = _node(_function(page, "almsDiscSize") + "\nvar R = %s;" % json.dumps(R),
+                  "([2, 3, 4].map(function(n){ return almsDiscSize(R, n); }))")
+    for seats, disc in zip((2, 3, 4), sizes):
+        assert disc >= 1, "a disc at %d seats comes out at %d" % (seats, disc)
+        assert disc <= R["rowH"] - R["discMargin"] * 2, (
+            "a disc at %d seats is %d in a row %d tall with a %d margin"
+            % (seats, disc, R["rowH"], R["discMargin"]))
+        wide = seats * disc + (seats - 1) * R["discGap"]
+        assert wide <= R["discsW"], (
+            "%d discs of %d with %dpx gaps come to %d in a box %d wide"
+            % (seats, disc, R["discGap"], wide, R["discsW"]))
+    # ---- A SMALLER TABLE GETS A BIGGER DISC, which is the whole of what was asked for.
+    assert sizes[0] > sizes[2], (
+        "two seats get %d and four get %d, so the room a small table has is still going unused"
+        % (sizes[0], sizes[2]))
+    # ---- AND AT FOUR THE BOX IS FULL TO THE PIXEL.
+    assert 4 * sizes[2] + 3 * R["discGap"] == R["discsW"], (
+        "four discs of %d leave %d of the box unused"
+        % (sizes[2], R["discsW"] - (4 * sizes[2] + 3 * R["discGap"])))
+
+    # ---- AND THE STYLESHEET TAKES ITS SIZE FROM THAT RATHER THAN FROM A NUMBER OF ITS OWN.
     block = page[page.index("/* ---- the alms table"):page.index(".bgrid{")]
-    row = re.search(r"\.am-discs\{[^}]*width:(\d+)px", block)
-    disc = re.search(r"\.am-disc\{[^}]*width:(\d+)px", block)
-    gap = re.search(r"\.am-discs\{[^}]*gap:(\d+)px", block)
-    assert row and disc and gap, "the disc row's sizes are no longer declared where this reads"
-    seats = 4
-    wanted = seats * int(disc.group(1)) + (seats - 1) * int(gap.group(1))
-    assert int(row.group(1)) == wanted, (
-        "the row is %spx and four discs of %s with %spx gaps come to %d"
-        % (row.group(1), disc.group(1), gap.group(1), wanted))
+    for rule, prop in ((".am-disc{", "var(--am-disc)"), (".am-discs{", "var(--am-discs-w)"),
+                       (".am-dot{", "var(--am-disc)")):
+        where = block.index(rule)
+        said = block[where:block.index("}", where)]
+        assert prop in said, "%s no longer takes its size from the board: %s" % (rule, said)
 
     # ---- AND THE BUILD WILL NOT HAND IT A FIFTH. The two halves of this are in different files
     # and neither is any use alone.

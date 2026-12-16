@@ -4194,6 +4194,62 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "one decision the round end's panel asks")
 
 
+@needs_node
+def test_the_frames_show_the_tile_on_north_when_nothing_is_chosen(tmpl, gen):
+    """Two black rectangles are not a board, and that is what the row was on a served game.
+
+    THE LAB BOARD HAS ALWAYS OPENED WITH A TILE CHOSEN and the served one never did, so the two
+    frames -- which are the biggest thing on the right-hand side -- came up empty with a
+    placeholder in them until somebody clicked the wheel. Reported from a new game.
+
+    NORTH BECAUSE THAT IS WHERE THE RING STARTS, and the tile there is whatever the deal put on
+    it: this asks the deal rather than naming a duty, so a board dealt differently shows its own.
+
+    A PREVIEW AND NOT A CHOICE. `select` refuses a press while no duty is chosen, which it did
+    before this and still does -- so what is added is pictures, not a selection, and the frames
+    say so under the pointer rather than promising a press that does nothing.
+
+    Falsify: show the chosen duty only; name a duty instead of asking the deal; keep showing
+    north's once a tile IS chosen.
+    """
+    at = [{"position": 1, "position_name": "north", "duty": "clerical", "tithe": None},
+          {"position": 2, "position_name": "north_east", "duty": "taxation", "tithe": None}]
+    pre = "\n".join([
+        "var DEAL = null;",
+        _function(tmpl, "dealFrom"),
+        _function(tmpl, "dutyAtFace"),
+        "var S = {duty: null};",
+        _function(tmpl, "framedDuty"),
+        "DEAL = dealFrom({duty_tiles: %s});" % json.dumps(at),
+    ])
+    got = _node(pre, "({ none: framedDuty(),"
+                     "   chosen: (S.duty = 'taxation', framedDuty()),"
+                     "   backToNone: (S.duty = null, framedDuty()) })")
+    assert got["none"] == "clerical", (
+        "with nothing chosen the frames show %r, and this deal puts Clerical on north"
+        % got["none"])
+    assert got["chosen"] == "taxation", (
+        "a chosen tile is not what the frames show: %r" % got["chosen"])
+    assert got["backToNone"] == "clerical"
+
+    # ---- AND IT IS THE DEAL'S ANSWER AND NOT A NAME WRITTEN HERE. Another deal, another tile.
+    other = [{"position": 1, "position_name": "north", "duty": "produce", "tithe": None}]
+    again = _node("\n".join([pre, "DEAL = dealFrom({duty_tiles: %s});" % json.dumps(other)]),
+                  "(S.duty = null, framedDuty())")
+    assert again == "produce", (
+        "the frames show %r on a board whose north carries Produce, so the tile is named rather "
+        "than asked for" % again)
+
+    # ---- AND A PRESS IS STILL REFUSED WHILE NOTHING IS CHOSEN, which is what makes it a preview.
+    chooses = _code(_function(tmpl, "select"))
+    assert "if (!takeable(S.duty)) return;" in chooses, (
+        "a press on a frame no longer asks whether the chosen tile may be taken, so the preview "
+        "would act as though north had been chosen:\n%s" % chooses)
+    assert "framedDuty" not in chooses, (
+        "the press reads the previewed tile, which would choose a tile nobody clicked:\n%s"
+        % chooses)
+
+
 def test_the_served_board_deals_from_the_position_before_it_keys_anything_to_it(tmpl):
     """THE ORDER IS THE WHOLE OF IT, and getting it wrong is silent.
 
@@ -4472,22 +4528,24 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "a phase with no line of its own leaves the board saying nothing at all: %r" % lost)
 
 
-def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, gen):
-    """THE SENTENCE SAYS WHICH GAME IT IS ASKING ABOUT, while there is not a round yet.
+def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
+    """THE PANEL IS THE INSTRUCTION DURING THE OPENING, so the line above the cards is not.
 
-    "Player 1 -- choose who begins the round" is the same words at the opening of a game and
-    at every round boundary after it, and the only other thing on screen that could tell the
-    two apart was the round number -- which reads 1 for the whole of the opening. So the
-    board asked its very first question in words indistinguishable from its hundredth.
+    IT USED TO NAME THE OPENING IN FRONT OF THE QUESTION -- "Setup · Player 1 — choose who begins
+    the round" -- because the words were otherwise indistinguishable from the same question at a
+    round boundary, and the only thing that could tell them apart was a round number that reads 1
+    for the whole of the opening. That was right while nothing else on the board said it.
 
-    AND THE CHAIR IS NAMED ONCE. phaseLine already puts it in front of a question no chip is
-    lit for, so a prefix that named it again would read "Player 1 -- Player 1 -- choose who
-    begins". Where a chip IS lit the line is an instruction with no name on it, and during
-    the opening the name is the point: the seats sow one after another and the board swaps
-    to each of theirs as they do, with nothing until now saying whose it was.
+    THE SETUP PANEL SAYS IT ALL NOW: whose decision it is, what is being decided, and the two
+    buttons it is decided with. So the line said the same sentence a second time in the one phase
+    where the board already had somewhere to put it. It is quiet instead, and starts speaking when
+    the game does -- which is also what makes the first turn's line mean something.
 
-    Falsify: drop the prefix; put it on a game under way; name the chair twice; name none at
-    a setup sow; return the prefix without the line.
+    AND THE ROUND BOUNDARY IS UNTOUCHED, which is the half this keeps: the same question in a game
+    under way has no panel and no prefix, and it is still the line's.
+
+    Falsify: speak during the opening; go quiet in a game under way; stop asking phaseLine, which
+    would silence the board in every phase rather than in this one.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -4538,28 +4596,20 @@ def test_the_opening_is_named_in_front_of_the_line_until_the_first_turn(tmpl, ge
 
     naming = ("BETWEEN = {phase: \"start_player_selection\", line: \"startPlayer\", "
               "seat: 0}; S.phase = null; ")
+    # ---- THE OPENING'S TWO PHASES, BOTH QUIET. Who begins is asked with no chip lit; the setup
+    # sow lights one. The panel is up through both of them.
     opening = ask(naming + "SETUP = {seat: 0};")
-    assert opening.startswith(word + " \u00b7 "), (
-        "the opening is not named in front of the line: %r" % opening)
-    assert said["startPlayer"] in opening, (
-        "the prefix arrived and the question it belongs to did not: %r" % opening)
-    assert opening.count("Player 1") == 1, (
-        "the chair is named twice, because phaseLine already names it when no chip is lit: "
-        "%r" % opening)
+    assert opening == "", (
+        "the line speaks over the setup panel, which is already asking: %r" % opening)
+    sowing = ask("S.phase = GEO.sowPhase; SETUP = {seat: 1};")
+    assert sowing == "", "the line speaks over a setup sow: %r" % sowing
 
-    # THE SAME QUESTION AT A ROUND BOUNDARY IS NOT THE OPENING, and says so by not saying it.
+    # ---- AND THE SAME QUESTION IN A GAME UNDER WAY IS STILL THE LINE'S, which is what says the
+    # silence is about the panel and not about the question.
     boundary = ask(naming + "SETUP = null;")
-    assert word not in boundary, "a round boundary is announced as the opening: %r" % boundary
     assert said["startPlayer"] in boundary and "Player 1" in boundary, (
         "the round-boundary line lost the chair or the question: %r" % boundary)
-
-    # AND A SETUP SOW LIGHTS A CHIP, so its line is an instruction with nobody in it and the
-    # chair is this prefix's to name. Seat two, so a prefix hard-coded to the first chair
-    # cannot pass.
-    sowing = ask("S.phase = GEO.sowPhase; SETUP = {seat: 1};")
-    assert sowing.startswith(word + " \u00b7 Player 2 \u2014 "), (
-        "a setup sow does not say whose sow it is: %r" % sowing)
-    assert said["sowOpen"] in sowing, "the sow's own instruction has gone: %r" % sowing
+    assert word not in boundary, "a round boundary is announced as the opening: %r" % boundary
 
     # AND A SOW IN A GAME UNDER WAY IS THE INSTRUCTION AND NOTHING ELSE.
     live = ask("S.phase = GEO.sowPhase; SETUP = null;")
@@ -7003,9 +7053,16 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
     assert 'a.art.replace("art:", "ineligible:")' in body, (
         "the third picture is not found the way the second one is, by its key's prefix")
     rend = _code(_function(tmpl, "render"))
-    assert 'classList.toggle("locked", !takeable(S.duty)' in rend, (
+    assert '!takeable(S.duty)' in rend.split('classList.toggle("locked"')[1][:120], (
         "the lock is not lifted off the one rule, so the cards can say one thing while the "
         "press does another: %s" % rend)
+    # AND A PREVIEW CLAIMS NEITHER STATE. With no duty chosen the frames show the tile on north,
+    # so the row is not two black rectangles -- and charcoal there would be answering "are your
+    # people on the tile you chose" over a tile nobody has chosen.
+    assert 'classList.toggle("locked", !!S.duty' in rend, (
+        "the lock is claimed over a preview, which is a question nobody asked: %s" % rend)
+    assert 'classList.toggle("preview", !S.duty)' in rend, (
+        "the frames do not say when they are standing for nobody's choice: %s" % rend)
     assert "eligible(" not in rend.split('classList.toggle("locked"')[1][:120], (
         "the lock is back on eligible() alone, which answers true in every phase but one -- so "
         "the charcoal layer would be invisible wherever the board is not asking for an action")
@@ -17267,6 +17324,9 @@ def test_a_one_action_duty_lends_its_second_frame_to_a_building(tmpl):
         'var DUTIES = {taxation: {actionA: {name: "Taxation"}, actionB: {}, actions: 1},'
         ' clerical: {actionA: {name: "Devotion"}, actionB: {name: "Silversmith"}, actions: 2}};',
         "function dutyOf(slug){ return DUTIES[slug]; }",
+        # WHICH DUTY THE FRAMES ARE SHOWING, which slotSpare asks now: the chosen one, or the
+        # tile on north when none is chosen. These cases all choose one.
+        _function(tmpl, "framedDuty"),
         _function(tmpl, "slotSpare"),
         "function takeable(){ return true; }",
         "function sfx(){} function sfxWake(){} function render(){}",
