@@ -655,6 +655,15 @@ five and numbers nothing there. Start Player asks and then says who begins; Setu
 along it is — the length of the engine's own `setup_sow_completed_by` — and names the seat the
 table is waiting on.
 
+**And the status line above the cards goes quiet while that panel is up.** It used to name the
+opening in front of the question — "Setup · Player 1 — choose who begins the round" — because the
+words are otherwise the same at the opening and at every round boundary, and the only thing that
+could tell them apart is a round number that reads 1 for the whole of the opening. The panel says
+all of it now, including the buttons it is decided with, so the line was the same sentence a second
+time in the one phase where the board already had somewhere to put it. It starts speaking when the
+game does. The round's own word still reads "Setup" where the number goes, which is what keeps the
+two apart.
+
 **The panel cannot grow, so the record has to fit.** 247 pixels, and a multicol that runs out of
 room does not clip or scroll: it opens a third column off the right edge and what is left of the
 record is simply not on the board. Nothing throws and nothing logs. `tests/test_round_end_panel_fits.py`
@@ -748,32 +757,140 @@ carries it, so a tile never shows the two neutral acolytes the rules do not allo
 the press that sent the decision and by nothing else: the first draw and a restart are the board
 arriving at a position rather than somebody moving something.
 
+**Which block the walk hangs under is asked of the movement and not of the heading.** The engine
+files each movement under one of the book's five steps by its NUMBER, and the page spent a week
+comparing that number with the block's English — false at every step of every round end, so the
+groups stood still through the whole telling while the panel reported them moved. Nothing threw.
+Both guards on it passed, because each wrote its own movement to drive the page with and each
+wrote the shape the page expected rather than the shape the engine publishes. The lesson is in the
+pitfalls below.
+
+#### Told a step at a time
+
+The engine resolves the whole round end inside the action that triggers it, so the panel is not a
+feed being followed: by the time the board is handed anything, every step has run and both figures
+are standing on their destinations. The telling is a **retelling**, and everything in it is already
+true.
+
+The blocks are revealed in the book's order a beat and a half apart. All five are laid out from the
+first frame and hidden until told, because the record is two columns filled in order and a block
+that *appeared* would re-split them — everything after it jumping to the other column, which reads
+as the panel rearranging itself rather than as a round end being told. The beat has been slowed
+twice by eye: two seconds a step at first, because a step with nothing to show waited once in the
+caller and once in the mover; one second once that was fixed; and a second and a half now, because
+five lines of a record in five seconds is quicker than anyone reads a line they have not seen.
+
+**Skipping costs nothing, because there is nothing in a retelling to cancel.** The way past sits in
+the panel's header beside the round, with Escape as its key, and only while there is telling left —
+a control on a board that is doing nothing is a question about what it skips. It takes the walk off
+the board and lands the Merchant where the position already had him; his pending arrival then finds
+him there and does nothing, which is why the landing sets the tile first.
+
+A whole season end at three players runs about thirteen and a half seconds: the cap at 0.0, the
+Ship at 1.6, Season End at 3.2 with the Alms figure down at 3.6 and the track clear at 4.2, the two
+groups walking at 4.8 and 6.4, the Merchant's block at 9.2 with his wagon landing at 12.0, and the
+start player's question at 13.6.
+
+#### Nothing moves before the step that moved it
+
+The position holds the end of the round and the record takes those thirteen seconds to reach it, so
+everything the round end did is on the board before the line that explains it. Three things are
+held back, and each needs something the position cannot say.
+
+**The Merchant stands on the tile he set out from.** `MERCHANT_ADVANCE` names both ends and the
+feed publishes the one the position cannot. Without that the board drew his arrival at once and the
+telling snapped him backwards four blocks later to roll the wagon — the move shown twice, the
+second time in reverse. He is stood back before the first block is told, so the step only rolls him
+and the landing is the tile the position had all along.
+
+**And the board had never asked where he was.** Every served position set the wagon to the layout
+page's opening tile — Taxation, wherever Taxation happens to be dealt — while the state record had
+carried his ring position since there was a record. A game whose deal put Taxation anywhere else
+drew the Merchant on the wrong tile for the whole game. He is read off the position now and keyed
+by duty, which is what every other drawing of him is keyed by.
+
+**The Alms figure is off the table until its own step, and goes down half a second after it.** That
+needs the feed to say whether a figure is coming at all, not just who won: a season end names a
+winner every time and moves an acolyte only when the abbey has one to give and the table has room.
+`ALMS_SEASON_REWARD` carries the engine's word for it. It lands with `sfx("place")`, the cue a sown
+acolyte and the walk's own landing use, because the three are one thing happening.
+
+**The track clears half a second behind the figure, and that one did need the engine.** Not because
+of animation — a delay is still a thing drawn, and to hold the discs where they stood the board has
+to know where they stood, which the position cannot say because the clearing happens inside the
+same action. `ALMS_RESET` carried `reset_to` and nothing about where it reset *from*; it names the
+row each seat stood on now, in seat order. The clearing is timed from the step rather than chained
+to the figure, because a season end with an empty abbey clears the track and places nothing — a
+chained clear would wait for a figure that is not coming.
+
+#### One sequence, told once
+
+A round end spans several decisions: the engine does all the work in the first, then stops to ask
+the Confession Box of every seat that can reach one, and finally who begins the next round. Two
+things follow, and both were found by playing.
+
+**The reading is built from the whole sequence, not the last press.** Handed `last_events`, the
+panel was told at the second pause that the cap had not spoken, the Ship had not moved and the
+Merchant had stayed where he was — four of five blocks going quiet and filling in again as the next
+seat answered. `Session.round_end_events` keeps every event since the position last stood outside
+the start-player phases and empties the moment it leaves them. It is not a second transcript: the
+whole game's events belong to the transcript, and this is the span the panel draws.
+
+**And the board tells it once.** Each press comes back with the same round end one step further on,
+so a board that told the sequence on every position wound the record back to the cap and walked the
+neutral groups a second time over a board where they had already arrived. The round is what names a
+telling — the Ship advances once, inside the sequence — so every pause of one round end reads the
+same round and the next reads another.
+
+#### The clock on the Box's question
+
+Ten seconds, drawn as a line under the answers that runs out, and at zero the board presses the
+Decline the engine is offering. The Box is the one question a round end asks of a seat that may
+have nothing to think about, so a table waiting on somebody who decided ten seconds ago is what it
+is for; who begins the next round is a real choice and carries no clock.
+
+The press it makes is the same `decision_id` the button beside it carries, never one the page
+assembled, so a position where declining is not on the table has no clock drawn at all. Two things
+about it would have made it look right and be wrong: it starts when the block is actually told, not
+when the board takes the position — the record lays out all five blocks from the first frame, so
+the answers sit in the page for the whole of a thirteen-second telling — and its width is computed
+from the moment it started rather than animated by a keyframe, because the panel is redrawn
+whenever anything on the board renders and a keyframe would restart every time.
+
+#### Where the Confession Box is hired, which is not in a turn
+
+The board's three hire moments are a **turn's**: before the sow, after it and before the action,
+and once the action is chosen. The Box is taken in the round end's own sequence, after the last
+turn of the round, with nobody's turn running — so it is in none of them, and
+`HIRED_OUTSIDE_A_TURN` says so. It sat in the end-of-turn window beside the Guild and the Library
+for as long as the window existed, which is a true answer to "when can a hire of this still be
+reached" only if the moments of a turn are the only moments there are; the board papered over it
+with a map of one building written on the page.
+
+A set rather than an absence, because "in no window" and "hired, and not in a turn" are different
+claims — the first is what a building added to the catalogue and forgotten looks like, and the
+guard that catches that is worth keeping. Nothing changes about what is legal: these sets are the
+board's hint about when a hire is still worth making, and the engine holds no state for them.
+
+And the card carries no hire press, because the panel is where its question is asked. Every other
+card keeps its press and wears it grey where the hire cannot be made — the confirm's rule, which
+this followed only after the fact that a press which is simply absent cannot say "not yet".
+
 #### What is still planned
 
-**The sequence is paced by the position arriving, not by the animations.** The intent is that a
-step which moves something starts that movement and waits for it, and the panel advances when the
-movement lands. The neutral walk already paces itself that way internally — the next figure lifts
-when the last one lands — but nothing connects it to the panel's own blocks, so the walk runs when
-the position arrives rather than when the record reaches Season End. That join is the piece that
-makes the rest possible.
+**The Merchant's wagon is waited on by a clock and not by its arrival.** The telling holds for the
+wagon's own two numbers and continues; the intent was that the step resolve when the marker reaches
+the next Duty tile, so a slow frame cannot leave the panel claiming a move that is still in flight.
+Everything else the telling waits for resolves on the thing itself.
 
-**4 Merchant.** Starting the step would start the Merchant's own animation, and the sequence would
-continue when the marker reaches the next Duty tile — resolving on arrival rather than on a clock,
-so a slow frame cannot leave the panel claiming a move that is still in flight.
+**The Alms figure appears rather than walking.** It was deferred deliberately and the step reads as
+two things either way, but the walk from the abbey to the season's space is the movement the engine
+already describes — `ALMS_SEASON_REWARD` carries `moved`, `from_pool: abbey`, `to_pool: alms_table`
+and the running count, and with an empty abbey says `forfeited` with `reason: no_abbey_acolyte`.
 
-**3 Season End's other movement.** The winner's acolyte walks from the abbey to the Alms table's
-space for this season — season 1 the bottom dashed space, and so on up — with one of the sounds an
-acolyte makes when it is sown. The engine already settles it: `ALMS_SEASON_REWARD` carries `moved`,
-`from_pool: abbey`, `to_pool: alms_table` and the running `alms_table_acolytes`, and with an empty
-abbey the winner forfeits it — the event then says `forfeited` with `reason: no_abbey_acolyte`. So
-there is a case where the step resolves and NOTHING walks, and the panel has to say so rather than
-hold a beat for a movement that is not coming.
-
-**What the feed would need for either.** `moves` carries each movement's step, what moved, which
-group it belonged to, and the two positions it went between, named by the engine's own
-`board_positions` table. The neutral walk is drawn from that and needs nothing more. What is
-missing is the Merchant's arrival and `ALMS_SEASON_REWARD` in the same shape, and a panel that
-advances on them rather than on the position arriving.
+**And a draw that throws still says nothing**, which is not about this panel and bit through it
+twice. See the pitfalls below: the note line is where an exception mid-draw belongs, and until it
+goes there a half-drawn board looks like a layout bug and gets reported as one.
 
 ## How the board narrows: the seam, before and after
 
@@ -998,6 +1115,42 @@ the single most recurrent failure in this repository's tests: `drawHirePress` co
 `hireableNow`, a click ever crossing the sow, the page reading `GEO.marks.icon` — each had a green
 test of the underlying predicate and nothing checking the caller. Mutation-test the call site, not
 just the arithmetic.
+
+**A guard that writes the other side of a seam cannot see the seam come apart.** The worse form of
+the above, and it has happened twice. The round end's movements name their step by the book's
+number; both guards on the page's handling of them invented a movement of their own, wrote
+`{"step": "Season End"}`, and so agreed with a page comparing a number against a heading. Every
+mutation was killed inside a world the guards had built, and the neutral groups stood still in
+every game. Where a guard needs the other side's data, read it from the other side — out of the
+engine's source if the lane cannot import it — rather than writing down what it is expected to be.
+
+**A draw that throws stops silently, and the board has no way to say so.** `render` and `drawGrid`
+clear things early and place things late, so an exception in the middle leaves whatever was cleared
+cleared and whatever was unplaced unplaced — and nothing on screen says anything happened. One
+stale count inside `drawRoundPanel` was reported as two unrelated faults, "the duty action frames
+render as black" and "the icons are moved to the left": the frames are emptied early and refilled
+late, and `placeControlColumn` sets the left of the control column AND of the round line at the
+very end, so both kept their static position on top of each other. *This should be fixed:* the note
+line already exists for "a thing the game did that this board cannot show", and an exception
+mid-draw belongs in it. Until it is, a half-drawn board looks like a layout bug.
+
+**State left over from a previous draw is invisible to a guard that hands the page a payload.**
+The same fault: `ROUND_END_TOLD` is a count of told steps that outlived the reading it counted, so
+`tellingRoundEnd()` answered yes over a null reading. Driven by handing the page fresh positions it
+never happened, because a fresh page has nothing left over — it reproduces only by PRESSING, which
+is what a player does. `tests/test_board_plays_through_the_opening.py` is the answer: it starts the
+real server, opens the real page, plays the opening by pressing, and asserts that nothing threw,
+that the frames still hold their pictures and that neither the control column nor the round line
+has moved. It is a negative test on purpose — a board that half-draws passes every guard that asks
+it what it drew.
+
+**The board's three hire moments are a turn's, and between turns there are none.** `hireMoment()`
+works them out from what the player has done on the board, and a served position resets that — so
+every position taken between turns answered "before the sow", the start of a turn that was not
+running. Reported as the Dormitory shimmering during a round end: its one window is the start of a
+turn, and the light means "this is the last moment to take it". It was also offering hires of three
+buildings at a table where nobody had a turn. `BETWEEN` is the state that says so, and a sow in
+progress has always had the same answer for the same reason: there is no moment to name.
 
 **Two copies of the same arithmetic will disagree.** The hand's row geometry was spelled out once
 in the drawing and once in its guard; a `Math.round` in one of them made five acolytes overflow a
