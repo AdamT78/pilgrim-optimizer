@@ -3234,7 +3234,26 @@ function statusLine(){
   // a wrapper that stopped calling it would leave the board silent in every phase rather than in
   // this one.
   if (SETUP) return "";
+  // AND IT SAYS NOTHING WHILE THE ROUND END'S RECORD IS UP, for the same reason and about the
+  // same sentence. "Player 2 - choose who begins the round" is the panel's own Start Player
+  // block, with the seat on a line of its own and a button for every answer; the line above the
+  // cards was saying it a second time from the moment the sequence started. The round end asks
+  // its questions where it tells its story.
+  if (roundEndIsUp()) return "";
   return said;
+}
+
+// WHETHER THE PANEL IS CARRYING A ROUND END RATHER THAN THE ROUND'S STANDING FACTS.
+//
+// THE STEPS ARE WHAT SAYS SO, not the phase. A game opens at the phase a round ends at, and a
+// round being played has a reading with no steps in it -- so this asks the one thing that is
+// true of a record and false of everything else: that there is a record to draw.
+//
+// NOT `tellingRoundEnd()`, WHICH IS A DIFFERENT QUESTION. That one counts how much of the
+// sequence has been told and goes false the moment the last step lands; the record stands on the
+// panel after that, with its question still open, until the next position arrives.
+function roundEndIsUp(){
+  return !!(ROUND_END && ROUND_END.steps && ROUND_END.steps.length);
 }
 // WHAT A CONTROL IS CALLED, from the same wording the tooltip and the icon lab read.
 // AND THE CONFIRM SAYS WHICH BOUNDARY IT CROSSES. The other two marks are one thing each and
@@ -11669,6 +11688,18 @@ function nameLine(){
   // lines above and the field belongs to the box that is chosen: `putResourcesDown` empties it on
   // every change of action, so a name standing here was pressed under this one.
   if (S.named) return null;
+  // AND A QUESTION WITH NO ANSWER ON OFFER SAYS THAT INSTEAD OF ASKING IT. "Donate Building --
+  // choose a building" over a player who has never built one is the board asking for something
+  // that cannot be given; which buildings may be donated is the offers' own answer, so an empty
+  // set is the board's cue rather than a count it has to keep.
+  //
+  // BY QUESTION, because the two this line serves are not the same sentence: nothing to donate
+  // and nothing to build are different facts about different piles. A question with no empty
+  // wording keeps the one it had, which is what the other will do until it has one of its own.
+  if (!Object.keys(namedOnOffer(q)).length){
+    var none = q === "donated_building" ? GEO.lines.nothingToDonate : null;
+    if (none) return name + " \u2014 " + none;
+  }
   return name + " \u2014 " + GEO.lines.nameABuilding;
 }
 

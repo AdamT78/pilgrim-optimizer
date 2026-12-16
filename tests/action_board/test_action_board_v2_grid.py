@@ -4590,6 +4590,10 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
+        # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
+        # both have to be here or statusLine throws rather than answering.
+        "var ROUND_END = null;",
+        _function(tmpl, "roundEndIsUp"),
         _function(tmpl, "statusLine"),
     ])
 
@@ -4619,6 +4623,23 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
     # AND A SOW IN A GAME UNDER WAY IS THE INSTRUCTION AND NOTHING ELSE.
     live = ask("S.phase = GEO.sowPhase; SETUP = null;")
     assert live == said["sowOpen"], "a sow in round 9 is dressed as the opening: %r" % live
+
+    # ---- AND IT GOES QUIET FOR THE ROUND END'S RECORD FOR THE SAME REASON. "Player 2 - choose
+    # who begins the round" is the panel's own Start Player block, with the seat on a line of its
+    # own and a button for every answer, and the line above the cards was saying it a second time
+    # from the moment the sequence started.
+    telling = ask(naming + "SETUP = null; ROUND_END = {steps: [{}, {}]};")
+    assert telling == "", (
+        "the line speaks over the round end's record, which is already asking: %r" % telling)
+    # ---- AND THE RECORD IS WHAT SILENCES IT, NOT THE PHASE. A round being played carries a
+    # reading with no steps in it, and the same question with no record up is still the line's --
+    # which is what says the silence is about the panel and not about the phase it stands in.
+    nothing = ask(naming + "SETUP = null; ROUND_END = {steps: []};")
+    assert said["startPlayer"] in nothing, (
+        "a reading with no record in it silences the line anyway: %r" % nothing)
+    after = ask("S.phase = GEO.sowPhase; SETUP = null; ROUND_END = null;")
+    assert after == said["sowOpen"], (
+        "the line does not start speaking again once the record is gone: %r" % after)
 
 
 def test_a_served_board_crosses_only_inside_a_turn_it_is_assembling(tmpl, gen):
@@ -7210,6 +7231,8 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         _still_to_choose_quiet(tmpl),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
+        "var ROUND_END = null;",
+        _function(tmpl, "roundEndIsUp"),
         _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
@@ -20664,3 +20687,59 @@ def test_a_draw_that_falls_over_is_watched_and_not_caught(tmpl):
     # ---- AND NOTHING THAT WAS ALREADY ON THE LINE IS LOST.
     assert "a build note" in said["line"] and "a dressing note" in said["line"], (
         "reporting trouble dropped what the line already carried: %r" % said["line"])
+
+
+@needs_node
+def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
+    """"Donate Building - choose a building" over a player who has never built one.
+
+    THE BOARD WAS ASKING FOR SOMETHING THAT CANNOT BE GIVEN. A seat donates a building it built,
+    and until Construct Building exists nobody has built one -- so the sentence was an
+    instruction with no possible answer, and nothing on the board said why pressing cards did
+    nothing.
+
+    ASKED OF THE OFFERS AND NOT COUNTED. Which buildings may be donated is a rule the engine
+    weighs, and the turns still standing are its answer; an empty set of them is what "none"
+    means here, so the board reads the offers it already has rather than keeping a count of its
+    own that could disagree with them.
+
+    AND BY QUESTION, because this line serves two. Nothing to donate and nothing to build are
+    different facts about different piles, and one sentence for the two would be wrong about
+    whichever it was not written for; the other keeps the sentence it had until it has one of
+    its own.
+
+    Falsify: say it for both questions; say it when something IS on offer; keep asking when
+    nothing is.
+    """
+    lines = geo.as_dict()["lines"]
+    said = _node("\n".join([
+        "var LIVE_TURN = [], OFFERS = [], RESOLUTION = null;",
+        "var S = {duty: 'give_alms', slot: 'actionA', named: null};",
+        "var GEO = {lines: %s};" % json.dumps(lines),
+        "function dutyOf(){ return {actionA: {name: 'Donate Building'}}; }",
+        "function chosenResolution(){ return RESOLUTION; }",
+        "function liveStillOffered(){ return OFFERS; }",
+        _function(tmpl, "namedOnOffer"),
+        _function(tmpl, "nameLine"),
+        "function at(resolution, offers){ RESOLUTION = {resolution: resolution};"
+        "  OFFERS = offers; LIVE_TURN = offers.length ? offers : [{}];"
+        "  return nameLine(); }",
+    ]), """({
+      donateWith: at("give_alms_donate_building", [{answers: {donated_building: "chapel"}}]),
+      donateNone: at("give_alms_donate_building", []),
+      buildNone: at("construct_building", []),
+      buildWith: at("construct_building", [{answers: {built: "mill"}}])
+    })""")
+
+    assert said["donateWith"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+        "a donation with a building on offer no longer asks for one: %r" % said["donateWith"])
+    assert said["donateNone"] == "Donate Building \u2014 " + lines["nothingToDonate"], (
+        "a donation with nothing on offer still asks for a building: %r" % said["donateNone"])
+    assert "no buildings" in lines["nothingToDonate"], (
+        "the sentence for having none no longer says so: %r" % lines["nothingToDonate"])
+    # ---- AND THE OTHER QUESTION IS NOT GIVEN THE DONATION'S SENTENCE.
+    assert said["buildNone"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+        "building with nothing on offer is told it has nothing to DONATE: %r"
+        % said["buildNone"])
+    assert said["buildWith"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+        "the build question stopped asking: %r" % said["buildWith"])
