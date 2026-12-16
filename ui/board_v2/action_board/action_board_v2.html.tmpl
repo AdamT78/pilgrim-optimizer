@@ -17,6 +17,11 @@
    and still guarded, because they may come back. Nothing on this page loads them. */
 :root{
   --ink:#e2d7bc; --dim:#968e7c; --line:#c9b27a; --faint:#2c2924;
+  /* HOW FAR A ROW'S FIRST COLUMN IS INSET FROM ITS BOX'S OWN EDGE. A swatch on the content edge
+     reads as the start of the frame rather than as the start of a row. Two boxes in the free
+     column begin with the same cube -- the seat table's rows and the player board's header --
+     and they stand under each other only while both take this one number. */
+  --row-inset:8px;
   /* THE EDGE OF A THING YOU CAN CHOOSE, AT REST AND UNDER THE POINTER. --line already named the
      third state, and these two were literals in .dcell while the rectangles were the only object
      on this board with three states to say. The action cards and the Tithe box have them now, so
@@ -848,7 +853,13 @@ body.measuring #canvaskeys{display:block}
   padding:12px 18px 14px;font:14px/1.5 Georgia,serif;color:#e2d7bc;
   --pm-num-face:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #mine *{box-sizing:border-box}
-#mine .pm-h{display:flex;align-items:center;gap:9px;margin:0 0 10px}
+/* AND THE BOARD'S OWN CUBE STANDS UNDER THE TABLE'S, not eight pixels to the left of it. The two
+   boxes are the same width at the same x and both inset their contents by the same padding, so
+   the only thing between the two cubes was the table's first-column inset -- which the board's
+   header had no share in. It takes the same number now rather than a number that matches it.
+   The counters below keep the box's own edge: what the eye follows between these two boxes is
+   the cube and the name beside it. */
+#mine .pm-h{display:flex;align-items:center;gap:9px;margin:0 0 10px var(--row-inset)}
 #mine .pm-swatch{width:11px;height:11px;border-radius:3px;background:var(--pm-seat);flex:0 0 auto}
 /* AND THE SAME MARK ON THE BOARD'S OWN CUBE, which carries it only while the board being looked
    at IS the one playing. On somebody else's board that cube is THEIR colour, and lighting it
@@ -1009,13 +1020,13 @@ body.measuring #canvaskeys{display:block}
 /* THE FIRST COLUMN IS INSET. A swatch on the panel's own content edge reads as the start of
    the frame rather than as the start of a row, and the eye loses which colour belongs to which
    name. The header moves with it so the two stay on one line. */
-#seats th.st-w{text-align:left;padding-left:8px}
+#seats th.st-w{text-align:left;padding-left:var(--row-inset)}
 /* TABULAR FIGURES, because this is a column of numbers to compare down rather than words to
    read across -- and Georgia's own figures are old-style, so without this the counters in one
    column sit at four different heights. */
 #seats td{font:14px/17.5px Georgia,serif;color:#879099;font-variant-numeric:tabular-nums;
   text-align:right;padding:6px 0;border-top:1px solid #17150f}
-#seats td.st-w{text-align:left;padding-left:8px}
+#seats td.st-w{text-align:left;padding-left:var(--row-inset)}
 /* THE LIT ROW IS THE ONE WHOSE BOARD IS DRAWN, which is the acting seat until you choose
    another. This table was built with no control at all, on the argument that a row which could
    be pressed and changed nothing would be a control that lies -- true while the player board
@@ -1304,8 +1315,15 @@ __ORBIT_CSS__
 .rpfact + .rpfact{margin-top:26px}
 .rpfhead{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;
   color:var(--line);margin-bottom:6px}
-.rpwho{display:flex;align-items:center;gap:7px;font-size:15px;line-height:1.3;color:var(--ink)}
-.rpcube{width:11px;height:11px;border-radius:2px;display:inline-block;flex:0 0 auto}
+/* NAMES OF THEIR OWN, BECAUSE THIS PANEL ALREADY HAD A `.rpwho` AND A `.rpcube`. They dress the
+   "whose question it is" line in the round end's record -- 12px of the board's grey with a 9px
+   cube -- and these two arrived later under the same names, so the record's rules won and the
+   start player was quietly drawn at the record's size in the record's colour. Same panel, same
+   prefix, later rule: exactly what happened to the season sentence under `.rpclock`, and it got
+   past a guard that asked whether the line was tall enough rather than what it was drawn at.
+   See test_no_two_rules_in_this_panel_answer_to_one_name. */
+.rpfwho{display:flex;align-items:center;gap:7px;font-size:15px;line-height:1.3;color:var(--ink)}
+.rpfcube{width:11px;height:11px;border-radius:2px;display:inline-block;flex:0 0 auto}
 /* THE ENGRAVING IS PRESSED, SO IT IS A BUTTON AND NOT A PICTURE, and it wears the board's own
    focus ring rather than the browser's. The ink inside it is .bink, the stack's own mask, at
    the size geometry gives the stack -- the same drawing of the same object, not a copy of it. */
@@ -4952,9 +4970,14 @@ function drawPlayerBoard(){
   // AND WHETHER THIS IS THE SEAT WHOSE TURN IT IS. Looking at an opponent's board is a normal
   // thing to do and the board must not read as though it were theirs to play -- the line says
   // which it is, and names who is actually playing so the way back is obvious.
-  var sub = el("span", "pm-sub", null, head);
-  if (seat.acting) sub.textContent = "\u00b7 playing";
-  else {
+  // AND NOTHING BESIDE THE NAME WHEN THIS BOARD IS THE ONE PLAYING. The cube already says so,
+  // lit and half again its size, and a word repeating it is the second place to read the same
+  // fact. The OTHER half of this line stays: an opponent's board has to say that it is being
+  // looked at rather than played, and name who is playing instead, because that is the half the
+  // cube cannot carry -- on their board the cube is their colour and unlit, which is a thing you
+  // have to already know how to read.
+  if (!seat.acting){
+    var sub = el("span", "pm-sub", null, head);
     var who = GEO.players[SEATS.actingSeat];
     sub.textContent = "\u00b7 looking \u2014 "
                     + ((who && who.label) || "seat " + (SEATS.actingSeat + 1)) + " is playing";
@@ -6622,11 +6645,11 @@ function drawStandingFacts(rest){
   // says it where the round's other facts are, in the type the rest of the panel uses.
   var fact = el("div", "rpfact", null, col);
   el("span", "rpfhead", null, fact).textContent = "Start player";
-  var line = el("div", "rpwho", null, fact);
+  var line = el("div", "rpfwho", null, fact);
   var seat = SEATS ? SEATS.firstPlayerSeat : null;
   var player = (seat === null || seat === undefined) ? null : GEO.players[seat];
   if (player){
-    el("span", "rpcube", {background: colourOf(player.id)}, line);
+    el("span", "rpfcube", {background: colourOf(player.id)}, line);
     line.appendChild(document.createTextNode(player.label + " begins"));
   }
 
