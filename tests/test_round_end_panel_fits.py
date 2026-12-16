@@ -646,6 +646,19 @@ def test_the_alms_track_is_cleared_after_the_figure_and_not_before_it(panel):
     assert after["almsOn"] == 1, "the figure left the table when the track cleared"
 
 
+
+def _declared(page: str) -> dict:
+    """What the stylesheet asks for the start player's line and cube, read off the page itself.
+
+    READ AND NOT WRITTEN DOWN. A size typed into this file would agree with the rule on the day
+    it was typed and go on agreeing after somebody changed the rule, which is exactly the kind of
+    second opinion that let a collision ship twice.
+    """
+    line = re.search(r"\.rpfwho\{[^}]*font-size:(\d+)px", page)
+    cube = re.search(r"\.rpfcube\{[^}]*width:(\d+)px", page)
+    assert line and cube, "the start player's line and cube no longer have rules of their own"
+    return {"line": int(line.group(1)), "cube": int(cube.group(1))}
+
 _DORMANT = """(args) => {
   // A ROUND BEING PLAYED, which is the state the panel spends almost all of its time in.
   BUILDINGS.round = 14;
@@ -668,8 +681,9 @@ _DORMANT = """(args) => {
     title: box(at(".rptitle")),
     when: box(at(".rpwhen")),
     heads: [...document.querySelectorAll("#roundpanel .rpfhead")].map(n => n.textContent),
-    who: box(at(".rpwho")),
-    cube: !!at(".rpwho .rpcube"),
+    who: box(at(".rpfwho")),
+    cube: at(".rpfwho .rpfcube")
+      ? Math.round(parseFloat(getComputedStyle(at(".rpfwho .rpfcube")).width)) : null,
     cut: box(cut),
     press: at(".rpcut") ? at(".rpcut").tagName : null,
     // WHERE THE DRAWING SITS INSIDE ITS BOX, which is not where the box sits. The mask is what
@@ -730,6 +744,21 @@ def test_the_dormant_panel_carries_the_round_it_is_about(panel):
     assert got["who"] and "begins" in got["who"]["text"] and got["who"]["h"] >= 14, (
         "who begins is not drawn: %s" % got["who"])
     assert got["cube"], "the start player is named without the colour they play"
+
+    # ---- AND IT IS DRAWN AT THE SIZE ITS OWN RULE ASKS FOR, which is a different question from
+    # whether it is big enough to be text. These two were `.rpwho` and `.rpcube` for a while --
+    # names the round end's record already had -- so the record's later rules won and the start
+    # player was quietly drawn at 12px in the record's grey with a 9px cube. This guard read
+    # `h >= 14` and a 12px line clears that, so it passed the whole time. Compared against what
+    # the stylesheet says rather than against a number repeated here, because a number repeated
+    # here is the same fault one level up.
+    asked = _declared(PAGE.read_text(encoding="utf-8"))
+    assert got["who"]["size"] == asked["line"], (
+        "the start player line asks for %dpx and is drawn at %dpx, so a later rule under the "
+        "same name is what reached the screen" % (asked["line"], got["who"]["size"]))
+    assert got["cube"] == asked["cube"], (
+        "the start player's cube asks for %dpx and is drawn at %dpx"
+        % (asked["cube"], got["cube"]))
 
     # ---- AND THE ENGRAVING IS THE STACK'S, AT THE STACK'S SIZE, AND IT IS PRESSED.
     assert got["press"] == "BUTTON", (

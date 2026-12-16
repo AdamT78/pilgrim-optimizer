@@ -522,16 +522,34 @@ def test_the_board_says_whether_you_are_looking_or_playing(page):
     were yours to play. The line says which it is and names who is actually playing, so the way
     back is obvious.
 
-    Falsify: say "playing" whatever is drawn; drop the name of the seat that is; decide it from
-    the viewed seat's own index rather than from what the engine says is acting.
+    AND THE HALF THAT IS NOT SAID IN WORDS. On the board that IS playing there is no line at
+    all: the cube beside the name is lit and half again its size, which says it already, and a
+    word repeating it is a second place to read one fact. The other half stays, because it is
+    the half the cube cannot carry -- on somebody else's board the cube is their colour and
+    unlit, which is a thing you have to already know how to read.
+
+    Falsify: say "playing" whatever is drawn; put the word back beside the lit cube; drop the
+    name of the seat that is; decide it from the viewed seat's own index rather than from what
+    the engine says is acting.
     """
     body = _draw_player_board(page)
     assert "seat.acting" in body, (
         "the board decides what to say from something other than the engine's acting flag")
-    assert "playing" in body and "looking" in body, (
-        "the board does not say whether this seat is the one playing")
+    assert "looking" in body, (
+        "the board no longer says when it is being looked at rather than played")
     assert "SEATS.actingSeat" in body, (
         "the line does not name the seat that is actually playing")
+    # ---- AND THE LINE IS BUILT ONLY WHERE IT IS NEEDED, rather than built always and filled
+    # with one word or the other. An empty span beside the cube is still a span, and the next
+    # person to reach for it finds a line that exists and says nothing.
+    assert "if (!seat.acting){" in body, (
+        "the board builds its line whatever is drawn:\n%s" % body)
+    at_sub = body.index('el("span", "pm-sub"')
+    at_if = body.index("if (!seat.acting){")
+    assert at_if < at_sub, (
+        "the line is built before the board asks whether it is wanted")
+    assert '"\u00b7 playing"' not in body and "· playing" not in body, (
+        "the word is back beside the lit cube, which already says it")
 
 
 def test_every_class_the_seat_table_adds_is_prefixed(page):

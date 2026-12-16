@@ -4163,3 +4163,75 @@ def test_the_season_stands_behind_the_panel_and_the_scrim_is_the_boards():
               if sel in page]
     assert len(lifted) == 3, (
         "the panel's own blocks are not lifted over the ground: %s" % lifted)
+
+
+def test_no_two_rules_in_this_panel_answer_to_one_name():
+    """A class in the round panel is ruled once, because a second rule under the same name wins.
+
+    IT HAS HAPPENED TWICE AND BOTH TIMES IT SHIPPED. `.rpclock` was the season sentence until a
+    countdown bar for the Confession Box took the same name, and the sentence became a two-pixel
+    bar with its text clipped away. `.rpwho` and `.rpcube` were the record's "whose question it
+    is" line until the start player arrived under the same two names, and the start player was
+    drawn at the record's size in the record's grey. Same panel, same prefix, later rule, and
+    nothing throws: the page sets the text, the browser draws it, and it is simply the wrong
+    thing on screen.
+
+    NEITHER WAS CAUGHT BY A GUARD ON THE THING ITSELF, which is why this one is structural. The
+    browser guard on the dormant panel asked whether the line was tall enough to be text, and a
+    line at 12px is. What catches a collision is looking for the collision.
+
+    BARE CLASS SELECTORS ONLY. `.rpblock` and `.rpblock.quiet` are one rule and its state, which
+    is the normal way to dress something; two rules both reading exactly `.rpNAME` are two
+    authors who did not know about each other.
+
+    Falsify: give any two things in this panel the same class name.
+    """
+    page = TMPL.read_text(encoding="utf-8")
+    seen: dict = {}
+    for found in re.finditer(r"(?m)^\.(rp[A-Za-z0-9]+)\s*\{", page):
+        seen.setdefault(found.group(1), []).append(found.start())
+    twice = {name: where for name, where in seen.items() if len(where) > 1}
+    assert not twice, (
+        "these panel classes are ruled more than once, and the later rule is what gets drawn: %s"
+        % sorted(twice))
+    # AND THE NAMES ARE REALLY IN USE, so this cannot pass by the prefix having been abandoned.
+    assert len(seen) >= 12, (
+        "only %d classes in this panel are ruled at all, so this guard is looking at the wrong "
+        "prefix: %s" % (len(seen), sorted(seen)))
+
+
+def test_the_two_cubes_in_the_free_column_stand_under_each_other():
+    """The seat table's rows and the player board's header both begin with a seat's cube.
+
+    THEY ARE THE SAME CUBE TO THE EYE and the column is read down, so one of them eight pixels
+    to the left of the other reads as a mistake nobody can name. The two boxes are the same width
+    at the same x and inset their contents by the same padding, so the only thing between the two
+    cubes was the table's first-column inset -- a number the board's header had no share in.
+
+    ASKED OF ONE VALUE RATHER THAN OF TWO THAT MATCH. Writing 8px in the second place would line
+    them up today and come apart the first time either is retuned, which is the shape of fault
+    this repository spends most of its guards on.
+
+    Falsify: write the inset twice; give either box a padding of its own; indent one and not the
+    other.
+    """
+    page = TMPL.read_text(encoding="utf-8")
+    assert "--row-inset:" in page, "the row inset no longer has a home"
+    for sel in ("#seats th.st-w", "#seats td.st-w", "#mine .pm-h"):
+        said = decls_for(page, sel)
+        assert "var(--row-inset)" in said, (
+            "%s does not take the one inset, so the cubes line up only while two numbers "
+            "happen to agree: %s" % (sel, said))
+    # ---- AND THE BOXES THEMSELVES START IN THE SAME PLACE, which is the other half of standing
+    # under each other: an inset is only shared if what it is measured from is.
+    pads = {}
+    for sel in ("#seats", "#mine"):
+        found = re.search(r"padding:([^;]+)", decls_for(page, sel))
+        assert found, "%s has no padding to read" % sel
+        parts = found.group(1).split()
+        assert len(parts) >= 2, "%s has no side padding to read: %r" % (sel, found.group(1))
+        pads[sel] = parts[1]
+    assert pads["#seats"] == pads["#mine"], (
+        "the seat table insets its contents by %s and the player board by %s, so the two cubes "
+        "cannot stand under each other whatever the row inset says"
+        % (pads["#seats"], pads["#mine"]))
