@@ -140,6 +140,13 @@ HIRE_WINDOW_NAMES: tuple[str, str, str] = (
 # deal a full board it is live in 2. The corpus is unit-test fixtures, and this one wants
 # positions from play.
 #
+# AND THE WHEAT TRADES WERE MISSING THE FIRST MOMENT, which is the same question answered twice
+# differently. The Stone Yard buys or sells stone and Indulgences piety, and both are open before
+# the sow; the Grain Store buys or sells wheat and the Brewery sells it, and both were open only
+# after it. Nothing distinguishes them: a trade is worth having before the acolytes go up for the
+# same reason in all four cases, which is that what the turn is about to cost is not yet known.
+# Found by reading the cards against the sets rather than by anything failing.
+#
 # WHAT HAS CHANGED SINCE IT WAS FIRST LEFT OPEN is the cost of leaving it. The note used to say
 # an unconditional membership "only ever offers a reminder that turns out not to help". That was
 # true while a window was a shimmer. The line under a building's name now answers "when can I
@@ -148,8 +155,10 @@ HIRE_WINDOW_NAMES: tuple[str, str, str] = (
 HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
     HIRE_WINDOW_BEFORE_SOW: frozenset({
         "bank",
+        "brewery",
         "cloisters",
         "dormitory",
+        "grain_store",
         "guild",
         "indulgences",
         "inquisition",
@@ -178,12 +187,28 @@ HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
         "well",
     }),
     HIRE_WINDOW_END_OF_TURN: frozenset({
-        "confession_box",
         "guild",
         "library",
         "wagon_yard",
     }),
 }
+
+# AND THE ONE BUILDING THAT IS NOT HIRED IN A TURN AT ALL.
+#
+# THE CONFESSION BOX IS TAKEN IN THE ROUND END'S OWN SEQUENCE, in the pause where each seat is
+# asked whether to use one -- after the last turn of the round, with nobody's turn running. It sat
+# in the end-of-turn window beside the Guild and the Library, which was a true answer to "when can
+# a hire of this still be reached" only if the moments of a turn were the only moments there are.
+#
+# THE BOARD HAD BEEN PAPERING OVER IT. Its line printed "End of round" from a map of one building
+# written on the page -- the page holding an opinion about the rules, which is the arrangement
+# this set exists to avoid. The fact lives here now and the page reads it.
+#
+# A SET RATHER THAN AN ABSENCE, because the two are not the same claim. A building in no window
+# and in no set here is a building whose hire the board would quietly never explain; that is the
+# mistake `every building can be hired in some window` was written to catch, and it still catches
+# it. This says "hired, and not in a turn", which is an answer.
+HIRED_OUTSIDE_A_TURN: frozenset[str] = frozenset({"confession_box"})
 
 
 def hire_windows_for(building_id: str) -> tuple[str, ...]:

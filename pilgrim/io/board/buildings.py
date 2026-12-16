@@ -20,6 +20,7 @@ from pilgrim.rules.buildings import (
     END_OF_TURN_BUILDING_IDS,
     HIRE_WINDOW_BUILDING_IDS,
     HIRE_WINDOW_NAMES,
+    HIRED_OUTSIDE_A_TURN,
     ROUTE_BUILDING_IDS,
     START_OF_TURN_BUILDING_IDS,
     building_ability_in_turn,
@@ -36,7 +37,8 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route",
-                 "hire_window_names", "hire_windows", "season_site_index")
+                 "hire_window_names", "hire_windows", "hired_outside_a_turn",
+                 "season_site_index")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -53,6 +55,7 @@ def _engine() -> Engine:
         route=frozenset(ROUTE_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
+        hired_outside_a_turn=frozenset(HIRED_OUTSIDE_A_TURN),
         season_site_index=_pilgrimage_site_index_for_round_number,
     )
 
@@ -163,14 +166,23 @@ def capture(state, config, eng: Engine) -> dict:
     #
     # BOTH WAYS. A window naming a building this position has never heard of is the same mistake
     # read from the other end, and usually a rename.
-    windowed = set().union(*eng.hire_windows.values())
+    windowed = set().union(*eng.hire_windows.values()) | set(eng.hired_outside_a_turn)
     missing = sorted(ids - windowed)
     if missing:
         raise CannotProject(
-            "%s stands in this position and no hire window names %s -- see "
-            "HIRE_WINDOW_BUILDING_IDS in pilgrim/rules/buildings.py, which has to name every "
-            "building the board may draw"
-            % (", ".join(missing), "it" if len(missing) == 1 else "them"))
+            "%s stands in this position and no hire window names %s, and nothing says %s is "
+            "hired outside a turn -- see HIRE_WINDOW_BUILDING_IDS and HIRED_OUTSIDE_A_TURN in "
+            "pilgrim/rules/buildings.py, which between them have to name every building the "
+            "board may draw"
+            % (", ".join(missing), "it" if len(missing) == 1 else "them",
+               "it" if len(missing) == 1 else "they"))
+    # AND A BUILDING CANNOT BE BOTH, which would be the board asked to say two things under one
+    # name: hired at this moment of your turn, and hired when nobody has a turn.
+    both = sorted(set().union(*eng.hire_windows.values()) & set(eng.hired_outside_a_turn))
+    if both:
+        raise CannotProject(
+            "%s is named both as hired in a window of a turn and as hired outside one"
+            % ", ".join(both))
     catalogue = {str(entry.id) for entry in config.buildings.catalogue}
     stray = sorted(windowed - catalogue)
     if stray:
@@ -252,6 +264,11 @@ def capture(state, config, eng: Engine) -> dict:
         # the last name rather than sorting three strings it would have to know the order of.
         "hire_window_names": list(eng.hire_window_names),
         "hire_windows": {name: sorted(eng.hire_windows[name]) for name in eng.hire_window_names},
+        # AND THE ONE THAT IS NOT HIRED IN A TURN AT ALL. The Confession Box is taken in the round
+        # end's own sequence, so it has no moment of a turn to name -- and the board has to say
+        # something under its name, which is what this is for. It used to be a map of one building
+        # written on the page: the page holding an opinion about the rules.
+        "hired_outside_a_turn": sorted(eng.hired_outside_a_turn),
         "player_count": len(state.players),
         # AND HOW LONG THIS SEASON HAS LEFT, IN ROUNDS. The board prints it under the controls;
         # see _rounds_to_season_end for why it is the rounds drawn at setup and neither the round
