@@ -13661,6 +13661,71 @@ function render(){
 function note(t){ document.getElementById("note").textContent = t || ""; }
 
 // =================================================================================================
+// WHEN A DRAW FALLS OVER, THE BOARD SAYS SO.
+//
+// A REDRAW CLEARS EARLY AND PLACES LATE, so an exception in the middle of one leaves whatever was
+// cleared cleared and whatever was unplaced unplaced -- and until this existed, nothing on screen
+// said anything had happened. One stale count inside drawRoundPanel was reported as two unrelated
+// faults, "the duty action frames render as black" and "the icons are moved to the left": the
+// frames are emptied early and refilled late, and placeControlColumn sets the left of the control
+// column on its last line, so both kept the position they were built with. Neither symptom was
+// anywhere near the cause, and finding it took a server and a page driven by pressing.
+//
+// AND THE PRESS PATH CANNOT REPORT ITSELF, which is why this is a watcher and not another catch.
+// findTheGame ends in `.then(function(got){ takeThePosition(got); then(true); }, ...)` and nobody
+// holds what that returns, so a throw inside the draw it runs becomes an unhandled REJECTION: it
+// never reaches sendDecision's catch, because the promise that catch is waiting on is resolved by
+// a `done()` the throw skipped. Both roads out of a failed draw are watched here.
+//
+// WATCHED AND NOT CAUGHT, WHICH IS THE WHOLE DESIGN. A listener sees the error and leaves it to go
+// on being an error: it still reaches the console, and it still reaches anything driving this page
+// -- including the guard that plays the opening by pressing and asserts that nothing threw. A
+// try/catch around the draw would have made that guard permanently green and blind, which is worse
+// than no report at all.
+var TROUBLE = [];
+
+function whereItFellOver(what){
+  var found = what && what.stack && String(what.stack).match(/\n\s*at ([A-Za-z0-9_$]+)/);
+  return found ? found[1] : "";
+}
+
+function sawTrouble(what){
+  var said = String((what && what.message) || what || "something went wrong");
+  var where = whereItFellOver(what);
+  var line = "the board stopped drawing" + (where ? " in " + where : "") + ": " + said;
+  // ONCE EACH, BECAUSE A DRAW THAT THROWS USUALLY THROWS AGAIN. Every render after the first
+  // would otherwise add the same sentence to a line that has to stay readable.
+  if (TROUBLE.indexOf(line) < 0) TROUBLE.push(line);
+  // AND THE REPORT MUST NOT BECOME THE SECOND FAULT. This runs because something already threw;
+  // if writing the line throws too, the board is left with no report AND a listener that can be
+  // asked to report that, which is a loop rather than a message.
+  try { sayTheNotes(); } catch (ignored) { /* nothing left to say it with */ }
+}
+
+function watchForTrouble(){
+  if (typeof window === "undefined" || !window.addEventListener) return;
+  window.addEventListener("error", function(event){
+    sawTrouble(event.error || event.message);
+  });
+  // AND THE OTHER ROAD. See above: the press path's draw runs inside a promise nobody holds, so
+  // what it throws arrives here rather than as an `error` event.
+  window.addEventListener("unhandledrejection", function(event){ sawTrouble(event.reason); });
+}
+
+// EVERYTHING THE BOARD HAS TO SAY ABOUT ITSELF, IN ONE LINE AND FROM ONE PLACE. The build's own
+// notes, what the dressing could not say, and anything that fell over since. It was written once
+// at the first draw and is written again whenever there is something new, because a fault that
+// happens on the twentieth press has no first draw left to be reported at.
+function sayTheNotes(){
+  // TROUBLE FIRST, AND THAT IS NOT A DETAIL. The build's notes run to ten or eleven entries on a
+  // full board -- which sounds are named, what was inlined, how big the canvas is -- and a board
+  // that fell over was appending its one sentence to the end of all of that, where the eye has
+  // long since stopped reading. What is wrong NOW goes in front of what has always been true.
+  var said = TROUBLE.concat(BUILD.notes || []).concat(DRESS_NOTES);
+  if (said.length) note(said.join("  \u00b7  "));
+}
+
+// =================================================================================================
 
 function drawPhases(){
   // THE BOARD KNOWS WHICH QUESTION IS BEING ASKED, in one place, set wherever the phase is
@@ -14053,8 +14118,7 @@ function firstDraw(){
   // AND WHAT THE DRESSING COULD NOT SAY IN A BUILD GOES OUT WITH THE BUILD'S OWN NOTES. A served
   // game is dealt too late to be refused, so an unnamed building or a deal that overflows the
   // column arrives here as a line rather than as a stopped build. See DRESS_NOTES.
-  var said = (BUILD.notes || []).concat(DRESS_NOTES);
-  if (said.length) note(said.join("  ·  "));
+  sayTheNotes();
 }
 
 function askServer(path){
@@ -14318,6 +14382,11 @@ function becomeTheGame(){
   // is not at it.
   fillSeats();
 }
+
+// BEFORE ANYTHING IS DRAWN, so that a first draw which falls over is reported by the same line
+// every later one is. The watcher takes no position and reads no state; there is nothing for it
+// to be too early for.
+watchForTrouble();
 
 findTheGame(function(served){
   SERVED = served;
