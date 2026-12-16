@@ -369,13 +369,17 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
 
     AND THE SWEEP IS BY WHAT THE BUILDER ITSELF NAMES. Clearing `board.innerHTML` would take the
     grid and the figures down too, which other functions own and no one asked to redraw.
+
+    drawRound IS NOT IN THE LIST BECAUSE IT IS NOT ON THE BOARD. It built `#roundline`, the gold
+    "Round: 14" on the status line, and the round panel's title says which round it is now. The
+    history above is left as it happened: the doubling this guard exists for is what a second
+    round line looked like.
     """
     tmpl = BOARD_TMPL.read_text(encoding="utf-8")
     owns = {
         "drawStatus": ["#status"],
         "drawArt": [".art"],
         "drawMarks": ["#controls"],
-        "drawRound": ["#roundline"],
         "drawRoundPanel": ["#roundpanel"],
         "drawLogo": ["#logo"],
     }

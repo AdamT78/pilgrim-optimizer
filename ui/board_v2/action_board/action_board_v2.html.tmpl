@@ -1262,15 +1262,21 @@ __ORBIT_CSS__
 #logoink{position:absolute;pointer-events:none;background:var(--caption);
   -webkit-mask-size:100% 100%;mask-size:100% 100%;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-/* THE SEASON'S FOOTNOTE, UNDER THE CONTROLS AND OVER THE BUILDINGS.
-   DRESSED AS A FOOTNOTE AND NOT AS A SECOND HEADLINE. The round above it is the status line's
-   own type in gold; this is small and grey, like the go-live round under a building's name,
-   because it is what follows from the round rather than a second fact of the same weight.
-   AND IT TAKES THE ONE WORD SIZE, which is the same argument that collapsed four numbers into
-   one: it is small type under a name in this region, so a size of its own here would be a
-   fifth value the words slider does not move. See the spend in paintBuildingSites(). */
-.seasonline{text-align:center;pointer-events:none;color:#879099;
-  font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);line-height:1.25}
+/* THE SEASON UNDER THE PANEL, WHEN THERE IS A PICTURE FOR IT.
+   CONTAINED BY `cover` AND NOT FITTED, because the panel's width is the free column's and that
+   moves with the window: a picture cut to any one width would letterbox at every other. What
+   that costs is the edges of a picture whose shape is far from the panel's.
+   AND THE TEXT IS GUARANTEED ITS GROUND BY THE SCRIM AND NOT BY THE PAINTING. A picture dark
+   enough on the left today is a picture somebody repaints tomorrow, so the darkening is the
+   board's and the art is free to be whatever it is. The gradient runs the way the panel reads:
+   deepest under the column of facts, lightest where nothing is written. */
+.rpground{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-size:cover;background-position:center;filter:brightness(.42) saturate(.45)}
+.rpground::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.52) 45%,rgba(0,0,0,.26) 100%)}
+/* AND EVERYTHING THE PANEL DRAWS STANDS OVER IT. Both are the panel's own children, so without
+   this the ground would paint over the header it was meant to sit behind. */
+.rpanel > .rphead,.rpanel > .rprest,.rpanel > .rprec{position:relative;z-index:1}
 /* THE ROUND END'S PANEL. Its rect is geometry's; everything here is the dress. The ground and
    the rules are the board's own -- a panel in the free column that invented a second palette
    would read as a thing stuck on top of the board rather than as part of it. */
@@ -1285,10 +1291,41 @@ __ORBIT_CSS__
   padding-bottom:7px;border-bottom:1px solid var(--line)}
 .rptitle{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
 .rpwhen{font-size:12px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
-.rprest{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:9px;text-align:center}
-.rpclock{font-size:17px;line-height:1.3;color:var(--ink)}
-.rpnote{font-size:12px;line-height:1.45;color:var(--dim);max-width:360px}
+/* WHAT THE PANEL HOLDS WHILE THE ROUND IS PLAYED. It was a sentence and a note, centred in the
+   whole box; it is now a column of the round's standing facts down the left, which leaves the
+   rest of the panel as ground for the season's picture to be seen through.
+   AND NEITHER .rpclock NOR .rpnote SURVIVES THE CHANGE. The sentence moved into the header
+   beside the round it follows from, and the note explained a panel that now says what it is for
+   by being full of the round's facts. See .rpboxclock below for what came of sharing a name. */
+.rprest{flex:1;display:flex;min-height:0}
+.rpstand{display:flex;flex-direction:column;flex:0 0 auto;padding-top:2px}
+/* AIR BETWEEN THE TWO, SO THEY READ AS TWO FACTS AND NOT AS A LIST. Straight under each other
+   they ran together into one block of small type with two headings in it. */
+.rpfact + .rpfact{margin-top:26px}
+.rpfhead{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--line);margin-bottom:6px}
+.rpwho{display:flex;align-items:center;gap:7px;font-size:15px;line-height:1.3;color:var(--ink)}
+.rpcube{width:11px;height:11px;border-radius:2px;display:inline-block;flex:0 0 auto}
+/* THE ENGRAVING IS PRESSED, SO IT IS A BUTTON AND NOT A PICTURE, and it wears the board's own
+   focus ring rather than the browser's. The ink inside it is .bink, the stack's own mask, at
+   the size geometry gives the stack -- the same drawing of the same object, not a copy of it. */
+.rpcut{appearance:none;-webkit-appearance:none;margin:0;padding:0;border:0;background:transparent;
+  display:block;cursor:pointer;outline:none;line-height:0}
+/* AND THE DRAWING SITS ON THE COLUMN'S EDGE RATHER THAN IN THE MIDDLE OF ITS BOX. A site in the
+   stack is a centred column and the mask is centred to match; this column is left-aligned, and a
+   building whose drawing is narrower than the box it is contained in was reading as an indent
+   under a heading that starts at the margin. Same mask, same box, moved to the side the panel
+   reads from. */
+.rpcut .bink{-webkit-mask-position:left bottom;mask-position:left bottom}
+.rpcut:hover .bink{background-color:var(--ink)}
+.rpcut:focus-visible{outline:1px solid var(--line);outline-offset:3px}
+/* AND A ROUND WITH NOTHING NEW KEEPS THE SPACE ITS PICTURE WOULD HAVE TAKEN, so the heading
+   above does not move between a round that brought a building and one that did not. */
+/* AND THE WORDS START WHERE THE PICTURE WOULD, at the top of the space being held, not
+   centred in it. Centred, the line floated half an engraving below its own heading on a
+   round with no building and read as though it belonged to nothing. */
+.rpnil{display:flex;align-items:flex-start;font-size:14px;font-style:italic;
+  color:var(--dim)}
 /* THE RECORD: one block a step, all five, across two columns.
    A STEP IS A BLOCK AND NOT A ROW, because a step resolves more than one thing -- the Merchant
    moves AND the Trade Routes pay, the Alms leader scores AND the neutral groups walk -- and a
@@ -1736,10 +1773,16 @@ function dressBuildings(rec){
     // that predates the field, which reads as "every building is hired in a turn" -- the board as
     // it was, rather than a hole.
     hiredOutsideATurn: rec.hired_outside_a_turn || [],
-    // AND HOW MANY MORE ROUNDS THIS SEASON HAS. Null and not zero when a payload predates the
-    // field, because zero is a real answer meaning "this round". A board handed nothing says
-    // nothing.
-    roundsToSeasonEnd: rec.rounds_to_season_end === undefined ? null : rec.rounds_to_season_end
+    // AND HOW MANY MORE ROUNDS THIS SEASON HAS, CARRIED EXACTLY AS IT ARRIVED. It used to be
+    // folded to null when the field was absent, which cost the one distinction the header now
+    // turns on: `undefined` is a payload older than the field and says nothing, while `null` is
+    // the recorder saying there is no next season to count to. Zero is neither -- it is a real
+    // answer meaning this round -- which is why neither of them may become zero on the way in.
+    roundsToSeasonEnd: rec.rounds_to_season_end,
+    // AND WHICH OF THE TWO SILENCES THAT NULL IS. A game past its last drawn round is in its
+    // final season and the header says so; a scenario that drew no rounds at all has no seasons
+    // to speak of and the header stays quiet. The recorder answers it; see _last_season.
+    lastSeason: rec.last_season === true
   };
 }
 
@@ -3756,17 +3799,10 @@ function placeControlColumn(){
   // that lift, which is the same pair gridArea() uses.
   box.style.top = px(Math.round(GEO.slots.actionA.y - LIFT));
 
-  // AND THE TWO LINES THAT SHARE THIS COLUMN, placed from the same measurement rather than each
-  // working it out again. The round starts where the map does; the season's footnote is centred
-  // under the whole frame stack, across the building column it stands over.
-  var round = document.getElementById("roundline");
-  if (round) round.style.left = box.style.left;
-  var season = document.getElementById("seasonline");
-  if (season){
-    season.style.left = px(Math.round(centre - GEO.site.width / 2));
-    season.style.width = px(GEO.site.width);
-    season.style.top = px(Math.round(box.offsetTop + box.offsetHeight + GEO.gap));
-  }
+  // AND NOTHING ELSE SHARES THIS COLUMN ANY MORE. Two lines were placed from this measurement:
+  // the round counter, which the round panel's title has taken over, and a season footnote that
+  // nothing had built for a long time -- a lookup, a stylesheet rule and a careful placement for
+  // an element that was never there. Both are gone rather than left to be read as live code.
 }
 
 
@@ -6412,47 +6448,15 @@ function _tellsTheWalks(step){
   return false;
 }
 
-function drawRound(){
-  unbuild("#roundline");
-  if (!BUILDINGS || !BUILDINGS.round) return;
-  var S = GEO.status;
-  // THE SAME TYPE AS THE SENTENCE BESIDE IT, ON THE SAME LINE, IN ITS OWN COLOUR. The status
-  // line's size and leading, so the two read as one row of words rather than a heading and a
-  // caption; gold, because this is the game's clock and not the turn's question.
-  //
-  // AND IT STARTS WHERE THE MAP DOES, WHICH IS WHY IT IS NOT RIGHT-ALIGNED ANY MORE. It used to
-  // end at the canvas edge inside a box as wide as a frame the board stopped drawing, so where
-  // the WORDS began moved with how long they were -- "Round: 9" and "Round: 12" started at two
-  // different places. Left-aligned on the control column's axis, the first letter is pinned and
-  // the mark below it lines up with it. The x is placeControlColumn()'s to set, for the reason
-  // it is the column's: three sliders move the grid both of them line up with.
-  var e = el("div", "roundline",
-             {top: px(S.y), height: px(S.height), lineHeight: px(S.height),
-              whiteSpace: "nowrap",
-              font: "700 " + S.size + "px/" + px(S.line) + " Georgia, serif",
-              color: "var(--line)"});
-  e.id = "roundline";
-  // AND BEFORE THE FIRST TURN IT IS NOT A ROUND YET, SO IT DOES NOT SAY ONE.
-  //
-  // The opening sits inside round 1 -- name a start player, then one sow per seat -- so the
-  // number here was 1 from the moment the game was dealt, which is the board announcing a
-  // round whose first turn nobody has taken. The word replaces the number rather than
-  // joining it: "Setup -- Round: 1" would be two answers to one question, and the number is
-  // the one of them nobody needs yet.
-  //
-  // THE SEASON LINE UNDER IT IS LEFT ALONE. How many rounds the ship has before the season
-  // ends is true of the game the moment it is dealt; it is not a claim about a round having
-  // started.
-  e.textContent = SETUP ? GEO.lines.setup : "Round: " + BUILDINGS.round;
-
-  // AND HOW LONG THE SEASON HAS LEFT, UNDER THE CONTROLS.
-  //
-  // THE SHIP'S ANSWER, CARRIED RATHER THAN COUNTED. The season ends when the ship reaches a
-  // pilgrimage site and those sit at uneven spacings -- 4, 4, 5, 4, 4, 5 rounds -- so there is
-  // no cadence the page could divide by even if it were allowed to. The recorder walks it with
-  // the engine's own two functions; this prints the number.
-  //
-}
+// NO drawRound HERE, AND NO #roundline ON THE BOARD. It printed "Round: 14" in gold on the
+// status line and the season's footnote was meant to sit under it; the round is now the first
+// thing the round panel's title says, where it stands beside the season it belongs to. Two
+// places saying which round it is was one too many, and the one that went is the one that had
+// to be placed by hand against a column that moves with three sliders.
+//
+// THE SETUP WORD WENT WITH IT. "Setup" replaced the number here for a game that had been dealt
+// and not played; the panel's title says "Setup phase" over the same moment, which is the
+// sentence the panel was already drawing beneath it.
 
 // WHAT THE SEASON CLOCK SAYS, IN ONE PLACE. It used to be printed as a footnote under the
 // control column and is now the round end's panel to print, which is the step it belongs to:
@@ -6465,10 +6469,37 @@ function drawRound(){
 function seasonSentence(){
   if (!BUILDINGS) return "";
   var n = BUILDINGS.roundsToSeasonEnd;
-  if (n === null || n === undefined) return "";
+  if (n === undefined) return "";
+  // AND THE LAST SEASON HAS NO COUNTDOWN BECAUSE NOTHING COMES AFTER IT, which is a fact worth
+  // the line rather than an empty corner for the whole of it. The recorder says which kind of
+  // nothing this is; a payload that simply drew no rounds still says neither.
+  if (n === null) return BUILDINGS.lastSeason ? "The game ends this season" : "";
   return n === 0 ? "Season ends this round"
        : n === 1 ? "Season ends next round"
-                 : "Season ends in " + n + " rounds";
+                 : "Season ends after " + n + " rounds";
+}
+
+// AND WHICH SEASON THAT IS, AS A WORD.
+//
+// THE GAME OPENS IN SPRING AND TURNS AT EVERY SEASON END, and there is no fifth: the fourth
+// season end is also the end of the game, which is why the engine stops numbering at four
+// rather than leaving a finished game reading five. See transition.py's note where it does.
+//
+// A NUMBER OUTSIDE THE FOUR IS DRAWN AS NO WORD AT ALL, not as a fifth name invented here. The
+// header then reads "Round 14" alone, which is less than it could say and nothing that is false.
+var SEASON_NAMES = ["Spring", "Summer", "Autumn", "Winter"];
+function seasonName(){
+  var n = BUILDINGS && BUILDINGS.season;
+  if (typeof n !== "number" || n < 1 || n > SEASON_NAMES.length) return "";
+  return SEASON_NAMES[n - 1];
+}
+
+// AND THE PICTURE THAT GOES WITH IT, KEYED BY THE SAME WORD. One list of four names decides
+// both what the header says and which cut the panel stands on, so a season cannot be named
+// Autumn and painted with the summer one.
+function seasonGround(){
+  var word = seasonName();
+  return (word && IMAGES["season:" + word.toLowerCase()]) || null;
 }
 
 // THE ROUND END, AT THE HEAD OF THE FREE COLUMN.
@@ -6504,11 +6535,29 @@ function drawRoundPanel(){
   // at, so the reading says which it is rather than the page guessing from a phase that cannot
   // tell them apart. Dormant is a round being played, and the title is the round end's.
   var opening = ROUND_END && ROUND_END.kind === "setup";
+  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
+
+  // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
+  // state instead -- "End of round" over the record, nothing over the standing facts -- and the
+  // round went in the corner opposite. Naming the round here is what let the board stop drawing
+  // a round counter of its own: one fact, one home, and the state is what the panel is DOING
+  // with that round, which is what the corner says now.
+  // THE SEASON'S OWN GROUND, WHEN THERE IS ONE. Four pictures, one per season, and not one of
+  // them is required: a season with nothing filed leaves the panel the dark ground it has
+  // always had. See bundled_seasons in board_assets.py, which says the same from the other end.
+  var ground = seasonGround();
+  if (ground) el("div", "rpground", {backgroundImage: "url(" + ground + ")"}, box);
+
   var head = el("div", "rphead", null, box);
-  el("span", "rptitle", null, head).textContent = opening ? "Setup phase" : "End of round";
+  el("span", "rptitle", null, head).textContent = panelTitle(opening);
+  // AND THE CORNER CARRIES THE SEASON'S CLOCK WHILE THE ROUND IS PLAYED AND THE STATE WHILE IT
+  // IS TOLD. The two never want the line at once: a round end being recounted has no use for
+  // how many rounds the season has left, and a round being played is not an end of round.
+  //
+  // THE OPENING IS NOT A ROUND END EITHER, though it is drawn from steps like one, so it keeps
+  // the clock: how far the season has to run is true of a game from the moment it is dealt.
   var when = el("span", "rpwhen", null, head);
-  // AND NO ROUND NUMBER OVER A GAME THAT HAS NOT STARTED ONE.
-  if (!opening && BUILDINGS && BUILDINGS.round) when.textContent = "Round " + BUILDINGS.round;
+  when.textContent = (steps && !opening) ? "End of round" : seasonSentence();
   // AND THE WAY PAST THE TELLING, BESIDE IT, while there is telling left to be past.
   if (tellingRoundEnd() && ROUND_END.steps && ROUND_END_TOLD < ROUND_END.steps.length){
     var skip = el("button", "rpskip", null, head);
@@ -6517,19 +6566,105 @@ function drawRoundPanel(){
     skip.onclick = skipTellingRoundEnd;
   }
 
-  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
   if (!steps){
-    var rest = el("div", "rprest", null, box);
-    var clock = seasonSentence();
-    if (clock) el("div", "rpclock", null, rest).textContent = clock;
-    el("div", "rpnote", null, rest).textContent =
-      "The round end resolves here when the last turn of the round is taken.";
+    drawStandingFacts(el("div", "rprest", null, box));
     return;
   }
 
   var rec = el("div", "rprec", null, box);
   rec.id = "roundrec";
   steps.forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+}
+
+// WHAT THE PANEL IS ABOUT, WHICH IS A ROUND AND NOT A STATE.
+//
+// AND NO ROUND OVER A GAME THAT HAS NOT STARTED ONE. The opening sits inside round 1 -- name a
+// start player, then one sow per seat -- so a number here would announce a round whose first
+// turn nobody has taken. The word replaces the number rather than joining it, which is the same
+// argument the board's own round counter used to make before this panel took the fact over.
+function panelTitle(opening){
+  if (opening) return "Setup phase";
+  if (!BUILDINGS || !BUILDINGS.round) return "End of round";
+  var word = seasonName();
+  return word ? "Round " + BUILDINGS.round + " \u00b7 " + word : "Round " + BUILDINGS.round;
+}
+
+// THE ONE BUILDING THAT WENT LIVE THIS ROUND, OR NOTHING.
+//
+// A DEAL PUTS AT MOST ONE BUILDING LIVE IN A ROUND and the panel is built for one, but the deal
+// is not the rule that says so -- so a round that brought two is reported rather than quietly
+// halved. The note line is where a board says what it cannot draw.
+function newLiveBuilding(){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], round = BUILDINGS && BUILDINGS.round;
+  var found = [], i;
+  if (!round) return null;
+  for (i = 0; i < rows.length; i++) if (rows[i].liveRound === round) found.push(rows[i]);
+  if (found.length > 1)
+    DRESS_NOTES.push("round " + round + " brought " + found.length
+                     + " buildings live and this panel has room to show one");
+  return found.length ? found[0] : null;
+}
+
+// WHAT THE PANEL HOLDS WHILE THE ROUND IS BEING PLAYED.
+//
+// EVERYTHING HERE IS A FACT ABOUT THE ROUND AND NOT ABOUT THE TURN, which is what makes the
+// panel worth the corner it stands in: it is dealt at the top of the round and it is still true
+// at the bottom of it. Whose turn it is belongs to the seat table and the player board, which
+// both mark it already.
+//
+// NO TURN ORDER, WHICH IS NOT AN OMISSION. Play passes to the next seat and wraps, so the order
+// is the start player written the long way -- the same fact twice, one line apart. See
+// rules/timing.py, where the next seat is the only rule there is about it.
+function drawStandingFacts(rest){
+  var col = el("div", "rpstand", null, rest);
+
+  // WHO BEGINS, IN WORDS. The seat table marks the same seat with a dot in its own row; this
+  // says it where the round's other facts are, in the type the rest of the panel uses.
+  var fact = el("div", "rpfact", null, col);
+  el("span", "rpfhead", null, fact).textContent = "Start player";
+  var line = el("div", "rpwho", null, fact);
+  var seat = SEATS ? SEATS.firstPlayerSeat : null;
+  var player = (seat === null || seat === undefined) ? null : GEO.players[seat];
+  if (player){
+    el("span", "rpcube", {background: colourOf(player.id)}, line);
+    line.appendChild(document.createTextNode(player.label + " begins"));
+  }
+
+  // AND WHAT ARRIVED WITH THE ROUND, AS THE STACK DRAWS IT.
+  //
+  // THE SAME MASK AT THE SAME SIZE, ASKED OF THE SAME GEOMETRY, so the picture in the panel and
+  // the picture in the stack are recognisably one object rather than two drawings of a mill.
+  //
+  // AND NO NAME UNDER IT, because the press has somewhere better to put one: pressing the
+  // engraving opens the building's card in the frame its site answers on, and the card's title
+  // is the name. A name here would be a second copy of a word the press is about to show.
+  var live = el("div", "rpfact rplive", null, col);
+  el("span", "rpfhead", null, live).textContent = "New live building";
+  var b = newLiveBuilding();
+  // A ROUND WITH NOTHING NEW SAYS SO AND KEEPS ITS SPACE. A block that vanished would lift the
+  // one above it on the rounds that have no building and drop it again on the rounds that do.
+  if (!b){
+    // AT THE ENGRAVING'S OWN HEIGHT, ASKED OF THE SAME GEOMETRY RATHER THAN TYPED IN THE
+    // STYLESHEET, so the two rounds are the same height because they are measured from one
+    // number and not because two numbers happen to agree.
+    el("div", "rpnil", {height: px(GEO.site.inkHeight)}, live).textContent = "None this round";
+    return;
+  }
+  var press = el("button", "rpcut", null, live);
+  press.type = "button";
+  press.title = b.name;
+  press.setAttribute("aria-label", b.name);
+  press.dataset.building = b.id;
+  // THE SIDE IS NOT SET HERE AND THAT IS THE POINT. buildingPanelSlot() reads which frame a
+  // building answers on off its SITE in the stack, so a press from the panel opens the card on
+  // the side the building stands on -- without this element holding an opinion about which.
+  var ink = el("span", "bink", {width: px(GEO.site.inkWidth),
+                                height: px(GEO.site.inkHeight)}, press);
+  var cut = IMAGES["engraving:" + b.id];
+  if (cut) ink.style.setProperty("--engraving", "url(" + cut + ")");
+  press.addEventListener("click", function(id){
+    return function(ev){ ev.stopPropagation(); pickBuilding(id); };
+  }(b.id));
 }
 
 // ONE OF THE BOOK'S FIVE, WITH WHAT RESOLVED UNDER IT.
@@ -13586,7 +13721,7 @@ function draw(){
   // and that whole band is what v2 removes. The duty icons it held are drawn inside the
   // rectangles now, by drawGrid(). The functions are deleted rather than left uncalled, so
   // nothing can quietly start drawing a ribbon again.
-  drawStatus(); drawArt(); drawMarks(); drawRound(); drawRoundPanel(); drawLogo();
+  drawStatus(); drawArt(); drawMarks(); drawRoundPanel(); drawLogo();
   // REMEMBERED BEFORE ANYTHING IS DRAWN AND AFTER EVERYTHING IS SEEDED, which is this line.
   rememberOpening();
   // AND THE PHASE'S AND THE TURN'S COPIES WITH IT, because this is the one draw that does not go

@@ -120,6 +120,24 @@ def _rounds_to_season_end(state, eng: Engine) -> int | None:
     return None
 
 
+def _last_season(state, eng: Engine) -> bool:
+    """Whether the season being played is the last one the game has.
+
+    TWO DIFFERENT SILENCES WEAR THE SAME `None`. `_rounds_to_season_end` answers nothing both for
+    a game whose last drawn round is behind it -- the final season, which runs to the end -- and
+    for a scenario that drew no rounds at all, which has no seasons to speak of. The board has a
+    sentence for the first and must stay quiet for the second, and from the number alone it
+    cannot tell them apart. So the recorder answers the question the board is actually asking
+    rather than leaving it to infer one from a null.
+
+    ASKED OF THE SAME FUNCTION, NOT OF A SECOND COMPARISON. `now >= max(drawn)` would be a third
+    thing in this engine claiming to know where a season ends, which is the fault
+    `_rounds_to_season_end`'s docstring is mostly about. There is one home for that comparison
+    and this reads its answer.
+    """
+    return bool(state.pilgrimage_rounds) and _rounds_to_season_end(state, eng) is None
+
+
 def _owner_and_donated(state) -> tuple[dict[str, int], set[str]]:
     """Who holds what, by seat index, and which of those have been given away.
 
@@ -287,6 +305,10 @@ def capture(state, config, eng: Engine) -> dict:
             else int(index)
         ),
         "rounds_to_season_end": _rounds_to_season_end(state, eng),
+        # AND WHETHER THERE IS NO NEXT SEASON BECAUSE THIS IS THE LAST ONE, which is the other
+        # thing the null above can mean. See _last_season: the board says "the game ends this
+        # season" for this and nothing at all for a payload that simply drew no rounds.
+        "last_season": _last_season(state, eng),
         "buildings": rows,
     }
 

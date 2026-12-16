@@ -4549,11 +4549,13 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
+    # NO `lines["setup"]` TO CHECK ANY MORE. Geometry spelled one word for a game that had not
+    # begun, and it was read in two places: the status line's round counter, which printed it
+    # instead of "Round: 1", and the instruction in front of the setup panel. The round counter
+    # is gone -- the round panel's title says which round it is, and says "Setup phase" over a
+    # game that has not started one -- and the key went with its last reader rather than being
+    # left in the config for a page that no longer asks for it.
     said = gen.G.as_dict()["lines"]
-    word = said["setup"]
-    assert word and "Player" not in word and "%s" not in word, (
-        "the opening's word carries a chair or a placeholder, and which seat is asked is a "
-        "fact of the position that geometry has never known: %r" % word)
 
     pre = "\n".join([
         "var GEO = %s;" % json.dumps({"players": [{"id": i["id"], "label": i["label"]}
@@ -4609,7 +4611,10 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
     boundary = ask(naming + "SETUP = null;")
     assert said["startPlayer"] in boundary and "Player 1" in boundary, (
         "the round-boundary line lost the chair or the question: %r" % boundary)
-    assert word not in boundary, "a round boundary is announced as the opening: %r" % boundary
+    # AND IT IS NOT DRESSED AS THE OPENING, which no longer has a word of its own in the config
+    # to look for -- so the test is that the line reads as a question about a round under way.
+    assert "Setup" not in boundary, (
+        "a round boundary is announced as the opening: %r" % boundary)
 
     # AND A SOW IN A GAME UNDER WAY IS THE INSTRUCTION AND NOTHING ELSE.
     live = ask("S.phase = GEO.sowPhase; SETUP = null;")
@@ -8788,64 +8793,58 @@ def test_the_wordmark_stands_in_the_canvas_corner_and_not_the_modules(tmpl, geo)
 
 
 @needs_node
-def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo, gen):
-    """TWO LINES IN THE RIGHT-HAND COLUMN: the game's clock, and what follows from it.
+def test_the_round_is_said_once_and_the_season_stands_beside_it(tmpl, geo, gen):
+    """ONE PLACE SAYS WHICH ROUND IT IS, and it is the panel that is about the round.
 
-    THE ROUND IS THE STATUS LINE'S OWN TYPE IN ITS OWN COLOUR. The same size and leading as the
-    sentence beside it, so the two read as one row of words rather than a heading and a caption;
-    gold, because this is the game's clock and not the turn's question.
+    THE BOARD USED TO SAY IT TWICE. `drawRound` printed "Round: 14" in gold on the status line
+    and the panel printed the same number in its own corner, and the two were placed by different
+    code against a column that moves with three sliders. The panel's title carries it now --
+    "Round 14 - Autumn", the round and the season it falls in, on one line -- and the status line
+    has no counter at all.
 
-    AND IT IS LEFT-ALIGNED NOW, WHICH IS THE CHANGE. It used to end at the canvas edge inside a
-    box as wide as a frame the board stopped drawing, so where the WORDS began moved with how
-    long they were -- "Round: 9" and "Round: 12" started two characters apart. Pinned to the
-    control column's axis, the first letter sits over the map below it.
+    THE SEASON IS READ AND NOT COUNTED, WHICH IS NOT PEDANTRY. The season ends when the ship
+    reaches a pilgrimage site; configs/timing.json's `rounds_per_season` says 3 and
+    pilgrim/rules/timing.py calls its own round-cadence check legacy in the docstring, so a page
+    that divided by a cadence would print a confident wrong number.
 
-    THE SEASON'S FOOTNOTE IS CARRIED, NOT COUNTED, AND THAT IS NOT PEDANTRY. The season ends
-    when the ship reaches a pilgrimage site; configs/ship.json puts those at 4, 8, 13, 17, 21
-    and 0, so the seasons run 4, 4, 5, 4, 4, 5 rounds. timing.json's `rounds_per_season` says 3,
-    and pilgrim/rules/timing.py calls its own round-cadence check legacy in the docstring -- so
-    a page that divided by a cadence would print a confident wrong number. Measured on
-    conversions_2p at round 2: the ship says three more rounds, the cadence says one.
+    AND THE THREE THINGS A NULL CAN MEAN ARE THREE. A payload older than the field says nothing;
+    a game past its last drawn round is in its final season and says so; a scenario that drew no
+    rounds at all has no seasons and says nothing either. The recorder tells them apart -- see
+    _last_season -- because from the number alone the page cannot.
 
-    AND NOTHING AT ALL WHEN THE FIELD IS ABSENT, because zero is a real answer meaning THIS
-    round. A board printing "0" for "this recording predates the field" would be announcing a
-    season end nobody has reached.
-
-    Falsify: right-align the round again; size it from anything but the status line; divide a
-    round number by a cadence anywhere on the page; print a zero for a missing field.
+    Falsify: build a round counter on the board again; divide a round by a cadence; fold a
+    missing field to null on the way in; print the final season's sentence over an undrawn game.
     """
-    draw = _code(_function(tmpl, "drawRound"))
-    # THE STATUS LINE'S OWN NUMBERS, not a size that happens to equal them today.
-    assert "S.size" in draw and "px(S.line)" in draw and "GEO.status" in draw, (
-        "the round is sized from something other than the status line, so the two agree only "
-        "while two numbers happen to match:\n%s" % draw)
-    assert 'color: "var(--line)"' in draw, "the round has stopped being the board's gold"
-    # AND NO LEFT OF ITS OWN, because the column's axis is placeControlColumn's to know.
-    assert "textAlign" not in draw and "GEO.buildings.width" not in draw, (
-        "the round is right-aligned inside a box again, so where its first letter falls moves "
-        "with how long the number is:\n%s" % draw)
-    place = _code(_function(tmpl, "placeControlColumn"))
-    assert 'getElementById("roundline")' in place and "round.style.left = box.style.left" in place, (
-        "the round is not pinned to the control column's own left edge:\n%s" % place)
+    body = _code(tmpl)
+
+    # ---- NO SECOND HOME FOR THE ROUND. `drawRound(` and not `drawRound`, which is a prefix of
+    # the four functions this panel is built out of.
+    assert not re.search(r"\bdrawRound\(", body), (
+        "the board builds a round counter again, so which round it is has two homes")
+    assert "roundline" not in body, (
+        "`#roundline` is back on the board beside the panel that names the round")
 
     # ---- THE SEASON IS READ AND NOT WORKED OUT. No cadence, no modulo, no division.
-    body = _code(tmpl)
     for sum_it_up in ("roundsPerSeason", "rounds_per_season", "seasonLength"):
         assert sum_it_up not in body, (
             "the page carries `%s`, which is the legacy cadence the engine's own docstring "
             "warns against" % sum_it_up)
-    # THE SENTENCE LEFT drawRound FOR THE ROUND END'S PANEL, which is the step that reads this
-    # number: Season End is what the clock counts down to. The wording lives in one function so
-    # the two readings of "how far to the end of the season" cannot drift into two sentences.
     sentence = _code(_function(tmpl, "seasonSentence"))
     assert "BUILDINGS.roundsToSeasonEnd" in sentence, (
         "the season sentence does not read the number the recording carries:\n%s" % sentence)
     assert not re.search(r"roundsToSeasonEnd[^;]*[%/]", sentence), (
         "the page is doing arithmetic on the season clock rather than printing it:\n%s"
         % sentence)
-    assert "roundsToSeasonEnd" not in draw, (
-        "the round line still prints the season footnote under the control column, which the "
-        "panel owns now:\n%s" % draw)
+
+    # ---- AND THE READING CARRIES THE FIELD EXACTLY AS IT ARRIVED, which is what keeps the three
+    # silences three. Folding absent to null is the line this guard was rewritten over.
+    read = _code(_function(tmpl, "dressBuildings"))
+    assert "rounds_to_season_end === undefined ? null" not in read, (
+        "a missing season field is folded to null on the way in, so the final season and a "
+        "recording older than the field become the same answer:\n%s" % read)
+    assert "lastSeason: rec.last_season === true" in read, (
+        "the reading does not carry which kind of nothing a null is:\n%s" % read)
+
     # ---- AND THE PANEL WEARS THE ALMS TABLE'S FRAME, because the two stand on one line across
     # the board and a frame that is nearly the same reads as a mistake nobody can point at.
     dress = _rule(tmpl, ".rpanel")
@@ -8858,71 +8857,74 @@ def test_the_round_starts_where_the_map_does_and_the_season_is_carried(tmpl, geo
             "the alms table's %s is %r, so the pair has drifted apart"
             % (prop, table.get(prop)))
 
-    panel = _code(_function(tmpl, "drawRoundPanel"))
-    # THE WHOLE STATEMENT AND NOT THE CALL. A panel that works the sentence out and then drops
-    # it still contains `seasonSentence()`, which is how the first version of this guard passed
-    # a panel that printed nothing.
-    assert 'el("div", "rpclock", null, rest).textContent = clock' in panel, (
-        "the panel does not print the season clock, so the board says it nowhere:\n%s" % panel)
-    assert "seasonSentence()" in panel, (
-        "the panel prints a clock it did not read from the one function that words it:\n%s"
-        % panel)
-
-    # ---- AND THE FOUR THINGS IT CAN SAY, RUN.
+    # ---- AND EVERYTHING EITHER OF THEM CAN SAY, RUN.
+    names = re.search(r"var SEASON_NAMES = \[[^\]]*\];", tmpl)
+    assert names, "the page no longer names the seasons in one list"
     said = _node("\n".join([
-        "var SAID = [];",
-        "var BUILDINGS = {round: 2, roundsToSeasonEnd: 0};",
-        "var GEO = {status: {y: 10, height: 29, size: 18, line: 22},"
-        " lines: {setup: %s}};" % json.dumps(gen.G.as_dict()["lines"]["setup"]),
-        # WHETHER THE GAME HAS BEGUN, which this builder has to ask now. The opening sits
-        # inside round 1, so the number alone cannot say that a round has started. Null is
-        # a game under way, which is every case below but the last.
-        "var SETUP = null;",
-        "function px(n){ return n + 'px'; }",
-        "function el(tag, cls, css){ var e = {textContent: '', style: {}, id: ''};"
-        "  SAID.push(e); return e; }",
-        "var document = {getElementById: function(){ return null; }};",
-        "function unbuild(){}",
-        _function(tmpl, "drawRound"),
+        "var BUILDINGS = null;",
+        names.group(0),
         _function(tmpl, "seasonSentence"),
-        "function at(n){ BUILDINGS.roundsToSeasonEnd = n; return seasonSentence(); }",
-        "function line(){ SAID = []; drawRound();"
-        "  return SAID.map(function(e){ return e.textContent; }); }",
-        "function opening(){ SETUP = {seat: 0}; var out = line(); SETUP = null; return out; }",
-    ]), "({none: at(null), zero: at(0), one: at(1), three: at(3),"
-        " round: line(), setup: opening()})")
+        _function(tmpl, "seasonName"),
+        _function(tmpl, "panelTitle"),
+        "function clock(o){ BUILDINGS = o; return seasonSentence(); }",
+        "function title(o, opening){ BUILDINGS = o; return panelTitle(!!opening); }",
+    ]), """({
+      absent: clock({round: 4}),
+      zero: clock({round: 4, roundsToSeasonEnd: 0}),
+      one: clock({round: 4, roundsToSeasonEnd: 1}),
+      three: clock({round: 4, roundsToSeasonEnd: 3}),
+      last: clock({round: 22, roundsToSeasonEnd: null, lastSeason: true}),
+      undrawn: clock({round: 22, roundsToSeasonEnd: null, lastSeason: false}),
+      spring: title({round: 2, season: 1}),
+      autumn: title({round: 14, season: 3}),
+      winter: title({round: 22, season: 4}),
+      fifth: title({round: 22, season: 5}),
+      noseason: title({round: 14}),
+      opening: title({round: 1, season: 1}, true),
+      noround: title({season: 1})
+    })""")
 
-    assert said["none"] == "", (
-        "a recording with no season field still printed a sentence: %r" % said["none"])
+    assert said["absent"] == "", (
+        "a recording older than the season field still printed a sentence: %r" % said["absent"])
     assert said["zero"] == "Season ends this round", (
         "zero prints as a number rather than as what it means: %r" % said["zero"])
     assert said["one"] == "Season ends next round", (
         "one prints as %r" % said["one"])
-    assert said["three"] == "Season ends in 3 rounds", (
+    assert said["three"] == "Season ends after 3 rounds", (
         "three prints as %r" % said["three"])
+    # AND THE LAST SEASON IS THE ONE NULL THAT SAYS ANYTHING, because nothing comes after it.
+    assert said["last"] == "The game ends this season", (
+        "the final season prints %r rather than saying so" % said["last"])
+    assert said["undrawn"] == "", (
+        "a game that drew no rounds at all is told it is in its final season: %r"
+        % said["undrawn"])
 
-    # ---- AND THE ROUND LINE IS NOW THE ROUND AND NOTHING ELSE.
-    assert said["round"] == ["Round: 2"], (
-        "the round line prints more than the round: %s" % said["round"])
+    # ---- THE TITLE IS THE ROUND AND THE SEASON IT FALLS IN.
+    assert said["spring"] == "Round 2 \u00b7 Spring", (
+        "the title reads %r" % said["spring"])
+    assert said["autumn"] == "Round 14 \u00b7 Autumn", (
+        "the title reads %r" % said["autumn"])
+    assert said["winter"] == "Round 22 \u00b7 Winter", (
+        "the fourth season is not Winter: %r" % said["winter"])
+    # AND THERE IS NO FIFTH SEASON TO NAME. The engine stops numbering at four because the
+    # fourth season end is also the end of the game; a number past the four is drawn as no word
+    # rather than as a name this page made up.
+    assert said["fifth"] == "Round 22", (
+        "the page invented a fifth season: %r" % said["fifth"])
+    assert said["noseason"] == "Round 14", (
+        "a payload with no season number still gets a season word: %r" % said["noseason"])
+    # AND NO ROUND OVER A GAME THAT HAS NOT STARTED ONE. The opening sits inside round 1.
+    assert said["opening"] == "Setup phase" and "Round" not in said["opening"], (
+        "the opening announces a round whose first turn nobody has taken: %r" % said["opening"])
+    assert said["noround"] == "End of round", (
+        "a payload with no round at all is titled %r" % said["noround"])
 
-    # ---- AND BEFORE THE FIRST TURN IT DOES NOT ANNOUNCE A ROUND AT ALL.
-    #
-    # The opening -- name a start player, then one sow per seat -- happens inside round 1,
-    # so this line read "Round: 1" from the moment the game was dealt: a round whose first
-    # turn nobody had taken, announced as under way. The word REPLACES the number rather
-    # than joining it, because "Setup -- Round: 1" is two answers to one question.
-    assert said["setup"] == [gen.G.as_dict()["lines"]["setup"]], (
-        "the round line says %s during the opening rather than geometry's one word for it"
-        % said["setup"])
-    assert "Round" not in said["setup"][0], (
-        "the opening still announces a round beside the word for not having started: %r"
-        % said["setup"][0])
-
-    # ---- AND THE GENERATOR HANDS IT OVER, with the recording's own answer.
+    # ---- AND THE GENERATOR HANDS BOTH FIELDS OVER, with the recording's own answers.
     stack = page_dressing.dress(gen, "Buildings", gen.building_stack())["made"]
-    assert "roundsToSeasonEnd" in stack, (
-        "the generator does not pass the season clock, so the footnote never draws: %s"
-        % sorted(stack))
+    for field in ("roundsToSeasonEnd", "lastSeason"):
+        assert field in stack, (
+            "the generator does not pass %s, so the header never draws it: %s"
+            % (field, sorted(stack)))
     rec = json.loads((ROOT / "ui" / "board_v2" / "buildings" / "recordings"
                       / "building_state.json").read_text(encoding="utf-8"))
     assert stack["roundsToSeasonEnd"] == rec["rounds_to_season_end"], (
@@ -9777,9 +9779,12 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
 
     # AND THE FOUR REGIONS TAKE IT AND NAME NOTHING. A size written into one of these rules is a
     # fifth value the slider would not move, which is the failure the one number exists to avoid.
+    # `.seasonline` LEFT THIS LIST WITH THE RULE. It dressed a season footnote under the controls
+    # that nothing had built for a long time -- a stylesheet rule, a placement and a lookup for an
+    # element that was never there -- and the sentence it was meant to carry is in the round
+    # panel's header now, at the panel's own size.
     for sel, what in ((".bwhen", "a site's go-live round"),
-                      (".binfo", "the panel the other three stand in"),
-                      (".seasonline", "the season's footnote under the controls")):
+                      (".binfo", "the panel the other three stand in")):
         rule = _rule(tmpl, sel)
         assert rule.get("font-size") == "var(--word-size)", (
             "%s sizes itself as %r instead of taking the one size"
@@ -20100,14 +20105,22 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
 
     Falsify: title from the phase; print the round at the opening; title the round end as setup.
     """
-    panel = _code(_function(_tmpl_text(), "drawRoundPanel"))
+    text = _tmpl_text()
+    panel = _code(_function(text, "drawRoundPanel"))
+    title = _code(_function(text, "panelTitle"))
     assert 'ROUND_END.kind === "setup"' in panel, (
         "the panel does not take its title from the reading:\n%s" % panel)
-    assert '"Setup phase"' in panel and '"End of round"' in panel, (
-        "the panel does not carry both titles:\n%s" % panel)
+    assert '"Setup phase"' in title, (
+        "the panel has no title for a game that has not started a round:\n%s" % title)
     # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
-    assert re.search(r"if \(!opening && BUILDINGS", panel), (
-        "a round number is printed over a game that has not started one:\n%s" % panel)
+    assert re.search(r"if \(opening\) return", title), (
+        "a round number is printed over a game that has not started one:\n%s" % title)
+    # ---- AND "END OF ROUND" MOVED TO THE CORNER, because the title names the round now and the
+    # corner is what says what the panel is doing with it. The two states never want the line at
+    # once: a round being played is not an end of round, and a round end being recounted has no
+    # use for how many rounds the season has left.
+    assert 'when.textContent = (steps && !opening) ? "End of round" : seasonSentence()' in panel, (
+        "the corner does not swap between the season's clock and the state:\n%s" % panel)
 
 
 # ---- THE PANEL TAKES THE ANSWER ----------------------------------------------------------------

@@ -1048,7 +1048,11 @@ def test_the_wordmark_is_centred_on_the_table_and_inked_in_its_grey(page):
     Falsify: stand it on the margin; centre it on the free column rather than on the table, which
     is 16px out; ink it with a filter; ink it with a second grey that matches by eye.
     """
-    draw = page[page.index("function drawLogo(){"):page.index("function drawRound(){")]
+    # ---- THE FUNCTION AND NOT THE GAP BEFORE THE NEXT ONE. This used to slice from drawLogo to
+    # `function drawRound(){`, which was a boundary belonging to another feature entirely: the
+    # round counter was deleted when the round panel's title took the round over, and this guard
+    # stopped being able to find the code it reads. Matched braces have no neighbour to lose.
+    draw = _function(page, "drawLogo")
     assert "GEO.column.inset" in draw, (
         "the wordmark is centred on something other than the table's own width")
     assert "(inner - w) / 2" in draw, "the wordmark is not centred in what the inset leaves"
