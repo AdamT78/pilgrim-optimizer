@@ -1712,6 +1712,9 @@ def build() -> tuple[str, list]:
     # the same height, which is the opposite of what the drawings are for.
     engravings, enotes = assets.bundled_engravings()
     wordmark, wnotes = assets.bundled_logo()
+    # AND ONE PICTURE PER SEASON, FOR THE PANEL TO STAND ON. None of them has to exist: a season
+    # with nothing filed leaves the panel the ground it already had, and says so in a note.
+    seasons, seanotes = assets.bundled_seasons()
     figure, figure_vars = hood.as_dict(), ""
     if ACOLYTE == "friar":
         layers, anotes = bundled_acolyte()
@@ -1752,7 +1755,7 @@ def build() -> tuple[str, list]:
     names, nnotes = tithe_names()
     films, fnotes = bundled_films()
     notes += (snotes + xnotes + dnotes + cnotes + tnotes + nnotes + fnotes + mnotes
-              + enotes + wnotes)
+              + enotes + wnotes + seanotes)
     notes += kinotes + orbitnotes
 
     # THE BACKDROP IS NOT BUNDLED, because v2 does not draw it. It was the valley the ribbon of
@@ -1799,7 +1802,7 @@ def build() -> tuple[str, list]:
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings, **wordmark}),
+                                  **engravings, **wordmark, **seasons}),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so

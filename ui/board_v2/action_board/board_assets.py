@@ -51,6 +51,7 @@ BACKDROP_DIR = BOARD / "backdrop"
 CONTROL_DIR = BOARD / "controls" / "icons"
 ENGRAVING_DIR = BOARD / "buildings" / "engravings"
 LOGO_DIR = BOARD / "logo"
+SEASON_DIR = BOARD / "seasons"
 MANIFEST = BOARD / "metadata" / "action_board.json"
 
 # A duty's marks live under its own folder, beside the pictures of its actions, because they are
@@ -638,6 +639,94 @@ def bundled_engravings() -> tuple[dict, list]:
     if not out:
         notes.append("no building engravings were bundled, so every site draws an empty box")
     return out, notes
+
+# THE FOUR THE GAME HAS, IN THE ORDER IT PLAYS THEM. Spring opens, and each season end turns it
+# to the next; there is no fifth, because the fourth season end is also the end of the game. The
+# board numbers them 1 to 4 and this is the only place those numbers become words.
+SEASONS = ("spring", "summer", "autumn", "winter")
+# TWICE THE PANEL'S HEIGHT, because the panel is drawn at one size and read on screens that are
+# not. The width is whatever the picture's own proportions make it, capped, because the panel's
+# width is the free column's and that changes with the window -- so the page contains it with
+# `cover` and a picture cut to a shape far from the panel's will lose its edges to the crop.
+SEASON_BOX_H = G.PANEL_H * 2
+SEASON_MAX_W = 1400
+SEASON_WEBP_Q = 70
+
+
+def bundled_seasons() -> tuple[dict, list]:
+    """One picture per season, to stand behind the round panel.
+
+    NONE OF THEM IS REQUIRED AND THE PANEL IS WHOLE WITHOUT THEM. The panel was built before any
+    of this art existed and reads correctly on its own dark ground; a season with no picture
+    filed simply has no picture, and the page draws the ground it always drew. That is why this
+    returns what it finds instead of insisting on four -- the alternative is a board that cannot
+    be generated until an artist has delivered the last of them.
+
+    LOSSY, WHICH THE ENGRAVINGS AND THE WORDMARK ARE NOT. Those are masks and letterforms whose
+    whole shape is the alpha channel, and a lossy pass frays every edge. This is a painting seen
+    through a scrim at the back of a panel, which is what WEBP's lossy mode is for, and four of
+    them inlined losslessly would be the largest thing the page carries by a wide margin.
+
+    THE NEWEST VERSION WINS, by the sort the engravings and the wordmark both use:
+    `seasons/season_autumn_v02.webp` supersedes v01 by being filed, with nothing here to edit.
+
+    AND THE RECORD GATES THESE AS IT GATES EVERY OTHER CUT. A file with no attribution entry is
+    left out and NAMED, so a season that silently lost its picture is a note rather than a hole.
+    """
+    notes: list = []
+    # WHICHEVER OF THE FOUR HAS NO PICTURE IS NAMED, and that has to be true of the branches
+    # that find nothing at all as well. A build that said only "no seasons/ folder" left a
+    # reader to work out which seasons that cost, which is the same silence the notes exist to
+    # break: the four are named here however the bundle came up empty.
+    def without(reason: str) -> list:
+        return ["%s, so the round panel keeps its own ground in %s"
+                % (reason, ", ".join(SEASONS))]
+
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return {}, without("Pillow is not installed, so no season pictures are built in")
+    if not SEASON_DIR.is_dir():
+        return {}, without("no seasons/ folder at %s" % SEASON_DIR)
+    rec: dict = {}
+    if ATTRIB_FILE.is_file():
+        rec = json.loads(ATTRIB_FILE.read_text(encoding="utf-8")).get("files", {})
+    want = image_suffixes()
+    out: dict = {}
+    for season in SEASONS:
+        found = [f for f in sorted(SEASON_DIR.glob("season_%s_v*" % season))
+                 if f.is_file() and f.suffix.lower() in want]
+        if not found:
+            continue
+        newest = found[-1]
+        rel = "seasons/%s" % newest.name
+        if rel not in rec:
+            notes.append("%s: no attribution entry, left out" % rel)
+            continue
+        out["season:%s" % season] = _inline(newest, _season_size(newest), "WEBP",
+                                            {"quality": SEASON_WEBP_Q})
+    missing = [s for s in SEASONS if ("season:%s" % s) not in out]
+    if missing:
+        notes.append("no picture for %s, so the round panel keeps its own ground in %s"
+                     % (", ".join(missing), "them" if len(missing) > 1 else "it"))
+    return out, notes
+
+
+def _season_size(path: pathlib.Path) -> tuple:
+    """The box a season's picture is inlined at, read off its own proportions.
+
+    A FIXED PAIR WOULD DISTORT IT. `_inline` resizes to exactly what it is handed, so handing it
+    the panel's shape would squeeze a picture cut to any other -- and the page is going to crop
+    this to the panel with `cover` anyway, which is the right place for a shape to be decided.
+    """
+    from PIL import Image
+    with Image.open(path) as im:
+        w, h = im.size
+    scale = SEASON_BOX_H / float(h)
+    if w * scale > SEASON_MAX_W:
+        scale = SEASON_MAX_W / float(w)
+    return (max(1, round(w * scale)), max(1, round(h * scale)))
+
 
 def bundled_logo() -> tuple[dict, list]:
     """The game's name, inlined at the size it was filed rather than at the size it is drawn.

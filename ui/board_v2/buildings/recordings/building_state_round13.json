@@ -73,6 +73,7 @@
   "pilgrimage_rounds": [],
   "season_site_index": null,
   "rounds_to_season_end": null,
+  "last_season": false,
   "buildings": [
     {
       "id": "bank",

@@ -646,48 +646,126 @@ def test_the_alms_track_is_cleared_after_the_figure_and_not_before_it(panel):
     assert after["almsOn"] == 1, "the figure left the table when the track cleared"
 
 
-_DORMANT = """() => {
+_DORMANT = """(args) => {
+  // A ROUND BEING PLAYED, which is the state the panel spends almost all of its time in.
+  BUILDINGS.round = 14;
+  BUILDINGS.season = 3;
   BUILDINGS.roundsToSeasonEnd = 2;
+  BUILDINGS.lastSeason = false;
+  // AND EXACTLY ONE BUILDING THAT WENT LIVE WITH IT, or none, which is the other case.
+  BUILDINGS.rows.forEach((r, i) => { r.liveRound = (args.live && i === 0) ? 14 : 9; });
   ROUND_END_SAID = {live: false, kind: null, waiting: null, asking: null, steps: [], moves: []};
   ROUND_END = roundEndFrom(ROUND_END_SAID);
   ROUND_END_TOLD = null;
   drawRoundPanel();
-  const said = document.querySelector("#roundpanel .rpclock");
-  const note = document.querySelector("#roundpanel .rpnote");
+  const at = (sel) => document.querySelector("#roundpanel " + sel);
   const box = (n) => { if (!n) return null; const r = n.getBoundingClientRect();
     return {text: n.textContent, h: Math.round(r.height), w: Math.round(r.width),
+            left: Math.round(r.left),
             size: Math.round(parseFloat(getComputedStyle(n).fontSize))}; };
-  return {clock: box(said), note: box(note)};
+  const cut = at(".rpcut .bink");
+  return {
+    title: box(at(".rptitle")),
+    when: box(at(".rpwhen")),
+    heads: [...document.querySelectorAll("#roundpanel .rpfhead")].map(n => n.textContent),
+    who: box(at(".rpwho")),
+    cube: !!at(".rpwho .rpcube"),
+    cut: box(cut),
+    press: at(".rpcut") ? at(".rpcut").tagName : null,
+    // WHERE THE DRAWING SITS INSIDE ITS BOX, which is not where the box sits. The mask is what
+    // moves; the element is at the column's edge either way, so measuring the element alone
+    // cannot see a drawing centred in it.
+    maskAt: cut ? (getComputedStyle(cut).maskPosition
+                   || getComputedStyle(cut).webkitMaskPosition) : null,
+    stackMaskAt: document.querySelector(".bsite .bink")
+      ? (getComputedStyle(document.querySelector(".bsite .bink")).maskPosition
+         || getComputedStyle(document.querySelector(".bsite .bink")).webkitMaskPosition) : null,
+    nil: box(at(".rpnil")),
+    // THE STACK'S OWN ENGRAVING, MEASURED ON THIS PAGE. The board is scaled to the window it
+    // opens in, so geometry's 90 x 58 is not what either of them is drawn at -- but whatever
+    // that scale is, the two are drawn through it together, and that is the claim.
+    wants: box(document.querySelector(".bsite .bink"))
+  };
 }"""
 
 
-def test_the_dormant_panel_says_where_the_season_stands(panel):
-    """A round being played, and the sentence that is the whole of what the panel then carries.
+def test_the_dormant_panel_carries_the_round_it_is_about(panel):
+    """A round being played, and the facts the panel then stands on.
 
-    IT WENT INVISIBLE AND NOBODY SAW. A rule for the Confession Box's countdown was added to this
-    panel under `.rpclock`, which is the name the season sentence already had: same panel, same
-    prefix, later rule, so the sentence became a two-pixel bar with its text clipped away. It
-    shipped. Every guard on this file drives a LIVE round end or an opening, and the one state
-    that was broken is the one a board spends almost all of its time in.
+    IT WENT INVISIBLE ONCE AND NOBODY SAW. A rule for the Confession Box's countdown was added to
+    this panel under `.rpclock`, which was the name the season sentence already had: same panel,
+    same prefix, later rule, so the sentence became a two-pixel bar with its text clipped away.
+    It shipped. Every other guard on this file drives a LIVE round end or an opening, and the one
+    state that was broken is the one a board spends almost all of its time in.
 
     SO THIS DRIVES THE DORMANT PANEL AND MEASURES WHAT IT DREW, rather than asking whether the
     text was set: `textContent` was correct throughout, and the sentence was nowhere on screen.
+    Everything below is a rectangle on a rendered page.
 
-    Falsify: clip it; give it another rule's height; set the text and never draw it.
+    Falsify: clip any of it; give it another rule's height; set text and never draw it; draw the
+    engraving at a size of its own; let the block vanish on a round that brought no building.
     """
-    got = panel.evaluate(_DORMANT)
-    assert got["clock"], "a round being played draws no season sentence at all"
-    assert "Season ends" in got["clock"]["text"], (
-        "the season sentence reads %r" % got["clock"]["text"])
-    # ---- AND IT IS A SENTENCE ON THE PANEL, NOT A BAR. Its own rule is 17px over 1.3, so a line
-    # of it cannot be short; the number here is well under that and well over a decoration.
-    assert got["clock"]["h"] >= 14, (
+    got = panel.evaluate(_DORMANT, {"live": True})
+
+    # ---- THE TITLE SAYS WHICH ROUND, AND WHICH SEASON THAT ROUND FALLS IN.
+    assert got["title"] and got["title"]["text"] == "Round 14 \u00b7 Autumn", (
+        "the panel's title reads %r" % (got["title"] and got["title"]["text"]))
+    assert got["title"]["h"] >= 12 and got["title"]["w"] > 60, (
+        "the title is drawn as %s, which is not a line of text" % got["title"])
+
+    # ---- AND THE CORNER CARRIES THE SEASON'S CLOCK WHILE THE ROUND IS PLAYED.
+    assert got["when"] and "Season ends" in got["when"]["text"], (
+        "the corner reads %r" % (got["when"] and got["when"]["text"]))
+    assert got["when"]["h"] >= 12, (
         "the season sentence is %dpx tall, which is not a line of text: %s"
-        % (got["clock"]["h"], got["clock"]))
-    assert got["clock"]["size"] >= 14, (
-        "the season sentence is set at %dpx" % got["clock"]["size"])
-    assert got["clock"]["w"] > 40, (
-        "the season sentence is %dpx wide, so it is clipped" % got["clock"]["w"])
-    # ---- AND THE LINE UNDER IT, which says what the panel is waiting for.
-    assert got["note"] and got["note"]["h"] >= 14, (
-        "the dormant panel's note is not drawn: %s" % got["note"])
+        % (got["when"]["h"], got["when"]))
+    assert got["when"]["size"] >= 11, (
+        "the season sentence is set at %dpx" % got["when"]["size"])
+    assert got["when"]["w"] > 40, (
+        "the season sentence is %dpx wide, so it is clipped" % got["when"]["w"])
+
+    # ---- AND THE TWO FACTS A ROUND IS DEALT WITH, UNDER THEIR OWN HEADINGS.
+    assert got["heads"] == ["Start player", "New live building"], (
+        "the panel's standing facts are %s" % got["heads"])
+    assert got["who"] and "begins" in got["who"]["text"] and got["who"]["h"] >= 14, (
+        "who begins is not drawn: %s" % got["who"])
+    assert got["cube"], "the start player is named without the colour they play"
+
+    # ---- AND THE ENGRAVING IS THE STACK'S, AT THE STACK'S SIZE, AND IT IS PRESSED.
+    assert got["press"] == "BUTTON", (
+        "the new live building is drawn as %r rather than as something you can press"
+        % got["press"])
+    assert got["wants"], "there is no engraving in the stack to measure this against"
+    assert got["cut"] and (got["cut"]["w"], got["cut"]["h"]) == (got["wants"]["w"],
+                                                                got["wants"]["h"]), (
+        "the panel draws the engraving at %dx%d and the stack draws it at %dx%d"
+        % (got["cut"]["w"], got["cut"]["h"], got["wants"]["w"], got["wants"]["h"]))
+    # AND IT STANDS ON THE COLUMN'S OWN EDGE, with the line above it, rather than indented.
+    #
+    # BOTH HALVES, BECAUSE THE BOX IS NOT THE DRAWING. The element is at the margin whatever the
+    # mask does -- a first version of this measured only the element and would have passed a
+    # drawing centred in a box twice its width, which is exactly the indent being guarded
+    # against. The stack centres its own because a site is a centred column; this one does not,
+    # because this column is read from its left edge.
+    assert abs(got["cut"]["left"] - got["who"]["left"]) <= 1, (
+        "the engraving's box starts at %d and the line above it at %d, so the column has two "
+        "margins" % (got["cut"]["left"], got["who"]["left"]))
+    assert got["maskAt"] and got["maskAt"].split()[0] == "0%", (
+        "the drawing is positioned %r inside its box, so a narrow building reads as an indent "
+        "under a heading that starts at the margin" % got["maskAt"])
+    assert got["stackMaskAt"] and got["stackMaskAt"].split()[0] == "50%", (
+        "the stack has stopped centring its engravings (%r), so the panel's rule is no longer "
+        "the exception it is written as" % got["stackMaskAt"])
+    assert not got["nil"], "a round with a new building also says it has none"
+
+    # ---- AND A ROUND THAT BROUGHT NOTHING KEEPS THE SPACE, so the heading above it does not
+    # move between a round with a building and a round without one.
+    bare = panel.evaluate(_DORMANT, {"live": False})
+    assert bare["heads"] == ["Start player", "New live building"], (
+        "the block disappears on a round that brought no building: %s" % bare["heads"])
+    assert bare["nil"] and bare["nil"]["text"] == "None this round", (
+        "a round with no new building says %r" % (bare["nil"] and bare["nil"]["text"]))
+    assert bare["nil"]["h"] == got["cut"]["h"], (
+        "the empty block is %dpx tall and the engraving is %dpx, so the column changes height "
+        "with the deal" % (bare["nil"]["h"], got["cut"]["h"]))
+    assert not bare["cut"], "a round with no new building draws an engraving anyway"

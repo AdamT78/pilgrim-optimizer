@@ -458,3 +458,72 @@ def test_the_capture_carries_the_draw_and_whether_this_round_settles_a_season() 
         "a scenario with no draw settles a season: %r" % empty["season_site_index"])
     assert empty["rounds_to_season_end"] is None, (
         "a scenario with no draw is given a countdown: %r" % empty["rounds_to_season_end"])
+
+
+def test_the_final_season_is_told_apart_from_a_game_that_drew_no_rounds():
+    """Both answer `None` to "how many rounds has this season left", and they are not the same.
+
+    A GAME PAST ITS LAST DRAWN ROUND IS IN ITS FINAL SEASON. There is no next season end to
+    count to because nothing comes after this one -- the fourth season end is also the end of
+    the game -- and that is worth saying on a board. A scenario that drew no rounds at all also
+    has nothing to count to, and saying "the game ends this season" over it would be an
+    invention: there are no seasons in it to end.
+
+    THE NUMBER CANNOT TELL THEM APART, so the recorder does. The board had no way to ask this
+    question of its own payload and the obvious guess -- treat a null as the final season -- is
+    wrong on every scenario with no draw.
+
+    AND IT IS ASKED OF THE SAME FUNCTION, not of a second comparison. `now >= max(drawn)` would
+    be a third thing in this engine claiming to know where a season ends, which is what
+    _rounds_to_season_end's own docstring is mostly about.
+
+    Falsify: answer True with no draw; answer False inside the last season; compare round
+    numbers here instead of reading the clock.
+    """
+    from dataclasses import replace
+
+    mod = buildings_payload
+    eng = buildings_payload._ENGINE
+    scenario = load_scenario("scenarios/playtest/conversions_2p.json")
+    drawn = tuple(int(number) for number in scenario.state.pilgrimage_rounds)
+    assert len(drawn) == 4, (
+        "this scenario does not carry four drawn rounds: %s" % (drawn,))
+
+    def at_round(number):
+        return scenario.state.with_timing(
+            replace(scenario.state.timing, round_number=number))
+
+    # ---- EVERY ROUND THERE IS, and the answer turns exactly once: at the last drawn round,
+    # which is where the final season opens and where the countdown runs out.
+    for number in range(1, max(drawn) + 4):
+        got = mod._last_season(at_round(number), eng)
+        want = number >= max(drawn)
+        assert got is want, (
+            "at round %d the recorder says the final season is %r and the draw %s says %r"
+            % (number, got, (drawn,), want))
+        # AND THE TWO ANSWERS AGREE ABOUT WHAT A NULL MEANS, which is the whole point of the
+        # pair: a null with a draw behind it is the final season and a number never is.
+        if mod._rounds_to_season_end(at_round(number), eng) is not None:
+            assert got is False, (
+                "round %d is counting down to a season end and is also the final season"
+                % number)
+
+    # ---- AND NOTHING AT ALL WHEN NOTHING WAS DRAWN. Same null, different silence.
+    bare = load_scenario("scenarios/playtest/pulpit_2p.json")
+    assert not bare.state.pilgrimage_rounds, (
+        "pulpit_2p has acquired drawn rounds, so it no longer exercises the empty draw")
+    for number in (1, 20, 21, 30):
+        state = bare.state.with_timing(replace(bare.state.timing, round_number=number))
+        assert mod._rounds_to_season_end(state, eng) is None, (
+            "a scenario with no drawn rounds is given a countdown at round %d" % number)
+        assert mod._last_season(state, eng) is False, (
+            "a scenario with no drawn rounds is told it is in its final season at round %d"
+            % number)
+
+    # ---- AND THE PAYLOAD CARRIES IT, because the board cannot work it out from the number.
+    rows = capture_buildings(scenario.state, scenario.config)
+    assert "last_season" in rows, (
+        "the recorder does not publish the final season, so the board is left to guess: %s"
+        % sorted(rows))
+    assert rows["last_season"] is mod._last_season(scenario.state, eng), (
+        "the payload disagrees with the function it is taken from")

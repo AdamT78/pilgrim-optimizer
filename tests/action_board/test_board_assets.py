@@ -4065,3 +4065,101 @@ def test_every_resource_the_board_can_name_has_a_clip_of_its_own():
         # a file the page never receives.
         assert cue in board.CUE_SLOTS, (
             "%s has a clip and the board does not bundle it, so naming it is silent" % cue)
+
+
+def test_the_four_seasons_are_named_once_for_the_files_and_the_page():
+    """A season's picture is found by its name and drawn under a header that prints that name.
+
+    TWO LISTS OF FOUR WORDS, AND THEY HAVE TO BE THE SAME FOUR. `board_assets.SEASONS` decides
+    which filenames are looked for and what the bundled keys are called; the page's
+    `SEASON_NAMES` decides what the panel's header says and which key it then asks for. Nothing
+    in either file would notice if one of them said "Fall": the bundle would carry
+    `season:autumn`, the page would ask for `season:fall`, and the panel would quietly stand on
+    its own dark ground forever -- a feature that silently does nothing, which is the hardest
+    kind to find.
+
+    AND THE ORDER IS THE GAME'S. Spring opens and each season end turns it to the next, so the
+    page indexes this list by the engine's season number: a list in another order would name
+    round 14 Summer and paint it with the spring picture, both wrong and agreeing with each
+    other.
+
+    Falsify: rename a season on either side; reorder either list; add a fifth.
+    """
+    assets = _load("board_assets")
+    page = TMPL.read_text(encoding="utf-8")
+    found = re.search(r"var SEASON_NAMES = \[([^\]]*)\];", page)
+    assert found, "the page no longer names the seasons in one list"
+    said = [word.strip().strip('"').strip("'") for word in found.group(1).split(",")
+            if word.strip()]
+    assert [word.lower() for word in said] == list(assets.SEASONS), (
+        "the page names the seasons %s and the bundler looks for %s, so a picture that is filed "
+        "is never asked for" % (said, list(assets.SEASONS)))
+    # AND THE KEY IS THE WORD, on both sides, rather than an index either of them could shift.
+    ground = re.search(r'IMAGES\["season:" \+ ([a-zA-Z()]+)\.toLowerCase\(\)\]', page)
+    assert ground, (
+        "the page no longer looks its season picture up by the word it printed, so the two can "
+        "drift apart without the page noticing")
+
+
+def test_a_season_with_no_picture_filed_is_a_note_and_not_a_hole():
+    """None of the four is required, and the board generates without any of them.
+
+    THE PANEL WAS BUILT BEFORE THE ART EXISTS. It reads correctly on its own dark ground, and
+    the pictures are something that will arrive one at a time; a bundler that insisted on four
+    would mean no board could be generated until an artist delivered the last of them.
+
+    AND WHAT IS MISSING IS NAMED. A season that quietly has no picture looks exactly like a
+    season whose picture failed to inline, which is the difference the notes exist to carry.
+
+    Falsify: raise on a missing folder; return silently; demand all four.
+    """
+    assets = _load("board_assets")
+    out, notes = assets.bundled_seasons()
+    assert isinstance(out, dict), "the bundler no longer answers with a bundle"
+    for key in out:
+        assert key.startswith("season:"), "a season bundled itself under %r" % key
+        assert out[key].startswith("data:image/"), (
+            "%s is not inlined, so the page would ask the filesystem for it" % key)
+    missing = [word for word in assets.SEASONS if ("season:" + word) not in out]
+    if missing:
+        assert any(word in " ".join(notes) for word in missing), (
+            "%s has no picture and the build said nothing about it: %s" % (missing, notes))
+
+
+def test_the_season_stands_behind_the_panel_and_the_scrim_is_the_boards():
+    """The picture is ground, and the words are legible because the board says so.
+
+    A PICTURE DARK ENOUGH ON THE LEFT TODAY IS A PICTURE SOMEBODY REPAINTS TOMORROW. If the
+    panel's text is readable only because the current spring painting happens to be dim where
+    the headings fall, then the first repaint breaks the panel and nothing in this repository
+    would catch it. So the darkening belongs to the stylesheet and the art is free to be
+    whatever it is.
+
+    AND NO GROUND AT ALL WHEN THERE IS NO PICTURE. The element is built behind a test for one,
+    rather than built always and left empty: an empty .rpground would still paint its scrim over
+    the panel's own ground, which is a panel that got darker the day the feature shipped and
+    nobody could say why.
+
+    Falsify: build the ground unconditionally; drop the scrim; let the picture paint over the
+    words by leaving the panel's own children unlifted.
+    """
+    page = TMPL.read_text(encoding="utf-8")
+    at = page.index("function drawRoundPanel(")
+    body = page[at:at + 2000]
+    assert "var ground = seasonGround();" in body and "if (ground)" in body, (
+        "the panel's ground is not built behind a test for a picture:\n%s" % body[:600])
+    ground = decls_for(page, ".rpground")
+    assert "background-size:cover" in ground.replace(" ", ""), (
+        "the picture is fitted rather than contained, so it letterboxes at most widths: %s"
+        % ground)
+    assert "position:absolute" in ground.replace(" ", "") and "inset:0" in ground.replace(" ", ""), (
+        "the ground is not behind the whole panel: %s" % ground)
+    scrim = decls_for(page, ".rpground::after")
+    assert "linear-gradient" in scrim and "rgba(0,0,0" in scrim.replace(" ", ""), (
+        "the panel's legibility is the painting's job rather than the board's: %s" % scrim)
+    # AND THE PANEL'S OWN CHILDREN STAND OVER IT. Both are children of .rpanel, so without this
+    # the ground paints over the header it was meant to sit behind.
+    lifted = [sel for sel in (".rpanel > .rphead", ".rpanel > .rprest", ".rpanel > .rprec")
+              if sel in page]
+    assert len(lifted) == 3, (
+        "the panel's own blocks are not lifted over the ground: %s" % lifted)
