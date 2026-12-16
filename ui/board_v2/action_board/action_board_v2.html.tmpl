@@ -6162,6 +6162,26 @@ function boxNow(){
 
 function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 
+// AND A TELLING BELONGS TO THE READING IT WAS TOLD FROM.
+//
+// THE COUNT OUTLIVED THE ROUND END. `ROUND_END_TOLD` is how many of the book's steps have been
+// told and null is "not telling" -- but nothing put it back when the board left the sequence, so
+// a page that had told one went on answering `tellingRoundEnd()` yes over a reading that was now
+// null. `drawRoundPanel` asks exactly that pair, and threw: the board stopped drawing halfway
+// through, with the two action frames emptied and never refilled and the control column left
+// wherever it last stood, which was its unplaced position at the left of the row.
+//
+// IT WAS THE OPENING THAT MADE IT CERTAIN. The setup panel is a reading like any other, so every
+// game told one before its first turn -- and the press that finished the setup was the press that
+// took the reading away. Reported from play twice, as two faults, and it is one.
+function forgetTheTelling(){
+  stopTelling();
+  ROUND_END_TOLD = null;
+  ROUND_END_TOLD_FOR = null;
+  ROUND_END_PLACED = false;
+  ROUND_END_CLEARED = false;
+}
+
 function stopTelling(){
   if (ROUND_END_TIMER !== null){ clearTimeout(ROUND_END_TIMER); ROUND_END_TIMER = null; }
   // AND THE FIGURE'S OWN WAIT, which is not the beat's. A telling stopped between the line and
@@ -13936,6 +13956,10 @@ function takeThePosition(got){
   SEATS = dressSeats(got[1]);
   ROUND_END_SAID = got[5];
   ROUND_END = roundEndFrom(ROUND_END_SAID);
+  // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:
+  // the count has to go with the reading it counted, or everything that asks whether a telling
+  // is running is asking about a round end that is no longer there.
+  if (!ROUND_END) forgetTheTelling();
   // AND THE BOARD ITSELF, WHICH THE TWO COLUMNS ABOVE ARE NOT. Without this a served game drew
   // its buildings and its seat tables from the position and its wheel from the lab controls --
   // two rows in the seat table, four colours of acolytes on the ring, and nothing on screen
