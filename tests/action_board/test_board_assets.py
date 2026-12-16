@@ -4235,3 +4235,33 @@ def test_the_two_cubes_in_the_free_column_stand_under_each_other():
         "the seat table insets its contents by %s and the player board by %s, so the two cubes "
         "cannot stand under each other whatever the row inset says"
         % (pads["#seats"], pads["#mine"]))
+
+
+def test_the_panel_dresses_its_controls_once():
+    """The way past the telling and the answers to a question are the same kind of thing.
+
+    IT WAS A WORD AND NOT A CONTROL. The Skip was 11px of grey with a hairline under it, 26 by 12
+    pixels, and it was reported as not working -- driven against a served game it does exactly
+    what it says, so what was wrong was that it did not look like a thing you press and was hard
+    to hit. The panel already had a button: the answers to the Confession Box's question.
+
+    ONE RULE AND NOT TWO THAT MATCH. Dressing it separately to look the same would be two
+    paragraphs to keep in step, which is the fault this file spends most of its guards on.
+
+    Falsify: give the Skip a dress of its own; take it out of the shared rule.
+    """
+    page = TMPL.read_text(encoding="utf-8")
+    shared = [line for line in page.split("\n") if line.startswith(".rpasks button")]
+    assert shared, "the panel's answer buttons no longer have a rule"
+    assert any(".rpskip" in line for line in shared), (
+        "the Skip is not dressed by the rule that dresses the panel's answers: %s" % shared)
+    # AND IT HAS NO SECOND DRESS OF ITS OWN BEYOND WHERE IT STANDS. A padding or a font here
+    # would be the two paragraphs this is written to prevent.
+    # ITS OWN RULE AND NOT THE SHARED ONE, which `.rpskip{` matches at either end of a selector
+    # list. Anchored at the start of a line, this finds only the rule written for it alone.
+    alone = re.findall(r"(?m)^\.rpskip\{([^}]*)\}", page)
+    assert alone, "the Skip has no rule of its own saying where it stands"
+    for worn in ("font-size", "padding", "border:", "background"):
+        assert worn not in " ".join(alone), (
+            "the Skip writes its own %s, so it and the answers are two dresses: %s"
+            % (worn, alone))

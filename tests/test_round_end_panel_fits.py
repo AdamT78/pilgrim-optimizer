@@ -798,3 +798,125 @@ def test_the_dormant_panel_carries_the_round_it_is_about(panel):
         "the empty block is %dpx tall and the engraving is %dpx, so the column changes height "
         "with the deal" % (bare["nil"]["h"], got["cut"]["h"]))
     assert not bare["cut"], "a round with no new building draws an engraving anyway"
+
+
+_HEADER = """(args) => {
+  BUILDINGS.round = 14; BUILDINGS.season = 3; BUILDINGS.roundsToSeasonEnd = 3;
+  BUILDINGS.lastSeason = false;
+  if (args.telling){
+    const said = args.reading;
+    // THE OPENING IS THE STATE THE FAULT SHOWED IN, and it shows there because its title is
+    // short: "Setup phase" beside a long season sentence leaves room for the sentence to drift
+    // into the middle, where "Round 14 - Autumn" beside "End of round" does not.
+    if (args.opening) said.kind = "setup";
+    ROUND_END_SAID = said;
+    ROUND_END = roundEndFrom(said);
+    ROUND_END_TOLD = 1;
+    ROUND_END_TOLD_FOR = BUILDINGS.round;
+  } else {
+    ROUND_END_SAID = {live: false, kind: null, waiting: null, asking: null, steps: [], moves: []};
+    ROUND_END = roundEndFrom(ROUND_END_SAID);
+    ROUND_END_TOLD = null;
+  }
+  drawRoundPanel();
+  const p = document.getElementById("roundpanel"), pr = p.getBoundingClientRect();
+  const at = (sel) => { const n = p.querySelector(sel); if (!n) return null;
+    const r = n.getBoundingClientRect();
+    return {left: Math.round(r.x - pr.x), right: Math.round(pr.right - r.right),
+            w: Math.round(r.width), h: Math.round(r.height), tag: n.tagName,
+            text: (n.textContent || "").trim()}; };
+  return {width: Math.round(pr.width), when: at(".rpwhen"), skip: at(".rpskip"),
+          title: at(".rptitle")};
+}"""
+
+
+def test_the_corner_keeps_its_place_whether_or_not_there_is_a_skip(panel):
+    """The sentence in the header's corner does not move when the Skip control arrives.
+
+    IT WAS REPORTED AS TEXT FLASHING IN THE MIDDLE OF THE PANEL. The header spreads what it holds
+    across the panel's width, which is right for two things and wrong for three: a round being
+    played has a title and a sentence, and the sentence sits hard against the right edge; the
+    moment a telling starts there is a Skip as well, and spreading three across the width puts
+    the SENTENCE in the middle. When the telling ends the Skip goes and the sentence jumps back.
+
+    DURING THE OPENING IT HAPPENS ON EVERY PRESS, because the panel re-tells its two steps each
+    time a seat sows -- about a second and a half of the sentence sitting in the middle of the
+    panel, then a jump. That is what was seen and could not be caught by eye.
+
+    Falsify: spread the row again; give the corner a width; put the Skip anywhere but beside it.
+    """
+    bare = panel.evaluate(_HEADER, {"telling": False})
+    told = panel.evaluate(_HEADER, {"telling": True, "reading": _telling()})
+
+    assert bare["skip"] is None, "a panel with nothing to tell carries a way past the telling"
+    assert told["skip"] is not None, "a telling that is not finished offers no way past it"
+
+    # ---- THE CORNER IS A CORNER IN BOTH STATES, which is the whole claim. Measured as the far
+    # side of the panel's width rather than as a distance from the edge, because the two states
+    # carry different sentences and a sentence's own length is not what this is about.
+    for name, got in (("a round being played", bare), ("a round end being told", told)):
+        assert got["when"]["left"] > got["width"] / 2, (
+            "in %s the corner's sentence starts %dpx into a %dpx panel, which is not a corner"
+            % (name, got["when"]["left"], got["width"]))
+    # ---- AND THE TITLE KEEPS THE OTHER END. Measured as a half of the panel, like the corner
+    # above it: the panel pads its contents, so the left edge of the title is the padding and
+    # not zero, and a number for that padding here would be a second copy of the stylesheet's.
+    for name, got in (("a round being played", bare), ("a round end being told", told)):
+        assert got["title"]["left"] < got["width"] / 2, (
+            "in %s the title starts %dpx into a %dpx panel" % (name, got["title"]["left"],
+                                                               got["width"]))
+        assert got["title"]["left"] + got["title"]["w"] < got["when"]["left"], (
+            "in %s the title runs into the corner's sentence" % name)
+
+    # ---- AND THE SKIP IS THE THING NEAREST THE EDGE, as near it as the title is to the other
+    # one: the panel pads both sides by the same number, so the row's two ends should sit on it.
+    assert told["skip"]["right"] < told["when"]["right"], (
+        "the Skip is further from the edge than the sentence it stands beside: %s / %s"
+        % (told["skip"], told["when"]))
+    assert told["skip"]["right"] <= told["title"]["left"] + 2, (
+        "the row's right end stops %dpx from the edge while its left end starts %dpx from the "
+        "other, so the pair is not against the corner"
+        % (told["skip"]["right"], told["title"]["left"]))
+
+    # ---- AND THE SENTENCE IS PUSHED OVER RATHER THAN SPREAD, which is the fault itself. Spread
+    # across the width, the gap before the sentence and the gap after it are the same; pushed by
+    # its own margin, everything that is free is in front of it. Asked of an opening, whose
+    # title is short enough for a spread row to leave the sentence well inside the panel.
+    open_up = panel.evaluate(_HEADER, {"telling": True, "opening": True,
+                                       "reading": _telling()})
+    assert open_up["skip"], "the opening is not being told, so this proves nothing"
+    before = open_up["when"]["left"] - (open_up["title"]["left"] + open_up["title"]["w"])
+    after = open_up["skip"]["left"] - (open_up["when"]["left"] + open_up["when"]["w"])
+    assert before > after * 3, (
+        "the header is spreading its three: %dpx in front of the sentence and %dpx behind it, "
+        "which is what puts it in the middle of the panel" % (before, after))
+
+
+def test_the_way_past_the_telling_is_a_control_and_not_a_word(panel):
+    """It was 26 by 12 pixels of grey with a hairline under it, and was reported as not working.
+
+    DRIVEN AGAINST A SERVED GAME, SKIP DOES WHAT IT SAYS: played to a season end with a figure
+    placed, the discs cleared and two neutral groups walking, a press on it leaves the board in
+    exactly the state a full telling leaves it in -- same told count, same figures, same discs,
+    same Merchant. So what was reported was not the logic. What was left is a control that did
+    not look like one and was hard to hit.
+
+    THE PANEL ALREADY HAS A BUTTON: the answers to the Confession Box's question. One dress for
+    the panel's controls, and the box that comes with it is a target rather than a word.
+
+    Falsify: dress it as text again; take its padding away; make it shorter than the line it
+    stands beside.
+    """
+    told = panel.evaluate(_HEADER, {"telling": True, "reading": _telling()})
+    skip = told["skip"]
+    assert skip and skip["tag"] == "BUTTON", (
+        "the way past the telling is a %r" % (skip and skip["tag"]))
+    # ---- TALLER THAN THE SENTENCE BESIDE IT, which is what a box with padding is and a word is
+    # not. Compared against the line it stands next to rather than against a number, because what
+    # makes it read as a control is that it is not the same shape as the text.
+    assert skip["h"] > told["when"]["h"], (
+        "the control is %dpx tall and the sentence beside it is %dpx, so it is a word"
+        % (skip["h"], told["when"]["h"]))
+    # ---- AND WIDER THAN ITS OWN WORD, which is the other half of having a box.
+    assert skip["w"] > len(skip["text"]) * 7, (
+        "%r is %dpx wide, which is the word and no box round it" % (skip["text"], skip["w"]))
