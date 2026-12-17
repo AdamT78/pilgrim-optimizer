@@ -18,6 +18,7 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     GET  /duty.json      the duty strength and value one offered turn would settle on
     POST /decide         {kind, decision_id, token?}               -- take one
+    POST /record         {kind, ...}   what the board did, into this game's recording
     POST /restart        {}                                        -- this turn, taken back
     GET  /transcript.json the whole game as a setup and a list: the save file
 
@@ -264,6 +265,36 @@ class BoardServer(ThreadingHTTPServer):
 
     # ---------------------------------------------------------------- deciding
 
+    def record(self, said: dict) -> dict:
+        """One line from the board, into the game's own recording.
+
+        THE BOARD'S SIDE IS THE HALF THE TRANSCRIPT CANNOT HOLD. A transcript says what the
+        engine was told; it has no idea what was pressed, what the board was showing when it was
+        pressed, or what the board believed it was sending. Every fault we have chased lately has
+        lived in the gap between those two, and a recording made only of decisions cannot see it.
+
+        NAMED AND NOT WORDED. A kind is a thing a program can count across five hundred generated
+        games; a sentence is for whoever opens one file by hand. Both go in -- the kind decides,
+        the sentence explains -- and the kind is required because a line nobody can find is a
+        line nobody reads.
+
+        AND IT TAKES NO TOKEN AND REFUSES NOTHING ELSE. This changes no position, so there is no
+        board to have moved on; a report arriving late is still true of the moment it describes.
+        """
+        kind = str(said.get("kind") or "").strip()
+        if not kind:
+            raise Refused("kind names what happened; a line without one cannot be found again")
+        fields = {key: value for key, value in said.items() if key != "kind"}
+        # THE DECISIONS SO FAR, PUT ON EVERY LINE RATHER THAN ASKED FOR. It is what anchors a
+        # board event to the game -- "between decision 13 and 14" -- and the page would have to
+        # keep a count of its own to send it, which is a second opinion about something the
+        # server already knows.
+        if self.session is not None:
+            fields.setdefault("after", len(self.session.transcript.decisions))
+        self.recording.event(kind, **fields)
+        return {"recorded": self.recording.path is not None,
+                "trouble": self.recording.trouble}
+
     def decide(self, *, kind: str, decision_id: str, token: str | None = None,
                role: str = ROLE_HUMAN) -> dict:
         session = self.game()
@@ -425,13 +456,16 @@ class BoardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:                   # noqa: N802
         route = self.path.split("?", 1)[0]
         server = self.server
-        if route not in ("/start", "/decide", "/restart"):
+        if route not in ("/start", "/decide", "/restart", "/record"):
             self._send(404, {"error": "no route %s" % route})
             return
         try:
             body = _body(self)
         except Refused as no:
             self._send(400, {"error": str(no)})
+            return
+        if route == "/record":
+            self._answer(lambda: server.record(body))
             return
         if route == "/restart":
             # NO TOKEN, AND THAT IS NOT AN OVERSIGHT. A token refuses a decision CHOSEN from a

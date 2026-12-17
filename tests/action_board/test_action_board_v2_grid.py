@@ -447,6 +447,13 @@ def _deal_prelude() -> str:
         _function(tmpl, "dutyAtFace"),
         _function(tmpl, "faceOfDuty"),
         "var DEAL = dealFrom({duty_tiles: %s});" % json.dumps(tiles),
+        # AND THE REPORTER, WHICH EVERY PRESS NOW REACHES. The board writes what it did into the
+        # game's recording -- what was pressed, what it was showing, what it sent -- and a
+        # harness driving a press is not a served board and has nothing to report to. So it
+        # exists and does nothing, here for the same reason the deal is here: the alternative is
+        # a line added to thirty-odd preludes by hand and one of them forgotten.
+        "var SERVED = null;",
+        "function report(){}",
     ])
 
 
@@ -7232,6 +7239,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
+        # AND WHAT THE LINE SAID LAST TIME, because setStatus only reports a change. A lifted
+        # function reading a global nobody declared throws rather than answering undefined.
+        "var SAID_LAST = null;",
         _function(tmpl, "roundEndIsUp"),
         _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
