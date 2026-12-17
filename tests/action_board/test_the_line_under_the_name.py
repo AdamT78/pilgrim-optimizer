@@ -104,6 +104,12 @@ var BUILDINGS = {
   hiredOutsideATurn: ["confession_box"]
 };
 var S = {seat: 0};
+// AND NO RECORD UP, so the round being shown is the position's own. The two functions are the
+// page's, not stubs: whether a building has arrived is measured against a round that moves, and
+// a harness that answered that question itself would stop testing the one the board asks.
+var ROUND_END = null;
+__SHOWN_ROUND__
+__ARRIVED_YET__
 __HIRED_OUTSIDE__
 var MOMENT = null;
 var HELD = {};
@@ -118,6 +124,8 @@ function ask(b, moment){ MOMENT = moment; return siteWhen(b); }
 def _prelude(body):
     return (_STUB
             .replace("__LINES__", json.dumps(LINES))
+            .replace("__SHOWN_ROUND__", _function(body, "shownRound"))
+            .replace("__ARRIVED_YET__", _function(body, "arrivedYet"))
             .replace("__HIRED_OUTSIDE__", _function(body, "hiredOutsideATurn"))
             .replace("__HIRE_WINDOWS_OF__", _function(body, "hireWindowsOf"))
             .replace("__SITE_WHEN__", _function(body, "siteWhen")))

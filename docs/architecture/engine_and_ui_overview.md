@@ -636,6 +636,27 @@ column that moves with three sliders. The status line's counter is gone with the
 drew it, and so is a season footnote that nothing had built for a long time — a stylesheet rule,
 a placement and a lookup for an element that was never there.
 
+**And the round it names is the round the panel is ABOUT, which is not the round the position
+stands in.** A round end is asked about *after* the engine has advanced: at the Start Player
+question that closes round 1 the position already reads round 2, and at the one that closes round
+6 it reads round 7 in the next season. Titled from the position, the panel called round 1's record
+"Round 2 · Spring" and round 6's "Round 7 · Summer" — a record of Spring under the name of a
+Summer that had not started. The reading publishes which round and which season the record belongs
+to, read off the engine's own `ROUND_ADVANCE` and its season-end events rather than subtracted from
+a number that means something else, and the page has one function — `shownRound` — that answers
+"which round is the board showing". A reading that names no round, a game being played among them,
+gets the position's own round from the same function.
+
+**The same number colours the building stack, which is the half that was worth more.** Whether a
+building has arrived is `arrivedYet`, and it measures against the round being shown. Before that it
+was the position's round, spelled out in six places — the site's line, its ink, its terms, whether
+it may be hired, the stack's waiting class and the panel's own colour — so a building arriving with
+the next round turned live the instant the press came back, several seconds before the panel
+announced it, under a record of the round before it. The announcement and the colour agree now: the
+panel says a building is arriving, and the stack turns it live when the record is done and that
+round actually begins. `newLiveBuilding` is the one place that still asks the position, on purpose,
+because what it announces is what arrives with the round about to start.
+
 **Telling the opening from a round boundary is not optional and not obvious.** A game opens at
 `start_player_selection`, which is also every round boundary — so for as long as the panel
 existed, it went live at the first position of every game and reported the cap, the Ship, a
@@ -941,6 +962,125 @@ and the running count, and with an empty abbey says `forfeited` with `reason: no
 A draw that throws used to be the third item here. It is done: the board watches for one and says
 so on the note line. See the pitfalls below for what it took and why it is a watcher rather than a
 catch.
+
+## Recording a game, and watching one back
+
+Every game the server deals is written down as it is played, and any of those files can be opened
+again and watched a decision at a time. The two halves answer two different needs: **play, mark the
+moments that looked wrong, and hand the file to somebody who can step straight to them**; and
+**generate games in bulk and let a reader say which of them are worth opening at all**.
+
+### What a file holds
+
+One file per served game — `recordings/played/2026-12-17_143207_2p_seed4242.jsonl` — in JSON Lines,
+so a game is written as it happens and can be read while it is still being played. `recordings/` is
+gitignored. The folder keeps the newest fifty, and a game that passes fifty thousand lines stops
+being written rather than filling a disk; the file up to that line is still a file worth having.
+
+**The first line is the setup and the file stands alone on it.** A format version, the time, the
+seat count, the seed, whether the timeline was the deterministic one, whether the game was resumed,
+and the whole scenario. It also carries a digest of the rules the game was played under, which is
+what lets a reader say *this was played under rules this checkout no longer has* instead of
+replaying it into a different game and chasing a fault nobody caused.
+
+**Two clocks on every line after it, because they answer different questions.** `n` says which
+decision of the game this is — the one a person means by "at decision 14" — and `ms` says how long
+after the game began it happened, which is the only way to tell a pause for thought from a press
+that landed on the previous animation. Neither can be derived from the other.
+
+**A recorder that cannot write does not refuse a turn.** One failure ends the recording and sets
+its trouble; the game carries on. A disk filling up is not a reason to stop somebody's game, and
+`Recording.off` is a real recorder that writes nothing, so nothing on the server branches on
+whether a recording exists.
+
+### The board's own side
+
+A transcript says what the engine was *told*. It has no idea what was pressed, what the board was
+showing when it was pressed, or what the board believed it was sending — and the faults worth
+chasing live exactly there. So the board writes its own line beside the engine's: `pressed`, `sent`
+(with what the board was showing — the hire, the duty, the slot, the tithe, the payments — beside
+the decision it sent), `said` and `noted` for what reached the status and note lines,
+`hire_put_down` for a hire the turn can no longer use, and `draw_fell_over` for a draw that threw.
+
+**The pair on one line is the whole diagnosis.** A decision id alone says what the engine got; what
+the board was showing alone says what you were looking at. Neither catches a board that lit a card
+in your colour and then sent a turn that hires nothing, which is why they are written together on
+the press rather than reconstructed afterwards.
+
+### Marking a moment
+
+`m` opens a box, type, Return files it, Escape cancels. A mark carries the round, the seat, the
+decision count it was made after, and what the status line was saying at the time, so
+"at decision 14, the Chapel didn't take" is a thing somebody else can go and look at rather than
+something they have to take on trust. Return on an empty box files a bare mark on purpose:
+something has just gone wrong and you want it flagged before the moment slides, not a sentence
+composed while the game waits.
+
+### Reading a folder of them
+
+`python3 tools/read_recordings.py [folder] [--quiet] [--strict]` walks a folder and says which
+files are worth opening: marks first, because somebody chose to put them there, then the board's
+own reports, then the ways a file itself cannot be trusted — half-written lines, a recording that
+stopped early, and the rules stamp having moved. `--strict` answers non-zero when anything was
+found, which is what makes generating games worth doing: nobody reads a report and everybody reads
+a red build.
+
+**Findings are found by name and never by matching prose.** The board writes a `kind` on every
+event for exactly this reason: a reader going looking for "is not hired" inside a sentence would
+stop finding them the day somebody improved the wording.
+
+**And one finding is derived, which is the one worth having.** The board writes what it was
+*showing* beside what it *sent*; the decision that follows carries the turn's own fields,
+`hired_building_id` among them. A board showing a hire and a decision that does not carry it cannot
+both be right — and neither side of that pair knows it alone, which is why nothing on the board can
+report it and the reader can. The walk is done in file order, because the board writes its report
+*before* the engine takes the decision: a turn the engine refused leaves a report with no decision
+after it, which is the engine declining rather than the board lying and is not a finding, and a
+press the player replaced with another is spent by the one that replaced it.
+
+### Watching one back
+
+The server can watch a recording instead of playing a game. `GET /recordings.json` lists what is on
+disk, `POST /review` opens one, `GET /review.json` says where the watching stands and what was
+marked in it, and `POST /seek` moves — `{"by": 1}`, `{"by": -1}` or `{"to": 14}`.
+
+**Watching is not taking over, and the two are kept apart.** `decide` refuses while a review is
+open, because a decision sent into a recording would be a new game sharing a prefix with the one
+being watched, and a board that let that happen quietly would leave two games under one name.
+Starting a game is how you take over, and it says so by being a different press. A review is also
+not recorded: a recorder running through one would write a file of somebody watching, with a setup
+it never played.
+
+**The transcript is the truth and the position is a cache of it**, which is what makes a step back
+possible at all: going anywhere is "play it again from the start and stop there". A step *forward*
+is the one move the engine can make from where it already stands, and it is the move that happens
+hundreds of times, so it is applied; everything else is replayed. If a replay ever landed on a
+different board from the one that number had, every finding made while watching would be a finding
+about the replay rather than about the game — so that is driven and compared rather than assumed.
+
+**The page's transport sits above the board while a recording is open and nowhere else**: back,
+play/pause, step, `3 / 41`, next mark, animations, and the file's name. A game being played has no
+transport, because three controls that do nothing is not something this board needs more of. Play
+takes one step at once and then keeps a two-second beat, so the press and the first move read as
+one event — the same argument the sow's run-on makes about its own first acolyte — and the run ends
+on the decision that ended it rather than on the beat after.
+
+**Animations off is a switch on the question the board already asks.** Watching a game back is not
+playing it, and a sequence that takes eight seconds is eight seconds out of a hundred. The switch
+is folded into `lessMotion` beside the machine's own `prefers-reduced-motion` rather than tested
+beside every caller: "should this move" had one home, and a second test is how the two come apart.
+A record already being told lands at once when the switch goes off, by the Skip control's own
+function, so there is no second way of finishing a telling.
+
+### What this is not, and what is still open
+
+It is **not a replacement for scenarios**. A recording is a game as it was played; a scenario is a
+position chosen to demonstrate something, and the two are argued out under "Hand-written
+scenarios" below.
+
+**Nothing generates games yet.** The reader takes a folder and `recordings/generated/` is already
+the name for one, but what fills it — random play, or search once there is any — is not built. That
+is the other half of why the recorder exists.
 
 ## How the board narrows: the seam, before and after
 
@@ -1284,6 +1424,20 @@ branches on the phase alone can tell the opening from a round boundary. The pair
 `setup_sow_required` and `setup_sow_complete`; a null start player cannot, because it stops being
 true the moment somebody is named with the setup sows still to come. The round end's panel said
 four steps of a round end had resolved at the first position of every game until this was noticed.
+
+**A round end is asked about after the engine has already advanced.** At the Start Player question
+closing round 1 the position reads round 2, and at the one closing round 6 it reads round 7 in the
+next season — so anything that draws a round end from the position's own round and season is
+describing the round *after* the one it is drawing. It cost two faults at once: a record titled
+"Round 2 · Spring" at the end of round 1, and every building arriving in round 2 turning live on
+the stack while round 1's record was still being told. The round that closed is a thing the engine
+says — `ROUND_ADVANCE` carries both sides of the step — and the season likewise, through the
+season-end events; neither is "the position's number, less one".
+
+**A number with six homes is a fix that lands in one of them.** The same comparison above was
+written out in six places, and the question it answers turned out to be wrong in all six. Where a
+page asks one question of several drawings, give it a function before the question changes, not
+after.
 
 **A temporary piety bonus is gone before the question it decides is asked.**
 `start_player_confession_used` is cleared by the transition that awards the marker, which is the

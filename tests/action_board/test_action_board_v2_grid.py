@@ -454,6 +454,15 @@ def _deal_prelude() -> str:
         # a line added to thirty-odd preludes by hand and one of them forgotten.
         "var SERVED = null;",
         "function report(){}",
+        # AND WHICH ROUND THE BOARD IS SHOWING, for the same reason again. A round end is drawn
+        # over the round BEFORE the one the position stands in, so what a building is measured
+        # against moves -- and the three functions that answer it are read off the page rather
+        # than stubbed, because a harness that answered "has this arrived yet" itself would stop
+        # testing the question the board asks. No record is up unless a harness says so.
+        "var ROUND_END = null;",
+        _function(tmpl, "shownRound"),
+        _function(tmpl, "shownSeason"),
+        _function(tmpl, "arrivedYet"),
     ])
 
 
@@ -14343,17 +14352,44 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
 
     Falsify: paint every arrived line gold; key the colour on the arrival round alone, which is
     what it used to do; key it on `reason` being null, which misses the unaffordable hire.
+
+    AND ARRIVAL IS ASKED THROUGH `arrivedYet`, which is where the round a building is measured
+    against is decided -- a panel comparing `liveRound` itself would paint a card gold over the
+    record of the round before it arrived.
     """
     paint = _code(_function(tmpl, "paintBuildingPanel"))
     assert "b.usable" in paint, (
         "the panel paints its terms line without consulting `usable`, so a refusal can still "
         "arrive in the colour that means you may take it")
-    match = re.search(r"color:\s*\(([^)]*)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint)
+    match = re.search(r"color:\s*\((.*?)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint, re.S)
     assert match, "the gold branch of the terms colour is no longer a condition this can read"
     condition = match.group(1)
-    assert "usable" in condition and "liveRound" in condition, (
+    assert "usable" in condition and "arrivedYet" in condition, (
         "the gold condition is %r, which does not weigh both whether it has arrived and whether "
         "the engine would allow it" % condition)
+
+
+def test_whether_a_building_has_arrived_is_asked_in_one_place(tmpl):
+    """`arrivedYet` is the only thing on this page that compares a building's round to a round.
+
+    IT WAS SIX PLACES AND THE SAME FAULT WAS IN ALL OF THEM. The site's line, its ink, its terms,
+    whether it may be hired, the stack's waiting class and the panel's colour each wrote
+    `b.liveRound > BUILDINGS.round` -- so when it turned out the board must measure against the
+    round being SHOWN rather than the one the position stands in, there were six places for that
+    to be half-done in.
+
+    Falsify: spell the comparison again anywhere else; leave `arrivedYet` reading the position's
+    round; compare against the position's round in a helper of its own.
+    """
+    rest = _code(tmpl).replace(_code(_function(tmpl, "arrivedYet")), "")
+    loose = [line.strip() for line in rest.splitlines() if re.search(r"liveRound\s*[<>]", line)]
+    assert not loose, (
+        "something other than `arrivedYet` measures a building against a round:\n%s"
+        % "\n".join(loose))
+    # ---- AND IT MEASURES AGAINST THE BOARD, NOT THE POSITION.
+    asks = _code(_function(tmpl, "arrivedYet"))
+    assert "shownRound()" in asks, (
+        "`arrivedYet` no longer asks which round the board is showing:\n%s" % asks)
 
 
 @needs_node
@@ -20937,3 +20973,111 @@ def test_the_transport_is_served_hidden(tmpl):
     assert after.count("drawPlayBar();") == 2, (
         "the bar is drawn on %d of the two answers /review.json can give"
         % after.count("drawPlayBar();"))
+
+
+@needs_node
+def test_a_record_is_titled_with_the_round_it_is_about(tmpl):
+    """The panel titles a record from the record, not from where the position stands.
+
+    A ROUND END IS ASKED ABOUT AFTER THE ENGINE HAS ADVANCED, so round 1's record was titled
+    "Round 2" and round 6's -- the one that closed a season -- was titled "Round 7 - Summer"
+    where it belongs to Spring. Reported from play.
+
+    AND THE FALLBACK IS THE POSITION, which is right for every board that is not showing a
+    record: a game being played is standing in the round it is drawing. A reading that names no
+    round, an older server among them, gets that fallback rather than an empty title.
+
+    Falsify: title from the position; title from the record's round with the position's season,
+    which is right in every round but the one that closes a season; drop the fallback.
+    """
+    said = _node("\n".join([
+        _deal_prelude(),
+        re.search(r"var SEASON_NAMES = \[[^\]]*\];", tmpl).group(0),
+        "var BUILDINGS = null;",
+        _function(tmpl, "seasonName"),
+        _function(tmpl, "panelTitle"),
+        "function title(position, record){ BUILDINGS = position; ROUND_END = record;"
+        "  return panelTitle(false); }",
+    ]), "({"
+        " ended: title({round: 2, season: 1},"
+        "              {kind: 'round_end', round: 1, season: 1}),"
+        " closedASeason: title({round: 7, season: 2},"
+        "                     {kind: 'round_end', round: 6, season: 1}),"
+        " playing: title({round: 14, season: 3}, null),"
+        " unnamed: title({round: 14, season: 3}, {kind: 'round_end'})"
+        "})")
+
+    assert said["ended"] == "Round 1 \u00b7 Spring", (
+        "the record of round 1, read at a position standing in round 2, is titled %r"
+        % said["ended"])
+    assert said["closedASeason"] == "Round 6 \u00b7 Spring", (
+        "the record that closed Spring is titled %r" % said["closedASeason"])
+    assert said["playing"] == "Round 14 \u00b7 Autumn", (
+        "a board with no record up is titled %r" % said["playing"])
+    assert said["unnamed"] == "Round 14 \u00b7 Autumn", (
+        "a reading that names no round left the title at %r instead of falling back to the "
+        "position" % said["unnamed"])
+
+
+@needs_node
+def test_a_building_arriving_next_round_stays_grey_until_that_round_starts(tmpl):
+    """The stack does not turn a building live while the record of the round before it is up.
+
+    THE SAME FAULT AS THE TITLE AND THE HALF WORTH MORE. The panel announces the building
+    arriving with the round about to begin -- that is what NEW LIVE BUILDING is -- and the stack
+    turned it live the instant the press came back, so the announcement was of something that had
+    already happened several seconds earlier, under a record of the round before it.
+
+    SO THE ANNOUNCEMENT AND THE COLOUR AGREE: the panel says it is arriving, and the stack turns
+    it live when the record is done and that round actually starts.
+
+    Falsify: measure against the position's round; measure against the record's round when no
+    record is up, which would leave every arrival a round late.
+    """
+    said = _node("\n".join([
+        _deal_prelude(),
+        "var BUILDINGS = null;",
+        "function asked(position, record, liveRound){ BUILDINGS = position; ROUND_END = record;"
+        "  return arrivedYet({id: 'chapel', liveRound: liveRound}); }",
+    ]), "({"
+        " duringTheRecord: asked({round: 2}, {kind: 'round_end', round: 1}, 2),"
+        " alreadyThere: asked({round: 2}, {kind: 'round_end', round: 1}, 1),"
+        " onceItStarts: asked({round: 2}, null, 2),"
+        " stillToCome: asked({round: 2}, null, 3)"
+        "})")
+
+    assert said["duringTheRecord"] is False, (
+        "a building arriving in round 2 reads as arrived while round 1's record is up")
+    assert said["alreadyThere"] is True, (
+        "a building that arrived in round 1 reads as waiting during round 1's record")
+    assert said["onceItStarts"] is True, (
+        "a building arriving in round 2 is still grey once round 2 is being played")
+    assert said["stillToCome"] is False, (
+        "a building arriving in round 3 reads as arrived in round 2")
+
+
+def test_the_round_the_board_shows_has_one_home(tmpl):
+    """Nothing reads the position's round directly except the two readers and the one exception.
+
+    THE WHOLE POINT OF `shownRound` IS THAT IT IS THE ONLY WAY TO ASK. The round a record is about
+    and the round the position stands in are different numbers for several seconds twice a round,
+    and anything that reaches past these functions for `BUILDINGS.round` is a thing that will say
+    the wrong one of the two -- the title did, the stack did, and the mark box did with them.
+
+    AND `newLiveBuilding` IS THE EXCEPTION ON PURPOSE. It announces the building arriving with the
+    round ABOUT TO BEGIN, which is the position's own round; that is what makes the announcement
+    and the stack's colour agree rather than contradict each other.
+
+    Falsify: read the position's round anywhere else; make the exception general; take the
+    fallback out of the readers, which leaves them with nothing to fall back to.
+    """
+    rest = _code(tmpl)
+    for gone in ("shownRound", "shownSeason", "newLiveBuilding"):
+        body = _code(_function(tmpl, gone))
+        assert body in rest, "the page no longer holds %s" % gone
+        rest = rest.replace(body, "")
+    loose = [line.strip() for line in rest.splitlines()
+             if re.search(r"BUILDINGS\s*(&&\s*BUILDINGS)?\s*\.\s*(round|season)\b", line)]
+    assert not loose, (
+        "something reaches past shownRound/shownSeason for the position's own round:\n%s"
+        % "\n".join(loose))
