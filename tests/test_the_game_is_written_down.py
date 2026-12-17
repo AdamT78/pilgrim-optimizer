@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import pathlib
 import threading
+import urllib.error
 import urllib.request
 
 import pytest
@@ -312,3 +313,72 @@ def test_a_line_the_reader_does_not_know_is_skipped(tmp_path):
     assert len(said["decisions"]) == 2, (
         "reading stopped at the line it did not understand: %d decisions" % len(said["decisions"]))
     assert said["setup"]["seed"] == 3, "the setup was lost"
+
+
+def test_the_board_reports_what_it_did_and_the_server_anchors_it(served, tmp_path):
+    """A line from the board, into the game's own recording, pinned to where the game stood.
+
+    THE HALF A TRANSCRIPT CANNOT HOLD. It says what the engine was told; it has no idea what was
+    pressed, what the board was showing, or what the board believed it was sending. Every fault
+    worth chasing lately has lived in the gap between those two, and a recording made only of
+    decisions is one side of that gap.
+
+    AND THE ANCHOR IS THE SERVER'S TO PUT ON. "Between decision 13 and 14" is what makes a board
+    event readable beside the game, and the page would have to keep a count of its own to send
+    it -- a second opinion about something the server already knows.
+
+    Falsify: take a line with no kind; drop the anchor; let a report change the position.
+    """
+    served.ask("/start", {"player_count": 2, "seed": 11, "deterministic": True})
+    served.play(2)
+    was = served.ask("/state.json")["state"]
+
+    said = served.ask("/record", {"kind": "pressed", "control": "hire", "building": "chapel"})
+    assert said["recorded"] is True, "the board's line was not written: %s" % said
+    served.ask("/record", {"kind": "marked", "text": "the Chapel did not take"})
+
+    assert served.ask("/state.json")["state"] == was, (
+        "reporting what the board did moved the game")
+
+    path = sorted((tmp_path / "played").glob("*.jsonl"))[0]
+    events = recording.read(path)["events"]
+    assert [one["kind"] for one in events] == ["pressed", "marked"], (
+        "the board's lines are %s" % [one["kind"] for one in events])
+    for one in events:
+        assert one["after"] == 2, (
+            "a board event is anchored at %r and the game had taken 2 decisions" % one["after"])
+        assert isinstance(one["ms"], int), "a board event has no clock on it: %s" % one
+    assert events[0]["building"] == "chapel", "the line lost what it was about: %s" % events[0]
+
+
+def test_a_line_with_no_kind_is_refused(served):
+    """A kind is what a program finds a line by, and a line nobody can find is one nobody reads.
+
+    Falsify: accept a line with no kind; accept an empty one; raise instead of refusing.
+    """
+    served.ask("/start", {"player_count": 2, "seed": 12, "deterministic": True})
+    for body in ({}, {"kind": ""}, {"kind": "   ", "text": "something"}):
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            served.ask("/record", body)
+        assert refused.value.code == 400, (
+            "a line with no kind was answered %d" % refused.value.code)
+
+
+def test_a_recording_stops_rather_than_filling_a_disk(tmp_path):
+    """The board's reports are a stream the server does not control.
+
+    A PAGE IN A LOOP WOULD OTHERWISE FILL A DISK QUIETLY. The cap is far above a long game -- a
+    twenty-six round four-player game is a few thousand lines -- so reaching it means something
+    is wrong, which is why it stops and says so rather than rolling the file over and hiding it.
+
+    Falsify: count no lines; roll over silently; stop without saying why.
+    """
+    made = recording.Recording.begin(_Setup(), folder=tmp_path / "capped")
+    assert made.path is not None
+    made.lines = recording.MOST - 1
+    made.event("one_more")
+    assert made.path is not None, "the recorder stopped a line early"
+    made.event("over_the_edge")
+    assert made.path is None, "the recorder went on past the cap"
+    assert made.trouble and str(recording.MOST) in made.trouble, (
+        "a recording that stopped at the cap does not say so: %r" % made.trouble)

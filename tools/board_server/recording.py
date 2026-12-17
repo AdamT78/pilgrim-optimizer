@@ -43,6 +43,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 #: are a handful you may want for weeks, a generated batch is written and cleared together.
 PLAYED = ROOT / "recordings" / "played"
 GENERATED = ROOT / "recordings" / "generated"
+#: The most lines one recording will hold. A board reporting what it does is a stream the server
+#: does not control, and a page in a loop would otherwise fill a disk quietly. Far above a long
+#: game -- a twenty-six round four-player game is a few thousand lines -- so reaching it means
+#: something is wrong, which is why it stops and says so rather than rolling over.
+MOST = 50000
 #: How many of the generated names to keep in a folder. Only files matching the name this
 #: module writes are ever removed, so anything renamed to keep it is kept.
 KEEP = 50
@@ -104,6 +109,7 @@ class Recording:
     def __init__(self, path: pathlib.Path | None, *, trouble: str | None = None) -> None:
         self.path = path
         self.trouble = trouble
+        self.lines = 0
         self._began = _now()
 
     # ---------------------------------------------------------------- opening
@@ -181,9 +187,14 @@ class Recording:
     def _write(self, line: dict) -> None:
         if self.path is None:
             return
+        if self.lines >= MOST:
+            self.path = None
+            self.trouble = "recording stopped at %d lines, which is more than a game has" % MOST
+            return
         try:
             with self.path.open("a", encoding="utf-8") as pen:
                 pen.write(json.dumps(line, sort_keys=True, separators=(",", ":")) + "\n")
+            self.lines += 1
         except (OSError, TypeError, ValueError) as bad:
             # ONE FAILURE ENDS THE RECORDING AND NOTHING ELSE. A turn is not refused because a
             # disk is full, and a file half written is still a file worth having up to the line

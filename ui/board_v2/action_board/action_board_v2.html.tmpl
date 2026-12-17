@@ -212,6 +212,17 @@ html,body{margin:0;background:var(--film-black);color:var(--ink);
   letter-spacing:.06em;cursor:pointer}
 #pane .chk input{accent-color:var(--line);width:13px;height:13px;margin:0;cursor:pointer}
 #top .sp{flex:1}
+/* THE MARK, ON THE NOTE LINE'S OWN GROUND, because it is the same strip of the page: what the
+   board has to say, and what you have to say about it. */
+#mark{display:flex;align-items:center;gap:9px;padding:5px 12px;background:#15130f;
+  border-top:1px solid #232019}
+#mark[hidden]{display:none}
+#markWhere{color:var(--line);font:11px/1.5 Georgia,serif;letter-spacing:.1em;
+  text-transform:uppercase;white-space:nowrap}
+#markText{flex:1;min-width:0;background:#0b0a08;border:1px solid var(--edge);border-radius:3px;
+  color:var(--ink);font:12px/1.5 Georgia,serif;padding:4px 8px;outline:none}
+#markText:focus{border-color:var(--line)}
+#markText::placeholder{color:#5d5648}
 #note{padding:6px 12px;color:#9a8f77;font-size:11px;background:#15130f;
   border-bottom:1px solid #26231e}
 #note:empty{display:none}
@@ -1602,6 +1613,14 @@ __FIGURE_VARS__
   <span class=tag id=buildTag></span>
 </div>
 <div id=note></div>
+<!-- MARKING A MOMENT, WHICH IS NOT THERE UNTIL IT IS ASKED FOR. The board is dense and a text
+     box standing open on it is a thing to press by accident; `m` reveals this, Return files it,
+     Escape puts it away. Return on an empty box files a bare mark on purpose -- something has
+     just gone wrong and you want it flagged before the moment slides, not a sentence composed
+     while the game waits. -->
+<div id=mark hidden><label for=markText id=markWhere></label><input id=markText type=text
+  autocomplete=off spellcheck=false placeholder="what happened? (Return files it, Escape cancels)"
+  ></div>
 <div id=page>
 <!-- THE PANE IS THE LAB AND THE BOARD IS THE GAME, and `f` is the line between them: it hides
      this exactly as it has always hidden the bar, so a full-screen look at the result has no
@@ -1657,7 +1676,8 @@ __FIGURE_VARS__
     <label class=chk><input type=checkbox id=cBare title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
   </details>
   <details open><summary>the session</summary>
-    <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button></div>
+    <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button>
+      <button id=bMark title="mark this moment in the game's recording, so it can be found again -- the m key does the same">mark</button></div>
     <!-- THE WAY BACK TO THE PAGE THAT STARTS A GAME. A board with no game behind it is sent to
          /setup by the server; once one exists there was no way back at all except typing the
          address, which is a hole in the setup page rather than a missing feature of the board.
@@ -3296,8 +3316,16 @@ function controlLine(name){
 //
 // AND THE TILE STILL LIGHTS. Hovering has lost its voice, not its effect: lightFace follows the
 // pointer exactly as it did. What it no longer does is talk.
+var SAID_LAST = null;
 function setStatus(){
-  document.getElementById("statusText").textContent = statusLine();
+  var says = statusLine();
+  // ON THE CHANGE AND NOT ON THE ASK. setStatus runs from render(), which runs on everything;
+  // recording every call would bury a game's presses under its own repaints.
+  if (says !== SAID_LAST){
+    SAID_LAST = says;
+    report("said", {text: says});
+  }
+  document.getElementById("statusText").textContent = says;
   paintHandOnStatus();
 }
 
@@ -4255,6 +4283,7 @@ function someOfferHires(b){
 // question and the answer were two presses; one press is one function, and the remembered
 // previous value is still kept so redo turn can put it back.
 function takeHireOf(id){
+  report("pressed", {control: "hire", building: id});
   var rows = (BUILDINGS && BUILDINGS.rows) || [], i;
   for (i = 0; i < rows.length; i++){
     if (rows[i].id !== id) continue;
@@ -6290,6 +6319,8 @@ function stopTelling(){
 // are there and the telling was only catching the board up.
 function skipTellingRoundEnd(){
   if (!tellingRoundEnd()) return;
+  report("pressed", {control: "skip", told: ROUND_END_TOLD,
+                     of: (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0)});
   stopTelling();
   walkStop();
   landTheMerchant();
@@ -12847,6 +12878,9 @@ function reconcileHire(){
     // ON THE NOTE LINE, which is where this board says what it has done that is not drawn
     // anywhere. Named, because "a hire" is not something a player can act on and "the Chapel" is.
     var put = buildingById(S.hire);
+    // A KIND OF ITS OWN, because this is a thing a reader will want to count across a folder of
+    // games rather than find by matching a sentence.
+    report("hire_put_down", {building: S.hire});
     note(GEO.lines.hirePutDown.replace("%s", (put && put.name) || S.hire));
     S.hire = null;
     // AND THE PAYMENT GOES WITH IT THROUGH THE LOOP BELOW, with nothing added here to make it.
@@ -12992,6 +13026,7 @@ function roadsCeiling(){
 // the step just taken and the line underneath names the whole sequence. A mixed ordination is
 // the one turn where those two are different facts.
 function takeTheBox(duty, slot){
+  report("pressed", {control: "action", duty: duty, slot: slot});
   // BOTH ASKED BEFORE ANYTHING IS WRITTEN, because both compare the press with the action already
   // chosen -- and `S.duty` and `S.slot` ARE that action until they are overwritten. Asked after,
   // the road test compared the press with itself and answered yes to every first press: choosing
@@ -13732,7 +13767,42 @@ function render(){
   bedsFollow();
 }
 
-function note(t){ document.getElementById("note").textContent = t || ""; }
+function note(t){
+  // AND WHATEVER THE BOARD SAYS HERE GOES INTO THE RECORDING. This line is where the board
+  // reports what it did that is drawn nowhere -- a hire put down, a draw that fell over, a
+  // refusal from the server -- so recording it catches the ones nobody has named yet as well as
+  // the ones that have a kind of their own.
+  if (t) report("noted", {text: String(t)});
+  document.getElementById("note").textContent = t || "";
+}
+
+// =================================================================================================
+// WHAT THE BOARD DID, INTO THE GAME'S OWN RECORDING.
+//
+// THE TRANSCRIPT CANNOT HOLD THIS HALF. It says what the engine was TOLD; it has no idea what was
+// pressed, what the board was showing when it was pressed, or what the board believed it was
+// sending. Every fault worth chasing lately has lived in the gap between those two -- a card lit
+// in a seat's colour and a price on the line, against a decision that hires nothing -- and a
+// recording made only of decisions cannot see a gap it is one side of.
+//
+// NAMED AND NOT WORDED. The kind is what a program counts across five hundred generated games;
+// any sentence beside it is for whoever opens one file by hand. Both go, and the kind decides.
+//
+// FIRE AND FORGET, AND NEVER IN THE WAY. Nothing waits on this, nothing is retried, and a server
+// that refuses it is not an error on the board: a report that failed to arrive costs a line in a
+// file, where a report that threw would cost somebody their turn. The whole of the error handling
+// is a catch that does nothing, on purpose.
+function report(kind, said){
+  if (!SERVED || typeof fetch !== "function") return;
+  var body = {kind: kind};
+  for (var k in (said || {})) if (said.hasOwnProperty(k)) body[k] = said[k];
+  try {
+    var sent = fetch("/record", {method: "POST", cache: "no-store",
+                                 headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify(body), keepalive: true});
+    if (sent && sent.catch) sent.catch(function(){});
+  } catch (ignored) { /* a board that cannot report is still a board */ }
+}
 
 // =================================================================================================
 // WHEN A DRAW FALLS OVER, THE BOARD SAYS SO.
@@ -13769,11 +13839,71 @@ function sawTrouble(what){
   var line = "the board stopped drawing" + (where ? " in " + where : "") + ": " + said;
   // ONCE EACH, BECAUSE A DRAW THAT THROWS USUALLY THROWS AGAIN. Every render after the first
   // would otherwise add the same sentence to a line that has to stay readable.
-  if (TROUBLE.indexOf(line) < 0) TROUBLE.push(line);
+  if (TROUBLE.indexOf(line) < 0){
+    TROUBLE.push(line);
+    // A KIND OF ITS OWN, FOR THE SAME REASON THE HIRE HAS ONE: a reader walking a folder of
+    // games wants to count these, not match a sentence against them.
+    report("draw_fell_over", {where: where, message: said});
+  }
   // AND THE REPORT MUST NOT BECOME THE SECOND FAULT. This runs because something already threw;
   // if writing the line throws too, the board is left with no report AND a listener that can be
   // asked to report that, which is a loop rather than a message.
   try { sayTheNotes(); } catch (ignored) { /* nothing left to say it with */ }
+}
+
+// MARKING A MOMENT, WHICH IS HOW A GAME BECOMES A REPORT.
+//
+// A RECORDING IS WORTH MUCH MORE WITH YOUR SENTENCE PINNED TO THE MOVE IT HAPPENED ON than with
+// the same sentence in a message somebody else has to map back onto it. The mark carries where
+// the game stood, so even one with no words in it points at the right three seconds.
+//
+// AND A BARE MARK IS THE CASE THAT MATTERS. Something has just gone wrong and you want it
+// flagged before the moment slides; composing a sentence while the game waits is the thing that
+// stops people flagging anything at all. Return on an empty box files one.
+//
+// NOTHING RECORDED MEANS IT SAYS SO. A flag you believe you set and did not is the one real
+// failure mode this has, which is why a board with no game behind it refuses rather than
+// appearing to work.
+function markBox(){ return document.getElementById("mark"); }
+
+function openTheMark(){
+  var box = markBox(), text = document.getElementById("markText");
+  if (!box || !text) return;
+  if (!SERVED){ note("nothing is being recorded, so there is nothing to mark"); return; }
+  var where = document.getElementById("markWhere");
+  if (where) where.textContent = "mark \u00b7 " + (BUILDINGS && BUILDINGS.round
+    ? "round " + BUILDINGS.round : "setup");
+  box.hidden = false;
+  text.value = "";
+  text.focus();
+}
+
+function closeTheMark(){
+  var box = markBox(), text = document.getElementById("markText");
+  if (box) box.hidden = true;
+  if (text) text.blur();
+}
+
+function fileTheMark(){
+  var text = document.getElementById("markText");
+  var said = text ? String(text.value || "").trim() : "";
+  report("marked", {text: said, round: (BUILDINGS && BUILDINGS.round) || null,
+                    seat: (SEATS && SEATS.actingSeat !== undefined) ? SEATS.actingSeat : null,
+                    said: statusLine()});
+  closeTheMark();
+  note(said ? "marked: " + said : "marked");
+}
+
+function watchTheMarking(){
+  var text = document.getElementById("markText"), press = document.getElementById("bMark");
+  if (press) press.addEventListener("click", function(){ openTheMark(); });
+  if (!text) return;
+  text.addEventListener("keydown", function(e){
+    // THE BOX KEEPS ITS OWN KEYS. The board's handler already stands aside while a field has
+    // the focus; this stops Return and Escape reaching anything beyond the box as well.
+    if (e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); fileTheMark(); }
+    else if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); closeTheMark(); }
+  });
 }
 
 function watchForTrouble(){
@@ -14060,6 +14190,9 @@ document.addEventListener("keydown", function(e){
   // the day a slot gets a name, and a page that swallowed the f would be a horrible way to find out.
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
   if (e.key === "f" || e.key === "F"){ e.preventDefault(); toggleFull(); }
+  // AND `m` MARKS THE MOMENT. Free on this board: f is full screen, the digits pick canvases in
+  // full screen, and Escape skips a telling or leaves it.
+  else if (e.key === "m" || e.key === "M"){ e.preventDefault(); openTheMark(); }
   // 1, 2, 3 -- the canvases, and only once the board has the window to itself. pickCanvas says
   // whether it took the key, so outside full screen the digit falls through untouched.
   else if (e.key >= "1" && e.key <= "9" && pickCanvas(+e.key - 2)) e.preventDefault();
@@ -14392,6 +14525,15 @@ function tellTheGame(path, said){
 function sendDecision(kind, decisionId){
   if (SENDING) return;
   SENDING = true;
+  // WHAT THE BOARD IS SHOWING, BESIDE WHAT IT IS SENDING. This is the one line that can catch
+  // the board lying: a card lit in a seat's colour and a price on the line, against a decision
+  // that hires nothing. Neither half means much alone and the pair is the whole diagnosis, so
+  // they are written together on the press rather than inferred afterwards from two others.
+  report("sent", {decision: kind, decision_id: decisionId,
+                  showing: {hire: S.hire || null, duty: S.duty || null, slot: S.slot || null,
+                            tithe: S.tithe || null,
+                            paying: paymentsPressed() || null},
+                  offers: (LIVE_TURN ? liveStillOffered().length : null)});
   // A COMMITTED STEP LEAVES THE PLAYER IN THE SAME TURN, so what they have said about that turn
   // is still theirs to have said. Every other decision ends one.
   KEEPING_THE_TURN = (kind === "turn_step");
@@ -14461,6 +14603,7 @@ function becomeTheGame(){
 // every later one is. The watcher takes no position and reads no state; there is nothing for it
 // to be too early for.
 watchForTrouble();
+watchTheMarking();
 
 findTheGame(function(served){
   SERVED = served;
