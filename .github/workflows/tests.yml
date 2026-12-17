@@ -318,15 +318,24 @@ jobs:
       # most likely to expose order dependence that was never there before. Whole files,
       # whole workers.
       #
-      # THE SLOW LANE IS LEFT ALONE: 24 tests in a 5-minute budget has nothing to gain and
-      # deep fixtures to lose.
+      # AND THE SLOW LANE TAKES THE SAME ARRANGEMENT, which it did not when this was written.
+      # It was 24 tests in a 5-minute budget then, with nothing to gain and deep fixtures to
+      # lose. It is 48 now, and it spent the budget: a run was cancelled at five minutes with
+      # eleven tests still to go, all of them in one file that builds a whole page per test.
+      # `--dist loadfile` is what makes this safe to parallelise at all -- the deep fixtures
+      # the old note was protecting are module-scoped, so a file staying on one worker builds
+      # each of them exactly once, as it does in the lane above.
       - if: needs.changes.outputs.engine == 'true'
         run: pytest -m "not slow" -n auto --dist loadfile --ignore=tests/test_play_view_clicks.py
 
+  # TEN MINUTES AND NOT FIVE, so the lane has headroom rather than sitting on the edge. The
+  # floor is the one file `--dist loadfile` cannot split -- eleven page builds, which its own
+  # comments price at eight seconds each and one at thirty -- and a slow runner on a five-minute
+  # budget is how this lane was cancelled mid-file rather than failing at anything.
   slow:
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         if: needs.changes.outputs.engine == 'true'
@@ -340,7 +349,7 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Run deep-fixture slow guards
         if: needs.changes.outputs.engine == 'true'
-        run: pytest -m slow -p no:cacheprovider --ignore=tests/test_play_view_clicks.py
+        run: pytest -m slow -p no:cacheprovider -n auto --dist loadfile --ignore=tests/test_play_view_clicks.py
 
   browser-shards:
     needs: changes
