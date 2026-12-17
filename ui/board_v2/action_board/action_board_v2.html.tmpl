@@ -1406,7 +1406,18 @@ __ORBIT_CSS__
    overflowing multicol opens a THIRD column off the right edge, which looks like a layout bug
    rather than a full panel. The guard drives the fullest states a round end has. */
 .rprec{flex:1 1 auto;min-height:0;overflow:hidden;columns:2;column-gap:26px;column-fill:auto}
-.rpblock{break-inside:avoid;padding:0 0 13px 10px;border-left:2px solid transparent}
+/* TEN AND NOT THIRTEEN, WHICH IS THE WORST RECORD THIS PANEL CAN BE HANDED, MEASURED.
+   A block draws one line per part that SPOKE, so the record's depth is a small countable set and
+   the deepest of them is a season end with the cap, a Confession Box resolved, the marker
+   awarded and the question still to answer -- five blocks, eleven lines and a row of buttons. At
+   13 that record is one step of this gap too tall for two columns and the fifth block lands in a
+   third column, outside the panel, taking the only thing there is to press with it. Reported
+   from a played game and then built to order: at 11 and under it fits at every seat count, so
+   10 holds the worst case with a pixel to spare.
+   A FIXED NUMBER AND NOT A MEASUREMENT. The panel could measure itself and tighten only when it
+   had to, which would leave the common record untouched -- and would also mean the board looked
+   different on the rounds that matter most. One gap, every round. */
+.rpblock{break-inside:avoid;padding:0 0 10px 10px;border-left:2px solid transparent}
 .rpbhead{display:block;font-size:11px;letter-spacing:.13em;text-transform:uppercase;
   color:var(--line);line-height:1.35}
 .rpbhead i{font-style:normal;color:var(--dim);margin-right:7px}
@@ -6194,7 +6205,10 @@ var ROUND_END_SAYS = {
   alms_season_end:        {line: "leads the Alms table", seat: true},
   dummy_season_move:      {line: "Neutral acolytes move"},
   merchant_advance:       {line: "Merchant moves"},
-  trade_route_income:     {line: "Trade Routes pay nothing", dim: true},
+  // GENERIC LIKE THE REST OF THEM. This said "Trade Routes pay nothing", which is a RESULT --
+  // and the result is the one thing these lines do not give. It is dim because the routes pay
+  // nobody yet, which is what `dim` is for; the words name the step, as every other line does.
+  trade_route_income:     {line: "Trade Route Income", dim: true},
   confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?",
                            decides: "to decide"},
   first_player_marker:    {line: "First player marker awarded"},

@@ -20077,7 +20077,7 @@ def test_a_part_is_drawn_when_it_has_landed_and_not_before(tmpl):
                              [_part("alms_season_end"), _part("dummy_season_move")]))))
 
     assert [line["text"] for line in got["landed"]["lines"]] == [
-        "Merchant moves", "Trade Routes pay nothing"]
+        "Merchant moves", "Trade Route Income"]
     assert [line["dim"] for line in got["landed"]["lines"]] == [False, True], (
         "the Trade Routes are not drawn as the quiet line they always are")
 

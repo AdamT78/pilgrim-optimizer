@@ -58,7 +58,8 @@ def _part(key: str, spoke: bool, **extra) -> dict:
     return part
 
 
-def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> dict:
+def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool,
+             box_spoke: bool = False) -> dict:
     """A live reading in the shape pilgrim/io/board/round_end.py publishes.
 
     BUILT HERE RATHER THAN PLAYED FOR. The fullest state wants a season end, the cap and a pause
@@ -66,6 +67,11 @@ def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> d
     record the panel can be handed, not a game that happens to produce it. What the engine really
     publishes is held against this shape in tests/test_board_round_end_reading.py.
     """
+    # THE BOX RESOLVING AND THE MARKER BEING AWARDED ARE NOT ALTERNATIVES, which is what this
+    # line says on its own. They are a SEQUENCE and they land in the same block: the Box answers,
+    # the marker is awarded, and who begins is still to choose -- three lines and a row of
+    # buttons where every case in this file drew two lines. `box_spoke` is how a case asks for
+    # the state a played round actually reaches, and it is the one that spilled.
     marker = not box_asks
     return {
         "live": True, "waiting": "player", "moves": [],
@@ -83,7 +89,7 @@ def _reading(*, season: bool, excess: bool, neutrals: bool, box_asks: bool) -> d
             {"n": 4, "name": "Merchant", "state": "done", "word": "Resolved",
              "parts": [_part("merchant_advance", True), _part("trade_route_income", False)]},
             {"n": 5, "name": "Start Player", "state": "live", "word": "Decision",
-             "parts": [_part("confession_boxes", False, asking=box_asks),
+             "parts": [_part("confession_boxes", box_spoke, asking=box_asks),
                        _part("first_player_marker", marker),
                        _part("start_player_selection", False, asking=marker)]},
         ],
@@ -285,7 +291,25 @@ _ASKING = """([reading, seat, offers]) => {
   draw();
   drawCanvas();
   const rec = document.getElementById("roundrec");
-  return {spills: rec.scrollWidth > rec.clientWidth + 1,
+  const box = document.getElementById("roundpanel").getBoundingClientRect();
+  const rr = rec.getBoundingClientRect();
+  // OUTSIDE THE PANEL, AND NOT MERELY DEEP.
+  //
+  // A multicol that overflows puts the next block in a column that is not there, and a block at
+  // the TOP of column three has a small bottom -- so a depth measurement reads it as fitting
+  // with room to spare. `scrollWidth` did not see it either. This is what a played game saw:
+  // the only button it had, 244px to the right of the panel, with every guard here green.
+  let outside = [], deepest = 0;
+  Array.prototype.forEach.call(rec.children, (block) => {
+    const at = block.getBoundingClientRect();
+    if (at.right > box.right + 1 || at.bottom > box.bottom + 1 || at.left < box.left - 1) {
+      outside.push((block.querySelector(".rpbhead") || {}).textContent || "?");
+    }
+    deepest = Math.max(deepest, Math.round(at.bottom - rr.top));
+  });
+  return {spills: outside.length > 0 || rec.scrollWidth > rec.clientWidth + 1,
+          outside: outside,
+          free: Math.round(rec.clientHeight - deepest),
           buttons: Array.prototype.map.call(rec.querySelectorAll(".rpasks button"),
                                             b => b.textContent),
           text: rec.innerText};
@@ -325,11 +349,28 @@ def test_a_question_and_its_answers_fit_in_the_block_that_asks_them(panel):
              1, _box_offers(), "Use the Confession Box?"),
             ("the start player, four seats",
              dict(season=True, excess=True, neutrals=True, box_asks=False),
-             1, _seat_offers(), None)):
+             1, _seat_offers(), None),
+            # AND THE DEEPEST THERE IS, WHICH A PLAYED GAME MADE AND THIS FILE DID NOT.
+            #
+            # The Box ANSWERED and then the marker was awarded and then the seat was asked --
+            # three lines in the live block, over a season end, with four buttons under them.
+            # Reported from a game that sat stuck with that block in a third column, off the
+            # side of the board, every case here green.
+            ("the Box answered, then the start player, four seats",
+             dict(season=True, excess=True, neutrals=True, box_asks=False, box_spoke=True),
+             1, _seat_offers(), None),
+            ("the same at two seats, where the groups walk",
+             dict(season=True, excess=True, neutrals=True, box_asks=False, box_spoke=True),
+             1, _seat_offers(2), None)):
         got = panel.evaluate(_ASKING, [_reading(**flags), seat, offers])
         assert not got["spills"], (
-            "%s pushes the record off the panel; what is drawn is %r" % (name, got["text"]))
+            "%s pushes %s off the panel; what is drawn is %r"
+            % (name, ", ".join(got["outside"]) or "the record", got["text"]))
         assert got["buttons"], "%s drew a question with no way to answer it" % name
+        # AND WITH THE FILE'S OWN MARGIN, which is a line's worth. A record that fits by a pixel
+        # is a record that does not fit: Georgia is not the only face this can render in.
+        assert got["free"] >= 20, (
+            "%s fits with %dpx to spare, which is less than a line" % (name, got["free"]))
         if asking:
             assert asking in got["text"], "%s lost its question" % name
 
