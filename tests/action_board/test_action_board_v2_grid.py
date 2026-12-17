@@ -21081,3 +21081,78 @@ def test_the_round_the_board_shows_has_one_home(tmpl):
     assert not loose, (
         "something reaches past shownRound/shownSeason for the position's own round:\n%s"
         % "\n".join(loose))
+
+
+@needs_node
+def test_a_skip_is_the_record_standing_told_with_the_movement_finished_first(tmpl):
+    """Two ways to reach the end of a telling, one statement of what the end IS.
+
+    THE SKIP AND THE RETELLING ARRIVE AT THE SAME PLACE. Pressing Skip and coming back to a round
+    end that was already told both have to leave the record whole, the Alms figure down and the
+    track clear -- and until this they said so in two places that happened to agree. A board that
+    has been bitten this often by one fact with two homes should not be keeping another.
+
+    WHAT A SKIP ADDS IS ITS OWN AND COMES FIRST: the walk is stopped and the Merchant landed,
+    because a figure between two tiles is not a position the rules have. A retelling has nothing
+    moving to finish.
+
+    Falsify: write the ending out twice; land the movement after the ending, which leaves a walker
+    on a board the panel says is finished; let Skip fire on a board telling nothing.
+    """
+    said = _node("\n".join([
+        _deal_prelude(),
+        "var ROUND_END = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
+        "var ROUND_END_TOLD = 2, ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
+        "var DID = [];",
+        "function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }",
+        "function report(){ DID.push('report'); }",
+        "function walkStop(){ DID.push('walkStop'); }",
+        "function landTheMerchant(){ DID.push('landTheMerchant'); }",
+        "function stopTelling(){ DID.push('stopTelling'); }",
+        "function drawRoundPanel(){ DID.push('drawRoundPanel'); }",
+        "function drawGrid(){ DID.push('drawGrid'); }",
+        _function(tmpl, "roundEndStandsTold"),
+        _function(tmpl, "skipTellingRoundEnd"),
+        "function after(told, run){ ROUND_END_TOLD = told; ROUND_END_PLACED = false;"
+        "  ROUND_END_CLEARED = false; DID = []; run();"
+        "  return {told: ROUND_END_TOLD, placed: ROUND_END_PLACED,"
+        "          cleared: ROUND_END_CLEARED, did: DID.slice()}; }",
+    ]), "({skipped: after(2, skipTellingRoundEnd), stood: after(2, roundEndStandsTold),"
+        " nothingToSkip: after(null, skipTellingRoundEnd)})")
+
+    ending = {"told": 5, "placed": True, "cleared": True}
+    for how in ("skipped", "stood"):
+        got = {k: said[how][k] for k in ending}
+        assert got == ending, "%s left the record at %r" % (how, got)
+    # ---- AND THE ENDING ITSELF IS THE SAME SEQUENCE OF WORK, not two spellings of it.
+    assert said["stood"]["did"] == ["stopTelling", "drawRoundPanel", "drawGrid"], (
+        "standing told does %r" % said["stood"]["did"])
+    its_own = ["report", "walkStop", "landTheMerchant"]
+    assert said["skipped"]["did"] == its_own + said["stood"]["did"], (
+        "a skip does %r, which is not its own work followed by the one ending"
+        % said["skipped"]["did"])
+    # ---- AND A BOARD TELLING NOTHING HAS NOTHING TO SKIP.
+    assert said["nothingToSkip"]["did"] == [], (
+        "Skip did %r on a board that was telling nothing" % said["nothingToSkip"]["did"])
+
+
+def test_the_end_of_a_telling_is_stated_in_one_place(tmpl):
+    """Only `roundEndStandsTold` declares a record finished.
+
+    THE TWO STEPS THAT ACTUALLY DO THE THING ARE NOT THAT, and they stay: the Alms figure is
+    placed by the step that places it and the track cleared by the step that clears it. What may
+    not be written twice is "all of it has happened", which is what a skip and a retelling both
+    assert without having done any of it.
+
+    Falsify: set the flags from a second function; set the told count to the end somewhere else.
+    """
+    rest = _code(tmpl)
+    for doer in ("roundEndStandsTold", "putTheAlmsFigureDown", "clearTheAlmsDiscs"):
+        body = _code(_function(tmpl, doer))
+        assert body in rest, "the page no longer holds %s" % doer
+        rest = rest.replace(body, "")
+    loose = [line.strip() for line in rest.splitlines()
+             if re.search(r"ROUND_END_(PLACED|CLEARED)\s*=\s*true", line)]
+    assert not loose, (
+        "something other than the one ending and the two steps declares a record told:\n%s"
+        % "\n".join(loose))

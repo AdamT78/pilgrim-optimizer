@@ -6380,14 +6380,17 @@ function skipTellingRoundEnd(){
   if (!tellingRoundEnd()) return;
   report("pressed", {control: "skip", told: ROUND_END_TOLD,
                      of: (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0)});
-  stopTelling();
+  // THE MOVEMENT IS STOPPED AND FINISHED, which is the half of a skip that is its own. A walk
+  // left mid-stride is a figure between two tiles, which is not a position the rules have, and a
+  // wagon left mid-roll is a Merchant on a tile he has left: both finish rather than stop.
   walkStop();
   landTheMerchant();
-  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
-  ROUND_END_PLACED = true;
-  ROUND_END_CLEARED = true;
-  drawRoundPanel();
-  drawGrid();
+  // AND THEN THE RECORD STANDS TOLD, THROUGH THE ONE FUNCTION THAT SAYS WHAT THAT MEANS. These
+  // four lines used to be written out here as well, so "this record is now fully told" had two
+  // homes that happened to agree -- and the board already knows what it costs when the same fact
+  // is stated twice. There is one way to arrive at the end of a telling now, and a skip is that
+  // way with the movement finished first.
+  roundEndStandsTold();
 }
 
 // WHERE THE POSITION SAYS HE IS, whether or not his wagon got there.
