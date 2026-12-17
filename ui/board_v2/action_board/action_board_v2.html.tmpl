@@ -1229,9 +1229,13 @@ body.measuring #canvaskeys{display:block}
   .bsite.last-chance .bname{text-decoration:underline;text-decoration-style:dotted;
     text-underline-offset:3px}}
 
-/* ===== A BUILDING'S WORDS, IN THE DUTY FRAME ON ITS OWN SIDE ================================
-   OPAQUE, NOT A VEIL. At 93% a nun read through the build cost. The panel is a card standing in
-   the frame; the picture is simply behind it. */
+/* ===== A BUILDING'S WORDS, IN THE ROUND PANEL ==============================================
+   OPAQUE, NOT A VEIL. At 93% a nun read through the build cost, so the card is solid and
+   whatever the panel would otherwise be drawing is simply not drawn.
+   THEY USED TO STAND IN THE DUTY FRAME ON THE SITE'S OWN SIDE, which took a rule about which
+   frame a site answers in, a lending arrangement for the two duties whose second frame is
+   hidden, and two places on the board where a card could appear. All of that went with the
+   move; `inset:0` now fills the round panel, which is wider than a frame was. */
 .binfo{position:absolute;inset:0;z-index:16;background:#0c0b09;padding:18px 20px 16px;
   color:var(--ink);font-family:Georgia,serif;font-weight:400;font-size:var(--word-size);
   line-height:1.5;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
@@ -1255,6 +1259,18 @@ body.measuring #canvaskeys{display:block}
 /* `.iplate` refuses the pointer because a duty's plate is scenery; this one holds the only
    control in the panel. */
 .binfo .hplate,.binfo .hirepress,.binfo .hirepay{pointer-events:auto}
+/* AND A CONTROL'S CUT FITS THE PRESS IT STANDS IN.
+   `.mark` CENTRES ITS IMAGE RATHER THAN STRETCHING IT, so `height:100%` on the cut has no
+   definite box to resolve against and falls back to the cut's own aspect. The hire cut is
+   77 x 100: at 50 wide that is 65 tall, 15px taller than the 50px press, and it hung that far
+   below its own plate -- clipped by the bottom of the card, which is where it was reported from.
+   Measured on the board, and true of any cut taller than it is wide.
+   PINNING THE CUT IS WHAT GIVES THE PERCENTAGE SOMETHING TO RESOLVE AGAINST. `align-self` does
+   not do it -- stretch is ignored on a replaced element whose cross size is set, which this one
+   is -- and `.mark` is already positioned, so `inset:0` resolves against its padding box, which
+   is the 50 the press was drawn at. `object-fit:contain` on the rule above keeps the cut's shape
+   inside the box it now has, so a square cut is drawn exactly as before. */
+.binfo .mark img{position:absolute;inset:0;width:100%;height:100%}
 /* AND A COMMITTED STEP'S ROW, which is words rather than pictures: a player choosing between
    buying and selling needs to read both, and three questions can be open at once. */
 .bisteps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;pointer-events:auto}
@@ -3306,6 +3322,46 @@ function statusLine(){
 // round being played has a reading with no steps in it -- so this asks the one thing that is
 // true of a record and false of everything else: that there is a record to draw.
 //
+// WHAT THIS PANEL IS SHOWING, WHICH IS ONE QUESTION WITH FOUR ANSWERS.
+//
+// The panel holds a round that has ended, a game that has not started, the standing facts of a
+// round being played, and -- since the building's words moved here -- a building's card. Three of
+// those can be true at the same moment, so the order is written down once rather than discovered
+// again by every drawing that asks.
+//
+// A RECORD BEATS A CARD, AND THAT IS WHY A PRESS IS REFUSED RATHER THAN QUEUED. A round end is
+// the one thing on this board that is told over time; a card opening on top of it would either
+// lose the telling or have to resume it, and neither is worth what it buys. `pickBuilding` says
+// so on the note line instead, and the card opens when the round end is answered.
+//
+// AND A CARD BEATS THE OPENING, which is the other way round and was measured rather than
+// guessed. The opening's panel says who begins and how far the sows have got; nothing is in
+// flight, so a card covers it and gives it straight back. Refusing there made the FIRST presses
+// of every game do nothing -- driven on a real board, which is how this was found -- and the
+// opening is exactly when somebody wants to read what the buildings do.
+var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",
+    PANEL_FACTS = "facts";
+
+// AND THE BOX THAT PANEL FILLS, asked rather than stored because the free column is a build
+// input and moves with the sliders. The card is drawn into this and measured against it, which
+// is what keeps the fit check honest: a probe measuring a box the card does not have is a
+// number that describes nothing.
+//
+// IT IS THE LAYOUT BOX AND NOT WHAT YOU SEE. The board scales to fit the window, so the panel's
+// bounding rectangle reads 521 x 212 where its layout box is 607 x 247 -- and the words are
+// laid out in the second of those. Measured both ways on a real board after the first attempt
+// at this "fixed" a difference that was the scale and not a box.
+function panelBox(){
+  return {width: freeColumnWidth() - 2 * GEO.column.inset, height: GEO.panel.height};
+}
+
+function panelShowing(){
+  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
+  if (steps && ROUND_END.kind !== "setup") return PANEL_RECORD;
+  if (BUILDING_SEL !== null) return PANEL_CARD;
+  return steps ? PANEL_OPENING : PANEL_FACTS;
+}
+
 // NOT `tellingRoundEnd()`, WHICH IS A DIFFERENT QUESTION. That one counts how much of the
 // sequence has been told and goes false the moment the last step lands; the record stands on the
 // panel after that, with its question still open, until the next position arrives.
@@ -4045,7 +4101,7 @@ function namedAskOf(id){
 function nameTheBuilding(id){
   S.named = id;
   paintBuildingSites();
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -4088,7 +4144,7 @@ function hirePaymentAsk(id){
 // every other answer this board keeps.
 function payForHire(id, resource){
   S.pay[id] = resource;
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -4324,7 +4380,7 @@ function takeHireOf(id){
   paintBuildingSites();
   // AND WHATEVER IS BEING READ, because a hire changes the words in the panel: the terms line
   // stops offering a price and says the building is in effect for the rest of the turn.
-  paintBuildingPanel();
+  drawRoundPanel();
   // AND WHAT THE TURN NOW PAYS, because hiring is how a payout changes: the Well's turn and the
   // turn without it are two offers with two payouts, and this press is what narrows between them.
   askReadings();
@@ -4604,15 +4660,16 @@ function measureWordFit(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [];
   WORDS_OVER = 0; WORDS_WORST = "";
   if (!rows.length) return;
-  // EITHER SLOT: the two duty frames are one size, and the panel opens in whichever side the
-  // building stands on.
-  var f = GEO.slots.actionA;
+  // THE ROUND PANEL'S BOX, which is where a card stands. It used to be a duty frame -- the two
+  // are one size, and a card opened in whichever side its building stood on -- and the words are
+  // 113px wider here, so a building that did not fit before may well fit now.
+  var f = panelBox();
   var probe = document.getElementById("wordprobe");
   if (!probe){
     probe = document.createElement("div");
     probe.id = "wordprobe";
     probe.className = "binfo";
-    // `inset:auto` FIRST AND THEN THE CORNER, because `.binfo` is pinned to its frame with
+    // `inset:auto` FIRST AND THEN THE CORNER, because `.binfo` is pinned to the panel with
     // `inset:0` and a probe pinned to the body would be stretched to the page.
     probe.style.cssText = "position:absolute;visibility:hidden;inset:auto;left:-9999px;top:0;"
                         + "height:auto";
@@ -4678,7 +4735,7 @@ var BUILDING_SEL = null;
 // building's words only while one is being read, so the selection starts at nothing and
 // `BUILDING_SEL` is the whole of it.
 //
-// pickBuilding, paintBuildingSites and paintBuildingPanel are down beside drawBuildings, with
+// pickBuilding, paintBuildingSites and drawBuildingCard are down beside drawBuildings, with
 // the sites they paint.
 
 // WHAT THE LINE UNDER THE EFFECT SAYS, WHICH IS ONLY WHAT THE NAME'S COLOUR CANNOT.
@@ -5830,20 +5887,20 @@ function setSweep(site, i){
 // opens on -- the lab board has always opened with a tile chosen and the served one never did.
 //
 // A PREVIEW AND NOT A CHOICE. Nothing is selected by this: `select` refuses a press while no duty
-// is chosen, the wheel shows no gold rim, and `.art.preview` says so under the pointer.
+
+// WHICH DUTY THE FRAMES ARE SHOWING, which is the chosen one or the one the board opens on. No
+// duty is chosen at the start, the wheel shows no gold rim, and `.art.preview` says so under the
+// pointer.
 function framedDuty(){
   return S.duty || dutyAtFace("north");
 }
 
+// AND A FRAME WITH NO ACTION BEHIND IT. Taxation and Allocation have one action each, so their
+// second frame answers nothing and is not drawn -- which is also why `select` refuses a press
+// that names it.
 function slotSpare(slot){
   var info = dutyOf(framedDuty());
   return !!(info && info.actions === 1 && slot === "actionB");
-}
-
-function buildingPanelSlot(){
-  if (BUILDING_SEL === null) return null;
-  var site = board.querySelector('.bsite[data-building="' + BUILDING_SEL + '"]');
-  return site ? site.dataset.side : null;
 }
 
 // ONE SELECTION AND AT MOST ONE PANEL. Choosing a second building takes the first one's words
@@ -5851,13 +5908,26 @@ function buildingPanelSlot(){
 // rather than keeping a panel nobody asked about.
 //
 // AND THE WHOLE BOARD IS REPAINTED RATHER THAN THE TWO DRAWINGS THAT SHOW A BUILDING. These
-// called paintBuildingPanel and paintBuildingSites by hand, which was one answer short: whether
+// called the card's drawing and paintBuildingSites by hand, which was one answer short: whether
 // a one-action duty's second frame is shown is also a fact about which building is being read,
 // and render() is where that is decided. Going through render() means there is one answer and
 // not two -- and render() can now be trusted with it, which it could not before: it painted the
 // panel BEFORE the loop that clears each frame's contents, so every render destroyed an open
 // card. Measured: pick a building, call render(), and the panel is gone.
 function pickBuilding(id){
+  // AND A ROUND END BEING TOLD KEEPS THE PANEL. It is the one thing here told over time, so a
+  // card arriving on top of it would have to lose the telling or resume it later, and neither is
+  // worth what it buys. The opening is not like that and a card covers it freely.
+  //
+  // REFUSED OUT LOUD. The board does not swallow a press: a card that quietly did not open
+  // would look exactly like a press that never registered, which is the one fault this feature
+  // can have.
+  var whynot = panelShowing() === PANEL_RECORD ? GEO.lines.cardDuringRoundEnd : null;
+  if (whynot){
+    var named = buildingById(id);
+    note(whynot.replace("%s", (named && named.name) || "That building"));
+    return;
+  }
   BUILDING_SEL = id;
   render();
 }
@@ -5867,16 +5937,10 @@ function closeBuildingPanel(){
   render();
 }
 
-function paintBuildingPanel(){
-  var gone = board.querySelectorAll(".binfo");
-  for (var i = 0; i < gone.length; i++) gone[i].remove();
-  if (BUILDING_SEL === null) return;
-  var rows = (BUILDINGS && BUILDINGS.rows) || [], b = null;
-  for (var k = 0; k < rows.length; k++) if (rows[k].id === BUILDING_SEL) b = rows[k];
-  var slot = buildingPanelSlot(), art = slot && document.getElementById("art-" + slot);
-  if (!b || !art) return;
-  var f = GEO.slots[slot];
-  var panel = el("div", "binfo", null, art);
+function drawBuildingCard(box, f){
+  var b = buildingById(BUILDING_SEL);
+  if (!b) return;
+  var panel = el("div", "binfo", null, box);
   panel.setAttribute("role", "region");
   panel.setAttribute("aria-label", b.name + " building information");
   panel.addEventListener("click", function(ev){ ev.stopPropagation(); });
@@ -5906,23 +5970,23 @@ function paintBuildingPanel(){
   // AND THE HIRE IS WHERE THE PRICE IS. The press moved here with the words it belongs to: the
   // frame it used to stand in is gone, and a press on a site would be a second control in a slot
   // meant to hold an engraving and a name.
-  drawHirePress(panel, {width: f.width, height: f.height}, b);
+  drawHirePress(panel, f, b);
   // AND WHAT PAYS FOR IT STANDS WHERE THE HIRE STOOD. The two are never asked at once -- pressing
   // Hire makes the card the viewer's own and the press is gone from it -- so the corner holds one
   // question at a time, and the question it holds is the one the turn is still waiting on.
-  drawHirePayPresses(panel, {width: f.width, height: f.height}, b);
+  drawHirePayPresses(panel, f, b);
   // AND THE PRESS THAT NAMES THIS CARD FOR A DONATION OR A CONSTRUCTION, in the same corner. The
   // three never want it at once: a hire press is gone from a card the viewer has taken, a payment
   // is asked only of a card being paid for, and these two are asked only under their own box.
-  drawNamePress(panel, {width: f.width, height: f.height}, b);
+  drawNamePress(panel, f, b);
   // AND THE PRESS THAT TAKES A BUILDING'S OWN ABILITY, or pays with the Bank, or names the hire
   // the Bank's silver covers. Same corner, same plate: the questions never want it at once,
   // because each belongs to a resolution or to a card and a turn has one of each.
-  drawAbilityPress(panel, {width: f.width, height: f.height}, b);
+  drawAbilityPress(panel, f, b);
   // AND THE COMMITTED STEPS THIS CARD OFFERS, which are a decision of their own and are sent on
   // their own press. They stand in a row of their own rather than in the corner, because unlike
   // every press above them there can be three questions open at once.
-  drawStepPresses(panel, {width: f.width, height: f.height}, b);
+  drawStepPresses(panel, f, b);
   // AND WHETHER ANY OF THE TWELVE WOULD BE CUT OFF AT THIS SIZE, asked here because this is
   // where the size is spent.
   measureWordFit();
@@ -6451,6 +6515,10 @@ function roundEndStandsTold(){
 
 function narrateRoundEnd(){
   stopTelling();
+  // AND WHATEVER WAS BEING READ IS PUT DOWN. The record is about to take this panel and a press
+  // cannot open a card over it, so a selection left set here would spring back the moment the
+  // round end was answered -- a card nobody asked for, over a round nobody was reading about.
+  BUILDING_SEL = null;
   var steps = (ROUND_END && ROUND_END.steps) || [];
   // THE SAME ROUND END, ONE ANSWER FURTHER ON. Only the question in the last block has changed;
   // everything above it was told when the sequence arrived and is still true.
@@ -6683,7 +6751,15 @@ function drawRoundPanel(){
   // WHICH OF THE TWO THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
   // at, so the reading says which it is rather than the page guessing from a phase that cannot
   // tell them apart. Dormant is a round being played, and the title is the round end's.
-  var opening = ROUND_END && ROUND_END.kind === "setup";
+  var showing = panelShowing();
+  // A CARD FILLS THE WHOLE PANEL, HEAD AND ALL. The building's name stands where the round's
+  // does and the x stands where Skip does, because what is on screen is one object: a panel
+  // carrying a round's title over a building's words would be two titles in a box 247 tall.
+  if (showing === PANEL_CARD){
+    drawBuildingCard(box, panelBox());
+    return;
+  }
+  var opening = showing === PANEL_OPENING;
   var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
 
   // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
@@ -6810,9 +6886,9 @@ function drawStandingFacts(rest){
   press.title = b.name;
   press.setAttribute("aria-label", b.name);
   press.dataset.building = b.id;
-  // THE SIDE IS NOT SET HERE AND THAT IS THE POINT. buildingPanelSlot() reads which frame a
-  // building answers on off its SITE in the stack, so a press from the panel opens the card on
-  // the side the building stands on -- without this element holding an opinion about which.
+  // AND THE PICTURE EXPANDS WHERE IT STANDS. This press opens the building's card, and the card
+  // fills this same panel -- so the announcement, the reading and the way back are all in one
+  // box, and the x puts the round's facts straight back.
   var ink = el("span", "bink", {width: px(GEO.site.inkWidth),
                                 height: px(GEO.site.inkHeight)}, press);
   var cut = IMAGES["engraving:" + b.id];
@@ -7115,7 +7191,7 @@ function drawMarks(){
       // words over a turn that has just been taken back.
       BUILDING_SEL = null;
       paintBuildingSites();
-      paintBuildingPanel();
+      drawRoundPanel();
       setStatus();
     });
   });
@@ -10466,7 +10542,7 @@ function pressStep(q, value){
     S.step = {building: value, direction: null, amount: 0, payment: null};
   else if (q === "amount") S.step.amount = value;
   else S.step[q] = value;
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -10672,7 +10748,7 @@ function abilityTaken(q){
 function takeTheAbility(q){
   S.used[q] = true;
   paintBuildingSites();
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -10688,7 +10764,7 @@ function payWithTheBank(){
   // nothing.
   if (bankWantsMore()) S.bankSilver += 1;
   paintBuildingSites();
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -10715,7 +10791,7 @@ function bankCoversOnOffer(){
 
 function bankCovers(id){
   S.bankFor = id;
-  paintBuildingPanel();
+  drawRoundPanel();
   setStatus();
   return true;
 }
@@ -12109,7 +12185,7 @@ function wireGrid(){
     // AND WHATEVER IS BEING READ, WHICH drawGrid DOES NOT REACH. It rebuilds the sites at its
     // end, so a site's round follows from there; the panel standing in a duty frame is a
     // separate drawing and the words slider is the only control that changes both.
-    paintBuildingPanel();
+    drawRoundPanel();
     // WHAT THE TWO NUMBERS COST, SAID OUT LOUD. Both sliders shrink the rectangles -- the gap
     // because it eats the row, the edge because the arrangement is inset to stay inside the
     // wheel -- so the size is the thing to watch while dragging, and it is the one number the
@@ -12780,8 +12856,8 @@ function onlySlot(slug){
 // SO LIFTING HAS ONE HANDLE AND IT IS THE BOX ABOVE THE LINE -- the tile itself, where the mist
 // is. Looking has the rest. Two gestures, two places, and neither has to guess which was meant.
 function lookAtDuty(slug){
-  // A DUTY TAKES IT BACK TOO, for the reason select() does.
-  BUILDING_SEL = null;
+  // AND IT LEAVES WHATEVER IS BEING READ ALONE, for the reason select() does: the words are in
+  // the round panel and looking at a duty covers nothing.
   // LOOKING IS NOT TAKING, AND THE PRESS DOES THE FIRST OF THEM ANYWHERE.
   //
   // It used to refuse a duty with none of this seat's Acolytes on it, which also refused the only
@@ -13041,10 +13117,13 @@ function select(slot){
   // around the card can arrive here -- and it must not name a slot this duty does not have,
   // which would leave S.slot set over a turn chosenResolution() cannot read.
   if (slotSpare(slot)) return;
-  // AND IT TAKES THE BOARD BACK FROM WHATEVER BUILDING WAS BEING READ, in the same press. A
-  // panel that needed its x pressed first would be a modal, which it is not: choosing an action
-  // is a statement about the pictures, and the pictures are where the building's words stand.
-  BUILDING_SEL = null;
+  // AND WHATEVER IS BEING READ STAYS BEING READ.
+  //
+  // IT USED TO BE TAKEN AWAY HERE AND THAT WAS A WORKAROUND FOR WHERE THE WORDS STOOD. A card
+  // covered these pictures, so a press that chose an action had to clear it or the choice would
+  // have been made under a panel the player could not see past. The words stand in the round
+  // panel now and cover nothing -- so a card you opened to decide WITH is still open while you
+  // act on it, which is what you opened it for. The x is the one way out, and it always was.
   sfxWake(); sfx("select"); takeTheBox(S.duty, slot); render(); dutyActionChosen();
 }
 
@@ -13773,23 +13852,15 @@ function render(){
     // chose; over a tile nobody has chosen it would be answering a question that was not asked.
     art.classList.toggle("preview", !S.duty);
     art.classList.toggle("locked", !!S.duty && !takeable(S.duty) && !!grey);
-    // AND A FRAME WITH NO ACTION OF ITS OWN IS LENT TO A BUILDING'S WORDS.
+    // AND A FRAME WITH NO ACTION OF ITS OWN IS NOT DRAWN AT ALL.
     //
-    // Taxation and Allocation have one action each, so the second frame is hidden -- and a
-    // building in the RIGHT column answers into that frame, because a site's words go in the
-    // frame on its own side. So the card was built, placed and invisible: computed display none
-    // and a box 0 wide. Reported from the board, and confirmed by measuring exactly that.
-    //
-    // LENT RATHER THAN MOVED. Putting the words in the left frame instead would be a press
-    // crossing the wheel to answer itself, which is the thing the side rule exists to stop; and
-    // it would cover the one action the duty does have. The frame comes back for exactly as long
-    // as it holds the card and goes away with it, which is what the x already does.
-    //
-    // AND IT LENDS NO PLACEHOLDER WITH IT. The frame's own answer when it has no action is "no
-    // second action", and a card standing on top of that sentence would read as though the
-    // building were the missing action.
-    var spare = slotSpare(slot), lent = spare && buildingPanelSlot() === slot;
-    art.style.display = (spare && !lent) ? "none" : "";
+    // Taxation and Allocation have one action each, so the second frame is hidden. It used to be
+    // LENT to a building's words -- a site in the right column answered into the frame on its
+    // own side, and on those two duties that frame was hidden, so the card was built, placed and
+    // invisible. The words stand in the round panel now and the lending went with them: a frame
+    // with no action is simply not there, which is what it always meant.
+    var spare = slotSpare(slot);
+    art.style.display = spare ? "none" : "";
     if (has){
       // THE COLD ONE FIRST, so the colour one lies over it. Both are decoration -- the card's
       // name is in the caption and the choice is announced by the frame -- so neither is read
@@ -13807,7 +13878,7 @@ function render(){
       }
       var im = document.createElement("img"); im.className = "hot"; im.src = IMAGES[a.art];
       im.alt = ""; im.setAttribute("aria-hidden", "true"); art.appendChild(im);
-    } else if (!lent){
+    } else {
       var ph = document.createElement("div"); ph.className = "ph";
       ph.innerHTML = "<b>" + ((a && a.name) || "no second action") + "</b>" +
                      (a && a.name ? "<span>no picture yet</span>" : "");
@@ -13832,7 +13903,7 @@ function render(){
   // moved on. This stood before the loop, which clears each frame's contents: the panel was
   // painted and then thrown away in the same pass, so an open card survived only until the next
   // press anywhere on the board. Found by driving it rather than by reading it.
-  paintBuildingPanel();
+  drawRoundPanel();
   // THE COMMIT APPEARS WHEN THERE IS SOMETHING TO COMMIT, which is what the confirm buttons it
   // replaced did -- one per card and one under the Tithe, each drawn only while its own slot was
   // chosen. One mark serves all three now, so the condition is simply that a slot is chosen at

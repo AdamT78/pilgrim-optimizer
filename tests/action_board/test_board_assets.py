@@ -4145,7 +4145,18 @@ def test_the_season_stands_behind_the_panel_and_the_scrim_is_the_boards():
     """
     page = TMPL.read_text(encoding="utf-8")
     at = page.index("function drawRoundPanel(")
-    body = page[at:at + 2000]
+    # THE WHOLE FUNCTION AND NOT A WINDOW OF IT. This read the first 2000 characters, which was
+    # a measurement of where the line happened to sit rather than of whether it is there: a
+    # paragraph added above it pushed the ground out of the window and failed this guard.
+    depth, end = 0, at
+    for end in range(page.index("{", at), len(page)):
+        if page[end] == "{":
+            depth += 1
+        elif page[end] == "}":
+            depth -= 1
+            if depth == 0:
+                break
+    body = page[at:end + 1]
     assert "var ground = seasonGround();" in body and "if (ground)" in body, (
         "the panel's ground is not built behind a test for a picture:\n%s" % body[:600])
     ground = decls_for(page, ".rpground")

@@ -3991,12 +3991,16 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         _function(tmpl, "roundEndRound"),
         _function(tmpl, "roundEndStandsTold"),
         _function(tmpl, "narrateRoundEnd"),
-        "function arrive(round, kind){ BUILDINGS = {round: round};"
+        # AND WHATEVER WAS BEING READ, which a round end takes away: the card cannot be opened
+        # over a record, so a selection left set would spring back when the record was answered.
+        "var BUILDING_SEL = null;",
+        "function arrive(round, kind){ BUILDINGS = {round: round}; BUILDING_SEL = 'mill';"
         "  ROUND_END = {kind: kind, steps: [{n: 1, parts: []}, {n: 2, parts: []},"
         "                                   {n: 3, parts: []}, {n: 4, parts: []},"
         "                                   {n: 5, parts: []}]};"
         "  SAID = []; narrateRoundEnd();"
-        "  return {said: SAID.slice(), told: ROUND_END_TOLD, forRound: ROUND_END_TOLD_FOR}; }",
+        "  return {said: SAID.slice(), told: ROUND_END_TOLD, forRound: ROUND_END_TOLD_FOR,"
+        "          reading: BUILDING_SEL}; }",
     ])
     got = _node(pre, "({ first: arrive(14, 'round_end'),"
                      "   answered: arrive(14, 'round_end'),"
@@ -4018,6 +4022,14 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
     assert got["next"]["said"] == ["stood back", "told from 0"], (
         "the next round end was not told: %s" % got["next"]["said"])
     assert got["next"]["forRound"] == 15
+
+    # ---- AND EVERY ONE OF THEM PUT DOWN WHATEVER WAS BEING READ. The card stands in this same
+    # panel and a press cannot open one over a record, so a selection the round end did not clear
+    # would come back the moment the record was answered -- a card nobody asked for, over a round
+    # nobody was reading about.
+    for key in ("first", "answered", "againSame", "next"):
+        assert got[key]["reading"] is None, (
+            "a round end arriving left %r being read" % got[key]["reading"])
 
 
 @needs_node
@@ -9877,10 +9889,15 @@ def test_one_size_carries_every_word_in_the_region_but_a_name(tmpl, geo):
 def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
     """THE PANEL CROPS, AND A CROP IS WHAT THIS BOARD KEEPS LEARNING NOT TO DO.
 
-    The panel stands in a duty frame, which is an `.art` and therefore `overflow:hidden`. Drag
-    the words slider up and the longest effect in the catalogue runs past the bottom -- and the
-    bottom is where the terms and the build cost are, so what is lost is the two lines the panel
-    exists to carry.
+    The card fills the round panel, which has a height the column gives it. Drag the words
+    slider up and the longest effect in the catalogue runs past the bottom -- and the bottom is
+    where the terms and the build cost are, so what is lost is the two lines the card exists to
+    carry.
+
+    MEASURED AGAINST THE BOX THE CARD ACTUALLY HAS. It used to be a duty frame, which is where
+    the words used to stand; measuring against a box the card no longer fills would be a number
+    that describes nothing, and it would describe it wrongly in the forgiving direction, because
+    the panel is wider than a frame was.
 
     ALL TWELVE AND NOT THE ONE ON SCREEN. The slider is for choosing one size for the whole
     region, so "the building I am looking at fits" is not the question being asked.
@@ -9903,6 +9920,11 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
     assert "offsetHeight" in src, (
         "the depth is worked out rather than measured, so it is a second opinion about what the "
         "browser will do with a wrapped line")
+    assert "panelBox()" in src, (
+        "the fit is measured against some box other than the one the card fills:\n%s" % src)
+    assert "GEO.slots" not in src, (
+        "the fit is still measured against a duty frame, which is not where a card stands:\n%s"
+        % src)
 
     # THE PROBE IS THE DRAWING. One class and four children, so the padding, the gaps, the
     # leading, the one word size and the name's own size all come from the stylesheet that draws
@@ -9927,7 +9949,7 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
         "stands in:\n%s" % src)
     assert re.search(r"if \(over > 0\)\{", src), (
         "the threshold is not zero, so some amount of cut-off text is being allowed:\n%s" % src)
-    assert "measureWordFit()" in _code(_function(tmpl, "paintBuildingPanel")), (
+    assert "measureWordFit()" in _code(_function(tmpl, "drawBuildingCard")), (
         "nothing asks the question where the size is spent")
 
     wire = _code(_function(tmpl, "wireGrid"))
@@ -9938,7 +9960,7 @@ def test_a_word_size_that_would_be_cut_off_is_counted_and_said(tmpl):
     assert "WORDS_OVER" in terms, (
         "the readout does not colour itself when words are cut off, so the count is printed in "
         "the same grey as the numbers that are fine: %s" % terms)
-    assert "paintBuildingPanel()" in wire, (
+    assert "drawRoundPanel()" in wire, (
         "the slider redraws the sites but not the panel standing open over them, so the two end "
         "up at different sizes")
 
@@ -10064,23 +10086,48 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         assert "BUILDING_SEL =" not in _code(_function(tmpl, where)), (
             "%s assigns the selection, so what is being read depends on when the sites were "
             "last built" % where)
-    panel = _code(_function(tmpl, "paintBuildingPanel"))
-    assert "if (BUILDING_SEL === null) return;" in panel, (
-        "the panel does not give up when nothing is selected, so it has to invent a building to "
-        "show:\n%s" % panel)
+    # AND NOTHING SELECTED IS A STATE OF THE PANEL, not a test inside the card's drawing. The
+    # card is one of four things the round panel can show, and "nothing is being read" is simply
+    # not that one -- so the drawing is never reached rather than reached and refused.
+    showing = _code(_function(tmpl, "panelShowing"))
+    assert "return steps ? PANEL_OPENING : PANEL_FACTS;" in showing, (
+        "a board with nothing selected does not fall to the opening or the round's standing "
+        "facts:\n%s" % showing)
+    drawn = _code(_function(tmpl, "drawRoundPanel"))
+    assert "if (showing === PANEL_CARD){" in drawn, (
+        "the panel draws a card without asking whether a card is what it is showing:\n%s"
+        % drawn)
 
     # AND THE TWO PRESSES, RUN. The repaint is stubbed, because what is being asked is what the
     # selection does and who is told about it -- not what anything draws.
     out = _node("\n".join([
         "var BUILDING_SEL = null;",
         "var CALLS = [];",
+        # AND THE PANEL'S OWN ANSWER, REAL. What a press is allowed to do depends on what the
+        # panel is showing, and a harness that stubbed that would be testing its own idea of it.
+        "var ROUND_END = null, SAID = null;",
+        "var GEO = {lines: %s};" % json.dumps(
+            {k: v for k, v in _load("geometry").LINES.items() if k.startswith("card")}),
+        'var ROWS = [{id: "mill", name: "Mill"}, {id: "well", name: "Well"}];',
+        "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
+        "  if (ROWS[i].id === id) return ROWS[i]; return null; }",
+        "function note(what){ SAID = what; }",
+        _function(tmpl, "panelShowing"),
+        'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
+        '    PANEL_FACTS = "facts";',
         'function render(){ CALLS.push("render"); }',
         _function(tmpl, "pickBuilding"),
         _function(tmpl, "closeBuildingPanel"),
-        "function step(f){ CALLS = []; f(); return {sel: BUILDING_SEL, told: CALLS}; }",
+        "function step(f){ CALLS = []; SAID = null; f();"
+        "  return {sel: BUILDING_SEL, told: CALLS, said: SAID}; }",
     ]), "({opening: BUILDING_SEL,"
         "  first: step(function(){ pickBuilding('mill'); }),"
         "  second: step(function(){ pickBuilding('well'); }),"
+        "  overARecord: step(function(){"
+        "    ROUND_END = {kind: 'round_end', steps: [1, 2]}; pickBuilding('mill'); }),"
+        "  overTheOpening: step(function(){ BUILDING_SEL = null;"
+        "    ROUND_END = {kind: 'setup', steps: [1, 2]}; pickBuilding('mill'); }),"
+        "  thenAfterwards: step(function(){ ROUND_END = null; pickBuilding('mill'); }),"
         "  closed: step(function(){ closeBuildingPanel(); })})")
 
     assert out["opening"] is None, "something is being read before any site is pressed"
@@ -10092,6 +10139,32 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
     assert out["closed"]["sel"] is None, (
         "closing the panel leaves the building selected, so its name keeps the underline that "
         "says it is being read: %s" % out["closed"])
+    # ---- AND A PANEL WITH SOMETHING OF ITS OWN TO SAY KEEPS SAYING IT.
+    #
+    # The card stands in the round panel, and twice a round that panel is telling a round end or
+    # asking the game to start. A press then opens nothing -- and SAYS SO, because a card that
+    # quietly did not open looks exactly like a press the board missed, which is the one fault
+    # this feature can have.
+    busy = out["overARecord"]
+    assert busy["sel"] == out["second"]["sel"], (
+        "a press during a round end changed what is being read: %s" % busy)
+    assert busy["told"] == [], (
+        "a press that opened nothing still asked the board to repaint: %s" % busy)
+    assert busy["said"] == _load("geometry").LINES["cardDuringRoundEnd"].replace("%s", "Mill"), (
+        "a press during a round end said %r" % busy["said"])
+    # ---- AND THE OPENING IS NOT ONE OF THOSE. Nothing is in flight there; a card covers the
+    # panel and gives it straight back, which is what the first presses of a game want.
+    assert out["overTheOpening"]["sel"] == "mill", (
+        "a press at the opening opened nothing, which is every game's first press: %s"
+        % out["overTheOpening"])
+    assert out["overTheOpening"]["said"] is None, (
+        "a press that worked still explained itself: %r" % out["overTheOpening"]["said"])
+    # ---- AND THE CARD OPENS THE MOMENT THE PANEL IS FREE, which is what makes the refusal a
+    # "not yet" rather than a rule the player has to learn.
+    assert out["thenAfterwards"]["sel"] == "mill", (
+        "a press after the round end was answered still opens nothing: %s"
+        % out["thenAfterwards"])
+
     # AND THE BOARD IS TOLD, EVERY TIME, IN ONE WORD.
     #
     # THIS USED TO ASK FOR THE TWO DRAWINGS BY NAME and the press called them by hand. That was
@@ -10102,7 +10175,7 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         assert out[key]["told"] == ["render"], (
             "%s tells %s rather than asking for one repaint" % (key, out[key]["told"]))
     paint = _code(_function(tmpl, "render"))
-    for drawing in ("paintBuildingSites()", "paintBuildingPanel()"):
+    for drawing in ("paintBuildingSites()", "drawRoundPanel()"):
         assert drawing in paint, (
             "a repaint does not call %s, so a press on a site changes nothing a reader can "
             "see" % drawing)
@@ -14257,6 +14330,11 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
     # ---- AND THE SELECTION STILL ONLY REPLACES, which is where the early return used to live.
     sel = _node("\n".join([
         "var BUILDING_SEL = 'guild';",
+        # NOTHING ON THE PANEL AND NOTHING TO REFUSE, which is the state this asks about: what a
+        # press does when the panel is free is a different question from whether it is allowed.
+        'var ROUND_END = null, PANEL_CARD = "card", PANEL_RECORD = "record",'
+        '    PANEL_OPENING = "opening", PANEL_FACTS = "facts";',
+        _function(tmpl, "panelShowing"),
         "function render(){}",
         _function(tmpl, "pickBuilding"),
     ]), "(function(){ pickBuilding('guild'); var same = BUILDING_SEL;"
@@ -14357,7 +14435,7 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     against is decided -- a panel comparing `liveRound` itself would paint a card gold over the
     record of the round before it arrived.
     """
-    paint = _code(_function(tmpl, "paintBuildingPanel"))
+    paint = _code(_function(tmpl, "drawBuildingCard"))
     assert "b.usable" in paint, (
         "the panel paints its terms line without consulting `usable`, so a refusal can still "
         "arrive in the colour that means you may take it")
@@ -14476,7 +14554,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         _function(tmpl, "windowPassed"),
         _function(tmpl, "inEffectFor"),
         "function paintBuildingSites(){}",
-        "function paintBuildingPanel(){}",
+        "function drawRoundPanel(){}",
         "function setStatus(){}",
         # AND THE PRESS ASKS WHAT THE TURN NOW PAYS, counted here so the harness can say it did.
         "var ASKED_PAY = 0;",
@@ -17325,7 +17403,7 @@ def test_a_building_card_is_painted_after_the_frames_are_cleared(tmpl):
     """
     paint = _code(_function(tmpl, "render"))
     clears = paint.find('art.innerHTML = ""')
-    panel = paint.find("paintBuildingPanel()")
+    panel = paint.find("drawRoundPanel()")
     assert clears >= 0, "render() no longer clears the action frames, so this guard is stale"
     assert panel >= 0, "render() does not paint the building's words at all"
     assert clears < panel, (
@@ -17333,44 +17411,32 @@ def test_a_building_card_is_painted_after_the_frames_are_cleared(tmpl):
         "built and then thrown away in the same pass" % (panel, clears))
     # AND ONLY ONCE. Two paints with the clear between them would pass the test above and still
     # leave the first one wasted.
-    assert paint.count("paintBuildingPanel()") == 1, (
-        "render() paints the building's words %d times" % paint.count("paintBuildingPanel()"))
+    assert paint.count("drawRoundPanel()") == 1, (
+        "render() draws the round panel %d times" % paint.count("drawRoundPanel()"))
 
 
 @needs_node
-def test_a_one_action_duty_lends_its_second_frame_to_a_building(tmpl):
-    """Taxation and Allocation have one action each, and a building in the right column answers
-    into the frame that is not there.
+def test_a_one_action_duty_simply_does_not_draw_its_second_frame(tmpl):
+    """Taxation and Allocation have one action each, and the frame that answers nothing is gone.
 
-    A SITE'S WORDS GO IN THE FRAME ON ITS OWN SIDE, which is drawBuildings' rule and a good one:
-    a press never crosses the wheel to answer itself. The right column answers into `actionB`,
-    and on a one-action duty that frame is hidden outright -- `display: none`. So the card was
-    built, placed and INVISIBLE: measured on the board as computed display none and a box 0 wide,
-    with the panel present in the tree the whole time. Reported from the board.
+    IT USED TO BE LENT TO A BUILDING'S WORDS, and the lending is the thing this guard is about
+    now that it has been removed. A site's words went in the duty frame on its OWN side, the
+    right column answered into `actionB`, and on a one-action duty that frame is hidden outright
+    -- so the card was built, placed and INVISIBLE: measured on the board as computed display
+    none and a box 0 wide, with the panel present in the tree the whole time. Reported from the
+    board, then papered over by bringing the frame back for as long as it held a card.
 
-    LENT RATHER THAN MOVED. Putting the words in the left frame would be the press crossing the
-    wheel, and it would cover the one action the duty does have. The frame comes back for exactly
-    as long as it holds the card -- the × and any other press take it away again, because what is
-    shown is a function of what is being read rather than a thing anybody toggles.
+    THE WORDS STAND IN THE ROUND PANEL NOW AND THE WHOLE ARRANGEMENT WENT WITH THEM. There is no
+    side to read, no frame to lend and no card that a duty's drawing has to know about. A frame
+    with no action behind it is simply not drawn, which is what it always meant.
 
-    AND IT LENDS NO PLACEHOLDER WITH IT. That frame's own answer when it has no action is "no
-    second action", and a card standing on top of that sentence would read as though the building
-    were the missing action.
+    AND A FRAME THAT IS NOT DRAWN IS NOT AN ACTION. `select` still refuses a press naming it --
+    hidden is not the same as impossible, and a slot the duty has not got would leave `S.slot`
+    set over a turn `chosenResolution()` cannot read.
 
-    AND A LENT FRAME IS NOT AN ACTION. It was hidden and so unreachable; now a press on the
-    margin around the card can arrive at select(), which must not name a slot the duty does not
-    have -- that would leave S.slot set over a turn chosenResolution() cannot read.
-
-    Falsify: hide the frame while it holds a card; lend it when it has an action of its own or
-    when the card belongs on the other side; draw the placeholder under the card; let select()
-    take a slot the duty has not got.
+    Falsify: find a spare frame by asking whether the record is there, which a one-action duty
+    carries anyway; draw a card into a duty frame; let select() take a slot the duty has not got.
     """
-    # WHICH FRAME HAS NO ACTION BEHIND IT IS READ FROM THE COUNT, and that is the half this was
-    # first written the wrong way round. A one-action duty still carries an actionB OBJECT --
-    # measured on the board, taxation's is an object with no art and no name -- so `!info[slot]`
-    # is FALSE for a frame with nothing behind it and the lending never fired. The fixture below
-    # agreed with the mistake, because it had been written from the same wrong idea of the
-    # record's shape, so the guard passed while the board did not. It is faithful now.
     spare = _code(_function(tmpl, "slotSpare"))
     assert "info.actions === 1" in spare, (
         "a spare frame is not found by the action count:\n%s" % spare)
@@ -17378,76 +17444,69 @@ def test_a_one_action_duty_lends_its_second_frame_to_a_building(tmpl):
         "a spare frame is found by asking whether the record is there, and a one-action duty "
         "carries an actionB record anyway:\n%s" % spare)
     art = _code(_function(tmpl, "render"))
-    assert 'var spare = slotSpare(slot), lent = spare && buildingPanelSlot() === slot;' in art, (
-        "a frame does not work out whether it is being lent to a building:\n%s" % art)
-    assert 'art.style.display = (spare && !lent) ? "none" : "";' in art, (
-        "the second frame is hidden without asking whether it is holding a card:\n%s" % art)
-    assert "} else if (!lent){" in art, (
-        "the placeholder is drawn under a lent card, so the building reads as the missing action")
-    # THE SIDE IS ASKED IN ONE PLACE, which is what stops the frame that is shown and the frame
-    # the words go into disagreeing.
-    panel = _code(_function(tmpl, "paintBuildingPanel"))
-    assert "buildingPanelSlot()" in panel and "dataset.side" not in panel, (
-        "the panel works out its own side instead of asking, so two answers can drift:\n%s"
-        % panel)
+    assert 'art.style.display = spare ? "none" : "";' in art, (
+        "a frame with no action behind it is drawn on some other condition:\n%s" % art)
+    assert "lent" not in art, (
+        "a frame still has an opinion about a card standing in it:\n%s" % art)
 
-    # ---- RUN: which frame the words belong in, and select()'s refusal.
+    # ---- AND NOTHING PUTS A CARD IN A DUTY FRAME ANY MORE, which is the claim that keeps the
+    # arrangement from growing back. The card is built into the box the round panel made.
+    card = _code(_function(tmpl, "drawBuildingCard"))
+    assert 'el("div", "binfo", null, box)' in card, (
+        "the card is not built into the panel's own box:\n%s" % card)
+    for frame in ("art-", "GEO.slots", "dataset.side", "buildingPanelSlot"):
+        assert frame not in card, (
+            "the card still reaches for a duty frame through `%s`:\n%s" % (frame, card))
+    assert "buildingPanelSlot" not in _code(tmpl), (
+        "the page still works out which frame a site answers in, and nothing reads the answer")
+
+    # ---- RUN: select()'s refusal, which outlived the lending.
     out = _node("\n".join([
-        'var SIDES = {chapel: "actionA", cloisters: "actionB"};',
-        'var board = {querySelector: function(q){',
-        '  var id = /data-building="([^"]+)"/.exec(q)[1];',
-        '  return SIDES[id] ? {dataset: {side: SIDES[id]}} : null; }};',
-        "var BUILDING_SEL = null;",
-        _function(tmpl, "buildingPanelSlot"),
-        # ---- and select(), with everything it reads held still
         # THE RECORD AS THE BUILD REALLY MAKES IT: a one-action duty carries an actionB object
         # all the same, which is exactly what defeated the first version of this.
         'var DUTIES = {taxation: {actionA: {name: "Taxation"}, actionB: {}, actions: 1},'
         ' clerical: {actionA: {name: "Devotion"}, actionB: {name: "Silversmith"}, actions: 2}};',
         "function dutyOf(slug){ return DUTIES[slug]; }",
-        # WHICH DUTY THE FRAMES ARE SHOWING, which slotSpare asks now: the chosen one, or the
-        # tile on north when none is chosen. These cases all choose one.
+        # WHICH DUTY THE FRAMES ARE SHOWING, which slotSpare asks: the chosen one, or the tile on
+        # north when none is chosen. These cases all choose one.
+        "function dutyAtFace(){ return null; }",
         _function(tmpl, "framedDuty"),
         _function(tmpl, "slotSpare"),
+        "var BUILDING_SEL = null;",
         "function takeable(){ return true; }",
         "function sfx(){} function sfxWake(){} function render(){}",
         "function putResourcesDown(){} function dutyActionChosen(){}",
-        # AND THE ONE FUNCTION THE PRESS WRITES THROUGH, with the boxes above it: `select` sets
-        # the chosen action through `takeTheBox` since step 7a. The fixture's boxes carry no
-        # step, so a press here chooses an action exactly as it always did.
         _function(tmpl, "stepPressOf"),
         _function(tmpl, "roadPressOf"),
         _function(tmpl, "roadsWanted"),
         _function(tmpl, "takeTheBox"),
         _hire_quiet(tmpl),
-        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, duty: "taxation", slot: null};',
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' bankFor: null, duty: "taxation", slot: null};',
         _function(tmpl, "select"),
         "function tryslot(duty, slot){ S.duty = duty; S.slot = null; BUILDING_SEL = 'cloisters';"
         "  select(slot); return {slot: S.slot, sel: BUILDING_SEL}; }",
     ]), "({"
-        " none: buildingPanelSlot(),"
-        " left: (BUILDING_SEL = 'chapel', buildingPanelSlot()),"
-        " right: (BUILDING_SEL = 'cloisters', buildingPanelSlot()),"
-        " gone: (BUILDING_SEL = 'nosuch', buildingPanelSlot()),"
-        " lentPress: tryslot('taxation', 'actionB'),"
+        " sparePress: tryslot('taxation', 'actionB'),"
         " ownPress: tryslot('taxation', 'actionA'),"
         " twoPress: tryslot('clerical', 'actionB')})")
 
-    assert out["none"] is None, "a frame is lent while nothing is being read: %r" % out["none"]
-    assert out["left"] == "actionA" and out["right"] == "actionB", (
-        "a building's words do not go in the frame on its own side: %s"
-        % [out["left"], out["right"]])
-    assert out["gone"] is None, (
-        "a selection with no site on the board still names a frame: %r" % out["gone"])
-    # THE LENT FRAME REFUSES THE PRESS, and leaves the card being read rather than closing it:
-    # a press that names nothing should change nothing at all.
-    assert out["lentPress"] == {"slot": None, "sel": "cloisters"}, (
-        "pressing a lent frame named a slot the duty has not got, or took the card away: %s"
-        % out["lentPress"])
-    assert out["ownPress"] == {"slot": "actionA", "sel": None}, (
-        "the one action the duty does have cannot be chosen: %s" % out["ownPress"])
-    assert out["twoPress"] == {"slot": "actionB", "sel": None}, (
-        "a duty with two actions can no longer choose its second: %s" % out["twoPress"])
+    # A FRAME THAT ANSWERS NOTHING REFUSES THE PRESS, and a press that names nothing changes
+    # nothing at all.
+    assert out["sparePress"] == {"slot": None, "sel": "cloisters"}, (
+        "pressing a frame with no action named a slot the duty has not got: %s"
+        % out["sparePress"])
+    # ---- AND A PRESS THAT DOES CHOOSE ONE LEAVES THE CARD STANDING. It used to take it away,
+    # which was a workaround for where the words stood: a card covered these pictures, so a
+    # choice made under one would have been made under a panel the player could not see past.
+    # The words are in the round panel now and cover nothing, so a card opened to decide WITH is
+    # still open while the decision is acted on.
+    assert out["ownPress"] == {"slot": "actionA", "sel": "cloisters"}, (
+        "the one action the duty does have cannot be chosen, or the choice closed the card: %s"
+        % out["ownPress"])
+    assert out["twoPress"] == {"slot": "actionB", "sel": "cloisters"}, (
+        "a duty with two actions can no longer choose its second, or the choice closed the "
+        "card: %s" % out["twoPress"])
 
 
 # ---- THE RECORDED TREES, DRIVEN AGAINST THE PAGE'S OWN FILTER -------------------------------
@@ -17827,7 +17886,7 @@ def test_what_pays_for_a_hire_is_asked_only_where_the_offers_disagree(tmpl):
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "hirePaymentAsk"),
         _function(tmpl, "payForHire"),
-        "function paintBuildingPanel(){} function setStatus(){}",
+        "function drawRoundPanel(){} function setStatus(){}",
         "var LIVE_TURN = %s;" % json.dumps(offers),
     ])
     got = _node(pre, """(function(){
@@ -18015,7 +18074,7 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         "var HIRED = {};",
         "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}]};",
         "function seatIndexOf(){ return 0; }",
-        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
         # AND WHAT THE TURN NOW PAYS IS RE-READ, because hiring is how a payout changes. Counted
         # rather than stubbed silently, so the press's own asking is witnessed below.
         "var ASKED_PAY = 0;",
@@ -18488,7 +18547,7 @@ def _named_prelude(tmpl, offers) -> str:
         " hire: null, pay: {}};",
         'var TITHE_SLOT = "tithe";',
         "function render(){} function sfx(){} function sfxWake(){} function dutyActionChosen(){}",
-        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
         "function allocMoved(){ return false; } function almsPaid(){ return false; }",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "forgetIdsUnder"),
@@ -18656,7 +18715,7 @@ def _ability_prelude(tmpl, offers) -> str:
         'var SAID = {resolution: "taxation", step: null, tithe: null};',
         "function chosenResolution(){ return SAID; }",
         "function render(){} function sfx(){} function sfxWake(){}",
-        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
         "function allocMoved(){ return false; } function almsPaid(){ return false; }",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "forgetIdsUnder"),
@@ -18850,7 +18909,7 @@ def test_a_committed_step_is_narrowed_and_sent_like_a_turn(tmpl):
             _step_offer("move a serf", "pulpit"),
         ]),
         "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
-        "function paintBuildingPanel(){} function setStatus(){}",
+        "function drawRoundPanel(){} function setStatus(){}",
         _function(tmpl, "liveStepOffers"),
         _function(tmpl, "stepsStillOffered"),
         _function(tmpl, "stepMade"),
@@ -19235,7 +19294,7 @@ def _hire_press_prelude(tmpl, geo):
     assert 'slot: null' in pre, "the harness must open with no action chosen"
     return "\n".join([
         pre,
-        "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
         # AND WHAT THE BOARD SAYS, KEPT RATHER THAN THROWN AWAY. Putting a hire down is a
         # thing the board does to a decision the player made, and the note line is where it
         # says so -- so a harness that threw it away could not see whether it was said.
@@ -20219,8 +20278,11 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     text = _tmpl_text()
     panel = _code(_function(text, "drawRoundPanel"))
     title = _code(_function(text, "panelTitle"))
-    assert 'ROUND_END.kind === "setup"' in panel, (
-        "the panel does not take its title from the reading:\n%s" % panel)
+    showing = _code(_function(text, "panelShowing"))
+    assert 'ROUND_END.kind !== "setup"' in showing, (
+        "what the panel is showing is not taken from the reading:\n%s" % showing)
+    assert "panelShowing()" in panel and "PANEL_OPENING" in panel, (
+        "the panel does not ask what it is showing before titling itself:\n%s" % panel)
     assert '"Setup phase"' in title, (
         "the panel has no title for a game that has not started a round:\n%s" % title)
     # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
@@ -21156,3 +21218,84 @@ def test_the_end_of_a_telling_is_stated_in_one_place(tmpl):
     assert not loose, (
         "something other than the one ending and the two steps declares a record told:\n%s"
         % "\n".join(loose))
+
+
+@needs_node
+def test_what_the_round_panel_is_showing_is_one_question_with_four_answers(tmpl):
+    """A record, the opening, a building's card, or the round's standing facts.
+
+    THREE OF THEM CAN BE TRUE AT ONCE, which is why the order is written down rather than
+    rediscovered by every drawing that asks. A round end beats a card and the opening beats one
+    too: the panel's own business is told over time and a card arriving on top of it would have
+    to lose the telling or resume it later.
+
+    THE OPENING IS THE OTHER WAY ROUND, and that was measured rather than guessed. Its panel
+    says who begins and how far the sows have got; nothing is in flight, so a card covers it and
+    gives it straight back. Refusing there made the first presses of every game do nothing --
+    found by driving a real board -- and the opening is exactly when somebody wants to read what
+    the buildings do.
+
+    AND NOTHING SELECTED FALLS TO THE FACTS, which is what keeps an empty card off the panel
+    without the card's drawing having to test for it.
+
+    Falsify: let a card beat a record; let the opening beat a card; draw a card with nothing
+    selected; read the opening as a round end, which the phase cannot tell apart.
+    """
+    said = _node("\n".join([
+        'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
+        '    PANEL_FACTS = "facts";',
+        "var ROUND_END = null, BUILDING_SEL = null;",
+        _function(tmpl, "panelShowing"),
+        "function showing(record, sel){ ROUND_END = record; BUILDING_SEL = sel;"
+        "  return panelShowing(); }",
+        "var RECORD = {kind: 'round_end', steps: [1, 2]};",
+        "var OPENING = {kind: 'setup', steps: [1, 2]};",
+        "var DORMANT = {kind: null, steps: []};",
+    ]), "({"
+        " nothing: showing(null, null),"
+        " dormant: showing(DORMANT, null),"
+        " card: showing(null, 'mill'),"
+        " cardOverDormant: showing(DORMANT, 'mill'),"
+        " recordAlone: showing(RECORD, null),"
+        " recordBeatsCard: showing(RECORD, 'mill'),"
+        " openingAlone: showing(OPENING, null),"
+        " cardOverTheOpening: showing(OPENING, 'mill')})")
+
+    assert said == {
+        "nothing": "facts", "dormant": "facts",
+        "card": "card", "cardOverDormant": "card",
+        "recordAlone": "record", "recordBeatsCard": "record",
+        "openingAlone": "opening", "cardOverTheOpening": "card",
+    }, "the panel's order of precedence is %r" % said
+
+
+def test_a_card_fills_the_panel_head_and_all(tmpl):
+    """The building's name stands where the round's does and the × where Skip does.
+
+    ONE BOX, ONE SUBJECT. A panel carrying "Round 3 · Spring" over a building's words would be
+    two titles in a box 247 tall, and the round is named by the seat table and the board anyway.
+    The head comes back the moment the card closes.
+
+    Falsify: draw the head and the card together; leave the panel's ground showing through;
+    build the card anywhere but the panel's own box.
+    """
+    drawn = _code(_function(tmpl, "drawRoundPanel"))
+    head = drawn.index('el("span", "rptitle"')
+    branch = drawn.index("if (showing === PANEL_CARD){")
+    assert branch < head, (
+        "the panel builds its own head before asking whether a card is what it is showing, so "
+        "the card and the round are titled at once:\n%s" % drawn)
+    assert "return;" in drawn[branch:head], (
+        "the card branch does not end the drawing, so the head is built underneath it:\n%s"
+        % drawn[branch:head])
+    # ---- AND IT IS HANDED THE PANEL'S OWN BOX. That box places the card's presses and is what
+    # the word-size check measures every building against; a second answer here would put the
+    # hire press somewhere the fit check never looked.
+    assert "drawBuildingCard(box, panelBox());" in drawn, (
+        "the card is drawn against some box other than the panel's own:\n%s" % drawn)
+    # ---- AND THE CARD CARRIES THE NAME AND THE WAY OUT ITSELF.
+    card = _code(_function(tmpl, "drawBuildingCard"))
+    assert 'el("div", "bititle"' in card and "b.name" in card, (
+        "the card does not carry the building's name:\n%s" % card)
+    assert 'el("button", "biclose"' in card, (
+        "the card has no way out of its own:\n%s" % card)
