@@ -4088,11 +4088,19 @@ function namedOnOffer(q){
 
 // AND WHICH QUESTION, IF ANY, THIS CARD IS BEING ASKED ABOUT. Null where the chosen box asks for
 // no building at all, which is every box but two.
+// WHICH BUILDING THE TURN IS ASKING FOR, OR NOTHING. Two resolutions name a building -- one
+// gives it away and one puts it up -- and this is the one place that says which, because four
+// drawings asked it and three of them had their own copy of the pair.
+function openNameAsk(){
+  var said = chosenResolution();
+  if (!LIVE_TURN || !said || said.unbuilt) return null;
+  if (said.resolution === "give_alms_donate_building") return "donated_building";
+  if (said.resolution === "construct_building") return "built";
+  return null;
+}
+
 function namedAskOf(id){
-  var said = chosenResolution(), q = null;
-  if (!said || said.unbuilt) return null;
-  if (said.resolution === "give_alms_donate_building") q = "donated_building";
-  else if (said.resolution === "construct_building") q = "built";
+  var q = openNameAsk();
   if (!q) return null;
   return namedOnOffer(q)[id] ? q : null;
 }
@@ -5928,7 +5936,27 @@ function pickBuilding(id){
     note(whynot.replace("%s", (named && named.name) || "That building"));
     return;
   }
+  // AND A PRESS ANSWERS THE QUESTION THE BOARD IS ASKING, IF IT IS ASKING ONE.
+  //
+  // ONE MEANING, TWO CONSEQUENCES. The press has always meant THIS BUILDING; what the board does
+  // with that depends on what is open. With a naming question up it names the building as well
+  // as opening its card, so the choice and the proof of what was chosen are one press. With
+  // nothing open the card is all there is to do.
+  //
+  // AND A BUILDING THE TURN CANNOT NAME SAYS SO. The board lights the ones it can take, so this
+  // is the answer to a press on something else -- and a press that quietly named nothing would
+  // read as a press the board had missed, which is the one fault this gesture can have.
+  var asking = openNameAsk();
   BUILDING_SEL = id;
+  if (asking && !namedOnOffer(asking)[id]){
+    var missed = buildingById(id);
+    note((asking === "built" ? GEO.lines.cannotBuild : GEO.lines.cannotDonate)
+         .replace("%s", (missed && missed.name) || "That building"));
+  } else if (asking){
+    // THROUGH THE ONE FUNCTION THAT NAMES A BUILDING, not by writing the field here. The card's
+    // own press goes through it too, so what a naming is stays one thing however it was reached.
+    nameTheBuilding(id);
+  }
   render();
 }
 
@@ -11196,7 +11224,7 @@ function askReading(q){
 
 // WHICH QUESTIONS NEED ONE, AS A TABLE. A fifth duty action that needs a reading is a row here
 // and not a fifth copy of the asker above.
-var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion];
+var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion, nameQuestion];
 
 function askReadings(){
   var i;
@@ -11205,6 +11233,33 @@ function askReadings(){
 
 function taxReading(){
   return readingFor(taxQuestion());
+}
+
+// THE QUESTION A BUILDING ANSWERS, IN THE SHAPE EVERY OTHER ASKED QUESTION HAS. Construct and
+// the Alms donation both name a building, and until now neither printed a duty value -- the
+// line said "Construct Building -- choose a building" where Taxation's says "Taxation (DV 2) --
+// ...". The reading is the turn's, not the building's, so it is asked with the naming row left
+// out: which building is named cannot change what the tile is worth.
+function nameQuestion(){
+  var q = openNameAsk();
+  if (!q) return null;
+  var live = liveStillOffered(false, q), first, i;
+  if (!live.length) return null;
+  first = live[0];
+  for (i = 1; i < live.length; i++){
+    if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
+  }
+  return {live: live, id: first.id, duty: first.answers.tile, at: sowKey(first.answers), ask: q};
+}
+
+function nameReading(){
+  return readingFor(nameQuestion());
+}
+
+// WHAT A BUILDING COSTS TO PUT UP, WORDED. The number is the engine's and arrives on the
+// building's own row -- the card prints the same one -- so this is a frame and not a rule.
+function stoneCost(n){
+  return (n === 1 ? GEO.lines.stoneOne : GEO.lines.stoneMany).replace("%s", String(n));
 }
 
 function taxStep1Open(){ return !!(taxQuestion() && !S.tax1); }
@@ -11872,19 +11927,30 @@ function ordSpelled(){
 // roads a plan lays are both on the wire. A card press has no count worth printing -- there is one
 // building to name -- so the sentence names the question and goes quiet once it is answered.
 function nameLine(){
-  var said = chosenResolution(), q = null, box, name;
-  if (!LIVE_TURN || !said || said.unbuilt) return null;
-  if (said.resolution === "give_alms_donate_building") q = "donated_building";
-  else if (said.resolution === "construct_building") q = "built";
+  var q = openNameAsk();
   if (!q) return null;
-  box = (dutyOf(S.duty) || {})[S.slot];
-  name = (box && box.name) || "";
-  // AND ONCE IT IS NAMED THE LINE STANDS ASIDE, so the questions still open can be named instead.
+  var box = (dutyOf(S.duty) || {})[S.slot];
+  var name = (box && box.name) || "";
+  // THE DUTY VALUE STANDS WITH THE ACTION'S NAME, as it does on every other asked line. Until
+  // the reading arrives the line says so rather than printing a number it has not got.
+  var held = nameReading();
+  if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
+  var head = name + " (" + dvText(held) + ")";
+  // AND ONCE A BUILDING IS NAMED THE LINE SAYS WHICH, AND WHAT IT COSTS.
   //
-  // ASKED OF THE FIELD AND NOT THROUGH `namedUnder`, because the box has already been tested two
-  // lines above and the field belongs to the box that is chosen: `putResourcesDown` empties it on
-  // every change of action, so a name standing here was pressed under this one.
-  if (S.named) return null;
+  // IT USED TO STAND ASIDE HERE so that the questions still open could have the line. That was
+  // right when naming was a press inside a card -- the card was on screen saying which building
+  // it was -- and it is wrong now that the press is on the stack: the line was the only thing
+  // that could confirm what you had just chosen, and it answered by going quiet.
+  //
+  // THE PRICE IS THE ENGINE'S, off the building's own row, which is where the card gets the
+  // same number. It stands here because it is what the next press is about to spend.
+  if (S.named){
+    var b = buildingById(S.named);
+    if (!b) return null;
+    return head + " \u2014 " + GEO.lines.namedBuildingCost
+             .replace("%s", b.name).replace("%s", stoneCost(b.stone));
+  }
   // AND A QUESTION WITH NO ANSWER ON OFFER SAYS THAT INSTEAD OF ASKING IT. "Donate Building --
   // choose a building" over a player who has never built one is the board asking for something
   // that cannot be given; which buildings may be donated is the offers' own answer, so an empty
@@ -11895,9 +11961,9 @@ function nameLine(){
   // wording keeps the one it had, which is what the other will do until it has one of its own.
   if (!Object.keys(namedOnOffer(q)).length){
     var none = q === "donated_building" ? GEO.lines.nothingToDonate : null;
-    if (none) return name + " \u2014 " + none;
+    if (none) return head + " \u2014 " + none;
   }
-  return name + " \u2014 " + GEO.lines.nameABuilding;
+  return head + " \u2014 " + GEO.lines.nameABuilding;
 }
 
 // AND THE ROADS, WHICH DO HAVE A COUNT WORTH PRINTING.
