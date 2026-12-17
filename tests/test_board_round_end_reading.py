@@ -14,8 +14,8 @@ import re
 import random
 
 from pilgrim.io.board.round_end import (
-    ASKED_BY, BONUS_PLAYERS, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SETUP_PARTS,
-    SETUP_STEPS, STEPS, capture_round_end)
+    ASKED_BY, BONUS_PLAYERS, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SEASON_END_EVENTS,
+    SETUP_PARTS, SETUP_STEPS, STEPS, capture_round_end)
 from pilgrim.rules.round_end import CONFESSION_BOX_PIETY_BONUS
 from pilgrim.rules.round_end import ROUND_END_SEQUENCE
 from pilgrim.io.scenarios import load_scenario
@@ -23,6 +23,19 @@ from pilgrim.io.transcript import KIND_ACTION, Session
 from pilgrim.model.enums import EventType, RoundEndStep, TurnPhase
 from pilgrim.rules.transition import apply_action, legal_actions
 from pilgrim.setup.generator import generate_setup_scenario
+
+
+class _Timing:
+    """What a position says about where it stands in the game's calendar.
+
+    HERE BECAUSE A RECORD IS TITLED WITH THE ROUND IT IS ABOUT and not the one the position
+    stands in: the reading publishes the closing round and its season, and the season is the
+    position's own except on the record that closed one.
+    """
+
+    def __init__(self, round_number: int = 7, season_number: int = 2):
+        self.round_number = round_number
+        self.season_number = season_number
 
 
 class _Groups:
@@ -50,8 +63,9 @@ class _AtPhase:
 
     def __init__(self, phase, neutrals: int = 6, *, opening: bool = False,
                  sown: tuple = (), seats: int = 2, start_player=None, active=None,
-                 boxes_used: tuple = ()):
+                 boxes_used: tuple = (), timing=None):
         self.phase = phase
+        self.timing = _Timing() if timing is None else timing
         self.dummy_acolytes = _Groups(neutrals)
         # WHO HAS BOUGHT THE BOX'S PIETY SO FAR, which the position knows only while the boxes
         # are still being asked. See _bonus_seats.
@@ -1014,3 +1028,122 @@ def test_the_merchant_says_where_he_set_out_from():
     assert unsaid["merchant_advance"]["from"] is None, (
         "a Merchant event that names no departure was read as %r"
         % unsaid["merchant_advance"]["from"])
+
+
+def _records_over_a_game(players=2, seed=606, wanted=8):
+    """Every live round-end reading of one deterministic game, with the position beside it.
+
+    HANDED THE ROUND END'S OWN EVENTS, which is what the server hands it: a round end spans
+    several decisions and the one that ran it is not the one being answered.
+    """
+    session = Session.start(player_count=players, seed=seed, deterministic=True)
+    seen, last = [], None
+    for _ in range(3000):
+        if len(seen) >= wanted:
+            break
+        block = capture_round_end(session.state, None, session.round_end_events())
+        if block["kind"] == ROUND_END:
+            here = (block["round"], session.state.timing.round_number)
+            if here != last:                       # one entry per round end, not per pause
+                closed = any(event.event_type in SEASON_END_EVENTS
+                             for event in session.round_end_events())
+                seen.append({"record": block, "round": session.state.timing.round_number,
+                             "season": session.state.timing.season_number, "closed": closed})
+                last = here
+        offers = session.legal()[KIND_ACTION]
+        if not offers:
+            break
+        session.decide(KIND_ACTION, offers[0]["decision_id"])
+    return seen
+
+
+def test_a_record_names_the_round_that_ENDED_and_not_the_one_that_began():
+    """The panel's title comes from this field, and the position is the wrong place to get it.
+
+    A ROUND END IS ASKED ABOUT AFTER THE ENGINE HAS ADVANCED. At the Start Player question that
+    closes round 1 the position already reads round 2 -- so a panel titling its record from the
+    position called round 1's end "Round 2 - Spring", and every building arriving in round 2
+    turned live on the stack while the record of round 1 was still being told. Reported from play.
+
+    READ AND NOT SUBTRACTED. `ROUND_ADVANCE` carries both sides of the step, so the round that
+    closed is a thing the engine says.
+
+    Falsify: publish the position's round; publish the Ship's completed rounds, which is the same
+    number by luck in an unbroken game and not in one resumed from a scenario; name nothing.
+    """
+    seen = _records_over_a_game()
+    assert len(seen) >= 4, "only %d round ends were reached, which tells little" % len(seen)
+    # ---- THE ROUNDS COME OUT IN ORDER AND START AT THE FIRST ONE.
+    assert [one["record"]["round"] for one in seen] == list(range(1, len(seen) + 1)), (
+        "the records name rounds %s" % [one["record"]["round"] for one in seen])
+    # ---- AND EVERY ONE OF THEM IS A ROUND THE POSITION HAS ALREADY LEFT, which is the whole
+    # point: if these two were ever equal the field would be worth nothing.
+    for one in seen:
+        assert one["record"]["round"] == one["round"] - 1, (
+            "a record of round %r was read at a position standing in round %r"
+            % (one["record"]["round"], one["round"]))
+
+
+def test_the_season_a_record_belongs_to_steps_back_only_where_one_closed():
+    """A season end advances the season inside the sequence the panel is drawing.
+
+    SO THE RECORD THAT CLOSED A SEASON IS THE ONE RECORD whose season is not the position's: round
+    6's end read "Round 7 - Summer" where it should read "Round 6 - Spring". Every other record
+    belongs to the season the position is still in.
+
+    AND NOT WORKED OUT FROM THE ROUND NUMBER. Seasons are ship-triggered here, so there is no
+    rounds-per-season sum that answers this -- see `is_season_end` in pilgrim/rules/timing.py,
+    which says as much about its own cadence.
+
+    Falsify: step back on every record; step back on none; count rounds into seasons.
+    """
+    seen = _records_over_a_game()
+    closed = [one for one in seen if one["closed"]]
+    ordinary = [one for one in seen if not one["closed"]]
+    assert closed and ordinary, (
+        "this game reached %d records that closed a season and %d that did not, so one half of "
+        "the claim is untested" % (len(closed), len(ordinary)))
+    for one in ordinary:
+        assert one["record"]["season"] == one["season"], (
+            "an ordinary round end in season %r was recorded as season %r"
+            % (one["season"], one["record"]["season"]))
+    for one in closed:
+        assert one["record"]["season"] == one["season"] - 1, (
+            "the record that closed season %r was recorded as season %r, which is the season "
+            "that had not started yet" % (one["record"]["season"], one["season"]))
+
+
+def test_a_board_with_no_round_end_names_no_round():
+    """Dormant and the opening name neither a round nor a season.
+
+    A `1` HERE WOULD BE A ROUND NOBODY PLAYED, and the page falls back to the position's own round
+    when the reading names none -- which is right for a game being played, where the round the
+    board is showing IS the round it stands in.
+
+    Falsify: publish the position's round on a dormant reading; publish round 1 for the opening.
+    """
+    assert DORMANT["round"] is None and DORMANT["season"] is None, (
+        "the dormant reading names a round: %r" % {k: DORMANT[k] for k in ("round", "season")})
+    opening = capture_round_end(_AtPhase(TurnPhase.START_PLAYER_SELECTION, opening=True), None)
+    assert opening["kind"] == OPENING
+    assert opening["round"] is None and opening["season"] is None, (
+        "the opening names a round: %r" % {k: opening[k] for k in ("round", "season")})
+
+
+def test_what_says_a_season_closed_is_the_steps_own_events():
+    """The season-end events are taken from the parts table, not listed again beside it.
+
+    TWO OF THE ENGINE'S NINE PARTS SIT UNDER THE BOOK'S "SEASON END" and between them they are
+    what a season closing looks like in the log. A list written out a second time is the same fact
+    with two homes, disagreeing the day a part moves between steps.
+
+    Falsify: hard-code the two event types; take the union of every part's events; take none.
+    """
+    assert SEASON_END_EVENTS == frozenset(
+        kind for _, name, kinds in PARTS if name == "Season End" for kind in kinds)
+    assert SEASON_END_EVENTS, "nothing is named as a season closing"
+    # ---- AND IT IS NOT EVERY PART'S EVENTS, which would make every round end look like one.
+    whole = frozenset(kind for _, _, kinds in PARTS for kind in kinds)
+    assert SEASON_END_EVENTS < whole, (
+        "every event in the round end counts as a season closing, so every record would step its "
+        "season back")

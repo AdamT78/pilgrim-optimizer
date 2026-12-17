@@ -4502,9 +4502,41 @@ function hiredOutsideATurn(b){
   return !!b && named.indexOf(b.id) >= 0;
 }
 
+// WHICH ROUND THE BOARD IS SHOWING, WHICH IS NOT ALWAYS THE ONE THE ENGINE STANDS IN.
+//
+// A ROUND END IS ASKED ABOUT AFTER THE ENGINE HAS ADVANCED. At the Start Player question closing
+// round 1 the position already reads round 2 -- so the panel titled round 1's record "Round 2",
+// and every building arriving in round 2 turned live on the stack while the record of round 1 was
+// still being told. Two faults, one cause: the board drew the round it had been handed over a
+// record of the round before it.
+//
+// THE READING SAYS WHICH ROUND IT IS ABOUT and the board asks it rather than subtracting one from
+// a number that means something else. A reading with no round to name -- a game being played, the
+// opening -- answers nothing, and the position's own round is then the round being shown.
+function shownRound(){
+  var said = ROUND_END ? ROUND_END.round : null;
+  return typeof said === "number" ? said : (BUILDINGS && BUILDINGS.round);
+}
+
+// AND ITS SEASON, FOR THE SAME REASON AND WITH A SHARPER EDGE. A season end advances the season
+// inside the sequence the panel is drawing, so the record that closed a season was titled with
+// the season after it: round 6's end read "Round 7 Summer" where it should read "Round 6 Spring".
+function shownSeason(){
+  var said = ROUND_END ? ROUND_END.season : null;
+  return typeof said === "number" ? said : (BUILDINGS && BUILDINGS.season);
+}
+
+// WHETHER A BUILDING HAS ARRIVED ON THE BOARD BEING SHOWN. In one place because it was asked in
+// six: the site's line, its ink, its terms, whether it can be hired, the stack's waiting class and
+// the panel's colour each spelled the same comparison, so the round a building is measured against
+// had six homes and the fix above would have had to land in all of them.
+function arrivedYet(b){
+  return !!b && !(b.liveRound > shownRound());
+}
+
 function siteWhen(b){
   if (!b) return "";
-  if (b.liveRound > BUILDINGS.round)
+  if (!arrivedYet(b))
     return GEO.lines.siteWhenRound.replace("%s", b.liveRound);
   if (b.donated) return "";
   if (heldBy(b, S.seat)) return "";
@@ -4534,7 +4566,7 @@ function siteWhen(b){
 
 function buildingInk(b){
   return b.donated ? BUILDING_DONATED
-       : (b.liveRound > BUILDINGS.round) ? BUILDING_WAITING
+       : !arrivedYet(b) ? BUILDING_WAITING
        : windowPassed(b) ? BUILDING_WAITING
        : BUILDING_LIVE;
 }
@@ -4677,7 +4709,7 @@ var BUILDING_REASON_NO_MERCHANT_RESOURCE = "merchant_resource_none";
 function buildingTerms(b){
   if (!b) return "";
   if (b.donated) return "";
-  if (b.liveRound > BUILDINGS.round) return "Arrives in round " + b.liveRound;
+  if (!arrivedYet(b)) return "Arrives in round " + b.liveRound;
   // WHAT THE TURN HAS ALREADY DONE WITH IT COMES BEFORE WHAT IT WOULD COST, because a price is
   // an offer and these are not offers -- the engine refuses the hire in every one of them. This
   // line used to fall straight through to the hire and tell a player to pay for a building they
@@ -4963,7 +4995,7 @@ function buildingById(id){
 
 function hireableNow(b){
   if (!b || b.donated) return false;
-  if (b.liveRound > BUILDINGS.round) return false;
+  if (!arrivedYet(b)) return false;
   if (!b.usable) return false;
   // AND THE HIRE'S OWN WINDOW, WHICH IS NOT THE ABILITY'S.
   //
@@ -5712,7 +5744,7 @@ function paintBuildingSites(){
   for (var k = 0; k < sites.length; k++){
     var one = sites[k], b = by[one.dataset.building];
     if (!b) continue;
-    var waiting = b.liveRound > BUILDINGS.round;
+    var waiting = !arrivedYet(b);
     one.classList.toggle("upcoming", waiting);
     one.classList.toggle("donated", !!b.donated);
     one.style.setProperty("--engraving-ink", waiting ? ENGRAVING_WAITING : engravingInk(b));
@@ -5858,8 +5890,8 @@ function paintBuildingPanel(){
   var terms = buildingTerms(b);
   if (terms){
     var t = el("div", "biterms",
-               {color: (b.usable && b.liveRound <= BUILDINGS.round) ? "var(--line)"
-                                                                   : BUILDING_WAITING}, panel);
+               {color: (b.usable && arrivedYet(b)) ? "var(--line)" : BUILDING_WAITING},
+               panel);
     t.textContent = terms;
   }
   var cost = el("div", "bicost", null, panel);
@@ -6400,7 +6432,7 @@ function merchantsPart(){
 // WHICH ROUND THIS READING BELONGS TO, or null for a reading that is not a round end.
 function roundEndRound(){
   if (!ROUND_END || ROUND_END.kind !== "round_end") return null;
-  return (BUILDINGS && BUILDINGS.round) || null;
+  return shownRound() || null;
 }
 
 // THE WHOLE OF IT TOLD, WITHOUT TELLING IT AGAIN -- every block shown, the figure down, the track
@@ -6603,7 +6635,7 @@ function seasonSentence(){
 // header then reads "Round 14" alone, which is less than it could say and nothing that is false.
 var SEASON_NAMES = ["Spring", "Summer", "Autumn", "Winter"];
 function seasonName(){
-  var n = BUILDINGS && BUILDINGS.season;
+  var n = shownSeason();
   if (typeof n !== "number" || n < 1 || n > SEASON_NAMES.length) return "";
   return SEASON_NAMES[n - 1];
 }
@@ -6698,9 +6730,10 @@ function drawRoundPanel(){
 // argument the board's own round counter used to make before this panel took the fact over.
 function panelTitle(opening){
   if (opening) return "Setup phase";
-  if (!BUILDINGS || !BUILDINGS.round) return "End of round";
+  var round = shownRound();
+  if (!round) return "End of round";
   var word = seasonName();
-  return word ? "Round " + BUILDINGS.round + " \u00b7 " + word : "Round " + BUILDINGS.round;
+  return word ? "Round " + round + " \u00b7 " + word : "Round " + round;
 }
 
 // THE ONE BUILDING THAT WENT LIVE THIS ROUND, OR NOTHING.
@@ -6709,6 +6742,11 @@ function panelTitle(opening){
 // is not the rule that says so -- so a round that brought two is reported rather than quietly
 // halved. The note line is where a board says what it cannot draw.
 function newLiveBuilding(){
+  // THE ONE PLACE THAT STILL ASKS THE POSITION AND NOT THE BOARD, on purpose. Everything else
+  // draws the round being shown -- the one whose record is up -- and this block announces the
+  // building that arrives with the round ABOUT TO BEGIN, which is the position's own. That is
+  // what makes the two halves agree: the panel says a building is arriving, and the stack turns
+  // it live when the record is done and that round actually starts.
   var rows = (BUILDINGS && BUILDINGS.rows) || [], round = BUILDINGS && BUILDINGS.round;
   var found = [], i;
   if (!round) return null;
@@ -13910,8 +13948,8 @@ function openTheMark(){
   if (!box || !text) return;
   if (!SERVED){ note("nothing is being recorded, so there is nothing to mark"); return; }
   var where = document.getElementById("markWhere");
-  if (where) where.textContent = "mark \u00b7 " + (BUILDINGS && BUILDINGS.round
-    ? "round " + BUILDINGS.round : "setup");
+  if (where) where.textContent = "mark \u00b7 " + (shownRound()
+    ? "round " + shownRound() : "setup");
   box.hidden = false;
   text.value = "";
   text.focus();
@@ -13926,7 +13964,7 @@ function closeTheMark(){
 function fileTheMark(){
   var text = document.getElementById("markText");
   var said = text ? String(text.value || "").trim() : "";
-  report("marked", {text: said, round: (BUILDINGS && BUILDINGS.round) || null,
+  report("marked", {text: said, round: shownRound() || null,
                     seat: (SEATS && SEATS.actingSeat !== undefined) ? SEATS.actingSeat : null,
                     said: statusLine()});
   closeTheMark();

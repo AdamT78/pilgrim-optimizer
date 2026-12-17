@@ -89,6 +89,13 @@ PARTS = (
      (EventType.START_PLAYER_SELECTION,)),
 )
 
+# WHICH EVENTS SAY A SEASON CLOSED, taken from the table above rather than named a second time.
+# Two of the engine's nine parts sit under the book's "Season End" and between them they are what
+# a season closing looks like in the log: the Alms table scored and the neutral groups moved. A
+# list written out here would be the same fact with two homes, disagreeing the day a part moves.
+SEASON_END_EVENTS = frozenset(
+    kind for _, name, kinds in PARTS if name == "Season End" for kind in kinds)
+
 # WHICH PART NAMES A SEAT, AND WHICH FIELD OF ITS EVENT HOLDS ONE.
 #
 # EXACTLY ONE DOES, AND THAT IS THE DESIGN'S OWN EXCEPTION. A round end reads the same at every
@@ -218,7 +225,7 @@ def moves_from(events) -> list[dict]:
 # that no game produced -- and two statements of one shape is how a field goes missing from one
 # of them.
 DORMANT = {"live": False, "kind": None, "waiting": None, "asking": None,
-           "steps": [], "moves": []}
+           "round": None, "season": None, "steps": [], "moves": []}
 
 
 def _no_neutral_groups(state) -> bool:
@@ -482,10 +489,52 @@ def _setup_reading(state) -> dict:
         # THE OPENING ASKS THE SAME QUESTION A ROUND BOUNDARY DOES and then asks for sows, which
         # nothing pauses on -- a sow is taken on the wheel, not answered here.
         "asking": PAUSES.get(state.phase),
+        # AND NO ROUND AND NO SEASON. A game that has not started is not a round that has ended;
+        # the panel's own title says "Setup phase" and a 1 here would be a round nobody played.
+        "round": None,
+        "season": None,
         "steps": steps,
         # A SETUP SOW MOVES ACOLYTES AND NOT THE NEUTRAL GROUPS, so there is never a walk to draw.
         "moves": [],
     }
+
+
+def _round_that_ended(events) -> int | None:
+    """Which round this record is about, in the engine's own words.
+
+    NOT THE ROUND THE BOARD STANDS IN, which is the next one. A round end is asked about after
+    the engine has advanced: at the Start Player question closing round 1 the position already
+    reads round 2, so a panel that titled its record from the position called round 1's end
+    "Round 2" -- and every building arriving in round 2 turned live on the stack while the record
+    of round 1 was still being told.
+
+    READ AND NOT SUBTRACTED. `ROUND_ADVANCE` carries both sides of the step it made, so the round
+    that closed is a thing the engine says; working it out as "the position's round, less one"
+    would be the board holding an opinion about what a round number means.
+    """
+    for event in events or ():
+        if event.event_type is EventType.ROUND_ADVANCE:
+            said = dict(event.details or ()).get("from_round")
+            if isinstance(said, int):
+                return int(said)
+    return None
+
+
+def _season_of_the_closing_round(state, events) -> int:
+    """Which season the closing round belonged to.
+
+    NOT A SUM OF ROUNDS. Seasons are ship-triggered here -- `is_season_end` in
+    pilgrim/rules/timing.py says so of its own round cadence -- so the season of a given round is
+    not arithmetic anybody may do; the position is the only thing that knows.
+
+    AND THE POSITION'S OWN SEASON IS THE ANSWER EXCEPT ON THE RECORD THAT CLOSED ONE. A season
+    end advances the season inside the same sequence the panel is drawing, so on that one record
+    the position has already moved on and the record belongs to the season before it. Which
+    records those are is not guessed: the engine's season-end events say so.
+    """
+    now = int(state.timing.season_number)
+    closed = any(event.event_type in SEASON_END_EVENTS for event in events or ())
+    return now - 1 if closed and now > 1 else now
 
 
 def capture_round_end(state, config, events=()) -> dict:
@@ -520,6 +569,9 @@ def capture_round_end(state, config, events=()) -> dict:
         # waiting on somebody. Both pauses wait on a player; nothing else pauses at all.
         "waiting": "player",
         "asking": asking,
+        # WHICH ROUND AND SEASON THE RECORD IS ABOUT, which is not where the position stands.
+        "round": _round_that_ended(events or ()),
+        "season": _season_of_the_closing_round(state, events or ()),
         "steps": [_step(i, name, live_at,
                         _parts_under(name, spoken, state, ASKED_BY.get(state.phase),
                                      events or ()))
