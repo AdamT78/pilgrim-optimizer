@@ -17491,15 +17491,22 @@ def test_a_one_action_duty_simply_does_not_draw_its_second_frame(tmpl):
         " ownPress: tryslot('taxation', 'actionA'),"
         " twoPress: tryslot('clerical', 'actionB')})")
 
-    # A FRAME THAT ANSWERS NOTHING REFUSES THE PRESS, and leaves whatever is being read alone:
-    # a press that names nothing should change nothing at all.
+    # A FRAME THAT ANSWERS NOTHING REFUSES THE PRESS, and a press that names nothing changes
+    # nothing at all.
     assert out["sparePress"] == {"slot": None, "sel": "cloisters"}, (
-        "pressing a frame with no action named a slot the duty has not got, or took a card "
-        "away: %s" % out["sparePress"])
-    assert out["ownPress"] == {"slot": "actionA", "sel": None}, (
-        "the one action the duty does have cannot be chosen: %s" % out["ownPress"])
-    assert out["twoPress"] == {"slot": "actionB", "sel": None}, (
-        "a duty with two actions can no longer choose its second: %s" % out["twoPress"])
+        "pressing a frame with no action named a slot the duty has not got: %s"
+        % out["sparePress"])
+    # ---- AND A PRESS THAT DOES CHOOSE ONE LEAVES THE CARD STANDING. It used to take it away,
+    # which was a workaround for where the words stood: a card covered these pictures, so a
+    # choice made under one would have been made under a panel the player could not see past.
+    # The words are in the round panel now and cover nothing, so a card opened to decide WITH is
+    # still open while the decision is acted on.
+    assert out["ownPress"] == {"slot": "actionA", "sel": "cloisters"}, (
+        "the one action the duty does have cannot be chosen, or the choice closed the card: %s"
+        % out["ownPress"])
+    assert out["twoPress"] == {"slot": "actionB", "sel": "cloisters"}, (
+        "a duty with two actions can no longer choose its second, or the choice closed the "
+        "card: %s" % out["twoPress"])
 
 
 # ---- THE RECORDED TREES, DRIVEN AGAINST THE PAGE'S OWN FILTER -------------------------------

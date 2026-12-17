@@ -46,7 +46,7 @@ SHOWS = """() => {
     onScreen: box ? [Math.round(box.width), Math.round(box.height)] : null,
     measured: [said.width, said.height],
     note: (document.getElementById('note') || {}).textContent || "",
-    spills: card ? [...card.children].map(e => {
+    spills: card ? [...card.querySelectorAll('*')].map(e => {
       const k = e.getBoundingClientRect(), r = card.getBoundingClientRect();
       return [e.className, Math.round(k.bottom - r.bottom), Math.round(k.right - r.right)];
     }).filter(one => one[1] > 0 || one[2] > 0) : [],
@@ -172,9 +172,15 @@ def test_the_box_the_card_gets_is_the_box_the_fit_is_measured_against(board):
     assert said["onScreen"] != said["drawn"], (
         "the board is not scaled on this window, so this guard cannot tell a layout box from a "
         "rectangle and proves less than it says: %s" % said)
-    # ---- AND NOTHING THE CARD CARRIES HANGS OUT OF IT. The presses are placed from that same
-    # box, and the box changed when the words moved: a hire press laid out for a duty frame
-    # would sit off the bottom of a panel that is 113 wider and the same height.
+    # ---- AND NOTHING THE CARD CARRIES HANGS OUT OF IT, down to the cut inside a press.
+    #
+    # ASKED OF EVERY DESCENDANT AND NOT OF THE CHILDREN. This read the children alone and passed
+    # over a hire cut hanging 15px below its own plate: `.mark` centres its image rather than
+    # stretching it, so `height:100%` fell back to the cut's own aspect and a 77 x 100 cut came
+    # out 65 tall in a 50px press. The plate was inside the card and the picture in it was not.
+    #
+    # AND THE PRESSES ARE PLACED FROM THE BOX THIS GUARD IS ABOUT, which changed when the words
+    # moved: one laid out for a duty frame would sit 113px left of the corner it belongs in.
     assert said["spills"] == [], (
         "the card's own children hang outside it: %s" % said["spills"])
     assert said["corner"], (

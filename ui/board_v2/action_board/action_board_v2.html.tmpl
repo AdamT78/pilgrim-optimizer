@@ -1259,6 +1259,18 @@ body.measuring #canvaskeys{display:block}
 /* `.iplate` refuses the pointer because a duty's plate is scenery; this one holds the only
    control in the panel. */
 .binfo .hplate,.binfo .hirepress,.binfo .hirepay{pointer-events:auto}
+/* AND A CONTROL'S CUT FITS THE PRESS IT STANDS IN.
+   `.mark` CENTRES ITS IMAGE RATHER THAN STRETCHING IT, so `height:100%` on the cut has no
+   definite box to resolve against and falls back to the cut's own aspect. The hire cut is
+   77 x 100: at 50 wide that is 65 tall, 15px taller than the 50px press, and it hung that far
+   below its own plate -- clipped by the bottom of the card, which is where it was reported from.
+   Measured on the board, and true of any cut taller than it is wide.
+   PINNING THE CUT IS WHAT GIVES THE PERCENTAGE SOMETHING TO RESOLVE AGAINST. `align-self` does
+   not do it -- stretch is ignored on a replaced element whose cross size is set, which this one
+   is -- and `.mark` is already positioned, so `inset:0` resolves against its padding box, which
+   is the 50 the press was drawn at. `object-fit:contain` on the rule above keeps the cut's shape
+   inside the box it now has, so a square cut is drawn exactly as before. */
+.binfo .mark img{position:absolute;inset:0;width:100%;height:100%}
 /* AND A COMMITTED STEP'S ROW, which is words rather than pictures: a player choosing between
    buying and selling needs to read both, and three questions can be open at once. */
 .bisteps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;pointer-events:auto}
@@ -12844,8 +12856,8 @@ function onlySlot(slug){
 // SO LIFTING HAS ONE HANDLE AND IT IS THE BOX ABOVE THE LINE -- the tile itself, where the mist
 // is. Looking has the rest. Two gestures, two places, and neither has to guess which was meant.
 function lookAtDuty(slug){
-  // A DUTY TAKES IT BACK TOO, for the reason select() does.
-  BUILDING_SEL = null;
+  // AND IT LEAVES WHATEVER IS BEING READ ALONE, for the reason select() does: the words are in
+  // the round panel and looking at a duty covers nothing.
   // LOOKING IS NOT TAKING, AND THE PRESS DOES THE FIRST OF THEM ANYWHERE.
   //
   // It used to refuse a duty with none of this seat's Acolytes on it, which also refused the only
@@ -13105,13 +13117,13 @@ function select(slot){
   // around the card can arrive here -- and it must not name a slot this duty does not have,
   // which would leave S.slot set over a turn chosenResolution() cannot read.
   if (slotSpare(slot)) return;
-  // AND IT TAKES THE BOARD BACK FROM WHATEVER BUILDING WAS BEING READ, in the same press.
+  // AND WHATEVER IS BEING READ STAYS BEING READ.
   //
-  // IT USED TO BE NECESSARY AND IS NOW A CHOICE. The words stood over these pictures, so a card
-  // that needed its x pressed first would have been a modal. They stand in the round panel now
-  // and cover nothing -- this stays because choosing an action is moving on, and the panel going
-  // back to the round's facts is the board saying so.
-  BUILDING_SEL = null;
+  // IT USED TO BE TAKEN AWAY HERE AND THAT WAS A WORKAROUND FOR WHERE THE WORDS STOOD. A card
+  // covered these pictures, so a press that chose an action had to clear it or the choice would
+  // have been made under a panel the player could not see past. The words stand in the round
+  // panel now and cover nothing -- so a card you opened to decide WITH is still open while you
+  // act on it, which is what you opened it for. The x is the one way out, and it always was.
   sfxWake(); sfx("select"); takeTheBox(S.duty, slot); render(); dutyActionChosen();
 }
 
