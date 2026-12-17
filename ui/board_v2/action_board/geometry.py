@@ -1495,6 +1495,12 @@ LINES = {
     # wrong about whichever it was not written for. Only the donation has one yet, because
     # Construct Building is not built; the other keeps `nameABuilding` until it does.
     "nothingToDonate": "you have no buildings to donate",
+    # AND WHAT THE BOARD SAYS WHEN IT PUTS A HIRE BACK DOWN. A hire is pressed before the action
+    # is chosen as often as after it, and choosing the action can narrow every turn that hires
+    # the building away -- at which point the board stops acting on the press, because a building
+    # the turn cannot use must not be paid for. It used to do that in silence: the card went back
+    # to its own colour, the price left the line, and nothing said why. %s is the building.
+    "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
     "roadsLaid": "roads laid",
     # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card

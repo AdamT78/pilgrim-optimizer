@@ -12838,6 +12838,16 @@ function reconcileHire(){
         if (rows[i].id === S.hire) rows[i].hiredBy = HIRED[S.hire];
       delete HIRED[S.hire];
     }
+    // AND THE BOARD SAYS SO, WHICH IT USED TO NOT. Everything above is right -- a building the
+    // turn cannot use must not be paid for -- and it all happened without a word: the card went
+    // back to its own colour, the price left the status line, and a player who had pressed Hire
+    // a moment earlier was left with a turn that quietly did not include it. Reported as a
+    // Chapel hired for Devotion where neither the piety nor the payment arrived.
+    //
+    // ON THE NOTE LINE, which is where this board says what it has done that is not drawn
+    // anywhere. Named, because "a hire" is not something a player can act on and "the Chapel" is.
+    var put = buildingById(S.hire);
+    note(GEO.lines.hirePutDown.replace("%s", (put && put.name) || S.hire));
     S.hire = null;
     // AND THE PAYMENT GOES WITH IT THROUGH THE LOOP BELOW, with nothing added here to make it.
     //
