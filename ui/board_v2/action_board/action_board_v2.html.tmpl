@@ -1406,7 +1406,18 @@ __ORBIT_CSS__
    overflowing multicol opens a THIRD column off the right edge, which looks like a layout bug
    rather than a full panel. The guard drives the fullest states a round end has. */
 .rprec{flex:1 1 auto;min-height:0;overflow:hidden;columns:2;column-gap:26px;column-fill:auto}
-.rpblock{break-inside:avoid;padding:0 0 13px 10px;border-left:2px solid transparent}
+/* TEN AND NOT THIRTEEN, WHICH IS THE WORST RECORD THIS PANEL CAN BE HANDED, MEASURED.
+   A block draws one line per part that SPOKE, so the record's depth is a small countable set and
+   the deepest of them is a season end with the cap, a Confession Box resolved, the marker
+   awarded and the question still to answer -- five blocks, eleven lines and a row of buttons. At
+   13 that record is one step of this gap too tall for two columns and the fifth block lands in a
+   third column, outside the panel, taking the only thing there is to press with it. Reported
+   from a played game and then built to order: at 11 and under it fits at every seat count, so
+   10 holds the worst case with a pixel to spare.
+   A FIXED NUMBER AND NOT A MEASUREMENT. The panel could measure itself and tighten only when it
+   had to, which would leave the common record untouched -- and would also mean the board looked
+   different on the rounds that matter most. One gap, every round. */
+.rpblock{break-inside:avoid;padding:0 0 10px 10px;border-left:2px solid transparent}
 .rpbhead{display:block;font-size:11px;letter-spacing:.13em;text-transform:uppercase;
   color:var(--line);line-height:1.35}
 .rpbhead i{font-style:normal;color:var(--dim);margin-right:7px}
@@ -3294,25 +3305,37 @@ function phaseLine(){
 // begins". A LIT chip means the line is an instruction with nobody's name on it, and
 // during the opening the name is the point: the seats sow one after another and the board
 // swaps to each of their boards as they do, with nothing until now saying whose it was.
+// WHETHER THE PANEL IS ASKING SOMETHING, which is the engine's own answer and not a phase the
+// board matched. A round boundary and the opening share a phase; what tells them apart, and what
+// tells a pause from a sow, is whether the reading names a question.
+function panelIsAsking(){
+  return !!(ROUND_END && ROUND_END.asking);
+}
+
 function statusLine(){
   var said = phaseLine();
-  // AND IT SAYS NOTHING WHILE THE SETUP PANEL IS UP.
+  // AND IT SAYS NOTHING WHILE THE PANEL IS ASKING SOMETHING.
   //
-  // THE PANEL IS THE INSTRUCTION DURING THE OPENING. It names the seat, says what that seat is
-  // deciding and carries the buttons it is decided with -- so the line above the cards was the
-  // same sentence a second time, in the one phase where the board already has somewhere to put
-  // it. The round's own word still says "Setup" where the round number goes.
+  // THE PANEL IS THE INSTRUCTION FOR THE QUESTIONS IT CARRIES. It names the seat, says what that
+  // seat is deciding and holds the buttons it is decided with -- so the line above the cards was
+  // the same sentence a second time, in the two places where the board already has somewhere to
+  // put it: the opening, and a round end.
+  //
+  // IT WAS TWO RULES AND THEY BOTH ASKED THE WRONG THING. "While the setup panel is up" and
+  // "while the record is up" are states, and the opening is not one state: the panel ASKS who
+  // begins, and it does not ask for the setup sows -- those are taken on the wheel, which the
+  // engine says in as many words. So the line went quiet for the whole opening and two seats
+  // sowed with nothing telling them to confirm. Reported from play, and visible in that game's
+  // recording as a board that said nothing at all through both of them.
+  //
+  // THE READING IS WHAT TELLS THEM APART. `asking` names the question a pause is standing in and
+  // is null where nothing is being asked, so this is one rule for both panels and it is the
+  // sentence above rather than a list of the states it happens to be true in.
   //
   // phaseLine IS STILL ASKED, and not only out of habit: it is the one route this line has, and
-  // a wrapper that stopped calling it would leave the board silent in every phase rather than in
-  // this one.
-  if (SETUP) return "";
-  // AND IT SAYS NOTHING WHILE THE ROUND END'S RECORD IS UP, for the same reason and about the
-  // same sentence. "Player 2 - choose who begins the round" is the panel's own Start Player
-  // block, with the seat on a line of its own and a button for every answer; the line above the
-  // cards was saying it a second time from the moment the sequence started. The round end asks
-  // its questions where it tells its story.
-  if (roundEndIsUp()) return "";
+  // a wrapper that stopped calling it would leave the board silent in every phase rather than
+  // while a question is on the panel.
+  if (panelIsAsking()) return "";
   return said;
 }
 
@@ -6222,7 +6245,10 @@ var ROUND_END_SAYS = {
   alms_season_end:        {line: "leads the Alms table", seat: true},
   dummy_season_move:      {line: "Neutral acolytes move"},
   merchant_advance:       {line: "Merchant moves"},
-  trade_route_income:     {line: "Trade Routes pay nothing", dim: true},
+  // GENERIC LIKE THE REST OF THEM. This said "Trade Routes pay nothing", which is a RESULT --
+  // and the result is the one thing these lines do not give. It is dim because the routes pay
+  // nobody yet, which is what `dim` is for; the words name the step, as every other line does.
+  trade_route_income:     {line: "Trade Route Income", dim: true},
   confession_boxes:       {line: "Confession Box resolved", ask: "Use the Confession Box?",
                            decides: "to decide"},
   first_player_marker:    {line: "First player marker awarded"},

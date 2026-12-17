@@ -4641,6 +4641,7 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # both have to be here or statusLine throws rather than answering.
         "var ROUND_END = null;",
         _function(tmpl, "roundEndIsUp"),
+        _function(tmpl, "panelIsAsking"),
         _function(tmpl, "statusLine"),
     ])
 
@@ -4649,13 +4650,28 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
 
     naming = ("BETWEEN = {phase: \"start_player_selection\", line: \"startPlayer\", "
               "seat: 0}; S.phase = null; ")
-    # ---- THE OPENING'S TWO PHASES, BOTH QUIET. Who begins is asked with no chip lit; the setup
-    # sow lights one. The panel is up through both of them.
-    opening = ask(naming + "SETUP = {seat: 0};")
+    asks = "ROUND_END = {kind: \"setup\", asking: \"Start player\", steps: [{}, {}]}; "
+    sows = "ROUND_END = {kind: \"setup\", asking: null, steps: [{}, {}]}; "
+    # ---- THE OPENING'S TWO PHASES, AND THEY ARE NOT THE SAME. The panel ASKS who begins, and
+    # the line is quiet over it. It does not ask for the sows -- those are taken on the wheel --
+    # and the line is the only thing that can say so.
+    opening = ask(naming + asks + "SETUP = {seat: 0};")
     assert opening == "", (
         "the line speaks over the setup panel, which is already asking: %r" % opening)
-    sowing = ask("S.phase = GEO.sowPhase; SETUP = {seat: 1};")
-    assert sowing == "", "the line speaks over a setup sow: %r" % sowing
+    # ---- AND THE SETUP SOW IS THE LINE'S, WHICH IS WHAT THIS GUARD GOT WRONG.
+    #
+    # IT WENT QUIET FOR THE WHOLE OPENING, so two seats sowed with nothing above the cards
+    # telling them to confirm. Reported from play; the game's own recording carries two setup
+    # sows with not one word said. The reading is what tells a pause from a sow: `asking` names
+    # the question a pause is standing in and is null where nothing is being asked.
+    sowing = ask("S.phase = GEO.sowPhase; " + sows
+                 + "SETUP = {seat: 1}; SETUP_SOW = {seat: 1};")
+    assert sowing == said["sowOpen"], (
+        "a setup sow is given no instruction at all: %r" % sowing)
+    made = ask("S.phase = GEO.sowPhase; " + sows + "SETUP = {seat: 1}; SETUP_SOW = {seat: 1}; "
+               "setupSowMade = function(){ return true; };")
+    assert made == said["setupSowConfirm"], (
+        "a setup sow that has been made is not asked to be confirmed: %r" % made)
 
     # ---- AND THE SAME QUESTION IN A GAME UNDER WAY IS STILL THE LINE'S, which is what says the
     # silence is about the panel and not about the question.
@@ -4675,7 +4691,9 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
     # who begins the round" is the panel's own Start Player block, with the seat on a line of its
     # own and a button for every answer, and the line above the cards was saying it a second time
     # from the moment the sequence started.
-    telling = ask(naming + "SETUP = null; ROUND_END = {steps: [{}, {}]};")
+    telling = ask(naming + "SETUP = null; "
+                  "ROUND_END = {kind: \"round_end\", asking: \"Start player\", "
+                  "steps: [{}, {}]};")
     assert telling == "", (
         "the line speaks over the round end's record, which is already asking: %r" % telling)
     # ---- AND THE RECORD IS WHAT SILENCES IT, NOT THE PHASE. A round being played carries a
@@ -7283,6 +7301,11 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # function reading a global nobody declared throws rather than answering undefined.
         "var SAID_LAST = null;",
         _function(tmpl, "roundEndIsUp"),
+        # AND WHETHER THE PANEL IS ASKING, which is the one thing that silences this line. Null
+        # here is a board with no question on the panel, which is what every sweep below is
+        # about: what the POINTER can do to the line while the player is being asked nothing.
+        "var ROUND_END = null;",
+        _function(tmpl, "panelIsAsking"),
         _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
@@ -20099,7 +20122,7 @@ def test_a_part_is_drawn_when_it_has_landed_and_not_before(tmpl):
                              [_part("alms_season_end"), _part("dummy_season_move")]))))
 
     assert [line["text"] for line in got["landed"]["lines"]] == [
-        "Merchant moves", "Trade Routes pay nothing"]
+        "Merchant moves", "Trade Route Income"]
     assert [line["dim"] for line in got["landed"]["lines"]] == [False, True], (
         "the Trade Routes are not drawn as the quiet line they always are")
 
