@@ -19,6 +19,10 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /duty.json      the duty strength and value one offered turn would settle on
     POST /decide         {kind, decision_id, token?}               -- take one
     POST /record         {kind, ...}   what the board did, into this game's recording
+    GET  /recordings.json  the games on disk, newest last, each with what is in it
+    POST /review         {name}        watch one of them instead of playing
+    GET  /review.json    where the watching stands, and what was marked in it
+    POST /seek           {by} or {to}  move the watching to another decision
     POST /restart        {}                                        -- this turn, taken back
     GET  /transcript.json the whole game as a setup and a list: the save file
 
@@ -69,6 +73,7 @@ from pilgrim.io.transcript import (
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
 
+from . import recording
 from .recording import Recording
 
 #: The built board. Named here rather than passed in: there is one board_v2 and a server
@@ -102,6 +107,9 @@ class BoardServer(ThreadingHTTPServer):
         # never running on the turn that matters. See recording.py -- it cannot refuse a turn
         # and a recorder that cannot write stops rather than raising.
         self.recording: Recording = Recording.off("no game has been started")
+        #: The recording being watched, if one is. A review holds the whole transcript and the
+        #: session holds however much of it has been played so far.
+        self.watching: dict | None = None
 
     # ---------------------------------------------------------------- starting
 
@@ -117,12 +125,14 @@ class BoardServer(ThreadingHTTPServer):
         # AND A SEED IS STILL CHOSEN FOR A DETERMINISTIC GAME, which is not a contradiction: the
         # flag fixes the timeline the rulebook prints -- which buildings arrive and when -- and
         # the duty wheel under it is still the seed's.
+        self.watching = None
         self.session = Session.start(player_count=player_count, seed=chosen,
                                      deterministic=bool(deterministic))
         self.recording = Recording.begin(self.session.transcript.setup)
         return self.described()
 
     def resume_game(self, raw: dict) -> dict:
+        self.watching = None
         self.session = Session(Transcript.from_json(raw))
         # A RESUMED GAME GETS A FILE OF ITS OWN AND SAYS SO. It shares a prefix with whatever it
         # was resumed from, and a reader holding both should not have to work that out; the
@@ -265,6 +275,110 @@ class BoardServer(ThreadingHTTPServer):
 
     # ---------------------------------------------------------------- deciding
 
+    # ---------------------------------------------------------------- watching
+
+    def recordings(self) -> dict:
+        """What is on disk to watch, newest last."""
+        out = []
+        for path in sorted(recording.PLAYED.glob("*.jsonl")):
+            if not path.is_file():
+                continue
+            try:
+                said = recording.read(path)
+            except OSError:                                  # pragma: no cover -- gone meanwhile
+                continue
+            setup = said.get("setup") or {}
+            out.append({
+                "name": path.name,
+                "player_count": setup.get("player_count"),
+                "seed": setup.get("seed"),
+                "decisions": len(said.get("decisions") or []),
+                "marks": len([one for one in said.get("events") or ()
+                              if one.get("kind") == "marked"]),
+            })
+        return {"recordings": out}
+
+    def review(self, name: str) -> dict:
+        """Watch a recording rather than play a game.
+
+        WATCHING IS NOT TAKING OVER, and the two are kept apart on purpose. A review is
+        read-only: `decide` refuses while one is open, because a decision sent into a recording
+        would be a new game sharing a prefix with the one being watched, and a board that let
+        that happen quietly would leave two games under one name. Starting a game is how you
+        take over, and it says so by being a different press.
+
+        AND IT IS NOT RECORDED. A review is not a game; a recorder running through one would
+        write a file of somebody watching, with a setup it never played.
+        """
+        if "/" in name or "\\" in name or not name.endswith(".jsonl"):
+            raise Refused("a recording is named by its file, like %r"
+                          % "2026-12-17_143207_2p_seed4242.jsonl")
+        path = recording.PLAYED / name
+        if not path.is_file():
+            raise Refused("there is no recording called %r" % name)
+        said = recording.read(path)
+        if not said.get("setup"):
+            raise Refused("%s has no setup line, so there is no game in it to watch" % name)
+        self.watching = {
+            "name": name,
+            "transcript": Transcript.from_json(recording.as_transcript(said)),
+            "marks": [{"after": one.get("after"), "ms": one.get("ms"),
+                       "text": one.get("text") or ""}
+                      for one in said.get("events") or () if one.get("kind") == "marked"],
+            # AND WHETHER THE RULES HAVE MOVED SINCE IT WAS PLAYED, said once here rather than
+            # worked out again by everything that reads it. A recording replayed under other
+            # rules becomes a different game, and the one honest thing to do is say so.
+            "rules_moved": bool(
+                (said["setup"].get("rules") or {}).get("configs")
+                and (said["setup"]["rules"] or {}).get("configs") != recording._configs_digest()),
+        }
+        self.recording = Recording.off("this is a review, not a game")
+        return self._at(0)
+
+    def reviewing(self) -> dict:
+        """Where the watching stands, and what was marked in the game being watched."""
+        if self.watching is None:
+            raise NoGame("nothing is being watched; POST /review first")
+        return {
+            "name": self.watching["name"],
+            "at": len(self.game().transcript.decisions),
+            "of": len(self.watching["transcript"].decisions),
+            "marks": self.watching["marks"],
+            "rules_moved": self.watching["rules_moved"],
+        }
+
+    def seek(self, *, to: int | None = None, by: int | None = None) -> dict:
+        """One decision on, one back, or straight to a number.
+
+        FORWARD BY ONE IS APPLIED AND EVERYTHING ELSE IS REPLAYED. The position is a cache of the
+        transcript, so going anywhere is "play it again from the start" -- which is right and is
+        also quadratic over a whole game watched a step at a time. A step forward is the move
+        that happens hundreds of times, and it is the one move the engine can make from where it
+        already stands.
+        """
+        if self.watching is None:
+            raise NoGame("nothing is being watched; POST /review first")
+        whole = self.watching["transcript"].decisions
+        here = len(self.game().transcript.decisions)
+        wanted = here + int(by) if by is not None else int(to if to is not None else here)
+        wanted = max(0, min(len(whole), wanted))
+        if wanted == here:
+            return self._at(here)
+        if wanted == here + 1:
+            taken = whole[here]
+            self.session.decide(taken.kind, taken.decision_id, role=taken.role)
+            return self._at(wanted)
+        return self._at(wanted)
+
+    def _at(self, decisions: int) -> dict:
+        """The position after so many of the watched game's decisions."""
+        whole = self.watching["transcript"]
+        if self.session is None or len(self.session.transcript.decisions) != decisions:
+            self.session = Session(whole.truncated_to(decisions))
+        said = self.described()
+        said["watching"] = self.reviewing()
+        return said
+
     def record(self, said: dict) -> dict:
         """One line from the board, into the game's own recording.
 
@@ -298,6 +412,11 @@ class BoardServer(ThreadingHTTPServer):
     def decide(self, *, kind: str, decision_id: str, token: str | None = None,
                role: str = ROLE_HUMAN) -> dict:
         session = self.game()
+        # A REVIEW IS READ-ONLY. A decision sent into a recording would be a new game sharing a
+        # prefix with the one being watched, and a board that allowed it quietly would leave two
+        # games under one name. Starting one is how you take over, and it is a different press.
+        if self.watching is not None:
+            raise Refused("this is a recording being watched; start a game to play")
         if kind not in KINDS:
             raise Refused("kind is %s, not %r" % (" or ".join(KINDS), kind))
         if role not in ROLES:
@@ -372,6 +491,10 @@ class BoardHandler(BaseHTTPRequestHandler):
                 self._page(PAGE, "the board")
         elif route == "/setup":
             self._page(SETUP_PAGE, "the setup page")
+        elif route == "/recordings.json":
+            self._answer(server.recordings)
+        elif route == "/review.json":
+            self._answer(server.reviewing)
         elif route == "/state.json":
             self._answer(lambda: view_payload(server.game().state, server.game().config))
         elif route == "/buildings.json":
@@ -456,7 +579,7 @@ class BoardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:                   # noqa: N802
         route = self.path.split("?", 1)[0]
         server = self.server
-        if route not in ("/start", "/decide", "/restart", "/record"):
+        if route not in ("/start", "/decide", "/restart", "/record", "/review", "/seek"):
             self._send(404, {"error": "no route %s" % route})
             return
         try:
@@ -466,6 +589,14 @@ class BoardHandler(BaseHTTPRequestHandler):
             return
         if route == "/record":
             self._answer(lambda: server.record(body))
+            return
+        if route == "/review":
+            self._answer(lambda: server.review(str(body.get("name", ""))))
+            return
+        if route == "/seek":
+            self._answer(lambda: server.seek(
+                to=body.get("to") if isinstance(body.get("to"), int) else None,
+                by=body.get("by") if isinstance(body.get("by"), int) else None))
             return
         if route == "/restart":
             # NO TOKEN, AND THAT IS NOT AN OVERSIGHT. A token refuses a decision CHOSEN from a
