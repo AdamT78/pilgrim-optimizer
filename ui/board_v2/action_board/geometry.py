@@ -1489,6 +1489,16 @@ LINES = {
     # AND THE SENTENCE WHILE EITHER IS STILL OPEN, which names the question rather than counting
     # anything: there is one card to press and the count would always read (0/1) or (1/1).
     "nameABuilding": "choose a building",
+    # AND WHAT IT COSTS ONCE ONE IS CHOSEN. The price is the engine's -- it is published per
+    # building and the card prints the same number -- so this is a frame for it and not a rule.
+    "namedBuildingCost": "%s (cost: %s)",
+    "stoneOne": "1 stone",
+    "stoneMany": "%s stones",
+    # AND WHY A PRESS NAMED NOTHING. The board lights what may be chosen, so this is the answer
+    # to a press on something else; a press that quietly did nothing would read as one the board
+    # had missed.
+    "cannotBuild": "%s is not a building this turn can put up",
+    "cannotDonate": "%s is not a building this turn can donate",
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be

@@ -603,8 +603,20 @@ def _ord_absent(tmpl) -> str:
 def _name_quiet(tmpl) -> str:
     """The two sentences a card question and a road count make, lifted whole."""
     return "\n".join([
+        _function(tmpl, "openNameAsk"),
         _function(tmpl, "namedOnOffer"),
         _function(tmpl, "namedAskOf"),
+        _function(tmpl, "nameQuestion"),
+        _function(tmpl, "nameReading"),
+        _function(tmpl, "stoneCost"),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
+        "if (typeof CATALOGUE === 'undefined') var CATALOGUE = {};",
+        "if (typeof ACTIVITIES === 'undefined') var ACTIVITIES = {};",
+        "if (typeof buildingById === 'undefined') var buildingById = function(id){"
+        " var rows = (typeof BUILDINGS !== 'undefined' && BUILDINGS.rows) || [];"
+        " for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];"
+        " return null; };",
         _function(tmpl, "roadsCeiling"),
         _function(tmpl, "nameLine"),
         _function(tmpl, "roadLine"),
@@ -10112,6 +10124,9 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
         "  if (ROWS[i].id === id) return ROWS[i]; return null; }",
         "function note(what){ SAID = what; }",
+        # AND NO TURN ASKING FOR A BUILDING, which is this harness's subject: what a press does
+        # when the board wants nothing from it. The naming case has guards of its own.
+        "function openNameAsk(){ return null; }",
         _function(tmpl, "panelShowing"),
         'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
         '    PANEL_FACTS = "facts";',
@@ -14334,6 +14349,7 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         # press does when the panel is free is a different question from whether it is allowed.
         'var ROUND_END = null, PANEL_CARD = "card", PANEL_RECORD = "record",'
         '    PANEL_OPENING = "opening", PANEL_FACTS = "facts";',
+        "function openNameAsk(){ return null; }",
         _function(tmpl, "panelShowing"),
         "function render(){}",
         _function(tmpl, "pickBuilding"),
@@ -18529,9 +18545,10 @@ def _named_offer(ident, resolution, donated=None, built=None, roads=None, tile=5
 def _named_prelude(tmpl, offers) -> str:
     """The two boxes that ask for a building, the one that lays roads, and the filter."""
     return "\n".join([
-        'var GEO = {lines: {nameABuilding: "choose a building", roadsLaid: "roads laid",'
-        '                   donateThis: "Donate this building",'
-        '                   buildThis: "Put this building up"}};',
+        # THE REAL WORDING AND NOT FOUR OF IT. The line prints a duty value now, which is
+        # assembled from three more of geometry's sentences; a hand-written subset is a list
+        # that goes stale the next time the line learns to say something.
+        "var GEO = {lines: %s};" % json.dumps(_load("geometry").LINES),
         'var DUTIES = {give_alms: {actionA: {name: "Alms", engineAction: "give_alms_paid"},'
         '                          actionB: {name: "Donate Building",'
         '                                    engineAction: "give_alms_donate_building"}},'
@@ -18559,6 +18576,11 @@ def _named_prelude(tmpl, offers) -> str:
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveTurnMade"),
+        # AND THE TURN'S READING, WHICH THE LINE NOW PRINTS. A duty value is the engine's and
+        # arrives over /duty.json; this harness is about which building answers, so the reading
+        # is a fixed one and `dvText` is the page's own.
+        "var READING = {}, READING_ASKING = {};",
+        "function readingFor(q){ return (q && READING[q.at]) || null; }",
         _name_quiet(tmpl),
         _function(tmpl, "nameTheBuilding"),
         "var LIVE_TURN = %s;" % json.dumps(offers),
@@ -20869,7 +20891,22 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         "function dutyOf(){ return {actionA: {name: 'Donate Building'}}; }",
         "function chosenResolution(){ return RESOLUTION; }",
         "function liveStillOffered(){ return OFFERS; }",
+        # AND A DUTY VALUE THE LINE CAN PRINT, because it prints one now: the head of every
+        # asked line on this board is the action and what its tile is worth. The reading is
+        # the engine's and arrives over /duty.json, so a fixed one stands in here and
+        # `dvText` is the page's own.
+        "var READING = {at: {value: 2, bonus: null, silver: 0}};",
+        "function readingFor(){ return READING.at; }",
+        "function sowKey(){ return 'at'; }",
+        "function buildingById(id){ return {id: id, name: 'Chapel', stone: 1}; }",
+        "var CATALOGUE = {}, ACTIVITIES = {};",
+        _function(tmpl, "openNameAsk"),
         _function(tmpl, "namedOnOffer"),
+        _function(tmpl, "nameQuestion"),
+        _function(tmpl, "nameReading"),
+        _function(tmpl, "stoneCost"),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
         _function(tmpl, "nameLine"),
         "function at(resolution, offers){ RESOLUTION = {resolution: resolution};"
         "  OFFERS = offers; LIVE_TURN = offers.length ? offers : [{}];"
@@ -20878,21 +20915,31 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
       donateWith: at("give_alms_donate_building", [{answers: {donated_building: "chapel"}}]),
       donateNone: at("give_alms_donate_building", []),
       buildNone: at("construct_building", []),
-      buildWith: at("construct_building", [{answers: {built: "mill"}}])
+      buildWith: at("construct_building", [{answers: {built: "mill"}}]),
+      named: (S.named = "chapel",
+              at("construct_building", [{answers: {built: "chapel"}}]))
     })""")
 
-    assert said["donateWith"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+    head = "Donate Building (" + lines["dutyValue"].replace("%s", "2") + ")"
+    assert said["donateWith"] == head + " \u2014 " + lines["nameABuilding"], (
         "a donation with a building on offer no longer asks for one: %r" % said["donateWith"])
-    assert said["donateNone"] == "Donate Building \u2014 " + lines["nothingToDonate"], (
+    assert said["donateNone"] == head + " \u2014 " + lines["nothingToDonate"], (
         "a donation with nothing on offer still asks for a building: %r" % said["donateNone"])
     assert "no buildings" in lines["nothingToDonate"], (
         "the sentence for having none no longer says so: %r" % lines["nothingToDonate"])
     # ---- AND THE OTHER QUESTION IS NOT GIVEN THE DONATION'S SENTENCE.
-    assert said["buildNone"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+    assert said["buildNone"] == head + " \u2014 " + lines["nameABuilding"], (
         "building with nothing on offer is told it has nothing to DONATE: %r"
         % said["buildNone"])
-    assert said["buildWith"] == "Donate Building \u2014 " + lines["nameABuilding"], (
+    assert said["buildWith"] == head + " \u2014 " + lines["nameABuilding"], (
         "the build question stopped asking: %r" % said["buildWith"])
+    # ---- AND ONCE ONE IS NAMED THE LINE SAYS WHICH, AND WHAT IT COSTS. It used to go
+    # quiet here, which was right while naming was a press inside a card -- the card was on
+    # screen saying which building it was -- and wrong now the press is on the stack.
+    want = lines["namedBuildingCost"].replace("%s", "Chapel", 1)
+    want = want.replace("%s", lines["stoneOne"], 1)
+    assert said["named"] == head + " \u2014 " + want, (
+        "a named building is not confirmed on the line: %r" % said["named"])
 
 
 @needs_node
