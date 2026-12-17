@@ -19183,10 +19183,17 @@ def _hire_press_prelude(tmpl, geo):
     return "\n".join([
         pre,
         "function paintBuildingSites(){} function paintBuildingPanel(){} function setStatus(){}",
+        # AND WHAT THE BOARD SAYS, KEPT RATHER THAN THROWN AWAY. Putting a hire down is a
+        # thing the board does to a decision the player made, and the note line is where it
+        # says so -- so a harness that threw it away could not see whether it was said.
+        "var NOTED = []; function note(said){ NOTED.push(said); }",
         # TWO CARDS ON THE BOARD, so putting one back can be told from repainting the lot. The
         # Mill is held by another seat and must still be held by them afterwards.
-        "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}],"
-        " round: 1};",
+        # NAMED, AS THE REAL PAYLOAD'S ROWS ARE. The board says which building it has put down
+        # and a row with no name falls back to the id, which is `stone_yard` where the player
+        # reads "Stone Yard" -- a harness without names could not tell the two apart.
+        "var BUILDINGS = {rows: [{id: 'well', name: 'Well', hiredBy: null},"
+        " {id: 'mill', name: 'Mill', hiredBy: 2}], round: 1};",
         "var HIRED = {}; function seatIndexOf(){ return 0; } function askReadings(){}",
         # HELD BY THE SEAT ONCE THE ROW CARRIES ITS INDEX, which is what `takeHireOf` writes.
         "function heldBy(b){ return !!b && b.hiredBy === 0; }",
@@ -19234,10 +19241,12 @@ def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmp
         " takeTheBox('produce', 'actionB');"
         " out.thenStone = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
         "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
+        " out.saidWhenDropped = NOTED.slice(); NOTED = [];"
         " takeHireOf('well'); S.pay.well = 'wheat';"
         " takeTheBox('produce', 'actionA');"
         " out.thenWheat = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
         "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
+        " out.saidWhenKept = NOTED.slice();"
         " return out; })()")
 
     assert got["hired"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
@@ -19249,6 +19258,21 @@ def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmp
     assert got["thenWheat"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
                                 "card": 0, "pay": ["well"], "other": 2}, (
         "a hire the chosen action DOES want was not kept: %s" % got["thenWheat"])
+
+    # ---- AND THE BOARD SAYS SO WHEN IT PUTS ONE DOWN, which it used to do in silence. The card
+    # went back to its own colour, the price left the status line, and a player who had pressed
+    # Hire a moment earlier was left on a turn that quietly did not include it -- reported as a
+    # Chapel hired for Devotion where neither the piety nor the payment ever arrived.
+    assert len(got["saidWhenDropped"]) == 1, (
+        "putting the hire down said %s" % got["saidWhenDropped"])
+    said = got["saidWhenDropped"][0]
+    # ---- AND NAMES THE BUILDING rather than saying "a hire", because a player can act on one
+    # and not on the other, and this sentence is the whole of what they are told.
+    assert "Well" in said, "the board does not name the building it put down: %r" % said
+    assert "hire" in said.lower(), "the sentence does not say what happened: %r" % said
+    # ---- AND SAYS NOTHING WHEN THE HIRE IS KEPT, so the line is not noise on every press.
+    assert got["saidWhenKept"] == [], (
+        "the board announced a hire it kept: %s" % got["saidWhenKept"])
 
 
 @needs_node
