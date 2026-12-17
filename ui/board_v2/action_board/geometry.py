@@ -1500,6 +1500,15 @@ LINES = {
     # the building away -- at which point the board stops acting on the press, because a building
     # the turn cannot use must not be paid for. It used to do that in silence: the card went back
     # to its own colour, the price left the line, and nothing said why. %s is the building.
+    # AND WHY A BUILDING'S CARD DID NOT OPEN, because the board does not swallow a press. The
+    # card stands in the round panel now, and twice a round that panel is telling a round end --
+    # a sequence in progress, which a card would have to interrupt and resume. A press that
+    # quietly did nothing would read as a press the board had missed.
+    #
+    # THE OPENING IS NOT ONE OF THOSE and has no line here. Its panel says who begins and how far
+    # the sows have got; nothing is in flight, so a card covers it and gives it straight back --
+    # which matters, because the opening is exactly when a player wants to read the buildings.
+    "cardDuringRoundEnd": "%s opens once this round end is answered",
     "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
     "roadsLaid": "roads laid",
     # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
