@@ -403,9 +403,18 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
     # AND THE REDRAW AFTER A DECISION DOES WHAT THE FIRST DRAW DOES. drawCanvas sizes the stage
     # round the board and ends in fit(); leaving it out is why the duplicate round line landed
     # at a different x from the original rather than on top of it.
+    #
+    # ASKED OF THE ONE FUNCTION BOTH ROADS GO THROUGH. Two things now reach a position the board
+    # was not at -- a decision sent, and a recording stepped -- and they drew it with the same
+    # four calls in two places until the block was lifted. The guard follows it: a decision has
+    # to reach `drawTheNewPosition`, and that is where the order is checked.
     at = tmpl.index("function sendDecision(")
+    send = tmpl[at:tmpl.index("\n}\n", at)]
+    assert "drawTheNewPosition();" in send, (
+        "a decision does not draw the position it reached:\n%s" % send[:400])
+    at = tmpl.index("function drawTheNewPosition(")
     send = tmpl[at:tmpl.index("\n}\n", at)]
     for call in ("drawPhases();", "draw();", "drawCanvas();"):
         assert call in send, (
-            "a decision does not %s, so the board it draws is not the board the page opens "
+            "a new position does not %s, so the board it draws is not the board the page opens "
             "with:\n%s" % (call[:-2], send))

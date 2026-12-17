@@ -3970,6 +3970,13 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         "function drawGrid(){}",
         "function drawRoundPanel(){}",
         "function tellNextStep(){ SAID.push('told from ' + ROUND_END_TOLD); }",
+        # AND WHETHER ANYTHING SHOULD MOVE, WHICH THE TELLING NOW ASKS. Motion on is the case
+        # these guards are about -- a sequence told a step at a time; the other branch has a
+        # guard of its own below, which is why this answers one way and says so.
+        "var MOTION = false;",
+        "function lessMotion(){ return MOTION; }",
+        "function skipTellingRoundEnd(){ SAID.push('told at once'); "
+        "  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0); }",
         "function walkTheNeutrals(){ SAID.push('walked'); }",
         "function roundEndWalks(){ return [{step: 3}]; }",
         _function(tmpl, "roundEndRound"),
@@ -19687,21 +19694,32 @@ def test_a_round_end_is_told_by_the_press_that_ended_it_and_by_nothing_else(tmpl
     on the first draw it would play again every time the page was reloaded against the same game.
 
     THE WALK USED TO BE KICKED HERE DIRECTLY and is now kicked inside the telling, at the step the
-    engine says moved the figures. What is held is unchanged: one path, after the draw.
+    engine says moved the figures. What is held is unchanged: the paths where somebody did
+    something, after the draw.
 
-    Falsify: call it from firstDraw or from restartFromTheGame; call it twice; move it above the
-    draw the walk inside it is measured from.
+    AND STEPPING A RECORDING IS SOMEBODY DOING SOMETHING, which is why there are two of them now
+    and not one. A seek produces a new position the way a press does, and a round end in it has
+    to tell itself for the same reason: the player asked to see what happened. The first draw and
+    a restart are still the board arriving somewhere, and still say nothing.
+
+    Falsify: call it from firstDraw or from restartFromTheGame; move it above the draw the walk
+    inside it is measured from; leave a seek silent, so a round end watched back never plays.
     """
     text = _tmpl_text()
-    assert text.count("narrateRoundEnd();") == 1, (
-        "the round end is told %d times" % text.count("narrateRoundEnd();"))
-    press = _function(text, "sendDecision")
-    assert "narrateRoundEnd();" in press, (
-        "the round end is not told by the press that ended it")
+    tells = {name for name in ("sendDecision", "seekReview", "firstDraw", "restartFromTheGame")
+             if "narrateRoundEnd();" in _function(text, name)}
+    assert tells == {"sendDecision", "seekReview"}, (
+        "the round end is told by %s" % (sorted(tells) or "nothing"))
+    assert text.count("narrateRoundEnd();") == 2, (
+        "the round end is told from %d places and two of them are known"
+        % text.count("narrateRoundEnd();"))
     # AFTER THE BOARD IS DRAWN, NOT BEFORE: the walk inside it is measured from FIGSIZE and
-    # GRIDPOS, and draw() is what sets them.
-    assert press.index("draw();") < press.index("narrateRoundEnd("), (
-        "the telling is measured before the board it is measured from has been drawn")
+    # GRIDPOS, and the draw is what sets them. Both paths go through drawTheNewPosition, which
+    # is where that draw lives now.
+    for name in ("sendDecision", "seekReview"):
+        said = _function(text, name)
+        assert said.index("drawTheNewPosition()") < said.index("narrateRoundEnd("), (
+            "%s tells the round end before drawing the board it is measured from" % name)
     # AND THE WALK IS REACHED ONLY FROM THE TELLING, which is the one place that knows when the
     # record has got to the step the figures moved on.
     for name in ("firstDraw", "restartFromTheGame"):
@@ -20777,3 +20795,145 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         % said["buildNone"])
     assert said["buildWith"] == "Donate Building \u2014 " + lines["nameABuilding"], (
         "the build question stopped asking: %r" % said["buildWith"])
+
+
+@needs_node
+def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
+    """Watching a game back is not playing it, and a sequence that takes eight seconds is eight
+    seconds of a hundred.
+
+    NOT A SECOND WAY OF LANDING IT. The Skip control already knows how to stop the walks, stand
+    the Merchant where the position says he is, and draw the record whole -- so the switch calls
+    that rather than teaching the telling a second way to finish, which is how the two would come
+    apart the first time either was edited.
+
+    AND THE QUESTION IS THE ONE THE BOARD ALREADY ASKED. `lessMotion` is what the sow asks before
+    it travels; the playback switch answers it, so there is one place that says whether anything
+    should move.
+
+    Falsify: tell it a step at a time with motion off; tell it at once with motion on; land it
+    some other way than the Skip's.
+    """
+    said = _node("\n".join([
+        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_TOLD_FOR = null;",
+        "var ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
+        "var BUILDINGS = {round: 14}, SAID = [], MOTION = false;",
+        "function stopTelling(){} function standTheMerchantBack(){}",
+        "function drawGrid(){} function drawRoundPanel(){}",
+        "function walkTheNeutrals(){} function roundEndWalks(){ return []; }",
+        "function roundEndRound(){ return BUILDINGS.round; }",
+        "function roundEndStandsTold(){}",
+        "function lessMotion(){ return MOTION; }",
+        "function tellNextStep(){ SAID.push('a step at a time'); }",
+        "function skipTellingRoundEnd(){ SAID.push('at once'); }",
+        _function(tmpl, "narrateRoundEnd"),
+        "function told(motion, round){ MOTION = motion; SAID = [];"
+        "  BUILDINGS = {round: round}; ROUND_END_TOLD_FOR = null;"
+        "  ROUND_END = {kind: 'round_end', steps: [{n: 1, parts: []}, {n: 2, parts: []}]};"
+        "  narrateRoundEnd(); return SAID.slice(); }",
+    ]), "({moving: told(false, 14), still: told(true, 15)})")
+
+    assert said["moving"] == ["a step at a time"], (
+        "a round end with motion on was told %s" % said["moving"])
+    assert said["still"] == ["at once"], (
+        "a round end with motion off was told %s" % said["still"])
+
+
+def test_the_switch_and_the_machine_answer_one_question(tmpl):
+    """Whether anything should move is asked in one place, and the playback switch feeds it.
+
+    THE MACHINE'S OWN PREFERENCE IS NOT SOMETHING A BOARD MAY OVERRULE, so the switch is folded
+    in beside it rather than replacing it: either of them says no and nothing travels.
+
+    Falsify: test the switch beside every caller; drop the machine's preference; let the switch
+    turn motion ON over a machine that asked for none.
+    """
+    said = _code(_function(tmpl, "lessMotion"))
+    assert "MOTION_OFF" in said and "prefers-reduced-motion" in said, (
+        "the one question no longer has both answers behind it:\n%s" % said)
+    assert "||" in said, (
+        "the two answers are not both able to stop motion:\n%s" % said)
+    # ---- AND NOTHING ELSE ASKS THE SWITCH DIRECTLY, which is what keeps it one question. The
+    # switch is declared once, answered inside `lessMotion`, and flipped by the bar's own button;
+    # a fifth reader is a second place deciding whether something moves.
+    rest = _code(tmpl)
+    for gone in ("var MOTION_OFF = false;",
+                 _code(_function(tmpl, "lessMotion")),
+                 _code(_function(tmpl, "watchTheTransport"))):
+        assert gone in rest, "the page no longer holds:\n%s" % gone
+        rest = rest.replace(gone, "")
+    assert "MOTION_OFF" not in rest, (
+        "something other than the declaration, `lessMotion` and the bar's button reads the "
+        "switch:\n%s" % "\n".join(
+            line for line in rest.splitlines() if "MOTION_OFF" in line))
+
+
+@needs_node
+def test_turning_the_animations_off_lands_whatever_is_being_told(tmpl):
+    """The switch takes effect now, not at the next step.
+
+    OTHERWISE a sequence sits half told under a bar that says animations are off -- the walks
+    stopped where they stood, the Merchant mid-journey, and the only way out is to wait for a beat
+    that no longer animates anything.
+
+    AND ONLY ON THE WAY OFF. Turning animations back ON while a record is up must not land it,
+    because there is nothing yet to land: the next round end is the one that will travel.
+
+    Falsify: land it on both presses; land it on neither; land it while nothing is being told;
+    leave the button's pressed state saying the opposite of the switch.
+    """
+    said = _node("\n".join([
+        "var MOTION_OFF = false, REVIEW_TIMER = null, REVIEW = null, REVIEW_BEAT = 2000;",
+        "var LANDED = 0, TELLING = true, PRESSED = null, HANDLERS = {};",
+        "function playBar(){ return {}; }",
+        "function stopPlaying(){} function sfxWake(){} function sfx(){}",
+        "function seekReview(){} function nextMark(){ return null; }",
+        "function note(){} function drawPlayBar(){} function watching(){ return true; }",
+        "function setInterval(){ return 1; }",
+        "function tellingRoundEnd(){ return TELLING; }",
+        "function skipTellingRoundEnd(){ LANDED += 1; }",
+        "var document = {getElementById: function(id){ return {",
+        "  addEventListener: function(_, fn){ HANDLERS[id] = fn; },",
+        "  setAttribute: function(name, value){ if (id === 'pMotion') PRESSED = value; }};}};",
+        _function(tmpl, "watchTheTransport"),
+        "watchTheTransport();",
+        "function press(){ HANDLERS.pMotion.call({setAttribute:"
+        "  function(_, v){ PRESSED = v; }}); return {off: MOTION_OFF, landed: LANDED,"
+        "  pressed: PRESSED}; }",
+    ]), "({wired: Object.keys(HANDLERS).sort(), first: press(), second: press(),"
+        " quiet: (TELLING = false, press())})")
+
+    assert said["wired"] == ["pBack", "pMark", "pMotion", "pRun", "pStep"], (
+        "the bar wired %s" % said["wired"])
+    # ---- OFF: the switch flips, the button says so, and what is up lands at once.
+    assert said["first"] == {"off": True, "landed": 1, "pressed": "false"}, (
+        "turning animations off while a record was up gave %r" % (said["first"],))
+    # ---- ON AGAIN: nothing to land.
+    assert said["second"] == {"off": False, "landed": 1, "pressed": "true"}, (
+        "turning animations back on gave %r" % (said["second"],))
+    # ---- AND OFF WITH NOTHING BEING TOLD lands nothing either.
+    assert said["quiet"] == {"off": True, "landed": 1, "pressed": "false"}, (
+        "turning animations off with nothing being told gave %r" % (said["quiet"],))
+
+
+def test_the_transport_is_served_hidden(tmpl):
+    """The bar is not in the page until the server says a recording is being watched.
+
+    TWO THINGS HOLD IT AND BOTH ARE WANTED. The attribute is what keeps it away for the fraction
+    of a second before `/review.json` answers -- a bar that flashed over every game would be a
+    worse fault than one that never appeared. `drawPlayBar` is what keeps it away after, and it
+    is asked on both answers so that WHETHER THE BAR IS UP has one home.
+
+    Falsify: serve it shown; take the attribute off and lean on the draw; stop asking for the
+    draw on the answer that says a game is being played.
+    """
+    assert "<div id=play hidden>" in tmpl, (
+        "the transport bar is not served hidden, so it is up over every game until the server "
+        "answers")
+    # ---- AND THE ANSWER THAT SAYS "A GAME" STILL ASKS FOR THE BAR TO BE DRAWN, which is what
+    # makes the draw the one place that decides.
+    after = tmpl[tmpl.index('askServer("/review.json")'):]
+    after = after[:after.index("});", after.index("}, function("))]
+    assert after.count("drawPlayBar();") == 2, (
+        "the bar is drawn on %d of the two answers /review.json can give"
+        % after.count("drawPlayBar();"))

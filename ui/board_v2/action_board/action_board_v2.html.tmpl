@@ -212,6 +212,21 @@ html,body{margin:0;background:var(--film-black);color:var(--ink);
   letter-spacing:.06em;cursor:pointer}
 #pane .chk input{accent-color:var(--line);width:13px;height:13px;margin:0;cursor:pointer}
 #top .sp{flex:1}
+/* WATCHING A GAME BACK, on the same strip as the note line and the mark: the three of them are
+   what the page says about a game rather than what the game says about itself. */
+#play{display:flex;align-items:center;gap:8px;padding:5px 12px;background:#15130f;
+  border-top:1px solid #232019;font:12px/1.5 Georgia,serif;color:var(--dim)}
+#play[hidden]{display:none}
+#play button{font-family:Georgia,serif;font-size:12px;color:var(--dim);background:#1b1915;
+  border:1px solid var(--edge);border-radius:3px;padding:3px 9px;cursor:pointer}
+#play button:hover{color:var(--ink);border-color:var(--line)}
+#play button[aria-pressed="true"]{background:#2e2718;color:var(--ink);border-color:var(--line)}
+#play button.run{color:var(--ink);border-color:var(--line);background:#2e2718}
+#play button:disabled{opacity:.4;cursor:default}
+#play .sp{flex:1}
+#pAt{color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#pName{color:#5d5648;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:22em}
 /* THE MARK, ON THE NOTE LINE'S OWN GROUND, because it is the same strip of the page: what the
    board has to say, and what you have to say about it. */
 #mark{display:flex;align-items:center;gap:9px;padding:5px 12px;background:#15130f;
@@ -1618,6 +1633,18 @@ __FIGURE_VARS__
      Escape puts it away. Return on an empty box files a bare mark on purpose -- something has
      just gone wrong and you want it flagged before the moment slides, not a sentence composed
      while the game waits. -->
+<!-- WATCHING A GAME BACK. Not there unless a recording is being watched: a transport bar over a
+     game you are playing would be three controls that do nothing, and the board has enough. -->
+<div id=play hidden>
+  <button id=pBack title="one decision back">&#9664;|</button>
+  <button id=pRun class=run title="play the game back, one decision at a time">play</button>
+  <button id=pStep title="one decision on">|&#9654;</button>
+  <span id=pAt></span>
+  <button id=pMark hidden title="the next moment somebody marked">next mark</button>
+  <span class=sp></span>
+  <button id=pMotion aria-pressed="true" title="draw the sow and the round end as they happened, or go straight to the result">animations</button>
+  <span id=pName></span>
+</div>
 <div id=mark hidden><label for=markText id=markWhere></label><input id=markText type=text
   autocomplete=off spellcheck=false placeholder="what happened? (Return files it, Escape cancels)"
   ></div>
@@ -6413,6 +6440,10 @@ function narrateRoundEnd(){
   // still has to come off the table.
   drawGrid();
   drawRoundPanel();
+  // ASKED FOR LESS MOTION, THE WHOLE SEQUENCE IS TOLD AT ONCE. Not a second way of landing it:
+  // this is the Skip control's own function, which already knows how to stop the walks, stand
+  // the Merchant where the position says he is, and draw the record whole.
+  if (lessMotion()){ skipTellingRoundEnd(); return; }
   tellNextStep();
 }
 
@@ -10091,8 +10122,16 @@ function forcedStep(){
   if (refusable(n)) return -1;
   return n.lit[0];
 }
+// AND WHETHER ANYTHING SHOULD MOVE, WHICH IS ONE QUESTION WITH TWO ANSWERS BEHIND IT. The
+// machine's own preference is the first, and it is not something a board may overrule. The
+// second is the switch on the playback bar: watching a game back to find out WHAT HAPPENED is
+// not the same as playing it, and a sow that takes four seconds is four seconds of a hundred.
+// Folded in here rather than tested beside every caller, because "should this move" already had
+// one home and a second test is how the two come apart.
+var MOTION_OFF = false;
 function lessMotion(){
-  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return MOTION_OFF
+      || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 // TAKE WHAT IS FORCED, ONE EVERY HALF SECOND, UNTIL SOMETHING IS ACTUALLY ASKED.
 //
@@ -14522,6 +14561,147 @@ function tellTheGame(path, said){
   });
 }
 
+// =================================================================================================
+// WATCHING A GAME BACK.
+//
+// THE MACHINERY IS THE GAME'S OWN. A position is a cache of the transcript, so going to decision
+// fourteen is "play it again and stop there" -- which is how taking a turn back has always
+// worked. The server holds the recording and a cursor; this is the transport.
+//
+// AND THE ANIMATIONS COME FREE. A step produces a new position exactly as a press does, and the
+// sow and the round end draw themselves from the engine's own events, so a replayed decision
+// animates for the same reason a played one does. Turning them off is `lessMotion`, which the
+// board already asked before moving anything.
+//
+// READ-ONLY, AND THE SERVER SAYS SO TOO. A decision sent into a recording would be a new game
+// sharing a prefix with the one being watched; the board hides the way to send one and the
+// server refuses it, because a control that is merely hidden is a control that can be reached.
+var REVIEW = null, REVIEW_TIMER = null;
+//: How long a decision is left on screen while a game plays itself back. A turn is not a beat of
+//: a sequence -- there is a whole board to read -- so it is slower than the round end's 1.5s.
+var REVIEW_BEAT = 2000;
+
+function watching(){ return !!REVIEW; }
+
+function playBar(){ return document.getElementById("play"); }
+
+function drawPlayBar(){
+  var bar = playBar();
+  if (!bar) return;
+  bar.hidden = !watching();
+  if (!watching()) return;
+  var at = REVIEW.at, of = REVIEW.of;
+  document.getElementById("pAt").textContent = at + " / " + of;
+  document.getElementById("pName").textContent =
+    REVIEW.name + (REVIEW.rules_moved ? "  \u00b7  played under rules this checkout "
+                                        + "no longer has" : "");
+  document.getElementById("pBack").disabled = at <= 0;
+  document.getElementById("pStep").disabled = at >= of;
+  document.getElementById("pRun").textContent = REVIEW_TIMER ? "pause" : "play";
+  document.getElementById("pRun").disabled = at >= of && !REVIEW_TIMER;
+  var mark = document.getElementById("pMark");
+  mark.hidden = !nextMark();
+}
+
+// THE NEXT MOMENT SOMEBODY MARKED, from here. A mark made at the position being watched is
+// behind you: it is what you are looking at, and offering to go to it again would be a control
+// that does nothing.
+function nextMark(){
+  var marks = (REVIEW && REVIEW.marks) || [], i;
+  for (i = 0; i < marks.length; i++)
+    if (typeof marks[i].after === "number" && marks[i].after > REVIEW.at) return marks[i];
+  return null;
+}
+
+function stopPlaying(){
+  if (REVIEW_TIMER !== null){ clearInterval(REVIEW_TIMER); REVIEW_TIMER = null; }
+  drawPlayBar();
+}
+
+// ONE STEP, AND THE POSITION IT REACHES DRAWN THE WAY A PRESS DRAWS ONE.
+//
+// NOTHING IS SENT AND NOTHING IS RECORDED. `/seek` moves the cursor the server keeps; the board
+// then takes the position the way it takes any other, which is what makes a replayed round end
+// tell itself exactly as the played one did.
+function seekReview(said, then){
+  if (!watching() || SENDING) return;
+  SENDING = true;
+  tellTheGame("/seek", said).then(function(answer){
+    REVIEW = (answer && answer.watching) || REVIEW;
+    return new Promise(function(done){
+      findTheGame(function(found){
+        SENDING = false;
+        if (!found){ note("the recording is no longer there"); return done(); }
+        drawTheNewPosition();
+        narrateRoundEnd();
+        // AND A RUN ENDS ON THE DECISION THAT ENDED IT, not on the beat after. The interval that
+        // carries a playback on notices the end when it next wakes, which is a whole beat later
+        // -- long enough for the bar to sit saying `pause` over a recording that has finished.
+        if (REVIEW.at >= REVIEW.of) stopPlaying();
+        drawPlayBar();
+        if (then) then();
+        done();
+      });
+    });
+  }).catch(function(trouble){
+    SENDING = false;
+    stopPlaying();
+    note(String(trouble.message || trouble));
+  });
+}
+
+function watchTheTransport(){
+  var bar = playBar();
+  if (!bar) return;
+  document.getElementById("pStep").addEventListener("click", function(){
+    stopPlaying(); sfxWake(); sfx("select"); seekReview({by: 1});
+  });
+  document.getElementById("pBack").addEventListener("click", function(){
+    stopPlaying(); sfxWake(); sfx("select"); seekReview({by: -1});
+  });
+  document.getElementById("pMark").addEventListener("click", function(){
+    var mark = nextMark();
+    if (!mark) return;
+    stopPlaying(); sfxWake(); sfx("select");
+    seekReview({to: mark.after}, function(){
+      note(mark.text ? "marked here: " + mark.text : "marked here");
+    });
+  });
+  document.getElementById("pRun").addEventListener("click", function(){
+    sfxWake(); sfx("select");
+    if (REVIEW_TIMER !== null){ stopPlaying(); return; }
+    if (!watching() || REVIEW.at >= REVIEW.of) return;
+    // ONE STEP STRAIGHT AWAY, so the press and the first move read as one event, and then the
+    // beat. The same argument the sow's run-on makes about its own first acolyte.
+    seekReview({by: 1});
+    REVIEW_TIMER = setInterval(function(){
+      if (!watching() || REVIEW.at >= REVIEW.of){ stopPlaying(); return; }
+      if (SENDING) return;                      // a step still landing; the next beat will do
+      seekReview({by: 1});
+    }, REVIEW_BEAT);
+    drawPlayBar();
+  });
+  document.getElementById("pMotion").addEventListener("click", function(){
+    MOTION_OFF = !MOTION_OFF;
+    this.setAttribute("aria-pressed", String(!MOTION_OFF));
+    // AND WHATEVER IS BEING TOLD RIGHT NOW GOES TO ITS END, rather than the switch taking effect
+    // at the next step and leaving a sequence half told under a bar that says animations are off.
+    if (MOTION_OFF && tellingRoundEnd()) skipTellingRoundEnd();
+  });
+}
+
+// A NEW POSITION, DRAWN. Two things reach a position the board was not at: a decision sent, and
+// a recording stepped. They drew it with the same four calls in the same order, in two places --
+// and the order matters, which is how the second round line once landed at a different x from
+// the first: drawCanvas sizes the stage round the board and ends in fit(), and a path that left
+// it out drew the column against the measurement before.
+function drawTheNewPosition(){
+  becomeTheGame();
+  drawPhases();
+  draw();
+  drawCanvas();
+}
+
 function sendDecision(kind, decisionId){
   if (SENDING) return;
   SENDING = true;
@@ -14543,13 +14723,7 @@ function sendDecision(kind, decisionId){
       findTheGame(function(found){
         SENDING = false;
         if (!found) return note("the game is no longer there");
-        becomeTheGame();
-        // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
-        // drawCanvas sizes the stage round the board and ends in fit(), and leaving it out is
-        // why the second round line landed at a different x from the first.
-        drawPhases();
-        draw();
-        drawCanvas();
+        drawTheNewPosition();
         // AND THE ROUND END IS TOLD, which is why this is here and not beside the other two
         // paths that take a position. A restart replays the game from a shorter transcript and
         // the first draw is the board arriving at a game already in progress; telling a round end
@@ -14604,11 +14778,26 @@ function becomeTheGame(){
 // to be too early for.
 watchForTrouble();
 watchTheMarking();
+watchTheTransport();
 
 findTheGame(function(served){
   SERVED = served;
   becomeTheGame();
   firstDraw();
+  // AND WHETHER THIS IS A GAME OR A RECORDING OF ONE, asked after the board is drawn because
+  // the answer only adds a bar: a board watching a recording is the same board, and a page that
+  // waited for this before drawing would be slower for every game that is not one.
+  if (!served) return;
+  askServer("/review.json").then(function(said){
+    REVIEW = said;
+    drawPlayBar();
+  }, function(){
+    // A GAME BEING PLAYED, WHICH IS THE ORDINARY ANSWER -- and the bar is drawn anyway, over an
+    // answer of "nothing is being watched". The markup starts it hidden, so leaving this out
+    // would look identical; it is here so that WHETHER THE BAR IS UP is decided in one place
+    // rather than by a page that happened to be served with the attribute set.
+    drawPlayBar();
+  });
 });
 </script>
 </html>
