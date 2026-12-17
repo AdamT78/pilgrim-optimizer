@@ -21,6 +21,12 @@ than corrected, and a guard now holds the list itself against the routes the han
     POST /restart        {}                                        -- this turn, taken back
     GET  /transcript.json the whole game as a setup and a list: the save file
 
+AND EVERY SERVED GAME IS WRITTEN DOWN AS IT IS PLAYED, into recordings/played/ -- one JSON Lines
+file holding the setup and every decision, stamped with the commit and the configs it was played
+under. Always, because the faults worth catching are the ones nobody expected and a recorder you
+have to switch on is never running on the turn that matters. It cannot refuse a turn: see
+recording.py, where a pen that fails stops the recording rather than raising into the game.
+
 ONE GAME IN MEMORY, AND THAT IS NO LONGER THE SAME LIMITATION IT WAS. The old server said losing
 the process lost the position, and it did. Here the position is a cache of the transcript, so
 /transcript.json is a save and POST /start takes one back. What a restart loses is a game nobody
@@ -62,6 +68,8 @@ from pilgrim.io.transcript import (
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
 
+from .recording import Recording
+
 #: The built board. Named here rather than passed in: there is one board_v2 and a server
 #: that could be pointed at any page would be a way to serve a board the payloads are not
 #: about.
@@ -88,6 +96,11 @@ class BoardServer(ThreadingHTTPServer):
     def __init__(self, address, handler):
         super().__init__(address, handler)
         self.session: Session | None = None
+        # AND THE GAME IS WRITTEN DOWN AS IT IS PLAYED. Always, for a served game: the faults
+        # worth catching are the ones nobody expected, and a recorder you have to switch on is
+        # never running on the turn that matters. See recording.py -- it cannot refuse a turn
+        # and a recorder that cannot write stops rather than raising.
+        self.recording: Recording = Recording.off("no game has been started")
 
     # ---------------------------------------------------------------- starting
 
@@ -105,10 +118,17 @@ class BoardServer(ThreadingHTTPServer):
         # the duty wheel under it is still the seed's.
         self.session = Session.start(player_count=player_count, seed=chosen,
                                      deterministic=bool(deterministic))
+        self.recording = Recording.begin(self.session.transcript.setup)
         return self.described()
 
     def resume_game(self, raw: dict) -> dict:
         self.session = Session(Transcript.from_json(raw))
+        # A RESUMED GAME GETS A FILE OF ITS OWN AND SAYS SO. It shares a prefix with whatever it
+        # was resumed from, and a reader holding both should not have to work that out; the
+        # decisions it arrives with are written down so the new file stands alone.
+        self.recording = Recording.begin(self.session.transcript.setup, resumed=True)
+        for index, decision in enumerate(self.session.transcript.decisions):
+            self.recording.decision(index, decision)
         return self.described()
 
     def restart_turn(self) -> dict:
@@ -132,6 +152,11 @@ class BoardServer(ThreadingHTTPServer):
         # way back to a shorter transcript is the way to any transcript: play it again. There is
         # no undo in the rules and there must not be one here.
         self.session = Session(session.transcript.truncated_to(kept))
+        # AND THE RECORDING SAYS SO RATHER THAN BEING REWRITTEN. The file is appended to, so the
+        # decisions that were taken back stay in it and this is what makes them readable as taken
+        # back; `as_transcript` applies it. A recording that quietly dropped them would be the one
+        # way this file could lie about a game it recorded faithfully.
+        self.recording.event("turn_taken_back", kept=int(kept))
         return self.described()
 
     # ---------------------------------------------------------------- reading
@@ -254,6 +279,11 @@ class BoardServer(ThreadingHTTPServer):
             session.decide(kind, decision_id, role=role)
         except LookupError as miss:
             raise Refused(str(miss)) from miss
+        # AFTER THE ENGINE HAS TAKEN IT, so the file holds decisions that were made and not ones
+        # that were merely sent. A refusal above leaves nothing behind, which is right: the game
+        # did not move.
+        taken = session.transcript.decisions
+        self.recording.decision(len(taken) - 1, taken[-1])
         return self.described()
 
 

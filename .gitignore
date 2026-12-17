@@ -14,6 +14,11 @@ venv/
 outputs/
 searches/
 replays/
+# AND EVERY GAME THAT WAS PLAYED. `replays/` holds positions cut by hand to start FROM;
+# `recordings/` holds games that happened -- one JSON Lines file each, written as they are
+# played. They are saves, reports and the raw material for mining bugs out of generated games,
+# and not one of them belongs in the history of the rules they were played under.
+recordings/
 benchmarks/
 tools/ui_debug/generated/*.html
 tools/ui_debug/generated/*.svg
