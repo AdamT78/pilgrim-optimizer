@@ -1812,6 +1812,8 @@ function dressBuildings(rec){
       name: card.name,
       text: card.text,
       stone: card.stone,
+      // AND WHAT IT IS WORTH GIVEN AWAY, which the donation line says and nothing else reads.
+      vp: card.vp,
       level: card.level,
       liveRound: row.live_round,
       owner: row.owner,
@@ -11974,9 +11976,18 @@ function nameLine(){
   //
   // THE PRICE IS THE ENGINE'S, off the building's own row, which is where the card gets the
   // same number. It stands here because it is what the next press is about to spend.
+  //
+  // AND A DONATION HAS NO PRICE, WHICH IS THE OTHER HALF OF THE SAME SENTENCE. It said
+  // "cost: 1 stone" over a gift, which is wrong about what leaves the player -- nothing does --
+  // and silent about what the gift is for. What a donation is worth is victory points at the
+  // end of the game, published per building like the stone cost and carried beside it.
   if (S.named){
     var b = buildingById(S.named);
     if (!b) return null;
+    if (q === "donated_building"){
+      return head + " \u2014 " + GEO.lines.donatedBuildingVp
+               .replace("%s", b.name).replace("%s", String(b.vp));
+    }
     return head + " \u2014 " + GEO.lines.namedBuildingCost
              .replace("%s", b.name).replace("%s", stoneCost(b.stone));
   }

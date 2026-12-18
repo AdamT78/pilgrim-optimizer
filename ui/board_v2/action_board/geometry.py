@@ -1494,6 +1494,11 @@ LINES = {
     "namedBuildingCost": "%s (cost: %s)",
     "stoneOne": "1 stone",
     "stoneMany": "%s stones",
+    # AND THE DONATION'S OWN, WHICH IS NOT A PRICE AT ALL. Giving a building away costs nothing
+    # and is worth victory points at the end -- so a donation wearing the build's "cost: 1
+    # stone" was wrong twice over, about what leaves the player and about what arrives. The
+    # number is the catalogue's `donation_vp`, carried like the stone cost beside it.
+    "donatedBuildingVp": "%s (for %s VP)",
     # AND WHY A PRESS NAMED NOTHING. The board lights what may be chosen, so this is the answer
     # to a press on something else; a press that quietly did nothing would read as one the board
     # had missed.

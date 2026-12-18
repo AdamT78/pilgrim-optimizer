@@ -20884,6 +20884,54 @@ def test_a_draw_that_falls_over_is_watched_and_not_caught(tmpl):
         "reporting trouble dropped what the line already carried: %r" % said["line"])
 
 
+def test_what_a_donation_is_worth_travels_from_the_catalogue_to_the_row(gen, tmpl):
+    """The line says "(for 2 VP)" and the number has to be the game's, not the page's.
+
+    DOUBLING THE LEVEL WOULD HAVE WORKED AND IS NOT WHAT THIS DOES. Across all 24 the donation
+    is twice the level, exactly as the stone cost IS the level -- and both of those are facts
+    the catalogue states per building and `pilgrim/rules/buildings.py` refuses to contradict.
+    A page that multiplied would hold an opinion about a rule it cannot see, and would keep
+    holding it after the rule moved.
+
+    SO THE GUARD FOLLOWS THE NUMBER ALL THE WAY: configs/buildings.json to the catalogue the
+    build writes, and the catalogue through the page's own dressing onto the row the line
+    reads. The sentence itself is tested beside the donation's other wording, in node.
+
+    Falsify: drop `vp` from the catalogue card; drop it from the row; let the two disagree.
+    """
+    stated = {entry["id"]: int(entry["donation_vp"])
+              for entry in json.loads((ROOT / "configs" / "buildings.json")
+                                      .read_text(encoding="utf-8"))["catalogue"]}
+    cards = gen.catalogue_cards()
+    missing = sorted(key for key in stated if "vp" not in cards.get(key, {}))
+    assert not missing, (
+        "the catalogue the page is built with says nothing about what these are worth "
+        "donated: %s" % ", ".join(missing))
+    wrong = sorted(key for key, worth in stated.items() if cards[key]["vp"] != worth)
+    assert not wrong, (
+        "the catalogue card disagrees with configs/buildings.json about the donation: %s"
+        % ", ".join(wrong))
+
+    rows = _building_rows()
+    assert rows, "the stack dressed to nothing, so this proves nothing about a row"
+    for row in rows:
+        assert row.get("vp") == stated[row["id"]], (
+            "%s reaches the row worth %r and the game says %r"
+            % (row["id"], row.get("vp"), stated[row["id"]]))
+
+    # ---- AND IT IS READ AND NOT WORKED OUT, which the numbers above cannot show. Every
+    # donation in this catalogue IS twice the level, so a page that multiplied would agree
+    # with the game everywhere and be wrong the moment one building did not -- the same
+    # reason the season clock is read rather than divided. So the dressing is asked how it
+    # got the number, in the one place it copies it.
+    read = _code(_function(tmpl, "dressBuildings"))
+    assert "vp: card.vp" in read, (
+        "the row no longer takes the donation straight off the catalogue card:\n%s" % read)
+    assert not re.search(r"vp:[^,\n]*level", read), (
+        "the page is working the donation out from the level instead of reading it:\n%s"
+        % read)
+
+
 @needs_node
 def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
     """"Donate Building - choose a building" over a player who has never built one.
@@ -20927,7 +20975,10 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         "var READING = {at: {value: 2, bonus: null, silver: 0}};",
         "function readingFor(q){ return q ? READING.at : null; }",
         "function sowKey(){ return 'at'; }",
-        "function buildingById(id){ return {id: id, name: 'Chapel', stone: 1}; }",
+        # THE ROW THE PAGE JOINS TO THE CATALOGUE, with both of a building's numbers on it:
+        # what it costs to put up and what giving it away is worth. The two sentences below
+        # take one each, and a stub carrying only the cost could not tell them apart.
+        "function buildingById(id){ return {id: id, name: 'Chapel', stone: 1, vp: 2}; }",
         "var CATALOGUE = {}, ACTIVITIES = {};",
         _function(tmpl, "openNameAsk"),
         _function(tmpl, "namedOnOffer"),
@@ -20950,7 +21001,9 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         var said = at("construct_building", [{answers: {built: "mill"}}]);
         READING.at = was; return said; })(),
       named: (S.named = "chapel",
-              at("construct_building", [{answers: {built: "chapel"}}]))
+              at("construct_building", [{answers: {built: "chapel"}}])),
+      namedDonation: at("give_alms_donate_building",
+                        [{answers: {donated_building: "chapel"}}])
     })""")
 
     head = "Donate Building (" + lines["dutyValue"].replace("%s", "2") + ")"
@@ -20993,6 +21046,17 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
     want = want.replace("%s", lines["stoneOne"], 1)
     assert said["named"] == head + " \u2014 " + want, (
         "a named building is not confirmed on the line: %r" % said["named"])
+    # ---- AND A DONATION IS CONFIRMED BY WHAT IT IS WORTH, NOT BY WHAT IT COSTS. Giving a
+    # building away costs nothing, so "cost: 1 stone" over a donation was wrong about what
+    # leaves the player and said nothing about what the player gets. The number is the
+    # catalogue's donation_vp, carried onto the row beside the stone cost.
+    gift = lines["donatedBuildingVp"].replace("%s", "Chapel", 1).replace("%s", "2", 1)
+    assert said["namedDonation"] == head + " \u2014 " + gift, (
+        "a named donation is not confirmed by what it is worth: %r" % said["namedDonation"])
+    assert "cost" not in said["namedDonation"], (
+        "a donation is still priced in stone: %r" % said["namedDonation"])
+    assert said["namedDonation"] != said["named"], (
+        "the two questions confirm a building with the same sentence")
 
 
 @needs_node
