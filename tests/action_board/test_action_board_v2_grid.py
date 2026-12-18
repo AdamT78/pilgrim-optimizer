@@ -10046,6 +10046,10 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         "function liveStillOffered(){ return []; }",
         _function(tmpl, "paysFor"),
         _function(tmpl, "hireIsImplied"),
+        # NOTHING PAID FOR YET, which is the state every row below is drawn in. The line names
+        # the resource a wildcard hire was answered with, and `S.pay` is where that answer is
+        # kept; an empty one is a card nobody has paid for.
+        "var S = {pay: {}};",
         _function(tmpl, "buildingTerms"),
         "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
         "               o.donated = !!o.donated; return o; }",
@@ -10153,7 +10157,7 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         _function(tmpl, "panelShowing"),
         'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
         '    PANEL_FACTS = "facts";',
-        'function render(){ CALLS.push("render"); }',
+        'function render(){ CALLS.push("render"); } function drawPlayerBoard(){}',
         _function(tmpl, "pickBuilding"),
         _function(tmpl, "closeBuildingPanel"),
         "function step(f){ CALLS = []; SAID = null; f();"
@@ -14374,7 +14378,7 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         '    PANEL_OPENING = "opening", PANEL_FACTS = "facts";',
         "function openNameAsk(){ return null; }",
         _function(tmpl, "panelShowing"),
-        "function render(){}",
+        "function render(){} function drawPlayerBoard(){}",
         _function(tmpl, "pickBuilding"),
     ]), "(function(){ pickBuilding('guild'); var same = BUILDING_SEL;"
         " pickBuilding('kogge'); return {same: same, other: BUILDING_SEL}; })()")
@@ -14416,6 +14420,10 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         "function liveStillOffered(){ return []; }",
         _function(tmpl, "paysFor"),
         _function(tmpl, "hireIsImplied"),
+        # NOTHING PAID FOR YET, which is the state every row below is drawn in. The line names
+        # the resource a wildcard hire was answered with, and `S.pay` is where that answer is
+        # kept; an empty one is a card nobody has paid for.
+        "var S = {pay: {}};",
         _function(tmpl, "buildingTerms"),
         "function row(o){ return {donated: !!o.donated, liveRound: o.liveRound || 4,"
         "   reason: o.reason === undefined ? null : o.reason,"
@@ -14594,6 +14602,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         _function(tmpl, "inEffectFor"),
         "function paintBuildingSites(){}",
         "function drawRoundPanel(){}",
+        "function drawPlayerBoard(){}",
         "function setStatus(){}",
         # AND THE PRESS ASKS WHAT THE TURN NOW PAYS, counted here so the harness can say it did.
         "var ASKED_PAY = 0;",
@@ -17925,7 +17934,7 @@ def test_what_pays_for_a_hire_is_asked_only_where_the_offers_disagree(tmpl):
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "hirePaymentAsk"),
         _function(tmpl, "payForHire"),
-        "function drawRoundPanel(){} function setStatus(){}",
+        "function drawRoundPanel(){} function setStatus(){} function drawPlayerBoard(){}",
         "var LIVE_TURN = %s;" % json.dumps(offers),
     ])
     got = _node(pre, """(function(){
@@ -18058,6 +18067,10 @@ def test_a_hire_every_remaining_turn_makes_is_said_and_not_offered(tmpl, geo):
         "function liveStillOffered(){ return LIVE; }",
         _function(tmpl, "paysFor"),
         _function(tmpl, "hireIsImplied"),
+        # NOTHING PAID FOR YET, which is the state every row below is drawn in. The line names
+        # the resource a wildcard hire was answered with, and `S.pay` is where that answer is
+        # kept; an empty one is a card nobody has paid for.
+        "var S = {pay: {}};",
         _function(tmpl, "buildingTerms"),
         "var CARD = {sourceType: 'live_market_hire', usable: true, liveRound: 1,"
         "            hireResource: 'silver', hireCost: 1, id: 'well'};",
@@ -18113,7 +18126,8 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         "var HIRED = {};",
         "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}]};",
         "function seatIndexOf(){ return 0; }",
-        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
+        " function drawPlayerBoard(){}",
         # AND WHAT THE TURN NOW PAYS IS RE-READ, because hiring is how a payout changes. Counted
         # rather than stubbed silently, so the press's own asking is witnessed below.
         "var ASKED_PAY = 0;",
@@ -18179,44 +18193,118 @@ def test_the_press_that_names_a_card_is_drawn_only_where_a_box_asks_for_one(tmpl
         "the named card is not marked, so the board forgets which was pressed:\n%s" % drawn)
 
 
-def test_the_payment_presses_stand_where_the_hire_press_stands(tmpl):
-    """Falsified by a second opinion about how a plate is sized or how three drawings share it.
+@needs_node
+def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
+    """The three resource drawings left the card's corner, where they stood on the hire mark.
 
-    THE SPACING IS THE COUNTERS' OWN. `titheTrio` is what lays a cornucopia's three out on a tile;
-    this is the same question in a smaller frame, and a second spelling of it here would drift the
-    day that arithmetic is retuned.
+    THE CORNER HELD TWO QUESTIONS AND SAID IT HELD ONE. The comment beside the call claimed the
+    hire press and the payment are never asked at once -- pressing Hire takes the card, so the
+    press is gone from it -- and the payment question does not wait for that press: it is live
+    while some standing offer pays for the building, which is before anybody has reached for it.
+    So a card for a hire the Merchant would take any resource for drew three pictures on top of
+    the hire icon. Reported from a game.
 
-    AND THE PLATE IS A DUTY PLATE, exactly as the hire press's is -- its height, its corner and
-    its padding all read from the same three places, so the one guard above and this one are
-    making the same claim about two controls.
+    SO IT MOVED TO WHERE SPENDING IS ALREADY ANSWERED. Give Alms asks what you pay by lighting
+    your own counters; this is the same question about a smaller amount, and one gesture for
+    "spend this" beats two in two places. The corner empties rather than being rearranged.
 
-    AND THEY ARE DRAWN ONLY WHERE THE QUESTION IS LIVE, which is `hirePaymentAsk` answering: the
-    function that decides is the one the filter reads, not a test of its own.
+    ONE CARD IS OPEN AT A TIME, which is what makes a press on a counter unambiguous: the panel
+    holds one building and the press answers for that one. A turn hiring a second building opens
+    that card and is asked again.
+
+    AND THE RECORD WENT WITH IT. The lit drawing was the only thing on the board that said what
+    a hire was being paid with, which is why all three had to stay after the choice was made.
+    The terms line says it now -- "Hire: 1 wheat to the bank" -- so the question closes when it
+    is answered, as every other payment on this board does.
+
+    Falsify: ask before the hire is taken; keep asking after it is answered; ask about a card
+    that is not open; give the counters a second look of their own; leave the answer unsaid.
     """
-    drawn = _code(_function(tmpl, "drawHirePayPresses"))
-    assert "hirePaymentAsk(b.id)" in drawn, (
-        "the presses are drawn from something other than the live question:\n%s" % drawn)
-    assert "if (!want) return;" in drawn, (
-        "the presses are drawn even where nothing is being asked:\n%s" % drawn)
-    assert "titheTrio(" in drawn, (
-        "the three are laid out by arithmetic of their own rather than by the one the counters "
-        "use:\n%s" % drawn)
-    assert "plateHeight()" in drawn, (
-        "the ground is sized from something other than a duty plate's own height:\n%s" % drawn)
-    assert "GEO.ribbon.radius" in drawn, (
-        "the corner is not the one every other plate wears:\n%s" % drawn)
-    assert 'IMAGES["tithe:" + r]' in drawn, (
-        "the resource drawings are not the board's own:\n%s" % drawn)
-    # AND THE ONE PRESSED WEARS THE CLASS THAT KEEPS IT BRIGHT, which is the only record of what
-    # was paid once the question has been answered.
-    assert 'S.pay[b.id] === r' in drawn and 'classList.add("on")' in drawn, (
-        "the pressed resource is not marked, so the card forgets what the hire was paid "
-        "with:\n%s" % drawn)
-    rule = _rule(tmpl, ".mark.on")
-    assert rule == {"filter": "brightness(1.12)"}, (
-        "the pressed mark is lit by something other than the brightness every other chosen mark "
-        "on this board wears: %s" % rule
-    )
+    src = tmpl
+    assert "drawHirePayPresses" not in src, (
+        "the three payment drawings are still drawn in the card's corner, where they stand on "
+        "the hire mark")
+
+    # ---- THE COUNTERS ASK IT, AND THEY ASK IT THE WAY THE ALMS PAYMENT DOES.
+    panel = _code(_function(src, "drawPlayerBoard"))
+    assert "hirePayWants(key)" in panel and "hirePayClick" in panel, (
+        "the stocks do not carry the hire's payment question:\n%s" % panel)
+    for shared in ('cell.classList.add("pm-pay")', 'el("div", "pm-paybox", null, cell)'):
+        assert panel.count(shared) == 2, (
+            "the two payments do not wear the same box, so the board asks `spend this` in two "
+            "voices: %r appears %d times" % (shared, panel.count(shared)))
+
+    # ---- AND WHAT THEY ASK IS THE PAGE'S OWN QUESTION, RUN.
+    said = _node("\n".join([
+        'var PANEL_CARD = "card", PANEL_FACTS = "facts";',
+        'var SHOWING = PANEL_CARD;',
+        "function panelShowing(){ return SHOWING; }",
+        'var BUILDING_SEL = "well";',
+        'var ROWS = [{id: "well"}, {id: "mill"}];',
+        "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
+        "  if (ROWS[i].id === id) return ROWS[i]; return null; }",
+        "var S = {hire: null, pay: {}};",
+        # THE QUESTION ITSELF IS STUBBED AND HAS A GUARD OF ITS OWN. What is asked here is WHEN
+        # the counters carry it, not which resources the offers leave standing.
+        'function hirePaymentAsk(id){ return id === "well" ? ["wheat", "stone"] : null; }',
+        "var IMPLIED = false;",
+        "function hireIsImplied(){ return IMPLIED; }",
+        _function(src, "hirePayAsk"),
+        _function(src, "hirePayWants"),
+    ]), """({
+      looking: hirePayAsk(),
+      hired: (S.hire = "well", hirePayAsk()),
+      wantsWheat: hirePayWants("wheat"),
+      wantsPiety: hirePayWants("piety"),
+      answered: (S.pay.well = "wheat", hirePayAsk()),
+      elsewhere: (S.pay = {}, BUILDING_SEL = "mill", hirePayAsk()),
+      shut: (BUILDING_SEL = "well", SHOWING = PANEL_FACTS, hirePayAsk()),
+      impliedWithNoPress: (SHOWING = PANEL_CARD, S.hire = null, IMPLIED = true, hirePayAsk())
+    })""")
+    assert said["looking"] is None, (
+        "the counters box themselves for a card nobody has hired: %s" % said["looking"])
+    assert said["hired"] == {"id": "well", "want": ["wheat", "stone"]}, (
+        "the hire does not open the question on the counters: %s" % said["hired"])
+    assert said["wantsWheat"] is True and said["wantsPiety"] is False, (
+        "the boxes are not the resources the offers would take: %s" % said)
+    assert said["answered"] is None, (
+        "the question stays open after it is answered, so the boxes never go: %s"
+        % said["answered"])
+    assert said["elsewhere"] is None, (
+        "the counters answer for a card that is not open: %s" % said["elsewhere"])
+    assert said["shut"] is None, (
+        "the counters keep asking with no card open at all: %s" % said["shut"])
+    assert said["impliedWithNoPress"] is not None, (
+        "a hire every remaining turn makes has no press to wait for and is never asked about: "
+        "%s" % said["impliedWithNoPress"])
+
+    # ---- AND THE LINE CARRIES THE ANSWER, RUN, which is what let the question close. Reading
+    # the source for `S.pay` is not enough: a line that looks the answer up and then prints the
+    # wildcard anyway reads exactly the same.
+    line = _node("\n".join([
+        'var TITHE = {wild: "cornucopia"};',
+        "function arrivedYet(){ return true; }",
+        'function buildingPayee(){ return "to the bank"; }',
+        "function hireIsImplied(){ return false; }",
+        "var BUILDING_REASON_USED = %s;" % _decl(src, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(src, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(src, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        "var S = {pay: {}};",
+        "var CARD = {id: 'well', donated: false, reason: null, liveRound: 1,"
+        "            sourceType: 'live_market_hire', usable: true,"
+        "            hireResource: 'cornucopia', hireCost: 1};",
+        _function(src, "buildingTerms"),
+    ]), """({
+      unanswered: buildingTerms(CARD),
+      answered: (S.pay.well = "wheat", buildingTerms(CARD))
+    })""")
+    assert line["unanswered"] == "Hire: any 1 resource to the bank", (
+        "the wildcard no longer says it will take anything: %r" % line["unanswered"])
+    assert line["answered"] == "Hire: 1 wheat to the bank", (
+        "the line does not say what the hire was paid with, so nothing on the board does: %r"
+        % line["answered"])
+
 
 
 @needs_node
@@ -18587,7 +18675,8 @@ def _named_prelude(tmpl, offers) -> str:
         " hire: null, pay: {}};",
         'var TITHE_SLOT = "tithe";',
         "function render(){} function sfx(){} function sfxWake(){} function dutyActionChosen(){}",
-        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
+        " function drawPlayerBoard(){}",
         "function allocMoved(){ return false; } function almsPaid(){ return false; }",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "forgetIdsUnder"),
@@ -18760,7 +18849,8 @@ def _ability_prelude(tmpl, offers) -> str:
         'var SAID = {resolution: "taxation", step: null, tithe: null};',
         "function chosenResolution(){ return SAID; }",
         "function render(){} function sfx(){} function sfxWake(){}",
-        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
+        " function drawPlayerBoard(){}",
         "function allocMoved(){ return false; } function almsPaid(){ return false; }",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "forgetIdsUnder"),
@@ -18954,7 +19044,7 @@ def test_a_committed_step_is_narrowed_and_sent_like_a_turn(tmpl):
             _step_offer("move a serf", "pulpit"),
         ]),
         "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
-        "function drawRoundPanel(){} function setStatus(){}",
+        "function drawRoundPanel(){} function setStatus(){} function drawPlayerBoard(){}",
         _function(tmpl, "liveStepOffers"),
         _function(tmpl, "stepsStillOffered"),
         _function(tmpl, "stepMade"),
@@ -19339,7 +19429,8 @@ def _hire_press_prelude(tmpl, geo):
     assert 'slot: null' in pre, "the harness must open with no action chosen"
     return "\n".join([
         pre,
-        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
+        " function drawPlayerBoard(){}",
         # AND WHAT THE BOARD SAYS, KEPT RATHER THAN THROWN AWAY. Putting a hire down is a
         # thing the board does to a decision the player made, and the note line is where it
         # says so -- so a harness that threw it away could not see whether it was said.
