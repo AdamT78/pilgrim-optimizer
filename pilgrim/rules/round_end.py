@@ -14,7 +14,6 @@ from pilgrim.rules.buildings import (
     apply_building_hire_payment,
     building_ability_source,
     building_live_round,
-    is_building_live,
 )
 from pilgrim.rules.merchant import CORNUCOPIA_COUNTER, trade_route_income_resource
 from pilgrim.rules.validation import TransitionValidationError
@@ -669,16 +668,40 @@ def _confession_box_source_label_for_ability_source(source: BuildingAbilitySourc
     )
 
 
+def _round_the_confession_boxes_belong_to(state: GameState) -> int:
+    """The round the Confession Box phase is part of: the one that has just been played.
+
+    ROUND_ADVANCE sits ABOVE CONFESSION_BOXES in ROUND_END_SEQUENCE, so by the time the boxes are
+    asked `state.round_number` already names the round to come. Asking liveness of that number
+    hands the phase a building that has not arrived yet: a box live from round 3 was offered at
+    the end of round 2, because the end of round 2 runs under round 3's clock.
+
+    A round end belongs to the round it closes, and so do the buildings it may reach. That is the
+    same rule the board draws by -- a building arriving next round stays grey until that round
+    starts -- stated here for the one round-end step that asks a player about a building.
+
+    The subtraction is the only way to say it: nothing in the position records which round just
+    ended, and the phase is reached from two directions (the step that opens it and every answer
+    that walks it on), so a number carried in from the caller would have to be carried twice.
+    """
+    return max(1, state.round_number - 1)
+
+
 def _confession_box_source_is_live_for_start_player_phase(
     state: GameState,
     source: BuildingAbilitySource,
 ) -> bool:
-    if source.source_type not in {"own_active", "opponent_active_hire"}:
-        return True
+    """Whether the box this source reaches was standing in the round that just ended.
+
+    EVERY SOURCE IS ASKED, the market included. This used to let `live_market_hire` through
+    unexamined on the grounds that `building_ability_source` had already refused a market building
+    that was not live -- true, but it refused it against the round to come, which is exactly the
+    round that is wrong here.
+    """
     live_round = building_live_round(state, _BUILDING_CONFESSION_BOX)
     if live_round is None:
         return True
-    return is_building_live(state, _BUILDING_CONFESSION_BOX)
+    return _round_the_confession_boxes_belong_to(state) >= live_round
 
 
 def _clockwise_tie_break(

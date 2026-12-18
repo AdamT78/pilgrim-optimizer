@@ -1915,7 +1915,12 @@ def test_conversions_playtest_reaches_metadata_driven_alms_season_end() -> None:
             break
         state = result.state
 
-    assert season_end_action_count == 16
+    # FIFTEEN AND NOT SIXTEEN SINCE THE BOXES LEARNED WHICH ROUND THEY BELONG TO. One
+    # Confession Box question in this playtest was asked at the end of the round BEFORE the
+    # box arrived, and is not asked at all now -- so the walk reaches the same season end
+    # one action sooner. The turn and the round below are untouched, which is the point:
+    # what changed is a question nobody should have been asked, not where the season ends.
+    assert season_end_action_count == 15
     assert season_end_game_turn == 6
     assert state.timing.round_number == 5
     assert {
