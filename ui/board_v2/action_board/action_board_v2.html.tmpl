@@ -4173,11 +4173,54 @@ function hirePaymentAsk(id){
   return TITHE.order.filter(function(r){ return seen[r]; });
 }
 
+// AND WHERE THAT QUESTION IS ASKED, WHICH IS THE PLAYER'S OWN STOCKS AND NOT THE CARD.
+//
+// IT WAS THREE DRAWINGS IN THE CARD'S CORNER and they stood on top of the hire mark, because the
+// corner was said to hold one question at a time and holds two: the payment is live from the
+// moment some standing offer pays for the building, which is before anybody has pressed Hire.
+// Reported from a game -- three resources drawn over the hire icon.
+//
+// SO IT MOVED TO WHERE PAYING ALREADY HAPPENS. Give Alms asks what you spend by lighting your own
+// counters, and this is the same question about a smaller amount; one gesture for "spend this"
+// beats two in two places, and the corner empties instead of being rearranged.
+//
+// ONE CARD IS OPEN AT A TIME, which is what makes this unambiguous: the panel holds one building
+// and the press answers for that one. A turn that hires a second building opens that card and
+// asks again.
+//
+// AND NOT UNTIL THE HIRE IS TAKEN. The question is live before the press -- the offers that pay
+// for this building are still standing whether or not anybody reached for it -- and stocks that
+// boxed themselves while a player was merely reading a card would be asking about a building
+// nobody has taken. `hireIsImplied` is the one case with no press to wait for: every offer left
+// hires it, so the payment is the turn's whether it was asked for or not.
+function hirePayAsk(){
+  var b = buildingById(BUILDING_SEL);
+  if (!b || panelShowing() !== PANEL_CARD) return null;
+  if (S.hire !== b.id && !hireIsImplied(b)) return null;
+  // AND AN ANSWERED QUESTION IS NOT ONE. The lit drawing used to be the only record of what was
+  // paid, so the three had to stay; the terms line says it now, which is where a price belongs.
+  if (S.pay[b.id]) return null;
+  var want = hirePaymentAsk(b.id);
+  return want ? {id: b.id, want: want} : null;
+}
+
+// WHETHER THIS STOCK IS ONE THE OPEN CARD WOULD TAKE. The alms box asks `almsWantsMore`; this is
+// that question for a hire, and the two are read in the same place for the same reason.
+function hirePayWants(key){
+  var q = hirePayAsk();
+  if (!q) return false;
+  for (var i = 0; i < q.want.length; i++) if (q.want[i] === key) return true;
+  return false;
+}
+
 // AND SAYING IT, WHICH IS ONE PRESS LIKE THE HIRE ITSELF. Redo turn is the way back, as it is for
 // every other answer this board keeps.
 function payForHire(id, resource){
   S.pay[id] = resource;
   drawRoundPanel();
+  // AND THE BOARD THE PRESS WAS MADE ON, because the boxes are gone the moment it is answered
+  // and the panel that drew them is not the one above.
+  drawPlayerBoard();
   setStatus();
   return true;
 }
@@ -4340,44 +4383,6 @@ function drawNamePress(e, f, b){
   });
 }
 
-// AND DRAWING THE THREE, IN THE PLATE AND BY THE SAME ARITHMETIC THE COUNTERS USE. titheTrio is
-// what lays out a cornucopia's three on a tile; a second spelling of that spacing here would be a
-// second opinion about how three drawings share a frame.
-function drawHirePayPresses(e, f, b){
-  var want = b ? hirePaymentAsk(b.id) : null;
-  if (!want) return;
-  var B = GEO.buildings, side = B.hire, pad = GEO.marks.pad, plate = plateHeight();
-  var wide = plate * want.length;
-  var ground = el("div", "iplate hplate",
-                  {left: px(f.width - B.padX - wide), top: px(f.height - B.padY - plate),
-                   width: px(wide), height: px(plate),
-                   borderRadius: px(GEO.ribbon.radius)}, e);
-  var shapes = want.map(function(r){ return SHAPES["tithe:" + r] || 1; });
-  var seats = titheTrio({x: 0, y: 0, w: wide, h: plate}, shapes, side) || [];
-  want.forEach(function(r, i){
-    var at = seats[i] || {x: pad + i * (side + pad), y: pad, w: side, h: side};
-    var press = el("div", "mark hirepay",
-                   {left: px(at.x), top: px(at.y), width: px(at.w), height: px(at.h)}, ground);
-    press.dataset.mark = "hirepay";
-    press.dataset.hirePay = b.id;
-    press.dataset.payResource = r;
-    press.title = "Pay with " + r;
-    var src = IMAGES["tithe:" + r];
-    if (src){
-      var im = document.createElement("img");
-      im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
-      press.appendChild(im);
-      press.classList.add("filled");
-    } else press.classList.add("empty");
-    if (S.pay[b.id] === r) press.classList.add("on");
-    press.addEventListener("click", function(ev){
-      ev.stopPropagation();
-      sfxWake(); sfx("select");
-      payForHire(b.id, r);
-    });
-  });
-}
-
 // WHETHER ANY TURN STILL ON OFFER HIRES THIS BUILDING.
 //
 // MEASURED WITHOUT THE HIRE'S OWN ANSWER, for the reason liveValuesOf gives: under its own answer
@@ -4414,6 +4419,9 @@ function takeHireOf(id){
   // AND WHATEVER IS BEING READ, because a hire changes the words in the panel: the terms line
   // stops offering a price and says the building is in effect for the rest of the turn.
   drawRoundPanel();
+  // AND THE PLAYER'S OWN COUNTERS, because a hire that may be paid for in more than one resource
+  // asks its question there: this press is what opens it.
+  drawPlayerBoard();
   // AND WHAT THE TURN NOW PAYS, because hiring is how a payout changes: the Well's turn and the
   // turn without it are two offers with two payouts, and this press is what narrows between them.
   askReadings();
@@ -4819,8 +4827,12 @@ function buildingTerms(b){
     // the generator rather than written here. The board's own label for it is "Cornucopia
     // (wild resource)", which is right beside an icon and far too long inside a line that
     // already names a payee -- so this line says what it means instead of what it is called.
+    // AND ONCE THE WILDCARD HAS BEEN ANSWERED THE LINE SAYS WHAT IT WAS ANSWERED WITH. The lit
+    // drawing on the card used to be the only record of that, which is why three of them stayed
+    // on screen after the choice was made; a price belongs in the line that states the price.
+    var paid = S.pay[b.id];
     var what = b.hireResource === TITHE.wild
-             ? "any " + b.hireCost + " resource"
+             ? (paid ? b.hireCost + " " + paid : "any " + b.hireCost + " resource")
              : b.hireCost + " " + b.hireResource;
     // AND A HIRE EVERY REMAINING TURN MAKES IS NOT AN OFFER EITHER. It is the live-question
     // rule's first clause said on a card: where the offers agree, nothing is asked and the
@@ -5207,6 +5219,10 @@ function drawPlayerBoard(){
   // AND WHETHER IT IS BEING ASKED FOR A PAYMENT, which is the same gate for the same reason: an
   // opponent's board takes no press, and their stocks are not what this turn spends.
   var paying = !!(seat.acting && almsQuestion());
+  // AND THE OTHER PAYMENT THESE COUNTERS ANSWER, which is a hire the Merchant will take any
+  // resource for. Two questions and one gesture: see hirePayAsk for why it is asked here and
+  // not in the corner of the card it is about.
+  var payingHire = !!(seat.acting && hirePayAsk());
   // THE VILLAGE IS NOT ONE OF ALLOCATION'S SPACES. It holds serfs, and Ordination is what makes
   // one an acolyte; the engine's AllocationMove names the abbey and the six activities only.
   [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy, null],
@@ -5313,6 +5329,13 @@ function drawPlayerBoard(){
       cell.dataset.alms = key;
       el("div", "pm-paybox", null, cell);
       cell.addEventListener("click", almsClick);
+    } else if (payingHire && hirePayWants(key)){
+      // THE SAME BOX AND THE SAME CLASS, because it is the same question. A second look for the
+      // second payment would be the board asking "spend this" in two voices.
+      cell.classList.add("pm-pay");
+      cell.dataset.hirePay = key;
+      el("div", "pm-paybox", null, cell);
+      cell.addEventListener("click", hirePayClick);
     }
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = store[0] + " ";
@@ -5368,6 +5391,17 @@ function allocClick(ev){
 function almsClick(ev){
   ev.stopPropagation();
   almsPress(ev.currentTarget.dataset.alms);
+}
+
+// AND THE HIRE'S, WHICH READS THE QUESTION AGAIN RATHER THAN REMEMBERING WHICH CARD IT WAS. The
+// card can be closed and another opened between the draw and the press, and the building the
+// press pays for is whichever one the panel is asking about now.
+function hirePayClick(ev){
+  ev.stopPropagation();
+  var q = hirePayAsk();
+  if (!q) return;
+  sfxWake(); sfx("select");
+  payForHire(q.id, ev.currentTarget.dataset.hirePay);
 }
 
 // WHICH KIND OF THING HOLDS SLOT k.
@@ -5983,11 +6017,19 @@ function pickBuilding(id){
     nameTheBuilding(id);
   }
   render();
+  // AND THE PLAYER'S OWN COUNTERS, BECAUSE WHICH CARD IS OPEN IS WHAT THEY ARE ASKING ABOUT. A
+  // hire paid in any resource puts its question on the stocks, and the card open in the panel is
+  // the building it is about -- so opening another card moves the question with it. render()
+  // does not redraw that panel and is not made to: it runs on every press on this board.
+  drawPlayerBoard();
 }
 
 function closeBuildingPanel(){
   BUILDING_SEL = null;
   render();
+  // AND THE STOCKS PUT THEIR BOXES DOWN WITH IT, for the reason above: no card open is no
+  // building to pay for.
+  drawPlayerBoard();
 }
 
 function drawBuildingCard(box, f){
@@ -6024,10 +6066,10 @@ function drawBuildingCard(box, f){
   // frame it used to stand in is gone, and a press on a site would be a second control in a slot
   // meant to hold an engraving and a name.
   drawHirePress(panel, f, b);
-  // AND WHAT PAYS FOR IT STANDS WHERE THE HIRE STOOD. The two are never asked at once -- pressing
-  // Hire makes the card the viewer's own and the press is gone from it -- so the corner holds one
-  // question at a time, and the question it holds is the one the turn is still waiting on.
-  drawHirePayPresses(panel, f, b);
+  // AND WHAT PAYS FOR IT IS NOT ASKED HERE AT ALL. It was three drawings in this corner, on top
+  // of the hire mark: the payment question is live before anybody presses Hire, so the corner
+  // held two questions where the comment here said it held one. It is asked on the player's own
+  // counters now, beside the alms payment, which is where spending is already answered.
   // AND THE PRESS THAT NAMES THIS CARD FOR A DONATION OR A CONSTRUCTION, in the same corner. The
   // three never want it at once: a hire press is gone from a card the viewer has taken, a payment
   // is asked only of a card being paid for, and these two are asked only under their own box.
