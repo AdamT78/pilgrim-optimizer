@@ -1396,6 +1396,13 @@ def catalogue_cards() -> dict:
                           # all 24 the stone cost IS the level, so the two are one number and the
                           # one in the player's own units is the one worth drawing.
                           "stone": int(entry["stone_cost"]),
+                          # AND WHAT GIVING IT AWAY IS WORTH, which is the other half of a
+                          # building's price and the one a donation is about. Two, four and six
+                          # by level -- and carried rather than doubled on the page, because the
+                          # catalogue states it per building and pilgrim/rules/buildings.py
+                          # refuses a catalogue where it disagrees with the level. A board that
+                          # multiplied would be a second opinion about a rule it cannot see.
+                          "vp": int(entry["donation_vp"]),
                           "level": entry["level"]}
             for entry in cat}
 

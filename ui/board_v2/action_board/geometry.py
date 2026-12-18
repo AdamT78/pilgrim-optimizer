@@ -1494,6 +1494,11 @@ LINES = {
     "namedBuildingCost": "%s (cost: %s)",
     "stoneOne": "1 stone",
     "stoneMany": "%s stones",
+    # AND THE DONATION'S OWN, WHICH IS NOT A PRICE AT ALL. Giving a building away costs nothing
+    # and is worth victory points at the end -- so a donation wearing the build's "cost: 1
+    # stone" was wrong twice over, about what leaves the player and about what arrives. The
+    # number is the catalogue's `donation_vp`, carried like the stone cost beside it.
+    "donatedBuildingVp": "%s (for %s VP)",
     # AND WHY A PRESS NAMED NOTHING. The board lights what may be chosen, so this is the answer
     # to a press on something else; a press that quietly did nothing would read as one the board
     # had missed.
@@ -1502,9 +1507,17 @@ LINES = {
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be
-    # wrong about whichever it was not written for. Only the donation has one yet, because
-    # Construct Building is not built; the other keeps `nameABuilding` until it does.
+    # wrong about whichever it was not written for.
     "nothingToDonate": "you have no buildings to donate",
+    # AND THE BUILD'S OWN, WHICH IT WENT WITHOUT FOR ONE RELEASE. Construct Building with nothing
+    # it can put up left the line saying "reading the duty value" for the rest of the turn: the
+    # reading is asked of a question that has no answers on offer, so none was ever coming and
+    # the line waited for it anyway. Reported from a game.
+    #
+    # IT NAMES THE PILE AND NOT THE PURSE. Why nothing can go up -- none live, none affordable,
+    # no slot left -- is the engine's weighing, and the board has only its answer: no turn on
+    # offer names a building. So the sentence says that much and claims no reason for it.
+    "nothingToBuild": "there is nothing you can put up",
     # AND WHAT THE BOARD SAYS WHEN IT PUTS A HIRE BACK DOWN. A hire is pressed before the action
     # is chosen as often as after it, and choosing the action can narrow every turn that hires
     # the building away -- at which point the board stops acting on the press, because a building

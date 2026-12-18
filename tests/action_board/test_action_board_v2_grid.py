@@ -20884,6 +20884,54 @@ def test_a_draw_that_falls_over_is_watched_and_not_caught(tmpl):
         "reporting trouble dropped what the line already carried: %r" % said["line"])
 
 
+def test_what_a_donation_is_worth_travels_from_the_catalogue_to_the_row(gen, tmpl):
+    """The line says "(for 2 VP)" and the number has to be the game's, not the page's.
+
+    DOUBLING THE LEVEL WOULD HAVE WORKED AND IS NOT WHAT THIS DOES. Across all 24 the donation
+    is twice the level, exactly as the stone cost IS the level -- and both of those are facts
+    the catalogue states per building and `pilgrim/rules/buildings.py` refuses to contradict.
+    A page that multiplied would hold an opinion about a rule it cannot see, and would keep
+    holding it after the rule moved.
+
+    SO THE GUARD FOLLOWS THE NUMBER ALL THE WAY: configs/buildings.json to the catalogue the
+    build writes, and the catalogue through the page's own dressing onto the row the line
+    reads. The sentence itself is tested beside the donation's other wording, in node.
+
+    Falsify: drop `vp` from the catalogue card; drop it from the row; let the two disagree.
+    """
+    stated = {entry["id"]: int(entry["donation_vp"])
+              for entry in json.loads((ROOT / "configs" / "buildings.json")
+                                      .read_text(encoding="utf-8"))["catalogue"]}
+    cards = gen.catalogue_cards()
+    missing = sorted(key for key in stated if "vp" not in cards.get(key, {}))
+    assert not missing, (
+        "the catalogue the page is built with says nothing about what these are worth "
+        "donated: %s" % ", ".join(missing))
+    wrong = sorted(key for key, worth in stated.items() if cards[key]["vp"] != worth)
+    assert not wrong, (
+        "the catalogue card disagrees with configs/buildings.json about the donation: %s"
+        % ", ".join(wrong))
+
+    rows = _building_rows()
+    assert rows, "the stack dressed to nothing, so this proves nothing about a row"
+    for row in rows:
+        assert row.get("vp") == stated[row["id"]], (
+            "%s reaches the row worth %r and the game says %r"
+            % (row["id"], row.get("vp"), stated[row["id"]]))
+
+    # ---- AND IT IS READ AND NOT WORKED OUT, which the numbers above cannot show. Every
+    # donation in this catalogue IS twice the level, so a page that multiplied would agree
+    # with the game everywhere and be wrong the moment one building did not -- the same
+    # reason the season clock is read rather than divided. So the dressing is asked how it
+    # got the number, in the one place it copies it.
+    read = _code(_function(tmpl, "dressBuildings"))
+    assert "vp: card.vp" in read, (
+        "the row no longer takes the donation straight off the catalogue card:\n%s" % read)
+    assert not re.search(r"vp:[^,\n]*level", read), (
+        "the page is working the donation out from the level instead of reading it:\n%s"
+        % read)
+
+
 @needs_node
 def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
     """"Donate Building - choose a building" over a player who has never built one.
@@ -20918,10 +20966,19 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         # asked line on this board is the action and what its tile is worth. The reading is
         # the engine's and arrives over /duty.json, so a fixed one stands in here and
         # `dvText` is the page's own.
+        #
+        # AND IT IS REFUSED FOR A QUESTION THAT IS NOT THERE, which the page's own readingFor
+        # does and this stub used to not: it handed a reading back for `null`, so the harness
+        # had a duty value on a board where nameQuestion finds nothing to read one for. That
+        # hid a real fault for a release -- with nothing on offer the live board waited on a
+        # reading that was never coming, and this harness never saw the wait.
         "var READING = {at: {value: 2, bonus: null, silver: 0}};",
-        "function readingFor(){ return READING.at; }",
+        "function readingFor(q){ return q ? READING.at : null; }",
         "function sowKey(){ return 'at'; }",
-        "function buildingById(id){ return {id: id, name: 'Chapel', stone: 1}; }",
+        # THE ROW THE PAGE JOINS TO THE CATALOGUE, with both of a building's numbers on it:
+        # what it costs to put up and what giving it away is worth. The two sentences below
+        # take one each, and a stub carrying only the cost could not tell them apart.
+        "function buildingById(id){ return {id: id, name: 'Chapel', stone: 1, vp: 2}; }",
         "var CATALOGUE = {}, ACTIVITIES = {};",
         _function(tmpl, "openNameAsk"),
         _function(tmpl, "namedOnOffer"),
@@ -20939,21 +20996,47 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
       donateNone: at("give_alms_donate_building", []),
       buildNone: at("construct_building", []),
       buildWith: at("construct_building", [{answers: {built: "mill"}}]),
+      buildWaiting: (function(){
+        var was = READING.at; READING.at = null;
+        var said = at("construct_building", [{answers: {built: "mill"}}]);
+        READING.at = was; return said; })(),
       named: (S.named = "chapel",
-              at("construct_building", [{answers: {built: "chapel"}}]))
+              at("construct_building", [{answers: {built: "chapel"}}])),
+      namedDonation: at("give_alms_donate_building",
+                        [{answers: {donated_building: "chapel"}}])
     })""")
 
     head = "Donate Building (" + lines["dutyValue"].replace("%s", "2") + ")"
     assert said["donateWith"] == head + " \u2014 " + lines["nameABuilding"], (
         "a donation with a building on offer no longer asks for one: %r" % said["donateWith"])
-    assert said["donateNone"] == head + " \u2014 " + lines["nothingToDonate"], (
+    # NOTHING ON OFFER MEANS NO DUTY VALUE EITHER, so the head is bare here and dressed
+    # everywhere else. The sentence below was written for this moment and never reached it on a
+    # real board: with no answers on offer nameQuestion finds nothing, no reading is asked for,
+    # and the line stopped at the missing reading instead. The old harness handed one over for a
+    # question that was not there, which is the whole reason this went a release unseen.
+    assert said["donateNone"] == "Donate Building \u2014 " + lines["nothingToDonate"], (
         "a donation with nothing on offer still asks for a building: %r" % said["donateNone"])
     assert "no buildings" in lines["nothingToDonate"], (
         "the sentence for having none no longer says so: %r" % lines["nothingToDonate"])
-    # ---- AND THE OTHER QUESTION IS NOT GIVEN THE DONATION'S SENTENCE.
-    assert said["buildNone"] == head + " \u2014 " + lines["nameABuilding"], (
+    # ---- AND THE OTHER QUESTION HAS ITS OWN SENTENCE, AND REACHES IT.
+    #
+    # WITH NOTHING ON OFFER THERE IS NO DUTY VALUE EITHER, which is why the head is bare here
+    # and carries the parenthesis everywhere else: the reading is asked of the question, and
+    # the question has no answers to ask about. The line used to stop at that missing reading
+    # and say "reading the duty value" for the rest of the turn -- a wait for something that
+    # was never coming. Reported from a game, where Construct Building with no live building
+    # said exactly that.
+    assert said["buildNone"] == "Donate Building \u2014 " + lines["nothingToBuild"], (
+        "building with nothing on offer does not say so: %r" % said["buildNone"])
+    assert lines["dutyValueReading"] not in said["buildNone"], (
+        "the line is still waiting on a reading nothing will send: %r" % said["buildNone"])
+    assert said["buildNone"] != head + " \u2014 " + lines["nothingToDonate"], (
         "building with nothing on offer is told it has nothing to DONATE: %r"
         % said["buildNone"])
+    # ---- AND THE WAIT IS KEPT WHERE A READING IS ON ITS WAY, which is a question with answers
+    # on offer: that fetch is real and a silent line would read as the press having missed.
+    assert said["buildWaiting"] == "Donate Building \u2014 " + lines["dutyValueReading"], (
+        "the line no longer waits for a reading that is coming: %r" % said["buildWaiting"])
     assert said["buildWith"] == head + " \u2014 " + lines["nameABuilding"], (
         "the build question stopped asking: %r" % said["buildWith"])
     # ---- AND ONCE ONE IS NAMED THE LINE SAYS WHICH, AND WHAT IT COSTS. It used to go
@@ -20963,6 +21046,17 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
     want = want.replace("%s", lines["stoneOne"], 1)
     assert said["named"] == head + " \u2014 " + want, (
         "a named building is not confirmed on the line: %r" % said["named"])
+    # ---- AND A DONATION IS CONFIRMED BY WHAT IT IS WORTH, NOT BY WHAT IT COSTS. Giving a
+    # building away costs nothing, so "cost: 1 stone" over a donation was wrong about what
+    # leaves the player and said nothing about what the player gets. The number is the
+    # catalogue's donation_vp, carried onto the row beside the stone cost.
+    gift = lines["donatedBuildingVp"].replace("%s", "Chapel", 1).replace("%s", "2", 1)
+    assert said["namedDonation"] == head + " \u2014 " + gift, (
+        "a named donation is not confirmed by what it is worth: %r" % said["namedDonation"])
+    assert "cost" not in said["namedDonation"], (
+        "a donation is still priced in stone: %r" % said["namedDonation"])
+    assert said["namedDonation"] != said["named"], (
+        "the two questions confirm a building with the same sentence")
 
 
 @needs_node
