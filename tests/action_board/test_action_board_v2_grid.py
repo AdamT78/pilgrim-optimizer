@@ -14270,6 +14270,102 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
 
 
 @needs_node
+def test_the_buildings_this_turn_can_take_wear_the_gold_the_question_is_asked_in(tmpl):
+    """"Choose a building" lit nothing, so the only way to find out which was to be refused.
+
+    THE REFUSAL EXISTED AND THE INVITATION DID NOT. Press a building the turn cannot put up and
+    the board says so by name; press the one it can and it is named. What was missing is the
+    part that comes first -- which of the twelve the question is about -- and without it a
+    player reads an instruction with no visible answers. Found by playing a Construct turn
+    through the page, which is also the first time one had been played at all.
+
+    GOLD, BECAUSE THAT IS WHAT A QUESTION IS ASKED IN HERE. `var(--line)` is the status line's
+    own ink and the colour a chosen mark wears; a thirteenth hue invented for this would be a
+    new word in a vocabulary that already has one.
+
+    AND IT OUTRANKS THE OWNER WHILE THE QUESTION IS OPEN, because whose a building is is not
+    what is being asked. The round still outranks both: a building that has not arrived is
+    never on offer, so the order only ever decides between gold and a colour -- but drawing one
+    as available while its round is ahead is the one lie this slot cannot afford.
+
+    Falsify: light every building; light none; let the owner's colour win; paint a building
+    that has not arrived.
+    """
+    said = _node("\n".join([
+        'var BUILDINGS = {round: 8, rows: ['
+        '  {id: "chapel", liveRound: 4, owner: null}, {id: "guild", liveRound: 4, owner: 1},'
+        '  {id: "well", liveRound: 9, owner: null}]};',
+        'var S = {seat: "p1", named: null};',
+        'var GEO = {buildings: {wordSize: 14}};',
+        'var BUILDING_SEL = null;',
+        'var HOOD = {order: ["sage", "pewter"]};',
+        "var ASKING = null, ON_OFFER = {};",
+        "function openNameAsk(){ return ASKING; }",
+        "function namedOnOffer(){ return ON_OFFER; }",
+        "var ENGRAVING_SWATCH = %s;" % _decl(tmpl, "ENGRAVING_SWATCH"),
+        "var ENGRAVING_OPEN = %s;" % _decl(tmpl, "ENGRAVING_OPEN"),
+        "var ENGRAVING_WAITING = %s;" % _decl(tmpl, "ENGRAVING_WAITING"),
+        "var ENGRAVING_CHOOSE = %s;" % _decl(tmpl, "ENGRAVING_CHOOSE"),
+        _function(tmpl, "engravingInk"),
+        "function lastChanceNow(){ return false; }",
+        "function heldBy(){ return false; }",
+        "function hiredThisTurn(){ return false; }",
+        'function siteWhen(){ return ""; }',
+        "function setSweep(){}",
+        "function px(n){ return n + \"px\"; }",
+        "function buildingWordSize(){ return 14; }",
+        _function(tmpl, "arrivedYet"),
+        "function shownRound(){ return BUILDINGS.round; }",
+        "function fakeSite(id){ var ink = null;",
+        "  return {dataset: {building: id},",
+        "          classList: {toggle: function(){}, contains: function(){ return false; }},",
+        "          style: {setProperty: function(k, v){ if (k === '--engraving-ink') ink = v; },",
+        "                  getPropertyValue: function(){ return ink; }},",
+        "          setAttribute: function(){},",
+        "          querySelector: function(){ return {}; },",
+        "          ink: function(){ return ink; }}; }",
+        'var SITES = ["chapel", "guild", "well"].map(fakeSite);',
+        "var board = {querySelectorAll: function(){ return SITES; }};",
+        "var document = {documentElement: {style: {setProperty: function(){}}}};",
+        _function(tmpl, "paintBuildingSites"),
+        "function inks(){ paintBuildingSites();",
+        "  var out = {}; SITES.forEach(function(s){ out[s.dataset.building] = s.ink(); });",
+        "  return out; }",
+    ]), """({
+      quiet: inks(),
+      asked: (ASKING = "built", ON_OFFER = {chapel: true}, inks()),
+      twoOnOffer: (ON_OFFER = {chapel: true, guild: true}, inks()),
+      offeredTooEarly: (ON_OFFER = {well: true}, inks()),
+      answered: (ASKING = null, ON_OFFER = {}, inks())
+    })""")
+
+    gold = "var(--line)"
+    assert said["quiet"]["chapel"] != gold and said["quiet"]["guild"] != gold, (
+        "buildings wear the question's gold with no question open: %s" % said["quiet"])
+    assert said["asked"]["chapel"] == gold, (
+        "the building this turn can take is not lit: %s" % said["asked"])
+    assert said["asked"]["guild"] == said["quiet"]["guild"], (
+        "a building the turn cannot take changed colour when the question opened: %s"
+        % said["asked"])
+    # AND THE OWNER'S COLOUR GIVES WAY WHILE THE QUESTION IS OPEN, which is the half a guard on
+    # the unowned card alone would miss.
+    assert said["quiet"]["guild"] != gold and said["twoOnOffer"]["guild"] == gold, (
+        "an owned building on offer keeps its owner's colour, so the question points past it: "
+        "%s" % said["twoOnOffer"])
+    # AND A BUILDING THAT HAS NOT ARRIVED IS NEVER DRESSED AS ONE THAT HAS -- asked twice,
+    # because the first is only about a building nobody offered. The second offers one whose
+    # round is still ahead, which no engine does and which is exactly why the ordering here
+    # needs a guard rather than a comment: nothing in a real game would ever catch it.
+    assert said["asked"]["well"] == said["quiet"]["well"] != gold, (
+        "a building whose round is still ahead was painted by the question: %s" % said["asked"])
+    assert said["offeredTooEarly"]["well"] == said["quiet"]["well"], (
+        "a building offered before it arrives is drawn as though it had: %s"
+        % said["offeredTooEarly"])
+    assert said["answered"] == said["quiet"], (
+        "the gold outlives the question that asked for it: %s" % said["answered"])
+
+
+@needs_node
 def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
     """A PRESS THAT CHANGES NOTHING MUST COST NOTHING, AND THE REASON MOVED.
 
@@ -14313,6 +14409,11 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         'var BUILDING_SEL = null;',
         'var LIT = {guild: true, kogge: true, well: false};',
         'var ENGRAVING_WAITING = "#65727D";',
+        # AND NO BOX ASKING FOR A BUILDING, which is a different question with a guard of its
+        # own: this harness is about when the light is STARTED, not what the engraving is inked
+        # in while something is being chosen.
+        "function openNameAsk(){ return null; }",
+        "function namedOnOffer(){ return {}; }",
         'var SWEPT = [];',
         'function px(n){ return n + "px"; }',
         'function engravingInk(){ return "#91AA6A"; }',
