@@ -3930,6 +3930,16 @@ var ENGRAVING_SWATCH = {sage: "#91AA6A", pewter: "#7396B2", plum: "#A77AAE", bon
 // not arrived, which is the one state that is about the ROUND and not about a player.
 var ENGRAVING_OPEN = "#B98354";
 var ENGRAVING_WAITING = "#65727D";
+// AND THE ONE STATE THAT IS ABOUT THE TURN. While a box asks for a building, the ones the turn
+// can actually take wear the board's own gold -- the colour every question on this board is
+// asked in, from the status line to a chosen mark -- so "choose a building" has somewhere to
+// point. It outranks the owner's colour for as long as the question is open, because which
+// buildings are nameable is what the player is being asked and whose they are is not.
+//
+// REPORTED THE LONG WAY ROUND: Construct Building asked for a building and lit nothing, so the
+// only way to find out which it would take was to press one and be refused. The refusal was
+// there and the invitation was not.
+var ENGRAVING_CHOOSE = "var(--line)";
 
 // AND IT FOLLOWS THE OWNER AND NOT THE HIRER. A building you have hired for this turn stays the
 // colour of whoever owns it; what says you have it is the name. Two facts, two places, and
@@ -5863,6 +5873,10 @@ function paintBuildingSites(){
   // out of in the first place. Paid here because this runs every render and on every drag of
   // the slider, and read off the document so the panel standing in a frame gets it too.
   document.documentElement.style.setProperty("--word-size", px(buildingWordSize()));
+  // AND WHICH BUILDINGS THE TURN WOULD TAKE, ASKED ONCE FOR THE WHOLE PASS. namedOnOffer walks
+  // the standing offers, and asking it per site would walk them twelve times for one answer.
+  var asking = openNameAsk();
+  var nameable = asking ? namedOnOffer(asking) : null;
   for (var i = 0; i < rows.length; i++) by[rows[i].id] = rows[i];
   var sites = board.querySelectorAll(".bsite");
   for (var k = 0; k < sites.length; k++){
@@ -5871,7 +5885,13 @@ function paintBuildingSites(){
     var waiting = !arrivedYet(b);
     one.classList.toggle("upcoming", waiting);
     one.classList.toggle("donated", !!b.donated);
-    one.style.setProperty("--engraving-ink", waiting ? ENGRAVING_WAITING : engravingInk(b));
+    // THE QUESTION OUTRANKS THE OWNER, AND THE ROUND OUTRANKS THE QUESTION. A building that has
+    // not arrived is never on offer, so the order here only ever decides between gold and a
+    // colour -- but a building drawn as available while its round is still ahead would be the
+    // one lie this slot cannot afford, so the waiting test stays in front.
+    var chosen = nameable && nameable[b.id] ? ENGRAVING_CHOOSE : null;
+    one.style.setProperty("--engraving-ink",
+                          waiting ? ENGRAVING_WAITING : (chosen || engravingInk(b)));
     // AND THE SLOT UNDER THE NAME ANSWERS WHEN THIS CAN BE HAD, which is more than the round it
     // used to print. siteWhen owns the whole of that rule, including the four reasons to say
     // nothing; the round is still gated on the ROUND rather than on a colour, for the reason it
