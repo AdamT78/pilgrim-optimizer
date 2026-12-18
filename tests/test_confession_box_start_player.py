@@ -154,6 +154,58 @@ def test_a_table_where_nobody_can_reach_a_box_never_enters_the_phase() -> None:
     assert EventType.START_PLAYER_MARKER in event_types
 
 
+def _round_ended_with_the_box_live_from(path: str, live_round: int):
+    """The same round-ending turn, played with the box arriving in a round we choose."""
+    scenario = load_scenario(path)
+    availability = dict(scenario.state.building_availability)
+    availability["confession_box"] = live_round
+    state = scenario.state.with_building_availability(tuple(sorted(availability.items())))
+    action = next(
+        candidate
+        for candidate in legal_actions(state, scenario.config)
+        if candidate.resolution is TurnResolutionType.TITHE
+    )
+    result = apply_action(state, action, scenario.config)
+    if result.state.turn_progress.resolution_committed:
+        passed = apply_action(result.state, EndTurnAction(), scenario.config)
+        result = TransitionResult(
+            state=passed.state,
+            events=(*result.events, *passed.events),
+        )
+    return scenario, result
+
+
+def test_a_box_that_arrives_with_the_next_round_is_not_asked_at_this_round_end() -> None:
+    """A round end belongs to the round it closes, and so do the buildings it may reach.
+
+    The round number goes up before the boxes are asked -- that is the order of the sequence and
+    it is not in question -- so a box live from round 3 reads as standing while round 2 is still
+    being closed. It is not standing: nobody has played a turn in round 3 yet. Found in a real
+    game, where the end of round 2 asked about a box the board drew grey.
+    """
+    scenario, result = _round_ended_with_the_box_live_from(
+        "scenarios/confession_box_hire_market_start_player_001.json", 3
+    )
+
+    assert result.state.round_number == 3, "the round end did not advance, so this proves nothing"
+    assert result.state.phase is TurnPhase.START_PLAYER_SELECTION
+    assert result.state.start_player_confession_pending == ()
+    assert EventType.CONFESSION_BOX_PHASE not in {event.event_type for event in result.events}
+    offered = legal_actions(result.state, scenario.config)
+    assert not any(isinstance(action, StartPlayerConfessionBoxAction) for action in offered)
+
+
+def test_a_box_that_stood_through_the_round_that_ended_is_still_asked() -> None:
+    """The other half, so the rule above cannot be kept by never asking at all."""
+    scenario, result = _round_ended_with_the_box_live_from(
+        "scenarios/confession_box_hire_market_start_player_001.json", 2
+    )
+
+    assert result.state.round_number == 3
+    assert result.state.phase is TurnPhase.START_PLAYER_CONFESSION
+    assert {action.use for action in legal_actions(result.state, scenario.config)} == {False, True}
+
+
 def test_a_player_being_asked_is_offered_using_and_declining_and_nothing_else() -> None:
     _scenario2, result = _round_ended("scenarios/confession_box_owned_start_player_001.json")
     scenario = load_scenario("scenarios/confession_box_owned_start_player_001.json")
