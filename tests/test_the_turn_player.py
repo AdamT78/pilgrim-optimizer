@@ -1,0 +1,153 @@
+"""What the turn player presses for a given turn, which is the half of it that needs no browser.
+
+THE TOOL IS A GUARD AND IS GUARDED. A player that quietly pressed the wrong thing would report
+faults that are its own, and a board changed underneath it would be reported as working -- both
+of which are worse than having no tool, because they cost trust in the only check that plays a
+turn. So the part that decides WHAT to press is pure, and this is where it is held.
+
+WHAT IS NOT HERE: which element carries a gesture, and whether the press landed. Those need a
+page and a browser, and they are exercised by running the tool -- see tools/turn_player.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tools.turn_player.pressing import Unplayable, presses_for
+
+
+def _offer(ident="a turn", **answers):
+    """One offer in the shape the wire sends, with the fields a turn always carries."""
+    said = {"walk": {"paths": [[0, 1]], "given_up": None}, "tile": 4,
+            "resolution": "produce_wheat", "ordination": [], "tithe": None,
+            "tax_i": None, "tax_ii": [], "allocation": [], "alms": [0, 0],
+            "hire": None, "payment": [], "donated_building": None, "built": None,
+            "roads": None, "bank": [None, None, None, None], "scriptorium": None,
+            "customs_house": None, "wagon_yard": [None, None]}
+    said.update(answers)
+    return {"decision_id": ident, "answers": said}
+
+
+def test_a_turn_is_sown_before_it_is_acted_on_and_confirmed_last() -> None:
+    """The board insists on both: a tile takes the click as a route step until the sow is done,
+    and a turn is one decision that the board sends at the confirm."""
+    said = presses_for(_offer(walk={"paths": [[0, 5, 6]], "given_up": None}))
+
+    assert [one["press"] for one in said] == ["sow", "sow", "sow", "action", "confirm"]
+    assert [one["at"] for one in said[:3]] == [0, 5, 6]
+    assert said[3] == {"press": "action", "tile": 4, "resolution": "produce_wheat"}
+
+
+def test_a_tithe_is_pressed_on_the_counter_and_not_as_an_action() -> None:
+    said = presses_for(_offer(resolution="tithe", tithe="stone"))
+
+    assert said[-2] == {"press": "tithe", "tile": 4, "resource": "stone"}
+    assert not any(one["press"] == "action" for one in said)
+
+
+def test_an_ordination_is_one_press_per_step_in_the_order_the_offer_lists_them() -> None:
+    """Two ordains and an ordain with a mission are different turns, so the steps are pressed
+    one at a time rather than the action being chosen once."""
+    said = presses_for(_offer(resolution="ordination", ordination=["ordain", "mission"]))
+
+    assert [one.get("step") for one in said if one["press"] == "step"] == ["ordain", "mission"]
+    assert not any(one["press"] == "action" for one in said)
+
+
+def test_a_named_building_is_pressed_in_the_stack_after_the_action_that_asks_for_it() -> None:
+    built = presses_for(_offer(resolution="construct_building", built="chapel"))
+    given = presses_for(_offer(resolution="give_alms_donate_building", donated_building="mill"))
+
+    assert built[-2] == {"press": "building", "id": "chapel"}
+    assert built.index({"press": "building", "id": "chapel"}) > 1
+    assert given[-2] == {"press": "building", "id": "mill"}
+
+
+def test_taxation_answers_its_own_three_first_and_the_paying_tiles_after() -> None:
+    """Step I is a resource on Taxation's own tile; step II is taken off whichever tiles pay,
+    and WHICH tile pays is the board's answer rather than this one's -- so step II names only
+    the resource."""
+    said = presses_for(_offer(resolution="taxation", tax_i="stone",
+                              tax_ii=["wheat", "wheat", "silver"]))
+
+    kinds = [one["press"] for one in said]
+    assert kinds == ["sow", "sow", "action", "tax1", "tax2", "tax2", "tax2", "confirm"]
+    assert [one["resource"] for one in said if one["press"] == "tax2"] \
+        == ["wheat", "wheat", "silver"]
+
+
+def test_what_give_alms_pays_is_pressed_a_unit_at_a_time_on_the_seats_own_counters() -> None:
+    """The same gesture as every other payment on this board: your stocks light and you press
+    them. The offer carries the pair as [silver, wheat]."""
+    said = presses_for(_offer(resolution="give_alms_paid", alms=[1, 2]))
+    paid = [one["resource"] for one in said if one["press"] == "pay_alms"]
+
+    assert paid == ["silver", "wheat", "wheat"], paid
+    assert said[-1] == {"press": "confirm"}
+
+
+def test_a_turn_that_gives_nothing_presses_no_counters() -> None:
+    """[0, 0] is what nearly every turn in the game carries, and a player that read it as a
+    payment would press a counter the board is not offering on every turn it plays."""
+    said = presses_for(_offer(alms=[0, 0]))
+
+    assert not any(one["press"] == "pay_alms" for one in said)
+
+
+def test_an_arrangement_is_a_lift_and_a_drop_for_every_acolyte_moved() -> None:
+    said = presses_for(_offer(resolution="allocation",
+                              allocation=[["abbey", -2], ["fields", 1], ["vestry", 1]]))
+    moves = [one["space"] for one in said if one["press"] == "alloc"]
+
+    assert moves == ["abbey", "fields", "abbey", "vestry"], moves
+
+
+def test_an_arrangement_that_does_not_balance_is_refused_rather_than_guessed_at() -> None:
+    """People do not appear on a player board, so a net that gains more than it loses is not an
+    arrangement this tool understands -- and inventing where they came from is the one thing it
+    must never do."""
+    with pytest.raises(Unplayable) as no:
+        presses_for(_offer(resolution="allocation", allocation=[["abbey", -1], ["fields", 2]]))
+
+    assert "1 acolytes out" in str(no.value) and "2 into" in str(no.value)
+
+
+@pytest.mark.parametrize("answers,named", [
+    ({"hire": "well"}, "a hire"),
+    ({"payment": [["well", "wheat"]]}, "a hire payment"),
+    ({"bank": ["well", "wheat", 1, "well"]}, "the Bank's silver"),
+    ({"scriptorium": "scriptorium"}, "the Scriptorium"),
+])
+def test_an_answer_the_player_cannot_press_refuses_the_whole_turn_and_names_itself(
+        answers, named) -> None:
+    """A player that pressed what it understood and left the rest would confirm a turn nobody
+    chose -- and report the board as broken for refusing it. The refusals are also the list of
+    what to teach it next, which is why each one says what it was."""
+    with pytest.raises(Unplayable) as no:
+        presses_for(_offer(**answers))
+
+    assert named in str(no.value)
+
+
+def test_a_decision_that_is_not_a_turn_says_so_by_name() -> None:
+    """End of Turn, a start player, a Confession Box: decisions with no answers at all. Refused
+    by their shape rather than by a list of ids, so a decision added to the game is covered."""
+    with pytest.raises(Unplayable) as no:
+        presses_for({"decision_id": "end_turn", "answers": {}})
+
+    assert "not a turn" in str(no.value) and "end_turn" in str(no.value)
+
+
+def test_a_turn_reached_by_two_routes_is_refused_rather_than_walked_down_one() -> None:
+    with pytest.raises(Unplayable) as no:
+        presses_for(_offer(walk={"paths": [[0, 1], [0, 5]], "given_up": None}))
+
+    assert "2 routes" in str(no.value)
+
+
+def test_a_silence_is_not_an_answer_whichever_shape_the_wire_sends_it_in() -> None:
+    """Null, an empty list, and a list of nulls all mean "this turn does not do that", and a
+    player that read any of them as an answer would refuse every turn in the game."""
+    said = presses_for(_offer())
+
+    assert [one["press"] for one in said] == ["sow", "sow", "action", "confirm"]
