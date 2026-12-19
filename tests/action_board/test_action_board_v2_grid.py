@@ -646,6 +646,24 @@ def _still_to_choose_quiet(tmpl) -> str:
     ])
 
 
+def _ord_refused(tmpl) -> str:
+    """The refusal every press now asks about, for a harness that lifts `takeTheBox` itself.
+
+    A PRESS ON A STEP THE SEAT CANNOT TAKE SAYS SO AND TAKES NOTHING, so this is part of what
+    pressing a box is and is lifted rather than stubbed. With no seats payload there is no
+    published lack -- the board before a position arrives -- so nothing is refused and every
+    harness whose subject is something else answers exactly as it did.
+    """
+    return "\n".join([
+        "if (typeof SEATS === 'undefined') var SEATS = null;",
+        "var SAID_NOTE = null;",
+        "if (typeof note === 'undefined') var note = function(what){ SAID_NOTE = what; };",
+        _function(tmpl, "ordLackSaid"),
+        _function(tmpl, "ordStepLack"),
+        _function(tmpl, "ordLackLine"),
+    ])
+
+
 def _the_press(tmpl) -> str:
     """The two routes into an action, the one function they both write through, and the boxes.
 
@@ -676,6 +694,9 @@ def _the_press(tmpl) -> str:
         # box being pressed is Construct Road.
         _function(tmpl, "roadPressOf"),
         _function(tmpl, "roadsWanted"),
+        # AND THE ORDINATION'S REFUSAL, WHICH EVERY PRESS NOW ASKS.
+        _ord_refused(tmpl),
+        _ord_refused(tmpl),
         _function(tmpl, "takeTheBox"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
@@ -5112,6 +5133,7 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         _function(tmpl, "stepPressOf"),
         _function(tmpl, "roadPressOf"),
         _function(tmpl, "roadsWanted"),
+        _ord_refused(tmpl),
         _function(tmpl, "takeTheBox"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
@@ -8538,14 +8560,24 @@ def test_the_tithe_box_and_the_chosen_resource_are_lit_from_the_state(tmpl):
     Falsify: light any of them in a click handler, drop the resource from the pick's test, or
     give the picks a brightening rule of their own.
     """
+    # IN markChosen AND NO LONGER IN render, WHICH IS THE SAME RULE IN A PLACE THAT RUNS MORE
+    # OFTEN. The sliders rebuild the nine cells and call markChosen to put the gold back; a
+    # sweep that only render() ran dropped the chosen mark, the taxation answers and an
+    # ordination's grey on every rebuild. Both functions are asked here so a move back is as
+    # loud as a deletion.
     render = _code(_function(tmpl, "render"))
+    marks = _code(_function(tmpl, "markChosen"))
+    assert "markChosen()" in render, (
+        "render no longer sweeps the marks at all:\n%s" % render)
     assert re.search(r'var on = s\.dataset\.duty === S\.duty && s\.dataset\.slot === S\.slot;',
-                     render), (
-        "the marks are no longer lit from the state by duty and slot:\n%s" % render)
+                     marks), (
+        "the marks are no longer lit from the state by duty and slot:\n%s" % marks)
     assert re.search(r'if \(s\.classList\.contains\("pick"\)\) '
-                     r'on = on && s\.dataset\.tithe === S\.tithe;', render), (
+                     r'on = on && s\.dataset\.tithe === S\.tithe;', marks), (
         "the wildcard's three are not told apart by which resource is chosen, so all three "
-        "light at once:\n%s" % render)
+        "light at once:\n%s" % marks)
+    assert "taxMarkState(" in marks, (
+        "the taxation answers are not swept where the rest of the marks are:\n%s" % marks)
 
     for fn in ("titheAtTile", "select", "pickAction"):
         body = _code(_function(tmpl, fn))
@@ -17628,6 +17660,7 @@ def test_a_one_action_duty_simply_does_not_draw_its_second_frame(tmpl):
         _function(tmpl, "stepPressOf"),
         _function(tmpl, "roadPressOf"),
         _function(tmpl, "roadsWanted"),
+        _ord_refused(tmpl),
         _function(tmpl, "takeTheBox"),
         _hire_quiet(tmpl),
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
@@ -18697,6 +18730,125 @@ def test_an_ordination_is_pressed_one_step_at_a_time(tmpl, geo):
         "press added a step to an action it does not belong to: %s" % (got["twoActions"],))
 
 
+def _seats_with(lacks: dict, *, acting: int = 0) -> str:
+    """A seats payload carrying what each ordination step is short of, as the engine sends it."""
+    rows = [{"seat": 0, "ordination": dict(lacks)},
+            {"seat": 1, "ordination": {"ordain": "village_empty", "mission": "abbey_empty"}}]
+    return "var SEATS = %s;" % json.dumps({"actingSeat": acting, "seats": rows})
+
+
+@needs_node
+def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl, geo):
+    """An empty Abbey means no mission, and the board had no way to show it or say it.
+
+    THE OFFERS CANNOT CARRY THIS AT THE MOMENT IT MATTERS. With nobody in the Abbey no turn on
+    offer sends anyone out -- true, and unreadable: the ordination's question only exists once
+    an ordination is the chosen action, so the picture sat as bright as the one beside it until
+    you pressed it and nothing happened.
+
+    SO THE ENGINE PUBLISHES THE LACK WITH THE POSITION, per seat and per step, and the board
+    greys the picture from the moment you look at the tile. `ordination_step_refusal` is the one
+    rule -- `legal_ordination_steps` is written from it -- so the grey and the engine's own
+    refusal cannot come apart.
+
+    AND THE SENTENCE IS THE ANSWER TO THE PRESS. A grey picture says "not available"; only words
+    say WHY, and for an ordination the why is a fact about your own people that you can go and
+    change -- a serf to ordain, an Acolyte to send, a wheat to pay with.
+
+    AND THE ACTING SEAT'S LACK AND NOT THE VIEWED ONE'S. The picker shows anybody's board; the
+    turn belongs to one player.
+
+    Falsify: grey nothing until a question is open; grey from the viewed seat; take the press
+    anyway; give every lack the same sentence.
+    """
+    offers = [_ord_offer("one ordain", ["ordain"]), _ord_offer("two ordains", ["ordain", "ordain"])]
+    lines = geo.as_dict()["lines"]
+    got = _node("\n".join([
+        _seats_with({"ordain": None, "mission": "abbey_empty"}),
+        _ord_prelude(tmpl, offers, geo),
+        _function(tmpl, "ordMarkState"),
+        "function state(){ return {ordain: ordMarkState('ordination', 'actionA'),"
+        "                          mission: ordMarkState('ordination', 'actionB')}; }",
+    ]), """({
+      quiet: state(),
+      saidOfMission: ordLackLine("ordination", "actionB"),
+      saidOfOrdain: ordLackLine("ordination", "actionA"),
+      pressed: (function(){ SAID_NOTE = null; takeTheBox("ordination", "actionB");
+                            return {duty: S.duty, slot: S.slot, steps: S.steps.slice(),
+                                    said: SAID_NOTE}; })(),
+      afterOrdain: (function(){ takeTheBox("ordination", "actionA");
+                                return {steps: S.steps.slice(), state: state()}; })(),
+      viewedElsewhere: (SEATS.actingSeat = 1, state()),
+      noPayload: (SEATS = null, S.duty = null, S.slot = null, S.steps = [], state())
+    })""")
+
+    # ---- THE BOX IS GREY WITH NOTHING CHOSEN, which is the whole point of publishing the lack.
+    assert got["quiet"]["mission"] == {"lit": None, "dim": True}, (
+        "an empty Abbey leaves Send on Mission as inviting as Ordain: %s" % (got["quiet"],))
+    assert got["quiet"]["ordain"] == {"lit": None, "dim": False}, (
+        "the step the seat CAN take was greyed with it: %s" % (got["quiet"],))
+    # ---- AND THE SENTENCE NAMES THE LACK AND THE BOX.
+    assert got["saidOfMission"] == lines["ordainAbbeyEmpty"].replace("%s", "Mission"), (
+        "the refusal does not say what is missing: %r" % got["saidOfMission"])
+    assert got["saidOfOrdain"] is None, (
+        "a step the seat can take is refused: %r" % got["saidOfOrdain"])
+    # ---- AND THE PRESS TAKES NOTHING AND SAYS IT.
+    assert got["pressed"]["steps"] == [] and got["pressed"]["slot"] is None, (
+        "a step the seat cannot take was taken anyway: %s" % (got["pressed"],))
+    assert got["pressed"]["said"] == got["saidOfMission"], (
+        "the press was refused in silence: %s" % (got["pressed"],))
+    # ---- AND THE OTHER BOX IS UNTOUCHED BY ANY OF IT.
+    assert got["afterOrdain"]["steps"] == ["ordain"], (
+        "the refusal above stopped the step that was never in question: %s"
+        % (got["afterOrdain"],))
+    assert got["afterOrdain"]["state"]["mission"]["dim"] is True, (
+        "the published lack stopped applying once a turn was under way: %s"
+        % (got["afterOrdain"],))
+    # ---- AND IT IS THE ACTING SEAT'S LACK. Seat 1 cannot ordain either; the board is drawing a
+    # turn that belongs to seat 0 and must not grey its pictures from somebody else's Village.
+    assert got["viewedElsewhere"]["ordain"]["dim"] is True, (
+        "the acting seat is not the one whose lack is read: %s" % (got["viewedElsewhere"],))
+    # ---- AND NO POSITION AT ALL REFUSES NOTHING, which is the board before a game arrives.
+    # Asked with the turn put down, because the offers grey a box for their own reason and this
+    # is about the published lack: with no payload there is none to read.
+    assert got["noPayload"] == {"ordain": {"lit": None, "dim": False},
+                                "mission": {"lit": None, "dim": False}}, (
+        "a board with no seats payload greys a picture on no evidence: %s" % (got["noPayload"],))
+
+
+@needs_node
+def test_every_lack_the_engine_can_publish_has_a_sentence_of_its_own(tmpl, geo):
+    """Falsified by a reason the board answers with the sentence it keeps for the unknown.
+
+    THE ENGINE NAMES THE LACK AND THIS BOARD WORDS IT, which is a seam with two sides and no
+    guard between them: a fourth reason added to `ordination_step_refusal` would reach the
+    player as "is not something this turn can do" -- true, useless, and silent about the fact
+    that a sentence is missing. So every name the engine can publish is asked of the page, and
+    each has to come back with something other than the fallback and other than each other.
+    """
+    from pilgrim.rules.ordination import ORDINATION_REFUSALS
+
+    lines = geo.as_dict()["lines"]
+    said = _node("\n".join([
+        "var GEO = {lines: %s};" % json.dumps(lines),
+        _function(tmpl, "ordLackSaid"),
+    ]), "({%s, unknown: ordLackSaid('something_new')})"
+        % ", ".join("%s: ordLackSaid(%s)" % (name, json.dumps(name))
+                    for name in ORDINATION_REFUSALS))
+
+    assert said["unknown"] == lines["ordainNotNow"], (
+        "a lack this board has no wording for is answered with %r rather than the one sentence "
+        "that is still true" % said["unknown"])
+    for name in ORDINATION_REFUSALS:
+        assert said[name] != said["unknown"], (
+            "the engine can publish %r and the board says only that it cannot be done" % name)
+        assert "%s" in said[name], (
+            "the sentence for %r names no step, so it reads as a fact about nothing: %r"
+            % (name, said[name]))
+    assert len(set(said[name] for name in ORDINATION_REFUSALS)) == len(ORDINATION_REFUSALS), (
+        "two lacks share a sentence, so one of them is being told the wrong thing")
+
+
 @needs_node
 def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
     """An ordination is two pictures and one turn, and the board lit one of them.
@@ -19651,6 +19803,7 @@ def _hire_press_prelude(tmpl, geo):
         "function roadsWanted(){ return false; }",
         "function stepPressOf(){ return null; } function roadPressOf(){ return null; }",
         _function(tmpl, "putResourcesDown"),
+        _ord_refused(tmpl),
         _function(tmpl, "takeTheBox"),
     ])
 

@@ -1504,6 +1504,19 @@ LINES = {
     # had missed.
     "cannotBuild": "%s is not a building this turn can put up",
     "cannotDonate": "%s is not a building this turn can donate",
+    # AND WHY AN ORDINATION STEP IS GREY, WHICH THE ENGINE NAMES AND THIS WORDS. The board can
+    # see that no turn on offer takes one; it cannot see WHICH lack stopped it, and an empty
+    # Village, an empty Abbey and an empty purse are three different answers a player can act
+    # on differently. `ordination_step_refusal` publishes the name, these are the sentences, and
+    # the key a served game sends that this board has no wording for falls back to the one
+    # below -- which is true of every refusal and says nothing it does not know.
+    "ordainNoWheat": "%s costs 1 wheat and you have none",
+    "ordainVillageEmpty": "%s needs a serf in your Village, and there is none",
+    "ordainAbbeyEmpty": "%s needs an Acolyte in your Abbey, and there is none",
+    # AND THE SENTENCE FOR A REFUSAL WITH NO WORDING AND FOR ONE THE OFFERS ALONE CAN SEE. A
+    # duty value already spent is the second of those: the engine refused nothing, the turns
+    # left simply do not take another step, and that is the whole of what the board may say.
+    "ordainNotNow": "%s is not something this turn can do",
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be

@@ -30,16 +30,57 @@ def ordination_outcome(steps: tuple[str, ...]) -> OrdinationOutcome:
     return tuple(sorted(Counter(steps).items()))
 
 
-def legal_ordination_steps(player_state: PlayerState) -> tuple[str, ...]:
-    """Return legal single-step ordination options from one player state."""
+#: Why a step cannot be taken. Named rather than spelled out: the words a player reads are the
+#: board's, as a building's refusal reasons already are, and this is the fact behind them.
+ORDINATION_NO_WHEAT = "no_wheat"
+ORDINATION_VILLAGE_EMPTY = "village_empty"
+ORDINATION_ABBEY_EMPTY = "abbey_empty"
+ORDINATION_REFUSALS: tuple[str, str, str] = (
+    ORDINATION_NO_WHEAT,
+    ORDINATION_VILLAGE_EMPTY,
+    ORDINATION_ABBEY_EMPTY,
+)
+
+
+def ordination_step_refusal(player_state: PlayerState, step: str) -> str | None:
+    """Why this step cannot be taken from this position, or None where it can.
+
+    THE SAME RULE AS `legal_ordination_steps`, WHICH IS WHY THAT ONE IS WRITTEN FROM THIS ONE.
+    A board drawing a grey picture needs to say what is missing, and a second function answering
+    "why not" beside a first answering "whether" is two spellings of one rule waiting to drift --
+    so there is one, and the list of legal steps is the steps with nothing to say against them.
+
+    THE WHEAT COMES FIRST BECAUSE IT STOPS BOTH. A seat with no wheat cannot take either step
+    whatever its people are doing, and naming an empty Village to somebody who could not afford
+    to ordain out of a full one would point at the wrong lack.
+
+    AND IT IS ASKED OF A POSITION AND NOT OF A TURN. What a turn has already spent is the offers'
+    answer -- a duty value spent, a wheat spent on the step before -- and the board reads that
+    from the turns still standing. This says what the seat could not do before it started.
+    """
+    if step not in ORDINATION_STEP_TYPES:
+        raise ValueError(f"Unknown ordination step: {step}")
     if player_state.resources.wheat <= 0:
-        return ()
-    legal_steps: list[str] = []
-    if player_state.workforce.village > 0:
-        legal_steps.append(ORDINATION_ORDAIN)
-    if player_state.workforce.abbey > 0:
-        legal_steps.append(ORDINATION_MISSION)
-    return tuple(legal_steps)
+        return ORDINATION_NO_WHEAT
+    if step == ORDINATION_ORDAIN and player_state.workforce.village <= 0:
+        return ORDINATION_VILLAGE_EMPTY
+    if step == ORDINATION_MISSION and player_state.workforce.abbey <= 0:
+        return ORDINATION_ABBEY_EMPTY
+    return None
+
+
+def legal_ordination_steps(player_state: PlayerState) -> tuple[str, ...]:
+    """Return legal single-step ordination options from one player state.
+
+    In the table's own order, which is the order the sequence walk inherits: see
+    `legal_ordination_step_sequences`, where the surviving spelling of an outcome is the one the
+    walk reached first.
+    """
+    return tuple(
+        step
+        for step in ORDINATION_STEP_TYPES
+        if ordination_step_refusal(player_state, step) is None
+    )
 
 
 def apply_ordination_step(player_state: PlayerState, step: str) -> PlayerState:

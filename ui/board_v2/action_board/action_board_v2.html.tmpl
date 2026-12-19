@@ -2068,6 +2068,10 @@ function dressSeats(rec){
                 acolytes: (row.special_activities || {})[key]};
       }),
       almsPosition: row.alms_position,
+      // AND WHY EITHER ORDINATION STEP IS OUT OF REACH FOR THIS SEAT, by the engine's own name
+      // for the lack. Carried as it arrives: the words belong to geometry, the way a building's
+      // refusal reasons are worded on the card and named on the wire.
+      ordination: row.ordination || {},
       almsTable: row.alms_table_acolytes,
       score: row.score
     };
@@ -12000,11 +12004,60 @@ function ordWantsMore(kind){
 // THE LIT TEST IS NOT THE PRESSABLE ONE. A step already taken stays lit when no more of it can
 // be added, which is why `dim` is asked `:not(.on)` in the stylesheet and asked plainly here.
 function ordMarkState(slug, slot){
-  var q = ordQuestion();
-  if (!q || slug !== S.duty) return {lit: null, dim: false};
   var box = (dutyOf(slug) || {})[slot];
   if (!box || !box.engineStep) return {lit: null, dim: false};
-  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: !ordWantsMore(box.engineStep)};
+  // THE SEAT'S OWN LACK GREYS THE PICTURE BEFORE ANYTHING IS CHOSEN, which is the half the
+  // offers cannot carry at the moment it matters. With an empty Abbey no turn on offer sends
+  // anyone on a mission -- true, and unreadable until you press something: the question only
+  // exists once an ordination is the chosen action. The engine publishes the lack per seat with
+  // the position, so the picture is grey from the moment you look at the tile.
+  var lack = !!ordStepLack(box.engineStep);
+  // AND ONLY A BOX OF THE ACTION ALREADY CHOSEN IS ASKED WHETHER MORE OF IT IS WANTED, which is
+  // the press's own question and is asked with the press's own function. Asked of the tile
+  // instead, a box carrying a step of some OTHER action on the chosen tile was measured against
+  // the ordination's offers, which have nothing to say about it.
+  var more = stepPressOf(slug, slot);
+  if (!more || !ordQuestion()) return {lit: null, dim: lack};
+  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: lack || !ordWantsMore(more)};
+}
+
+// WHAT THE ACTING SEAT IS SHORT OF FOR THIS STEP, BY THE ENGINE'S OWN NAME FOR IT, or nothing.
+//
+// THE ACTING SEAT AND NOT THE ONE BEING LOOKED AT. The picker can show anybody's board; the turn
+// belongs to one player, and a box greyed because somebody else's Village is empty would be the
+// board refusing a press on another seat's stocks.
+function ordStepLack(step){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return null;
+  var row = SEATS.seats[SEATS.actingSeat];
+  return (row && row.ordination && row.ordination[step]) || null;
+}
+
+// AND SAYING IT, WHICH IS WHERE THE ENGINE'S NAME BECOMES A SENTENCE.
+//
+// A KEY THIS BOARD HAS NO WORDING FOR FALLS BACK TO WHAT IS TRUE OF EVERY REFUSAL. A served game
+// can name a lack added after this page was built, and "not something this turn can do" is the
+// one sentence that is still honest about it -- the same answer the offers alone could give.
+// BY NAME AND NOT THROUGH A TABLE OF KEYS, because a wording nobody reads by name is a wording
+// the build's own guard cannot find -- and a published sentence that reaches no screen is the
+// fault that guard exists for. Four branches, four names, all of them searchable.
+function ordLackSaid(lack){
+  if (lack === "no_wheat") return GEO.lines.ordainNoWheat;
+  if (lack === "village_empty") return GEO.lines.ordainVillageEmpty;
+  if (lack === "abbey_empty") return GEO.lines.ordainAbbeyEmpty;
+  return GEO.lines.ordainNotNow;
+}
+
+function ordLackLine(duty, slot){
+  var box = (dutyOf(duty) || {})[slot];
+  if (!box || !box.engineStep) return null;
+  var lack = ordStepLack(box.engineStep);
+  // AND A STEP OF THE ACTION ALREADY CHOSEN THAT NO REMAINING TURN TAKES, which is the other
+  // reason a press does nothing: the duty value is spent, or the wheat for one more went on the
+  // step before. The engine published no lack for it -- there was none when the turn began --
+  // so this is the sentence that says only what the offers know.
+  var more = !lack && stepPressOf(duty, slot);
+  if (!lack && !(more && ordQuestion() && !ordWantsMore(more))) return null;
+  return ordLackSaid(lack).replace("%s", box.name || "That step");
 }
 
 function ordHeld(steps, kind){
@@ -13401,6 +13454,16 @@ function roadsCeiling(){
 // the one turn where those two are different facts.
 function takeTheBox(duty, slot){
   report("pressed", {control: "action", duty: duty, slot: slot});
+  // AND A STEP THE SEAT CANNOT TAKE SAYS SO INSTEAD OF BEING TAKEN. The picture is already grey;
+  // this is what answers the press on it, because a grey picture says "not available" and only
+  // a sentence says WHY -- and "why" for an ordination is a fact about your own people that you
+  // can go and change. Reported after the press is recorded, so a recording still shows the
+  // attempt: a press that was refused is exactly the kind a bug hunt wants to find.
+  var refused = ordLackLine(duty, slot);
+  if (refused){
+    note(refused);
+    return;
+  }
   // BOTH ASKED BEFORE ANYTHING IS WRITTEN, because both compare the press with the action already
   // chosen -- and `S.duty` and `S.slot` ARE that action until they are overwritten. Asked after,
   // the road test compared the press with itself and answered yes to every first press: choosing
@@ -13958,26 +14021,6 @@ function markChosen(){
     // cell itself when a duty has no plate, which is why both wear the class.
     f.classList.toggle("locked", !takeable(f.dataset.duty));
   });
-}
-
-function render(){
-  GEO.duties.forEach(function(d){
-    var tile = document.getElementById("tile-" + d.slug);
-    if (tile) tile.classList.toggle("sel", dutyChosen(d.slug));
-  });
-  // AND THE WHEEL, WHICH WEARS IT SOMEWHERE ELSE NOW. The card below keeps the gold edge it has
-  // always had -- nothing pulses down there -- and the tile says the same thing in its frames.
-  markChosen();
-  // AND WHAT EVERY BUILDING SITE IS WEARING, WHICH IS A FACT ABOUT THE SEAT AND NOT ABOUT THE
-  // LAYOUT. The sites are built by drawGrid, which runs when a rectangle moves; whose board this
-  // is changes in the seat picker, which rebuilds nothing and calls render(). Asked in both
-  // places because the two change independently -- and asked from the state, like everything
-  // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
-  //
-  // THREE NAMES DID THIS AND NOW ONE DOES. The stack had a painter for its names, one for the
-  // iron on its cards and one for which card wore its own border; a site is one object and
-  // wears all of it, so splitting the answer three ways would be three places to forget.
-  paintBuildingSites();
   // THE CHOSEN ACTION'S MARK, ASKED HERE AND NOT IN THE CLICK HANDLER. S.slot is reached three
   // ways -- the mark, the card below it, and picking a duty, which either clears it or, for a
   // duty with one action, chooses that one -- and a class set where it is CLICKED would be right
@@ -14028,6 +14071,34 @@ function render(){
     m.classList.toggle("takeable", was.press);
     m.classList.toggle("dim", was.dim);
   });
+}
+
+function render(){
+  GEO.duties.forEach(function(d){
+    var tile = document.getElementById("tile-" + d.slug);
+    if (tile) tile.classList.toggle("sel", dutyChosen(d.slug));
+  });
+  // AND THE WHEEL, WHICH WEARS IT SOMEWHERE ELSE NOW. The card below keeps the gold edge it has
+  // always had -- nothing pulses down there -- and the tile says the same thing in its frames.
+  markChosen();
+  // AND WHAT EVERY BUILDING SITE IS WEARING, WHICH IS A FACT ABOUT THE SEAT AND NOT ABOUT THE
+  // LAYOUT. The sites are built by drawGrid, which runs when a rectangle moves; whose board this
+  // is changes in the seat picker, which rebuilds nothing and calls render(). Asked in both
+  // places because the two change independently -- and asked from the state, like everything
+  // else here, so ownership, a donation, a hire, the round or the seat all arrive the same way.
+  //
+  // THREE NAMES DID THIS AND NOW ONE DOES. The stack had a painter for its names, one for the
+  // iron on its cards and one for which card wore its own border; a site is one object and
+  // wears all of it, so splitting the answer three ways would be three places to forget.
+  paintBuildingSites();
+  // AND WHAT EVERY MARK IS WEARING, WHICH MOVED INTO markChosen WITH THE REST OF THE SWEEP.
+  //
+  // IT STOOD HERE AND drawGrid REBUILT THE SEALS WITHOUT IT. The sliders rebuild those nine
+  // elements and call markChosen to put the gold back -- and the chosen action's mark, the
+  // taxation answers and an ordination's grey were a second sweep that only render() ran, so
+  // every rebuild dropped them until something else happened to re-render. Measured on a board
+  // whose acting seat had no wheat: both ordination boxes came up bright and greyed themselves
+  // the first time anything at all was pressed.
   drawExpansion();
   markStanding();
   var info = dutyOf(framedDuty());

@@ -18,6 +18,7 @@ from pilgrim.rules.buildings import (
     used_player_board_slots,
 )
 from pilgrim.rules.duty_enhancements import enhancements_by_source
+from pilgrim.rules.ordination import ORDINATION_STEP_TYPES, ordination_step_refusal
 from pilgrim.rules.round_end import EXCESS_RESOURCE_CAP, _resource_cap_updates
 from pilgrim.rules.scoring import score_all_players
 from pilgrim.rules.special_activities import special_activity_capacity
@@ -28,7 +29,7 @@ class Engine:
 
     __slots__ = ("load", "scores", "activity_ids", "activity_max", "resources",
                  "resource_cap", "resource_cap_updates", "slots_used", "slots_free",
-                 "activity_capacity", "boosts_by_source")
+                 "activity_capacity", "boosts_by_source", "ord_steps", "ord_refusal")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -49,6 +50,8 @@ def _engine() -> Engine:
         slots_free=available_player_board_slots,
         activity_capacity=special_activity_capacity,
         boosts_by_source=enhancements_by_source,
+        ord_steps=tuple(ORDINATION_STEP_TYPES),
+        ord_refusal=ordination_step_refusal,
     )
 
 
@@ -117,6 +120,26 @@ def capture(state, config, eng: Engine) -> dict:
                 "special_activities": {
                     activity_id: int(player_state.special_activities.count_for(activity_id))
                     for activity_id in eng.activity_ids
+                },
+                # WHY AN ORDINATION STEP IS OUT OF REACH, OR NOTHING WHERE IT IS NOT.
+                #
+                # THE BOARD GREYS THE PICTURE AND HAS TO SAY WHAT IS MISSING. Which steps are
+                # legal is already in the offers, and "no turn here does one" is all the offers
+                # can say -- an empty Village, an empty Abbey and an empty purse are three
+                # different answers to "why not", and the engine is the only thing that knows
+                # which. Named, not worded: the sentence a player reads is the board's, as a
+                # building's refusal reasons already are.
+                #
+                # IT IS ABOUT THE POSITION AND NOT ABOUT A TURN IN PROGRESS. What this turn has
+                # already spent -- a duty value, the wheat for the step before -- narrows the
+                # offers, and the board reads that from the turns still standing. This says what
+                # the seat could not do before it began.
+                #
+                # EVERY SEAT AND NOT ONLY THE ACTING ONE, as every other number here is: the
+                # panel draws whichever seat is being looked at, and a payload that answered for
+                # one of them would be right until somebody changed the picker.
+                "ordination": {
+                    step: eng.ord_refusal(player_state, step) for step in eng.ord_steps
                 },
                 "alms_position": int(player_state.alms_position),
                 # HOW MANY OF THE SHARED SPACES THIS SEAT HOLDS. One per season, placed from the
