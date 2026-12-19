@@ -135,6 +135,10 @@
         "engraver": 0,
         "vestry": 0
       },
+      "ordination": {
+        "ordain": null,
+        "mission": null
+      },
       "alms_position": 0,
       "alms_table_acolytes": 0,
       "score": {
@@ -173,6 +177,10 @@
         "alms_house": 0,
         "engraver": 0,
         "vestry": 0
+      },
+      "ordination": {
+        "ordain": null,
+        "mission": null
       },
       "alms_position": 0,
       "alms_table_acolytes": 0,
@@ -213,6 +221,10 @@
         "engraver": 0,
         "vestry": 0
       },
+      "ordination": {
+        "ordain": null,
+        "mission": null
+      },
       "alms_position": 0,
       "alms_table_acolytes": 0,
       "score": {
@@ -251,6 +263,10 @@
         "alms_house": 0,
         "engraver": 0,
         "vestry": 0
+      },
+      "ordination": {
+        "ordain": null,
+        "mission": null
       },
       "alms_position": 0,
       "alms_table_acolytes": 0,
