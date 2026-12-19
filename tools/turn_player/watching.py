@@ -30,8 +30,13 @@ def findings_for(*, offer: dict, played: dict, after: dict, sent: dict,
         # offers a turn the board has no control for yet, which is a list worth having and not a
         # fault to chase. The prefix is set where the gesture is looked for -- see driving.
         trouble = played["trouble"]
-        out.append({"kind": "not_wired" if trouble.startswith("unbuilt: ") else "press_missed",
-                    "said": trouble.replace("unbuilt: ", "", 1),
+        kind = "press_missed"
+        if trouble.startswith("unbuilt: "):
+            kind = "not_wired"
+        elif trouble.startswith("no control: "):
+            kind = "no_control"
+        out.append({"kind": kind,
+                    "said": trouble.split(": ", 1)[-1] if ": " in trouble[:12] else trouble,
                     "press": played.get("stopped_at")})
         return out
 

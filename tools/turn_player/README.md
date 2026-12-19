@@ -43,7 +43,8 @@ here and nowhere else.
 | kind | what it means |
 | --- | --- |
 | `press_missed` | a press found no element — the board moved under the tool, or a control vanished |
-| `not_wired` | the engine offers this turn and the board has no control for it yet |
+| `not_wired` | the duty's boxes carry no engine action: nobody has wired it yet |
+| `no_control` | the duty is wired and none of its boxes is this action, so the engine offers a turn the board cannot express |
 | `not_narrowed` | every answer was pressed and the board still holds several turns: the dark confirm, from the inside |
 | `narrowed_elsewhere` | the board made a different turn out of the presses |
 | `not_sent` / `sent_elsewhere` | what the engine recorded is not what was pressed |

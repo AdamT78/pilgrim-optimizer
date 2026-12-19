@@ -50,8 +50,13 @@ WHERE = {
             // The tile draws its pictures and the boxes carry no engine action at all; the
             // board says so itself when one is pressed. Named apart so a sweep reports "the
             // engine offers this and the board cannot take it" as the list it is.
+            // AND TWO DIFFERENT PIECES OF NEWS. A tile whose boxes carry no engine action at
+            // all is a duty nobody has wired yet; a tile whose boxes are all wired and none
+            // of them is this action is a turn the engine offers that the board has no
+            // control for. The first is a plan, the second is a gap.
             const unbuilt = ['actionA', 'actionB'].some(s => boxes[s] && !boxes[s].engineAction);
-            return (unbuilt ? 'unbuilt: ' : '') + 'no box on ' + slug + ' for ' + said.resolution
+            return (unbuilt ? 'unbuilt: ' : 'no control: ')
+                   + 'no box on ' + slug + ' for ' + said.resolution
                    + (said.step ? '/' + said.step : '');
         }
         const el = document.querySelector('[data-duty="' + slug + '"][data-slot="' + slots[0] + '"]');
@@ -151,6 +156,19 @@ def press(page, said: dict, *, patience: int = 3000, beat: int = 150) -> str | N
         waited += beat
 
 
+#: What the board is in the middle of, read after every press. Small on purpose: it is taken
+#: a dozen times a turn and its whole job is to make a failure readable afterwards -- which
+#: press was it on, and what had the board done by then.
+MID_TURN = """() => ({
+  phase: S.phase, duty: S.duty, slot: S.slot,
+  hand: S.hand ? S.hand.length : null,
+  walk: (typeof WALK !== 'undefined' && WALK) ? WALK.at : null,
+  left: (typeof liveStillOffered === 'function') ? liveStillOffered().length : null,
+  seat: S.seat, acting: (typeof SEATS !== 'undefined' && SEATS) ? SEATS.actingSeat : null,
+  line: (typeof statusLine === 'function') ? statusLine() : null
+})"""
+
+
 def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     """Make every press in order, pausing as a hand does, and report where it stopped.
 
@@ -162,7 +180,10 @@ def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     for said in presses:
         trouble = press(page, said)
         page.wait_for_timeout(beat)
-        done.append({"press": said, "trouble": trouble})
+        # AND WHAT THE BOARD HAD DONE BY THEN, kept for every press rather than for the one
+        # that failed: a turn that ends up narrowing to nothing was usually lost several
+        # presses earlier, and without this the report says only that it was.
+        done.append({"press": said, "trouble": trouble, "board": page.evaluate(MID_TURN)})
         if trouble:
             return {"pressed": done, "stopped_at": said, "trouble": trouble}
     return {"pressed": done, "stopped_at": None, "trouble": None}

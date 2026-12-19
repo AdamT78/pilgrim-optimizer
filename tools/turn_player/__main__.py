@@ -81,7 +81,12 @@ def _play_one(table: Table, offer: dict, lines: dict) -> dict:
     unmarked = table.page.evaluate(watching.A_QUESTION_WITH_NOTHING_MARKED)
     after = table.page.evaluate(driving.AFTER_THE_PRESSES)
     if not played["trouble"]:
-        played = driving.play(table.page, presses[-1:])
+        # AND THE CONFIRM IS ADDED TO THE WALK RATHER THAN REPLACING IT. Written as a second
+        # `played = ...` this threw away every press before it, so a turn that went wrong three
+        # presses in was reported with nothing but the confirm to look at.
+        confirmed = driving.play(table.page, presses[-1:])
+        played = {"pressed": played["pressed"] + confirmed["pressed"],
+                  "stopped_at": confirmed["stopped_at"], "trouble": confirmed["trouble"]}
         table.page.wait_for_timeout(900)
     now = table.decisions()
     sent = {"grew": len(now) > len(before), "last": now[-1] if now else None}
@@ -92,6 +97,9 @@ def _play_one(table: Table, offer: dict, lines: dict) -> dict:
             found.append({"kind": "question_unmarked", "said": said["said"], "ask": said["ask"]})
             break
     return {"offer": offer["decision_id"], "presses": presses, "findings": found,
+            # THE WHOLE WALK OF THE TURN WHERE SOMETHING WENT WRONG, and only there: a sweep of
+            # two hundred clean turns should not write a megabyte of boards nobody will read.
+            "pressed": played["pressed"] if found else None,
             "line": after.get("line"), "note": (after.get("note") or "")[:120]}
 
 

@@ -1082,6 +1082,40 @@ scenarios" below.
 the name for one, but what fills it — random play, or search once there is any — is not built. That
 is the other half of why the recorder exists.
 
+## Playing a turn without a person
+
+Every guard over the page asks it a question and reads the answer. That catches a great deal and
+it cannot catch two things: a control that is never reachable, and a question the board asks with
+nothing on screen to answer it. Both need a turn to be **played** — sown tile by tile, the duty
+pressed, the answer given, the turn confirmed — and until `tools/turn_player/` that could only be
+done by hand.
+
+**The presses are derived from the offer.** Every turn arrives as the answers a player gives to
+reach it, which is the same list the board narrows by, so one offer becomes a press list without
+anything being scripted per duty: walk the route, press the box whose engine action matches, press
+each ordination step, name the building, give each unit of an alms payment, confirm. That half is
+pure and is tested like any other rule here; which element carries a gesture lives in one file
+beside it.
+
+**Getting anywhere is a search over legal moves.** `finding` walks the engine's own offers until a
+position matches what is being looked for, so wherever it stops is a position the game reaches —
+which is the difference between this and a scenario written to hold an interesting board. Seed
+1111 reaches a Construct Building turn after fifteen decisions; that turn had never once been
+played end to end before this existed.
+
+**What it reports was a real fault first**: a press that found nothing, a duty the engine offers
+and the board has no control for, every answer pressed with the board still holding several turns,
+a turn made or recorded that is not the one pressed, a line left waiting on a reading that is not
+coming, and a question asked with nothing marked to answer it. The last of those is the one worth
+naming twice: "Construct Building — choose a building" over twelve buildings drawn alike was
+invisible to every guard in this repository, because nothing was wrong. Something was missing.
+
+**What it cannot press yet** is a hire and the three abilities that are a yes and nothing more.
+Each refuses its whole turn by name rather than being half-played, and a sweep prints the
+refusals, which is the list of what to teach it next. A hire is the interesting one: *when* it may
+be pressed is a window the offer does not carry, so pressing one means reading the board's own
+hire windows rather than the turn's answers.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
