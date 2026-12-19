@@ -1579,6 +1579,13 @@ __ORBIT_CSS__
    rather than merely unrelated, and that is what a disabled look means.
    NOT WHERE IT IS ALREADY AN ANSWER. A counter whose resource has been taken keeps the lit face
    the marks wear, including after the step closes: it is the only record of what was pressed. */
+/* AND A SEAL THE TURN CAN TAKE NO MORE OF, in the counter's own words. The two ordination
+   boxes are pressed up to the duty value between them, so one of them runs out while the other
+   is still open -- and a press that does nothing with nothing greyed is the board looking
+   broken. Written beside .tmark.dim because it IS .tmark.dim's rule: a control that cannot
+   answer the question in front of you is a button that is not available. */
+.seal.dim:not(.on){filter:brightness(.4) saturate(.3);cursor:default}
+.seal.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
 .tmark.dim:not(.on){filter:brightness(.4) saturate(.3);cursor:default}
 .tmark.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
 .tmark img{width:100%;height:100%;object-fit:contain;display:block}
@@ -11977,6 +11984,29 @@ function ordWantsMore(kind){
   return false;
 }
 
+// WHAT ONE OF THE TWO ORDINATION BOXES IS WEARING, which is Taxation's question for the other
+// answer on this board that is pressed more than once.
+//
+// AN ORDINATION IS TWO PICTURES AND ONE TURN. The rule is "any combination of the two up to the
+// duty value", so a mixed ordination has BOTH boxes in it -- and the board lit the last press
+// only, because `S.slot` follows the press and the generic rule reads `S.slot`. One picture
+// bright over a turn made of two is the board forgetting half of what was chosen.
+//
+// AND A BOX WITH NOTHING LEFT TO ADD GOES GREY, which is the other half of the same sentence:
+// pressing Ordain a third time where every turn left takes two is refused and nothing said so.
+// `.tmark.dim`'s rule, in the same words it was written in -- a control that cannot answer the
+// question in front of you is a button that is not available.
+//
+// THE LIT TEST IS NOT THE PRESSABLE ONE. A step already taken stays lit when no more of it can
+// be added, which is why `dim` is asked `:not(.on)` in the stylesheet and asked plainly here.
+function ordMarkState(slug, slot){
+  var q = ordQuestion();
+  if (!q || slug !== S.duty) return {lit: null, dim: false};
+  var box = (dutyOf(slug) || {})[slot];
+  if (!box || !box.engineStep) return {lit: null, dim: false};
+  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: !ordWantsMore(box.engineStep)};
+}
+
 function ordHeld(steps, kind){
   var n = 0, i;
   for (i = 0; i < (steps || []).length; i++) if (steps[i] === kind) n++;
@@ -11991,8 +12021,19 @@ function ordHeld(steps, kind){
 function ordLine(){
   var q = ordQuestion();
   if (!q) return null;
-  var box = (dutyOf(S.duty) || {})[S.slot];
-  var name = (box && box.name) || "";
+  // THE DUTY'S NAME AND NOT THE LAST BOX PRESSED, which read as a stutter and as a mistake:
+  // "Ordain -- Ordain (1/2)", then "Mission -- Ordain, Mission (2/2)" over a turn that is one
+  // ordination either way. Every other line on this board heads with the action being taken,
+  // and for this one duty the action is the tile rather than the box.
+  //
+  // AND NO DUTY VALUE BESIDE IT, though every other head carries one. The count already says
+  // what there is to spend, and it says it from the offers -- the ceiling is the longest turn
+  // still standing, which is the duty value raised by an Infirmary or lowered by an empty
+  // village. A "(DV 2)" worked out here would be the page holding an opinion about a number the
+  // engine publishes for the lines that need it.
+  var duty = dutyOf(S.duty) || {};
+  var box = duty[S.slot];
+  var name = duty.name || (box && box.name) || "";
   var most = ordCeiling();
   return name + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
        + " (" + S.steps.length + "/" + most + ")" + costClause();
@@ -13959,7 +14000,13 @@ function render(){
                                function(s){
     var on = s.dataset.duty === S.duty && s.dataset.slot === S.slot;
     if (s.classList.contains("pick")) on = on && s.dataset.tithe === S.tithe;
+    // AND AN ORDINATION'S OWN ANSWER OUTRANKS THE SLOT, for Taxation's reason one loop down:
+    // the steps taken are answers already given, and the rule above can only ever light the
+    // last of them. A seal with no step is untouched, so every other tile is as it was.
+    var step = ordMarkState(s.dataset.duty, s.dataset.slot);
+    if (step.lit !== null) on = step.lit;
     s.classList.toggle("on", on);
+    s.classList.toggle("dim", step.dim);
   });
   // AND WHICH RESOURCES MAY BE PRESSED AT ALL, which is a question about the seat and so belongs
   // here rather than in drawGrid. It is the same standing the mist draws, so the two cues cannot

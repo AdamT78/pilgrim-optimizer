@@ -18565,7 +18565,12 @@ def _ord_prelude(tmpl, offers, geo) -> str:
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
         _cost_reading(tmpl),
-        'var DUTIES = {ordination: {actionA: {name: "Ordain", engineAction: "ordination",'
+        # THE TILE'S OWN NAME BESIDE THE BOXES', because the line heads with the action
+        # being taken and for this one duty the action is the tile: an ordination is two
+        # pictures and one turn, so a head that named the last press called the same turn
+        # "Ordain" and then "Mission" as the player went.
+        'var DUTIES = {ordination: {name: "Ordination",'
+        '                           actionA: {name: "Ordain", engineAction: "ordination",'
         '                                     engineStep: "ordain"},'
         '                           actionB: {name: "Mission", engineAction: "ordination",'
         '                                     engineStep: "mission"}},'
@@ -18693,6 +18698,86 @@ def test_an_ordination_is_pressed_one_step_at_a_time(tmpl, geo):
 
 
 @needs_node
+def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
+    """An ordination is two pictures and one turn, and the board lit one of them.
+
+    `S.slot` FOLLOWS THE LAST PRESS, which is right -- the gold rim belongs on the step just
+    taken and the art frame follows it. The generic rule lights a seal when it IS `S.slot`, so a
+    mixed ordination showed Mission bright and Ordain dark over a turn that does both. Half the
+    answer, forgotten in front of the player.
+
+    SO THE STEPS ANSWER FOR THEMSELVES, exactly as Taxation's counters do one loop below: the
+    marks already pressed are answers given, and the slot can only ever name the last of them.
+
+    AND A BOX WITH NOTHING LEFT TO ADD GOES GREY. Pressing Ordain a third time where every turn
+    left takes two is refused -- correctly, and in silence, with the box as bright as it was.
+    `.tmark.dim`'s rule, which is the one this board already greys unavailable things by.
+
+    AND A STEP ALREADY TAKEN STAYS LIT WHEN NO MORE OF IT CAN BE ADDED, which is why the
+    stylesheet greys `:not(.on)`: at (2/2) both boxes are spent and both are in the turn.
+
+    Falsify: light the slot only; light both whatever was pressed; grey a box that still has a
+    step on offer; grey a box whose step has been taken.
+    """
+    offers = [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("two ordains", ["ordain", "ordain"]),
+        _ord_offer("one of each", ["ordain", "mission"]),
+    ]
+    got = _node("\n".join([
+        _ord_prelude(tmpl, offers, geo),
+        _function(tmpl, "ordMarkState"),
+        "function wearing(){ return {"
+        "  ordain: ordMarkState('ordination', 'actionA'),"
+        "  mission: ordMarkState('ordination', 'actionB'),"
+        "  elsewhere: ordMarkState('produce', 'actionA'),"
+        # AND A BOX ON ANOTHER TILE CARRYING THE SAME STEP, which is the one that catches a
+        # rule written without the tile in it: `twoActions.actionA` is an ordain of the same
+        # engine action, on a tile the turn is not about.
+        "  otherTile: ordMarkState('twoActions', 'actionA')}; }",
+    ]), """(function(){
+      var out = {};
+      out.before = wearing();
+      takeTheBox("ordination", "actionA");
+      out.ordained = wearing();
+      takeTheBox("ordination", "actionB");
+      out.mixed = wearing();
+      S.duty = null; S.slot = null; S.steps = [];
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      out.twice = wearing();
+      return out;
+    })()""")
+
+    # ---- NOTHING CHOSEN IS NOT A QUESTION, so no box is lit and none is greyed.
+    assert got["before"]["ordain"] == {"lit": None, "dim": False}, got["before"]
+    # ---- ONE STEP IN: the box pressed is lit, the other is not, and neither is spent.
+    assert got["ordained"]["ordain"]["lit"] is True, (
+        "the step just taken is not lit: %s" % (got["ordained"],))
+    assert got["ordained"]["mission"]["lit"] is False, (
+        "a box with no step in the turn is lit: %s" % (got["ordained"],))
+    assert got["ordained"]["mission"]["dim"] is False, (
+        "Mission is greyed while a turn on offer takes one: %s" % (got["ordained"],))
+    # ---- AND BOTH ARE LIT WHILE BOTH ARE IN THE TURN, which is the whole of this guard.
+    assert got["mixed"]["ordain"]["lit"] is True and got["mixed"]["mission"]["lit"] is True, (
+        "a mixed ordination lights one of its two steps: %s" % (got["mixed"],))
+    # ---- AND TWO OF ONE KIND LEAVES THE OTHER BOX DARK AND GREY: nothing on offer adds a
+    # mission to two ordains, and the box says so rather than taking a press that does nothing.
+    assert got["twice"]["ordain"]["lit"] is True, got["twice"]
+    assert got["twice"]["mission"]["lit"] is False and got["twice"]["mission"]["dim"] is True, (
+        "the box the turn can take no more of is as bright as the one it can: %s"
+        % (got["twice"],))
+    # ---- AND THE RULE REACHES NO OTHER TILE. A seal with no step is left to the slot.
+    for moment in ("before", "ordained", "mixed", "twice"):
+        assert got[moment]["elsewhere"] == {"lit": None, "dim": False}, (
+            "another duty's box is painted by the ordination's answer at %s: %s"
+            % (moment, got[moment]))
+        assert got[moment]["otherTile"] == {"lit": None, "dim": False}, (
+            "a box on another tile carrying the same step is painted by this turn's steps at "
+            "%s: %s" % (moment, got[moment]))
+
+
+@needs_node
 def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
     """Falsified by a bare count, which cannot tell two ordains from an ordain and a mission.
 
@@ -18728,7 +18813,7 @@ def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
       return out;
     })()""")
 
-    assert got["one"]["line"] == "Ordain — Ordain (1/2)", got["one"]["line"]
+    assert got["one"]["line"] == "Ordination — Ordain (1/2)", got["one"]["line"]
     assert got["one"]["ceiling"] == 2, (
         "the count is out of something other than the longest turn still on offer: %s"
         % (got["one"],))
@@ -18736,12 +18821,23 @@ def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
         "after one ordain the board says neither kind can be added, and two turns on offer add "
         "one of each: %s" % (got["one"],))
     # ---- AND ONCE A TURN IS REACHED, NOTHING MORE IS WANTED.
-    assert got["mixed"]["line"] == "Mission — Ordain, Mission (2/2)", got["mixed"]["line"]
+    assert got["mixed"]["line"] == "Ordination — Ordain, Mission (2/2)", got["mixed"]["line"]
     assert got["mixed"]["ordain"] is False and got["mixed"]["mission"] is False, (
         "the board still offers a third step over a turn that takes two: %s" % (got["mixed"],))
-    assert got["two"]["line"] == "Ordain — Ordain, Ordain (2/2)", got["two"]["line"]
+    assert got["two"]["line"] == "Ordination — Ordain, Ordain (2/2)", got["two"]["line"]
     assert got["two"]["ordain"] is False and got["two"]["mission"] is False, (
         "two ordains is a turn on offer and the board wants more: %s" % (got["two"],))
+    # ---- AND THE HEAD IS THE TILE AND NEVER THE LAST BOX PRESSED. Three sequences above and
+    # one head between them, which is the point: the turn is an ordination however its steps
+    # were chosen, and a head that changed under the player's hand read as the board having
+    # started something else.
+    for key in ("one", "mixed", "two"):
+        assert got[key]["line"].startswith("Ordination \u2014 "), (
+            "the line heads with something other than the duty it is about: %r"
+            % got[key]["line"])
+        for box in ("Ordain \u2014", "Mission \u2014"):
+            assert not got[key]["line"].startswith(box), (
+                "the head followed the last press again: %r" % got[key]["line"])
 
 
 def _named_offer(ident, resolution, donated=None, built=None, roads=None, tile=5):
@@ -19714,22 +19810,22 @@ def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
       return out;
     })()""")
 
-    assert got["free"] == "Ordain — Ordain, Ordain (2/2) · costs no wheat (2 waived, Mill)", (
+    assert got["free"] == "Ordination — Ordain, Ordain (2/2) · costs no wheat (2 waived, Mill)", (
         "a turn the Mill pays for entirely reads %r" % got["free"])
-    assert got["noCost"] == "Ordain — Ordain, Ordain (2/2)", (
+    assert got["noCost"] == "Ordination — Ordain, Ordain (2/2)", (
         "a reading carrying no cost still printed a clause: %r" % got["noCost"])
-    assert reached["open"] == {"line": "Ordain — Ordain, Ordain (2/3)", "made": None}, (
+    assert reached["open"] == {"line": "Ordination — Ordain, Ordain (2/3)", "made": None}, (
         "two steps with a third still on offer reads %s, and no turn is narrowed to charge for"
         % (reached["open"],))
     assert reached["priced"] == (
-        "Mission — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)"
+        "Ordination — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)"
     ), "the third step reads %r" % reached["priced"]
     assert reached["unnamed"] == (
-        "Mission — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived)"
+        "Ordination — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived)"
     ), "a waiver this board has no wording for reads %r; the figures are still true" % (
         reached["unnamed"],
     )
-    assert reached["stale"] == "Ordain — Ordain, Ordain (2/3)", (
+    assert reached["stale"] == "Ordination — Ordain, Ordain (2/3)", (
         "the price read for the three-step turn is printed over the two-step one: %r"
         % reached["stale"])
 
