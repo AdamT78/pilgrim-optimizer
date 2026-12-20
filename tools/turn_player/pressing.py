@@ -124,8 +124,16 @@ def presses_for(offer: dict) -> list[dict]:
     for key in ("built", "donated_building"):
         if answers.get(key):
             out.append({"press": "building", "id": answers[key]})
-    roads = answers.get("roads") or 0
-    for _ in range(int(roads)):
+    # AND THE FIRST ROAD COMES WITH THE BOX. Pressing Construct Road lays one -- the board sets
+    # its count to 1 on the press and the line reads "roads laid (1/2)" before anything else is
+    # touched -- so what follows is the roads AFTER the first and never the whole number.
+    #
+    # IT WAS REPORTED AS THE BOARD MAKING THE WRONG TURN. A one-road turn was pressed, the extra
+    # press took it to two, and the engine recorded the Road Engineer's second road: the board had
+    # narrowed correctly and the player walked past the turn it had asked for. The board was
+    # right and this was wrong, which is the failure this tool is least able to see.
+    roads = int(answers.get("roads") or 0)
+    for _ in range(max(0, roads - 1)):
         out.append({"press": "road", "tile": tile, "resolution": resolution})
 
     out.append({"press": "confirm"})

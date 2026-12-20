@@ -54,6 +54,32 @@ def test_an_ordination_is_one_press_per_step_in_the_order_the_offer_lists_them()
     assert not any(one["press"] == "action" for one in said)
 
 
+def test_the_first_road_comes_with_the_box_and_only_the_rest_are_pressed() -> None:
+    """Pressing Construct Road lays one road, so a one-road turn needs no road press at all.
+
+    THE BOARD SETS ITS COUNT TO 1 ON THE ACTION PRESS -- the line reads "roads laid (1/2)" before
+    anything else is touched -- so a player that pressed the whole number laid one too many. A
+    one-road turn came out as the Road Engineer's two, which is the board narrowing correctly and
+    this tool walking past the turn it had asked for.
+
+    Falsify: press the whole count; press none; press one on a turn that lays one.
+    """
+    one = presses_for(_offer(resolution="construct_road_deferred", roads=1))
+    two = presses_for(_offer(resolution="construct_road_deferred", roads=2))
+    three = presses_for(_offer(resolution="construct_road_deferred", roads=3))
+
+    assert [p["press"] for p in one] == ["sow", "sow", "action", "confirm"], (
+        "a turn that lays the one road the box lays was given a press of its own: %s" % (one,))
+    assert [p["press"] for p in two].count("road") == 1, (
+        "a two-road turn is not one press past the box: %s" % (two,))
+    assert [p["press"] for p in three].count("road") == 2, (
+        "the count past the box does not follow the turn: %s" % (three,))
+    # ---- AND EACH ONE IS PRESSED WHERE THE BOX IS, which is the tile the action was taken on.
+    assert all(p["tile"] == 4 and p["resolution"] == "construct_road_deferred"
+               for p in two if p["press"] == "road"), (
+        "a road was pressed somewhere other than the box that lays them: %s" % (two,))
+
+
 def test_a_named_building_is_pressed_in_the_stack_after_the_action_that_asks_for_it() -> None:
     built = presses_for(_offer(resolution="construct_building", built="chapel"))
     given = presses_for(_offer(resolution="give_alms_donate_building", donated_building="mill"))
