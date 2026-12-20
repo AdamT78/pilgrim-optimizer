@@ -54,10 +54,20 @@ here and nowhere else.
 
 ## What it cannot press yet
 
-A hire, and therefore a hire payment; the Bank's silver; the Scriptorium, the Customs House and
-the Wagon Yard. Each refuses its whole turn by name rather than being half-played, and the sweep
-prints the refusals — which is the list of what to teach it next.
+The Bank's silver, the Scriptorium, the Customs House and the Wagon Yard. Each refuses its whole
+turn by name rather than being half-played, and the sweep prints the refusals — which is the
+list of what to teach it next.
 
-A hire is the one with a wrinkle worth writing down: *when* it may be pressed is a window
-(before the sow, before the action, at the end of the turn) that the offer does not carry, so
-pressing one means reading the board's own windows rather than the turn's answers.
+## How a hire is pressed, which is the one that needed thinking about
+
+*When* a building may be hired is a window — before the sow, before the action, at the end of
+the turn — and the offer does not carry it. So the press is placed where all but one of those
+windows opens, between the sow and the action, and a press whose window has not come is
+**deferred**: `driving.play` puts it aside and tries it once more after the rest of the turn is
+pressed. A second refusal is a real one.
+
+The press itself is two gestures, because the hire mark lives in the card: open the building's
+card, then press the mark. What pays for it follows, on the seat's own counters — but only where
+the Merchant's price is the wildcard and the board is actually asking. Where the price names one
+resource there is nothing to choose, the offer carries the pair anyway, and the press is skipped
+rather than hunting for a control that was never drawn.

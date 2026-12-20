@@ -114,6 +114,37 @@ WHERE = {
         el.click();
         return null;
     }""",
+    # THE CARD, WHICH IS WHERE A HIRE IS PRESSED. Opening it is a press of its own: the hire
+    # mark used to stand on the board and had no way to say which building it meant.
+    "card": """(id) => {
+        const el = document.querySelector('.bsite[data-building="' + id + '"]');
+        if (!el) return 'the stack draws no ' + id;
+        el.click();
+        return null;
+    }""",
+    # AND THE HIRE ITSELF, ON THE CARD THAT IS OPEN. A greyed press takes no handler at all --
+    # that is the board's rule, not an accident -- so a mark wearing `off` is a window that has
+    # not opened and is reported as "not yet", which `play` defers rather than failing on.
+    "hire": """(id) => {
+        const card = document.querySelector('#roundpanel .binfo');
+        const title = card ? (card.querySelector('.bititle') || {}).textContent : null;
+        const mark = card ? card.querySelector('.mark.hirepress') : null;
+        if (!mark) return 'not yet: no hire press on the open card (' + title + ')';
+        if (mark.classList.contains('off'))
+            return 'not yet: the hire press on ' + title + ' is greyed';
+        mark.click();
+        return null;
+    }""",
+    # AND WHAT PAYS FOR IT, ON THE SEAT'S OWN COUNTERS -- but only where the board is asking.
+    # A hire whose price names one resource has nothing to choose, and the offer carries the
+    # pair regardless, so a press here would be looking for a control that was never drawn.
+    "pay_hire": """(said) => {
+        if (typeof hirePayAsk === 'function' && !hirePayAsk()) return null;
+        const el = document.querySelector('#mine .pm-pay[data-hire-pay="' + said.resource + '"]');
+        if (!el) return 'not yet: no ' + said.resource + ' offered for the hire';
+        el.click();
+        return null;
+    }""",
     "confirm": """() => {
         const el = document.querySelector('[data-mark="commit"]');
         if (!el) return 'the board draws no confirm';
@@ -142,7 +173,8 @@ def press(page, said: dict, *, patience: int = 3000, beat: int = 150) -> str | N
     how = WHERE.get(kind)
     if how is None:
         return "no gesture for a %r press" % kind
-    arg = {"sow": said.get("at"), "building": said.get("id")}.get(kind, said)
+    arg = {"sow": said.get("at"), "building": said.get("id"),
+           "card": said.get("id"), "hire": said.get("id")}.get(kind, said)
     waited = 0
     while True:
         trouble = page.evaluate(how) if kind == "confirm" else page.evaluate(how, arg)
@@ -151,6 +183,11 @@ def press(page, said: dict, *, patience: int = 3000, beat: int = 150) -> str | N
         # A DUTY THE BOARD HAS NOT WIRED IS NOT GOING TO ARRIVE, so waiting for it is three
         # seconds spent to say the same thing.
         if trouble.startswith("unbuilt: "):
+            return trouble
+        # AND A WINDOW THAT HAS NOT OPENED IS NOT A SLOW DRAW EITHER. A hire whose moment comes
+        # later in the turn will not arrive by waiting here; `play` puts the press aside and
+        # tries it again once the rest of the turn is pressed.
+        if trouble.startswith("not yet: "):
             return trouble
         page.wait_for_timeout(beat)
         waited += beat
@@ -176,9 +213,19 @@ def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     draws when it arrives; a press sent into that gap reaches a board that has not finished
     answering the one before. A person is slower than this.
     """
-    done = []
-    for said in presses:
+    done, deferred = [], []
+    for said in list(presses):
         trouble = press(page, said)
+        # A PRESS WHOSE MOMENT HAS NOT COME GOES TO THE BACK OF THE TURN. A hire is taken in one
+        # of three windows -- before the sow, before the action, at the end of the turn -- and
+        # the offer does not say which, so the press is placed where most of them belong and
+        # the one that belongs at the end waits there. Tried once more, after everything else:
+        # a second refusal is a real one and is reported.
+        if trouble and trouble.startswith("not yet: ") and said not in deferred:
+            deferred.append(said)
+            done.append({"press": said, "trouble": None, "deferred": True,
+                         "board": page.evaluate(MID_TURN)})
+            continue
         page.wait_for_timeout(beat)
         # AND WHAT THE BOARD HAD DONE BY THEN, kept for every press rather than for the one
         # that failed: a turn that ends up narrowing to nothing was usually lost several
@@ -186,4 +233,11 @@ def play(page, presses: list[dict], *, beat: int = 450) -> dict:
         done.append({"press": said, "trouble": trouble, "board": page.evaluate(MID_TURN)})
         if trouble:
             return {"pressed": done, "stopped_at": said, "trouble": trouble}
+    for said in deferred:
+        trouble = press(page, said)
+        page.wait_for_timeout(beat)
+        done.append({"press": said, "trouble": trouble, "board": page.evaluate(MID_TURN)})
+        if trouble:
+            return {"pressed": done, "stopped_at": said,
+                    "trouble": trouble.replace("not yet: ", "", 1)}
     return {"pressed": done, "stopped_at": None, "trouble": None}

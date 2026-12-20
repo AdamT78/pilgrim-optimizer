@@ -27,8 +27,6 @@ class Unplayable(Exception):
 #: The answers a turn can carry that this player knows nothing about. Named here so the refusal
 #: below reads as a list of what is left to do rather than as a catch-all.
 NOT_YET = (
-    ("hire", "a hire"),
-    ("payment", "a hire payment"),
     ("bank", "the Bank's silver"),
     ("scriptorium", "the Scriptorium"),
     ("customs_house", "the Customs House"),
@@ -74,6 +72,14 @@ def presses_for(offer: dict) -> list[dict]:
 
     out: list[dict] = []
     out.extend(_sow(answers))
+    # AND THE HIRE, BETWEEN THE SOW AND THE ACTION, WHICH IS WHERE MOST OF THEM BELONG.
+    #
+    # A HIRE HAS A WINDOW AND THE OFFER DOES NOT CARRY IT. The board knows which of a turn's
+    # three moments each building may be taken in -- before the sow, before the action, at the
+    # end of the turn -- and the turn's answers say only that it was hired. So the press is put
+    # where all but one window opens, and a press whose window has not come waits until the
+    # rest of the turn is pressed: see `driving.play`, which defers it rather than failing.
+    out.extend(_hire(answers))
     tile = answers.get("tile")
     if tile is None:
         raise Unplayable("this turn acts on no tile, so there is no duty action to press")
@@ -176,4 +182,38 @@ def _allocation(pairs) -> list[dict]:
     for lift, drop in zip(lifts, drops):
         out.append({"press": "alloc", "space": lift})
         out.append({"press": "alloc", "space": drop})
+    return out
+
+
+def _hire(answers: dict) -> list[dict]:
+    """Taking a building for the turn, and saying what pays for it.
+
+    THE CARD IS OPENED FIRST BECAUSE THE PRESS IS ON IT. A hire used to be a mark on the board
+    that asked "which building?" with a column of twelve to choose from; it lives in the card
+    now, which means the card has to be up. That is one gesture for a person and two here.
+
+    AND WHAT PAYS IS PRESSED ON THE SEAT'S OWN STOCKS, exactly as an alms payment is -- but only
+    where the Merchant's price is the wildcard and the board is asking. Where the price names
+    one resource there is nothing to choose and nothing to press, and the offer carries the pair
+    all the same, so a press for every payment the offer names would press a control that is not
+    there. The board is the one that knows; `driving` asks it and skips the press where the
+    question was never open.
+
+    ONE HIRE TO A TURN. The offers can pay for two buildings at once -- a Kogge and a Cloisters
+    taken in the same turn -- and the board's own state holds one hire, so a turn that takes two
+    is refused here rather than pressed half-way.
+    """
+    hired = answers.get("hire")
+    payments = [pair for pair in (answers.get("payment") or ()) if pair and pair[0]]
+    if not hired:
+        if payments:
+            raise Unplayable("this turn pays for a building it does not hire")
+        return []
+    others = sorted({pair[0] for pair in payments} - {hired})
+    if others:
+        raise Unplayable("this turn hires %s and also pays for %s, and the board holds one hire"
+                         % (hired, ", ".join(others)))
+    out = [{"press": "card", "id": hired}, {"press": "hire", "id": hired}]
+    for building, resource in payments:
+        out.append({"press": "pay_hire", "id": building, "resource": resource})
     return out

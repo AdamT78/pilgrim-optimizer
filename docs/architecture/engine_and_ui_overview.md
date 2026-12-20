@@ -1110,11 +1110,15 @@ coming, and a question asked with nothing marked to answer it. The last of those
 naming twice: "Construct Building — choose a building" over twelve buildings drawn alike was
 invisible to every guard in this repository, because nothing was wrong. Something was missing.
 
-**What it cannot press yet** is a hire and the three abilities that are a yes and nothing more.
-Each refuses its whole turn by name rather than being half-played, and a sweep prints the
-refusals, which is the list of what to teach it next. A hire is the interesting one: *when* it may
-be pressed is a window the offer does not carry, so pressing one means reading the board's own
-hire windows rather than the turn's answers.
+**What it cannot press yet** is the Bank's silver and the three abilities that are a yes and
+nothing more. Each refuses its whole turn by name rather than being half-played, and a sweep
+prints the refusals, which is the list of what to teach it next.
+
+**A hire took the most thought**, because *when* a building may be taken is a window — before the
+sow, before the action, at the end of the turn — and the offer does not carry it. The press is
+placed where all but one of those windows opens and deferred to the end of the turn if its moment
+has not come, which is also how a person plays it. Teaching it closed the single biggest gap: a
+four-player sweep that skipped 173 turns for carrying a hire now skips none.
 
 ## How the board narrows: the seam, before and after
 
