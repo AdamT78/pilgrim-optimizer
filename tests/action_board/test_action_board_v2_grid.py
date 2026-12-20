@@ -5145,6 +5145,10 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         "LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -15512,6 +15516,10 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
         _alloc_quiet(tmpl),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         _function(tmpl, "taxQuestion"),
         _function(tmpl, "taxReading"),
@@ -16790,6 +16798,10 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "chosenResolution"),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         'var ABBEY = "abbey";',
         _function(tmpl, "allocTrim"),
@@ -17302,6 +17314,10 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "chosenResolution"),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         _alms_quiet(tmpl),
         _cost_reading(tmpl),
@@ -18634,6 +18650,10 @@ def _ord_prelude(tmpl, offers, geo) -> str:
         _the_press(tmpl),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         _ord_quiet(tmpl),
         "var LIVE_TURN = %s;" % json.dumps(offers),
@@ -18930,6 +18950,113 @@ def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
 
 
 @needs_node
+def test_an_ordination_may_stop_short_and_still_be_confirmed(tmpl, geo):
+    """One ordain at a tile worth two is a legal turn, and the board could not send it.
+
+    THE RULE IS "ANY COMBINATION UP TO THE DUTY VALUE", so a tile worth two offers one ordain,
+    two ordains, and one of each. The steps are matched by CONTAINS -- they have to be, or an
+    ordain would rule out "ordain, ordain" the moment it was pressed and the second step could
+    never be reached -- so pressing one ordain left three turns standing, the confirm unlit and
+    the engine with nothing to record. The only way out of the turn was to spend the whole duty
+    value or put it back. Found by the turn player, playing turns nobody had played.
+
+    SO "DONE" IS SAID BY WHAT IS ALREADY PRESSED: where exactly one standing turn's steps ARE
+    the steps pressed, that turn is the one being made. Press another step and the exact match
+    moves to the longer turn, which is the same sentence read again.
+
+    AND THE COUNT STILL SAYS THERE IS MORE TO SPEND. "(1/2)" is not a warning that the turn is
+    unfinished; it is the room left, and the confirm being lit beside it is the player's choice
+    to leave it.
+
+    Falsify: match on contains alone, which is the fault; match on exact alone, which stops the
+    second step being reachable; settle on one of two turns that are equally what was pressed.
+    """
+    offers = [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("two ordains", ["ordain", "ordain"]),
+        _ord_offer("one of each", ["ordain", "mission"]),
+    ]
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      out.one = {made: (liveTurnMade() || {}).id || null,
+                 left: liveStillOffered().length, line: ordLine()};
+      takeTheBox("ordination", "actionA");
+      out.two = {made: (liveTurnMade() || {}).id || null, left: liveStillOffered().length};
+      S.duty = null; S.slot = null; S.steps = [];
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionB");
+      out.mixed = {made: (liveTurnMade() || {}).id || null, left: liveStillOffered().length};
+      return out;
+    })()""")
+
+    # ---- ONE ORDAIN IS A TURN, WITH TWO LONGER ONES STILL STANDING BESIDE IT.
+    assert got["one"]["made"] == "one ordain", (
+        "one ordain of a possible two cannot be confirmed: %s" % (got["one"],))
+    assert got["one"]["left"] == 3, (
+        "pressing one ordain ruled out the longer turns, so a second step is unreachable: %s"
+        % (got["one"],))
+    assert got["one"]["line"].endswith("(1/2)"), (
+        "the line stopped saying there is room for another: %r" % got["one"]["line"])
+    # ---- AND PRESSING AGAIN MOVES THE ANSWER TO THE LONGER TURN.
+    assert got["two"]["made"] == "two ordains", (
+        "a second ordain does not reach the two-step turn: %s" % (got["two"],))
+    assert got["mixed"]["made"] == "one of each", (
+        "an ordain and a mission do not reach the turn that does one of each: %s"
+        % (got["mixed"],))
+
+
+@needs_node
+def test_two_turns_that_are_equally_what_was_pressed_settle_nothing(tmpl, geo):
+    """Falsified by a board that picks one of them, which would be answering a question the
+    player has not been asked.
+
+    THE STEPS ARE NOT THE ONLY ANSWER A TURN CARRIES. Two turns can take the same ordination
+    and differ in something still open -- here, whether an acolyte is moved as well -- and
+    "what has been pressed is exactly this turn" is true of both. The board waits.
+    """
+    offers = [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("one ordain, moving somebody", ["ordain"]),
+        _ord_offer("two ordains", ["ordain", "ordain"]),
+    ]
+    # AN ARRANGEMENT NOBODY HAS MADE YET, which is a question still open: with no acolyte moved
+    # the allocation answer is unread, so both of these turns are standing and both of them are
+    # exactly the ordination that was pressed.
+    offers[1]["answers"]["allocation"] = [["abbey", -1], ["fields", 1]]
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
+      takeTheBox("ordination", "actionA");
+      return {made: (liveTurnMade() || {}).id || null, left: liveStillOffered().length};
+    })()""")
+
+    assert got["made"] is None, (
+        "the board chose between two turns that are equally what was pressed: %s" % (got,))
+
+
+@needs_node
+def test_a_turn_with_no_steps_at_all_settles_nothing_either(tmpl, geo):
+    """Which is why the rule is not written as "if this is an ordination".
+
+    STEPS ARE SEEDED FROM THE BOX THAT WAS PRESSED, so a turn that takes none compares as equal
+    to every other turn that takes none -- two are found at once and nothing is settled, which
+    is the same answer a test for the resolution would have given. The test would therefore
+    never have failed, and a condition that cannot fail is worse than no condition.
+    """
+    offers = [
+        _ord_offer("some wheat", [], tile=3, resolution="produce_wheat"),
+        _ord_offer("some wheat, moving somebody", [], tile=3, resolution="produce_wheat"),
+    ]
+    offers[1]["answers"]["allocation"] = [["abbey", -1], ["fields", 1]]
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
+      takeTheBox("produce", "actionA");
+      return {made: (liveTurnMade() || {}).id || null, left: liveStillOffered().length};
+    })()""")
+
+    assert got["left"] == 2 and got["made"] is None, (
+        "a turn that takes no steps was settled by a rule about steps: %s" % (got,))
+
+
+@needs_node
 def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
     """Falsified by a bare count, which cannot tell two ordains from an ordain and a mission.
 
@@ -19036,6 +19163,10 @@ def _named_prelude(tmpl, offers) -> str:
         _the_press(tmpl),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         # AND THE TURN'S READING, WHICH THE LINE NOW PRINTS. A duty value is the engine's and
         # arrives over /duty.json; this harness is about which building answers, so the reading
@@ -19207,6 +19338,10 @@ def _ability_prelude(tmpl, offers) -> str:
         _function(tmpl, "idsUnder"),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         _function(tmpl, "takeTheAbility"),
         _function(tmpl, "payWithTheBank"),
@@ -19563,6 +19698,10 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         _function(tmpl, "chosenResolution"),
         _the_table(tmpl),
         _function(tmpl, "liveStillOffered"),
+        # AND THE ONE CASE WHERE "ONE LEFT" IS THE WRONG QUESTION, lifted with it: an
+        # ordination may stop short of the duty value, so what has been pressed can BE
+        # one of the turns on offer while longer ones are still standing.
+        _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         "var LIVE_TURN = liveTurnOffers();",
         # AND THE TREE THESE OFFERS WERE REACHED THROUGH, for the reason
@@ -19955,7 +20094,10 @@ def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
       pricing({resource: "wheat", stated: 3, waived: 2, spent: 1,
                source: "nothing_this_board_knows"});
       out.unnamed = ordLine();
-      pricing({resource: "wheat", stated: 3, waived: 2, spent: 1, source: "mill"});
+      // AND THE THIRD STEP PRICED AT SOMETHING THE TWO-STEP TURN WAS NEVER PRICED AT, so a
+      // reading read off the wrong turn below is visible rather than being the same sentence
+      // twice. Three waived and nothing spent is not what two ordains cost.
+      pricing({resource: "wheat", stated: 3, waived: 3, spent: 0, source: "mill"});
       S.duty = null; S.slot = null; S.steps = [];
       takeTheBox("ordination", "actionA");
       takeTheBox("ordination", "actionA");
@@ -19967,9 +20109,16 @@ def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
         "a turn the Mill pays for entirely reads %r" % got["free"])
     assert got["noCost"] == "Ordination — Ordain, Ordain (2/2)", (
         "a reading carrying no cost still printed a clause: %r" % got["noCost"])
-    assert reached["open"] == {"line": "Ordination — Ordain, Ordain (2/3)", "made": None}, (
-        "two steps with a third still on offer reads %s, and no turn is narrowed to charge for"
-        % (reached["open"],))
+    # ---- TWO STEPS WITH A THIRD STILL ON OFFER IS A TURN, AND IS PRICED. It used to be
+    # neither: "one left" was the only way the board could say which turn it was looking at,
+    # so a player who had pressed two of a possible three had narrowed to nothing, could not
+    # confirm, and got no clause because there was no turn to charge for. An ordination may
+    # stop short -- see turnPressedInFull -- so what has been pressed IS one of the turns on
+    # offer, the confirm lights on it, and the price it would pay can be printed.
+    assert reached["open"] == {
+        "line": "Ordination — Ordain, Ordain (2/3) · costs 1 wheat (2 waived, Mill)",
+        "made": "two ordains",
+    }, ("two steps with a third still on offer reads %s" % (reached["open"],))
     assert reached["priced"] == (
         "Ordination — Ordain, Ordain, Mission (3/3) · costs 1 wheat (2 waived, Mill)"
     ), "the third step reads %r" % reached["priced"]
@@ -19978,8 +20127,14 @@ def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
     ), "a waiver this board has no wording for reads %r; the figures are still true" % (
         reached["unnamed"],
     )
-    assert reached["stale"] == "Ordination — Ordain, Ordain (2/3)", (
-        "the price read for the three-step turn is printed over the two-step one: %r"
+    # ---- AND A READING BELONGS TO THE TURN IT WAS TAKEN FOR. Put the turn down, press two
+    # ordains again, and the line carries the price THIS turn was given and not the one the
+    # three-step turn was given a moment ago. It used to carry no clause at all here, for a
+    # reason that has gone: two steps of three narrowed to nothing, so there was no turn to
+    # look a price up for. Now there is, and the question becomes whose price it is.
+    assert reached["stale"] == (
+        "Ordination — Ordain, Ordain (2/3) · costs 1 wheat (2 waived, Mill)"
+    ), ("the price read for the three-step turn is printed over the two-step one: %r"
         % reached["stale"])
 
 
