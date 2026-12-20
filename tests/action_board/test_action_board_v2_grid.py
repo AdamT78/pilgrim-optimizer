@@ -18778,7 +18778,8 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
                                     said: SAID_NOTE}; })(),
       afterOrdain: (function(){ takeTheBox("ordination", "actionA");
                                 return {steps: S.steps.slice(), state: state()}; })(),
-      viewedElsewhere: (SEATS.actingSeat = 1, state()),
+      viewedElsewhere: (S.duty = null, S.slot = null, S.steps = [],
+                        SEATS.actingSeat = 1, state()),
       noPayload: (SEATS = null, S.duty = null, S.slot = null, S.steps = [], state())
     })""")
 
@@ -18801,11 +18802,15 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
     assert got["afterOrdain"]["steps"] == ["ordain"], (
         "the refusal above stopped the step that was never in question: %s"
         % (got["afterOrdain"],))
+    # ---- AND ONCE A TURN IS UNDER WAY THE OFFERS SAY WHAT IS GREY, not the lack. Here they
+    # agree -- no turn on offer sends anyone out -- and the reason has changed underneath:
+    # see the guard below, where they disagree and the offers win.
     assert got["afterOrdain"]["state"]["mission"]["dim"] is True, (
-        "the published lack stopped applying once a turn was under way: %s"
+        "a step no standing turn takes is as inviting as one that is: %s"
         % (got["afterOrdain"],))
-    # ---- AND IT IS THE ACTING SEAT'S LACK. Seat 1 cannot ordain either; the board is drawing a
-    # turn that belongs to seat 0 and must not grey its pictures from somebody else's Village.
+    # ---- AND IT IS THE ACTING SEAT'S LACK, asked with the turn put down, which is the moment
+    # the published lack is the only thing there is. Seat 1 cannot ordain either; the board is
+    # drawing a turn that belongs to seat 0 and must not grey its pictures from another seat.
     assert got["viewedElsewhere"]["ordain"]["dim"] is True, (
         "the acting seat is not the one whose lack is read: %s" % (got["viewedElsewhere"],))
     # ---- AND NO POSITION AT ALL REFUSES NOTHING, which is the board before a game arrives.
@@ -18814,6 +18819,69 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
     assert got["noPayload"] == {"ordain": {"lit": None, "dim": False},
                                 "mission": {"lit": None, "dim": False}}, (
         "a board with no seats payload greys a picture on no evidence: %s" % (got["noPayload"],))
+
+
+@needs_node
+def test_a_turn_already_under_way_is_judged_by_the_offers_and_not_by_the_lack(tmpl, geo):
+    """Ordain, and the Mission that was impossible a moment ago is the next thing you may do.
+
+    THE RULE SAYS SO IN SO MANY WORDS: a Mission may send out "an acolyte who has been ordained
+    from the village in the same turn". So an Abbey that was empty when the turn opened is not
+    an answer about the turn -- it is an answer about the position the turn began in, which is
+    exactly what the engine published and all it published.
+
+    THE BOARD WAS REFUSING A PRESS THE ENGINE WAS OFFERING. The lack greyed Mission, the press
+    was answered with "Mission needs an Acolyte in your Abbey", and the turn that ordains and
+    then sends that same acolyte out came back as a plain ordain. Found by the turn player on
+    its first sweep after it learned to hire, which is the kind of turn nobody had played.
+
+    SO THE OFFERS ARE THE AUTHORITY ONCE AN ORDINATION IS UNDER WAY, and the lack is what
+    answers before one is chosen -- a Mission pressed first, out of an empty Abbey, is still
+    refused and still says why.
+
+    Falsify: let the lack grey a step the offers still want; let it refuse the press; drop it
+    before anything is chosen, which is the moment it is the only thing there is.
+    """
+    offers = [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("ordain and send out", ["ordain", "mission"]),
+    ]
+    lines = geo.as_dict()["lines"]
+    got = _node("\n".join([
+        _seats_with({"ordain": None, "mission": "abbey_empty"}),
+        _ord_prelude(tmpl, offers, geo),
+        _function(tmpl, "ordMarkState"),
+        "function state(){ return {ordain: ordMarkState('ordination', 'actionA'),"
+        "                          mission: ordMarkState('ordination', 'actionB')}; }",
+    ]), """({
+      before: {state: state(), said: ordLackLine("ordination", "actionB")},
+      ordained: (takeTheBox("ordination", "actionA"),
+                 {state: state(), said: ordLackLine("ordination", "actionB"),
+                  steps: S.steps.slice()}),
+      sent: (function(){ SAID_NOTE = null; takeTheBox("ordination", "actionB");
+                         return {steps: S.steps.slice(), note: SAID_NOTE,
+                                 made: (liveTurnMade() || {}).id || null}; })()
+    })""")
+
+    # ---- BEFORE ANYTHING IS CHOSEN THE LACK IS THE ONLY THING THERE IS.
+    assert got["before"]["state"]["mission"]["dim"] is True, (
+        "an empty Abbey no longer greys Mission before a turn is under way: %s"
+        % (got["before"],))
+    assert got["before"]["said"] == lines["ordainAbbeyEmpty"].replace("%s", "Mission"), (
+        "the refusal before a turn begins no longer says what is missing: %r"
+        % got["before"]["said"])
+    # ---- AND ONCE AN ORDAIN IS PRESSED, THE TURN THAT SENDS THAT ACOLYTE OUT IS ON OFFER.
+    assert got["ordained"]["state"]["mission"]["dim"] is False, (
+        "Mission is still grey over a turn the engine offers: %s" % (got["ordained"],))
+    assert got["ordained"]["said"] is None, (
+        "the press would still be refused: %r" % got["ordained"]["said"])
+    # ---- AND IT LANDS.
+    assert got["sent"]["steps"] == ["ordain", "mission"], (
+        "the Mission press was refused on a turn the engine offers: %s" % (got["sent"],))
+    assert got["sent"]["note"] is None, (
+        "the board said something about a press it took: %r" % got["sent"]["note"])
+    assert got["sent"]["made"] == "ordain and send out", (
+        "the turn pressed is not the turn made: %s" % (got["sent"],))
 
 
 @needs_node

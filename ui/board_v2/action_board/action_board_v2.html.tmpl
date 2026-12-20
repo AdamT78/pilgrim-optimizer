@@ -12011,14 +12011,19 @@ function ordMarkState(slug, slot){
   // anyone on a mission -- true, and unreadable until you press something: the question only
   // exists once an ordination is the chosen action. The engine publishes the lack per seat with
   // the position, so the picture is grey from the moment you look at the tile.
-  var lack = !!ordStepLack(box.engineStep);
   // AND ONLY A BOX OF THE ACTION ALREADY CHOSEN IS ASKED WHETHER MORE OF IT IS WANTED, which is
   // the press's own question and is asked with the press's own function. Asked of the tile
   // instead, a box carrying a step of some OTHER action on the chosen tile was measured against
   // the ordination's offers, which have nothing to say about it.
   var more = stepPressOf(slug, slot);
-  if (!more || !ordQuestion()) return {lit: null, dim: lack};
-  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: lack || !ordWantsMore(more)};
+  // THE PUBLISHED LACK IS WHAT THE SEAT WAS SHORT OF BEFORE THE TURN BEGAN, and that is all it
+  // is. Once an ordination is under way the turns still standing know better: Mission needs an
+  // Acolyte in the Abbey and the rule says plainly that it may be one ordained from the Village
+  // in the same turn -- so a board greying Mission on an Abbey that was empty when the turn
+  // opened refuses a press the engine is offering. Found by the turn player, on a turn that
+  // ordains and then sends that same acolyte out.
+  if (!more || !ordQuestion()) return {lit: null, dim: !!ordStepLack(box.engineStep)};
+  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: !ordWantsMore(more)};
 }
 
 // WHAT THE ACTING SEAT IS SHORT OF FOR THIS STEP, BY THE ENGINE'S OWN NAME FOR IT, or nothing.
@@ -12050,13 +12055,24 @@ function ordLackSaid(lack){
 function ordLackLine(duty, slot){
   var box = (dutyOf(duty) || {})[slot];
   if (!box || !box.engineStep) return null;
+  // ONCE AN ORDINATION IS UNDER WAY THE OFFERS ARE THE ONLY AUTHORITY, and the published lack
+  // is stale: it was measured from the position the turn began in, and the turn has moved.
+  // An ordain puts an Acolyte in the Abbey, which is what a Mission needs, and the engine
+  // offers exactly that turn -- so the lack must not be allowed to refuse it.
+  //
+  // AND WHAT THE OFFERS SAY NO TO HAS NO NAMED REASON. The duty value is spent, or the wheat
+  // for one more went on the step before; the board knows only that no turn still standing
+  // takes another, which is the one sentence it may say.
+  var more = stepPressOf(duty, slot);
+  if (more && ordQuestion()){
+    return ordWantsMore(more) ? null
+         : GEO.lines.ordainNotNow.replace("%s", box.name || "That step");
+  }
+  // AND BEFORE ONE IS CHOSEN THE PUBLISHED LACK IS ALL THERE IS, which is the moment it was
+  // published for: a Mission pressed first, out of an Abbey with nobody in it, is refused and
+  // told why.
   var lack = ordStepLack(box.engineStep);
-  // AND A STEP OF THE ACTION ALREADY CHOSEN THAT NO REMAINING TURN TAKES, which is the other
-  // reason a press does nothing: the duty value is spent, or the wheat for one more went on the
-  // step before. The engine published no lack for it -- there was none when the turn began --
-  // so this is the sentence that says only what the offers know.
-  var more = !lack && stepPressOf(duty, slot);
-  if (!lack && !(more && ordQuestion() && !ordWantsMore(more))) return null;
+  if (!lack) return null;
   return ordLackSaid(lack).replace("%s", box.name || "That step");
 }
 
