@@ -3066,7 +3066,8 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
         _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
-        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        _function(tmpl, "sowDone"), _the_sows_carrier(tmpl),
+        _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
         # confirmable() now also answers a waiting hire. These harnesses are about phases
         # and sows, so the state is declared empty; without it the first clause throws.
         # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
@@ -5202,7 +5203,11 @@ def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_wal
         # AND THE SOW'S OWN FEW, WHICH ARE WHAT SAYS THE SOW IS OVER.
         _function(tmpl, "sowNode"),
         _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
-        _function(tmpl, "declinableSkip"), _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
+        _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
+        _function(tmpl, "sowDone"),
+        _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
+        _function(tmpl, "sowLine"), 'var SOW_ASKS = %s;' % _decl(tmpl, "SOW_ASKS"),
+        "function placeName(){ return \"somewhere\"; }",
         # AND THE HANDOVER ITSELF, which is where a sow that is over puts its walk down.
         "function sowDraw(){} function boardMayMoveThePhase(){ return true; }",
         _function(tmpl, "offersFrom"), _function(tmpl, "crossToAction"),
@@ -5220,9 +5225,31 @@ def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_wal
       S.lifted = true;
       out.walkingWithout = standing();
       out.doneWithout = sowDone();
+      // AND NOTHING IS PUT TO A SEAT THAT CANNOT ANSWER IT: no offer, and the board crosses by
+      // itself rather than standing there asking which of two things they want.
+      out.declinableWithout = declinableSkip();
+      out.finishedWithout = (S.phase = GEO.sowPhase, sowFinishedItself());
+      out.saysWithout = sowLine();
       hold(0);
       out.walkingHolding = standing();
+      // THE CONFIRM IS OFFERED AND NOTHING CROSSES BY ITSELF, which are two facts and not one:
+      // the sow MAY be ended here, and only the player may end it.
       out.doneHolding = sowDone();
+      out.finishedHolding = (S.phase = GEO.sowPhase, sowFinishedItself());
+      out.saysHolding = sowLine();
+      out.saysTheRouteOffer = (sowLine() === SOW_ASKS.route_optional);
+      // ---- AND THE HOLDER'S CONFIRM PUTS THE WALK DOWN WHERE IT STANDS.
+      out.declined = declineSkip();
+      out.declinedTo = {at: WALK.at, leaf: WALK.leaf};
+      out.standingAfterDeclining = standing();
+      WALK.at = "3/0/1"; WALK.leaf = null;
+      // ---- AND A FORCED STEP IS NOT AN OFFER EVEN TO A HOLDER, which is the node the plain sow
+      // could not have stopped at: there is nothing there to confirm.
+      var ids = sowNode().ids;
+      sowNode().ids = [];
+      out.declinableAtAForcedStepHolding = declinableSkip();
+      out.saysAtAForcedStepHolding = sowLine();
+      sowNode().ids = ids;
       hold(1);
       out.walkingSomebodyElses = standing();
       // ---- AND THE HANDOVER: crossing puts the walk down at the step the sow ended on, so
@@ -5263,12 +5290,42 @@ def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_wal
     # ---- AND THE SOW IS OVER, so the next press is the duty's and not another step.
     assert got["doneWithout"] is True, (
         "the sow goes on asking for a step nobody here can take: %s" % (got,))
+    # ---- AND IT IS OVER BY ITSELF, with nothing put to a seat that could not answer it. An offer
+    # here would read "Use Cloisters, or confirm the sow" to somebody who has no Cloisters.
+    assert got["declinableWithout"] is False, (
+        "the Cloisters was offered to a seat that has not got one: %s" % (got,))
+    assert got["finishedWithout"] is True, (
+        "the board waits to be told a sow is over that nobody can continue: %s" % (got,))
+    assert "Cloisters" not in got["saysWithout"], (
+        "the line names a building the seat cannot use: %r" % got["saysWithout"])
     # ---- AND THE SEAT THAT HOLDS ONE KEEPS BOTH, which is the step it paid for.
     assert sorted(got["walkingHolding"]) == sorted([plain, carried]), (
         "the Cloisters' own step was taken from the seat holding it: %s"
         % (got["walkingHolding"],))
-    assert got["doneHolding"] is False, (
-        "the holder's sow was ended under them: %s" % (got,))
+    assert got["doneHolding"] is True and got["finishedHolding"] is False, (
+        "the holder is either offered no confirm or crossed without being asked: %s" % (got,))
+    # ---- AND THE LINE PUTS BOTH TO THEM, in the page's own words for this exact moment. The
+    # sentence was written when the Cloisters step was wired and no position could reach it.
+    assert got["saysTheRouteOffer"] is True, (
+        "the holder is not told the sow may be confirmed here: %r" % got["saysHolding"])
+    assert "Cloisters" in got["saysHolding"] and "confirm" in got["saysHolding"], (
+        "the sentence names neither the building nor the way out: %r" % got["saysHolding"])
+    # ---- AND THE HOLDER'S CONFIRM ENDS THE SOW AT THE STEP IT STANDS ON, which is a real
+    # recorded address with the finished turns hanging off it.
+    assert got["declined"] is True, (
+        "the holder's confirm was refused: %s" % (got,))
+    assert got["declinedTo"] == {"at": None, "leaf": "3/0/1"}, (
+        "the confirm did not put the walk down at the step it ended on: %s"
+        % (got["declinedTo"],))
+    assert got["standingAfterDeclining"] == [plain], (
+        "confirming left a sow standing that the player just declined: %s"
+        % (got["standingAfterDeclining"],))
+    # ---- AND A FORCED STEP IS NO OFFER EVEN TO A HOLDER.
+    assert got["declinableAtAForcedStepHolding"] is False, (
+        "a step no turn ends at was offered as a way out: %s" % (got,))
+    assert "confirm" not in got["saysAtAForcedStepHolding"], (
+        "a compulsory step reads as though it could be confirmed: %r"
+        % got["saysAtAForcedStepHolding"])
     # ---- AND IT IS THE ACTING SEAT'S HOLDING. Seat 2's Cloisters is not seat 1's step.
     assert got["walkingSomebodyElses"] == [plain], (
         "somebody else's Cloisters widened the acting seat's sow: %s"
