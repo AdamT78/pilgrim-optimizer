@@ -11198,9 +11198,51 @@ function liveStillOffered(ignoreWholeAnswer, skip){
 }
 
 // AND THE ONE TURN LEFT, or null while the board is still asking.
+//
+// AND A TURN THAT MAY STOP SHORT IS MADE WHEN WHAT HAS BEEN PRESSED IS ONE OF THE TURNS ON
+// OFFER, which is the one case where "one left" is the wrong question.
+//
+// THE RULE IT COMES FROM IS THE ORDINATION'S OWN: any combination of the two steps UP TO the
+// duty value. So a tile worth two offers one ordain, two ordains, and one of each -- and a
+// player who wants a single ordain presses it, sees "Ordination -- Ordain (1/2)", and has
+// three turns standing because the steps are matched by CONTAINS and not by equals. That has
+// to be contains while the pressing is going on: an ordain that ruled out "ordain, ordain"
+// could never grow into it. So the confirm never lit, the engine recorded nothing, and the
+// only way out of the turn was to spend the whole duty value or put the turn back.
+//
+// SO "DONE" IS SAID BY WHAT IS ALREADY PRESSED. Where exactly one standing turn's steps are
+// EXACTLY the steps pressed, that turn is the one being made; press another step and the
+// exact match moves to the longer turn, which is the same sentence read again.
+//
+// AND EXACTLY ONE, OR NOTHING. Two turns whose steps match what was pressed differ somewhere
+// else that is still open, and choosing between them here would be the board answering a
+// question the player has not been asked yet.
 function liveTurnMade(){
   var live = liveStillOffered();
-  return live.length === 1 ? live[0] : null;
+  if (live.length === 1) return live[0];
+  return turnPressedInFull(live);
+}
+
+// WHICH STANDING TURN'S STEPS ARE EXACTLY THE STEPS PRESSED, where exactly one of them is.
+//
+// IT IS THE ORDINATION THIS WAS WRITTEN FOR -- the one answer a player may deliberately leave
+// short -- and it is not written as "if this is an ordination", because that test could not
+// fail. Steps are seeded from the box that was pressed, so a turn with no steps compares as
+// equal to every other turn with none, two of those are found at once, and nothing is settled:
+// the same answer the question would have given. A condition that cannot fail is worse than no
+// condition, and this file has carried three of them before.
+function turnPressedInFull(live){
+  var exact = null, steps, i;
+  for (i = 0; i < live.length; i++){
+    steps = live[i].answers.ordination || [];
+    // SAME LENGTH AND EACH ONE HELD, which between them is "the same multiset": the player may
+    // press an ordain and a mission in either order, and the engine spells that turn one way.
+    if (steps.length !== S.steps.length) continue;
+    if (!taxHoldsAll(steps, S.steps)) continue;
+    if (exact) return null;
+    exact = live[i];
+  }
+  return exact;
 }
 
 // =================================================================================================
