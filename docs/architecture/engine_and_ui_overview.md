@@ -1110,15 +1110,95 @@ coming, and a question asked with nothing marked to answer it. The last of those
 naming twice: "Construct Building — choose a building" over twelve buildings drawn alike was
 invisible to every guard in this repository, because nothing was wrong. Something was missing.
 
-**What it cannot press yet** is the Bank's silver and the three abilities that are a yes and
-nothing more. Each refuses its whole turn by name rather than being half-played, and a sweep
-prints the refusals, which is the list of what to teach it next.
+**What it cannot press yet** is the Bank's silver, the three abilities that are a yes and nothing
+more, a route hire — the Cloisters and the Kogge are hired by walking rather than by a press — and
+the sow's own confirm, which is the gesture that ends a sow a seat may legitimately stop short of.
+Each refuses its whole turn by name rather than being half-played, and a sweep prints the refusals,
+which is the list of what to teach it next.
+
+**The player can be wrong, and that is the failure it is least able to see.** Pressing Construct
+Road lays one road: the board sets its count to 1 on that press and the line reads "roads laid
+(1/2)" before anything else is touched. The player pressed the whole number on top, took a one-road
+turn to (2/2), and the engine recorded the Road Engineer's two-road plan — reported as the board
+making the wrong turn, when the board had narrowed correctly and the player had walked past the turn
+it asked for. So what follows the action press is the roads AFTER the first. A tool that quietly
+presses the wrong thing reports faults that are its own, which is worse than having no tool, because
+it costs trust in the only check that plays a turn.
 
 **A hire took the most thought**, because *when* a building may be taken is a window — before the
 sow, before the action, at the end of the turn — and the offer does not carry it. The press is
 placed where all but one of those windows opens and deferred to the end of the turn if its moment
 has not come, which is also how a person plays it. Teaching it closed the single biggest gap: a
 four-player sweep that skipped 173 turns for carrying a hire now skips none.
+
+## When a sow is over, and who may end it
+
+A sow ends when the hand is empty — except where it does not. The Cloisters lets a sow reach a tile
+it puts nobody on by stepping **over** it, and that step is walked with the hand already empty. So
+"nobody is left to put down" and "the sow is finished" are two facts rather than one, and the board
+has to tell them apart at the exact moment the recording says another step is possible and the
+position may say it is not.
+
+**The recording is shared and the position is not.** The walk tree is built from recorded games and
+keyed by the path walked to reach each node; the turns on offer come from the engine with the
+position. Where a plain sow and a Cloisters sow pass through the same node, the tree says the sow
+may continue and only the offers say who it may continue for. The board read the tree alone.
+
+**Measured, that cost sixteen turns in two hundred.** A seat sowed its last Acolyte, the turn it
+wanted was complete, and the line went on reading "Put one down where the sow may continue" with the
+confirm dark. The next press a person would make — the duty action — was taken as that further step
+instead. Nothing narrowed, the confirm did nothing, and the turn was lost. It hit produce, tithe,
+taxation, allocation and construct alike, because the Cloisters step is reachable from almost
+anywhere: at the position that was finally caught, **1,139 of the 1,286 turns on offer** were
+Cloisters turns, in a game where nobody owned a Cloisters and nobody had hired one.
+
+**The carrier is read off the walk, by the engine's own attribution.** A sow-route omission requires
+a Cloisters modifier and a Cloisters route requires an omission — the transition refuses either
+without the other — so `given_up` is the Cloisters' signature and no second field was added to find
+it. This is the engine's `ATTRIBUTED` table saying out loud what the board then reads: "the walk
+names which building carried it".
+
+**And the hire that would pay for one happens before the sow.** The three hire moments of a turn are
+before the sow, after it and before the action, and once the action is chosen; between the first
+Acolyte lifted and the last one landing there is no moment at all, which `hireMoment()` says by
+returning null. So a seat that began sowing without the Cloisters cannot come by one, and a board
+holding that step open was holding open a step needing a building the seat had not got and could not
+get.
+
+**So the rule is in two halves, and both read facts the board already had.** The walk's own row in
+the narrowing table drops a sow whose carrier is not the seat's — and drops nothing before an
+Acolyte is lifted, because the hire is still to come. And the sow asks whether it ended on the step
+it is standing on: where that step already finishes turns of its own and nobody here can carry it
+further, it is over, and the crossing puts the walk **down** on that step. That second half is not
+decoration. Moving the phase alone left a walk still running, and a walk left running owns the board
+— the duty press went on being eaten from inside Action Selection.
+
+**Who may end it is said by the node's own ids.** A step that already finishes turns is a step the
+sow may end at, whether or not the build-time fold wrote a way past it, and the leaf the confirm
+lands on is that node — as real an address as the one `skip` points at. Before this, a way past
+existed only where the fold had written one, which it does onto the Cloisters step itself and never
+onto the plain sow's own last step. So the seat that **could** continue had no way to stop: the
+sentence "Use Cloisters, or confirm the sow" had been on this page since the step was wired and no
+position could reach it.
+
+**And only for the seat whose step the way onward is.** A seat without a Cloisters has nothing there
+to decline — its sow is already over and the board crosses by itself — and an offer naming a
+building it has not got would be the board asking which of two things it wants while holding only
+one. A holder gets both, and the two paths that follow are the ones the rules describe: confirm, and
+the sow ends where it stands; or step over a tile, and the pick-up question is asked — "Pick up one
+of your Acolytes — or confirm, the sow is complete".
+
+**A forced step is untouched.** A node no turn ends at is one the plain sow could not have stopped
+at, so it stays compulsory. Both halves of that condition earn their place: without the ids the rule
+walks past a forced step, and without the holding it takes the Cloisters' own step away from the
+player who paid for it before sowing.
+
+**What is still unproven.** No position in any sweep had a seat actually holding the Cloisters, so
+the holder's side was driven by putting one in the acting seat's hands on the live page rather than
+by playing a game that hired it. The engine-side path — hiring it in the before-sow window and then
+walking with it — has not been played end to end, because the turn player cannot press a route hire
+and cannot press the sow's own confirm. Those are the same piece of work, and until it is done a
+sweep cannot reach a Cloisters holder's turn at all.
 
 ## How the board narrows: the seam, before and after
 
@@ -1242,7 +1322,11 @@ the last difference in this corpus.
 
 What remains unreachable is 255 `build_roads_deferred` and 68
 `construct_building_and_road_deferred`, and both wait on the map rather than on anything at the
-seam: no box names either resolution.
+seam: no box names either resolution. The turn player reports the same two from the other end and
+reports nothing else — a 200-turn sweep over eight seeds finds `not_wired` on Build Roads, because
+both of its boxes carry no engine action at all, and `no_control` on the combined
+construct-and-road, because no box names that resolution. Those two are the whole of the board's own
+open list, and a sweep that printed anything else was printing something new.
 
 ### The rule that came out of it
 
@@ -1253,6 +1337,18 @@ plan, a silver past the largest substitution. Each is closed the same way: **the
 rather than the state mended afterwards**, and where a press has already been made and a later one
 contradicts it, `reconcileHire` puts the earlier one down. Any new control should be read for what
 it can say that no turn on offer says.
+
+**And a published fact is about the position it was published for.** The engine publishes each
+ordination step's refusal with the seat — no wheat, an empty village, an empty abbey — and the board
+greyed the step and said which lack stopped it, which is right at the moment the turn opens and
+wrong one press later. The rule says in so many words that a Mission may send out "an acolyte who
+has been ordained from the village in the same turn", so an Abbey that was empty when the turn began
+is not an answer about the turn. The board was refusing a press the engine was offering, and a turn
+that ordained and then sent that same acolyte out came back as a plain ordain. The fix is the same
+sentence as the sow's: **once a turn is under way the turns still standing are the authority**, and
+the published fact answers only before an answer is given, which is the moment it was published for.
+Anything the engine hands the board with a position should be read for whether it is a fact about
+the position or a fact about the turn.
 
 ## Hand-written scenarios
 
@@ -1351,6 +1447,26 @@ number; both guards on the page's handling of them invented a movement of their 
 mutation was killed inside a world the guards had built, and the neutral groups stood still in
 every game. Where a guard needs the other side's data, read it from the other side — out of the
 engine's source if the lane cannot import it — rather than writing down what it is expected to be.
+
+**A walk left running owns the board, whatever phase the board says it is in.** Moving the phase is
+not the same as ending the sow. A sow that finished but kept `WALK.at` left the board standing in
+Action Selection with the recording still asking a question, and every press after it was read as
+the next step of a sow that was over. Whatever ends a sow has to put the walk down — `declineSkip`
+and the crossing both do, and the one that did not was the bug.
+
+**A fact the engine publishes with a position is a fact about that position.** Each ordination
+step's refusal, each seat's stocks, each lack: all true when the turn opens and none of them true
+for the rest of it. Read one as an answer about the turn and the board will refuse a press the
+engine is offering — which is what greyed Mission over an Abbey the same turn had just filled. Once
+a turn is under way the turns still standing are the authority; the published fact answers before an
+answer is given and not after.
+
+**A condition scoped too widely strands the case it was not written for.** The first draft of "a sow
+that cannot continue is over" said so of every remaining sow question, which walked past a forced
+step — a node the plain sow could not have stopped at — and would have left whoever was standing in
+one with nowhere to go. The node's own ids are what tell the two apart, and the guard that caught it
+was the one already written for the forced case. A new rule about when something may be skipped
+should be read against the thing that may not be.
 
 **A draw that throws leaves a board whose symptoms are nowhere near its cause.** `render` and
 `drawGrid` clear things early and place things late, so an exception in the middle leaves whatever
