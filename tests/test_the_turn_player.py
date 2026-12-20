@@ -113,10 +113,9 @@ def test_an_arrangement_that_does_not_balance_is_refused_rather_than_guessed_at(
 
 
 @pytest.mark.parametrize("answers,named", [
-    ({"hire": "well"}, "a hire"),
-    ({"payment": [["well", "wheat"]]}, "a hire payment"),
     ({"bank": ["well", "wheat", 1, "well"]}, "the Bank's silver"),
     ({"scriptorium": "scriptorium"}, "the Scriptorium"),
+    ({"customs_house": "customs_house"}, "the Customs House"),
 ])
 def test_an_answer_the_player_cannot_press_refuses_the_whole_turn_and_names_itself(
         answers, named) -> None:
@@ -127,6 +126,43 @@ def test_an_answer_the_player_cannot_press_refuses_the_whole_turn_and_names_itse
         presses_for(_offer(**answers))
 
     assert named in str(no.value)
+
+
+def test_a_hire_opens_the_card_before_it_takes_the_building() -> None:
+    """The hire press lives in the card, so the card has to be up: one gesture for a person,
+    two here. It is placed between the sow and the action, which is where all but one of the
+    three hire windows opens."""
+    said = presses_for(_offer(hire="well"))
+    kinds = [one["press"] for one in said]
+
+    assert kinds == ["sow", "sow", "card", "hire", "action", "confirm"], kinds
+    assert said[2] == {"press": "card", "id": "well"}
+    assert said[3] == {"press": "hire", "id": "well"}
+
+
+def test_what_pays_for_a_hire_is_pressed_after_the_building_is_taken() -> None:
+    said = presses_for(_offer(hire="well", payment=[["well", "wheat"]]))
+
+    assert said[4] == {"press": "pay_hire", "id": "well", "resource": "wheat"}
+    assert [one["press"] for one in said[:4]] == ["sow", "sow", "card", "hire"]
+
+
+def test_a_turn_that_hires_two_buildings_is_refused_rather_than_half_pressed() -> None:
+    """The offers can pay for two in one turn -- a Kogge and a Cloisters -- and the board's own
+    state holds one hire. Pressing the first and confirming would send a turn nobody chose."""
+    with pytest.raises(Unplayable) as no:
+        presses_for(_offer(hire="kogge",
+                           payment=[["kogge", "wheat"], ["cloisters", "silver"]]))
+
+    assert "kogge" in str(no.value) and "cloisters" in str(no.value)
+
+
+def test_a_payment_for_a_building_the_turn_does_not_hire_is_refused() -> None:
+    """Which is the same claim from the other end, and the shape a wire change would arrive in."""
+    with pytest.raises(Unplayable) as no:
+        presses_for(_offer(payment=[["well", "wheat"]]))
+
+    assert "does not hire" in str(no.value)
 
 
 def test_a_decision_that_is_not_a_turn_says_so_by_name() -> None:
