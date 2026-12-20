@@ -7431,7 +7431,23 @@ function declinableSkip(){
   // already have. It used to be only `omit`, from when the tree was keyed on the route the sow
   // kept and the extra tile was named rather than walked; a fold can still land a skip on an
   // `omit`, so both are read and neither is assumed.
-  return (n.decision === "route" || n.decision === "omit") && refusable(n);
+  if (n.decision !== "route" && n.decision !== "omit") return false;
+  if (refusable(n)) return true;
+  // AND A STEP THAT ALREADY FINISHES TURNS IS ONE THE SOW MAY END AT, whether or not the fold
+  // wrote a way past it. The node's own ids are the proof -- those turns stop here -- and the
+  // leaf the confirm lands on is the node itself, which is a real recorded address with those
+  // turns hanging off it.
+  //
+  // AND ONLY FOR THE SEAT WHOSE STEP THE WAY ONWARD IS. With the hand empty the only sow that
+  // reaches another tile steps OVER it, which is the Cloisters' and nobody else's, so for a seat
+  // without one there is nothing here to decline: sowEndedWhereItStands has already ended that
+  // sow and crossed. Offering the choice to them would be the board asking which of two things
+  // they want when it is holding only one.
+  //
+  // THIS IS WHAT route_optional WAS WRITTEN FOR -- "Use Cloisters, or confirm the sow" -- and
+  // until now no position could reach it: the fold only writes `skip` onto the Cloisters step
+  // itself, never onto the plain sow's own last step.
+  return endsTurnsOfItsOwn(n) && cloistersHeldNow();
 }
 
 // AND CONFIRMING TAKES THE SOW THE PLAIN WAY. It ends at the leaf `skip` names -- a real
@@ -7439,7 +7455,11 @@ function declinableSkip(){
 // and an invented one would have no answer behind it.
 function declineSkip(){
   if (WALK.at === null || !declinableSkip()) return false;
-  WALK.leaf = sowNode().skip;
+  // AND WHERE THE FOLD WROTE NO WAY PAST, THE WAY PAST IS THE STEP ITSELF. A node that finishes
+  // turns of its own is as real an address as the leaf `skip` points at, and it is the one the
+  // sow is standing on -- which is what the player is confirming.
+  var n = sowNode();
+  WALK.leaf = n.skip !== undefined ? n.skip : WALK.at;
   WALK.at = null;
   offersFrom(sowNode());
   return true;
@@ -7521,7 +7541,11 @@ function confirmable(){
 function sowRefusable(){
   if (WALK.at === null) return false;
   var n = sowNode();
-  return askedIn(n) === S.phase && refusable(n);
+  // AND A SKIP THE FOLD DID NOT WRITE IS STILL SOMETHING TO DECLINE. Without this the holder's
+  // own offer would be answered by walking past it: the sow reads as finished, nothing is left
+  // to refuse, and the board crosses into Action Selection before the Cloisters was ever put to
+  // them. Which is the same fault the third condition here was written against.
+  return askedIn(n) === S.phase && (refusable(n) || declinableSkip());
 }
 
 // WHETHER THERE IS A CHOICE TO COMMIT, named once because two things ask it now.
