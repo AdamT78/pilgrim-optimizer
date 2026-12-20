@@ -732,6 +732,50 @@ def _hire_quiet(tmpl) -> str:
     ])
 
 
+def _the_sows_carrier_quiet() -> str:
+    """The sow's carrier, for a harness whose subject is something else.
+
+    STUBBED RATHER THAN LIFTED, which is `_hire_quiet`'s rule read the other way: these harnesses
+    stand at no sow at all -- `WALK.at` is null in every one of them -- so the real function would
+    answer false and the stub says exactly that. Lifting it instead would drag `heldBy` in, and
+    `heldBy` is the thing `_hire_quiet` deliberately stubs: a prelude about hire WINDOWS would
+    start answering with a real holding read off a board it never built.
+
+    Where the sow's end IS the subject, `_the_sows_carrier` lifts the page's own.
+    """
+    return "if (typeof sowEndedWhereItStands === 'undefined')\n" \
+           "  var sowEndedWhereItStands = function(){ return false; };"
+
+
+def _the_sows_carrier(tmpl) -> str:
+    """Who the sow's own carrier belongs to -- one question, and the three it reads it off.
+
+    A sow that reaches a tile it puts nobody on is the Cloisters' by the engine's own rule, and
+    the moment to hire one is gone once an Acolyte has been lifted. Two things ask it: the walk's
+    row, which drops a Cloisters sow from a seat that has not got one, and sowDone, which stops
+    asking for a step nobody here can take.
+
+    LIFTED WHOLE rather than spelled again, for the reason `_the_table` gives: "is it theirs" is
+    what the card's own colour is drawn from, and a harness with a second answer to it would be
+    measuring the wrong thing.
+
+    AND THE SEATS PAYLOAD IS DECLARED IF NOTHING ELSE DECLARED IT. A lifted function reading a
+    global nobody declared throws rather than answering undefined, and these preludes are about
+    sows and phases -- the ternary keeps whatever a prelude that does draw seats has put there.
+    """
+    return "\n".join([
+        'var SEATS = (typeof SEATS === "undefined") ? null : SEATS;',
+        "if (typeof BUILDINGS === 'undefined') var BUILDINGS = {rows: [], round: 1};",
+        _function(tmpl, "seatIndexOf"),
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "heldBy"),
+        _function(tmpl, "cloistersHeldNow"),
+        _function(tmpl, "sowCarrierHeld"),
+        _function(tmpl, "endsTurnsOfItsOwn"),
+        _function(tmpl, "sowEndedWhereItStands"),
+    ])
+
+
 def _the_table(tmpl) -> str:
     """The one table the board narrows by, and the two helpers it reads with.
 
@@ -761,6 +805,8 @@ def _the_table(tmpl) -> str:
         _function(tmpl, "liveValuesOf"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
+        # AND WHO THE SOW'S OWN CARRIER BELONGS TO, which the walk's row asks of every turn.
+        _the_sows_carrier(tmpl),
         _table(tmpl, "ASKS"),
     ])
 
@@ -3020,7 +3066,7 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
         _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
-        _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
         # confirmable() now also answers a waiting hire. These harnesses are about phases
         # and sows, so the state is declared empty; without it the first clause throws.
         # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
@@ -4774,7 +4820,7 @@ def test_a_served_board_crosses_only_inside_a_turn_it_is_assembling(tmpl, gen):
         "function setWalk(){}",
         "function offersFrom(){}",
         _function(tmpl, "boardMayMoveThePhase"),
-        _function(tmpl, "crossToAction"),
+        _function(tmpl, "crossToAction"), _the_sows_carrier_quiet(),
         _function(tmpl, "endTurn"),
     ])
 
@@ -5080,6 +5126,173 @@ def _whole_turns():
         _offered(turn(1, [2, 3], 3, "produce_wheat")),
         _offered(turn(5, [6], 2, "ordination", steps=("ordain",))),
     ]}
+
+
+def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_walking(tmpl, geo):
+    """A Cloisters sow belongs to whoever holds the Cloisters, and the sow it leaves behind ends.
+
+    THE SOW THAT COULD NOT BE SENT. A seat sows its last Acolyte, the turn it wanted is complete,
+    and the board goes on asking "Put one down where the sow may continue" -- because one more
+    tile IS reachable, by stepping OVER it, which is the Cloisters and nothing else. Nobody in
+    that game owned a Cloisters and nobody had hired one, yet 1,139 of the 1,286 turns on offer
+    were Cloisters turns. So the confirm stayed dark, the duty press was read as that step, and
+    the turn was lost. Sixteen of two hundred turns, across every kind of action, found by the
+    turn player.
+
+    AND THE HIRE THAT WOULD PAY FOR IT HAPPENS BEFORE THE SOW. The three hire moments of a turn
+    are before the sow, after it and before the action, and once the action is chosen -- and
+    between the first Acolyte lifted and the last one landing there is no moment at all. So a
+    seat that began sowing without the Cloisters cannot come by one, and those turns are not
+    turns it may be making.
+
+    THE CARRIER IS READ OFF THE WALK, by the engine's own attribution: "the walk names which
+    building carried it". A sow-route omission requires a Cloisters modifier and a Cloisters
+    route requires an omission -- the transition refuses either without the other -- so
+    `given_up` is the Cloisters' signature and no second field is needed to find it.
+
+    Falsify: drop the rule and the Cloisters sows stand for a seat with no Cloisters; apply it
+    before anything is lifted, when the hire is still to come; apply it to the holder, whose step
+    this is; let the plain sow's own end stay a question; or end a forced step the same way, which
+    is the one node the sow could NOT have stopped at.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+
+    def sown(route, omitted=None):
+        name = "turn:sow:3:%s:duty:1:action:produce_stone" % ":".join(str(p) for p in route)
+        if omitted is not None:
+            name += ":sow_route_building:cloisters:from:market:skip:%d" % omitted
+        return {"id": name, "duty": -1, "resolution": None, "steps": [], "tithe": None,
+                "tax1": None, "tax2": [], "allocNet": {}, "allocCost": 0,
+                "alms": {"silver": 0, "wheat": 0},
+                "answers": _as_answers({"origin": 3, "route": list(route), "selected_duty": 1,
+                                        "resolution": "produce_stone",
+                                        "sow_route_omitted_location": omitted})}
+
+    pre = "\n".join([
+        # TWO SOWS SHARING A PREFIX: a plain one ending at 3/0/1 and a Cloisters one going one
+        # tile further by stepping over it. That is the caught position in miniature -- the node
+        # finishes turns of its own AND has a child.
+        "var LIVE_TURN = %s;" % json.dumps([sown([0, 1]), sown([0, 1, 2], omitted=2)]),
+        "var TITHE_SLOT = \"tithe\";",
+        "var DUTIES = {produce: {actionA: {engineAction: \"produce_stone\"}, actionB: null}};",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function sowPos(slug){ return {produce: 1}[slug]; }",
+        "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
+                                      "lines": {},
+                                      "players": [{"id": "p1"}, {"id": "p2"}]}),
+        # THE SEAT WHOSE TURN IT IS, AND A CLOISTERS NOBODY HAS YET. The guard moves it between
+        # the market, this seat and the other one; every assertion below is about whose it is.
+        "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
+        "var BUILDINGS = {rows: [{id: \"cloisters\", owner: null, hiredBy: null,"
+        " donated: false}], round: 1};",
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},'
+        ' hand: [], lifted: false, pay: {}, hire: null, duty: null, slot: null,'
+        ' tithe: null, tax1: null, tax2: [], phase: GEO.sowPhase};',
+        'var WALK = {at: null, leaf: null};',
+        _hire_quiet(tmpl),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "sowKey"),
+        _walk_quiet(tmpl),
+        _function(tmpl, "chosenResolution"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _alloc_quiet(tmpl),
+        # AND THE SOW'S OWN FEW, WHICH ARE WHAT SAYS THE SOW IS OVER.
+        _function(tmpl, "sowNode"),
+        _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        _function(tmpl, "declinableSkip"), _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
+        # AND THE HANDOVER ITSELF, which is where a sow that is over puts its walk down.
+        "function sowDraw(){} function boardMayMoveThePhase(){ return true; }",
+        _function(tmpl, "offersFrom"), _function(tmpl, "crossToAction"),
+        _walk_tree_from_the_offers(),
+    ])
+
+    got = _node(pre, """(function(){
+      function standing(){ return liveStillOffered().map(function(o){ return o.id; }); }
+      function hold(who){ BUILDINGS.rows[0].hiredBy = who; }
+      var out = {};
+      WALK.at = "3/0/1";
+      out.endsTurns = endsTurnsOfItsOwn(sowNode());
+      out.hasAChild = Object.keys(sowNode().next).length;
+      out.beforeLifting = standing();
+      S.lifted = true;
+      out.walkingWithout = standing();
+      out.doneWithout = sowDone();
+      hold(0);
+      out.walkingHolding = standing();
+      out.doneHolding = sowDone();
+      hold(1);
+      out.walkingSomebodyElses = standing();
+      // ---- AND THE HANDOVER: crossing puts the walk down at the step the sow ended on, so
+      // the next press is the duty's and not another step of a sow that is over.
+      out.crossed = crossToAction();
+      out.leftAt = WALK.at;
+      out.putDownAt = WALK.leaf;
+      out.standingAfterCrossing = standing();
+      WALK.at = "3/0/1"; WALK.leaf = null; S.phase = GEO.sowPhase;
+      // ---- AND NO POSITION AT ALL, which is the board before a game arrives.
+      hold(null);
+      SEATS = null;
+      out.walkingWithNoPayload = standing();
+      out.doneWithNoPayload = sowDone();
+      out.heldWithNoPayload = cloistersHeldNow();
+      SEATS = {actingSeat: 0, seats: [{}, {}]};
+      // ---- AND A FORCED STEP, which is the same node with nothing ending at it.
+      sowNode().ids = [];
+      out.doneAtAForcedStep = sowDone();
+      return out;
+    })()""")
+
+    plain = "turn:sow:3:0:1:duty:1:action:produce_stone"
+    carried = ("turn:sow:3:0:1:2:duty:1:action:produce_stone"
+               ":sow_route_building:cloisters:from:market:skip:2")
+
+    # ---- THE NODE IS THE ONE THE BUG LIVES AT: turns end here and the sow can still go on.
+    assert got["endsTurns"] is True and got["hasAChild"] == 1, (
+        "the fixture is not the shape the bug needs: %s" % (got,))
+    # ---- BEFORE ANYTHING IS LIFTED THE CLOISTERS IS STILL TO COME, so both sows stand.
+    assert sorted(got["beforeLifting"]) == sorted([plain, carried]), (
+        "a Cloisters sow was taken away while the hire for it could still be made: %s"
+        % (got["beforeLifting"],))
+    # ---- ONCE SOWING HAS BEGUN WITHOUT ONE, THE CLOISTERS SOW IS NOT A TURN BEING MADE.
+    assert got["walkingWithout"] == [plain], (
+        "the board is still holding a sow that hires a building the seat cannot get: %s"
+        % (got["walkingWithout"],))
+    # ---- AND THE SOW IS OVER, so the next press is the duty's and not another step.
+    assert got["doneWithout"] is True, (
+        "the sow goes on asking for a step nobody here can take: %s" % (got,))
+    # ---- AND THE SEAT THAT HOLDS ONE KEEPS BOTH, which is the step it paid for.
+    assert sorted(got["walkingHolding"]) == sorted([plain, carried]), (
+        "the Cloisters' own step was taken from the seat holding it: %s"
+        % (got["walkingHolding"],))
+    assert got["doneHolding"] is False, (
+        "the holder's sow was ended under them: %s" % (got,))
+    # ---- AND IT IS THE ACTING SEAT'S HOLDING. Seat 2's Cloisters is not seat 1's step.
+    assert got["walkingSomebodyElses"] == [plain], (
+        "somebody else's Cloisters widened the acting seat's sow: %s"
+        % (got["walkingSomebodyElses"],))
+    # ---- AND CROSSING PUTS THE WALK DOWN. Moving the phase alone left a walk running, and the
+    # duty press went on being read as the next step of a sow that was already over.
+    assert got["crossed"] is True and got["leftAt"] is None, (
+        "the sow crossed with its walk still running: %s" % (got,))
+    assert got["putDownAt"] == "3/0/1", (
+        "the walk was put down somewhere other than the step the sow ended on: %r"
+        % got["putDownAt"])
+    assert got["standingAfterCrossing"] == [plain], (
+        "the turns standing after the crossing are not the ones ending there: %s"
+        % (got["standingAfterCrossing"],))
+    # ---- AND A BOARD WITH NO SEATS HOLDS NOTHING, which is the board before a game arrives: a
+    # lifted holding read off a payload that is not there would be the one answer nobody checks.
+    assert got["heldWithNoPayload"] is False, (
+        "a board with no seats payload claimed the Cloisters: %s" % (got,))
+    assert got["walkingWithNoPayload"] == [plain] and got["doneWithNoPayload"] is True, (
+        "a board with no seats payload answered as though somebody held one: %s" % (got,))
+    # ---- AND A STEP NO TURN ENDS AT IS STILL COMPULSORY, which is the node the plain sow could
+    # not have stopped at: ending the sow there would strand whoever is standing in it.
+    assert got["doneAtAForcedStep"] is False, (
+        "a forced step was walked past as though the sow were over: %s" % (got,))
 
 
 def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
@@ -10322,7 +10535,7 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
         "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
-        _function(tmpl, "sowDone"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
@@ -10483,7 +10696,7 @@ def test_the_light_is_the_last_moment_a_building_can_be_taken(tmpl):
         "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
         "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
         _function(tmpl, "committable"),
-        _function(tmpl, "sowDone"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
@@ -14723,7 +14936,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function sowNode(){ return null; }",
         "function askedIn(){ return null; }",
         "function declinableSkip(){ return false; }",
-        _function(tmpl, "sowDone"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(),
         # A BOARD WITH A TURN RUNNING, which is what every case below is about. The
         # between-turns answer has a guard of its own; see the three moments.
         "var BETWEEN = null;",
@@ -15231,7 +15444,7 @@ def test_the_extra_tile_is_stepped_onto_with_an_empty_hand_and_paid_for_afterwar
         _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
         _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
-        _function(tmpl, "sowDone"), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        _function(tmpl, "sowDone"), _the_sows_carrier_quiet(), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
         """
         function at(pos){
           return (S.occupancy[sowSlug(pos)] || [])

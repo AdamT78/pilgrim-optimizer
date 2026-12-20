@@ -4957,6 +4957,46 @@ function heldBy(b, seatId){
   return b.hiredBy !== null && b.hiredBy !== undefined && b.hiredBy === seat;
 }
 
+// AND WHETHER THE SOW'S OWN CARRIER IS THE SEAT'S, which is one question with two readers.
+//
+// A SOW THAT REACHES A TILE IT PUTS NOBODY ON IS THE CLOISTERS' AND NOTHING ELSE'S. That is the
+// engine's own rule and not this page's reading of one: a sow-route omission requires a Cloisters
+// modifier, and a Cloisters route requires an omission -- the transition refuses either without
+// the other. So `given_up` is the Cloisters' signature, and the board may read the carrier off
+// the walk exactly as the engine's own attribution says it can: "the walk names which building
+// carried it".
+//
+// AND THE HIRE THAT WOULD PAY FOR IT HAPPENS BEFORE THE SOW. There are three hire moments in a
+// turn -- before the sow, after it and before the action, and once the action is chosen -- and
+// from the first Acolyte lifted until the last one lands there is no moment at all; hireMoment()
+// says so by returning null. So a seat that has begun sowing without the Cloisters cannot come by
+// one now, and a Cloisters sow is no longer among the turns it may be making.
+//
+// IT WAS REPORTED AS A TURN THAT COULD NOT BE SENT, found by the turn player on sixteen of two
+// hundred turns. Nobody in that game owned the Cloisters and nobody had hired one, yet 1,139 of
+// the 1,286 turns on offer were Cloisters turns -- so the only step the board would take was one
+// that hires a building the player had not got and could not get, the confirm stayed dark, and
+// the duty press was swallowed as that step.
+//
+// HELD AND NOT IN EFFECT. heldBy asks "is it theirs", which is the question here: a hire is paid
+// for once and holds for the whole turn. inEffectFor would ask it through a window as well, and
+// the window is what this is already standing inside.
+function cloistersHeldNow(){
+  if (!GEO.players || !SEATS || SEATS.actingSeat === undefined) return false;
+  var who = GEO.players[SEATS.actingSeat];
+  return !!who && heldBy(buildingById("cloisters"), who.id);
+}
+
+// AND WHETHER THIS TURN'S SOW IS ONE THE SEAT COULD STILL BE WALKING.
+//
+// BEFORE ANYTHING IS LIFTED EVERY SOW IS, because the moment to hire the Cloisters has not passed
+// yet -- which is the condition that keeps this from being a rule that cannot fail.
+function sowCarrierHeld(walked){
+  if (!walked || walked.given_up === null || walked.given_up === undefined) return true;
+  if (!S.lifted) return true;
+  return cloistersHeldNow();
+}
+
 // AND WHETHER IT WAS HIRED THIS TURN RATHER THAN OWNED, which is what colours the name: owning
 // one is said by the engraving, taking one for a turn is said by the word.
 function hiredThisTurn(b, seatId){
@@ -7343,7 +7383,39 @@ function sowDone(){
   // at -- so withholding the confirm there would make an optional question compulsory, which is
   // the one thing the fold that put it there exists to undo.
   if (WALK.at !== null && declinableSkip()) return true;
+  // AND A SOW THAT ENDED ON THE STEP IT IS STANDING ON IS FINISHED TOO, which is the step whose
+  // only way onward is the Cloisters' -- see below.
+  if (sowEndedWhereItStands()) return true;
   return !(WALK.at !== null && askedIn(sowNode()) === GEO.sowPhase);
+}
+
+// WHETHER THE SOW ENDED ON THE STEP IT IS STANDING ON, asked by the two halves of one handover.
+//
+// A STEP NOBODY HERE CAN TAKE IS NOT A QUESTION. With the hand empty, the only sow that reaches
+// another tile is one that steps OVER it, and by the engine's own rule that is the Cloisters and
+// nothing else -- so where this step already finishes turns of its own, a seat without the
+// Cloisters has no second answer to give and the sow it is standing in is over.
+//
+// BOTH HALVES EARN THEIR PLACE. Without the ids this would walk past a forced step, which is a
+// node the plain sow could NOT have ended at -- `shut` in the skip guard is exactly that and must
+// stay compulsory. Without the holding it would take the Cloisters' own step away from the player
+// who paid for it before sowing.
+//
+// AND TWO THINGS ASK IT: sowDone, so the confirm and the hire's windows know the sow is over, and
+// crossToAction, which has to PUT THE WALK DOWN. Moving the phase alone was not enough -- the
+// board stood in Action Selection with a walk still running, and the duty press went on being
+// read as the next step of the sow. That was the second half of the same bug.
+function sowEndedWhereItStands(){
+  if (WALK.at === null) return false;
+  if (askedIn(sowNode()) !== GEO.sowPhase) return false;
+  return endsTurnsOfItsOwn(sowNode()) && !cloistersHeldNow();
+}
+
+// AND WHETHER A STEP OF THE SOW ALREADY FINISHES TURNS, which is the node saying the sow may end
+// where it stands. Read off its own ids -- the turns the recording hangs on it -- and not worked
+// out from the shape of the tree.
+function endsTurnsOfItsOwn(n){
+  return !!(n && n.ids && n.ids.length);
 }
 
 // WHETHER THE SOW MAY END WHERE IT STANDS, asked once because three things want it: the confirm
@@ -7682,6 +7754,14 @@ function boardMayMoveThePhase(){ return !SERVED || !!LIVE_TURN; }
 // -- from the last acolyte landing. One function because it is one boundary: two callers each
 // remembering their own half of it is how the two come to disagree.
 function crossToAction(){
+  // AND THE WALK IS PUT DOWN AT THE STEP IT ENDED ON, which is a real recorded node with the
+  // finished turns hanging off it -- the same handover declineSkip makes, for the same reason:
+  // a walk left running owns the board, and the next press would be read as another step.
+  if (sowEndedWhereItStands()){
+    WALK.leaf = WALK.at;
+    WALK.at = null;
+    offersFrom(sowNode());
+  }
   // THE REDRAW HAPPENS EITHER WAY, and the press is still answered. Refusing the whole
   // function would lose the draw that follows a declined question, which is a real change
   // to the board and nothing to do with the phase.
@@ -11007,7 +11087,10 @@ var ASKS = [
    read: function(){ return WALK.leaf !== null ? WALK.leaf : WALK.at; },
    same: function(answer, said, t){
      var reached = WALK.leaf !== null ? idsEndingAt(said) : idsUnder(said);
-     return !reached || !!reached[t.id];
+     if (reached && !reached[t.id]) return false;
+     // AND A SOW CARRIED BY A BUILDING THE SEAT HAS NOT GOT IS NOT A SOW IT IS WALKING. See
+     // sowCarrierHeld: the walk names its carrier, and the moment to hire one has passed.
+     return sowCarrierHeld(answer);
    }},
   // THE TILE, ONLY ONCE A PICTURE ON IT IS PRESSED. `S.duty` names whichever tile the board is
   // showing and carries one from the first frame; `S.slot` is the decision.
