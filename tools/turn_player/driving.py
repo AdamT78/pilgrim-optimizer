@@ -206,6 +206,44 @@ MID_TURN = """() => ({
 })"""
 
 
+#: WHETHER THE SOW IS WAITING TO BE TOLD IT IS OVER, which only the live board can answer.
+#:
+#: A sow may end where it stands wherever turns of its own finish there, and where the way onward
+#: is still open to this seat the board does not cross by itself: it offers the confirm and says
+#: so -- "Use Cloisters, or confirm the sow". The offer carries no such thing. It says where the
+#: sow goes, not whether the board will ask to be released from it, because that depends on what
+#: the SEAT holds and the offer is about the turn.
+SOW_STILL_OFFERED = """() => (S.phase === GEO.sowPhase
+  && typeof sowRefusable === 'function' && sowRefusable())"""
+
+
+def release_the_sow(page, said: dict, *, beat: int = 450) -> dict | None:
+    """Tell a sow that is waiting that it is over, before a press that is not one of its own.
+
+    IT WAS REPORTED AS THE BOARD MAKING A TURN NOBODY ASKED FOR. A seat holding the Cloisters
+    reaches the end of its sow and is offered two things: confirm, or step over one more tile. A
+    person presses confirm. This pressed the duty action instead, the board read it as that step
+    -- a running walk owns the board, whatever phase the strip says -- and the turn walked off
+    into a Cloisters sow. The board was right and the gesture was missing.
+
+    AND EVERY TURN THAT GETS THIS FAR WANTS THE SOW ENDED. A sow that steps over a tile is a
+    Cloisters sow, `given_up` says so, and `presses_for` refuses those outright -- so any turn
+    being pressed here is one whose sow finishes where its own route finishes.
+
+    ASKED OF THE BOARD AND NOT WORKED OUT, for the reason this whole tool exists: whether the
+    board is waiting is the board's own answer, and a player holding a second opinion about it
+    would be the thing it is here to catch.
+    """
+    if said.get("press") == "sow":
+        return None
+    if not page.evaluate(SOW_STILL_OFFERED):
+        return None
+    trouble = press(page, {"press": "confirm"})
+    page.wait_for_timeout(beat)
+    return {"press": {"press": "confirm", "ends": "sow"}, "trouble": trouble,
+            "board": page.evaluate(MID_TURN)}
+
+
 def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     """Make every press in order, pausing as a hand does, and report where it stopped.
 
@@ -215,6 +253,14 @@ def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     """
     done, deferred = [], []
     for said in list(presses):
+        # AND A SOW WAITING TO BE RELEASED IS RELEASED FIRST. See release_the_sow: the board asks
+        # to be let out of a sow it may end, and until it is, every press belongs to the walk.
+        released = release_the_sow(page, said, beat=beat)
+        if released is not None:
+            done.append(released)
+            if released["trouble"]:
+                return {"pressed": done, "stopped_at": released["press"],
+                        "trouble": released["trouble"]}
         trouble = press(page, said)
         # A PRESS WHOSE MOMENT HAS NOT COME GOES TO THE BACK OF THE TURN. A hire is taken in one
         # of three windows -- before the sow, before the action, at the end of the turn -- and

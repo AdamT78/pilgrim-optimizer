@@ -5129,6 +5129,82 @@ def _whole_turns():
     ]}
 
 
+def test_the_players_question_about_a_waiting_sow_is_the_boards_own(tmpl, geo):
+    """The turn player asks the live board whether a sow is waiting to be released. This is the
+    guard on the question it asks, run against the page it asks it of.
+
+    READ FROM THE OTHER SIDE rather than written down twice. The script is imported from
+    `tools/turn_player/driving.py`, so a rename or a rewrite on either side of the seam fails
+    here instead of leaving the player quietly asking the wrong thing -- which is the failure a
+    pure test of the player cannot see, because a stub answers whatever it is asked.
+
+    Falsify: ask the wrong phase; drop the refusable test; answer for a seat that is not waiting.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    from tools.turn_player import driving
+
+    offers = [
+        {"id": "the plain sow", "answers": _as_answers(
+            {"origin": 3, "route": [0, 1], "selected_duty": 1, "resolution": "produce_stone"})},
+        {"id": "one tile further", "answers": _as_answers(
+            {"origin": 3, "route": [0, 1, 2], "selected_duty": 1,
+             "resolution": "produce_stone", "sow_route_omitted_location": 2})},
+    ]
+    pre = "\n".join([
+        "var LIVE_TURN = %s;" % json.dumps(offers),
+        "var TITHE_SLOT = \"tithe\";",
+        "var DUTIES = {produce: {actionA: {engineAction: \"produce_stone\"}, actionB: null}};",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function sowPos(slug){ return {produce: 1}[slug]; }",
+        "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
+                                      "lines": {},
+                                      "players": [{"id": "p1"}, {"id": "p2"}]}),
+        "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
+        "var BUILDINGS = {rows: [{id: \"cloisters\", owner: null, hiredBy: null,"
+        " donated: false}], round: 1};",
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},'
+        ' hand: [], lifted: true, pay: {}, hire: null, duty: null, slot: null,'
+        ' tithe: null, tax1: null, tax2: [], phase: GEO.sowPhase};',
+        'var WALK = {at: null, leaf: null};',
+        _hire_quiet(tmpl),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "sowKey"),
+        _walk_quiet(tmpl),
+        _function(tmpl, "chosenResolution"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _alloc_quiet(tmpl),
+        _function(tmpl, "sowNode"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        _function(tmpl, "declinableSkip"), _function(tmpl, "sowDone"),
+        _function(tmpl, "sowRefusable"),
+        _walk_tree_from_the_offers(),
+    ])
+
+    got = _node(pre, """(function(){
+      var asked = %s;
+      function hold(who){ BUILDINGS.rows[0].hiredBy = who; }
+      var out = {};
+      WALK.at = "3/0/1";
+      hold(0); out.holdingAndSowing = asked();
+      hold(null); out.withoutAndSowing = asked();
+      hold(0); S.phase = GEO.livePhase; out.holdingAfterCrossing = asked();
+      return out;
+    })()""" % driving.SOW_STILL_OFFERED)
+
+    # ---- THE ONE CASE THE PLAYER HAS TO ACT ON: the holder's sow is waiting to be let out of.
+    assert got["holdingAndSowing"] is True, (
+        "the player would press on over a sow the board is waiting to be released from: %s"
+        % (got,))
+    # ---- AND THE TWO IT MUST NOT. A seat with nothing to decline has already been crossed for,
+    # and a board out of Sowing would take the confirm as the whole turn being sent.
+    assert got["withoutAndSowing"] is False, (
+        "the player would confirm a sow nobody was waiting on: %s" % (got,))
+    assert got["holdingAfterCrossing"] is False, (
+        "the player would press the turn's own confirm as though it ended a sow: %s" % (got,))
+
+
 def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_walking(tmpl, geo):
     """A Cloisters sow belongs to whoever holds the Cloisters, and the sow it leaves behind ends.
 
