@@ -3289,6 +3289,19 @@
       "reproducibleBy": "ui/board_v2/icon_lab/framing.json, entry control_map_icon_master_v01.png: the crop is (x, y, w) taken out of the master at its own resolution. Re-cutting from that file and this master reproduces these pixels up to the WebP encoder.",
       "sha256": "4c57e117da9e1bce642c99bb5bd0a240438a3b5401aa2617ba647124cf18d211"
     },
+    "controls/icons/control_use_icon_v01.webp": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "licence": "openai-generated",
+      "archive": "self",
+      "source": "generated in a ChatGPT session for this project and supplied to the build in chat on 2026-12-21 as Medieval_lightning_bolt_icon.png, 1254 x 1254 on transparency",
+      "collection": "Pilgrim board_v2 controls",
+      "title": "Use Building mark",
+      "role": "the mark a player who HOLDS a building presses to take its own effect, drawn in the building frame's corner where a player who does not hold it sees the Hire Building mark instead. The Guild is what it was added for: pressing it moves the Merchant one duty tile clockwise. A single forked bolt, struck from upper right to lower left.",
+      "modifications": "flattened to the board's one cream and the invisible fringe cleared, which is the treatment control_hire_icon_v04.webp records and for the same reason: the ink arrived carrying 903 distinct tones among its near-opaque pixels, every one of them off #F8ECC9 by a warm shift of 5.92 levels out of 255 on average, which is duller than the mark it stands beside. Every pixel with any opacity was set to the cream and the ALPHA CHANNEL WAS NOT TOUCHED, which is what makes this safe: the shading in this drawing is carried by alpha and not by colour. 25298 pixels at an alpha between 1 and 8 were also set to alpha 0. Re-encoded WebP LOSSLESS; checked after a decode that the alpha channel is bit-identical to the flattened image.",
+      "notes": "NOT CUT FROM A DRAWN ICON, so it records `archive: \"self\"` for the reason control_hire_icon_v04.webp gives: it arrived flat on transparency and never met tools/duty_art/knockout_icons.py. A control is chosen by VERSION rather than by folder, so this is v01 and the newest there is.",
+      "sha256": "ecf3fb590046690aef07525b5b374e95fcf8d236e688202baf7203f5eb1d54d5"
+    },
     "controls/icons/control_hire_icon_v04.webp": {
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",

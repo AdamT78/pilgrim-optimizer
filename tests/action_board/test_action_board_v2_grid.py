@@ -4269,6 +4269,411 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
 
 
 @needs_node
+@needs_node
+def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_step(tmpl):
+    """The mark names the card; the player's own stocks say what pays for it.
+
+    IT IS THE SAME QUESTION A WILDCARD HIRE ASKS, in the same place, which is the whole reason
+    not to put a second row of buttons on the card for it. What differs is what the answer DOES:
+    a turn's payment is written down because the turn is still being assembled, and a taking's
+    releases the step, because by then there is nothing else about it left to say.
+
+    AND IT IS ASKED ONLY WHERE THERE IS A CHOICE. One way to pay is not a question, and the mark
+    sends the step without troubling the counters at all.
+
+    Falsify: ask the counters where one price is possible; write a taking's answer down instead
+    of sending it; answer for the turn rather than the taking.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var PANEL_CARD = 'card';",
+        "var SHOWING = PANEL_CARD, BUILDING_SEL = 'guild';",
+        "function panelShowing(){ return SHOWING; }",
+        "var ROWS = [{id: 'guild', name: 'Guild'}];",
+        "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
+        "  if (ROWS[i].id === id) return ROWS[i]; return null; }",
+        "var S = {hire: null, pay: {}, seat: 'p1', merchant: 'taxation',"
+        "         step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var LIVE_STEPS = [], SENT = [], MINE = false;",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "function heldBy(){ return MINE; }",
+        "function hireIsImplied(){ return false; }",
+        "function hirePaymentAsk(){ return null; }",
+        "function report(){} function setStatus(){}",
+        "function drawRoundPanel(){} function drawPlayerBoard(){}",
+        "function sfx(){} function sfxWake(){}",
+        "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
+        "function payForHire(id, resource){ S.pay[id] = resource; }",
+        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsLeft"),
+        _function(tmpl, "takingPaysOf"),
+        _function(tmpl, "sendTheStep"),
+        _function(tmpl, "takeStepOf"),
+        _function(tmpl, "hirePayAsk"),
+        _function(tmpl, "hirePayClick"),
+        "function open(steps){ LIVE_STEPS = steps; SENT = []; S.pay = {};"
+        "  S.step = {building: null, direction: null, amount: 0, payment: null};"
+        "  takeStepOf('guild', MINE);"
+        "  return hirePayAsk(); }",
+        # AND THE ASK PUT ON ITS OWN, with the card named and the step not yet gone. Through
+        # takeStepOf a lone price never reaches it -- the step goes first and clears the card --
+        # so the rule that one price is no question has to be asked of the ask itself.
+        "function askWith(steps){ LIVE_STEPS = steps;"
+        "  S.step = {building: 'guild', direction: null, amount: 0, payment: null};"
+        "  return hirePayAsk(); }",
+        "function answer(resource){"
+        "  hirePayClick({stopPropagation: function(){},"
+        "                currentTarget: {dataset: {hirePay: resource}}});"
+        "  return {sent: SENT.slice(), wroteDown: S.pay.guild || null}; }",
+    ])
+    two = ("[{building: 'guild', source: 'market', direction: null, amount: null,"
+           "  payment: 'wheat', id: 'market:wheat'},"
+           " {building: 'guild', source: 'market', direction: null, amount: null,"
+           "  payment: 'stone', id: 'market:stone'}]")
+    one = ("[{building: 'guild', source: 'market', direction: null, amount: null,"
+           "  payment: 'wheat', id: 'market:wheat'}]")
+    got = _node(pre, """({
+      asked: open(%s),
+      answered: answer('stone'),
+      onlyOneWay: {ask: open(%s), sent: SENT.slice()},
+      oneWayAskedDirectly: askWith(%s),
+      twoWaysAskedDirectly: askWith(%s)
+    })""" % (two, one, one, two))
+
+    # ---- TWO WAYS TO PAY IS A QUESTION, AND IT IS PUT TO THE COUNTERS.
+    assert got["asked"] and got["asked"]["id"] == "guild", (
+        "the taking's price was not put to the player's own stocks: %s" % (got["asked"],))
+    assert sorted(got["asked"]["want"]) == ["stone", "wheat"], (
+        "the stocks were asked for the wrong prices: %s" % (got["asked"],))
+    assert got["asked"].get("step") is True, (
+        "the ask does not say it belongs to a taking, so answering it would write the answer "
+        "down instead of sending the step: %s" % (got["asked"],))
+    # ---- AND ANSWERING IT SENDS THE STEP RATHER THAN WRITING THE ANSWER DOWN.
+    assert got["answered"]["sent"] == ["turn_step market:stone"], (
+        "answering the price did not send the step it paid for: %s" % (got["answered"],))
+    assert got["answered"]["wroteDown"] is None, (
+        "a taking's price was kept as a turn's payment: %s" % (got["answered"],))
+    # ---- AND ONE WAY TO PAY IS NO QUESTION: the step goes on the mark's own press.
+    assert got["onlyOneWay"]["ask"] is None, (
+        "the counters were asked a price with one answer: %s" % (got["onlyOneWay"],))
+    assert got["onlyOneWay"]["sent"] == ["turn_step market:wheat"], (
+        "a taking with one price did not go when the mark was pressed: %s"
+        % (got["onlyOneWay"],))
+    # ---- AND THE ASK ITSELF SAYS SO, with the card named and the step still to go: one price is
+    # not a question, two are.
+    assert got["oneWayAskedDirectly"] is None, (
+        "the counters would be opened for a price with one answer: %s"
+        % (got["oneWayAskedDirectly"],))
+    assert got["twoWaysAskedDirectly"] is not None, (
+        "the counters would stay shut where the price has two answers: %s"
+        % (got["twoWaysAskedDirectly"],))
+
+
+@needs_node
+def test_a_step_that_moved_the_merchant_stands_him_back_and_rolls_him(tmpl):
+    """The position comes back with him already there, so the move would otherwise just appear.
+
+    IT IS THE SAME THING THE ROUND END HAD TO SOLVE and it is solved the same way: stand him back
+    where he set out from, then run the departure -- the wagon, the two sounds, the two seconds.
+    A move the player caused is worth as much watching as a move the round caused, and the
+    Guild's whole effect IS a move.
+
+    Falsify: leave him where the position put him; roll him when nothing moved; roll him with no
+    wagon in the build, which is the case that must fall back rather than throw.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var S = {merchant: 'produce'};",
+        "var MERCHANT = {src: 'wagon.webp'};",
+        "var DREW = 0, DEPARTED = 0, STOOD = null;",
+        "function drawGrid(){ DREW++; STOOD = S.merchant; }",
+        "function departMerchant(){ DEPARTED++; return true; }",
+        _function(tmpl, "tellTheMerchantMoved"),
+    ])
+    got = _node(pre, """({
+      moved: (MERCHANT_WAS = 'taxation', S.merchant = 'produce',
+              tellTheMerchantMoved(), {stood: STOOD, departed: DEPARTED, drew: DREW}),
+      stoodStill: (DEPARTED = 0, DREW = 0, MERCHANT_WAS = 'produce', S.merchant = 'produce',
+                   tellTheMerchantMoved(), {departed: DEPARTED, drew: DREW}),
+      nothingNoted: (DEPARTED = 0, MERCHANT_WAS = null,
+                     tellTheMerchantMoved(), {departed: DEPARTED}),
+      noWagon: (DEPARTED = 0, MERCHANT.src = null, MERCHANT_WAS = 'taxation',
+                S.merchant = 'produce', tellTheMerchantMoved(), {departed: DEPARTED})
+    })""")
+
+    # ---- HE IS STOOD BACK WHERE HE SET OUT FROM, AND THEN HE ROLLS.
+    assert got["moved"]["stood"] == "taxation" and got["moved"]["departed"] == 1, (
+        "the Merchant's move was not told: %s" % (got["moved"],))
+    # ---- AND NOTHING IS TOLD WHERE NOTHING MOVED, which is every other step there is.
+    assert got["stoodStill"] == {"departed": 0, "drew": 0}, (
+        "a step that moved nobody rolled the wagon anyway: %s" % (got["stoodStill"],))
+    assert got["nothingNoted"]["departed"] == 0, (
+        "a decision that noted no tile rolled the wagon: %s" % (got["nothingNoted"],))
+    # ---- AND NO WAGON IN THE BUILD FALLS BACK RATHER THAN THROWING, which is departMerchant's
+    # own rule read one level up: the board had no Merchant to animate long before it had one.
+    assert got["noWagon"]["departed"] == 0, (
+        "a board with no wagon tried to roll one: %s" % (got["noWagon"],))
+
+
+@needs_node
+def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
+    """Which step a press sends, and where the price is asked when there is a choice of it.
+
+    THE SOURCE IS WHOSE STEP IT IS. `own_active` is the building already yours; anything else --
+    the market, another player -- is one you would be taking. A press has to send the one that
+    belongs to the presser, and the engine spells both in the same list.
+
+    AND THE PRICE IS ASKED ON THE COUNTERS, which is where every other payment on this board is
+    asked: the press names the card and the player's own stocks answer. With one way to pay there
+    is nothing to ask and the step goes at once; with two, nothing is sent until one is named.
+
+    Falsify: send a stranger's step to a holder; send either without looking at the source; send
+    one while two prices are still open; ignore the price once it has been named.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var SENT = [], DREW = 0;",
+        "var S = {merchant: 'taxation', step: {building: null, direction: null, amount: 0,"
+        "         payment: null}};",
+        "var LIVE_STEPS = [];",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "function report(){} function setStatus(){}",
+        "function drawRoundPanel(){ DREW++; } function drawPlayerBoard(){ DREW++; }",
+        "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
+        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsLeft"),
+        _function(tmpl, "takingPaysOf"),
+        _function(tmpl, "sendTheStep"),
+        _function(tmpl, "takeStepOf"),
+        "function go(steps, mine, paid){ SENT = []; LIVE_STEPS = steps;"
+        "  S.step = {building: paid ? 'guild' : null, direction: null, amount: 0,"
+        "            payment: paid || null};"
+        "  var out = takeStepOf('guild', mine);"
+        "  return {answered: out, sent: SENT.slice(), asking: S.step.building,"
+        "          was: MERCHANT_WAS}; }",
+    ])
+    one = ("{building: 'guild', source: 'market', direction: null, amount: null,"
+           " payment: 'wheat', id: 'market:wheat'}")
+    other = ("{building: 'guild', source: 'market', direction: null, amount: null,"
+             " payment: 'stone', id: 'market:stone'}")
+    own = ("{building: 'guild', source: 'own_active', direction: null, amount: null,"
+           " payment: null, id: 'own'}")
+    got = _node(pre, """({
+      stranger: go([%s, %s], false, null),
+      holder: go([%s, %s], true, null),
+      twoPrices: go([%s, %s, %s], false, null),
+      priceNamed: go([%s, %s, %s], false, 'stone')
+    })""" % (one, own, one, own, one, other, own, one, other, own))
+
+    # ---- EACH PRESS SENDS THE STEP THAT IS THEIRS, from the same list.
+    assert got["stranger"]["sent"] == ["turn_step market:wheat"], (
+        "a stranger's press did not send the step that takes the building: %s"
+        % (got["stranger"],))
+    assert got["holder"]["sent"] == ["turn_step own"], (
+        "a holder's press did not send their own step: %s" % (got["holder"],))
+    # ---- AND WHERE THE PRICE COULD BE MET TWO WAYS, NOTHING IS SENT UNTIL IT IS NAMED.
+    assert got["twoPrices"]["sent"] == [] and got["twoPrices"]["answered"] is True, (
+        "a step went while the player still had two ways to pay for it: %s"
+        % (got["twoPrices"],))
+    assert got["twoPrices"]["asking"] == "guild", (
+        "the price was not put to the counters: %s" % (got["twoPrices"],))
+    # ---- AND ONCE IT IS NAMED, THE STEP THAT TAKES IT THAT WAY GOES.
+    assert got["priceNamed"]["sent"] == ["turn_step market:stone"], (
+        "naming a price sent the wrong step, or none: %s" % (got["priceNamed"],))
+    # ---- AND THE MERCHANT'S TILE IS NOTED BEFORE THE SEND, which is what lets his move be told
+    # rather than appear: the position that comes back already has him on the next one.
+    assert got["priceNamed"]["was"] == "taxation", (
+        "nothing noted where the Merchant stood, so his move cannot be told: %s"
+        % (got["priceNamed"],))
+
+
+@needs_node
+def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
+    """The Guild's hire is on no turn, so the mark that asks the turns greyed for it always.
+
+    MEASURED, AND IT WAS ALWAYS SO: at a round-six position with 97 turns standing, the hire
+    values on offer were "nothing", Well and Quarry -- the Guild among none of them. Its hire
+    travels on an activation step instead, which takes the building AND moves the Merchant as one
+    decision, and "Use this building now" in the card's own row was the only thing that could
+    reach it.
+
+    SO THE MARK SENDS THE STEP. A player who does not hold the building presses the Hire mark and
+    the step goes; a player who DOES hold it has nothing to buy, so the corner carries the bolt --
+    its own effect, taken now -- and that sends the step from own_active.
+
+    AND A HOLDER WITH NOTHING TO TAKE KEEPS AN EMPTY CORNER, which is what a held card has always
+    drawn: hireableNow refuses a building already yours, and a mark that appeared there for every
+    building you own would be a press for nothing on most of them.
+
+    Falsify: ask only the turns, which greys the Guild for ever; draw the hire mark over a holder;
+    draw the bolt for a stranger; send a hire where a step is what takes it; put a mark on a
+    holder with no step to take.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    pre = "\n".join([
+        "var GEO = {buildings: {padX: 10, padY: 10, hire: 50},"
+        "           marks: {pad: 4}, ribbon: {radius: 3}};",
+        "var CONTROLS = {hire: {name: 'Hire Building'}, use: {name: 'Use this building'}};",
+        "var IMAGES = {'control:hire': 'hire.webp', 'control:use': 'bolt.webp'};",
+        "var BUILDINGS = {hiredOutsideATurn: []};",
+        "var MINE = false, TOOK = [], SENT = [];",
+        # THE OFFERS SAY NO TURN HIRES IT, which is the Guild's own position and the whole point.
+        "function hireableNow(){ return !MINE; }",
+        "function someOfferHires(){ return false; }",
+        "function heldBy(){ return MINE; }",
+        "function takeHireOf(id){ TOOK.push(id); }",
+        "function takeStepOf(id, mine){ SENT.push(id + (mine ? ':own' : ':market')); }",
+        "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var LIVE_STEPS = [];",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        _function(tmpl, "takingStepsOn"),
+        "function plateHeight(){ return 60; }",
+        "function px(n){ return n + 'px'; }",
+        "function sfx(){} function sfxWake(){}",
+        "var document = {createElement: function(){ return {setAttribute: function(){}}; }};",
+        "function el(tag, cls, css, parent){"
+        "  var n = {tag: tag, cls: cls || '', kids: [], dataset: {}, listeners: 0, fired: null,"
+        "           appendChild: function(k){ n.kids.push(k); return k; },"
+        "           addEventListener: function(_e, f){ n.listeners++; n.fired = f; }};"
+        "  if (parent) parent.kids.push(n); return n; }",
+        _function(tmpl, "hiredOutsideATurn"),
+        _function(tmpl, "drawHirePress"),
+        "function draw(mine, steps){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
+        "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
+        "  drawHirePress(frame, {width: 300, height: 300}, {id: 'guild'});"
+        "  var ground = frame.kids[0];"
+        "  if (!ground) return null;"
+        "  var press = ground.kids[0];"
+        "  if (press.fired) press.fired({stopPropagation: function(){}});"
+        "  return {mark: press.dataset.mark, cls: press.cls, art: (press.kids[0] || {}).src,"
+        "          took: TOOK.slice(), sent: SENT.slice()}; }",
+    ])
+    market = ("[{building: 'guild', source: 'market', direction: null, amount: null,"
+              " payment: 'wheat'}]")
+    own = ("[{building: 'guild', source: 'own_active', direction: null, amount: null,"
+           " payment: null}]")
+    # AND A STEP WITH QUESTIONS OF ITS OWN, which is a Grain Store conversion rather than a
+    # taking: it keeps the row of buttons that asks them and is no business of the mark's.
+    asking = ("[{building: 'guild', source: 'market', direction: 'buy_wheat', amount: 1,"
+              " payment: 'wheat'}]")
+    got = _node(pre, "({ stranger: draw(false, %s), holder: draw(true, %s),"
+                     "   holderWithNothing: draw(true, []),"
+                     "   strangerWithNothing: draw(false, []),"
+                     "   holderWithBoth: draw(true, %s.concat(%s)),"
+                     "   strangerWithBoth: draw(false, %s.concat(%s)),"
+                     "   stepThatAsksItsOwn: draw(false, %s) })"
+                     % (market, own, market, own, market, own, asking))
+
+    # ---- A STRANGER PRESSES HIRE, AND IT IS LIVE THOUGH NO TURN HIRES IT.
+    assert got["stranger"] is not None, "the Guild's card has no mark on it at all"
+    assert got["stranger"]["mark"] == "hire" and "off" not in got["stranger"]["cls"], (
+        "the mark a stranger sees is wrong or greyed: %s" % (got["stranger"],))
+    assert got["stranger"]["sent"] == ["guild:market"] and got["stranger"]["took"] == [], (
+        "pressing it said a hire instead of sending the step: %s" % (got["stranger"],))
+    # ---- AND A HOLDER PRESSES THE BOLT, WHICH SENDS THE STEP THAT IS THEIRS.
+    assert got["holder"]["mark"] == "use" and "off" not in got["holder"]["cls"], (
+        "the mark a holder sees is wrong or greyed: %s" % (got["holder"],))
+    assert got["holder"]["art"] == "bolt.webp", (
+        "the holder's mark is not drawn with its own cut: %r" % got["holder"]["art"])
+    assert got["holder"]["sent"] == ["guild:own"], (
+        "the holder's press did not send their own step: %s" % (got["holder"],))
+    # ---- AND NEITHER MARK APPEARS WITH NOTHING BEHIND IT.
+    assert got["holderWithNothing"] is None, (
+        "a card already yours with nothing to take drew a press for nothing: %s"
+        % (got["holderWithNothing"],))
+    # ---- AND EACH TAKES THE STEP THAT IS THEIRS WHERE BOTH ARE ON OFFER AT ONCE.
+    assert got["holderWithBoth"]["sent"] == ["guild:own"], (
+        "a holder was sent a stranger's step: %s" % (got["holderWithBoth"],))
+    assert got["strangerWithBoth"]["sent"] == ["guild:market"], (
+        "a stranger was sent the holder's own step: %s" % (got["strangerWithBoth"],))
+    # ---- AND A STEP WITH QUESTIONS OF ITS OWN IS NOT A TAKING. It keeps its row of buttons, so
+    # the mark is back to asking the turns -- and no turn hires the Guild, so it greys.
+    assert "off" in got["stepThatAsksItsOwn"]["cls"], (
+        "a step carrying a direction and an amount was offered as a press on the mark: %s"
+        % (got["stepThatAsksItsOwn"],))
+    assert got["stepThatAsksItsOwn"]["sent"] == [], (
+        "pressing sent a step that still had its own questions open: %s"
+        % (got["stepThatAsksItsOwn"],))
+    assert "off" in got["strangerWithNothing"]["cls"], (
+        "the Guild is pressable to a stranger with no step and no turn that hires it: %s"
+        % (got["strangerWithNothing"],))
+
+
+@needs_node
+def test_the_row_of_step_buttons_stands_down_for_a_building_that_is_simply_taken(tmpl):
+    """"Use this building now" was the one way to reach the Guild, and it is gone.
+
+    THE ROW ANSWERS A STEP'S OWN QUESTIONS -- which way, how much, paid with what -- and a taking
+    asks none of them: it names a source and a price and nothing else. So the row has nothing to
+    put in it but a button that says "this card", which is the card the press is already on, and
+    the mark in the corner now sends the step instead.
+
+    SO WHERE EVERY STEP ON A CARD IS A TAKING, THE ROW DOES NOT APPEAR. Not greyed and not empty:
+    absent, because a row of one button that repeats the card it sits on is the thing the player
+    was asked to remove.
+
+    AND IT STANDS DOWN FOR THE HOLDER'S TAKING TOO. The step that is the holder's own effect
+    carries the same two fields and reaches the board the same way, through the bolt; a row that
+    checked only the strangers' side would draw itself again on a card already yours.
+
+    AND A STEP THAT ASKS SOMETHING KEEPS ITS ROW, which is the whole reason the row exists.
+
+    Falsify: draw the row for a taking; check only one side of it; drop the row from a step that
+    carries a direction or an amount.
+    """
+    pre = "\n".join([
+        "var GEO = {lines: {stepUse: 'Use this building now', stepAmount: 'amount: %s',"
+        "                   stepSend: 'Commit'}};",
+        "var ROWS = [], FACES = [];",
+        "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var LIVE_STEPS = [];",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "function el(tag, cls, css, parent){ ROWS.push(cls); return {tag: tag, cls: cls}; }",
+        "function stepButton(row, words){ FACES.push(words); }",
+        "function stepWord(w){ return w; }",
+        "function stepWantsMore(){ return false; }",
+        "function stepMade(){ return null; }",
+        "function stepValuesOf(){ return []; }",
+        "function pressStep(){}",
+        _function(tmpl, "stepsOn"),
+        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "drawStepPresses"),
+        "function draw(steps){ ROWS = []; FACES = []; LIVE_STEPS = steps;"
+        "  S.step = {building: null, direction: null, amount: 0, payment: null};"
+        "  drawStepPresses({}, {}, {id: 'guild'});"
+        "  return {rows: ROWS.slice(), faces: FACES.slice()}; }",
+    ])
+    market = ("[{building: 'guild', source: 'market', direction: null, amount: null,"
+              " payment: 'wheat'}]")
+    own = ("[{building: 'guild', source: 'own_active', direction: null, amount: null,"
+           " payment: null}]")
+    asking = ("[{building: 'guild', source: 'market', direction: 'buy_wheat', amount: 1,"
+              " payment: 'wheat'}]")
+    got = _node(pre, "({ taking: draw(%s), holdersTaking: draw(%s),"
+                     "   asksItsOwn: draw(%s), none: draw([]) })"
+                     % (market, own, asking))
+
+    # ---- A TAKING DRAWS NO ROW AT ALL, on either side of the card.
+    assert got["taking"]["rows"] == [] and got["taking"]["faces"] == [], (
+        "a step that only names a source and a price still drew the row: %s" % (got["taking"],))
+    assert got["holdersTaking"]["rows"] == [] and got["holdersTaking"]["faces"] == [], (
+        "the holder's own taking still drew the row: %s" % (got["holdersTaking"],))
+    # ---- AND A STEP WITH QUESTIONS OF ITS OWN STILL HAS ITS ROW AND ITS FIRST BUTTON.
+    assert "bisteps" in got["asksItsOwn"]["rows"], (
+        "a step carrying a direction and an amount lost the row that asks them: %s"
+        % (got["asksItsOwn"],))
+    assert got["asksItsOwn"]["faces"] == ["Use this building now"], (
+        "the row for a step with its own questions does not start by naming the card: %s"
+        % (got["asksItsOwn"],))
+    # ---- AND A CARD WITH NO STEP ON IT HAS NEVER DRAWN ONE.
+    assert got["none"]["rows"] == [], (
+        "a card with no step on offer drew the row: %s" % (got["none"],))
+
+
 def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
     """A control that is simply absent cannot say "not yet".
 
@@ -4298,6 +4703,12 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "function hireableNow(){ return CAN; }",
         "function someOfferHires(){ return OFFERS; }",
         "function takeHireOf(id){ TOOK.push(id); }",
+        # AND THE TWO THE MARK ASKS BEFORE IT DECIDES WHOSE MARK IT IS. Stubbed, not lifted: the
+        # subject here is the slot and the grey, and a card nobody holds with nothing to take is
+        # the plain case both have always been about. The bolt has a guard of its own.
+        "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
+        "function heldBy(){ return false; }",
+        "function takingStepsOn(){ return []; }",
         "function plateHeight(){ return 60; }",
         "function px(n){ return n + 'px'; }",
         "function sfx(){} function sfxWake(){}",
@@ -18943,7 +19354,12 @@ def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
         'var ROWS = [{id: "well"}, {id: "mill"}];',
         "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
         "  if (ROWS[i].id === id) return ROWS[i]; return null; }",
-        "var S = {hire: null, pay: {}};",
+        # AND THE STEP THE ASK NOW LOOKS AT FIRST, empty: a taking's price is a question of its
+        # own and this harness is about a turn's. See the Guild's guard for the other branch.
+        "var S = {hire: null, pay: {}, seat: 'p1',"
+        "         step: {building: null, direction: null, amount: 0, payment: null}};",
+        "function heldBy(){ return false; }",
+        "function takingPaysOf(){ return []; }",
         # THE QUESTION ITSELF IS STUBBED AND HAS A GUARD OF ITS OWN. What is asked here is WHEN
         # the counters carry it, not which resources the offers leave standing.
         'function hirePaymentAsk(id){ return id === "well" ? ["wheat", "stone"] : null; }',
