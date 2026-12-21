@@ -1485,6 +1485,16 @@ LINES = {
     # on offer will take -- a bare count could not tell two ordains from an ordain and a
     # mission, which are different turns.
     "ordSteps": "%s",
+    # AND WHAT IT ASKS BEFORE ANY OF THEM IS PRESSED, which the line had no words for at all: the
+    # count read "(0/2)" with nothing in front of it, so the ordination was the one duty action
+    # that named no verb. Every other one does -- step 1 chooses a resource, allocation moves an
+    # Acolyte, alms spends up to two -- and the boxes' own names are what it chooses between, so
+    # they are filled in from the duty rather than spelled a second time here.
+    "ordChoose": "choose %s",
+    # AND THE WORD BETWEEN THEM. The steps already pressed are joined with commas -- "Ordain,
+    # Mission" -- and that is a list of what has been done; this is a choice between two things
+    # and reads as one.
+    "ordOr": "or",
     # AND WHAT A PRESS ON A CARD MEANS UNDER THE TWO BOXES THAT ASK FOR ONE. The mark is the
     # hire control's picture, because there is one gesture for "press this card"; what it does
     # is the box's, and the words are here so the tooltip and the line agree.
@@ -1596,7 +1606,6 @@ LINES = {
     # AND THE DUTY VALUE ITSELF, which no offer carries: it is a comparison of acolytes made
     # after the sow, so the board reads it from the server for the turn it has narrowed to.
     "dutyValue": "DV %s",
-    "dutyValueSilver": "DV %s, 1 silver",
     # AND WHAT RAISED IT, WHERE SOMETHING DID. Four of the game's resolutions raise their own
     # duty value: the Infirmary buys allocation a move and ordination a step, the Road Engineer
     # pays for more road, the Alms House lets a seat give more away. The raised number is the one
@@ -1667,11 +1676,24 @@ LINES = {
     # commas inside both halves -- "Ordain, Ordain, Mission" and "2 waived, Mill" -- so a comma
     # here would read as one more item in a list. A middle dot separates two statements, and it is
     # a mark this board makes, so it is spelled here with every other one.
-    "costSpends": "\u00b7 costs %s %s",
+    # AND THE WHOLE CLAUSE IS ONE PREFIX AND A LIST, which is what made the tile's own price
+    # able to join it. Until December 2026 money was in two places: the head carried "DV 2, 1
+    # silver" -- the tile's price, printed inside the parenthesis that says what the tile is
+    # WORTH -- and the clause carried the action's own spending. A line could hold both at once
+    # and read as two statements about money with a duty value between them. The head answers
+    # what this tile is worth to you; this answers what taking it will take.
+    "costPrefix": "\u00b7 costs %s",
+    # ONE ITEM OF IT: an amount and what it is in. The tile's silver is one of these and so is a
+    # spend the Mill has left standing, which is the point of there being an item at all.
+    "costItem": "%s %s",
+    # AND THE TILE'S OWN PRICE IS AN ITEM WITH THE RESOURCE WRITTEN IN. `duty_value_and_silver_
+    # cost` returns two numbers and names neither, so what the second one is IN is the board's to
+    # say -- it was said inside "DV %s, 1 silver" until the price left the head.
+    "costTileSilver": "%s silver",
     # AND NOUGHT IS SAID IN WORDS, for payoutNone's reason: "costs 0 wheat" is a sum, and a turn
     # the Mill pays for entirely is the ordinary case rather than the strange one -- two steps or
     # two wheat of alms cost nothing at all.
-    "costSpendsNone": "\u00b7 costs no %s",
+    "costItemNone": "no %s",
     # AND WHAT WAS WAIVED, WITH THE NAME OF WHAT WAIVED IT. The saving is the whole reason the
     # price is not the payment, and a saving a player cannot account for reads as a bug -- which
     # is `payoutExtra`'s reason, and `dutyValueBonus`'s before it.

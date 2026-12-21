@@ -12044,10 +12044,11 @@ function dvText(held){
               .replace("%s", String(raised.amount))
               .replace("%s", named || "");
   }
-  // THE SILVER IS STILL THE TAIL OF THE SENTENCE. A minority pays for the tile itself, which is
-  // nothing to do with what raised the value, so it stays last: "DV 2 + 1 (Infirmary), 1 silver".
-  return (held.silver > 0 ? GEO.lines.dutyValueSilver : GEO.lines.dutyValue)
-           .replace("%s", shown);
+  // AND THE TILE'S OWN PRICE IS NOT IN HERE ANY MORE. It used to read "DV 2, 1 silver" -- a
+  // price inside the parenthesis that says what the tile is WORTH, which is a different question
+  // and was answered in a different place on lines that had a cost clause as well. See
+  // costClause: one clause, at the end, for everything a turn takes.
+  return GEO.lines.dutyValue.replace("%s", shown);
 }
 
 // ============ WHAT THE TURN PAYS, WHICH IS NOT WHAT THE TILE IS WORTH =========================
@@ -12133,12 +12134,14 @@ function payText(pays){
 //
 // AND WHAT WAIVED IT IS NAMED, for payText's reason: a saving a player cannot account for reads
 // as a bug.
-function costText(cost){
+// ONE SPEND, WITH WHAT WAS WAIVED OFF IT. An item of the clause rather than the whole of it,
+// since the tile's own price is an item too.
+function costItemText(cost){
   var said = cost.spent
-    ? GEO.lines.costSpends
+    ? GEO.lines.costItem
         .replace("%s", String(cost.spent))
         .replace("%s", String(cost.resource))
-    : GEO.lines.costSpendsNone.replace("%s", String(cost.resource));
+    : GEO.lines.costItemNone.replace("%s", String(cost.resource));
   var named = dvSourceName(cost.source);
   return said + " (" + (named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
                          .replace("%s", String(cost.waived))
@@ -12151,9 +12154,26 @@ function costText(cost){
 // question is answered and the press waiting is the confirm -- so a separate cost line would
 // never be reached. This says nothing at all where the reading carries no cost, which is every
 // turn but the Mill's.
-function costClause(){
-  var held = payReading();
-  return (held && held.costs) ? " " + costText(held.costs) : "";
+// AND EVERYTHING A TURN TAKES, IN ONE CLAUSE AT ONE END OF THE LINE.
+//
+// IT WAS TWO PLACES AND THEY BOTH MEANT MONEY. The tile's own price was printed in the head --
+// "Taxation (DV 2, 1 silver)" -- inside the parenthesis that otherwise says what the tile is
+// WORTH, and the action's own spending was a clause at the other end of the line. A silver tile
+// whose wheat the Mill waived read as both at once, with a duty value and a counter in between:
+// "Ordination (DV 2, 1 silver) -- Ordain (1/2) · costs no wheat (1 waived, Mill)".
+//
+// SO THE HEAD KEEPS THE VALUE AND THIS TAKES THE PRICE. Both ends of the line answer one question
+// each, and a line with two prices on it says them as one list rather than as two statements.
+//
+// THE READING IS THE CALLER'S, because each line already holds the one it was given: the tile's
+// price is a fact about the tile and the strength, and it arrives in the same reading the duty
+// value does.
+function costClause(held){
+  var parts = [], paid = payReading(), cost = paid ? paid.costs : null;
+  if (held && held.silver > 0)
+    parts.push(GEO.lines.costTileSilver.replace("%s", String(held.silver)));
+  if (cost) parts.push(costItemText(cost));
+  return parts.length ? " " + GEO.lines.costPrefix.replace("%s", parts.join(", ")) : "";
 }
 
 function payLine(){
@@ -12167,7 +12187,7 @@ function payLine(){
   if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
   // A READING WITHOUT A PAYOUT HAS NOTHING TO ADD, and the duty value is still the line's.
   if (!held.pays) return null;
-  return name + " (" + dvText(held) + ") \u2014 " + payText(held.pays);
+  return name + " (" + dvText(held) + ") \u2014 " + payText(held.pays) + costClause(held);
 }
 
 // THE LINE TAXATION'S QUESTIONS PUT, which no other duty action has needed.
@@ -12206,7 +12226,7 @@ function taxLine(){
   var ask = (taxStep1Open() || q.want === 0)
     ? GEO.lines.taxStep1
     : GEO.lines.taxStep2 + " (" + S.tax2.length + "/" + q.want + ")";
-  return name + " (" + dv + ") \u2014 " + ask;
+  return name + " (" + dv + ") \u2014 " + ask + costClause(held);
 }
 
 // THE ABBEY, NAMED ONCE. It is where allocation's acolytes come from and go back to, and the
@@ -12642,11 +12662,31 @@ function ordLine(){
   var held = ordReading();
   var head = held ? name + " (" + dvText(held) + ")" : name;
   var most = ordCeiling();
-  return head + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
-       + " (" + S.steps.length + "/" + most + ")" + costClause();
+  // AND IT NAMES THE CHOICE BEFORE ANYTHING IS PRESSED. `ordSteps` is filled with the steps
+  // already taken, so at nought there was nothing to fill it with and the line read "Ordination
+  // (DV 2) --  (0/2)": two spaces where every other duty action names a verb.
+  var said = S.steps.length ? GEO.lines.ordSteps.replace("%s", ordSpelled())
+                            : GEO.lines.ordChoose.replace("%s", ordChoices());
+  return head + " \u2014 " + said
+       + " (" + S.steps.length + "/" + most + ")" + costClause(held);
 }
 
 // WHAT HAS BEEN PRESSED, IN THE BOXES' OWN WORDS AND IN THE ORDER THEY WERE PRESSED.
+// WHAT AN ORDINATION IS CHOOSING BETWEEN, which is the boxes' own names and in their own order.
+//
+// READ OFF THE DUTY AND NOT SPELLED HERE, which is the rule every other piece of wording on this
+// board follows: the boxes are "Ordain" and "Mission" in duty_text.json, and a page that typed
+// them would be a second copy of a name the data owns.
+function ordChoices(){
+  var which = dutyOf(S.duty) || {}, said = [], slot;
+  for (slot in which)
+    if (which.hasOwnProperty(slot) && which[slot] && which[slot].engineStep)
+      said.push(which[slot].name || which[slot].engineStep);
+  // THE SPACES ARE THE PAGE'S. Geometry publishes words and never padding -- a guard holds every
+  // line it publishes to that -- so the joiner arrives bare and is spaced here.
+  return said.join(" " + GEO.lines.ordOr + " ");
+}
+
 function ordSpelled(){
   var said = [], i, box, slot, which = dutyOf(S.duty) || {};
   for (i = 0; i < S.steps.length; i++){
@@ -12696,10 +12736,10 @@ function nameLine(){
     if (!b) return null;
     if (q === "donated_building"){
       return head + " \u2014 " + GEO.lines.donatedBuildingVp
-               .replace("%s", b.name).replace("%s", String(b.vp));
+               .replace("%s", b.name).replace("%s", String(b.vp)) + costClause(held);
     }
     return head + " \u2014 " + GEO.lines.namedBuildingCost
-             .replace("%s", b.name).replace("%s", stoneCost(b.stone));
+             .replace("%s", b.name).replace("%s", stoneCost(b.stone)) + costClause(held);
   }
   // AND A QUESTION WITH NO ANSWER ON OFFER SAYS THAT INSTEAD OF ASKING IT. "Donate Building --
   // choose a building" over a player who has never built one is the board asking for something
@@ -12719,7 +12759,7 @@ function nameLine(){
   // AND THE WAIT STAYS WHERE A READING IS ACTUALLY COMING, which is a question with answers on
   // offer: the fetch is at human speed and a silent line would read as the press having missed.
   if (!held) return name + " \u2014 " + GEO.lines.dutyValueReading;
-  return head + " \u2014 " + GEO.lines.nameABuilding;
+  return head + " \u2014 " + GEO.lines.nameABuilding + costClause(held);
 }
 
 // AND THE ROADS, WHICH DO HAVE A COUNT WORTH PRINTING.
@@ -12744,12 +12784,13 @@ function allocLine(){
   var dv = dvText(held);
   // THE HAND IS NAMED BEFORE THE COUNT, because while one is in the air the count is about an
   // arrangement that does not exist yet.
-  if (S.alloc) return name + " (" + dv + ") — " + GEO.lines.allocHolding;
+  if (S.alloc) return name + " (" + dv + ") — " + GEO.lines.allocHolding
+                     + costClause(held);
   // AND THE COUNT IS AGAINST THE RAISED VALUE, which is the one allocation's branch enforces.
   // An Infirmary buys a third move, and 411 offers in the corpus spend more moves than the
   // unraised duty value -- every one of them would have read "(2/1)" here.
   return name + " (" + dv + ") — " + GEO.lines.allocMove
-       + " (" + allocCost() + "/" + heldDutyValue(held) + ")";
+       + " (" + allocCost() + "/" + heldDutyValue(held) + ")" + costClause(held);
 }
 
 // WHAT THE ARRANGEMENT COSTS, read off the turn it names.
@@ -12904,7 +12945,7 @@ function almsLine(){
   var ceiling = almsCeiling();
   var said = almsPaid() ? almsSpent() : GEO.lines.almsSpend.replace("%s", String(ceiling));
   return name + " (" + dvText(held) + ") \u2014 " + said
-       + " (" + almsPaidTotal() + "/" + ceiling + ")" + costClause();
+       + " (" + almsPaidTotal() + "/" + ceiling + ")" + costClause(held);
 }
 
 function sowClick(slug){
