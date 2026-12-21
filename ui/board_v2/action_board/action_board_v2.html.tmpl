@@ -11496,7 +11496,8 @@ function askReading(q){
 
 // WHICH QUESTIONS NEED ONE, AS A TABLE. A fifth duty action that needs a reading is a row here
 // and not a fifth copy of the asker above.
-var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion, nameQuestion];
+var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion, nameQuestion,
+                          ordQuestion];
 
 function askReadings(){
   var i;
@@ -11505,6 +11506,14 @@ function askReadings(){
 
 function taxReading(){
   return readingFor(taxQuestion());
+}
+
+// AND THE ORDINATION'S OWN, WHICH IT DID WITHOUT UNTIL THE LINE CARRIED A DUTY VALUE. The cost
+// clause it already prints comes off `payReading`, and that is keyed on the turn once ONE is
+// left -- no use to a head that has to read at "(1/2)", with two still standing. So the
+// ordination asks under its own key like the other four.
+function ordReading(){
+  return readingFor(ordQuestion());
 }
 
 // THE QUESTION A BUILDING ANSWERS, IN THE SHAPE EVERY OTHER ASKED QUESTION HAS. Construct and
@@ -12322,16 +12331,29 @@ function ordLine(){
   // ordination either way. Every other line on this board heads with the action being taken,
   // and for this one duty the action is the tile rather than the box.
   //
-  // AND NO DUTY VALUE BESIDE IT, though every other head carries one. The count already says
-  // what there is to spend, and it says it from the offers -- the ceiling is the longest turn
-  // still standing, which is the duty value raised by an Infirmary or lowered by an empty
-  // village. A "(DV 2)" worked out here would be the page holding an opinion about a number the
-  // engine publishes for the lines that need it.
+  // AND THE DUTY VALUE BESIDE IT, as every other head carries one. It used to go without, on the
+  // grounds that the count already says what there is to spend: the ceiling is the longest turn
+  // still standing, so it is the value an Infirmary raised or an empty village lowered, read off
+  // the offers rather than worked out. True, and not the whole of what a player wants -- the
+  // count says what this tile will TAKE and the head says what it is WORTH, and on this duty they
+  // can differ: a village with nobody in it leaves "Ordination (DV 2) -- Ordain (1/1)", which is
+  // two facts and not a contradiction.
+  //
+  // SO THE COUNT STILL COMES FROM THE OFFERS AND NEVER FROM THE READING, which is a decision with
+  // a guard of its own -- see test_the_count_comes_from_the_offers_and_never_from_the_duty_value.
+  // Only the head is new.
+  //
+  // AND THE HEAD IS THE ACTION'S NAME UNTIL A READING ARRIVES, which is nameLine's rule and was a
+  // fault reported from a game: a line that WAITS for a reading goes quiet at a moment it already
+  // had something true to say. The count needs no reading, so it is there from the first frame
+  // and the duty value joins it.
   var duty = dutyOf(S.duty) || {};
   var box = duty[S.slot];
   var name = duty.name || (box && box.name) || "";
+  var held = ordReading();
+  var head = held ? name + " (" + dvText(held) + ")" : name;
   var most = ordCeiling();
-  return name + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
+  return head + " \u2014 " + GEO.lines.ordSteps.replace("%s", ordSpelled())
        + " (" + S.steps.length + "/" + most + ")" + costClause();
 }
 

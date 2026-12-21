@@ -570,15 +570,24 @@ def _cost_reading(tmpl) -> str:
 def _ord_quiet(tmpl) -> str:
     """An ordination's own question and line, lifted whole.
 
-    THE LIGHTEST OF THE FOUR, because it asks the server for nothing: a turn's steps are on the
-    wire and the ceiling is the length of the longest turn still on offer. So there is no reading
-    to hold and no fetch to stub -- the chain is the page's own from end to end.
+    IT USED TO BE THE LIGHTEST OF THE FOUR, asking the server for nothing: a turn's steps are on
+    the wire and the ceiling is the length of the longest turn still on offer. The COUNT is still
+    all of that -- it is read off the offers and never off a reading, which has a guard of its own
+    -- but the head carries the duty value now, as every other head does, so the line holds a
+    reading like the rest of them.
+
+    THE READING IS THE PRELUDE'S, which is `_cost_quiet`'s rule read the same way: the functions
+    are lifted here and whichever prelude drives the line declares what it was told.
     """
     return "\n".join([
         _function(tmpl, "ordQuestion"),
         _function(tmpl, "ordCeiling"),
         _function(tmpl, "ordWantsMore"),
         _function(tmpl, "ordHeld"),
+        _function(tmpl, "ordReading"),
+        _the_held_bonus_quiet(tmpl),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "dvText"),
         _function(tmpl, "ordLine"),
         _function(tmpl, "ordSpelled"),
         _cost_quiet(tmpl),
@@ -595,6 +604,9 @@ def _ord_absent(tmpl) -> str:
         _function(tmpl, "ordCeiling"),
         _function(tmpl, "ordWantsMore"),
         _function(tmpl, "ordHeld"),
+        # AND THE READING THE HEAD NOW CARRIES, which answers nothing here: ordLine returns before
+        # it is reached on a prelude whose chosenResolution is never an ordination.
+        "function ordReading(){ return null; }",
         _function(tmpl, "ordLine"),
         _function(tmpl, "ordSpelled"),
     ])
@@ -19663,6 +19675,88 @@ def test_a_turn_with_no_steps_at_all_settles_nothing_either(tmpl, geo):
 
 
 @needs_node
+def test_the_ordination_line_carries_its_duty_value_like_every_other_head(tmpl, geo):
+    """"Ordination (DV 1 + 1 (Infirmary)) — Ordain (1/2)", which it went without until now.
+
+    THE HEAD SAYS WHAT THE TILE IS WORTH AND THE COUNT SAYS WHAT IT WILL TAKE, and on this duty
+    those are two facts rather than one. The count comes off the offers -- the longest turn still
+    standing -- and keeps doing so; only the head is new. Where a village with nobody in it leaves
+    one step reachable on a tile worth two, the line reads "(DV 2) -- Ordain (1/1)", which is not a
+    contradiction and is more than either half could say alone.
+
+    AND A RAISE FROM A BUILDING NOBODY HAS HIRED IS NOT IN IT, because the head is drawn by dvText
+    and dvText reads heldBonus. Hiring is explicit on this board, so the Infirmary appears in the
+    head when it is the seat's and not before.
+
+    AND THE HEAD IS THE ACTION'S NAME UNTIL THE READING ARRIVES, which is nameLine's rule: a line
+    that waits for a reading goes quiet at a moment it already has something true to say, and the
+    count needs no reading at all.
+
+    Falsify: leave the head bare; let the count follow the reading instead of the offers; print a
+    raise from a building nobody hired; wait for the reading before saying anything.
+    """
+    offers = [
+        _ord_offer("one ordain", ["ordain"]),
+        _ord_offer("one of each", ["ordain", "mission"]),
+    ]
+    got = _node("\n".join([
+        _ord_prelude(tmpl, offers, geo),
+        # THE HOLDING IS THE SUBJECT HERE, so the page's own is lifted over `_ord_quiet`'s stub:
+        # a hoisted declaration wins the `typeof` the stub is guarded by.
+        "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
+        # AND SEATS TO READ THE HOLDING OFF. `_ord_prelude` carries an empty players list, the
+        # ordination's own line having had no use for one until the head started naming a seat's
+        # buildings.
+        'GEO.players = [{id: "p1"}, {id: "p2"}];',
+        _the_sows_carrier(tmpl),
+        'BUILDINGS = {rows: [{id: "infirmary", owner: null, hiredBy: null, donated: false}],'
+        ' round: 8};',
+        _the_readings(tmpl),
+        "function reading(value, raised, source){"
+        " putReading(ordQuestion(), {at: ordQuestion().at, value: value,"
+        " effective: value + (raised || 0),"
+        " bonus: raised ? {amount: raised, source: source || null} : null,"
+        " silver: 0, unlocks: {}}); }",
+    ]), """(function(){
+      function hold(who){ BUILDINGS.rows[0].hiredBy = who; }
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      // ---- NOTHING READ YET: the count is already true and the head is the action's name.
+      out.waiting = ordLine();
+      // ---- AND A RAISE FROM AN INFIRMARY NOBODY HAS HIRED IS NOT THE SEAT'S.
+      reading(1, 1, "infirmary");
+      out.unhired = ordLine();
+      hold(0);
+      out.hired = ordLine();
+      // ---- AND A TILE WORTH MORE THAN THE OFFERS WILL TAKE SAYS BOTH NUMBERS. Three to spend
+      // and two steps on offer, which is the shape an empty village leaves.
+      reading(3, 0, null);
+      out.worthMoreThanItTakes = ordLine();
+      return out;
+    })()""")
+
+    # ---- THE COUNT NEEDS NO READING, so the line is useful from the first frame.
+    assert got["waiting"] == "Ordination — Ordain (1/2)", (
+        "the head waited for a reading the count did not need: %r" % got["waiting"])
+    # ---- AND THE RAISE IS NOT PRINTED UNTIL THE BUILDING IS THE SEAT'S.
+    assert got["unhired"] == "Ordination (DV 1) — Ordain (1/2)", (
+        "an Infirmary nobody hired is in the head: %r" % got["unhired"])
+    # ---- AND ONCE IT IS, IT IS ARITHMETIC THE PLAYER CAN CHECK.
+    assert got["hired"] == "Ordination (DV 1 + 1 (Infirmary)) — Ordain (1/2)", (
+        "the hired raise does not read as arithmetic: %r" % got["hired"])
+    # ---- AND THE COUNT NEVER FOLLOWED THE READING: two is what the offers take and three is
+    # what the tile is worth, which is the whole reason this duty's count is the offers' own.
+    assert got["worthMoreThanItTakes"] == "Ordination (DV 3) — Ordain (1/2)", (
+        "the count was taken from the reading rather than from the offers: %r"
+        % got["worthMoreThanItTakes"])
+    # ---- AND THE READING IS ACTUALLY ASKED FOR. The harness above puts one in by hand, which a
+    # board that never fetched one would pass just as happily -- so the one wiring this rests on
+    # is read out of the page: the ordination's question is among the readable ones now.
+    assert "ordQuestion" in _decl(tmpl, "READABLE_QUESTIONS"), (
+        "the ordination's duty value is drawn from a reading nothing asks the server for: %s"
+        % _decl(tmpl, "READABLE_QUESTIONS"))
+
+
 def test_the_line_counts_an_ordinations_steps_and_names_them(tmpl, geo):
     """Falsified by a bare count, which cannot tell two ordains from an ordain and a mission.
 
