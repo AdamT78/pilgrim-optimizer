@@ -19,7 +19,11 @@ import pathlib
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.rules.buildings import END_OF_TURN_BUILDING_IDS, START_OF_TURN_BUILDING_IDS
+from pilgrim.rules.buildings import (
+    END_OF_TURN_BUILDING_IDS,
+    SINGLE_ACT_BUILDING_IDS,
+    START_OF_TURN_BUILDING_IDS,
+)
 from pilgrim.rules.building_windows import building_ability_windows
 from pilgrim.rules.transition import (
     _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS,
@@ -37,6 +41,60 @@ def test_the_two_sets_are_disjoint_and_name_real_buildings() -> None:
     scenario = load_scenario("scenarios/playtest/dormitory_2p.json")
     catalogue = {building.id for building in scenario.config.buildings.catalogue}
     assert (START_OF_TURN_BUILDING_IDS | END_OF_TURN_BUILDING_IDS) <= catalogue
+
+
+def test_every_single_act_the_corpus_offers_is_named_in_the_set() -> None:
+    """The set says which cards are taken whole; the enumeration says which ones are.
+
+    A STEP IS A SINGLE ACT WHEN IT ASKS NO DIRECTION AND NO AMOUNT. An activation asks nothing
+    further at all; a relocation asks only WHERE, which is answered on the board. A trade asks
+    which way and how much, and has a row of presses to answer in -- so the Grain Store, the
+    Stone Yard, Indulgences and the Brewery are steps and are not acts.
+
+    WHY THE SET CANNOT SIMPLY BE THE ENUMERATION. `turn_steps` answers about a POSITION, and the
+    question this set is asked is put by a card whose window has passed -- the Dormitory after
+    the acolytes are up -- which is exactly when the enumeration has nothing to offer. So the set
+    is written down, and this reads every step in the corpus to keep it honest.
+
+    Falsify: drop a building from the set; put a trade in it; let a new single-act building into
+    the engine without naming it.
+    """
+    import dataclasses
+
+    acted: set[str] = set()
+    traded: set[str] = set()
+    read = 0
+    for path in sorted(pathlib.Path("scenarios").glob("*.json")):
+        try:
+            scenario = load_scenario(str(path))
+            offered = tuple(turn_steps(scenario.state, scenario.config))
+        except Exception:                                                 # pragma: no cover
+            # A SCENARIO THIS CANNOT OPEN IS COUNTED AS UNREAD, so the totals below cannot
+            # quietly shrink into agreement with whatever the set happens to say.
+            continue
+        read += 1
+        for step in offered:
+            names = {f.name for f in dataclasses.fields(step)}
+            if "direction" in names or "amount" in names:
+                traded.add(step.building_id)
+            else:
+                acted.add(step.building_id)
+
+    assert read > 100, f"only {read} scenarios were read, so this guard proves little"
+    assert acted, "the corpus offered no single act at all, so nothing was measured"
+    assert acted <= SINGLE_ACT_BUILDING_IDS, (
+        "the engine offers a single act for %s, which the set does not name"
+        % sorted(acted - SINGLE_ACT_BUILDING_IDS)
+    )
+    assert not (traded & SINGLE_ACT_BUILDING_IDS), (
+        "%s trades and is named as an act" % sorted(traded & SINGLE_ACT_BUILDING_IDS)
+    )
+    # ---- AND THE SET MAY NAME A CARD THE CORPUS NEVER REACHES, which is the point of it being a
+    # set: Library acts only once a resolution is committed and no scenario here stands there.
+    assert SINGLE_ACT_BUILDING_IDS - acted == frozenset({"library"}), (
+        "the set names %s beyond what the corpus offers; each one needs a reason"
+        % sorted(SINGLE_ACT_BUILDING_IDS - acted)
+    )
 
 
 def test_an_end_of_turn_building_is_offered_only_once_the_resolution_is_committed() -> None:

@@ -1871,6 +1871,12 @@ function dressBuildings(rec){
     startOfTurn: rec.start_of_turn_buildings || [],
     endOfTurn: rec.end_of_turn_buildings || [],
     routes: rec.route_buildings || [],
+    // AND WHICH CARDS ARE TAKEN WHOLE RATHER THAN TRADED WITH. One act -- the Merchant moves, an
+    // acolyte changes place, an ability is hired for the turn -- is pressed in the card's own
+    // corner; a trade asks which way and how much and is answered in the row. Empty on a payload
+    // that predates the field, which reads as "every card is traded with": the corner then carries
+    // the hire mark alone, which is the board as it was before the bolt existed.
+    singleAct: rec.single_act_buildings || [],
     // AND THE HIRE'S OWN WINDOWS, WHICH ARE A DIFFERENT QUESTION FROM THE THREE ABOVE. Those say
     // when an ability may be TAKEN; these say when a building may be HIRED, and the two come
     // apart on exactly the buildings that make the distinction worth drawing: Kogge and Cloisters
@@ -4084,11 +4090,21 @@ function drawHirePress(e, f, b){
   var taking = takingStepsOn(b.id, mine);
   // AND A BUILDING ALREADY YOURS WEARS A DIFFERENT MARK. There is nothing to buy, so the corner
   // carries the bolt -- its own effect, taken now -- and for the Guild that is the Merchant
-  // moving on. A holder with no such step keeps the empty corner it has always had.
-  if (mine && !taking.length) return;
-  var can = mine ? !!taking.length
+  // moving on.
+  //
+  // AND IT GREYS RATHER THAN GOING AWAY, which is the rule the hire mark beside it has kept
+  // since it was built and the one this broke. It used to return here when a holder had no step
+  // on offer, so a Dormitory held through the sow lost its corner at the moment the window shut
+  // -- and an empty corner cannot say "not now". It says nothing at all, on a card that has
+  // something to say, and the player is left to work out which of the two it meant.
+  //
+  // WHICH MARK IS A QUESTION ABOUT THE CARD, AND LIVE OR GREY IS A QUESTION ABOUT THE POSITION.
+  // The first is the set: a card taken whole carries the bolt for whoever holds it, whether or
+  // not this moment offers the step. The second is the offer, as it is for a hire.
+  var bolt = mine && singleActCard(b);
+  var can = bolt ? !!taking.length
                  : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
-  var key = mine ? "use" : "hire";
+  var key = bolt ? "use" : "hire";
   var B = GEO.buildings, side = B.hire;
   // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
   // two. The class carries the stylesheet's own border, ground and corner, and the size is built
@@ -4122,7 +4138,7 @@ function drawHirePress(e, f, b){
     // A TAKING IS SENT AND A HIRE IS SAID. Every other hire on this board is a thing the player
     // says about the turn they are assembling; this one is a decision the engine applies, and
     // what comes back has the building taken and the Merchant moved.
-    if (taking.length) takeStepOf(b.id, mine);
+    if (taking.length) takeStepOf(b.id, bolt);
     else takeHireOf(b.id);
   });
 }
@@ -4637,6 +4653,16 @@ function hireWindowsOf(b){
     if (ids.indexOf(b.id) >= 0) out.push(names[i]);
   }
   return out;
+}
+
+// AND IS THIS A CARD WHOSE OWN EFFECT IS TAKEN WHOLE, which is what the corner may offer.
+//
+// ASKED OF THE SET AND NOT OF THE OFFERS, which is the whole reason the set travels. A Dormitory
+// whose window has passed offers no step -- and neither does one in a position where it simply
+// cannot act -- so an offer-shaped answer would say "nothing to take" for both, and the corner
+// would go empty in the one case where it has something to say.
+function singleActCard(b){
+  return !!b && ((BUILDINGS && BUILDINGS.singleAct) || []).indexOf(b.id) >= 0;
 }
 
 // IS ONE OF THEM NOW.
