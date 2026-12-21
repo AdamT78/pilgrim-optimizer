@@ -13,7 +13,37 @@ from __future__ import annotations
 
 import pytest
 
+from tools.turn_player import driving
 from tools.turn_player.pressing import Unplayable, presses_for
+
+
+class _Board:
+    """A board that answers scripted questions and writes down what was pressed.
+
+    NOT A BROWSER AND NOT PRETENDING TO BE. Which element carries a gesture needs a page, and
+    that is exercised by running the tool. What is held here is the ORDER the presses go in --
+    that a sow waiting to be released is released before the press that is not one of its own --
+    which is orchestration and needs no page at all.
+    """
+
+    def __init__(self, waiting: list[bool]) -> None:
+        self.waiting = list(waiting)
+        self.pressed: list[str] = []
+        self.trouble: dict[str, str] = {}
+
+    def evaluate(self, script, arg=None):
+        if script is driving.SOW_STILL_OFFERED:
+            return self.waiting.pop(0) if self.waiting else False
+        if script is driving.MID_TURN:
+            return {"phase": "sow", "line": None}
+        for kind, how in driving.WHERE.items():
+            if script is how:
+                self.pressed.append(kind)
+                return self.trouble.get(kind)
+        raise AssertionError("the board was asked something this harness has no answer for")
+
+    def wait_for_timeout(self, _ms):
+        return None
 
 
 def _offer(ident="a turn", **answers):
@@ -26,6 +56,59 @@ def _offer(ident="a turn", **answers):
             "customs_house": None, "wagon_yard": [None, None]}
     said.update(answers)
     return {"decision_id": ident, "answers": said}
+
+
+def test_a_sow_waiting_to_be_released_is_released_before_the_press_that_is_not_its_own() -> None:
+    """A seat holding the Cloisters is offered two things at the end of its sow, and a person
+    presses confirm.
+
+    IT WAS REPORTED AS THE BOARD MAKING A TURN NOBODY ASKED FOR. The player pressed the duty
+    action instead, the board read it as the step over one more tile -- a running walk owns the
+    board, whatever the phase strip says -- and the turn walked off into a Cloisters sow. The
+    board was right and the gesture was missing.
+
+    Falsify: press on without releasing it; release before a press of the sow's own, which would
+    end the walk halfway; release where the board is not waiting, which would send the turn.
+    """
+    board = _Board(waiting=[True])
+    said = driving.play(board, [{"press": "sow", "at": 0}, {"press": "sow", "at": 1},
+                                {"press": "action", "tile": 4, "resolution": "produce_wheat"}],
+                        beat=0)
+
+    assert board.pressed == ["sow", "sow", "confirm", "action"], (
+        "the sow was not told it was over before the duty was pressed: %s" % (board.pressed,))
+    assert [one["press"].get("ends") for one in said["pressed"]] == [None, None, "sow", None], (
+        "the release is not reported as its own press: %s" % (said["pressed"],))
+    assert said["trouble"] is None and said["stopped_at"] is None, (
+        "releasing the sow was reported as a fault: %s" % (said,))
+
+
+def test_a_sow_that_is_not_waiting_is_not_confirmed_at_all() -> None:
+    """The board crosses by itself wherever nobody can carry the sow further, and a confirm
+    pressed there would send the turn with its duty unchosen."""
+    board = _Board(waiting=[False, False])
+    driving.play(board, [{"press": "sow", "at": 0},
+                         {"press": "action", "tile": 4, "resolution": "produce_wheat"},
+                         {"press": "confirm"}], beat=0)
+
+    assert board.pressed == ["sow", "action", "confirm"], (
+        "a sow nobody was waiting on was confirmed anyway: %s" % (board.pressed,))
+
+
+def test_a_release_that_finds_no_confirm_stops_the_turn_where_it_stands() -> None:
+    """The board said it was waiting and then had nothing to press, which is a fault about the
+    board and not something to walk past."""
+    board = _Board(waiting=[True])
+    board.trouble["confirm"] = "no control: nothing to confirm"
+    said = driving.play(board, [{"press": "action", "tile": 4, "resolution": "produce_wheat"}],
+                        beat=0)
+
+    assert "action" not in board.pressed, (
+        "the turn was pressed on over a sow it could not get out of: %s" % (board.pressed,))
+    assert set(board.pressed) == {"confirm"}, (
+        "something other than the release was pressed: %s" % (board.pressed,))
+    assert said["trouble"] == "no control: nothing to confirm", (
+        "a release that found nothing was not reported: %s" % (said,))
 
 
 def test_a_turn_is_sown_before_it_is_acted_on_and_confirmed_last() -> None:
