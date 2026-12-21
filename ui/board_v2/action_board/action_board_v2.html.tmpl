@@ -4981,20 +4981,42 @@ function heldBy(b, seatId){
 // HELD AND NOT IN EFFECT. heldBy asks "is it theirs", which is the question here: a hire is paid
 // for once and holds for the whole turn. inEffectFor would ask it through a window as well, and
 // the window is what this is already standing inside.
-function cloistersHeldNow(){
+function routeHeldNow(id){
   if (!GEO.players || !SEATS || SEATS.actingSeat === undefined) return false;
   var who = GEO.players[SEATS.actingSeat];
-  return !!who && heldBy(buildingById("cloisters"), who.id);
+  return !!who && heldBy(buildingById(id), who.id);
+}
+
+// AND THE CLOISTERS BY NAME, because the step beyond an empty hand is its own and no other
+// building's: the Kogge changes the ORDER a sow may be walked in and adds no tile to it.
+function cloistersHeldNow(){
+  return routeHeldNow("cloisters");
 }
 
 // AND WHETHER THIS TURN'S SOW IS ONE THE SEAT COULD STILL BE WALKING.
 //
 // BEFORE ANYTHING IS LIFTED EVERY SOW IS, because the moment to hire the Cloisters has not passed
 // yet -- which is the condition that keeps this from being a rule that cannot fail.
-function sowCarrierHeld(walked){
-  if (!walked || walked.given_up === null || walked.given_up === undefined) return true;
+function sowCarrierHeld(t){
   if (!S.lifted) return true;
-  return cloistersHeldNow();
+  var walked = t.answers.walk, many = GEO.routeBuildings, i, id;
+  // THE OMISSION IS THE CLOISTERS' SIGNATURE and is read first, because a seat that OWNS one
+  // pays nothing: such a turn names no payment at all and there is nothing else to find it by.
+  if (walked && walked.given_up !== null && walked.given_up !== undefined
+      && !routeHeldNow("cloisters")) return false;
+  // AND A ROUTE BUILDING THE TURN PAYS FOR IS ONE IT WOULD BE HIRING AS IT WALKED, which is the
+  // one hire on this board that is not a press. Hiring is explicit here: it is taken on the
+  // card, in one of the turn's three hire moments, and none of those moments is during the sow.
+  // So a sow carried by a building the seat has not got is not a sow it is walking.
+  //
+  // THE KOGGE IS WHY THIS IS KEYED ON THE PAYMENT. It opens the City spokes both ways and adds
+  // no tile, so its sow can be spelled exactly like a plain one and the walk gives nothing away.
+  // What the turn pays for does.
+  for (i = 0; i < many.length; i++){
+    id = many[i];
+    if (paysFor(t.answers.payment, id) && !routeHeldNow(id)) return false;
+  }
+  return true;
 }
 
 // AND WHETHER IT WAS HIRED THIS TURN RATHER THAN OWNED, which is what colours the name: owning
@@ -11113,8 +11135,8 @@ var ASKS = [
      var reached = WALK.leaf !== null ? idsEndingAt(said) : idsUnder(said);
      if (reached && !reached[t.id]) return false;
      // AND A SOW CARRIED BY A BUILDING THE SEAT HAS NOT GOT IS NOT A SOW IT IS WALKING. See
-     // sowCarrierHeld: the walk names its carrier, and the moment to hire one has passed.
-     return sowCarrierHeld(answer);
+     // sowCarrierHeld: a route building is hired on its card before the sow, never during one.
+     return sowCarrierHeld(t);
    }},
   // THE TILE, ONLY ONCE A PICTURE ON IT IS PRESSED. `S.duty` names whichever tile the board is
   // showing and carries one from the first frame; `S.slot` is the decision.
