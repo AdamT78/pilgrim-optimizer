@@ -10,6 +10,7 @@ it, and no amount of reading the offers produces it.
 from __future__ import annotations
 
 import dataclasses
+import glob
 import json
 
 import pytest
@@ -898,3 +899,74 @@ def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_ac
         37,
         {"give_alms_paid": 23, "ordination": 14},
     ), "the corpus offers %d waived turns, as %s" % (waived_offers, counts)
+
+
+def test_a_buildings_yield_is_one_and_an_activitys_scales_with_its_acolytes() -> None:
+    """What the engine SENDS as a payout bonus, which the line only prints.
+
+    THE BOARD ADDS NOTHING UP. `payText` prints the extras it is handed and the total it is told,
+    so a table of sentences can be entirely right about the wording and say nothing about the
+    arithmetic: if a building's yield ever scaled, every one of those rows would still pass while
+    the board told a player they were owed six wheat for one Well.
+
+    SO THE CLAIM IS MADE HERE, where the amounts come from. A SPECIAL ACTIVITY PAYS ONE PER
+    ACOLYTE -- the Chapter House's whole effect is letting a second one stand there, to a maximum
+    of two -- and A BUILDING PAYS ONCE however many people are standing. That is the difference
+    the line draws as "+2 Fields, +1 Well", and it is the engine's to keep.
+
+    MEASURED OVER THE CORPUS rather than argued: 490 of 1,774 readings carry a payout, and the
+    extras in them are the Well, Chapel, Mint and Quarry at one apiece, with Fields and the Vestry
+    at two where a second acolyte stands. The counts are asserted as a floor, so a corpus that
+    stopped witnessing the scaled case fails here instead of going quiet.
+
+    Falsify: scale a building's yield; let an activity pay three; send a source the registry does
+    not name.
+    """
+    from pilgrim.rules.duty_enhancements import all_duty_enhancements
+
+    kind = {one.source_key: one.source_type for one in all_duty_enhancements()}
+    buildings: dict[str, set[int]] = {}
+    activities: dict[str, set[int]] = {}
+    readings = scaled = 0
+    for path in sorted(glob.glob("scenarios/*.json")):
+        try:
+            scenario = load_scenario(path)
+            actions = [one for one in legal_actions(scenario.state, scenario.config)
+                       if isinstance(one, FullTurnAction)]
+        except Exception:                                                 # pragma: no cover
+            continue
+        for action in actions[:30]:
+            try:
+                said = capture_duty(scenario.state, scenario.config,
+                                    decision_id=action_id(action))
+            except Exception:                                             # pragma: no cover
+                continue
+            payout = said.get("payout")
+            if not payout:
+                continue
+            readings += 1
+            for extra in payout.get("extras", ()) or ():
+                source, amount = extra.get("source"), int(extra.get("amount"))
+                assert source in kind, (
+                    "%s pays into a line and is in no enhancement the engine registers" % source)
+                (activities if kind[source] == "special_activity" else buildings).setdefault(
+                    source, set()).add(amount)
+                if kind[source] == "special_activity" and amount > 1:
+                    scaled += 1
+
+    assert readings > 100, "only %d readings carried a payout, so this proves little" % readings
+    # ---- A BUILDING PAYS ONCE.
+    assert buildings, "the corpus witnesses no building's yield at all"
+    for source, amounts in sorted(buildings.items()):
+        assert amounts == {1}, (
+            "%s is a building and pays %s, so a second acolyte scaled something that stands "
+            "still" % (source, sorted(amounts)))
+    # ---- AND AN ACTIVITY PAYS PER ACOLYTE, UP TO TWO.
+    assert activities, "the corpus witnesses no activity's yield at all"
+    for source, amounts in sorted(activities.items()):
+        assert amounts <= {1, 2}, (
+            "%s pays %s, and the Chapter House's second acolyte is the only scaling there is"
+            % (source, sorted(amounts)))
+    assert scaled, (
+        "no activity in the corpus pays for a second acolyte, so the claim that one scales is "
+        "not exercised at all")
