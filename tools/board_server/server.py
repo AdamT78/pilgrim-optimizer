@@ -57,6 +57,7 @@ from pilgrim.io.board import (
     capture_buildings,
     capture_duty,
     capture_offers,
+    capture_step_moves,
     capture_round_end,
     capture_seats,
     capture_sow,
@@ -218,6 +219,7 @@ class BoardServer(ThreadingHTTPServer):
         session = self.game()
         legal = session.legal()
         sheet = capture_offers(session.offered_actions(), session.config.board)
+        moves = capture_step_moves(session.state, session.config, session.offered_steps())
         dressed = {one["id"]: one for one in sheet["offers"]}
         return {
             "token": session.transcript.token(),
@@ -239,7 +241,15 @@ class BoardServer(ThreadingHTTPServer):
                 if one["decision_id"] in dressed else dict(one)
                 for one in legal[KIND_ACTION]
             ],
-            KIND_TURN_STEP: legal[KIND_TURN_STEP],
+            # AND A RELOCATION CARRIES THE MOVE IT MAKES, projected like a whole turn's answers
+            # and for the same reason: `selected_position` is the tile a player presses, and
+            # which end of the move that is depends on the building. A board working it out from
+            # the building's name would be keeping that rule in a second place.
+            KIND_TURN_STEP: [
+                dict(one, moves=moves[one["decision_id"]])
+                if one["decision_id"] in moves else one
+                for one in legal[KIND_TURN_STEP]
+            ],
             "questions": sheet["questions"],
             "inseparable": sheet["inseparable"],
         }
