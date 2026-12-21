@@ -21818,6 +21818,49 @@ def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmp
         "the board announced a hire it kept: %s" % got["saidWhenKept"])
 
 
+#: THE FOUR ACTIONS THAT PAY A STOCK, each with the pair of sources that add to it: one special
+#: activity and one building, which the engine's registry says are the two kinds there are.
+#:
+#: WHAT THIS ADDS TO THE REGISTRY, which is the reason it is written down rather than derived.
+#: `duty_enhancements.py` says the Fields affect produce_wheat and so does the Well; it does not
+#: say that those two are THE two, nor what the line heads with, nor which stock is paid. The
+#: pairing is what a reader of the board needs and what the test below holds against the engine.
+#:
+#: AND IT IS THE SPINE OF THE ROWS THAT ARE NOT WRITTEN YET. See "Checking what the board SAYS" in
+#: docs/architecture/engine_and_ui_overview.md: the sentences these eight sources produce belong in
+#: a test that reads them off the real page, and this is the list that test will walk.
+_PAYING_ACTIONS = (
+    ("produce", "produce_wheat", "Produce Wheat", "wheat", "fields", "well"),
+    ("produce", "produce_stone", "Produce Stone", "stone", "stone_mason", "quarry"),
+    ("clerical", "clerical_devotion", "Devotion", "piety", "vestry", "chapel"),
+    ("clerical", "clerical_silversmith", "Silversmith", "silver", "engraver", "mint"),
+)
+
+
+def test_the_lines_sources_are_the_engines_own_eight() -> None:
+    """The four pairs above are exactly the sources the engine says add one of something.
+
+    A TABLE THAT NOTHING HOLDS AGAINST THE ENGINE ROTS. The buildings brief carried one saying
+    four buildings reached a turn in no way at all; three of them had for months, and nothing
+    failed because nothing read it. So this is four lines against sixteen registry entries: the
+    twelve that change a payout, less the Mill's two waivers and the Road Engineer's deferred
+    road, leaves these eight.
+
+    Falsify: add an entry to the engine's registry and not to the table; drop a pair; name a
+    source the registry does not have.
+    """
+    from pilgrim.rules.duty_enhancements import all_duty_enhancements
+
+    engine = {(one.action_key, one.source_key) for one in all_duty_enhancements()
+              if one.effect.startswith("+1 ") and "Duty Value" not in one.effect}
+    covered = {(resolution, source)
+               for _, resolution, _, _, activity, building in _PAYING_ACTIONS
+               for source in (activity, building)}
+    assert covered == engine, (
+        "the table covers %s and the engine registers %s"
+        % (sorted(covered - engine), sorted(engine - covered)))
+
+
 @needs_node
 def test_a_scaled_bonus_is_one_name_and_one_amount_on_the_line(tmpl, geo):
     """RUN, NOT READ: two acolytes in the Fields read as one claim of two, not two claims of one.
