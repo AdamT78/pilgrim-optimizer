@@ -4076,7 +4076,19 @@ function drawHirePress(e, f, b){
   // already pressed a picture no hired turn reaches -- measured over the corpus, in 51 walks a
   // box narrows which hires any turn still holds, the Tithe most often, because nobody hires an
   // Infirmary to take a tithe.
-  var can = hireableNow(b) && someOfferHires(b);
+  //
+  // AND A TAKING WIDENS IT. The Guild's hire is on no turn at all, so "does some turn hire this?"
+  // is the wrong question for it and always answered no; what can take it is a committed step.
+  // See takingStepsOn.
+  var mine = heldBy(b, S.seat);
+  var taking = takingStepsOn(b.id, mine);
+  // AND A BUILDING ALREADY YOURS WEARS A DIFFERENT MARK. There is nothing to buy, so the corner
+  // carries the bolt -- its own effect, taken now -- and for the Guild that is the Merchant
+  // moving on. A holder with no such step keeps the empty corner it has always had.
+  if (mine && !taking.length) return;
+  var can = mine ? !!taking.length
+                 : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
+  var key = mine ? "use" : "hire";
   var B = GEO.buildings, side = B.hire;
   // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
   // two. The class carries the stylesheet's own border, ground and corner, and the size is built
@@ -4090,11 +4102,11 @@ function drawHirePress(e, f, b){
   var press = el("div", "mark hirepress" + (can ? "" : " off"),
                  {left: px(pad), top: px(pad),
                   width: px(side), height: px(side)}, ground);
-  press.dataset.mark = "hire";
-  press.dataset.hoverMark = "hire";
-  var said = CONTROLS.hire || {};
+  press.dataset.mark = key;
+  press.dataset.hoverMark = key;
+  var said = CONTROLS[key] || {};
   press.title = said.name || "Hire Building";
-  var src = IMAGES["control:hire"];
+  var src = IMAGES["control:" + key];
   if (src){
     var im = document.createElement("img");
     im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
@@ -4107,8 +4119,60 @@ function drawHirePress(e, f, b){
   press.addEventListener("click", function(ev){
     ev.stopPropagation();
     sfxWake(); sfx("select");
-    takeHireOf(b.id);
+    // A TAKING IS SENT AND A HIRE IS SAID. Every other hire on this board is a thing the player
+    // says about the turn they are assembling; this one is a decision the engine applies, and
+    // what comes back has the building taken and the Merchant moved.
+    if (taking.length) takeStepOf(b.id, mine);
+    else takeHireOf(b.id);
   });
+}
+
+// TAKING A BUILDING WHOSE HIRE IS A STEP, which is a DECISION and not an answer.
+//
+// WHERE THE PRICE CAN BE MET MORE THAN ONE WAY THE COUNTERS ASK IT, which is where every other
+// payment on this board is asked: the press names the card and the player's own stocks answer.
+// With one way to pay there is nothing to ask and the step goes at once.
+function takeStepOf(id, mine){
+  var left = takingStepsLeft(id, mine);
+  if (!left.length) return false;
+  if (left.length > 1 && takingPaysOf(id, mine).length > 1){
+    S.step = {building: id, direction: null, amount: 0, payment: null};
+    drawRoundPanel();
+    drawPlayerBoard();
+    setStatus();
+    return true;
+  }
+  return sendTheStep(left[0]);
+}
+
+//: WHERE THE MERCHANT STOOD WHEN A STEP WAS SENT, so his move can be told rather than appear.
+var MERCHANT_WAS = null;
+
+function sendTheStep(step){
+  report("pressed", {control: step.source === OWN_ACTIVE ? "use" : "hire",
+                     building: step.building, source: step.source,
+                     payment: step.payment || null});
+  MERCHANT_WAS = S.merchant;
+  S.step = {building: null, direction: null, amount: 0, payment: null};
+  sendDecision("turn_step", step.id);
+  return true;
+}
+
+// AND THE MERCHANT ROLLS WHERE THE STEP MOVED HIM.
+//
+// THE POSITION CAME BACK WITH HIM ALREADY THERE, which is the same thing the round end had to
+// solve: a board drawn from the new position shows the move before anything has told it. So he is
+// stood back where he set out from and the SAME departure the round end runs is run -- the wagon,
+// the two sounds, the two seconds. A move the player caused is worth as much watching as a move
+// the round caused, and this is the one effect on the board that is nothing but a move.
+function tellTheMerchantMoved(){
+  var from = MERCHANT_WAS;
+  MERCHANT_WAS = null;
+  if (from === null || from === undefined || S.merchant === from) return;
+  if (!MERCHANT.src) return;
+  S.merchant = from;
+  drawGrid();
+  departMerchant();
 }
 
 // WHETHER THIS CARD IS ONE OF THE BUILDINGS THE CHOSEN BOX IS ASKING ABOUT.
@@ -4217,6 +4281,14 @@ function hirePaymentAsk(id){
 function hirePayAsk(){
   var b = buildingById(BUILDING_SEL);
   if (!b || panelShowing() !== PANEL_CARD) return null;
+  // AND A TAKING ASKS ITS PRICE HERE TOO. The Guild's hire is a step, and the mark that sends it
+  // has named the card and nothing else; what the step costs is answered on the player's own
+  // stocks, which is where every price on this board is answered. The step has NOT gone yet --
+  // the answer is what releases it, see hirePayClick.
+  if (S.step.building === b.id && !S.step.payment){
+    var paying = takingPaysOf(b.id, heldBy(b, S.seat));
+    return paying.length > 1 ? {id: b.id, want: paying, step: true} : null;
+  }
   if (S.hire !== b.id && !hireIsImplied(b)) return null;
   // AND AN ANSWERED QUESTION IS NOT ONE. The lit drawing used to be the only record of what was
   // paid, so the three had to stay; the terms line says it now, which is where a price belongs.
@@ -4257,6 +4329,10 @@ function payForHire(id, resource){
 // again for a smaller list. A step half-answered is not a decision the engine has.
 function drawStepPresses(e, f, b){
   if (!b || !stepsOn(b.id)) return;
+  // AND A TAKING IS PRESSED IN THE CORNER, NOT HERE. A step that only names its source and its
+  // price is the building being taken -- hiring the Guild, or using the one you hold -- and that
+  // is the mark's press now. "Use this building now" was the only way to reach it and is gone.
+  if (takingStepsOn(b.id, false).length || takingStepsOn(b.id, true).length) return;
   var row = el("div", "bisteps", null, e);
   var mine = (S.step.building === b.id);
   // THE CARD FIRST, because the other three are questions about a step on THIS card and the board
@@ -5484,6 +5560,14 @@ function hirePayClick(ev){
   var q = hirePayAsk();
   if (!q) return;
   sfxWake(); sfx("select");
+  // AND A TAKING'S PRICE IS THE LAST THING IT WAS WAITING FOR, so answering it sends the step
+  // rather than writing the answer down. S.pay is where a TURN's payment is kept and a turn is
+  // still being assembled when it is pressed; this decision is complete the moment it is paid.
+  if (q.step){
+    S.step.payment = ev.currentTarget.dataset.hirePay;
+    takeStepOf(q.id, heldBy(buildingById(q.id), S.seat));
+    return;
+  }
   payForHire(q.id, ev.currentTarget.dataset.hirePay);
 }
 
@@ -10785,6 +10869,53 @@ function stepValuesOf(q){
 }
 
 // AND WHETHER A CARD HAS A COMMITTED STEP TO OFFER AT ALL.
+//: THE SOURCE A STEP CARRIES WHEN THE BUILDING IS ALREADY THE SEAT'S, by the engine's spelling.
+var OWN_ACTIVE = "own_active";
+
+// WHICH COMMITTED STEPS ARE A BUILDING'S OWN TAKING, split by whether it is already yours.
+//
+// THE GUILD IS WHY THIS EXISTS. Its hire is not a field on any turn: measured at a round-six
+// position with 97 turns standing, the hire values on offer were "nothing", Well and Quarry, and
+// the Guild was not among them. So the corner mark, which asks "does some turn hire this?",
+// greyed for it in every position there has ever been -- the hire travels on its own activation
+// step, which takes the building AND moves the Merchant as one decision.
+//
+// AND A STEP WITH QUESTIONS OF ITS OWN IS NOT ONE OF THESE. A Grain Store conversion and a
+// Pulpit's workforce move carry a direction and an amount, so they keep the row of buttons that
+// asks them; an activation carries neither, and a question with nothing to ask is a press.
+function takingStepsOn(id, mine){
+  var out = [], i, one;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (one.building !== id) continue;
+    if (one.direction !== null || one.amount !== null) continue;
+    if ((one.source === OWN_ACTIVE) !== !!mine) continue;
+    out.push(one);
+  }
+  return out;
+}
+
+// AND WHICH OF THEM THE PLAYER IS STILL CHOOSING BETWEEN, once a payment has been named.
+function takingStepsLeft(id, mine){
+  var all = takingStepsOn(id, mine), out = [], i;
+  for (i = 0; i < all.length; i++){
+    if (S.step.building === id && S.step.payment && all[i].payment !== S.step.payment) continue;
+    out.push(all[i]);
+  }
+  return out;
+}
+
+// AND HOW MANY WAYS THE PRICE COULD BE MET, which is what decides whether the counters are asked.
+function takingPaysOf(id, mine){
+  var all = takingStepsOn(id, mine), seen = {}, out = [], i;
+  for (i = 0; i < all.length; i++){
+    if (all[i].payment === null || seen[all[i].payment]) continue;
+    seen[all[i].payment] = true;
+    out.push(all[i].payment);
+  }
+  return out;
+}
+
 function stepsOn(id){
   var i, n = 0;
   for (i = 0; i < LIVE_STEPS.length; i++) if (LIVE_STEPS[i].building === id) n++;
@@ -15408,6 +15539,9 @@ function sendDecision(kind, decisionId){
         // GRIDPOS -- how big a person is and where the rectangles are -- and both are set by
         // draw().
         narrateRoundEnd();
+        // AND A STEP THAT MOVED THE MERCHANT IS TOLD, after the draw for narrateRoundEnd's own
+        // reason: the wagon is measured off rectangles draw() places.
+        tellTheMerchantMoved();
         done();
       });
     });

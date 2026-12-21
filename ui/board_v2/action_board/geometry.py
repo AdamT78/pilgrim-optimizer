@@ -701,7 +701,11 @@ MARK_ICON = {REDO_TURN_MARK: REDO_ICON}
 # building frame rather than in the row, so its cut is still wanted with no mark to hang it on;
 # and the undo wears a cut named after a mark that has gone. Asked here so board_assets has one
 # list to walk rather than a rule of its own about which names are marks.
-ICON_KEYS = tuple(dict.fromkeys([MARK_ICON.get(m, m) for m in MARKS_ORDER] + ["hire"]))
+# AND THE MARK A HOLDER PRESSES INSTEAD OF THE HIRE, which is in no row either: a building
+# already yours is not one to buy, so its corner carries "use" where a stranger's carries
+# "hire". The Guild is what it was added for.
+ICON_KEYS = tuple(dict.fromkeys([MARK_ICON.get(m, m) for m in MARKS_ORDER]
+                                + ["hire", "use"]))
 
 # AND EVERY CONTROL THE BOARD HAS WORDS FOR, which is a third list and not a fourth copy. A mark
 # is titled by its own name even where it wears another's cut, and the frame's press is titled

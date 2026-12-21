@@ -19,6 +19,10 @@
       "name": "Confirm",
       "shortLabel": "Commit the chosen action"
     },
+    "use": {
+      "name": "Use this building",
+      "shortLabel": "Take its own effect, which for the Guild moves the Merchant"
+    },
     "redo_phase": {
       "name": "Start again",
       "shortLabel": "Begin this phase from the start"
