@@ -21964,17 +21964,26 @@ def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmp
         "the board announced a hire it kept: %s" % got["saidWhenKept"])
 
 
+#: WHAT EACH SOURCE IS CALLED ON THE LINE. The activities come from the duty wording the board is
+#: generated with and the buildings from the catalogue, which is where `dvSourceName` reads them;
+#: spelling either here would be a second copy of a name the data owns.
+_ACTIVITY_NAMES = {
+    key: (said or {}).get("name")
+    for key, said in json.loads(
+        (ROOT / "ui" / "board_v2" / "duty_text.json").read_text(encoding="utf-8")
+    )["activities"].items()
+}
+_BUILDING_NAMES = {
+    one["id"]: one["name"]
+    for one in json.loads(
+        (ROOT / "configs" / "buildings.json").read_text(encoding="utf-8")
+    )["catalogue"]
+}
+
 #: THE FOUR ACTIONS THAT PAY A STOCK, each with the pair of sources that add to it: one special
-#: activity and one building, which the engine's registry says are the two kinds there are.
-#:
-#: WHAT THIS ADDS TO THE REGISTRY, which is the reason it is written down rather than derived.
-#: `duty_enhancements.py` says the Fields affect produce_wheat and so does the Well; it does not
-#: say that those two are THE two, nor what the line heads with, nor which stock is paid. The
-#: pairing is what a reader of the board needs and what the test below holds against the engine.
-#:
-#: AND IT IS THE SPINE OF THE ROWS THAT ARE NOT WRITTEN YET. See "Checking what the board SAYS" in
-#: docs/architecture/engine_and_ui_overview.md: the sentences these eight sources produce belong in
-#: a test that reads them off the real page, and this is the list that test will walk.
+#: activity and one building, which the engine's own registry says are the two kinds. The names
+#: are the duty data's and the sources the registry's; what is written here is the box each
+#: action's line heads with, which is the one thing neither of those holds.
 _PAYING_ACTIONS = (
     ("produce", "produce_wheat", "Produce Wheat", "wheat", "fields", "well"),
     ("produce", "produce_stone", "Produce Stone", "stone", "stone_mason", "quarry"),
@@ -21983,17 +21992,96 @@ _PAYING_ACTIONS = (
 )
 
 
-def test_the_lines_sources_are_the_engines_own_eight() -> None:
-    """The four pairs above are exactly the sources the engine says add one of something.
+@needs_node
+@pytest.mark.parametrize("duty,resolution,box,resource,activity,building", _PAYING_ACTIONS)
+def test_every_source_that_adds_one_is_named_on_the_line_it_pays_into(
+    tmpl, geo, duty, resolution, box, resource, activity, building
+):
+    """Eight sources add one of something, and each lands on a payout line as "+1 <name>".
 
-    A TABLE THAT NOTHING HOLDS AGAINST THE ENGINE ROTS. The buildings brief carried one saying
-    four buildings reached a turn in no way at all; three of them had for months, and nothing
-    failed because nothing read it. So this is four lines against sixteen registry entries: the
-    twelve that change a payout, less the Mill's two waivers and the Road Engineer's deferred
-    road, leaves these eight.
+    THE REGISTRY SAYS WHICH EIGHT. `duty_enhancements.py` holds sixteen entries; twelve change
+    what an action PAYS and four raise its duty value, and of the twelve the Mill's two are
+    waivers and the Road Engineer's extra road is deferred. What is left is these: a special
+    activity and a building for each of the four paying actions, paying into the same total from
+    two different tables -- which is why `dvSourceName` reads both to put a name on either.
 
-    Falsify: add an entry to the engine's registry and not to the table; drop a pair; name a
-    source the registry does not have.
+    THE PAIRING IS THE CASE NOTHING COVERED. Each source alone had a guard or very nearly one; a
+    seat standing in the Fields WITH a Well in front of them reads "4 wheat (+1 Fields, +1 Well)",
+    and until this there was one such row on the board, for that one pair.
+
+    AND A SECOND ACOLYTE SCALES THE ACTIVITY AND NOT THE BUILDING. The Chapter House's whole
+    effect is letting one stand there, and an activity pays per acolyte while a building pays once
+    -- so the line reads "+2 Fields, +1 Well" and the Chapter House is named nowhere. That the
+    AMOUNTS are so is the engine's claim and is guarded where they come from; see
+    tests/test_board_duty_payload.py.
+
+    Falsify: drop a source's name; scale the building on the line; print one part per acolyte;
+    lose the pairing's comma; let the capped sentence carry a parenthesis.
+    """
+    pre = _pay_prelude(tmpl, geo, duty=duty, name=box,
+                       resolution=resolution, offers=[_pay_offer(resolution=resolution)])
+
+    def pays(extras, total, capped=False):
+        return ("{resource: '%s', base_amount: 2, total_amount: %d, capped: %s, extras: [%s]}"
+                % (resource, total, "true" if capped else "false",
+                   ", ".join("{source: '%s', amount: %d}" % one for one in extras)))
+
+    got = _node(pre, """({
+      plain:    (reading(%s), payLine()),
+      activity: (reading(%s), payLine()),
+      building: (reading(%s), payLine()),
+      both:     (reading(%s), payLine()),
+      scaled:   (reading(%s), payLine()),
+      capped:   (reading(%s), payLine())
+    })""" % (
+        pays([], 2),
+        pays([(activity, 1)], 3),
+        pays([(building, 1)], 3),
+        pays([(activity, 1), (building, 1)], 4),
+        pays([(activity, 2), (building, 1)], 5),
+        pays([], 2, capped=True),
+    ))
+
+    said = geo.as_dict()["lines"]
+    head = "%s (DV 2) \u2014 " % box
+    named = {one["id"]: one["label"] for one in [
+        {"id": activity, "label": _ACTIVITY_NAMES[activity]},
+        {"id": building, "label": _BUILDING_NAMES[building]},
+    ]}
+
+    # ---- NOTHING ADDED IS THE PLAIN SENTENCE, with no parenthesis invented for it.
+    assert got["plain"] == head + "2 %s" % resource, (
+        "a turn nothing added to reads %r" % got["plain"])
+    # ---- AND EACH SOURCE ALONE IS NAMED, out of whichever of the game's two tables it is in.
+    assert got["activity"] == head + "3 %s (+1 %s)" % (resource, named[activity]), (
+        "the activity's own yield reads %r" % got["activity"])
+    assert got["building"] == head + "3 %s (+1 %s)" % (resource, named[building]), (
+        "the building's own yield reads %r" % got["building"])
+    # ---- AND BOTH AT ONCE ARE ONE PARENTHESIS AND TWO PARTS, in the order the engine sent them.
+    assert got["both"] == head + "4 %s (+1 %s, +1 %s)" % (
+        resource, named[activity], named[building]), (
+        "a seat with both sources reads %r" % got["both"])
+    # ---- AND THE SECOND ACOLYTE IS THE ACTIVITY'S ALONE.
+    assert got["scaled"] == head + "5 %s (+2 %s, +1 %s)" % (
+        resource, named[activity], named[building]), (
+        "a second acolyte on the activity reads %r" % got["scaled"])
+    assert "Chapter House" not in got["scaled"], (
+        "the Chapter House is named on a line it pays nothing into: %r" % got["scaled"])
+    # ---- AND A FULL TRACK REPLACES THE SENTENCE RATHER THAN ADDING TO IT.
+    assert got["capped"] == head + said["payoutCapped"].replace(
+        "%s", "2 %s" % resource), (
+        "a payout the track cannot take reads %r" % got["capped"])
+
+
+def test_the_lines_sources_are_the_engines_own_eight(tmpl, geo) -> None:
+    """The table above covers every source the engine says adds one of something.
+
+    WRITTEN DOWN AND HELD AGAINST THE REGISTRY, which is the only way a table of sentences does
+    not rot: `_PAYING_ACTIONS` names four pairs, and a ninth source arriving in
+    `duty_enhancements.py` fails here on the day it is added rather than being quietly untested.
+
+    Falsify: add an entry to the engine's registry and not to the table; drop a pair from the
+    table; name a source the registry does not have.
     """
     from pilgrim.rules.duty_enhancements import all_duty_enhancements
 
