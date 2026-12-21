@@ -25,6 +25,14 @@ Not built, and both are section 13's: **the 24 building pictures**, which do not
 panel is words on black — and the player boards. The engravings on the sites are **placeholders**
 and are recorded as such.
 
+**Last caught up December 2026**, when a served game had been behind the board for some time and
+four of this file's claims had quietly gone wrong: the hire windows' counts, the press that used
+to vanish rather than grey, the four buildings said to be unhireable, and section 10's title. A
+held card now carries a **bolt** where its own effect is an act — the Guild moving the Merchant,
+an acolyte changing place — and the three cards that move an acolyte ask WHERE on the wheel.
+**Section 14 is what is built and not right, and what is built and not yet played**, and it is
+meant to be emptied rather than kept.
+
 Where a section was replaced, the old reasoning is summarised rather than kept at length; where it
 was merely overtaken by the engine learning something, the original is left standing with a note
 on top. The wrong turns are still the point of this file.
@@ -241,8 +249,10 @@ The board reads the hire list for the hire and the ability lists for everything 
 means **before** the acolytes come up; from the first one lifted to the last one down there is no
 hire moment at all, and `hireMoment()` answers null there.
 
-How many buildings are open at each moment: 9 before the sow, 18 after it, 4 at the end of the
-turn. Guild and Wagon Yard are in all three.
+How many buildings are open at each moment: **11 before the sow, 18 after it, 3 at the end of
+the turn.** Guild and Wagon Yard are in all three. (It read 9 and 4 until the lists were read
+again in December 2026; the numbers here are now printed from
+`HIRE_WINDOW_BUILDING_IDS` rather than remembered.)
 
 ---
 
@@ -309,12 +319,34 @@ Centring also frees width on the right, which is where the duty-bonus seals of s
 
 ---
 
-## 10. An owned building needs no control at all
+## 10. An owned building needs no control — except where its effect is an act
 
-Using a building you own costs nothing, and its effect is not something you press: it changes what
-is possible. **The board already draws this and has for some time.** Kogge and Cloisters are owned
-buildings, and the sow offers their routes — a reach is the set of buildings the player holds, and
-the recordings carry that set.
+**Half replaced, and the half that went was the title.** What follows is still true of most of the
+catalogue and is false of five cards, which is the change of December 2026.
+
+Using a building you own costs nothing, and for most of them its effect is not something you
+press: it changes what is possible. **The board already draws this and has for some time.** Kogge
+and Cloisters are owned buildings, and the sow offers their routes — a reach is the set of
+buildings the player holds, and the recordings carry that set.
+
+**But some effects are acts, and an act needs a press.** The Guild moves the Merchant one duty
+tile; the Pulpit moves a workforce; Dormitory, Inquisition and Library move one acolyte. Those are
+things that HAPPEN when you take them, and they happen to a player who owns the building exactly
+as they happen to one who hires it — the engine offers them as a committed step from
+`own_active`. Until that step could be sent there was no way to use a Guild you owned at all.
+
+So the corner of a held card carries a **bolt**: its own effect, taken now. Which cards carry one
+is `SINGLE_ACT_BUILDING_IDS` in `pilgrim/rules/buildings.py`, published to the page as
+`single_act_buildings` and asked by `singleActCard`; whether it is live is whether the position
+offers the step, which is the same question the hire mark asks. It keeps its slot and greys when
+the step is not on offer, because a corner that empties itself cannot say "not now" —
+`test_a_building_whose_hire_is_a_step_is_taken_on_the_mark`.
+
+**The bolt is not the hire mark wearing another cut.** A player who does not hold the building
+presses Hire and the same step goes, paid for; a player who holds it presses the bolt and it goes
+for nothing. One decision, two prices, and the board draws the price in the icon.
+
+Section 14 records the four cards where this is drawn and cannot work.
 
 What the board cannot do today is say *which* building is making an offer. The sow lights more
 tiles and the player is left to know why. The two columns are where that becomes legible, and it
@@ -363,9 +395,9 @@ buildings". Held by `test_the_light_is_the_last_moment_a_building_can_be_taken`.
 
 ### It is not about money, which is a decision worth arguing with
 
-A window closing is a fact about the **turn**, not about the purse. The hire press is already
-absent when the engine would refuse the price — that is what says you cannot pay — while the light
-says you are running out of time to. Brewery and Mint can swap a player into affording a hire
+A window closing is a fact about the **turn**, not about the purse. The hire press says the
+engine would refuse the price by going **grey** — it used to be absent, and section 14 records why
+that changed — while the light says you are running out of time to pay it. Brewery and Mint can swap a player into affording a hire
 inside the same moment, so a light that went dark while they were briefly short would hide the one
 thing worth knowing.
 
@@ -411,14 +443,18 @@ whether there should be is open — see section 13.
 
 ## 12. What can be built today, and what has to wait
 
-Hiring needs to know what the player holds, because that is what decides which cards are live.
-**This board has no resource state at all** — the sow is driven by recorded offers and the board
-has never had to know what anybody is carrying.
+**~~Hiring needs to know what the player holds, and this board has no resource state at all.~~**
+Overtaken. It was true while the board drew recorded sows and nothing else: there was no game
+behind it, so the first version was the view and not the transaction — the column, the four
+channels, the frame, and the phase rule about when a selection means anything, with nothing
+hireable. That is the same order the placement cue was built in, named and carried and silent for
+a while before it had anything behind it.
 
-So the first version is the view and not the transaction: the column, the four channels, the
-frame, and the phase rule about when a selection means anything. Nothing hireable yet. That is the
-same order the placement cue was built in — named, carried, and silent for a while before it had
-anything behind it.
+**A served game is behind it now.** `tools/board_server` holds a session, the page reads a
+position and sends decisions back, and what the acting seat is carrying arrives with it
+(`acting_resources`). Hiring is a press that reaches the engine, and the paragraphs below about
+which gesture it is are the ones that survived; the ones about not having a game are kept only
+because the order they predicted is the order it was built in.
 
 **~~One state the board cannot see at all today.~~** It can now, and the fix was the one this
 paragraph predicted. It used to read: `building_ability_source` never returns
@@ -449,21 +485,43 @@ This was written assuming the transaction stage would need a verb — press Hire
 building, pay. Driving the engine says otherwise. Every building that can be hired reaches a turn
 in exactly one of four ways, and they partition the catalogue cleanly:
 
+**The table below was wrong by five buildings and is replaced.** It said pulpit, reliquary,
+scriptorium and stone_yard reached a turn in no way at all; three of those four do, and the Bank
+and the Library were missing from the step row. The engine learned them and the table did not.
+What follows is measured over the 320 positions in `scenarios/` by walking `legal_actions` for
+the three turn fields and `turn_steps` for the steps, with each position also asked once with its
+resolution committed so the end-of-turn window is included. The step row is split, because which
+KIND of step a card uses is the whole of what decides how the board asks for it.
+
 | how it reaches a turn | the field | buildings |
 | --- | --- | --- |
-| its own turn step | `BuildingActivationStep`, `BuildingRelocationStep` | brewery, customs_house, dormitory, grain_store, guild, indulgences, inquisition, wagon_yard |
+| a step that asks nothing further | `BuildingActivationStep` | bank, customs_house, guild, pulpit, scriptorium, wagon_yard |
+| a step that asks **where** | `BuildingRelocationStep` | dormitory, inquisition, library |
+| a step that asks **which way and how much** | `BuildingConversionStep` | brewery, grain_store, indulgences, stone_yard |
 | a field on the duty action | `hired_building_id` | chapel, chapter_house, infirmary, mill, mint, quarry, well |
 | a field on the sow | `sow_route_building_id`, and a secondary | cloisters, kogge |
 | a field on the taxation | `taxation_majority_building_id` | customs_house |
 
-Four of the catalogue — pulpit, reliquary, scriptorium, stone_yard — appear in none of them and
-are not hireable at all today.
+Three cards appear in more than one row. The Bank is both a step and a payment on a turn; the
+Customs House is a step and a field on the taxation; Kogge and Cloisters are the sow's and are
+also paid for on the action that carries them.
 
-**Only the first of the four is something a player DOES.** In the other three the hire is an
-attribute of a choice already being made: which route, which duty action, which taxation. You do
-not hire Kogge and then take a route — choosing a route that only exists because Kogge is
-reachable IS the hire, and the engine prices it on the action. Ten of the seventeen hireable
-buildings work that way.
+**Two of the catalogue reach a turn in no way at all, and each for its own reason.** The
+Confession Box is hired in the round end's own sequence rather than in anybody's turn —
+`HIRED_OUTSIDE_A_TURN`, and the card draws no mark for exactly that reason. The **Reliquary** is
+the one entry whose `effect_status` is `deferred`: nothing in the engine takes it, so nothing in
+the board can offer it. See section 13.
+
+**The first three rows are what the player DOES, and the board asks each of them differently.** A
+step that asks nothing is pressed in the card's corner and sent. A step that asks *where* is
+pressed in the corner and then answered on the wheel — section 14 has what is untested about that.
+A step that asks *which way and how much* keeps the row of buttons under the card, which is the
+only place those two questions can be put.
+
+**Only the steps are something a player DOES.** In the last three rows the hire is an attribute
+of a choice already being made: which route, which duty action, which taxation. You do not hire
+Kogge and then take a route — choosing a route that only exists because Kogge is reachable IS the
+hire, and the engine prices it on the action.
 
 **This was first read as "the hire mark has no job", and that was wrong.** The reasoning slid
 from *hiring is an attribute of the action* — true, and a fact about how the engine encodes a
@@ -783,9 +841,9 @@ and three of them are named `stone_yard_*_sell_stone_001` and two `indulgences_*
 fixtures written for the trade the condition would have hidden.
 
 That is also the second time this argument has been had. Section 11 settled that a window closing
-is a fact about the **turn** and not about the purse: the hire press is absent when the engine
-would refuse the price, which is what says you cannot pay, while the light says you are running
-out of time to. A condition on holding silver is an affordability gate wearing a window's
+is a fact about the **turn** and not about the purse: the hire press greys when the engine would
+refuse the price, which is what says you cannot pay, while the light says you are running out of
+time to. A condition on holding silver is an affordability gate wearing a window's
 clothes, and it would have made the exception the rule was written against.
 
 **The Wagon Yard: a different shape, and still open.** It frees a hire, so its claim on the last
@@ -834,3 +892,113 @@ hired-and-donated cases to that one constant.
 **~~Dead geometry.~~** Done as its own change. The buildings-frame rect and the seven column
 keys are gone from `geometry.py`, along with `BUILDINGS_COL_X` and `BUILDINGS_NAME_SIZE`. The
 `rowH` and `rowGap` still published belong to the site grid and are read by `drawBuildings`.
+
+---
+
+## 14. Outstanding
+
+Section 13 keeps the questions this file has argued with, answered and unanswered. This section is
+shorter and more boring: **what is built and not right, and what is built and not yet played.** It
+is written to be worked through and emptied.
+
+### The bolt is drawn on four cards where it can never light
+
+A held card carries the bolt when its own effect is an act — section 10. Nine cards qualify, and
+**five of them can be pressed by their holder: Guild, Pulpit, Dormitory, Inquisition, Library.**
+The other four never can.
+
+Measured over `scenarios/`, each position asked twice so the end-of-turn window is included:
+
+| card | steps from `own_active` | steps from a hired source |
+| --- | --- | --- |
+| guild | 4 | 8 |
+| pulpit | 3 | 3 |
+| dormitory | 1 | 12 |
+| inquisition | 8 | 32 |
+| library | 18 | 45 |
+| bank | **0** | 1 |
+| customs_house | **0** | 8 |
+| scriptorium | **0** | 5 |
+| wagon_yard | **0** | 4 |
+
+It is not a thin corpus. `_legal_modifier_building_hire_steps` labels every step it makes with
+`_hired_building_source_label`, so those four can only ever be offered from the market or from
+another player: **a holder's bolt on them is grey at the start of the game and stays grey for the
+whole of it.** A promise the board cannot keep.
+
+For three of them the grey is nearly honest. They are permitters — owning the Scriptorium means
+its permission is already yours — so there is nothing for a press to do, and before the bolt
+existed their holder saw a greyed hire mark instead. All that changed is which dead icon sits in
+the corner.
+
+**The Wagon Yard is the one that matters**, and it is the next thing to decide. Its effect is not
+a permission but an act: one free hire, spent when taken. Its owner has something to take and no
+press anywhere to take it with, because the free hire rides the turn's own hire fields rather than
+a step. Fixing the icon is a board change; giving that act a press is an engine change, and the
+design question — what the Wagon Yard's free hire should look like as a decision — has not been
+settled.
+
+So there are two pieces here, and they are separable: **narrow the set to the cards whose holder
+can press** (read from the engine rather than typed, the way `SINGLE_ACT_BUILDING_IDS` is guarded
+today), and **give the Wagon Yard's free hire a press of its own**.
+
+### The relocation question has never been played
+
+Dormitory, Inquisition and Library ask *where* an acolyte goes. Until December 2026 the board
+could not ask it at all — with eight places on offer nothing narrowed the card's row to one step,
+so the confirm never lit — and then for a few days it answered without asking, sending the first
+of the eight. It is now asked on the wheel: the places light, one acolyte comes up, the frame
+draws it in hand and a press on a tile sends that tile's step.
+
+**All of that is held by tests and none of it has been played.** What to look at, in order:
+
+1. **Inquisition.** Press the mark. Exactly one acolyte should leave the City into the hand, all
+   eight duty tiles should breathe, and the line should say an acolyte may go out from the City.
+   Press a tile: that acolyte lands there and nowhere else.
+2. **The way out.** Press the mark again instead. The acolyte goes back to the City and the tiles
+   stop. Nothing is sent.
+3. **Dormitory**, which is the mirror and the case most likely to read wrongly. Nobody should come
+   up until a tile is pressed, because its answer IS the tile an acolyte leaves. Only the tiles
+   holding your acolytes should breathe.
+4. **Library**, which is asked after a duty action is committed rather than before the sow.
+5. **Two cards at once.** With an Inquisition question open, press a held Dormitory's bolt. The
+   first question should put its acolyte back before the second opens.
+6. **The Pulpit's bolt**, which moves a workforce. It was reachable before, in the row of buttons
+   under the card, and moved to the corner in the same change; it asks no tile and has not been
+   played either.
+
+**The wording is borrowed and is not approved.** Dormitory and Library print the sow's own
+sentences — "One Acolyte may come home" — because it is the same question asked in another part of
+the turn. Only the Inquisition's wording has been looked at by the designer.
+
+### The Abbey has no tile
+
+Library may send an acolyte to the Abbey, which is a place the wheel does not hold: it lives in
+the player's column. The question lights the eight tiles and leaves the Abbey out, so **that one
+answer cannot be given on the board** — the step exists, the engine offers it, and there is
+nothing to press. Lighting the nearest tile would be worse than saying nothing, which is why it
+says nothing; a press in the column is the obvious home and is not built.
+
+### Build Roads is not wired
+
+The duty action is on the wheel and the box lays its first road, but what a road is laid ON does
+not exist yet: there is no map. Parked by the designer until the map is.
+
+### The player hires the Cloisters and the Kogge by walking
+
+Not a board item, and recorded here because the board is where the rule lives. **In the UI a hire
+is explicit** — a building is taken on its card in one of the turn's three hire moments, and no
+cost or bonus is implied during a sow or a duty-action selection. The turn player that mines for
+bugs plays by the same rules, and on two cards it does not: the Cloisters and the Kogge are
+reached by walking a route that only exists because they are. The audit counts the groups of
+turns where the hire cannot be avoided: **cloisters 991 and kogge 638**, with infirmary 190,
+bank 21, mill 3 and chapter_house 2 behind them, over 4,342 groups in 320 positions.
+`docs/audits/explicit_hire_audit.json` holds the numbers and
+`docs/architecture/engine_and_ui_overview.md` the table; closing it would make the recordings the
+player mines worth more.
+
+### The Reliquary cannot be taken at all
+
+Its `effect_status` is `deferred`, so no turn and no step reaches it, and its card greys in every
+window of every game. That is the honest drawing of a deferred effect and it is also a card on the
+board that does nothing, which section 13 raises as a question rather than a defect.
