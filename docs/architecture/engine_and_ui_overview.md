@@ -1218,6 +1218,196 @@ placed where all but one of those windows opens and deferred to the end of the t
 has not come, which is also how a person plays it. Teaching it closed the single biggest gap: a
 four-player sweep that skipped 173 turns for carrying a hire now skips none.
 
+## Checking what the board SAYS, which nothing does yet
+
+**PLANNED AND NOT BUILT.** This section is a plan, written down because the work was postponed
+with the reasoning fresh. Everything below describes what should be built and why; the only parts
+of it that exist today are named as existing. Pick it up from here.
+
+### The subject
+
+The line above the cards. It is the one piece of the board that explains itself in words -- what
+duty action you are standing in, what it is worth, what is still to be pressed, how far the
+counter has come, and what the turn will cost -- and it is composed from about a dozen different
+authors depending on the position. `statusLine` chooses between them; `phaseLine` is where most of
+them meet.
+
+**THE SENTENCES WERE SETTLED WITH THE DESIGNER AND THE COUNTER ONES ARE WRITTEN DOWN AS TESTS.**
+Four duty actions carry counters and their twenty-three states are asserted by
+`test_the_taxation_line_says_which_step_it_is_on_and_how_far` and its three siblings in
+`tests/action_board/test_action_board_v2_grid.py`. Drafting that table is what found two faults:
+the ordination named no verb at all until a step was pressed -- "Ordination (DV 2) --  (0/2)",
+with two spaces in the middle of it -- and money was printed in two places, the tile's own price
+inside the head beside the duty value and the action's spending in a clause at the far end.
+
+### What today's guards prove, and what they do not
+
+Four kinds of check exist over this board, and none of them reads the line off the real page.
+
+**Stubbed guards in node.** Most of what guards the line cuts a function out of the template as
+text, pastes it into a Node script beside a hand-written reading, and compares the string that
+comes back. That is what the twenty-three sentences above are. It checks the COMPOSER: given this
+reading and these presses, the sentence reads so. It cannot see whether the reading ever arrives,
+whether the sentence is drawn into the page, or whether the press that should produce it is
+reachable. Every one of those guards stayed green through the ordination's missing verb, because
+the composer was doing exactly what it was told.
+
+**Engine guards over the corpus.** `tests/test_board_duty_payload.py` asks the engine what it
+sends -- that a building's yield is one and a special activity's is one or two, measured across
+320 scenarios. That is a claim about the game and it is the right place for it: the page adds
+nothing up, so a table of sentences can be entirely right about the wording while the board tells
+a player they are owed six wheat for one Well.
+
+**The browser lane.** `tests/test_play_view_clicks.py` drives a real page in a real Chromium, with
+`elementFromPoint` at the intended click centre, because `element.click()` bypasses hit-testing
+and that is exactly how those bugs shipped green. It drives the OLDER play view, served by
+`tools/play_server`, which takes a loaded scenario directly. Nothing of the kind exists for
+board_v2.
+
+**The turn player.** See the section above. It plays real turns on the real board_v2 page in a
+browser, and it is the only thing here that does. It already reads the line: `setStatus` reports
+every sentence it draws into the game's recording, and `watching` has one rule about it -- a line
+left reading the waiting wording is a finding.
+
+**So the gap is this**: nobody compares the line the real board draws against the sentence that
+was agreed for that position.
+
+### How the player module fits
+
+`tools/turn_player/` has four parts and this work uses two of them.
+
+**`driving` is the part that matters.** It is the one file that knows which element on the real
+page carries which gesture, and it paces presses the way a hand does, because the board asks the
+server for a reading after some presses and draws when it arrives. A UI test must press through
+it rather than growing a second opinion about what to click -- that was the whole reason for
+putting gestures in one place.
+
+**`pressing` is the other.** It turns one offered turn into the presses that would make it,
+derived from the engine's own answers rather than scripted duty by duty. That is how a row gets
+from "a position where a seat has Fields and a Well" to "the line is showing": take the Produce
+Wheat turn the position offers, ask `pressing` what to press, hand that to `driving`.
+
+**`finding` is mostly not needed for this**, and that is worth being clear about because it is the
+obvious thing to reach for. It walks the engine's offers until a position matches a pattern, which
+is how you reach a position no fixture holds. For the status line the positions are already
+written down as scenarios, so the board is stood directly on one and nothing is searched for.
+`finding` stays the route for rows no scenario covers.
+
+**`watching` does not fit the table, and thinking about why changed the plan.** It judges a played
+turn and reports disagreements across hundreds of positions nobody wrote rows for, so it cannot
+know what a line SHOULD say. But it can know what a line must never BE, and that half is more
+valuable than the table: the line is never blank while a question is open, never carries a doubled
+space, never prints a counter whose ceiling is nought, never leaves "reading the duty value"
+standing after the reading has arrived. Those need no table at all and would have caught the
+ordination's missing verb on the first sweep that reached an ordination.
+
+### Standing the board on a position
+
+**The board server can only start a game or resume a transcript today.** `tools/board_server`
+holds a `Session`, and a Session is built either from a seed or from a stored transcript. There is
+no way to say "open this position".
+
+**A Session stands on a scenario file, and this was tried.** `Setup` carries a scenario dict, and
+a `scenarios/*.json` file is nearly that dict already -- it needs its named `setup_file` deep
+merged in (`_deep_merge`, which `load_scenario` uses for the same reason) and its config paths made
+absolute, because the Session's loader resolves them from somewhere else. With those two things
+done, `scenarios/produce_wheat_fields_and_well_001.json` comes up in the sow phase with Player One
+acting and six turns offered. So the change is a `/start` that takes a scenario name: about fifteen
+lines, plus a guard that a named scenario comes up in the position the file describes.
+
+**The fixtures mostly exist.** There are 320 scenarios, written for the engine's own guards, and
+they are the fixtures these tests need. Measured by asking the engine what reading each one
+actually produces, batch 1 (below) has exactly four gaps: Produce Stone with the Stone Mason AND
+the Quarry, Produce Stone with a second acolyte on the Stone Mason, Silversmith with a second
+acolyte on the Engraver, and a payout the piety track cannot take. Each is a small edit to a
+sibling file.
+
+**AND A SCENARIO IS A POSITION ASSERTED INTO EXISTENCE.** See "Hand-written scenarios" below:
+`load_scenario` validates the shape and never asks whether a sequence of legal turns could have
+reached it. For a sentence that is acceptable -- what the line says about a position is a fact
+about the drawing, not about how the game got there -- but it is the difference between this route
+and `finding`, which stops only where the game really goes. A row that depends on the position
+being REACHABLE, rather than merely drawable, belongs on a walk rather than on a fixture.
+
+**A SCENARIO'S NAME IS NOT ITS CONTENT.** These files were written to exercise engine rules, so a
+row often appears in a turn the filename does not advertise: the Infirmary's allocation raise shows
+up in `allocation_chapter_house_two_second_targets_001`. A test must therefore name the scenario
+AND the turn it presses, and a scenario written by hand for a row must be loaded and asked what it
+offers before the row is written against it. That is how the four gaps above were found, and it is
+what stops a fixture and a sentence drifting apart.
+
+### The constraint that shapes all of it
+
+**There is no browser on the development machine.** Playwright's Python package installs there,
+but its browser download is blocked by the network and no system Chromium or Chrome is present. So
+a real-browser test over board_v2 cannot be run while it is being written -- only CI's browser lane
+can run it -- and writing a browser test nobody has watched pass is how the stubbed guards came to
+be trusted in the first place.
+
+**jsdom works there and was confirmed.** It loads the real built page, with its real DOM and real
+handlers, and can be pointed at a real board server over http. That covers everything the stubs
+miss: the reading arriving, the sentence being drawn into `#statusText` rather than returned by a
+function, the counter filling because something was pressed, and the whole seam from engine to
+server to page. What it cannot tell you is whether a control is visually reachable -- whether a
+click lands on the element you think it does -- which is precisely what the browser lane and
+`elementFromPoint` exist for.
+
+### The plan, in order
+
+1. **The board server opens a scenario.** Its own small change, with a guard that a named scenario
+   comes up in the position the file describes. Nothing else is possible without it.
+2. **One row, end to end, in jsdom.** The server on `produce_wheat_fields_and_well_001`, the real
+   page loaded, the Produce Wheat turn pressed through `driving`, the sentence read out of the live
+   DOM. One row, because every unknown is in the press sequence: whether the sow must be walked
+   first, how the Produce tile is found when the wheel's deal is the seed's, and how long the
+   reading takes to arrive. Once this runs, the rest are rows in a table.
+3. **The invariants in the sweep.** The four above, in `watching`. They need no table, apply to
+   every position a sweep reaches, and are the half most likely to find something nobody predicted.
+4. **The rows, in batches.** On the scenarios that exist; the four missing fixtures written and
+   verified against the engine when batch 1 reaches them.
+5. **The same rows through a real browser in CI's lane**, written after jsdom has settled the press
+   sequence, so that lane is a hit-testing check rather than a debugging exercise.
+
+**AND THE STUBBED SENTENCES COME OUT AS THE UI ONES GO IN**, row for row. Two homes for one
+sentence means the fast one stays green while the board breaks, which is the exact failure this
+whole section is about. The engine-side yield guard and the registry check stay -- neither is a
+claim about a string.
+
+### The batches
+
+Sixteen entries in `pilgrim/rules/duty_enhancements.py` change what a duty action does, and the
+batches are grouped by where the change lands on the line rather than by building, because that is
+what decides which part of the sentence is under test.
+
+| batch | what it does to the line | sources |
+| --- | --- | --- |
+| 1 | adds to the payout: `3 wheat (+1 Well)` | Fields, Well, Stone Mason, Quarry, Vestry, Chapel, Engraver, Mint |
+| 2 | raises the duty value in the head and the counter's denominator | Infirmary (allocation, ordination), Alms House (Give Alms), Road Engineer (Build Roads) |
+| 3 | scales a batch-1 bonus, naming itself nowhere | Chapter House |
+| 4 | changes the sentence without touching a number | Bank, Customs House, and the hire's own "In use this turn" line |
+
+**Batch 1's sentences were drafted and asserted against the composer on a branch that was NOT
+merged** -- `board/every-plus-one-source-on-the-line`, twenty-four rows of stubbed sentence tests
+plus two guards. It was held back deliberately: the sentence rows are the thing this section
+replaces, so merging them would create the second home the plan is written to avoid. **Two parts
+of that branch are worth keeping and should be lifted out of it**:
+`test_a_buildings_yield_is_one_and_an_activitys_scales_with_its_acolytes`, which measures what the
+engine sends across the corpus, and `test_the_lines_sources_are_the_engines_own_eight`, four lines
+that hold the table's sources against the registry so a ninth fails the day it is added. The rest
+of that branch is what step 2 above should produce instead, read off the real page.
+
+**Batch 2 carries two conditions worth their own rows**: the Infirmary's ordination raise applies
+only when the wheat cost is paid, and the Alms House's ceiling is optional. **Batch 4 has no agreed
+wording yet** and should not be asserted until it does.
+
+### What is deliberately not here
+
+The line is one of several things a UI test could read in the same run. Which tiles pulse, which
+corner marks are live and which grey, and what the counters read are all in the same DOM at the
+same moment -- and the hire-window check (does the board grey a card in exactly the windows
+`HIRE_WINDOW_BUILDING_IDS` says it should?) comes almost free once the chain exists. It is not part
+of this plan, and it is the obvious next thing to put through the same harness.
+
 ## When a sow is over, and who may end it
 
 A sow ends when the hand is empty — except where it does not. The Cloisters lets a sow reach a tile
