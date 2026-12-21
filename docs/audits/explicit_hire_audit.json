@@ -1,0 +1,198 @@
+{
+  "scenarios_read": 320,
+  "groups": 4342,
+  "buildings": [
+    {
+      "id": "chapel",
+      "name": "Chapel",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "chapter_house",
+      "name": "Chapter House",
+      "level": 1,
+      "unavoidable_groups": 2,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "confession_box",
+      "name": "Confession Box",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "guild",
+      "name": "Guild",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "infirmary",
+      "name": "Infirmary",
+      "level": 1,
+      "unavoidable_groups": 190,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "mint",
+      "name": "Mint",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "quarry",
+      "name": "Quarry",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "well",
+      "name": "Well",
+      "level": 1,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "brewery",
+      "name": "Brewery",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "cloisters",
+      "name": "Cloisters",
+      "level": 2,
+      "unavoidable_groups": 991,
+      "player_can_press": false,
+      "player_reason": "hired by walking, not by a press"
+    },
+    {
+      "id": "dormitory",
+      "name": "Dormitory",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "grain_store",
+      "name": "Grain Store",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "indulgences",
+      "name": "Indulgences",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "library",
+      "name": "Library",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "reliquary",
+      "name": "Reliquary",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "stone_yard",
+      "name": "Stone Yard",
+      "level": 2,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "bank",
+      "name": "Bank",
+      "level": 3,
+      "unavoidable_groups": 21,
+      "player_can_press": false,
+      "player_reason": "the Bank's silver has no press"
+    },
+    {
+      "id": "customs_house",
+      "name": "Customs House",
+      "level": 3,
+      "unavoidable_groups": 0,
+      "player_can_press": false,
+      "player_reason": "the Customs House has no press"
+    },
+    {
+      "id": "inquisition",
+      "name": "Inquisition",
+      "level": 3,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "kogge",
+      "name": "Kogge",
+      "level": 3,
+      "unavoidable_groups": 638,
+      "player_can_press": false,
+      "player_reason": "hired by walking, not by a press"
+    },
+    {
+      "id": "mill",
+      "name": "Mill",
+      "level": 3,
+      "unavoidable_groups": 3,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "pulpit",
+      "name": "Pulpit",
+      "level": 3,
+      "unavoidable_groups": 0,
+      "player_can_press": true,
+      "player_reason": null
+    },
+    {
+      "id": "scriptorium",
+      "name": "Scriptorium",
+      "level": 3,
+      "unavoidable_groups": 0,
+      "player_can_press": false,
+      "player_reason": "the Scriptorium has no press"
+    },
+    {
+      "id": "wagon_yard",
+      "name": "Wagon Yard",
+      "level": 3,
+      "unavoidable_groups": 0,
+      "player_can_press": false,
+      "player_reason": "the Wagon Yard has no press"
+    }
+  ]
+}

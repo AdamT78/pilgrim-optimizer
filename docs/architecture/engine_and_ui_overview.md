@@ -928,6 +928,87 @@ the answers sit in the page for the whole of a thirteen-second telling — and i
 from the moment it started rather than animated by a keyframe, because the panel is redrawn
 whenever anything on the board renders and a keyframe would restart every time.
 
+### Which hires are explicit, and for whom
+
+Hiring is explicit in the UI: a building is taken on its card, in one of the turn's three hire
+moments, and nothing else may take one. That is a design decision rather than a consequence of the
+engine, because the engine takes a whole turn as one action and a hire is a field on it -- so the
+board has to refuse the ways a turn can be reached that would make the hire on the player's behalf.
+
+Two columns, because they are two different facts and they disagree almost everywhere they are
+interesting. `is_explicit_hire` is the board's: whether a player must press Hire for this building
+to be taken. `is_explicit_hire_player` is the turn player's: whether the tool under
+`tools/turn_player/` can press that hire at all. Only the Bank is "no" in both, for two unrelated
+reasons.
+
+**AND THE SECOND COLUMN IS NOT ABOUT THE ENGINE.** The turn player mines for bugs by playing the way
+a PERSON plays -- through the board, press by press, in the same windows and under the same rules,
+of which explicit hiring is the clearest example. That is the whole point of it: a tool that reached
+a turn by a shortcut the UI does not have would not be exercising the thing it is there to check,
+and the faults it has found are nearly all gestures the board asks for and nobody had made.
+
+A search is the opposite and should stay that way. It reads `legal_actions`, takes a whole turn as
+ONE action -- the hire and the duty action simultaneous, which is the flattening the first half of
+this document is about -- and never touches a press, a window or a card. So "the Scriptorium has no
+press" is a statement about the UI path and nothing else: the engine offers those turns, a search
+takes them, and a bot or a tree search is unaffected by every rule in this section. Neither column
+says anything about what is legal; both say what has to be pressed, and only one of this
+repository's readers presses anything.
+
+| Building | is_explicit_hire | is_explicit_hire_player | Note |
+| --- | --- | --- | --- |
+| Chapel | yes | yes |  |
+| Chapter House | **no** | yes | UI: unavoidable in 2 groups |
+| Confession Box | yes | yes |  |
+| Guild | yes | yes |  |
+| Infirmary | yes | yes |  |
+| Mint | yes | yes |  |
+| Quarry | yes | yes |  |
+| Well | yes | yes |  |
+| Brewery | yes | yes |  |
+| Cloisters | yes | **no** | player: hired by walking, not by a press |
+| Dormitory | yes | yes |  |
+| Grain Store | yes | yes |  |
+| Indulgences | yes | yes |  |
+| Library | yes | yes |  |
+| Reliquary | yes | yes |  |
+| Stone Yard | yes | yes |  |
+| Bank | **no** | **no** | UI: unavoidable in 21 groups; player: the Bank's silver has no press |
+| Customs House | yes | **no** | player: the Customs House has no press |
+| Inquisition | yes | yes |  |
+| Kogge | yes | **no** | player: hired by walking, not by a press |
+| Mill | **no** | yes | UI: unavoidable in 3 groups |
+| Pulpit | yes | yes |  |
+| Scriptorium | yes | **no** | player: the Scriptorium has no press |
+| Wagon Yard | yes | **no** | player: the Wagon Yard has no press |
+
+**Both columns are generated, not written down.** `tools/audits/explicit_hire_audit.py` reads the
+engine and writes `docs/audits/explicit_hire_audit.json`; re-run it with
+`PYTHONPATH=. python3 tools/audits/explicit_hire_audit.py`. The counts are groups in the rule
+corpus -- all 320 scenarios, 4,342 groups -- where every turn under everything a player has
+answered hires or pays for the same building, which is the state in which making the move makes
+the hire. They are not a measure of how often a player meets one: the Cloisters' figure is a
+handful of scenarios enumerated many ways. The player column is read from the tool's own refusals -- `NOT_YET`
+in `pressing.py` and the route pair -- rather than from a list kept here.
+
+**Why a "no" in the first column is a no.** The Bank, the Mill and the Chapter House are the three
+the board still lets a turn hire without a press, because the engine offers no version of those
+turns without the hire: the move the hire buys is the only move there is. The Cloisters and the
+Kogge were in that state and are refused now -- a sow carried by a building the seat has not got is
+not a sow it is walking -- and the Infirmary was, until a duty value raised by a building nobody has
+hired stopped counting.
+
+**And why a "no" in the second is a no.** Four are answers the player has no press for at all, so it
+refuses the whole turn by name: the Bank's silver, the Scriptorium, the Customs House and the Wagon
+Yard. The other two are the route pair, hired by walking rather than by a press -- which is the gap
+worth keeping in view, because those are the two turns the board is now strictest about and the two
+nothing can exercise end to end.
+
+**What the second column rests on.** The refusals are read from `pressing.py`, and the "yes" side is
+measured where played games reach it -- Chapel, Mill, Mint, Quarry and Well all press through. The
+rest follow the same code path, `_hire` having no per-building branch, which is an inference from
+one function rather than twenty-four observations.
+
 #### Where the Confession Box is hired, which is not in a turn
 
 The board's three hire moments are a **turn's**: before the sow, after it and before the action,
@@ -1096,6 +1177,12 @@ anything being scripted per duty: walk the route, press the box whose engine act
 each ordination step, name the building, give each unit of an alms payment, confirm. That half is
 pure and is tested like any other rule here; which element carries a gesture lives in one file
 beside it.
+
+**IT PLAYS AS A PERSON DOES, WHICH IS THE POINT.** Every press it makes is one the board asks a
+player for, in the window the board asks it in -- so a hire is pressed on its card and never arrives
+as a field on a turn. A search does not work that way and must not: it reads `legal_actions` and
+takes a whole turn at once, with the hire and the duty action simultaneous. Both readers are right
+for what they are, and the hire table under the round panel says which buildings each one can take.
 
 **Getting anywhere is a search over legal moves.** `finding` walks the engine's own offers until a
 position matches what is being looked for, so wherever it stops is a position the game reaches —
