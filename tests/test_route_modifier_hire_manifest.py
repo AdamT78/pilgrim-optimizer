@@ -17,17 +17,23 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
 
     assert len(rows) == 329
     assert {row.scenario_path for row in target_rows} < set(manifest.SCOPED_SCENARIO_PATHS)
-    assert len(target_rows) == 16
+    # 14, TWO FEWER SINCE THE WAGON YARD LEFT EVERY HIRE WINDOW. Two of the sixteen were its own
+    # hire offered from a market and from an opponent; paying for the building whose effect is not
+    # paying was a move nobody should make, so it is not offered. See NOT_HIRED_AT_ALL.
+    assert len(target_rows) == 14
     assert not {
         building_id
         for row in target_rows
         for building_id in row.offered_building_ids
     } & set(manifest.ROUTE_HIRE_BUILDING_IDS)
-    assert target_rows[-1].scenario_path == "scenarios/wagon_yard_opponent_not_hireable_001.json"
+    assert target_rows[-1].scenario_path == (
+        "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json")
     # 43, two more than before: this scenario has a Well and a Quarry on the market, so Produce
     # Wheat and Produce Stone are each offered declined as well as hired.
     assert target_rows[0].legal_actions_count == 43
-    assert target_rows[0].turn_steps_count == 5
+    # AND FOUR STEPS WHERE THERE WERE FIVE, for the same reason: the fifth was the Wagon Yard's
+    # own hire standing in this position's market.
+    assert target_rows[0].turn_steps_count == 4
 
 
 def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> None:
@@ -41,21 +47,18 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
         for row in rows
         if row["reachable_committed_step_scan"]["additional_target_hire_windows"]
     }
-    assert observed == {
-        "scenarios/bank_hire_market_construct_substitution_001.json": [
-            {
-                "after_turn_step_ids": [
-                    "turn_step:building_activation:wagon_yard:from:market:pay:silver"
-                ],
-                # 29 now: the Well and the Quarry on this
-                    # market each gain a declined Produce turn.
-                    "legal_actions_count": 29,
-                "target_hire_step_building_ids": ["bank"],
-                "target_hire_step_count": 1,
-                "turn_steps_count": 4,
-            }
-        ]
-    }
+    # ---- AND THERE IS NO LATER WINDOW LEFT TO RECORD.
+    #
+    # IT HELD EXACTLY ONE AND THE WAGON YARD WAS IT. The record said that in
+    # `bank_hire_market_construct_substitution_001` a Bank hire step appears only AFTER the Wagon
+    # Yard's own hire step is taken -- a second hire window reachable through a committed step,
+    # which is the thing this manifest was written to find. The Wagon Yard cannot be hired any
+    # more, so that walk has nothing to walk through and the set is empty.
+    #
+    # EMPTY IS STILL AN ANSWER AND IS ASSERTED AS ONE. The scan runs over all 329 scenarios and
+    # examines more than one state in some of them -- the line above says so -- so this is "the
+    # scan looked and found none", not "the scan stopped running".
+    assert observed == {}
 
 
 def test_manifest_records_capture_coverage_and_limitations() -> None:

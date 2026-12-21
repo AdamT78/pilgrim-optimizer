@@ -195,7 +195,6 @@ HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
         "inquisition",
         "kogge",
         "stone_yard",
-        "wagon_yard",
     }),
     HIRE_WINDOW_BEFORE_ACTION: frozenset({
         "bank",
@@ -214,13 +213,11 @@ HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
         "reliquary",
         "scriptorium",
         "stone_yard",
-        "wagon_yard",
         "well",
     }),
     HIRE_WINDOW_END_OF_TURN: frozenset({
         "guild",
         "library",
-        "wagon_yard",
     }),
 }
 
@@ -240,6 +237,26 @@ HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
 # mistake `every building can be hired in some window` was written to catch, and it still catches
 # it. This says "hired, and not in a turn", which is an answer.
 HIRED_OUTSIDE_A_TURN: frozenset[str] = frozenset({"confession_box"})
+
+# AND THE ONE BUILDING THAT IS NOT HIRED AT ALL.
+#
+# THE WAGON YARD FREES A HIRE, so hiring it was always a move nobody should make: you paid for the
+# building whose effect is not paying for a building, and whatever you then took for nothing you
+# could have paid for directly at the same price. Technically legal, never right, and in a search
+# it is worse than that -- a hired Wagon Yard multiplies with every target it could then free, so
+# the branches behind a decision that is never correct are paid for at every node.
+#
+# SO IT IS NOT OFFERED, and that is a rule about the building rather than about a window: it is in
+# none of the three, and saying so by absence would trip the guard that every building's hire is
+# explainable somewhere -- which is the guard that caught the Confession Box. This is the third
+# answer that guard needs. The Wagon Yard is still BUILT and still DONATED like any other; what it
+# cannot be is hired.
+#
+# AND ITS OWNER LOSES NOTHING, because the ability was never about being hired. See
+# `_legal_wagon_yard_free_hire_options`: the owner takes one building for nothing, once a round,
+# in any window of their turn -- and at the end of the round the Confession Box, which is the one
+# hire that happens outside a turn at all.
+NOT_HIRED_AT_ALL: frozenset[str] = frozenset({"wagon_yard"})
 
 
 def hire_windows_for(building_id: str) -> tuple[str, ...]:

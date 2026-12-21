@@ -401,12 +401,22 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7552 and 6869 to 6874. The waiver is about the spending and not the holding, so eight
     # fixtures that gave wheat they never had now carry it, and a seat holding more wheat has
     # more turns to be offered.
-    assert sum(legacy_counts.values()) == 7552, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7552"
+    #
+    # AND BY SIX WHEN THE WAGON YARD LEFT EVERY HIRE WINDOW: 7552 to 7558 and 6874 to 6880. This
+    # one rose for a reason worth reading twice, because a removal that ADDS turns looks wrong.
+    # The population above is the positions that offer NO committed modifier step -- the filter a
+    # few lines up names scriptorium, customs_house, bank, wagon_yard and pulpit -- so a position
+    # whose only such step was the Wagon Yard's own hire was excluded from the comparison
+    # entirely. That step is gone, so those positions join the population and bring their turns
+    # with them: 308 positions now against 302, and the 21 still excluded are the ones offering
+    # one of the other four. No position offers more turns than it did; six more positions are
+    # being counted.
+    assert sum(legacy_counts.values()) == 7558, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7558"
         % sum(legacy_counts.values())
     )
-    assert sum(current_counts.values()) == 6874, (
-        "the corpus offers a different number of turns: %d against 6874"
+    assert sum(current_counts.values()) == 6880, (
+        "the corpus offers a different number of turns: %d against 6880"
         % sum(current_counts.values())
     )
 

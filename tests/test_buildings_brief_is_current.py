@@ -62,7 +62,11 @@ def _measured() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
             for field, way in (("hired_building_id", "action"),
                                ("sow_route_building_id", "sow"),
                                ("route_secondary_building_id", "sow"),
-                               ("taxation_majority_building_id", "taxation")):
+                               ("taxation_majority_building_id", "taxation"),
+                               # AND THE BUILDING WHOSE EFFECT IS THAT A HIRE COSTS NOTHING, which
+                               # is the Wagon Yard and reaches a turn as none of the others: it is
+                               # not hired, it is the reason something else was not paid for.
+                               ("free_hire_enabler_building_id", "free_hire")):
                 named = getattr(action, field, None)
                 if named:
                     ways.setdefault(named, set()).add(way)
@@ -88,6 +92,7 @@ def test_the_briefs_table_of_mechanisms_is_the_engines() -> None:
         ("a field on the duty action", "action"),
         ("a field on the sow", "sow"),
         ("a field on the taxation", "taxation"),
+        ("the enabler of a free hire", "free_hire"),
     ):
         engine = {building for building, how in ways.items() if way in how}
         assert _row(label) == engine, (

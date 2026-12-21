@@ -18,6 +18,7 @@ from pilgrim.io.board.refusal import CannotProject
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules.buildings import (
     END_OF_TURN_BUILDING_IDS,
+    NOT_HIRED_AT_ALL,
     HIRE_WINDOW_BUILDING_IDS,
     HIRE_WINDOW_NAMES,
     HIRED_OUTSIDE_A_TURN,
@@ -39,6 +40,7 @@ class Engine:
 
     __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route", "single_act",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
+                 "not_hired_at_all",
                  "season_site_index")
 
     def __init__(self, **named):
@@ -58,6 +60,7 @@ def _engine() -> Engine:
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
         hired_outside_a_turn=frozenset(HIRED_OUTSIDE_A_TURN),
+        not_hired_at_all=frozenset(NOT_HIRED_AT_ALL),
         season_site_index=_pilgrimage_site_index_for_round_number,
     )
 
@@ -186,23 +189,34 @@ def capture(state, config, eng: Engine) -> dict:
     #
     # BOTH WAYS. A window naming a building this position has never heard of is the same mistake
     # read from the other end, and usually a rename.
-    windowed = set().union(*eng.hire_windows.values()) | set(eng.hired_outside_a_turn)
+    #
+    # AND THERE IS A THIRD ANSWER, WHICH IS "NEVER". The Wagon Yard frees a hire, so hiring it was
+    # paying for the thing that means not paying; it is in no window because it cannot be hired at
+    # all, which is a fact about the building and not silence about it.
+    windowed = (set().union(*eng.hire_windows.values())
+                | set(eng.hired_outside_a_turn)
+                | set(eng.not_hired_at_all))
     missing = sorted(ids - windowed)
     if missing:
         raise CannotProject(
             "%s stands in this position and no hire window names %s, and nothing says %s is "
-            "hired outside a turn -- see HIRE_WINDOW_BUILDING_IDS and HIRED_OUTSIDE_A_TURN in "
-            "pilgrim/rules/buildings.py, which between them have to name every building the "
-            "board may draw"
+            "hired outside a turn or never hired -- see HIRE_WINDOW_BUILDING_IDS, "
+            "HIRED_OUTSIDE_A_TURN and NOT_HIRED_AT_ALL in pilgrim/rules/buildings.py, which "
+            "between them have to name every building the board may draw"
             % (", ".join(missing), "it" if len(missing) == 1 else "them",
                "it" if len(missing) == 1 else "they"))
     # AND A BUILDING CANNOT BE BOTH, which would be the board asked to say two things under one
     # name: hired at this moment of your turn, and hired when nobody has a turn.
-    both = sorted(set().union(*eng.hire_windows.values()) & set(eng.hired_outside_a_turn))
+    windows_only = set().union(*eng.hire_windows.values())
+    both = sorted(windows_only & (set(eng.hired_outside_a_turn) | set(eng.not_hired_at_all)))
     if both:
         raise CannotProject(
-            "%s is named both as hired in a window of a turn and as hired outside one"
-            % ", ".join(both))
+            "%s is named both as hired in a window of a turn and as hired outside one or never "
+            "hired at all" % ", ".join(both))
+    both = sorted(set(eng.hired_outside_a_turn) & set(eng.not_hired_at_all))
+    if both:
+        raise CannotProject(
+            "%s is named both as hired outside a turn and as never hired" % ", ".join(both))
     catalogue = {str(entry.id) for entry in config.buildings.catalogue}
     stray = sorted(windowed - catalogue)
     if stray:
@@ -299,6 +313,12 @@ def capture(state, config, eng: Engine) -> dict:
         # something under its name, which is what this is for. It used to be a map of one building
         # written on the page: the page holding an opinion about the rules.
         "hired_outside_a_turn": sorted(eng.hired_outside_a_turn),
+        # AND THE ONE THAT CANNOT BE HIRED AT ALL, which is the third answer to "when may this be
+        # hired" and travels for the same reason as the other two: a card with no answer would be
+        # a card whose corner the board could not explain. The Wagon Yard's own effect is a free
+        # hire its owner takes; paying to hire the building that means not paying was a move
+        # nobody should make, so it is not offered. See NOT_HIRED_AT_ALL.
+        "not_hired_at_all": sorted(eng.not_hired_at_all),
         "player_count": len(state.players),
         # AND HOW LONG THIS SEASON HAS LEFT, IN ROUNDS. The board prints it under the controls;
         # see _rounds_to_season_end for why it is the rounds drawn at setup and neither the round

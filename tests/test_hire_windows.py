@@ -37,7 +37,7 @@ from pilgrim.rules.buildings import (
     HIRE_WINDOW_NAMES,
     hire_windows_for,
 )
-from pilgrim.rules.buildings import HIRED_OUTSIDE_A_TURN
+from pilgrim.rules.buildings import HIRED_OUTSIDE_A_TURN, NOT_HIRED_AT_ALL
 from pilgrim.rules.building_windows import building_ability_windows
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,17 +62,22 @@ def test_every_building_in_the_catalogue_has_a_moment_and_no_window_invents_one(
 
     AND NOT HAVING A WINDOW IS NOW AN ANSWER, which is the change. The Confession Box is taken in
     the round end's own sequence, in no moment of a turn, and `HIRED_OUTSIDE_A_TURN` is where that
-    is said. The two together are the catalogue; neither alone is.
+    is said.
 
-    AND A BUILDING IS IN ONE OR THE OTHER AND NOT BOTH. Both would have the board saying "at this
-    moment of your turn" and "when nobody has a turn" under one name, and the line has to pick.
+    AND THERE IS A THIRD ANSWER, WHICH IS "NEVER". The Wagon Yard frees a hire, so hiring it was
+    paying for the thing that means not paying -- technically legal, never right, and a multiplier
+    in any search. `NOT_HIRED_AT_ALL` says so. Three sets together are the catalogue; no two of
+    them are.
 
-    Falsify: drop a building from every window and from the set; name a building no catalogue
-    holds; name one in both.
+    AND A BUILDING IS IN EXACTLY ONE OF THE THREE. Two would have the board saying "at this moment
+    of your turn" and "when nobody has a turn" under one name, and the line has to pick.
+
+    Falsify: drop a building from every window and from both sets; name a building no catalogue
+    holds; name one in two of them.
     """
     catalogue = _catalogue()
     windowed = set().union(*HIRE_WINDOW_BUILDING_IDS.values())
-    named = windowed | set(HIRED_OUTSIDE_A_TURN)
+    named = windowed | set(HIRED_OUTSIDE_A_TURN) | set(NOT_HIRED_AT_ALL)
     assert not (catalogue - named), (
         "%s are in the catalogue, in no hire window, and not named as hired outside a turn, so "
         "the board can never say when to hire them" % ", ".join(sorted(catalogue - named)))
@@ -82,12 +87,24 @@ def test_every_building_in_the_catalogue_has_a_moment_and_no_window_invents_one(
     assert not (windowed & set(HIRED_OUTSIDE_A_TURN)), (
         "%s is named both as hired at a moment of a turn and as hired outside one"
         % ", ".join(sorted(windowed & set(HIRED_OUTSIDE_A_TURN))))
+    assert not (windowed & set(NOT_HIRED_AT_ALL)), (
+        "%s is named both as hireable at a moment of a turn and as never hired"
+        % ", ".join(sorted(windowed & set(NOT_HIRED_AT_ALL))))
+    assert not (set(HIRED_OUTSIDE_A_TURN) & set(NOT_HIRED_AT_ALL)), (
+        "%s is named both as hired outside a turn and as never hired"
+        % ", ".join(sorted(set(HIRED_OUTSIDE_A_TURN) & set(NOT_HIRED_AT_ALL))))
     # AND IT IS THE BOX, NAMED. A set that emptied would pass everything above by putting its one
     # member back in a window, which is the mistake this file exists to notice.
     assert set(HIRED_OUTSIDE_A_TURN) == {"confession_box"}, (
         "the buildings hired outside a turn are %s" % sorted(HIRED_OUTSIDE_A_TURN))
     assert not any("confession_box" in ids for ids in HIRE_WINDOW_BUILDING_IDS.values()), (
         "the Confession Box is back in a window of a turn, and it is hired in the round end")
+    # AND THE WAGON YARD IS THE ONE THAT IS NEVER HIRED, named for the same reason: a set that
+    # emptied would pass everything above by putting its member back in a window.
+    assert set(NOT_HIRED_AT_ALL) == {"wagon_yard"}, (
+        "the buildings that cannot be hired at all are %s" % sorted(NOT_HIRED_AT_ALL))
+    assert hire_windows_for("wagon_yard") == (), (
+        "the Wagon Yard has a hire window again, so a board would offer the press")
 
 
 def test_the_four_trades_are_open_at_the_same_moments() -> None:

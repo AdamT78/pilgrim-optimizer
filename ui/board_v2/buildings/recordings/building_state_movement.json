@@ -47,8 +47,7 @@
       "indulgences",
       "inquisition",
       "kogge",
-      "stone_yard",
-      "wagon_yard"
+      "stone_yard"
     ],
     "before_action": [
       "bank",
@@ -67,17 +66,18 @@
       "reliquary",
       "scriptorium",
       "stone_yard",
-      "wagon_yard",
       "well"
     ],
     "end_of_turn": [
       "guild",
-      "library",
-      "wagon_yard"
+      "library"
     ]
   },
   "hired_outside_a_turn": [
     "confession_box"
+  ],
+  "not_hired_at_all": [
+    "wagon_yard"
   ],
   "player_count": 2,
   "ship_position": 7,
