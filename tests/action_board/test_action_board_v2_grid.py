@@ -546,7 +546,24 @@ def _cost_quiet(tmpl) -> str:
     return "\n".join([
         _function(tmpl, "payQuestion"),
         _function(tmpl, "payReading"),
-        _function(tmpl, "costText"),
+        _function(tmpl, "costItemText"),
+        _function(tmpl, "costClause"),
+    ])
+
+
+def _cost_said(tmpl) -> str:
+    """The cost clause itself, for a harness that lifts any line at all.
+
+    EVERY ASKED LINE APPENDS IT NOW. The tile's own price used to be printed in the head and the
+    action's spending in a clause at the far end; one clause carries both, so a harness that
+    lifts a line reaches `costClause` whether its subject is money or not -- and the tile's price
+    is part of what these lines SAY, so it is lifted rather than silenced.
+
+    THE PAY READING IS THE PRELUDE'S, which is `_cost_quiet`'s rule: a harness whose subject is
+    the Mill declares a waived cost, and one whose subject is a minority's silver declares none.
+    """
+    return "\n".join([
+        _function(tmpl, "costItemText"),
         _function(tmpl, "costClause"),
     ])
 
@@ -590,6 +607,7 @@ def _ord_quiet(tmpl) -> str:
         _function(tmpl, "dvText"),
         _function(tmpl, "ordLine"),
         _function(tmpl, "ordSpelled"),
+        _function(tmpl, "ordChoices"),
         _cost_quiet(tmpl),
     ])
 
@@ -609,6 +627,7 @@ def _ord_absent(tmpl) -> str:
         "function ordReading(){ return null; }",
         _function(tmpl, "ordLine"),
         _function(tmpl, "ordSpelled"),
+        _function(tmpl, "ordChoices"),
     ])
 
 
@@ -631,6 +650,10 @@ def _name_quiet(tmpl) -> str:
         " for (var i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];"
         " return null; };",
         _function(tmpl, "roadsCeiling"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "nameLine"),
         _function(tmpl, "roadLine"),
     ])
@@ -998,6 +1021,10 @@ def _alloc_quiet(tmpl) -> str:
         _function(tmpl, "allocReading"),
         _function(tmpl, "allocStillAsking"),
         _function(tmpl, "allocCost"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "allocLine"),
         _alms_quiet(tmpl),
         _ord_quiet(tmpl),
@@ -1024,6 +1051,10 @@ def _alloc_absent(tmpl) -> str:
         _function(tmpl, "allocAny"),
         _function(tmpl, "allocReading"),
         _function(tmpl, "allocStillAsking"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "allocLine"),
         _alms_absent(tmpl),
         _ord_absent(tmpl),
@@ -1045,6 +1076,7 @@ def _pay_absent(tmpl) -> str:
         "function payQuestion(){ return null; }",
         _function(tmpl, "payReading"),
         _function(tmpl, "payText"),
+        _cost_said(tmpl),
         _function(tmpl, "payLine"),
     ])
 
@@ -4875,6 +4907,247 @@ def test_the_mark_that_opened_the_question_is_the_way_out_of_it(tmpl):
     assert got["thenAnother"]["lit"] == ["d3"], (
         "the wheel still lights the question that was put down: %s"
         % (got["thenAnother"]["lit"],))
+
+
+def _the_line_table(tmpl, geo) -> str:
+    """Every duty action's line, driven by the readings and the presses that fill its counter.
+
+    THE TABLE IS THE POINT AND NOT THE HARNESS. What a duty action's line SAYS, in each state a
+    player can put it in, was settled with the designer sentence by sentence; this is where those
+    sentences live. The guards around it ask how a line is COMPOSED from stubbed state, which is
+    a different claim and stayed green through a line that read "Ordination (DV 2) --  (0/2)" for
+    as long as that was the board's answer.
+
+    THE WORDING IS GEOMETRY'S AND THE NAMES ARE THE DUTY'S. Both are read rather than spelled
+    here: a sentence typed into this file would agree with itself and with nothing else.
+    """
+    import json
+
+    return "\n".join([
+        "var GEO = {lines: %s};" % json.dumps(geo.as_dict()["lines"]),
+        "var CATALOGUE = {infirmary: {name: 'Infirmary'}, mill: {name: 'Mill'}};",
+        "var ACTIVITIES = {};",
+        "var TITHE = {order: ['silver', 'wheat', 'stone']};",
+        "var HELD = {infirmary: true};",
+        "function buildingHeldNow(id){ return !!HELD[id]; }",
+        "var S = {duty: 'taxation', slot: 'a', tax2: [], steps: [], alloc: null,"
+        "         alms: {silver: 0, wheat: 0, stone: 0}};",
+        "var DUTY = {}, READING = null, PAY = null, Q = {}, CEIL = 2, COST = 0,"
+        "    PAID = 0, SPENT = false;",
+        "function dutyOf(){ return DUTY; }",
+        "function taxQuestion(){ return Q.tax; } function ordQuestion(){ return Q.ord; }",
+        "function allocQuestion(){ return Q.alloc; } function almsQuestion(){ return Q.alms; }",
+        "function payQuestion(){ return null; }",
+        "function taxReading(){ return READING; } function ordReading(){ return READING; }",
+        "function allocReading(){ return READING; } function almsReading(){ return READING; }",
+        "function payReading(){ return PAY; }",
+        "function taxStep1Open(){ return Q.step1; } function ordCeiling(){ return CEIL; }",
+        "function allocCost(){ return COST; } function almsCeiling(){ return CEIL; }",
+        "function almsPaid(){ return SPENT; } function almsPaidTotal(){ return PAID; }",
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "heldBonus"),
+        _function(tmpl, "heldDutyValue"),
+        _function(tmpl, "dvText"),
+        _function(tmpl, "costItemText"),
+        _function(tmpl, "costClause"),
+        _function(tmpl, "ordChoices"),
+        _function(tmpl, "ordSpelled"),
+        _function(tmpl, "almsSpent"),
+        _function(tmpl, "taxLine"),
+        _function(tmpl, "ordLine"),
+        _function(tmpl, "allocLine"),
+        _function(tmpl, "almsLine"),
+        # EACH CASE STARTS FROM THE SAME BOARD, so a case cannot pass on what the one before it
+        # left behind -- which is how a table of twenty rows goes quietly wrong.
+        "function fresh(duty, boxes){ HELD = {infirmary: true}; PAY = null; READING = null;"
+        "  Q = {}; CEIL = 2; COST = 0; PAID = 0; SPENT = false;"
+        "  S.tax2 = []; S.steps = []; S.alloc = null;"
+        "  S.alms = {silver: 0, wheat: 0, stone: 0};"
+        "  DUTY = {name: duty, a: {name: boxes[0], engineStep: boxes[0] ? 'ordain' : null},"
+        "          b: boxes[1] ? {name: boxes[1], engineStep: 'mission'} : null}; }",
+    ])
+
+
+#: THE READING'S SHAPE, which is what the server answers a duty question with.
+_DV_PLAIN = "{value: 2, effective: 2, bonus: null, silver: 0}"
+_DV_RAISED = "{value: 2, effective: 3, bonus: {amount: 1, source: 'infirmary'}, silver: 0}"
+_DV_SILVER = "{value: 2, effective: 2, bonus: null, silver: 1}"
+_WAIVED_WHEAT = "{costs: {spent: 0, resource: 'wheat', waived: 1, source: 'mill'}}"
+
+
+def _lines(tmpl, geo, duty, boxes, cases):
+    """Each case set up and the line read, in one node run."""
+    import json
+
+    script = ["var OUT = [];"]
+    for _, setup in cases:
+        script.append("fresh(%s, %s);" % (json.dumps(duty), json.dumps(boxes)))
+        script.append(setup[0] + ";")
+        script.append("OUT.push(%s);" % setup[1])
+    return _node(_the_line_table(tmpl, geo) + "\n" + "\n".join(script), "OUT")
+
+
+@needs_node
+def test_the_taxation_line_says_which_step_it_is_on_and_how_far(tmpl, geo):
+    """Falsify: print a counter step I cannot fill; lose the step; print the tile's price twice."""
+    cases = [
+        ("the reading has not come back", ("READING = null; Q = {tax: {want: 2}}", "taxLine()")),
+        ("step 1 open",
+         ("READING = %s; Q = {tax: {want: 2}, step1: true}" % _DV_PLAIN, "taxLine()")),
+        ("step 2, nothing chosen",
+         ("READING = %s; Q = {tax: {want: 2}, step1: false}" % _DV_PLAIN, "taxLine()")),
+        ("step 2, one of two",
+         ("READING = %s; Q = {tax: {want: 2}, step1: false}; S.tax2 = ['wheat']" % _DV_PLAIN,
+          "taxLine()")),
+        ("step 2, both",
+         ("READING = %s; Q = {tax: {want: 2}, step1: false};"
+          " S.tax2 = ['wheat','stone']" % _DV_PLAIN, "taxLine()")),
+        ("a tile that pays nothing",
+         ("READING = %s; Q = {tax: {want: 0}, step1: false}" % _DV_PLAIN, "taxLine()")),
+        ("the tile costs a silver",
+         ("READING = %s; Q = {tax: {want: 2}, step1: true}" % _DV_SILVER, "taxLine()")),
+    ]
+    said = _lines(tmpl, geo, "Taxation", ["Taxation", None], cases)
+    assert said == [
+        "Taxation \u2014 reading the duty value",
+        "Taxation (DV 2) \u2014 step 1: Choose any resource",
+        "Taxation (DV 2) \u2014 step 2: Choose eligible resources (0/2)",
+        "Taxation (DV 2) \u2014 step 2: Choose eligible resources (1/2)",
+        "Taxation (DV 2) \u2014 step 2: Choose eligible resources (2/2)",
+        "Taxation (DV 2) \u2014 step 1: Choose any resource",
+        "Taxation (DV 2) \u2014 step 1: Choose any resource \u00b7 costs 1 silver",
+    ], "the taxation line has changed:\n%s" % "\n".join(
+        "  %-26s %s" % (case, got) for (case, _), got in zip(cases, said))
+
+
+@needs_node
+def test_the_ordination_line_names_the_choice_before_a_step_is_pressed(tmpl, geo):
+    """The line that read "Ordination (DV 2) --  (0/2)" until the table was drawn up.
+
+    EVERY OTHER DUTY ACTION NAMES A VERB THERE and this one named nothing: `ordSteps` is filled
+    with the steps already taken, so at nought there was nothing to fill it with and the sentence
+    had two spaces in the middle of it. The boxes' own names are what it chooses between.
+
+    Falsify: go back to the bare count; spell the boxes here; drop the Infirmary from the head;
+    count the Infirmary a seat does not hold.
+    """
+    cases = [
+        ("no Infirmary, nothing pressed",
+         ("READING = %s; Q = {ord: {}}; CEIL = 2" % _DV_PLAIN, "ordLine()")),
+        ("no Infirmary, one step pressed",
+         ("READING = %s; Q = {ord: {}}; CEIL = 2; S.steps = ['ordain']" % _DV_PLAIN, "ordLine()")),
+        ("Infirmary active, nothing pressed",
+         ("READING = %s; Q = {ord: {}}; CEIL = 3" % _DV_RAISED, "ordLine()")),
+        ("Infirmary active, two of three",
+         ("READING = %s; Q = {ord: {}}; CEIL = 3;"
+          " S.steps = ['ordain','mission']" % _DV_RAISED, "ordLine()")),
+        ("Infirmary on the board but not held",
+         ("HELD = {}; READING = %s; Q = {ord: {}}; CEIL = 2" % _DV_RAISED, "ordLine()")),
+        ("a cost the Mill waives",
+         ("READING = %s; PAY = %s; Q = {ord: {}}; CEIL = 2" % (_DV_PLAIN, _WAIVED_WHEAT),
+          "ordLine()")),
+        ("a silver tile and a waived wheat",
+         ("READING = %s; PAY = %s; Q = {ord: {}}; CEIL = 2" % (_DV_SILVER, _WAIVED_WHEAT),
+          "ordLine()")),
+    ]
+    said = _lines(tmpl, geo, "Ordination", ["Ordain", "Mission"], cases)
+    assert said == [
+        "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)",
+        "Ordination (DV 2) \u2014 Ordain (1/2)",
+        "Ordination (DV 2 + 1 (Infirmary)) \u2014 choose Ordain or Mission (0/3)",
+        "Ordination (DV 2 + 1 (Infirmary)) \u2014 Ordain, Mission (2/3)",
+        "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)",
+        "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)"
+        " \u00b7 costs no wheat (1 waived, Mill)",
+        "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)"
+        " \u00b7 costs 1 silver, no wheat (1 waived, Mill)",
+    ], "the ordination line has changed:\n%s" % "\n".join(
+        "  %-34s %s" % (case, got) for (case, _), got in zip(cases, said))
+
+
+@needs_node
+def test_the_allocation_and_alms_lines_count_what_they_have_spent(tmpl, geo):
+    """Falsify: count presses rather than the arrangement; lose the hand's own sentence; leave
+    the alms ceiling unsaid at nought."""
+    alloc = [
+        ("the reading has not come back", ("READING = null; Q = {alloc: {}}", "allocLine()")),
+        ("nothing moved yet", ("READING = %s; Q = {alloc: {}}" % _DV_PLAIN, "allocLine()")),
+        ("an Acolyte in hand",
+         ("READING = %s; Q = {alloc: {}}; S.alloc = {from: 'abbey'}" % _DV_PLAIN, "allocLine()")),
+        ("one move of two spent",
+         ("READING = %s; Q = {alloc: {}}; COST = 1" % _DV_PLAIN, "allocLine()")),
+        ("Infirmary active, one of three",
+         ("READING = %s; Q = {alloc: {}}; COST = 1" % _DV_RAISED, "allocLine()")),
+        ("the tile costs a silver",
+         ("READING = %s; Q = {alloc: {}}; COST = 1" % _DV_SILVER, "allocLine()")),
+    ]
+    said = _lines(tmpl, geo, "Allocation", ["Allocation", None], alloc)
+    assert said == [
+        "Allocation \u2014 reading the duty value",
+        "Allocation (DV 2) \u2014 move an Acolyte (0/2)",
+        "Allocation (DV 2) \u2014 put the Acolyte down",
+        "Allocation (DV 2) \u2014 move an Acolyte (1/2)",
+        "Allocation (DV 2 + 1 (Infirmary)) \u2014 move an Acolyte (1/3)",
+        "Allocation (DV 2) \u2014 move an Acolyte (1/2) \u00b7 costs 1 silver",
+    ], "the allocation line has changed:\n%s" % "\n".join(
+        "  %-32s %s" % (case, got) for (case, _), got in zip(alloc, said))
+
+    alms = [
+        ("nothing given yet",
+         ("READING = %s; Q = {alms: {}}; CEIL = 2" % _DV_PLAIN, "almsLine()")),
+        ("one of two given",
+         ("READING = %s; Q = {alms: {}}; CEIL = 2; SPENT = true; PAID = 1;"
+          " S.alms = {silver: 1, wheat: 0, stone: 0}" % _DV_PLAIN, "almsLine()")),
+        ("both given, two resources",
+         ("READING = %s; Q = {alms: {}}; CEIL = 2; SPENT = true; PAID = 2;"
+          " S.alms = {silver: 1, wheat: 1, stone: 0}" % _DV_PLAIN, "almsLine()")),
+    ]
+    said = _lines(tmpl, geo, "Give Alms", ["Give Alms", None], alms)
+    assert said == [
+        "Give Alms (DV 2) \u2014 spend up to 2 (0/2)",
+        "Give Alms (DV 2) \u2014 1 silver (1/2)",
+        "Give Alms (DV 2) \u2014 1 silver, 1 wheat (2/2)",
+    ], "the alms line has changed:\n%s" % "\n".join(
+        "  %-32s %s" % (case, got) for (case, _), got in zip(alms, said))
+
+
+@needs_node
+def test_a_price_is_said_once_and_at_one_end_of_the_line(tmpl, geo):
+    """Money was in two places and a line could carry both at once.
+
+    THE HEAD SAYS WHAT THE TILE IS WORTH. It used to say "DV 2, 1 silver" -- a price inside the
+    parenthesis that otherwise carries the duty value and whatever raised it -- while the action's
+    own spending was a clause at the far end. A silver tile whose wheat the Mill waived read as
+    two statements about money with a duty value and a counter between them.
+
+    Falsify: put the price back in the head; say it twice; drop the tile's price altogether.
+    """
+    cases = [
+        ("a silver tile", ("READING = %s; Q = {alloc: {}}" % _DV_SILVER, "allocLine()")),
+        ("a silver tile and a waiver",
+         ("READING = %s; PAY = %s; Q = {alloc: {}}" % (_DV_SILVER, _WAIVED_WHEAT),
+          "allocLine()")),
+    ]
+    said = _lines(tmpl, geo, "Allocation", ["Allocation", None], cases)
+    for one in said:
+        head = one.split(" \u2014 ")[0]
+        assert "silver" not in head, (
+            "the tile's price is back in the head, which says what the tile is worth: %r" % one)
+        assert one.count("costs") == 1, (
+            "a price is said twice on one line, or not at all: %r" % one)
+    assert said[1].endswith("\u00b7 costs 1 silver, no wheat (1 waived, Mill)"), (
+        "two prices on one line are not said as one clause: %r" % said[1])
+
+    # ---- AND EVERY ASKED LINE APPENDS IT, which is the half a harness cannot witness: a line
+    # that stopped asking would simply print no price, on the one tile in the game that has one,
+    # and nothing about the sentence would look wrong.
+    for which in ("taxLine", "ordLine", "allocLine", "almsLine", "payLine", "nameLine"):
+        body = _code(_function(tmpl, which))
+        assert "costClause(held)" in body, (
+            "%s prints a duty value and never says what the turn costs:\n%s" % (which, body))
+    # ---- AND THE HEAD NEVER DOES. One home for a price, and this is the other side of it.
+    assert "dutyValueSilver" not in tmpl, (
+        "the head has wording for a price again, which is the two homes this change closed")
 
 
 @needs_node
@@ -16841,6 +17114,10 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _function(tmpl, "dvSourceName"),
         _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "taxLine"),
         "var LIVE_TURN = liveTurnOffers();",
         _walk_tree_from_the_offers(),
@@ -18138,6 +18415,10 @@ def _alloc_prelude(tmpl, geo, offers=None):
         # the press is refused by: a bonus from a building nobody has hired is not bought yet.
         _the_sows_carrier(tmpl), _function(tmpl, "heldBonus"),
         _function(tmpl, "heldDutyValue"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "allocLine"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
@@ -18571,7 +18852,11 @@ def test_a_raised_duty_value_is_printed_as_arithmetic_and_counted_against(tmpl, 
     # THE LAST TWO READINGS ARRIVE OVER THE ARRANGEMENT ALREADY MADE, so the count stays at
     # (2/2): a reading replaces what the board was told about the duty value and never where the
     # acolytes are standing.
-    assert raised["paying"] == name + " (DV 1 + 1 (Infirmary), 1 silver) — move an Acolyte (2/2)", (
+    # AND THE TILE'S PRICE IS AT THE OTHER END OF THE LINE. It used to be printed inside the
+    # head, beside the value the Infirmary raised -- two statements about money with a duty value
+    # between them. See costClause.
+    assert raised["paying"] == (
+        name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (2/2) \u00b7 costs 1 silver"), (
         "with a minority's silver to pay the line reads %r" % raised["paying"])
     # AND THE DENOMINATOR FOLLOWS THE READING AND NOT THE PRESSES: this one reads 2 + 1, so the
     # same two moves now stand against three.
@@ -18820,7 +19105,10 @@ def test_the_count_is_what_the_offers_will_take_and_not_the_duty_value(tmpl, geo
     # use -- the Alms House is the source that raises THIS duty, and it is a Special Activity.
     assert got["raised"] == name + " (DV 2 + 1 (Alms House)) \u2014 spend up to 3 (0/3)", (
         "the raised line reads %r" % got["raised"])
-    assert got["paying"] == name + " (DV 3, 1 silver) \u2014 spend up to 3 (0/3)", (
+    # AND THE FEE IS A PRICE AND NOT A VALUE, so it is said in the clause at the end rather than
+    # in the parenthesis that carries what the tile is worth.
+    assert got["paying"] == (
+        name + " (DV 3) \u2014 spend up to 3 (0/3) \u00b7 costs 1 silver"), (
         "a minority's fee reads %r" % got["paying"])
 
 
@@ -21234,6 +21522,7 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         _function(tmpl, "payQuestion"),
         _function(tmpl, "payReading"),
         _function(tmpl, "payText"),
+        _cost_said(tmpl),
         _function(tmpl, "payLine"),
         # A READING IS PUT IN BY HAND HERE, because what the server answers is guarded against the
         # engine in tests/test_board_duty_payload.py and this is about the sentence.
@@ -21291,7 +21580,9 @@ def test_the_line_says_what_a_produce_turn_pays_and_names_every_source(tmpl, geo
         "a seat owed four wheat from two sources reads %r" % got["both"])
     assert got["plain"] == name + " (DV 2) — 2 wheat", (
         "a turn nothing added to reads %r, so the board invents a parenthesis" % got["plain"])
-    assert got["silver"] == name + " (DV 2, 1 silver) — 2 wheat (+1 Well)", (
+    # AND WHAT IT PAYS AND WHAT IT COSTS ARE AT OPPOSITE ENDS OF THE LINE, which is what moving
+    # the tile's price out of the head bought: "2 wheat" is the payout and the clause is the fee.
+    assert got["silver"] == name + " (DV 2) — 2 wheat (+1 Well) \u00b7 costs 1 silver", (
         "a minority paying for its own tile reads %r" % got["silver"])
     assert got["unnamed"] == name + " (DV 2) — 3 wheat (+1)", (
         "a source this board has no wording for reads %r; the amount is still true"
@@ -23099,6 +23390,10 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         _function(tmpl, "dvSourceName"),
         _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
+        # NOTHING WAIVED HERE, which the clause asks before it says anything:
+        # this harness is about a line and not about what the Mill pays for.
+        "function payReading(){ return null; }",
+        _cost_said(tmpl),
         _function(tmpl, "nameLine"),
         "function at(resolution, offers){ RESOLUTION = {resolution: resolution};"
         "  OFFERS = offers; LIVE_TURN = offers.length ? offers : [{}];"
