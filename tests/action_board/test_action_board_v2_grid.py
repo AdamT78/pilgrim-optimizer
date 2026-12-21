@@ -4309,6 +4309,10 @@ def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_ste
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        _function(tmpl, "movingSteps"),
         _function(tmpl, "takeStepOf"),
         _function(tmpl, "hirePayAsk"),
         _function(tmpl, "hirePayClick"),
@@ -4447,6 +4451,10 @@ def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        _function(tmpl, "movingSteps"),
         _function(tmpl, "takeStepOf"),
         "function go(steps, mine, paid){ SENT = []; LIVE_STEPS = steps;"
         "  S.step = {building: paid ? 'guild' : null, direction: null, amount: 0,"
@@ -4629,6 +4637,299 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
 
 
 @needs_node
+def _the_wheel_as_a_ring(tmpl):
+    """A harness for the question a relocation asks: nine places and a hand to hold one in.
+
+    THE RING IS STUBBED AND THE LIFT IS NOT. Where a place is drawn is the grid's business and
+    this is about which place is ASKED -- but who comes up out of the City is the thing being
+    guarded, so liftFrom and dropAt are the page's own.
+    """
+    return [
+        "var CITY_SLOT = 'city';",
+        "var SENT = [], DREW = 0, SAID = [];",
+        "var S = {seat: 'p1', merchant: 'taxation', phase: 'ready', hand: [], offers: {},"
+        # SOMEBODY ON TWO TILES AS WELL AS IN THE CITY, because a return lifts off a tile and a
+        # lift that finds nobody is refused -- so a board with an empty ring could not witness one.
+        "         occupancy: {city: ['p1', 'p1'], d3: ['p1'], d7: ['p1']},"
+        "         step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var LIVE_STEPS = [], WALK = {rel: null, at: null};",
+        "var FIGSIZE = {fw: 52, fh: 62};",
+        "var GEO = {sowPhase: 'sow', lines: {}};",
+        "var SETUP_SOW = null, LIVE_END = null, LIVE_TURN = null;",
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        "function report(){} function setStatus(){} function sfx(name){ SAID.push(name); }",
+        "function sfxWake(){} function sowDraw(){ DREW++; }",
+        "function drawRoundPanel(){} function drawPlayerBoard(){}",
+        "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
+        # THE RING: nought is the City and the eight duty tiles follow it, which is the engine's
+        # own numbering. The Abbey is a place with no tile, and sowSlug says so by having none.
+        "function sowSlug(pos){ return pos === 0 ? CITY_SLOT :"
+        "  (pos >= 1 && pos <= 8) ? ('d' + pos) : null; }",
+        "function sowPos(slug){ return slug === CITY_SLOT ? 0 :"
+        "  (/^d[1-8]$/.test(slug) ? parseInt(slug.slice(1), 10) : -1); }",
+        _function(tmpl, "liftFrom"),
+        _function(tmpl, "dropAt"),
+        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsLeft"),
+        _function(tmpl, "takingPaysOf"),
+        _function(tmpl, "sendTheStep"),
+        _function(tmpl, "movingSteps"),
+        _function(tmpl, "movePlaces"),
+        _function(tmpl, "openTheMove"),
+        _function(tmpl, "moveClick"),
+        _function(tmpl, "closeTheMove"),
+        _function(tmpl, "takeStepOf"),
+        _function(tmpl, "handShowing"),
+        "function state(){ return {open: MOVE && MOVE.building, from: MOVE && MOVE.from,"
+        "  out: MOVE && MOVE.out, lit: Object.keys(S.offers).sort(), hand: S.hand.length,"
+        "  city: (S.occupancy.city || []).length, sent: SENT.slice(), said: SAID.slice(),"
+        "  showing: handShowing()}; }",
+        "function press(steps, id, mine){ SENT = []; SAID = []; LIVE_STEPS = steps;"
+        "  S.hand = []; S.offers = {}; MOVE = null;"
+        "  S.occupancy = {city: ['p1', 'p1'], d3: ['p1'], d7: ['p1']};"
+        "  S.step = {building: null, direction: null, amount: 0, payment: null};"
+        "  takeStepOf(id, mine); return state(); }",
+        "function then(slug){ SENT = []; SAID = []; sowClickLike(slug); return state(); }",
+        # THE WHEEL'S OWN DISPATCH IS GUARDED SEPARATELY; here the question is handed the click
+        # the way sowClick hands it one.
+        "function sowClickLike(slug){ return MOVE ? moveClick(slug) : false; }",
+    ]
+
+
+@needs_node
+def test_a_relocation_is_asked_on_the_wheel_and_the_acolyte_comes_up_to_ask_it(tmpl):
+    """The Inquisition sends one out of the City, and until now it sent them to tile one.
+
+    IT HAS NEVER BEEN ANSWERABLE. The card's effect is a committed step whose one question is a
+    PLACE, and the row of presses under a card asks which way and how much -- so with eight
+    places on offer nothing narrowed the row to a single step, the confirm never lit, and the
+    building could not be used at all. Then the mark began sending the step and it could be used
+    wrongly: the first of the eight went, and the other seven were discarded without being shown.
+
+    SO THE QUESTION IS ASKED WHERE ITS ANSWER LIVES. The places light, one acolyte comes up out of
+    the City, and the press that follows is a tile -- which is the same question the sow asks when
+    a recording carries a relocation, drawn the same way.
+
+    AND THE LIFT IS THE STEP'S TO SAY. Every Inquisition step starts in the City, so somebody
+    comes up the moment the question opens; a Dormitory's answer IS the tile an acolyte leaves, so
+    nobody can come up until one is pressed. Lifting from the tile pressed would be right for the
+    Dormitory and would take somebody off the tile they were being sent to for the other two.
+
+    Falsify: send the first step on the press; light a place no step names; lift from the tile
+    pressed; lift at the open where the steps disagree; answer with a place that was not lit.
+    """
+    pre = "\n".join(_the_wheel_as_a_ring(tmpl))
+    # ---- THE INQUISITION: out of the City, to any of the eight. One payment, so no counters.
+    out = ",".join(
+        "{building: 'inquisition', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: %d, moves: {from: 0, to: %d}, id: 'out:%d'}" % (n, n, n)
+        for n in range(1, 9))
+    # ---- AND THE DORMITORY: home to the City, from whichever tile gives one up.
+    home = ",".join(
+        "{building: 'dormitory', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: %d, moves: {from: %d, to: 0}, id: 'home:%d'}" % (n, n, n)
+        for n in (3, 5))
+    # ---- AND A SHAPE NO CARD PRODUCES TODAY: steps that disagree about who leaves AND whose
+    # answer is not the tile they leave from. The rule -- the lift is the step's to say -- cannot
+    # be exercised by the three cards that exist, because a Dormitory's answer IS its origin and
+    # the other two agree on the City. This is a TRIPWIRE for the fourth card, not a rule of its
+    # own: see relocStep, which records the same lesson from the day Library broke the assumption.
+    apart = ("{building: 'dormitory', source: 'own_active', direction: null, amount: null,"
+             " payment: null, selected: 2, moves: {from: 7, to: 0}, id: 'apart:2'},"
+             "{building: 'dormitory', source: 'own_active', direction: null, amount: null,"
+             " payment: null, selected: 4, moves: {from: 0, to: 4}, id: 'apart:4'}")
+    got = _node(pre, """({
+      opened: press([%s], 'inquisition', true),
+      answered: (press([%s], 'inquisition', true), then('d6')),
+      unlitCity: (press([%s], 'inquisition', true), then('city')),
+      unlitTile: (press([%s], 'dormitory', true), then('d1')),
+      dormitory: press([%s], 'dormitory', true),
+      dormitoryAnswered: (press([%s], 'dormitory', true), then('d3')),
+      answerApartFromTheLift: (press([%s], 'dormitory', true), then('d2'))
+    })""" % (out, out, out, home, home, home, apart))
+
+    # ---- THE PRESS OPENS THE QUESTION AND SENDS NOTHING.
+    assert got["opened"]["sent"] == [], (
+        "the press sent a step while the place was still to be chosen: %s" % (got["opened"],))
+    assert got["opened"]["open"] == "inquisition", (
+        "the question did not open: %s" % (got["opened"],))
+    # ---- THE EIGHT PLACES LIGHT, AND THE CITY DOES NOT.
+    assert got["opened"]["lit"] == ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"], (
+        "the places asked about are not the eight the steps name: %s" % (got["opened"]["lit"],))
+    # ---- AND ONE ACOLYTE IS IN HAND, out of the City, with the frame drawing it.
+    assert got["opened"]["hand"] == 1 and got["opened"]["city"] == 1, (
+        "one acolyte did not come up out of the City: %s" % (got["opened"],))
+    assert got["opened"]["showing"] is True, (
+        "the frame does not draw the hand while the question is open: %s" % (got["opened"],))
+    assert got["opened"]["out"] is True, (
+        "the question does not know it sends somebody out of the City: %s" % (got["opened"],))
+
+    # ---- AND THE PLACE PRESSED SENDS ITS OWN STEP.
+    assert got["answered"]["sent"] == ["turn_step out:6"], (
+        "the tile pressed did not send its own step: %s" % (got["answered"],))
+    assert got["answered"]["open"] is None and got["answered"]["lit"] == [], (
+        "the question stayed open after it was answered: %s" % (got["answered"],))
+
+    # ---- AND A PLACE THAT WAS NOT ASKED ABOUT DOES NOTHING AND SAYS NOTHING, with the question
+    # still open: the City, which an Inquisition sends FROM and never to, and a tile no Dormitory
+    # step names. A refusal tested after the question closed would refuse everything.
+    for case in ("unlitCity", "unlitTile"):
+        assert got[case]["sent"] == [] and got[case]["said"] == [], (
+            "a place the question is not about was taken as an answer: %s" % (got[case],))
+        assert got[case]["open"] is not None, (
+            "pressing a place the question is not about closed it: %s" % (got[case],))
+
+    # ---- AND WHERE THE STEPS DISAGREE ABOUT WHO LEAVES, NOBODY COMES UP UNTIL ONE IS PRESSED.
+    assert got["dormitory"]["from"] is None and got["dormitory"]["hand"] == 0, (
+        "an acolyte was lifted before the tile that gives one up was pressed: %s"
+        % (got["dormitory"],))
+    assert got["dormitory"]["out"] is False, (
+        "a return was read as a move out of the City: %s" % (got["dormitory"],))
+    assert got["dormitory"]["lit"] == ["d3", "d5"], (
+        "the tiles that may give an acolyte up are not the ones lit: %s"
+        % (got["dormitory"]["lit"],))
+    # ---- AND THE PRESS LIFTS FROM THE STEP'S OWN TILE AND SENDS IT.
+    assert got["dormitoryAnswered"]["sent"] == ["turn_step home:3"], (
+        "the tile pressed did not send its own step: %s" % (got["dormitoryAnswered"],))
+    assert got["dormitoryAnswered"]["hand"] == 1, (
+        "nobody came up when the tile that gives one was pressed: %s"
+        % (got["dormitoryAnswered"],))
+    assert got["dormitoryAnswered"]["city"] == 2, (
+        "a return lifted somebody out of the City instead of off the tile: %s"
+        % (got["dormitoryAnswered"],))
+    # ---- AND THE LIFT IS READ OFF THE STEP AND NOT OFF THE PRESS. The tripwire shape answers
+    # with tile two and leaves from tile seven; lifting from the press would empty the wrong tile
+    # and, where the press is a tile nobody stands on, would refuse an answer the engine offered.
+    assert got["answerApartFromTheLift"]["sent"] == ["turn_step apart:2"], (
+        "the answer apart from the lift did not send its step: %s"
+        % (got["answerApartFromTheLift"],))
+    assert got["answerApartFromTheLift"]["hand"] == 1, (
+        "nobody was lifted for a step whose origin is not the tile pressed: %s"
+        % (got["answerApartFromTheLift"],))
+
+
+@needs_node
+def test_the_mark_that_opened_the_question_is_the_way_out_of_it(tmpl):
+    """The engine OFFERS the step and never requires it, so the board must not require it either.
+
+    A SOW DECLINES ON THE CONFIRM. A card's question has no confirm -- it is not a turn being
+    assembled, it is one decision taken on its own -- so the mark that opened it closes it, and
+    the acolyte goes back where they came from. Without this the only way out of an Inquisition
+    opened by mistake would be the reset, which takes the whole turn back with it.
+
+    AND A PLACE THE WHEEL DOES NOT HOLD IS NOT DRAWN SOMEWHERE WRONG. Library may send an acolyte
+    to the Abbey, which is answered in the column and has no tile: it is left out of the pulse
+    rather than lighting the City or the first tile that happens to be nearby.
+
+    Falsify: leave the question open on a second press; keep the acolyte in the air; light the
+    Abbey as though it were a tile.
+    """
+    pre = "\n".join(_the_wheel_as_a_ring(tmpl))
+    out = ",".join(
+        "{building: 'inquisition', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: %d, moves: {from: 0, to: %d}, id: 'out:%d'}" % (n, n, n)
+        for n in (1, 2))
+    # ---- THE LIBRARY, whose ninth answer is a place that is not on the wheel at all.
+    library = out + "," + (
+        "{building: 'inquisition', source: 'own_active', direction: null, amount: null,"
+        " payment: null, selected: 'abbey', moves: {from: 0, to: 'abbey'}, id: 'out:abbey'}")
+    # ---- AND A SECOND CARD, whose own mark is live whatever is open: a holder's bolt asks the
+    # offers and nothing about the state of the board.
+    other = ("{building: 'dormitory', source: 'own_active', direction: null, amount: null,"
+             " payment: null, selected: 3, moves: {from: 3, to: 0}, id: 'home:3'}")
+    got = _node(pre, """({
+      shut: (press([%s], 'inquisition', true), takeStepOf('inquisition', true), state()),
+      withAnAbbey: press([%s], 'inquisition', true),
+      thenAnother: (press([%s,%s], 'inquisition', true),
+                    takeStepOf('dormitory', true), state())
+    })""" % (out, library, out, other))
+
+    # ---- THE SECOND PRESS PUTS THE QUESTION AND THE ACOLYTE DOWN.
+    assert got["shut"]["open"] is None and got["shut"]["lit"] == [], (
+        "the mark did not close the question it opened: %s" % (got["shut"],))
+    assert got["shut"]["hand"] == 0 and got["shut"]["city"] == 2, (
+        "the acolyte did not go back where they came from: %s" % (got["shut"],))
+    assert got["shut"]["sent"] == [], (
+        "closing the question sent a step: %s" % (got["shut"],))
+
+    # ---- AND THE ABBEY IS NOT LIT, because there is no tile to light.
+    assert got["withAnAbbey"]["lit"] == ["d1", "d2"], (
+        "a place the wheel does not hold was drawn on it: %s" % (got["withAnAbbey"]["lit"],))
+    assert got["withAnAbbey"]["open"] == "inquisition", (
+        "a question with a place the wheel cannot draw did not open at all: %s"
+        % (got["withAnAbbey"],))
+
+    # ---- AND ANOTHER CARD'S MARK PUTS THE FIRST QUESTION DOWN RATHER THAN OPENING OVER IT. One
+    # acolyte in the air, and it is the second card's: a board holding two would be drawing a hand
+    # nobody can empty.
+    assert got["thenAnother"]["open"] == "dormitory", (
+        "the second card did not take over the question: %s" % (got["thenAnother"],))
+    # THE CITY IS BACK TO TWO, which is the whole of the claim: the Inquisition's question had one
+    # of them in the air, and the Dormitory's lift is off a tile. One acolyte is held, and it is
+    # the second card's.
+    assert got["thenAnother"]["city"] == 2, (
+        "the first question's acolyte was not put back in the City: %s" % (got["thenAnother"],))
+    assert got["thenAnother"]["hand"] == 1 and got["thenAnother"]["from"] == 3, (
+        "the second question is not the one holding an acolyte: %s" % (got["thenAnother"],))
+    assert got["thenAnother"]["lit"] == ["d3"], (
+        "the wheel still lights the question that was put down: %s"
+        % (got["thenAnother"]["lit"],))
+
+
+@needs_node
+def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl):
+    """A question with lit tiles and nothing saying what they are for is a board that looks broken.
+
+    THE LINE ASKS IT IN THE SOW'S OWN WORDS, because it is the sow's own question asked in another
+    part of the turn: one acolyte, one place, and the two directions the three cards move in. What
+    it cannot borrow is the sow's way out -- a walk declines on the confirm, and a card's question
+    has no confirm -- so the sentence names the mark instead of leaving it to be found.
+
+    AND THE WHEEL HANDS THE PRESS TO IT FIRST. A click on a duty tile means four different things
+    on this board depending on what is open, and while a card is asking it means the card's answer:
+    before a walk, before the by-hand sow, before the setup sow. Read as text because the dispatch
+    is the first line of sowClick and what is being guarded is its ORDER -- a branch that answers
+    second never answers at all.
+
+    Falsify: drop the line; say the same thing for both directions; put the dispatch after the
+    walk's; drop it altogether.
+    """
+    pre = "\n".join([
+        "var SETUP_SOW = null;",
+        "function setupSowMade(){ return null; }",
+        "var GEO = {lines: {}};",
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+        _function(tmpl, "phaseLine"),
+        "function lineFor(out){ MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
+        "  return phaseLine(); }",
+    ])
+    got = _node(pre, "({out: lineFor(true), home: lineFor(false)})")
+
+    # ---- EACH DIRECTION HAS ITS OWN SENTENCE, and each says what is being asked for.
+    assert got["out"] and got["home"], "the line says nothing while a card is asking: %s" % (got,)
+    assert got["out"] != got["home"], (
+        "going out of the City and coming home read the same: %r" % got["out"])
+    assert "City" in got["out"], (
+        "the line for a move out of the City does not say where they come from: %r" % got["out"])
+    for said in (got["out"], got["home"]):
+        assert "Acolyte" in said, "the line does not say what is in the air: %r" % said
+        # ---- AND THE WAY OUT IS NAMED, because this question has no confirm to decline on.
+        assert "mark" in said, (
+            "the line does not say how to put the question down again: %r" % said)
+
+    # ---- AND THE WHEEL ASKS THE CARD'S QUESTION BEFORE ANY OF ITS OWN.
+    wheel = _code(_function(tmpl, "sowClick"))
+    assert "if (MOVE) return moveClick(slug);" in wheel, (
+        "a press on a tile is not handed to the card's question at all:\n%s" % wheel)
+    assert wheel.index("if (MOVE) return moveClick(slug);") < wheel.index("WALK.at !== null"), (
+        "the walk answers before the card's question, so an open question would be ignored on "
+        "every tile a walk happens to have lit:\n%s" % wheel)
+    assert wheel.index("if (MOVE) return moveClick(slug);") < wheel.index("if (SETUP_SOW)"), (
+        "the setup sow answers before the card's question:\n%s" % wheel)
+
+
 def test_the_row_of_step_buttons_stands_down_for_a_building_that_is_simply_taken(tmpl):
     """"Use this building now" was the one way to reach the Guild, and it is gone.
 
@@ -5096,6 +5397,9 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "function liveTurnMade(){ return null; }",
         "function chosenResolution(){ return null; }",
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5173,6 +5477,9 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         "function liveTurnMade(){ return null; }",
         "function chosenResolution(){ return null; }",
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -5180,6 +5487,9 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         "var ROUND_END = null;",
         _function(tmpl, "roundEndIsUp"),
         _function(tmpl, "panelIsAsking"),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "statusLine"),
     ])
 
@@ -5523,6 +5833,9 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "var SETUP_SOW = null;",
         _function(tmpl, "confirmable"),
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -6268,6 +6581,9 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "function taxStillAsking(){ return ASKING; }",
         _function(tmpl, "confirmable"),
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -8293,6 +8609,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         "var SETUP_SOW = null;",
         "function setupSowMade(){ return null; }",
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -8305,6 +8624,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # about: what the POINTER can do to the line while the player is being asked nothing.
         "var ROUND_END = null;",
         _function(tmpl, "panelIsAsking"),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "statusLine"),
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
@@ -15098,6 +15420,9 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
         "var FIGSIZE = {fw: 52, fh: 62};",
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: \"sow\", hand: []};",
         "var WALK = {rel: null};",
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "handShowing"),
         "function ask(phase, held, rel){"
         "  S.phase = phase; S.hand = new Array(held).fill('p1'); WALK.rel = rel;"
@@ -16343,6 +16668,9 @@ def test_the_frame_keeps_the_hand_until_the_sow_stops_asking(tmpl, geo):
         ' lifted: false};',
         'var WALK = {at: null, rel: null, leaf: null, shown: null, why: ""};',
         _function(tmpl, "sowNode"), _function(tmpl, "askedIn"),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "handShowing"),
         """
         function at(where, hand, lifted, phase, rel){
@@ -17058,6 +17386,9 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
         _still_to_choose_quiet(tmpl),
+        # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
+        # ask whether it is. Lifted from the page so the harness cannot drift from its value.
+        "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])

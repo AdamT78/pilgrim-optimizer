@@ -435,6 +435,59 @@ def test_a_turn_is_taken_back_over_the_wire_and_the_board_lands_where_it_began(c
 
 
 
+def test_a_relocations_move_reaches_the_page_beside_the_step(call, monkeypatch):
+    """Falsified by projecting the move and never putting it in the payload.
+
+    THE PROJECTION IS GUARDED WHERE IT LIVES -- see tests/test_board_offer_sheet.py, which holds
+    every relocation in the corpus against what applying it actually does. This is the other half:
+    that the shell MERGES it onto the step the page reads, keyed on the decision the move is
+    about, and leaves every other step alone.
+
+    THE PROJECTION IS STUBBED AND THAT IS THE POINT. A served game reaches a Dormitory after a
+    great many turns and an Inquisition after more; driving one here would be a test about
+    walking rather than about the payload. What the shell has to get right is the join, so the
+    join is what is stubbed.
+    """
+    from tools.board_server import server as shell
+
+    # ---- A POSITION THAT OFFERS A COMMITTED STEP, walked to rather than assumed. Seed 404 is the
+    # one the transcript's own guards use for this; a game is played until a step is on offer.
+    # ---- TWO OF THEM, because one step cannot witness a join from a spread: a move attached to
+    # every step reads exactly like a move attached to the right one while only one is offered.
+    call("/start", {"player_count": 2, "seed": 404})
+    steps = []
+    for _ in range(60):
+        offered = call("/actions.json")[1]
+        steps = offered["turn_step"]
+        if len(steps) > 1:
+            break
+        pool = offered["action"]
+        assert pool, "the game ran out of actions before two committed steps were offered"
+        call("/decide", {"kind": "action", "decision_id": pool[0]["decision_id"]})
+    assert len(steps) > 1, (
+        "no position in this game offered two committed steps, so a spread would read as a join")
+
+    # ---- A MOVE ABOUT A DECISION THIS POSITION DOES NOT OFFER CHANGES NOTHING.
+    monkeypatch.setattr(shell, "capture_step_moves",
+                        lambda *a, **k: {"turn_step:not:here": {"from": 0, "to": 3}})
+    before = call("/actions.json")[1]
+    assert all("moves" not in one for one in before["turn_step"]), (
+        "a move was attached to a step it is not about: %s" % before["turn_step"])
+
+    # ---- AND EACH MOVE ARRIVES ON ITS OWN STEP, AND ON NOTHING ELSE. Two of them, with different
+    # ends: one move over two steps would otherwise read the same as two moves joined correctly.
+    first = before["turn_step"][0]["decision_id"]
+    second = before["turn_step"][1]["decision_id"]
+    mine = {first: {"from": 0, "to": 5}, second: {"from": 3, "to": 0}}
+    monkeypatch.setattr(shell, "capture_step_moves", lambda *a, **k: dict(mine))
+    after = call("/actions.json")[1]
+    carried = {one["decision_id"]: one.get("moves") for one in after["turn_step"]}
+    assert carried[first] == mine[first] and carried[second] == mine[second], (
+        "a move reached the wrong step, or none: %s" % {k: carried[k] for k in mine})
+    assert [key for key, one in carried.items() if one is not None] == list(mine), (
+        "a move was attached to a step it is not about: %s" % carried)
+
+
 def test_a_route_that_does_not_exist_says_so(call):
     for route, body in (("/nope", None), ("/nope", {})):
         code, said = call(route, body)

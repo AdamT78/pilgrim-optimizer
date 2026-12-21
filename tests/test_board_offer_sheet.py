@@ -31,6 +31,7 @@ import glob
 import pytest
 
 from pilgrim.io.board.offers import (
+    capture_step_moves,
     ANSWERS,
     ATTRIBUTED,
     QUESTIONS,
@@ -529,3 +530,93 @@ def test_the_roads_a_plan_lays_are_published_as_a_number() -> None:
         "the corpus no longer offers plans of one, two and three roads beside turns that lay "
         "none: %s" % sorted(seen, key=str)
     )
+
+
+def test_a_relocation_publishes_the_move_it_makes_and_not_just_the_tile_pressed() -> None:
+    """Falsified by leaving the board to read a direction off the building's name.
+
+    A RELOCATION CARRIES ONE ANSWER AND IT IS NOT THE MOVE. `selected_position` is the tile the
+    player presses; which end of the move that tile is depends on the card. The Dormitory brings
+    one home, so its tile is where an acolyte LEAVES; the Inquisition and the Library send one
+    out of the City, so theirs is where one ARRIVES. A board that worked that out from the
+    building id would be keeping the rule in a second place, and it would be wrong the first time
+    a fourth card moved somebody.
+
+    SO THE ENGINE ANSWERS BY APPLYING THE STEP, and this holds the published move against what the
+    application actually did -- which is the same arithmetic, read a second way: the City is index
+    nought of the ring, so a move out of it reads (0, tile) and a move home reads (tile, 0).
+
+    WHAT IT WITNESSES. Both directions, over the corpus, and the Library's Abbey landing -- which
+    is the one destination that is not a tile at all. The counts are asserted so that a direction
+    quietly leaving the corpus fails here rather than going unmeasured.
+    """
+    import dataclasses
+
+    from pilgrim.model.actions import BuildingRelocationStep
+    from pilgrim.rules.transition import apply_turn_step, turn_step_id, turn_steps
+
+    out_of_the_city = home_to_the_city = 0
+    cards: set = set()
+    for path in sorted(glob.glob("scenarios/*.json")):
+        scenario = load_scenario(path)
+        state, config = scenario.state, scenario.config
+        # THE LIBRARY ACTS AFTER THE RESOLUTION IS COMMITTED, which no scenario in the corpus
+        # stands at -- so its position is constructed here, the way the window guard constructs
+        # the other half of the same rule. Without it the Abbey is never witnessed.
+        for place in (state, dataclasses.replace(
+                state,
+                turn_progress=dataclasses.replace(state.turn_progress,
+                                                  resolution_committed=True))):
+            steps = tuple(turn_steps(place, config))
+            moves = capture_step_moves(place, config, steps)
+            for step in steps:
+                if not isinstance(step, BuildingRelocationStep):
+                    assert turn_step_id(step) not in moves, (
+                        "%s is not a relocation and carries a move" % turn_step_id(step))
+                    continue
+                said = moves[turn_step_id(step)]
+                who = place.active_player
+                was = place.player_state(who).workforce
+                now = apply_turn_step(place, config, step).player_state(who).workforce
+                gave = [i for i in range(len(was.mancala)) if now.mancala[i] < was.mancala[i]]
+                assert said["from"] == gave[0], (
+                    "%s says it takes an acolyte from %r and the engine takes one from %r"
+                    % (turn_step_id(step), said["from"], gave[0]))
+                cards.add(step.building_id)
+                if said["from"] == 0:
+                    out_of_the_city += 1
+                    # AND THE TILE PRESSED IS WHERE THEY LAND, for these two cards.
+                    assert str(said["to"]) == str(step.selected_position), (
+                        "%s lands somewhere other than the tile it names: %r"
+                        % (turn_step_id(step), said["to"]))
+                else:
+                    home_to_the_city += 1
+                    # AND FOR THE DORMITORY THE TILE PRESSED IS WHERE THEY LEAVE.
+                    assert str(said["from"]) == str(step.selected_position), (
+                        "%s lifts from somewhere other than the tile it names: %r"
+                        % (turn_step_id(step), said["from"]))
+                    assert said["to"] == 0, (
+                        "%s brings an acolyte home to %r rather than the City"
+                        % (turn_step_id(step), said["to"]))
+
+    assert out_of_the_city and home_to_the_city, (
+        "the corpus no longer witnesses both directions: %d out of the City, %d home"
+        % (out_of_the_city, home_to_the_city))
+    assert cards == {"dormitory", "inquisition", "library"}, (
+        "the cards that move an acolyte are %s, which is not the three this is written about"
+        % sorted(cards))
+    # ---- AND THE ONE DESTINATION THAT IS NOT A TILE. Library may send an acolyte to the Abbey,
+    # which the workforce holds in a field of its own rather than in the ring.
+    abbey = []
+    for path in sorted(glob.glob("scenarios/library_*.json")):
+        scenario = load_scenario(path)
+        place = dataclasses.replace(
+            scenario.state,
+            turn_progress=dataclasses.replace(scenario.state.turn_progress,
+                                              resolution_committed=True))
+        said = capture_step_moves(place, scenario.config,
+                                  turn_steps(place, scenario.config))
+        abbey.extend(one for one in said.values() if one["to"] == "abbey")
+    assert abbey, "no Library step in the corpus lands in the Abbey, so that case is unwitnessed"
+    assert all(one["from"] == 0 for one in abbey), (
+        "an Abbey landing starts somewhere other than the City: %s" % abbey)

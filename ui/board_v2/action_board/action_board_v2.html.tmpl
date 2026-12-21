@@ -3208,6 +3208,9 @@ function phaseLine(){
   // describes a question still open. "Pick up Acolytes and Sow" under a sow already walked
   // is an instruction to do the one thing the engine will refuse.
   if (SETUP_SOW && setupSowMade()) return GEO.lines.setupSowConfirm;
+  // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
+  // below describes a turn that is not being assembled yet.
+  if (MOVE) return MOVE.out ? SOW_ASKS.move_out : SOW_ASKS.move_home;
   // AND A WHOLE TURN THAT IS NOT YET ONE OF THE ENGINE'S SAYS SO, rather than leaving the
   // confirm dark beside a line describing a choice already made. Asked only once a slot is
   // chosen: before that the board is asking for the duty and its own lines are right.
@@ -4044,7 +4047,10 @@ function placeControlColumn(){
 // which is the frame saying a sow is under way before anyone has touched the board.
 function handShowing(){
   if (!FIGSIZE) return false;
-  if (S.phase !== GEO.sowPhase && WALK.rel === null) return false;
+  // AND A CARD'S OWN RELOCATION IS ASKED OUTSIDE THE SOW ALTOGETHER, which is why MOVE is here
+  // beside WALK.rel: they are one question asked in two parts of a turn, and the acolyte is in
+  // the air in both. Without this the Inquisition lifted somebody the frame never showed.
+  if (S.phase !== GEO.sowPhase && WALK.rel === null && !MOVE) return false;
   if (S.hand.length) return true;
   if (!S.lifted || WALK.at === null) return false;
   return sowNode().decision !== "selected_duty" && askedIn(sowNode()) === GEO.sowPhase;
@@ -4151,6 +4157,15 @@ function drawHirePress(e, f, b){
 function takeStepOf(id, mine){
   var left = takingStepsLeft(id, mine);
   if (!left.length) return false;
+  // AND THE SAME PRESS PUTS AN OPEN QUESTION DOWN. The mark is the only control this question
+  // has: it opened it, and a question with no way out would be the board requiring a step the
+  // engine offers.
+  if (MOVE && MOVE.building === id) return closeTheMove();
+  // AND ANOTHER CARD'S MARK PUTS IT DOWN BEFORE ASKING ITS OWN. A holder's bolt is live whatever
+  // else is open -- it asks the offers and nothing about the board's state -- so without this a
+  // second press would leave the first question's acolyte in the air with nothing asking about
+  // them, and the step that was going to move them no longer on offer.
+  if (MOVE) closeTheMove();
   if (left.length > 1 && takingPaysOf(id, mine).length > 1){
     S.step = {building: id, direction: null, amount: 0, payment: null};
     drawRoundPanel();
@@ -4158,7 +4173,106 @@ function takeStepOf(id, mine){
     setStatus();
     return true;
   }
+  // AND A TAKING THAT MOVES AN ACOLYTE IS ASKED ON THE WHEEL, not sent from here. Its one
+  // remaining question is WHERE, and the board has eight tiles to ask it with.
+  if (movingSteps(left).length) return openTheMove(id, mine, left);
   return sendTheStep(left[0]);
+}
+
+//: A RELOCATION BEING ANSWERED ON THE BOARD ITSELF: {building, by, from, out}. `by` is the
+//: step each answerable place would send, `from` the space the acolyte is already up from or null
+//: while that is still a matter of which place is pressed, and `out` whether this question sends
+//: somebody out of the City rather than bringing one home.
+//:
+//: ITS OWN STATE AND NOT `S.step`, because this is not a step being assembled out of presses in a
+//: row -- it is one question, asked on the wheel, and the wheel is where the answer is given.
+var MOVE = null;
+
+// WHICH OF A CARD'S TAKINGS MOVE AN ACOLYTE. The engine says so by publishing the move; a board
+// that asked which buildings relocate would be keeping that list in a second place.
+function movingSteps(left){
+  var out = [], i;
+  for (i = 0; i < left.length; i++) if (left[i].moves) out.push(left[i]);
+  return out;
+}
+
+// THE PLACES THIS QUESTION MAY BE ANSWERED WITH, as slugs, which is what the pulse is drawn from.
+function movePlaces(){
+  var out = [], key, slug;
+  if (!MOVE) return out;
+  for (key in MOVE.by){
+    slug = sowSlug(MOVE.by[key].selected);
+    // AND A PLACE THE WHEEL DOES NOT HOLD IS LEFT OUT RATHER THAN DRAWN SOMEWHERE WRONG. Library
+    // may send an acolyte to the Abbey, which is not a tile: it is answered in the column, and
+    // the wheel has nothing to pulse for it.
+    if (slug && out.indexOf(slug) < 0) out.push(slug);
+  }
+  return out;
+}
+
+// OPENING IT: the tiles light, and the acolyte comes up where every answer agrees they would.
+//
+// THE LIFT IS THE STEP'S TO SAY, which is the lesson relocStep records at length. Inquisition and
+// Library start everybody in the City, so one comes up the moment the question opens and the
+// player is choosing where they land. A Dormitory's answer IS where somebody leaves, so nobody can
+// be lifted until a tile is pressed -- and lifting from the tile pressed would be right for the
+// Dormitory and wrong for the other two.
+function openTheMove(id, mine, left){
+  var moving = movingSteps(left), by = {}, from = null, same = true, i, one, slug;
+  if (!moving.length) return false;
+  for (i = 0; i < moving.length; i++){
+    one = moving[i];
+    by[String(one.selected)] = one;
+    if (i === 0) from = one.moves.from;
+    else if (one.moves.from !== from) same = false;
+  }
+  MOVE = {building: id, mine: !!mine, by: by, from: same ? from : null,
+          out: same && from === sowPos(CITY_SLOT)};
+  if (MOVE.from !== null){
+    slug = sowSlug(MOVE.from);
+    // A LIFT THAT CANNOT BE MADE LEAVES THE QUESTION UNOPENED, rather than opening it over a
+    // board where nobody came up: the hand would be empty and the line would say otherwise.
+    if (!slug || !liftFrom(slug, true)){ MOVE = null; return false; }
+  }
+  S.offers = {};
+  movePlaces().forEach(function(place){ S.offers[place] = true; });
+  sfxWake(); sfx(MOVE.from === null ? "select" : "lift");
+  sowDraw();
+  return true;
+}
+
+// ANSWERING IT. A press on a tile this question did not light is not an error -- it is a tile the
+// question is not about -- so it does nothing and says nothing, which is the rule the sow's own
+// steps follow.
+function moveClick(slug){
+  var pos = sowPos(slug), step = MOVE && MOVE.by[String(pos)], here;
+  if (!step) return false;
+  if (MOVE.from === null){
+    here = sowSlug(step.moves.from);
+    if (!here || !liftFrom(here, true)) return false;
+  }
+  MOVE = null;
+  S.offers = {};
+  sfxWake(); sfx("place");
+  sowDraw();
+  // AND THE LANDING IS THE ENGINE'S TO DRAW. The acolyte stays in hand until the position comes
+  // back with them standing where this put them -- the same arrangement every other decision on
+  // this board has, and the alternative is the board placing somebody the engine has not yet
+  // agreed to move.
+  sendTheStep(step);
+  return true;
+}
+
+// AND PUTTING IT DOWN AGAIN, which is the way out. The engine offers the step and never requires
+// it, so a question that could only be answered would be the board making a rule.
+function closeTheMove(){
+  if (!MOVE) return false;
+  if (MOVE.from !== null && S.hand.length) dropAt(sowSlug(MOVE.from));
+  MOVE = null;
+  S.offers = {};
+  sfxWake(); sfx("select");
+  sowDraw();
+  return true;
 }
 
 //: WHERE THE MERCHANT STOOD WHEN A STEP WAS SENT, so his move can be told rather than appear.
@@ -9964,6 +10078,13 @@ var SOW_ASKS = {
   // thing the player can act on -- the alternative is the sow they already have.
   route_optional: "Use Cloisters, or confirm the sow",
   relocation: "One Acolyte may come home \u2014 or confirm to leave them where they are",
+  // AND THE SAME TWO QUESTIONS ASKED BY A CARD RATHER THAN BY A WALK. The sow declines on the
+  // confirm; a card's question has no confirm to decline on, so the mark that opened it is the
+  // way out and the line says so rather than leaving it to be discovered.
+  move_out: "One Acolyte may go out from the City \u2014 press a lit tile, or the mark again to "
+          + "put them back",
+  move_home: "One Acolyte may come home \u2014 press the tile they leave, or the mark again to "
+           + "leave them where they are",
   // AND THE SAME QUESTION ASKED AT THE OTHER END OF THE TURN. Library sends one OUT of the City
   // once the turn is resolved, so the sentence is the mirror of the one above -- and the way to
   // refuse it is the phase chip that follows, which for the end of a turn is the beginning of
@@ -10841,7 +10962,13 @@ function liveStepOffers(){
               source: f.source || null,
               direction: f.direction === undefined ? null : f.direction,
               amount: f.amount === undefined ? null : f.amount,
-              payment: f.hire_payment === undefined ? null : f.hire_payment});
+              payment: f.hire_payment === undefined ? null : f.hire_payment,
+              // AND THE PLACE A RELOCATION ANSWERS WITH, which is the tile the player presses --
+              // and the MOVE it makes, which is not the same thing and is not derivable from it.
+              // See capture_step_moves: the Dormitory's tile is where an acolyte leaves and the
+              // Inquisition's is where one arrives, and which it is belongs to the card.
+              selected: f.selected_position === undefined ? null : f.selected_position,
+              moves: one.moves || null});
   }
   return out;
 }
@@ -12781,6 +12908,10 @@ function almsLine(){
 }
 
 function sowClick(slug){
+  // A CARD'S OWN QUESTION ANSWERS FIRST, because it is the only one of these that is open while
+  // the turn has not begun: the acolytes are not up, no walk is running, and a click on a lit
+  // tile means the thing the card asked rather than the start of a sow.
+  if (MOVE) return moveClick(slug);
   // THE RECORDING DRIVES IF ONE IS RUNNING, and the hand-worked version is what is left
   // when it is not. Two ways to sow is one too many to have live at the same time.
   if (WALK.at !== null){
@@ -15344,6 +15475,9 @@ function takeThePosition(got){
   // AND THE STEP BEING ASSEMBLED GOES EVEN THEN, because it has been sent: the engine takes one
   // use of a building per turn, so the card that was just used is not on offer again.
   S.step = {building: null, direction: null, amount: 0, payment: null};
+  // AND A RELOCATION BEING ANSWERED GOES WITH IT, for the same reason: the step was sent, so the
+  // question it asked has been answered and the position that came back is the answer.
+  MOVE = null;
   if (!KEEPING_THE_TURN){
     S.slot = null;
     putResourcesDown();

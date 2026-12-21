@@ -29,10 +29,14 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from pilgrim.model.actions import FullTurnAction, action_id
+from pilgrim.model.actions import BuildingRelocationStep, FullTurnAction, action_id
 from pilgrim.rules.special_activities import allocation_outcome
 from pilgrim.rules.sow_routes import walks_reaching
-from pilgrim.rules.transition import roads_in_construct_plan
+from pilgrim.rules.transition import (
+    relocation_step_move,
+    roads_in_construct_plan,
+    turn_step_id,
+)
 
 # WHAT A PLAYER CAN SAY, and which fields of the action each thing accounts for.
 ANSWERS: dict[str, tuple[str, ...]] = {
@@ -229,6 +233,30 @@ def capture_offers(actions, board) -> dict[str, Any]:
         # WHAT NO PRESS CAN TELL APART, PUBLISHED RATHER THAN HIDDEN. A board that simply left the
         # confirm dark would be the one outcome with nothing on screen saying why.
         "inseparable": [ids for ids in by_answer.values() if len(ids) > 1],
+    }
+
+
+def capture_step_moves(state, config, steps) -> dict[str, dict[str, Any]]:
+    """Where each offered relocation takes an acolyte from, and where it puts them.
+
+    THE ANSWER IS NOT THE MOVE, which is the whole reason this is projected rather than left to
+    the page. A step carries `selected_position` -- the tile the player presses -- and which end
+    of the move that is depends on the building: the Dormitory's tile gives an acolyte up, the
+    Inquisition's and the Library's receive one. A board that read the direction off the building
+    would be keeping that rule in a second place, and the engine already answers it by applying
+    the step.
+
+    KEYED ON THE DECISION ID, so the server merges it into the list it already has rather than
+    rebuilding one. A position offering no relocation projects to an empty map, which is most of
+    them.
+
+    A STEP THAT IS NOT A RELOCATION IS NOT IN HERE AT ALL -- not with a null move -- so the key
+    is present exactly where it means something.
+    """
+    return {
+        turn_step_id(step): dict(zip(("from", "to"), relocation_step_move(state, config, step)))
+        for step in steps
+        if isinstance(step, BuildingRelocationStep)
     }
 
 

@@ -1108,6 +1108,55 @@ def _apply_library_relocation_step(
     )
 
 
+#: THE CITY'S OWN INDEX IN THE MANCALA, which is where every count of acolytes begins. The eight
+#: duty tiles follow it, so a space is its index and the City is the zero.
+MANCALA_CITY = 0
+#: AND THE ONE SPACE THAT IS NOT AN INDEX. Library may send an acolyte to the Abbey, which the
+#: workforce holds in a field of its own rather than in the ring.
+SPACE_ABBEY = "abbey"
+
+
+def relocation_step_move(
+    state: GameState,
+    config: GameConfig,
+    step: BuildingRelocationStep,
+) -> tuple[int | str, int | str]:
+    """Which space a relocation takes an acolyte from, and which space it puts them on.
+
+    APPLIED RATHER THAN RULED ON. Dormitory brings one home from the tile it names; Inquisition
+    and Library send one out of the City to the tile they name -- and the step itself carries
+    only `selected_position`, which is the ANSWER and not the move. Reading the direction off the
+    building would be the rule written a second time, in a place that is not where it is kept.
+    So the step is applied and the two spaces are the ones that changed, which is the engine
+    answering a question about itself.
+
+    IT IS THE ACTING PLAYER'S WORKFORCE AND NOBODY ELSE'S. A relocation moves one of your own,
+    and a diff over the table would be counting the whole position.
+
+    RAISES RATHER THAN GUESSING. One space gives an acolyte up and one receives them; a step that
+    moved none, or two, is not a relocation this can describe, and a quiet (0, 0) would be drawn
+    as an acolyte stepping out of the City on every board that asked.
+    """
+    who = state.active_player
+    before = state.player_state(who).workforce
+    after = apply_turn_step(state, config, step).player_state(who).workforce
+
+    spaces: list[tuple[int | str, int, int]] = [
+        (index, before.mancala[index], after.mancala[index])
+        for index in range(len(before.mancala))
+    ]
+    spaces.append((SPACE_ABBEY, before.abbey, after.abbey))
+
+    gave = [space for space, was, now in spaces if now < was]
+    took = [space for space, was, now in spaces if now > was]
+    if len(gave) != 1 or len(took) != 1:
+        raise TransitionValidationError(
+            f"{turn_step_id(step)} moves {len(gave)} acolytes out and {len(took)} in, "
+            "which is not a relocation the board can draw."
+        )
+    return gave[0], took[0]
+
+
 def turn_step_id(step: TurnStep) -> str:
     if isinstance(step, BuildingActivationStep):
         payment = f":pay:{step.hire_payment}" if step.hire_payment is not None else ""
