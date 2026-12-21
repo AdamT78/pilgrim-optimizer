@@ -1790,6 +1790,18 @@ def art_slots() -> dict:
                         "width": ART_W, "height": ART_H}}
 
 
+# WHICH BUILDINGS CARRY A SOW. Only these two do, and only these two have a hire the board
+# cannot see as a press: the walk is where they would be taken. The board needs the list to
+# refuse a sow carried by one the acting seat has not hired, hiring being explicit here.
+#
+# SPELLED HERE AND HELD TO THE ENGINE BY A GUARD, which is this file's standing bargain: it runs
+# as a script with nothing but the standard library on the path -- `test_the_hand_check_still_runs
+# _as_a_script` holds it to that -- so it cannot import `pilgrim.rules.buildings` to read
+# ROUTE_BUILDING_IDS. `test_the_route_buildings_are_the_engines_own` reads that tuple out of the
+# engine and fails here if the two ever differ.
+ROUTE_BUILDINGS: tuple[str, str] = ("cloisters", "kogge")
+
+
 def as_dict() -> dict:
     """Everything the page needs, as one JSON-able object.
 
@@ -1933,6 +1945,12 @@ def as_dict() -> dict:
                    for k, lbl, line, done in PHASES],
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
+        # WHICH BUILDINGS CARRY A SOW, read out of the engine rather than written down here.
+        # Only these two do, and only these two have a hire the board cannot see as a press --
+        # the walk is where they are taken. The board needs the list to refuse a sow carried by
+        # one the seat has not hired, and a list spelled on the page would be a second opinion
+        # about a thing `pilgrim/rules/buildings.py` already names.
+        "routeBuildings": list(ROUTE_BUILDINGS),
         "lines": dict(LINES),
     }
 

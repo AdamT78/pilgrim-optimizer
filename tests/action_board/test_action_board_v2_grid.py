@@ -769,6 +769,8 @@ def _the_sows_carrier(tmpl) -> str:
         _function(tmpl, "seatIndexOf"),
         _function(tmpl, "buildingById"),
         _function(tmpl, "heldBy"),
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "routeHeldNow"),
         _function(tmpl, "cloistersHeldNow"),
         _function(tmpl, "sowCarrierHeld"),
         _function(tmpl, "endsTurnsOfItsOwn"),
@@ -5129,6 +5131,132 @@ def _whole_turns():
     ]}
 
 
+def test_a_sow_the_seat_would_be_hiring_as_it_walked_is_not_a_sow_it_is_walking(tmpl, geo):
+    """Hiring is explicit on this board. A route building is taken on its card, in one of the
+    turn's three hire moments, and none of those moments is during a sow.
+
+    THE KOGGE IS WHY THIS IS KEYED ON THE PAYMENT. It opens the City spokes both ways and adds no
+    tile, so a Kogge sow can be spelled exactly like a plain one — same origin, same placements,
+    same node — and `given_up`, which gives the Cloisters away, says nothing at all. What the turn
+    PAYS FOR does: a route building among the payments is one the turn would be hiring as it
+    walked, and a seat that never pressed Hire is not walking that sow.
+
+    IT WAS AN IMPLIED HIRE, which this board does not have. Walk the route and every turn still
+    standing pays for the Kogge, so `hireIsImplied` read the hire as made, the card changed from
+    "Hire: 1 wheat" to "In use this turn", and the cost arrived without anybody pressing for it.
+
+    AND THE TWO BUILDINGS ARE THE ENGINE'S, not this page's opinion — see the guard below.
+
+    Falsify: drop the rule; apply it before anything is lifted, when the hire is still to come;
+    apply it to the seat that hired one; read somebody else's holding; or look only for the
+    Cloisters' omission, which a Kogge sow does not carry.
+    """
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+
+    def sown(pays=None):
+        name = "turn:sow:0:1:duty:1:action:produce_stone"
+        if pays:
+            name += ":sow_route_building:%s:from:market:hire_payments:%s=wheat" % (pays, pays)
+        fields = {"origin": 0, "route": [1], "selected_duty": 1, "resolution": "produce_stone"}
+        if pays:
+            fields["hire_payments"] = ((pays, "wheat"),)
+        return {"id": name, "answers": _as_answers(fields)}
+
+    pre = "\n".join([
+        # ONE WALK, TWO TURNS: a plain sow and the same sow hiring the Kogge as it goes. The node
+        # is identical, which is the whole difficulty — nothing in the walk tells them apart.
+        "var LIVE_TURN = %s;" % json.dumps([sown(), sown("kogge")]),
+        "var TITHE_SLOT = \"tithe\";",
+        "var DUTIES = {produce: {actionA: {engineAction: \"produce_stone\"}, actionB: null}};",
+        "function dutyOf(slug){ return DUTIES[slug]; }",
+        "function sowPos(slug){ return {produce: 1}[slug]; }",
+        "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
+                                      "lines": {},
+                                      "routeBuildings": geo.as_dict()["routeBuildings"],
+                                      "players": [{"id": "p1"}, {"id": "p2"}]}),
+        "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
+        "var BUILDINGS = {rows: [{id: \"kogge\", owner: null, hiredBy: null, donated: false},"
+        " {id: \"cloisters\", owner: null, hiredBy: null, donated: false}], round: 1};",
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},'
+        ' hand: [], lifted: false, pay: {}, hire: null, duty: null, slot: null,'
+        ' tithe: null, tax1: null, tax2: [], phase: GEO.sowPhase};',
+        'var WALK = {at: null, leaf: null};',
+        _hire_quiet(tmpl),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "sowKey"),
+        _walk_quiet(tmpl),
+        _function(tmpl, "chosenResolution"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _alloc_quiet(tmpl),
+        _walk_tree_from_the_offers(),
+    ])
+
+    got = _node(pre, """(function(){
+      function standing(){ return liveStillOffered().map(function(o){ return o.id; }); }
+      function hold(who){ BUILDINGS.rows[0].hiredBy = who; }
+      var out = {};
+      WALK.at = "0/1";
+      out.sameNode = Object.keys(idsUnder(WALK.at)).length;
+      out.noOmissionEither = LIVE_TURN.map(function(t){ return t.answers.walk.given_up; });
+      out.beforeLifting = standing();
+      S.lifted = true;
+      out.walkingWithout = standing();
+      hold(0);
+      out.walkingHaving = standing();
+      hold(1);
+      out.walkingSomebodyElses = standing();
+      return out;
+    })()""")
+
+    plain = "turn:sow:0:1:duty:1:action:produce_stone"
+    hired = plain + ":sow_route_building:kogge:from:market:hire_payments:kogge=wheat"
+
+    # ---- THE FIXTURE IS THE DIFFICULTY: one node, and no omission on either turn.
+    assert got["sameNode"] == 2, (
+        "the two turns are not reached by the same walk, which is the case this is about: %s"
+        % (got,))
+    assert got["noOmissionEither"] == [None, None], (
+        "a Kogge sow was given an omission, which is the Cloisters' signature and not its: %s"
+        % (got,))
+    # ---- BEFORE ANYTHING IS LIFTED THE HIRE IS STILL TO COME, so both sows stand.
+    assert sorted(got["beforeLifting"]) == sorted([plain, hired]), (
+        "a sow was taken away while the hire for it could still be made: %s"
+        % (got["beforeLifting"],))
+    # ---- AND ONCE SOWING HAS BEGUN, A SOW IT WOULD BE PAYING FOR IS NOT ONE IT IS WALKING.
+    assert got["walkingWithout"] == [plain], (
+        "the board is still holding a sow the seat would be hiring as it walked: %s"
+        % (got["walkingWithout"],))
+    # ---- AND THE SEAT THAT PRESSED HIRE KEEPS IT, which is what it paid for.
+    assert sorted(got["walkingHaving"]) == sorted([plain, hired]), (
+        "a Kogge taken before the sow bought nothing: %s" % (got["walkingHaving"],))
+    # ---- AND IT IS THE ACTING SEAT'S. Seat 2's Kogge is not seat 1's route.
+    assert got["walkingSomebodyElses"] == [plain], (
+        "somebody else's Kogge widened the acting seat's sow: %s"
+        % (got["walkingSomebodyElses"],))
+
+
+def test_the_route_buildings_are_the_engines_own(geo):
+    """The two buildings that carry a sow, held to the tuple the engine names them in.
+
+    THE LIST IS SPELLED IN `geometry.py` AND IT HAS TO BE. That file runs as a script with
+    nothing but the standard library on the path, which is its own guard's doing, so it cannot
+    import `pilgrim.rules.buildings` to read `ROUTE_BUILDING_IDS`. This is the other half of that
+    bargain: the engine's tuple is read HERE, where importing it costs nothing, and a third
+    building that carries a sow fails this instead of quietly never being refused.
+
+    Falsify: add one to the engine's tuple; drop one from the page's list; reorder either.
+    """
+    from pilgrim.rules.buildings import ROUTE_BUILDING_IDS
+
+    assert sorted(geo.as_dict()["routeBuildings"]) == sorted(ROUTE_BUILDING_IDS), (
+        "the board refuses a sow carried by a building the engine does not name, or misses one "
+        "the engine does: page %r, engine %r"
+        % (geo.as_dict()["routeBuildings"], sorted(ROUTE_BUILDING_IDS)))
+
+
 def test_the_players_question_about_a_waiting_sow_is_the_boards_own(tmpl, geo):
     """The turn player asks the live board whether a sow is waiting to be released. This is the
     guard on the question it asks, run against the page it asks it of.
@@ -5159,6 +5287,7 @@ def test_the_players_question_about_a_waiting_sow_is_the_boards_own(tmpl, geo):
         "function sowPos(slug){ return {produce: 1}[slug]; }",
         "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
                                       "lines": {},
+                                      "routeBuildings": ["cloisters", "kogge"],
                                       "players": [{"id": "p1"}, {"id": "p2"}]}),
         "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
         "var BUILDINGS = {rows: [{id: \"cloisters\", owner: null, hiredBy: null,"
@@ -5257,6 +5386,7 @@ def test_a_sow_carried_by_a_building_the_seat_has_not_got_is_not_a_sow_it_is_wal
         "function sowPos(slug){ return {produce: 1}[slug]; }",
         "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
                                       "lines": {},
+                                      "routeBuildings": ["cloisters", "kogge"],
                                       "players": [{"id": "p1"}, {"id": "p2"}]}),
         # THE SEAT WHOSE TURN IT IS, AND A CLOISTERS NOBODY HAS YET. The guard moves it between
         # the market, this seat and the other one; every assertion below is about whose it is.
