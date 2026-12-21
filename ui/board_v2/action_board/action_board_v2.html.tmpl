@@ -12185,11 +12185,16 @@ function allocSpaceState(space){
 // line telling the truth about a move that undid itself.
 // AN ORDINATION'S OWN QUESTION, WHICH IS HOW MANY STEPS AND OF WHICH KINDS.
 //
-// NO READING AND NO SERVER CALL, which is what makes this the lightest of the four. Taxation asks
-// the server for a duty value because no field of an action carries it; an ordination's ceiling
-// is the length of the longest turn still on offer, and that is on the wire already. An Infirmary
-// buying a third step changes which turns are offered, so the number follows without being asked
-// for.
+// THE COUNT NEEDS NO READING, which is what made this the lightest of the asked questions and is
+// still true of the half that matters. An ordination's ceiling is the length of the longest turn
+// still on offer, and that is on the wire already: an Infirmary buying a step changes which turns
+// are offered, so the number follows without being asked for.
+//
+// THE HEAD IS WHY THERE IS A READING NOW. "Ordination (DV 2 + 1 (Infirmary))" is a number no field
+// of an action carries -- it follows from strength, which is a comparison made after the sow --
+// so the question joins the readable ones and the line prints the value once it comes back. What
+// it must NOT do is take the count from there: what the tile is worth and what it will take are
+// two facts on this duty, and a village with nobody in it is where they come apart.
 function ordQuestion(){
   var said = chosenResolution();
   if (!LIVE_TURN || !said || said.unbuilt || said.resolution !== "ordination") return null;
