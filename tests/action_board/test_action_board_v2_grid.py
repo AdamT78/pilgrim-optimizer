@@ -610,6 +610,7 @@ def _name_quiet(tmpl) -> str:
         _function(tmpl, "nameReading"),
         _function(tmpl, "stoneCost"),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
         "if (typeof CATALOGUE === 'undefined') var CATALOGUE = {};",
         "if (typeof ACTIVITIES === 'undefined') var ACTIVITIES = {};",
@@ -732,6 +733,25 @@ def _hire_quiet(tmpl) -> str:
     ])
 
 
+def _the_held_bonus_quiet(tmpl) -> str:
+    """Which part of a reading the seat has bought, for a harness that built no board.
+
+    `dvText` reads it now, so every prelude that prints a duty value runs this whether it means
+    to or not. STUBBED AND NOT LIFTED for `_hire_quiet`'s reason: lifting `buildingHeldNow` drags
+    in the real `heldBy` and `buildingById`, and those read a building column these harnesses have
+    not built -- which is how a prelude with its own stubbed catalogue started answering "no such
+    building" for a card it had put there itself.
+
+    A SEAT WITH NO BOARD HOLDS NOTHING, which is what the stub says. Where a raise from a building
+    IS the subject, `_alloc_prelude` lifts the page's own.
+    """
+    return "\n".join([
+        "if (typeof buildingHeldNow === 'undefined')\n"
+        "  var buildingHeldNow = function(){ return false; };",
+        _function(tmpl, "heldBonus"),
+    ])
+
+
 def _the_sows_carrier_quiet() -> str:
     """The sow's carrier, for a harness whose subject is something else.
 
@@ -770,7 +790,7 @@ def _the_sows_carrier(tmpl) -> str:
         _function(tmpl, "buildingById"),
         _function(tmpl, "heldBy"),
         _function(tmpl, "paysFor"),
-        _function(tmpl, "routeHeldNow"),
+        _function(tmpl, "buildingHeldNow"),
         _function(tmpl, "cloistersHeldNow"),
         _function(tmpl, "sowCarrierHeld"),
         _function(tmpl, "endsTurnsOfItsOwn"),
@@ -16014,6 +16034,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
         _alms_absent(tmpl),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
         _function(tmpl, "taxLine"),
         "var LIVE_TURN = liveTurnOffers();",
@@ -17303,7 +17324,12 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _alms_absent(tmpl),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
+        # AND THE DUTY VALUE THE ACTING SEAT ACTUALLY COMMANDS, which the line counts against and
+        # the press is refused by: a bonus from a building nobody has hired is not bought yet.
+        _the_sows_carrier(tmpl), _function(tmpl, "heldBonus"),
+        _function(tmpl, "heldDutyValue"),
         _function(tmpl, "allocLine"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
@@ -17660,13 +17686,39 @@ def test_a_raised_duty_value_is_printed_as_arithmetic_and_counted_against(tmpl, 
     that cannot add up. "DV 1 + 1 (Infirmary)" is arithmetic the player can check against the
     tile in front of them and against their own panel, which is why the source is named too.
 
+    AND A RAISE FROM A BUILDING NOBODY HAS HIRED IS NOT THERE YET, which is what this guard mostly
+    says now. Hiring is explicit on this board: a duty value raised by a building the seat has not
+    taken is a bonus nobody has bought, so until Hire is pressed the head reads "DV 1" and the
+    count reads against one. Press Hire on the Infirmary and both halves change together -- they
+    read one answer, so the line cannot say "DV 1 + 1 (Infirmary)" over a count of one.
+
+    IT WAS AN IMPLIED HIRE. In `allocation_hire_infirmary_market_001` the engine offers six
+    one-move allocations that hire nothing and twenty-one two-move ones that ALL hire the
+    Infirmary. There is no second move without it -- so moving a second Acolyte WAS the hire, a
+    wheat left the stocks, and the only sentence saying so sat on a card nobody had to open.
+
+    AND AN ACTIVITY IS NOT A HIRE: the Alms House and the Road Engineer raise a duty value as
+    spaces on the player's own board, costing no press and nothing out of the stocks, so they
+    count from the first frame. The readings below drive both kinds for that reason.
+
     Falsify: count against the unraised value; print the total alone; drop the source; print the
-    bare id; put the silver before the raise.
+    bare id; put the silver before the raise; count a building nobody hired; refuse an activity's
+    raise; let the head and the count disagree.
     """
     raised = _node(_alloc_prelude(tmpl, geo), "(function(){"
         " var out = {};"
         " reading(1, 0, 1, 'infirmary');"
-        " out.opened = allocLine();"
+        # ---- NOBODY HAS HIRED THE INFIRMARY YET, so the raise is not the seat's.
+        " out.unhired = allocLine();"
+        " allocTake(ABBEY); allocPut('engraver');"
+        " out.unhiredOneIn = allocLine();"
+        " out.secondMoveShut = allocLiftable(ABBEY) && (allocTake(ABBEY),"
+        "   allocAllows('vestry'));"
+        " S.alloc = null; S.allocNet = {engraver: 1, abbey: -1};"
+        # ---- AND NOW IT IS HIRED ON ITS CARD, which is the press the move used to make by itself.
+        " BUILDINGS.rows.push({id: 'infirmary', owner: null, hiredBy: SEATS.actingSeat,"
+        "   donated: false});"
+        " out.opened = (S.allocNet = {}, allocLine());"
         " allocTake(ABBEY); allocPut('engraver');"
         " out.oneIn = allocLine();"
         " allocTake(ABBEY); allocPut('vestry');"
@@ -17691,6 +17743,15 @@ def test_a_raised_duty_value_is_printed_as_arithmetic_and_counted_against(tmpl, 
         " return out; })()")
 
     name = "Allocation"
+    # ---- UNTIL THE INFIRMARY IS HIRED THE RAISE IS NOT THERE: one head, one count, one answer.
+    assert raised["unhired"] == name + " (DV 1) — move an Acolyte (0/1)", (
+        "a raise from a building nobody hired is on the line: %r" % raised["unhired"])
+    assert raised["unhiredOneIn"] == name + " (DV 1) — move an Acolyte (1/1)", (
+        "the count was raised by a building nobody hired: %r" % raised["unhiredOneIn"])
+    assert raised["secondMoveShut"] is False, (
+        "the second move -- which only exists on a turn that hires the Infirmary -- was offered "
+        "to a seat that has not hired it, and making it would have made the hire")
+    # ---- AND ONCE IT IS HIRED, BOTH HALVES CHANGE TOGETHER.
     assert raised["opened"] == name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (0/2)", (
         "the raised line reads %r" % raised["opened"])
     assert raised["oneIn"] == name + " (DV 1 + 1 (Infirmary)) — move an Acolyte (1/2)"
@@ -17800,6 +17861,7 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "almsPress"),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
@@ -20259,6 +20321,7 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
         # pay no stock at all: the gate is "has this turn an answer of either kind".
         "var COSTS = %s;" % _decl(tmpl, "COSTS"),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
         _function(tmpl, "payQuestion"),
         _function(tmpl, "payReading"),
@@ -22126,6 +22189,7 @@ def test_the_donation_says_when_there_is_nothing_to_donate(tmpl, geo):
         _function(tmpl, "nameReading"),
         _function(tmpl, "stoneCost"),
         _function(tmpl, "dvSourceName"),
+        _the_held_bonus_quiet(tmpl),
         _function(tmpl, "dvText"),
         _function(tmpl, "nameLine"),
         "function at(resolution, offers){ RESOLUTION = {resolution: resolution};"

@@ -4981,7 +4981,7 @@ function heldBy(b, seatId){
 // HELD AND NOT IN EFFECT. heldBy asks "is it theirs", which is the question here: a hire is paid
 // for once and holds for the whole turn. inEffectFor would ask it through a window as well, and
 // the window is what this is already standing inside.
-function routeHeldNow(id){
+function buildingHeldNow(id){
   if (!GEO.players || !SEATS || SEATS.actingSeat === undefined) return false;
   var who = GEO.players[SEATS.actingSeat];
   return !!who && heldBy(buildingById(id), who.id);
@@ -4990,7 +4990,7 @@ function routeHeldNow(id){
 // AND THE CLOISTERS BY NAME, because the step beyond an empty hand is its own and no other
 // building's: the Kogge changes the ORDER a sow may be walked in and adds no tile to it.
 function cloistersHeldNow(){
-  return routeHeldNow("cloisters");
+  return buildingHeldNow("cloisters");
 }
 
 // AND WHETHER THIS TURN'S SOW IS ONE THE SEAT COULD STILL BE WALKING.
@@ -5003,7 +5003,7 @@ function sowCarrierHeld(t){
   // THE OMISSION IS THE CLOISTERS' SIGNATURE and is read first, because a seat that OWNS one
   // pays nothing: such a turn names no payment at all and there is nothing else to find it by.
   if (walked && walked.given_up !== null && walked.given_up !== undefined
-      && !routeHeldNow("cloisters")) return false;
+      && !buildingHeldNow("cloisters")) return false;
   // AND A ROUTE BUILDING THE TURN PAYS FOR IS ONE IT WOULD BE HIRING AS IT WALKED, which is the
   // one hire on this board that is not a press. Hiring is explicit here: it is taken on the
   // card, in one of the turn's three hire moments, and none of those moments is during the sow.
@@ -5014,7 +5014,7 @@ function sowCarrierHeld(t){
   // What the turn pays for does.
   for (i = 0; i < many.length; i++){
     id = many[i];
-    if (paysFor(t.answers.payment, id) && !routeHeldNow(id)) return false;
+    if (paysFor(t.answers.payment, id) && !buildingHeldNow(id)) return false;
   }
   return true;
 }
@@ -11700,9 +11700,50 @@ function dvSourceName(source){
   return (said && said.name) || null;
 }
 
+// WHAT THE ACTING SEAT'S DUTY VALUE ACTUALLY IS, which is not always what the reading says.
+//
+// THE READING IS PROJECTED FROM A TURN. `_effective_duty_value` says so in its own words: a duty
+// value is raised "from a special activity, a building a seat already owns, or one the action
+// HIRES". The third of those is a hire nobody has pressed -- the turn that raised the value is
+// the turn that takes the building -- and hiring is explicit on this board.
+//
+// SO A BONUS FROM A BUILDING NOBODY HAS TAKEN IS A BONUS NOBODY HAS BOUGHT, and the value to
+// count against is the base one. Press Hire on it and the raised value is yours.
+//
+// MEASURED, AND THE CASE IS REAL: in `allocation_hire_infirmary_market_001` the engine offers six
+// one-move allocations that hire nothing and twenty-one two-move ones that ALL hire the Infirmary.
+// There is no second move without the hire, so moving a second Acolyte WAS the hire -- a wheat
+// left the player's stocks and the only sentence saying so was on a card they had no reason to
+// open.
+//
+// AN ACTIVITY IS NOT A HIRE. The Alms House raises its own duty value as a special activity,
+// which costs no press and nothing from the stocks, so it counts from the first frame. The
+// catalogue is what tells the two apart, exactly as dvSourceName reads it.
+//
+// AND NO READING IS NO ANSWER, not a value of zero: null says "nothing to count against yet",
+// and the one caller that spends it says what to do about that.
+function heldBonus(held){
+  var raised = held && held.bonus && held.bonus.amount > 0 ? held.bonus : null;
+  if (!raised) return null;
+  // AN ACTIVITY IS NOT A HIRE. The Alms House and the Road Engineer raise a duty value as spaces
+  // on the player's own board -- no press, nothing out of the stocks -- so they count from the
+  // first frame. The catalogue is what tells a building from one of those, exactly as
+  // dvSourceName reads it to put a name on either.
+  if (!CATALOGUE[raised.source]) return raised;
+  return buildingHeldNow(raised.source) ? raised : null;
+}
+
+// AND THE VALUE THAT FOLLOWS FROM IT. Both halves of the line read this one answer, so the head
+// and the count cannot disagree: "DV 1 + 1 (Infirmary)" over a count of one would be the board
+// contradicting itself in the same sentence.
+function heldDutyValue(held){
+  if (!held) return null;
+  return heldBonus(held) ? held.effective : held.value;
+}
+
 function dvText(held){
   var shown = String(held.value);
-  var raised = held.bonus && held.bonus.amount > 0 ? held.bonus : null;
+  var raised = heldBonus(held);
   if (raised){
     var named = dvSourceName(raised.source);
     shown = (named ? GEO.lines.dutyValueBonus : GEO.lines.dutyValueBonusUnnamed)
@@ -12015,7 +12056,22 @@ function allocAllows(space){
   // started" is not a turn. It is not a turn. It is the way out of one, and the confirm already
   // refuses it.
   if (!allocAny(want)) return true;
-  for (i = 0; i < q.live.length; i++) if (allocSamePairs(q.live[i].answers.allocation, want)) return true;
+  // AND NOT PAST WHAT THE SEAT'S OWN DUTY VALUE BUYS. An arrangement the engine offers only on a
+  // turn that hires the building raising the value is an arrangement that would make the hire by
+  // making the move -- see heldDutyValue. The press is refused rather than the hire implied,
+  // which is this file's standing answer to a control that can be pressed into something no turn
+  // the player has chosen holds.
+  //
+  // UNTIL THE READING ARRIVES THE OFFERS DECIDE, as they did before this. The line says "reading
+  // the duty value" in that moment and the fetch is at human speed; a board that refused every
+  // move while it waited would be worse than the gap, which is measured in the hundreds of
+  // milliseconds and closes by itself.
+  var most = heldDutyValue(allocReading());
+  for (i = 0; i < q.live.length; i++){
+    if (!allocSamePairs(q.live[i].answers.allocation, want)) continue;
+    if (most !== null && q.live[i].allocCost > most) continue;
+    return true;
+  }
   return false;
 }
 
@@ -12382,7 +12438,7 @@ function allocLine(){
   // An Infirmary buys a third move, and 411 offers in the corpus spend more moves than the
   // unraised duty value -- every one of them would have read "(2/1)" here.
   return name + " (" + dv + ") — " + GEO.lines.allocMove
-       + " (" + allocCost() + "/" + held.effective + ")";
+       + " (" + allocCost() + "/" + heldDutyValue(held) + ")";
 }
 
 // WHAT THE ARRANGEMENT COSTS, read off the turn it names.
