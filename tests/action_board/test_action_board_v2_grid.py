@@ -11864,18 +11864,29 @@ def test_the_three_moments_a_hire_may_be_taken_in_are_the_engines_own(tmpl):
     # NOT THE WINDOWS ALONE ANY MORE. The Confession Box is hired in the round end's own sequence
     # and in no moment of a turn, so it is in no window on purpose -- and a building in neither
     # place would still be one the board can never explain, which is what this guards.
+    #
+    # AND THE WAGON YARD IS THE THIRD ANSWER. It frees a hire, so hiring it was paying for the
+    # thing that means not paying; it is in no window because it cannot be hired at all, which
+    # the recording says in a set of its own.
     everywhere = set()
     for name in rec["hire_window_names"]:
         everywhere |= set(rec["hire_windows"][name])
     outside = set(rec.get("hired_outside_a_turn") or [])
+    never = set(rec.get("not_hired_at_all") or [])
     assert outside, "the recording names nothing as hired outside a turn, and the Box is"
+    assert never, "the recording names nothing as never hired, and the Wagon Yard is"
     cat = json.loads((ROOT / "configs" / "buildings.json").read_text(encoding="utf-8"))
     ids = {str(e["id"]) for e in cat["catalogue"]}
-    assert everywhere | outside == ids, (
-        "the windows and the buildings hired outside a turn do not cover the catalogue, so some "
-        "building has no moment at all: %s" % sorted((everywhere | outside) ^ ids))
+    assert everywhere | outside | never == ids, (
+        "the windows, the buildings hired outside a turn and the ones never hired do not cover "
+        "the catalogue, so some building has no answer at all: %s"
+        % sorted((everywhere | outside | never) ^ ids))
     assert not everywhere & outside, (
         "%s is in a window of a turn AND hired outside one" % sorted(everywhere & outside))
+    assert not everywhere & never, (
+        "%s is in a window of a turn AND named as never hired" % sorted(everywhere & never))
+    assert not outside & never, (
+        "%s is hired outside a turn AND named as never hired" % sorted(outside & never))
 
     # ---- WHERE THE TURN STANDS, RUN OVER THE STATES A TURN PASSES THROUGH.
     out = _node("\n".join([

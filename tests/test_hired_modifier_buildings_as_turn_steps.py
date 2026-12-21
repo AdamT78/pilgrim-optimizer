@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.actions import BuildingActivationStep, FullTurnAction
+from pilgrim.rules.buildings import hire_windows_for
 from pilgrim.model.enums import EventType, PlayerId
 from pilgrim.rules.transition import apply_action, apply_turn_step, legal_actions, turn_steps
 
@@ -286,48 +287,42 @@ def test_paid_bank_hire_pays_first_then_changes_the_later_transaction() -> None:
     )
 
 
-def test_hired_wagon_yard_only_grants_free_hires_after_its_step() -> None:
-    scenario = load_scenario("scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json")
+def test_a_wagon_yard_cannot_be_hired_from_a_market_or_from_a_player() -> None:
+    """REWRITTEN. These two guards pinned the hire this change removes.
 
-    assert not any(
-        action.free_hire_enabler_building_id == "wagon_yard"
-        for action in legal_actions(scenario.state, scenario.config)
-        if isinstance(action, FullTurnAction)
-    )
+    THEY SAID IT WELL AND THE RULE WENT. One held that a hired Wagon Yard grants its free hires
+    only after its own step is taken, one that the hire pays its market or its opponent like any
+    other, and a third that the hire is paid BEFORE the free hire it enables -- an ordering with
+    nothing left to order. All three were true of a move nobody should ever make: you paid to hire
+    the building whose effect is not paying for a building, and whatever it then freed could have
+    been paid for directly at the same price.
 
-    after = apply_turn_step(
-        scenario.state,
-        scenario.config,
-        _activation_step(scenario.state, scenario.config, "wagon_yard"),
-    )
-    step = _activation_step(after, scenario.config, "scriptorium")
+    SO THERE IS NO STEP AND NO WINDOW. `NOT_HIRED_AT_ALL` is the rule and this is it from the
+    outside: in a position where an opponent owns one and in a position where one sits in the
+    market, nothing offers it, nothing frees anything, and the Wagon Yard is in none of the
+    turn's three hire moments.
 
-    assert step.source == "market"
-    assert step.hire_payment is None
-    assert not any(
-        action.free_hire_enabler_building_id == "wagon_yard"
-        and action.free_hire_target_building_id == "scriptorium"
-        for action in legal_actions(after, scenario.config)
-        if isinstance(action, FullTurnAction)
-    )
+    Falsify: offer its hire again from either source; put it back in a window; let a seat who does
+    not own one free a hire with it.
+    """
+    for path in (
+        "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json",
+        "scenarios/wagon_yard_market_not_hireable_001.json",
+    ):
+        scenario = load_scenario(path)
+        offered = [
+            step for step in turn_steps(scenario.state, scenario.config)
+            if step.building_id == "wagon_yard"
+        ]
+        assert not offered, "%s still offers the Wagon Yard as a step: %s" % (path, offered)
+        assert not any(
+            action.free_hire_enabler_building_id == "wagon_yard"
+            for action in legal_actions(scenario.state, scenario.config)
+            if isinstance(action, FullTurnAction)
+        ), "%s frees a hire with a Wagon Yard the acting seat does not own" % path
 
-
-def test_hired_wagon_yard_pays_its_opponent_and_market_sources() -> None:
-    opponent = load_scenario("scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json")
-    after_opponent = apply_turn_step(
-        opponent.state,
-        opponent.config,
-        _activation_step(opponent.state, opponent.config, "wagon_yard"),
-    )
-    _assert_opponent_hire_payment(opponent.state, after_opponent, building_id="wagon_yard")
-
-    market = load_scenario("scenarios/wagon_yard_market_not_hireable_001.json")
-    after_market = apply_turn_step(
-        market.state,
-        market.config,
-        _activation_step(market.state, market.config, "wagon_yard"),
-    )
-    _assert_market_hire_pays_bank(after_market, building_id="wagon_yard")
+    assert hire_windows_for("wagon_yard") == (), (
+        "the Wagon Yard is back in a hire window, so a board would offer the press again")
 
 
 def test_owned_wagon_yard_is_free_immediate_and_step_free() -> None:
@@ -362,32 +357,3 @@ def test_wagon_yard_hire_window_closes_after_resolution() -> None:
     assert not [step for step in turn_steps(_pre_resolution_state(scenario), scenario.config) if step.building_id == "wagon_yard"]
 
 
-def test_hired_wagon_yard_pays_before_its_free_hire() -> None:
-    scenario = load_scenario("scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json")
-    after_hire = apply_turn_step(
-        scenario.state,
-        scenario.config,
-        _activation_step(scenario.state, scenario.config, "wagon_yard"),
-    )
-    after_free_hire = apply_turn_step(
-        after_hire,
-        scenario.config,
-        _activation_step(after_hire, scenario.config, "scriptorium"),
-    )
-    action = next(
-        action
-        for action in legal_actions(after_free_hire, scenario.config)
-        if isinstance(action, FullTurnAction) and action.effective_acolyte_building_id == "scriptorium"
-    )
-    result = apply_action(after_free_hire, action, scenario.config)
-    events = _building_hires(result.state)
-    wagon_event = next(event for event in events if dict(event.details)["building_id"] == "wagon_yard")
-    scriptorium_event = next(
-        event for event in events if dict(event.details)["building_id"] == "scriptorium"
-    )
-
-    assert after_hire.player_state(PlayerId.PLAYER_ONE).resources.wheat == 0
-    assert after_free_hire.player_state(PlayerId.PLAYER_ONE).resources.wheat == 0
-    assert dict(wagon_event.details)["payee"] == "player_two"
-    assert dict(scriptorium_event.details)["payee"] == "none"
-    assert dict(scriptorium_event.details)["amount"] == 0

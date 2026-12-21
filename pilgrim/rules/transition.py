@@ -43,6 +43,7 @@ from pilgrim.rules.buildings import (
     BUILDING_SCRIPTORIUM as _BUILDING_SCRIPTORIUM,
     BUILDING_WAGON_YARD as _BUILDING_WAGON_YARD,
     HIRED_MODIFIER_BUILDING_IDS as _HIRED_MODIFIER_BUILDING_IDS,
+    NOT_HIRED_AT_ALL as _NOT_HIRED_AT_ALL,
     ROUTE_BUILDING_CLOISTERS as _ROUTE_BUILDING_CLOISTERS,
     ROUTE_BUILDING_KOGGE as _ROUTE_BUILDING_KOGGE,
     BuildingAbilitySource,
@@ -5024,6 +5025,13 @@ def _legal_modifier_building_hire_steps(
         return ()
     steps: list[BuildingActivationStep] = []
     for building_id in _HIRED_MODIFIER_BUILDING_IDS:
+        # AND THE WAGON YARD IS NOT AMONG THEM ANY MORE, though it is in the modifier list: its
+        # effect is a free hire, so paying to hire it is paying for the thing that means not
+        # paying, and whatever it then frees could have been paid for directly at the same price.
+        # See NOT_HIRED_AT_ALL. Its own effect reaches a turn through
+        # `_legal_wagon_yard_free_hire_options` and needs no step of its own.
+        if building_id in _NOT_HIRED_AT_ALL:
+            continue
         source = building_ability_source(
             state,
             config,

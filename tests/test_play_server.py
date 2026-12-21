@@ -8126,15 +8126,18 @@ def test_map_building_payload_carries_its_construct_cost_but_not_after_construct
     ("scenario_path", "building_id"),
     (
         ("scenarios/guild_active_move_merchant_001.json", "guild"),
-        (
-            "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json",
-            "wagon_yard",
-        ),
     ),
 )
 def test_committed_spent_activation_tiles_keep_the_already_used_status(
     scenario_path: str, building_id: str
 ) -> None:
+    """A tile whose activation has been committed says so rather than going quiet.
+
+    IT USED TO BE TWO CASES AND THE SECOND HAS NO SUBJECT. The Wagon Yard's was a hired one, taken
+    through its own activation step, and the Wagon Yard cannot be hired any more -- see
+    NOT_HIRED_AT_ALL. Nothing in the game now reaches a committed Wagon Yard step for this to be
+    about: an owner's free hire is carried on the turn rather than taken as a step of its own.
+    """
     tile = _committed_activation_tile(scenario_path, building_id)
 
     assert tuple(tile[field] for field in ("reason", "greyed", "status_text")) == (

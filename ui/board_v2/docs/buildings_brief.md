@@ -249,10 +249,11 @@ The board reads the hire list for the hire and the ability lists for everything 
 means **before** the acolytes come up; from the first one lifted to the last one down there is no
 hire moment at all, and `hireMoment()` answers null there.
 
-How many buildings are open at each moment: **11 before the sow, 18 after it, 3 at the end of
-the turn.** Guild and Wagon Yard are in all three. (It read 9 and 4 until the lists were read
-again in December 2026; the numbers here are now printed from
-`HIRE_WINDOW_BUILDING_IDS` rather than remembered.)
+How many buildings are open at each moment: **10 before the sow, 17 after it, 2 at the end of
+the turn.** The Guild is the only one in all three. (It read 9 and 4 until the lists were read
+again in December 2026, and 11/18/3 until the Wagon Yard left every window -- it frees a hire, so
+hiring it was paying for the thing that means not paying. See `NOT_HIRED_AT_ALL`. The numbers here
+are held against `HIRE_WINDOW_BUILDING_IDS` by a test rather than remembered.)
 
 ---
 
@@ -495,16 +496,24 @@ KIND of step a card uses is the whole of what decides how the board asks for it.
 
 | how it reaches a turn | the field | buildings |
 | --- | --- | --- |
-| a step that asks nothing further | `BuildingActivationStep` | bank, customs_house, guild, pulpit, scriptorium, wagon_yard |
+| a step that asks nothing further | `BuildingActivationStep` | bank, customs_house, guild, pulpit, scriptorium |
 | a step that asks **where** | `BuildingRelocationStep` | dormitory, inquisition, library |
 | a step that asks **which way and how much** | `BuildingConversionStep` | brewery, grain_store, indulgences, stone_yard |
 | a field on the duty action | `hired_building_id` | chapel, chapter_house, infirmary, mill, mint, quarry, well |
 | a field on the sow | `sow_route_building_id`, and a secondary | cloisters, kogge |
 | a field on the taxation | `taxation_majority_building_id` | customs_house |
+| the enabler of a free hire | `free_hire_enabler_building_id` | wagon_yard |
 
 Three cards appear in more than one row. The Bank is both a step and a payment on a turn; the
 Customs House is a step and a field on the taxation; Kogge and Cloisters are the sow's and are
 also paid for on the action that carries them.
+
+**AND THE WAGON YARD IS IN A ROW OF ITS OWN BECAUSE IT IS NOT HIRED AT ALL.** It was a step like
+the other three modifiers until December 2026, when hiring it stopped being offered: its effect is
+that a hire costs nothing, so paying to hire it was paying for the thing that means not paying,
+and whatever it then freed could have been paid for directly at the same price. `NOT_HIRED_AT_ALL`
+is the rule. What reaches a turn now is its OWNER's free hire, which is not a hire of the Wagon
+Yard but the reason something else was not paid for -- and that is a different kind of row.
 
 **Two of the catalogue reach a turn in no way at all, and each for its own reason.** The
 Confession Box is hired in the round end's own sequence rather than in anybody's turn —

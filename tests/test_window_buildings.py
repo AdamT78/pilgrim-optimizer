@@ -90,8 +90,17 @@ def test_every_single_act_the_corpus_offers_is_named_in_the_set() -> None:
         "%s trades and is named as an act" % sorted(traded & SINGLE_ACT_BUILDING_IDS)
     )
     # ---- AND THE SET MAY NAME A CARD THE CORPUS NEVER REACHES, which is the point of it being a
-    # set: Library acts only once a resolution is committed and no scenario here stands there.
-    assert SINGLE_ACT_BUILDING_IDS - acted == frozenset({"library"}), (
+    # set, and each one needs its own reason.
+    #
+    # LIBRARY acts only once a resolution is committed and no scenario here stands there.
+    #
+    # THE WAGON YARD IS A DIFFERENT CASE AND THE MORE INTERESTING ONE. It is in the set because its
+    # own effect is taken in the card's corner, which is what the set is for -- and it appears in
+    # no enumeration because that effect is not a step at all: it is a free hire, carried on the
+    # turn it pays for. It cannot be hired either, since paying for the building whose effect is
+    # not paying was a move nobody should make. So the corner is the only way to it, and the
+    # corpus has nothing to show.
+    assert SINGLE_ACT_BUILDING_IDS - acted == frozenset({"library", "wagon_yard"}), (
         "the set names %s beyond what the corpus offers; each one needs a reason"
         % sorted(SINGLE_ACT_BUILDING_IDS - acted)
     )
