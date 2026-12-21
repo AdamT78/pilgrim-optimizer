@@ -19692,6 +19692,11 @@ def test_the_ordination_line_carries_its_duty_value_like_every_other_head(tmpl, 
     that waits for a reading goes quiet at a moment it already has something true to say, and the
     count needs no reading at all.
 
+    AND EVERY READING BELOW IS ONE THE ENGINE CAN ANSWER. A base duty value is 2 at a majority
+    and 1 otherwise -- `duty_value_and_silver_cost` has no third answer -- so three is only ever
+    two and a raise, and a fixture reading a bare three would be this guard inventing a position
+    and then agreeing with itself about it. The assertion under the readings holds that.
+
     Falsify: leave the head bare; let the count follow the reading instead of the offers; print a
     raise from a building nobody hired; wait for the reading before saying anything.
     """
@@ -19728,9 +19733,10 @@ def test_the_ordination_line_carries_its_duty_value_like_every_other_head(tmpl, 
       out.unhired = ordLine();
       hold(0);
       out.hired = ordLine();
-      // ---- AND A TILE WORTH MORE THAN THE OFFERS WILL TAKE SAYS BOTH NUMBERS. Three to spend
-      // and two steps on offer, which is the shape an empty village leaves.
-      reading(3, 0, null);
+      // ---- AND A TILE WORTH MORE THAN THE OFFERS WILL TAKE SAYS BOTH NUMBERS. A majority's two
+      // raised to three by the Infirmary, with two steps on offer -- the shape an empty village
+      // or a short purse leaves.
+      reading(2, 1, "infirmary");
       out.worthMoreThanItTakes = ordLine();
       return out;
     })()""")
@@ -19746,9 +19752,16 @@ def test_the_ordination_line_carries_its_duty_value_like_every_other_head(tmpl, 
         "the hired raise does not read as arithmetic: %r" % got["hired"])
     # ---- AND THE COUNT NEVER FOLLOWED THE READING: two is what the offers take and three is
     # what the tile is worth, which is the whole reason this duty's count is the offers' own.
-    assert got["worthMoreThanItTakes"] == "Ordination (DV 3) — Ordain (1/2)", (
+    assert got["worthMoreThanItTakes"] == "Ordination (DV 2 + 1 (Infirmary)) — Ordain (1/2)", (
         "the count was taken from the reading rather than from the offers: %r"
         % got["worthMoreThanItTakes"])
+    # ---- AND THE FIXTURES ABOVE ARE POSITIONS THE ENGINE CAN REACH. A bare "(DV 3)" was in this
+    # guard until it was pointed out that no tile is worth three: three is two and a raise, always.
+    from pilgrim.rules.duties import DutyStrength, duty_value_and_silver_cost
+
+    assert max(duty_value_and_silver_cost(one)[0] for one in DutyStrength) == 2, (
+        "a tile can be worth more than two on its own now, so the readings above no longer say "
+        "what they were written to say")
     # ---- AND THE READING IS ACTUALLY ASKED FOR. The harness above puts one in by hand, which a
     # board that never fetched one would pass just as happily -- so the one wiring this rests on
     # is read out of the page: the ordination's question is among the readable ones now.
