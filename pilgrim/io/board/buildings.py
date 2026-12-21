@@ -22,6 +22,7 @@ from pilgrim.rules.buildings import (
     HIRE_WINDOW_NAMES,
     HIRED_OUTSIDE_A_TURN,
     ROUTE_BUILDING_IDS,
+    SINGLE_ACT_BUILDING_IDS,
     START_OF_TURN_BUILDING_IDS,
     building_ability_in_turn,
 )
@@ -36,7 +37,7 @@ from pilgrim.rules.transition import _pilgrimage_site_index_for_round_number
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route",
+    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route", "single_act",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
                  "season_site_index")
 
@@ -53,6 +54,7 @@ def _engine() -> Engine:
         start_of_turn=frozenset(START_OF_TURN_BUILDING_IDS),
         end_of_turn=frozenset(END_OF_TURN_BUILDING_IDS),
         route=frozenset(ROUTE_BUILDING_IDS),
+        single_act=frozenset(SINGLE_ACT_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
         hired_outside_a_turn=frozenset(HIRED_OUTSIDE_A_TURN),
@@ -272,6 +274,16 @@ def capture(state, config, eng: Engine) -> dict:
         # House, Scriptorium and the Bank, which are not about the sow at all; the two that are
         # is exactly what the engine's route set holds.
         "route_buildings": sorted(eng.route),
+        # AND WHOSE EFFECT IS ONE ACT RATHER THAN A TRADE, which is a question about the CARD and
+        # not about the position -- so it travels as a set like the three above. A card taken
+        # whole is pressed in its own corner; a trade is answered in a row of buttons, and the
+        # board has to know which it is drawing before the position offers either.
+        #
+        # IT IS NEEDED EXACTLY WHERE NOTHING IS ON OFFER. A Dormitory whose window has passed
+        # offers no step at all, and the corner still has to say "this is yours to take, but not
+        # now" rather than going empty -- which it cannot say from an enumeration that is empty
+        # for both reasons at once. See SINGLE_ACT_BUILDING_IDS.
+        "single_act_buildings": sorted(eng.single_act),
         # AND WHEN A HIRE IS STILL WORTH MAKING, which is the same kind of fact as the three
         # above and travels for the same reason: the moments it names are the board's -- before
         # the acolytes are up, after the sow and before the action, after the action is confirmed

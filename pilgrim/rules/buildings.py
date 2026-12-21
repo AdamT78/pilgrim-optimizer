@@ -47,6 +47,8 @@ BUILDING_SCRIPTORIUM = "scriptorium"
 BUILDING_CUSTOMS_HOUSE = "customs_house"
 BUILDING_BANK = "bank"
 BUILDING_WAGON_YARD = "wagon_yard"
+BUILDING_GUILD = "guild"
+BUILDING_PULPIT = "pulpit"
 HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
     BUILDING_SCRIPTORIUM,
     BUILDING_CUSTOMS_HOUSE,
@@ -67,6 +69,35 @@ HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
 # See ui/board_v2/docs/buildings_brief.md section 12.
 START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
 END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
+
+# WHOSE EFFECT IS ONE ACT RATHER THAN A TRADE.
+#
+# A SINGLE ACT IS TAKEN WHOLE AND ASKS NOTHING FURTHER ABOUT ITSELF. The Merchant moves on a
+# tile; an ability is hired for the rest of the turn; an acolyte changes place. A TRADE asks two
+# more questions before it means anything -- which way, and how much -- so the Grain Store, the
+# Stone Yard, Indulgences and the Brewery are steps as well and are not in this set.
+#
+# WHY THE DISTINCTION IS WORTH A NAME. Both arrive as committed steps and the engine treats them
+# alike; what differs is how much of the step the player still has to say. A trade needs a row of
+# presses to say it in; an act needs one press, and the card's own corner is where the board puts
+# it. A relocation sits here with the acts because its one further question is WHERE, which is
+# answered on the board itself rather than in a row of buttons.
+#
+# IT IS A LIST AND IT IS GUARDED AGAINST THE ENUMERATION. `turn_steps` decides what a position
+# offers and could be asked instead, but only ABOUT A POSITION -- and the question here is asked
+# of a card whose window has passed, which is exactly when the enumeration offers nothing. A set
+# is how a card says "this is mine to take" when nothing is on offer to prove it. See
+# tests/test_window_buildings.py, which reads every step the corpus enumerates and fails if one
+# of them names a building this set has left out.
+SINGLE_ACT_BUILDING_IDS: frozenset[str] = frozenset(
+    {
+        BUILDING_GUILD,
+        BUILDING_PULPIT,
+        *HIRED_MODIFIER_BUILDING_IDS,
+        *START_OF_TURN_BUILDING_IDS,
+        *END_OF_TURN_BUILDING_IDS,
+    }
+)
 
 # A PERMITTER'S EFFECT IS A PERMISSION, NOT AN ACT. Using one does not spend it: it widens what
 # the rest of the turn may do, so a second look must find it still in effect rather than already

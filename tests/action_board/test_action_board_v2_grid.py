@@ -4504,13 +4504,19 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
     the step goes; a player who DOES hold it has nothing to buy, so the corner carries the bolt --
     its own effect, taken now -- and that sends the step from own_active.
 
-    AND A HOLDER WITH NOTHING TO TAKE KEEPS AN EMPTY CORNER, which is what a held card has always
-    drawn: hireableNow refuses a building already yours, and a mark that appeared there for every
-    building you own would be a press for nothing on most of them.
+    AND A HOLDER WITH NOTHING TO TAKE KEEPS THE BOLT AND WEARS IT GREY, which is the rule the
+    hire mark beside it has kept since it was built. An empty corner cannot say "not now": the
+    Dormitory's window shuts the moment the acolytes come up, and a corner that empties itself
+    there says nothing at all on a card that has something to say.
+
+    AND WHICH MARK IS A QUESTION ABOUT THE CARD. A card taken whole carries the bolt for whoever
+    holds it; a card traded with carries the hire mark and greys, as every held card did before
+    the bolt existed. The set says which is which -- see singleActCard -- so a held Brewery does
+    not sprout a press for an effect its row is already asking about.
 
     Falsify: ask only the turns, which greys the Guild for ever; draw the hire mark over a holder;
-    draw the bolt for a stranger; send a hire where a step is what takes it; put a mark on a
-    holder with no step to take.
+    draw the bolt for a stranger; send a hire where a step is what takes it; empty the corner of a
+    holder with no step to take; put the bolt on a card that is traded with.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -4519,7 +4525,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "           marks: {pad: 4}, ribbon: {radius: 3}};",
         "var CONTROLS = {hire: {name: 'Hire Building'}, use: {name: 'Use this building'}};",
         "var IMAGES = {'control:hire': 'hire.webp', 'control:use': 'bolt.webp'};",
-        "var BUILDINGS = {hiredOutsideATurn: []};",
+        "var BUILDINGS = {hiredOutsideATurn: [], singleAct: ['guild']};",
         "var MINE = false, TOOK = [], SENT = [];",
         # THE OFFERS SAY NO TURN HIRES IT, which is the Guild's own position and the whole point.
         "function hireableNow(){ return !MINE; }",
@@ -4527,6 +4533,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "function heldBy(){ return MINE; }",
         "function takeHireOf(id){ TOOK.push(id); }",
         "function takeStepOf(id, mine){ SENT.push(id + (mine ? ':own' : ':market')); }",
+        _function(tmpl, "singleActCard"),
         "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
         "var LIVE_STEPS = [];",
         "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
@@ -4542,7 +4549,8 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "  if (parent) parent.kids.push(n); return n; }",
         _function(tmpl, "hiredOutsideATurn"),
         _function(tmpl, "drawHirePress"),
-        "function draw(mine, steps){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
+        "function draw(mine, steps, traded){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
+        "  BUILDINGS.singleAct = traded ? [] : ['guild'];"
         "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
         "  drawHirePress(frame, {width: 300, height: 300}, {id: 'guild'});"
         "  var ground = frame.kids[0];"
@@ -4562,6 +4570,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
               " payment: 'wheat'}]")
     got = _node(pre, "({ stranger: draw(false, %s), holder: draw(true, %s),"
                      "   holderWithNothing: draw(true, []),"
+                     "   holderOfATradedCard: draw(true, [], true),"
                      "   strangerWithNothing: draw(false, []),"
                      "   holderWithBoth: draw(true, %s.concat(%s)),"
                      "   strangerWithBoth: draw(false, %s.concat(%s)),"
@@ -4581,10 +4590,26 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "the holder's mark is not drawn with its own cut: %r" % got["holder"]["art"])
     assert got["holder"]["sent"] == ["guild:own"], (
         "the holder's press did not send their own step: %s" % (got["holder"],))
-    # ---- AND NEITHER MARK APPEARS WITH NOTHING BEHIND IT.
-    assert got["holderWithNothing"] is None, (
-        "a card already yours with nothing to take drew a press for nothing: %s"
+    # ---- AND A HOLDER WITH NOTHING TO TAKE KEEPS THE BOLT, GREY. Not absent: the corner has to
+    # be able to say "this is yours to take, and not now", which an empty one cannot.
+    assert got["holderWithNothing"] is not None, (
+        "a card already yours with nothing to take lost its corner altogether")
+    assert got["holderWithNothing"]["mark"] == "use", (
+        "the greyed mark on a held card is not the bolt: %s" % (got["holderWithNothing"],))
+    assert "off" in got["holderWithNothing"]["cls"], (
+        "a holder with no step on offer was given a live press: %s"
         % (got["holderWithNothing"],))
+    assert got["holderWithNothing"]["sent"] == [] and got["holderWithNothing"]["took"] == [], (
+        "a greyed bolt still did something when it was pressed: %s"
+        % (got["holderWithNothing"],))
+    # ---- AND A CARD TRADED WITH KEEPS THE HIRE MARK IT HAS ALWAYS HAD. Its effect is answered in
+    # the row, so a bolt in the corner would be a second press for one decision.
+    assert got["holderOfATradedCard"]["mark"] == "hire", (
+        "a held card that is traded with was given the bolt: %s"
+        % (got["holderOfATradedCard"],))
+    assert "off" in got["holderOfATradedCard"]["cls"], (
+        "a held card that is traded with was given a live hire press: %s"
+        % (got["holderOfATradedCard"],))
     # ---- AND EACH TAKES THE STEP THAT IS THEIRS WHERE BOTH ARE ON OFFER AT ONCE.
     assert got["holderWithBoth"]["sent"] == ["guild:own"], (
         "a holder was sent a stranger's step: %s" % (got["holderWithBoth"],))
@@ -5698,6 +5723,35 @@ def test_the_route_buildings_are_the_engines_own(geo):
         "the board refuses a sow carried by a building the engine does not name, or misses one "
         "the engine does: page %r, engine %r"
         % (geo.as_dict()["routeBuildings"], sorted(ROUTE_BUILDING_IDS)))
+
+
+def test_the_cards_taken_whole_are_the_engines_own(tmpl):
+    """Which cards carry the bolt is the engine's list, carried across the seam and not retyped.
+
+    TWO HALVES, AND A RENAME BREAKS EITHER. The projection publishes the engine's set under
+    `single_act_buildings`; the page reads that key into `BUILDINGS.singleAct` and asks it with
+    singleActCard. A page reading a key the projection stopped publishing would default to an
+    empty list and every bolt on the board would quietly become a hire mark -- no error, no
+    failing draw, just the Guild going back to being unreachable before the sow.
+
+    THE RECORDING IS READ AS WELL AS THE CONSTANT, because a committed recording is what the
+    page is actually handed when nothing is being served.
+
+    Falsify: rename the key on either side; drop a building from the set; let the recording go
+    stale against the engine.
+    """
+    from pilgrim.rules.buildings import SINGLE_ACT_BUILDING_IDS
+
+    recorded = json.loads(
+        (pathlib.Path("ui/board_v2/buildings/recordings/building_state.json"))
+        .read_text(encoding="utf-8"))
+    assert recorded["single_act_buildings"] == sorted(SINGLE_ACT_BUILDING_IDS), (
+        "the recording the page is handed does not carry the engine's set: %r against %r"
+        % (recorded["single_act_buildings"], sorted(SINGLE_ACT_BUILDING_IDS)))
+    assert "singleAct: rec.single_act_buildings" in tmpl, (
+        "the page does not read the cards taken whole out of the payload any more")
+    assert "BUILDINGS.singleAct" in tmpl, (
+        "nothing on the page asks which cards are taken whole")
 
 
 def test_the_players_question_about_a_waiting_sow_is_the_boards_own(tmpl, geo):

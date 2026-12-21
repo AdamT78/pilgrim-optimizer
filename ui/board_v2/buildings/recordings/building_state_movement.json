@@ -20,6 +20,17 @@
     "cloisters",
     "kogge"
   ],
+  "single_act_buildings": [
+    "bank",
+    "customs_house",
+    "dormitory",
+    "guild",
+    "inquisition",
+    "library",
+    "pulpit",
+    "scriptorium",
+    "wagon_yard"
+  ],
   "hire_window_names": [
     "before_sow",
     "before_action",
