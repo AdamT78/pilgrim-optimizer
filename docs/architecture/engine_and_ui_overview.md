@@ -1389,12 +1389,15 @@ what decides which part of the sentence is under test.
 **Batch 1's sentences were drafted and asserted against the composer on a branch that was NOT
 merged** -- `board/every-plus-one-source-on-the-line`, twenty-four rows of stubbed sentence tests
 plus two guards. It was held back deliberately: the sentence rows are the thing this section
-replaces, so merging them would create the second home the plan is written to avoid. **Two parts
-of that branch are worth keeping and should be lifted out of it**:
-`test_a_buildings_yield_is_one_and_an_activitys_scales_with_its_acolytes`, which measures what the
-engine sends across the corpus, and `test_the_lines_sources_are_the_engines_own_eight`, four lines
-that hold the table's sources against the registry so a ninth fails the day it is added. The rest
-of that branch is what step 2 above should produce instead, read off the real page.
+replaces, so merging them would have created the second home the plan is written to avoid.
+
+**THE TWO GUARDS WORTH KEEPING WERE LIFTED OUT OF IT AND ARE ON MAIN.**
+`test_a_buildings_yield_is_one_and_an_activitys_scales_with_its_acolytes` measures what the engine
+sends across the corpus, and `test_the_lines_sources_are_the_engines_own_eight` holds
+`_PAYING_ACTIONS` against the registry so a ninth source fails the day it arrives. **The rest of
+that branch is what step 2 above should produce instead, read off the real page** -- so the
+twenty-four sentences are not written down anywhere yet, and the table in this section plus the
+four tests named at the top of it are where they are recorded until they are.
 
 **Batch 2 carries two conditions worth their own rows**: the Infirmary's ordination raise applies
 only when the wheat cost is paid, and the Alms House's ceiling is optional. **Batch 4 has no agreed
