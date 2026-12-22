@@ -848,15 +848,28 @@ the other side is either nothing at all — paying silver to receive silver — 
 meaning. So no trade step offers the Bank, and that is a decision rather than an omission: the
 Bank replaces what a transaction COSTS, and a trade's cost is the thing being traded.
 
-*Piety.* `_BANK_REPLACED_RESOURCES` names it and nothing can reach it, because nothing in the game
-costs piety yet: piety is a position on a track rather than a stock a seat holds, and `Resources`
-carries stone, silver and wheat alone. What will cost it is building shrines and connecting roads
-to a pilgrimage site, both of which want the map. The name is kept in the set deliberately, as the
-place that work will land, and until then no caller passes a piety cost.
+*Piety.* This said nothing in the game costs piety, and one thing does — it is in the paragraph
+directly above. SELLING piety at the Indulgences spends piety, because a trade's cost is the thing
+being traded, and it is the only cost in the game owed in it. So the clause is reachable in
+principle and refused in practice, by the same decision that refuses the other three trades: it
+would hand over a silver to receive a silver.
+
+What is still deferred is a piety cost worth replacing — building shrines and connecting roads to
+a pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps the name as the
+place that work will land, and until then no duty action passes a piety cost.
 
 *The Confession Box.* The card says the Bank reaches it and the engine does not: the round end pays
-for the Box through `apply_building_hire_payment` with no substitution in the path. That one is a
-gap rather than a decision, and it is in section 14.
+for the Box through `apply_building_hire_payment` with no substitution in the path. It is now the
+only hire fee out of reach — every fee taken inside a turn takes silver — and a gap rather than a
+decision. It is in section 14.
+
+*Give Alms, where the gap is one wheat wide.* A Give Alms payment's wheat is not reachable either,
+and it is worth stating why it nearly does not matter. Alms already takes wheat or silver, so
+substituting silver for the wheat given is the gift in silver the engine already offers — the same
+sentence as the trades above. It differs only under a Mill, which waives the SPENDING of up to two
+wheat and does not waive silver: a three-wheat gift then costs one wheat, and that one is the only
+thing the Bank could buy. Measured over both corpora, 189 alms offers spend wheat and 5 of them
+have a Mill in effect. So the gap is those five.
 
 ### One free choice that still changes what is drawn
 

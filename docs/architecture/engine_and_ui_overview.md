@@ -553,13 +553,24 @@ The pruning is a consequence of the rule rather than a reason for it, as with Al
 
 ### What the Bank's silver does not cover, and why each case is deliberate
 
-The card reads "{silver} can be used instead of any single resource (including Piety) for one
-transaction", and the engine honours it where a turn SPENDS one: a Construct's stone, an
-Ordination's wheat, a Give Alms payment's wheat, and a hired building's fee, which is how an
-Allocation reaches it through a hired Infirmary or Chapter House. Partial substitution is
-enumerated, so "some or all of the grain" is a real choice: a three-step Ordination may pay one
-wheat and two silver or any other split. One action carries one substitution, and a hire fee is
-replaced whole, which costs nothing to enforce because every hire costs exactly one.
+**WRITTEN BEFORE THE HIRE FEES WERE ANSWERED, and corrected here rather than deleted, because two
+of its three claims were wrong and the wrongness is the useful part.** The section said the engine
+honoured the card on "a Construct's stone, an Ordination's wheat, a Give Alms payment's wheat, and
+a hired building's fee". Two of those four were not true. A Give Alms payment's wheat has never
+been reachable -- `_resolved_bank_payment_for_action` names Ordination and the two Constructs and
+refuses the rest, and no enumerator offers it for alms at all; what the corpus's three alms
+substitutions actually paid was the MILL'S HIRE FEE on an alms turn, which is a different payment
+that happened to ride the same action. And the hire fee reached seven buildings rather than all of
+them, for the reason the next section gives.
+
+So, as it stands: the card reads "{silver} can be used instead of any single resource (including
+Piety) for one transaction", and the engine honours it on **a Construct's stone, an Ordination's
+wheat, and every hire fee a turn can owe** -- the last recorded in `hire_payments` like any other
+hire payment, not in the `bank_payment_*` fields, which are now a duty's own costs alone. Partial
+substitution is enumerated on a duty cost, so "some or all of the grain" is a real choice: a
+three-step Ordination may pay one wheat and two silver or any other split. A hire fee is replaced
+whole, which costs nothing to enforce because every hire costs exactly one. One transaction a
+turn, counted across both kinds, so a turn replaces a fee or a cost and not one of each.
 
 Three kinds of transaction do not offer it, and they are not the same kind of absence.
 
@@ -569,15 +580,27 @@ substituting silver for the other side is either paying silver to receive silver
 with no meaning. The Bank replaces what a transaction COSTS, and a trade's cost is the thing being
 traded. Nothing in the conversion steps asks about the Bank and nothing should.
 
-**Piety is deferred rather than missing.** `_BANK_REPLACED_RESOURCES` names it and no caller can
-reach it, because nothing in the game costs piety: piety is a position on a track, not a stock,
-and `Resources` carries stone, silver and wheat alone. What will cost it is building shrines and
-connecting roads to a pilgrimage site, and both want the map. The name stays in the set as the
-place that work lands; until then `required_piety` is never passed and
+**AND THAT IS TRUE BY ACCIDENT RATHER THAN BY A RULE**, which is worth saying while it is cheap to
+fix. A conversion is a committed step and the duty-cost substitution lives on the action, so no
+step ever asks; move the substitution and all four would appear, the piety one among them. The
+refusal belongs by name, beside the one that already declines a market Bank bought with the very
+coin it would replace.
+
+**Piety is deferred, and the reason given here was wrong.** This said nothing in the game costs
+piety. One thing does, and it is named four lines above: SELLING piety at the Indulgences spends
+piety, because a trade's cost is the thing being traded. It is the only cost in the game owed in
+piety, and it is the one the paragraph above refuses on purpose -- so the clause is unreachable
+through a trade that would hand over a silver to receive a silver, which is a narrower statement
+than "nothing costs piety" and the true one.
+
+What is still deferred is a piety cost worth replacing: building shrines and connecting roads to a
+pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps the name as the
+place that work lands; until then `required_piety` is never passed by a duty action, and
 `_resource_amount_of`'s piety branch is unreachable.
 
-**The Confession Box is a gap.** The card says the Bank reaches it, including at the end of a
-round, and the round end pays for the Box through `apply_building_hire_payment` with no
+**The Confession Box is a gap, and the last one.** Every other hire fee is reachable; this is the
+one hire that is not taken inside a turn. The card says the Bank reaches it, including at the end
+of a round, and the round end pays for the Box through `apply_building_hire_payment` with no
 substitution anywhere in the path — so a seat holding a Bank and not the Merchant's resource
 cannot take the Box at all. It is the same shape as the Wagon Yard's free hire of the Box: both
 are once-a-round abilities that have to be readable from outside a turn, and
