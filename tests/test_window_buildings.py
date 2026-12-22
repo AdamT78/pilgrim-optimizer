@@ -26,7 +26,6 @@ from pilgrim.rules.buildings import (
 )
 from pilgrim.rules.building_windows import building_ability_windows
 from pilgrim.rules.transition import (
-    _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS,
     apply_turn_step,
     turn_steps,
 )
@@ -153,33 +152,33 @@ def test_a_start_of_turn_step_is_refused_once_the_resolution_is_committed() -> N
 @pytest.mark.parametrize(
     "building_id", sorted(START_OF_TURN_BUILDING_IDS | END_OF_TURN_BUILDING_IDS)
 )
-def test_widening_the_wagon_yard_has_to_bring_the_window_with_it(building_id: str) -> None:
-    """A REVIEW TRIPWIRE, not a rule. The rule is that a window belongs to the building whose
-    effect it is, whatever paid for the hire -- the Wagon Yard's free hire does not widen a
-    window any more than a wheat does.
+def test_the_window_is_enforced_on_the_target_not_on_what_paid_for_it(building_id: str) -> None:
+    """THE RULE THE TRIPWIRE HERE WAS STANDING IN FOR, now that it can be exercised.
 
-    THE RULE CANNOT BE EXERCISED TODAY, which is the only reason this is shaped like an
-    exclusion. `_WAGON_YARD_SUPPORTED_TARGET_BUILDINGS` holds nine of the catalogue's
-    twenty-four and none of the window buildings is among them, so there is no way to ask the
-    engine what a free-hired Dormitory does after the acolytes are up. The absence is a
-    limitation, NOT the rule, and it should not be mistaken for one: the card says "hire any
-    live building for no fee", so the set is expected to widen.
+    A window belongs to the building whose effect it is, whatever settled the hire -- the Wagon
+    Yard's free hire does not widen one any more than a wheat does. It could not be asked before:
+    the free hire reached nine named buildings and none of these three was among them. It reaches
+    any live building now, so each of these can be free-hired, and the proof that the window
+    still holds is that `turn_steps` offers the free hire in exactly the window the building's
+    own effect belongs to -- because the free hire comes through the same enumerator as a paid
+    one rather than a branch of its own.
 
-    WHEN IT DOES, THIS FAILS ON PURPOSE. Whoever widens it has to decide where the window is
-    enforced for a free hire, and write the test this one is standing in for. Failing here is the
-    intended outcome of a correct change, which is why the message says what to do rather than
-    what went wrong.
-
-    Falsify: nothing -- this guards a decision, not a behaviour. It is the same idiom as the
-    `_REVIEWED_` tuples in tools/play_server.py.
+    Falsify: enumerate the free hire separately from the paid hires and the window stops applying
+    to it; `tests/test_wagon_yard_free_hire.py` holds the positions that show it.
     """
-    if building_id in _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS:
-        pytest.fail(
-            f"the Wagon Yard can now free-hire {building_id}, whose effect belongs to one moment "
-            "of a turn. That is a fine change and this test is not objecting to it -- but the "
-            "window has to be enforced on the target rather than on what paid for it, and a test "
-            "that exercises it has to replace this one."
-        )
+    before_sow = building_id in START_OF_TURN_BUILDING_IDS
+    windows = {
+        "dormitory": "scenarios/wagon_yard_active_free_hire_market_dormitory_001.json",
+        "inquisition": "scenarios/wagon_yard_active_free_hire_market_inquisition_001.json",
+        "library": "scenarios/wagon_yard_active_free_hire_market_library_001.json",
+    }
+    scenario = load_scenario(windows[building_id])
+    offered = {
+        step.building_id
+        for step in turn_steps(scenario.state, scenario.config)
+        if step.hire_payment is None and step.source != "own_active"
+    }
+    assert (building_id in offered) is before_sow
 
 
 def test_no_scenario_offers_a_start_of_turn_step_after_its_turn_resolved() -> None:

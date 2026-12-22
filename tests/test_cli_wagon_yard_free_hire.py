@@ -42,12 +42,25 @@ def test_cli_blocked_wagon_sources_do_not_print_wagon_modifier_lines(capsys) -> 
         assert "use building: wagon_yard to hire" not in output
 
 
-def test_cli_legal_actions_show_wagon_yard_without_precommitting_guild(capsys) -> None:
-    market_path = "scenarios/wagon_yard_active_free_hire_market_guild_001.json"
-    assert main(["legal-actions", market_path]) == 0
-    market_output = capsys.readouterr().out
-    assert "use building: wagon_yard to hire guild from market for free" in market_output
-    assert "use building: guild to move merchant +1" not in market_output
+def test_cli_legal_actions_name_the_free_hire_the_action_carries(capsys) -> None:
+    """A FREE HIRE SHOWS ON THE TURN ONLY WHEN THE TURN IS WHAT CARRIES IT.
+
+    The Kogge is hired for the sow, so the action names it. The Guild is hired on a committed
+    step, so no action mentions it at all -- which is a change: the Guild's free hire used to be
+    written onto the turn by a borrowed-state enumeration, in parallel with the step that
+    actually hires and activates it.
+
+    Falsify: put the borrowed-state enumeration back and the Guild reappears on every turn.
+    """
+    kogge_path = "scenarios/wagon_yard_active_free_hire_market_kogge_001.json"
+    assert main(["legal-actions", kogge_path]) == 0
+    kogge_output = capsys.readouterr().out
+    assert "use building: wagon_yard to hire kogge from market for free" in kogge_output
+
+    guild_path = "scenarios/wagon_yard_active_free_hire_market_guild_001.json"
+    assert main(["legal-actions", guild_path]) == 0
+    guild_output = capsys.readouterr().out
+    assert "use building: wagon_yard to hire guild" not in guild_output
 
     opponent_path = "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json"
     assert main(["legal-actions", opponent_path]) == 0
@@ -57,12 +70,11 @@ def test_cli_legal_actions_show_wagon_yard_without_precommitting_guild(capsys) -
 
 
 def test_cli_apply_market_free_hire_shows_free_event_and_order(capsys) -> None:
-    path = "scenarios/wagon_yard_active_free_hire_market_guild_001.json"
-    index = _wagon_action_index(path, target="guild", source="market")
+    path = "scenarios/wagon_yard_active_free_hire_market_kogge_001.json"
+    index = _wagon_action_index(path, target="kogge", source="market")
     assert main(["apply", path, "--action-index", str(index), "--verbose"]) == 0
     output = capsys.readouterr().out
-    assert "BUILDING_HIRED: player_one hired Guild from market for free with Wagon Yard" in output
-    assert "BUILDING_BONUS: guild moved Merchant clockwise +1" not in output
+    assert "BUILDING_HIRED: player_one hired Kogge from market for free with Wagon Yard" in output
     assert "paid wheat 1 to bank" not in output
 
 

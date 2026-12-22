@@ -760,6 +760,7 @@ def _exercise_optional_modifier_answers(
     values: tuple[str, str],
     fields: tuple[str, ...],
     screenshot: Path | None = None,
+    route_toggles: tuple[str, ...] = (),
 ) -> dict[str, object]:
     outcomes = {}
     for answer_index, answer in enumerate(values):
@@ -788,7 +789,9 @@ def _exercise_optional_modifier_answers(
         expected_state = apply_action(opening_state, chosen_action, server.config).state
 
         page.goto(base_url, wait_until="networkidle")
-        _click_candidate_prefix(page, candidate, before_kind="combination")
+        _click_candidate_prefix(
+            page, candidate, before_kind="combination", route_toggles=route_toggles
+        )
         options = page.locator('[data-combination-key][data-turn-offered="true"]')
         option_layout = options.evaluate_all(
             """nodes => nodes.map(node => {
@@ -907,15 +910,26 @@ def test_natural_construct_plan_dead_end_reveals_one_refusal_panel(page, serve) 
 
 
 def test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers(page, serve) -> None:
+    """THE GUILD USED TO STAND HERE and its free hire is a committed step now -- the step hires
+    and activates it in one press, so no turn carries it and there is no bundle to lay out. The
+    Kogge's hire belongs to the sow, so it is still an optional modifier the server writes, and
+    this position can afford either way of taking it so the decline is on offer beside it.
+    """
     values = (
         "free_hire:decline",
-        "free_hire:wagon_yard:guild:market",
+        "free_hire:wagon_yard:kogge:market",
     )
     outcomes = _exercise_optional_modifier_answers(
         page,
         serve,
-        scenario_path=SCENARIOS / "wagon_yard_active_free_hire_market_guild_001.json",
-        resolution="clerical_devotion",
+        scenario_path=(
+            SCENARIOS / "wagon_yard_active_free_or_paid_hire_market_kogge_001.json"
+        ),
+        resolution="build_roads_deferred",
+        # THE REVERSED SPOKE IS NOT DRAWN UNTIL THE HIRED KOGGE IS SHOWN. `city->east` exists only
+        # because the Kogge does, so the walk to this turn goes through the same family toggle a
+        # player uses; the Guild position this guard used to stand on needed no such step.
+        route_toggles=("kogge",),
         values=values,
         fields=(
             "free_hire_enabler_building_id",
@@ -931,8 +945,8 @@ def test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers(page, s
             "laidOut": True,
         },
         {
-            "value": "free_hire:wagon_yard:guild:market",
-            "label": "Use the Wagon Yard to hire Guild from the market for free",
+            "value": "free_hire:wagon_yard:kogge:market",
+            "label": "Use the Wagon Yard to hire Kogge from the market for free",
             "laidOut": True,
         },
     ]
@@ -957,7 +971,7 @@ def test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers(page, s
             "prompt_layout": expected_prompt,
             "confirm_laid_out": True,
             "confirm_enabled": True,
-            "chosen_fields": ("wagon_yard", "guild", "market"),
+            "chosen_fields": ("wagon_yard", "kogge", "market"),
             "committed_expected_action": True,
         },
     }

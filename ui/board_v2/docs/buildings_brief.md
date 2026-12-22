@@ -504,6 +504,32 @@ KIND of step a card uses is the whole of what decides how the board asks for it.
 | a field on the taxation | `taxation_majority_building_id` | customs_house |
 | the enabler of a free hire | `free_hire_enabler_building_id` | wagon_yard |
 
+Since late December 2026 the last row reaches **any live building**, by the eligibility an
+ordinary hire already uses: live, not donated, not already yours, on the market or on another
+player's board, and a refusal about price is no refusal at all when the Wagon Yard is paying. It
+replaced a hand-kept list of nine, which was both too small — it never named a route, a trade or a
+relocation, all of which are hired the ordinary way — and wrong about four of the nine it did
+name, listed as supported while no turn could carry them. A hire the Wagon Yard settles now
+arrives **wherever that building's hire arrives**: on the step for the Guild, the Pulpit, the
+three modifiers, the four trades and the three relocations, and on the turn's own hire fields for
+the two sow routes and the seven a duty action carries. It is offered **beside** the paid hires
+rather than in place of them, and taking it spends the Wagon Yard for the rest of the turn — which
+is one turn, which is one round.
+
+**IT REACHES ALL TWENTY-TWO AND A TEST SAYS WHICH.** The widening came in two halves and the
+first one looked complete: hires are settled in two shapes — a state per payment for the steps and
+the sow, and a list of payment OPTIONS for the seven a turn carries on `hired_building_id` — and
+only the first was asked, so the Well, the Quarry, the Mint, the Chapel, the Mill, the Infirmary
+and the Chapter House were still left out while every guard that named a building passed. The
+guard that now holds this reads the catalogue instead of naming buildings: it takes the hireable
+set from `HIRE_WINDOW_BUILDING_IDS`, subtracts what the catalogue calls deferred, and fails on a
+building a turn can hire and the Wagon Yard cannot.
+
+**AND ONE FREE HIRE IS ONE PER TURN AND NOT ONE PER QUESTION.** A turn asks for hires in several
+places — the sow's two routes, then the duty action's own — so a hire the Wagon Yard settles hands
+back a state with it spent, the same courtesy a paid hire does with its payment. Without that the
+sow takes it and the duty action takes it again.
+
 Three cards appear in more than one row. The Bank is both a step and a payment on a turn; the
 Customs House is a step and a field on the taxation; Kogge and Cloisters are the sow's and are
 also paid for on the action that carries them.
@@ -858,7 +884,8 @@ clothes, and it would have made the exception the rule was written against.
 **The Wagon Yard: a different shape, and still open.** It frees a hire, so its claim on the last
 moment turns on whether anything can be hired there at all — a fact about the board rather than
 about the purse, which is why section 11 does not dispose of it. What stops it being settled is
-evidence. It is live in 23 positions across `scenarios/` and 19 of those deal two buildings, so
+evidence. (What its free hire REACHES is settled: any live building, by the ordinary hire's own
+eligibility. See section 12. What is still open here is the last moment of a turn.) It is live in 23 positions across `scenarios/` and 19 of those deal two buildings, so
 the 22 with nothing to free are mostly a fixture being small; of the 117 positions that deal a
 full board it is live in **2**. Unlike the status-line question above, where every full deal
 exercised the board, this corpus cannot answer it. It wants positions from play.
@@ -941,15 +968,21 @@ existed their holder saw a greyed hire mark instead. All that changed is which d
 the corner.
 
 **The Wagon Yard is the one that matters**, and it is the next thing to decide. Its effect is not
-a permission but an act: one free hire, spent when taken. Its owner has something to take and no
-press anywhere to take it with, because the free hire rides the turn's own hire fields rather than
-a step. Fixing the icon is a board change; giving that act a press is an engine change, and the
-design question — what the Wagon Yard's free hire should look like as a decision — has not been
-settled.
+a permission but an act: one free hire, spent when taken.
 
-So there are two pieces here, and they are separable: **narrow the set to the cards whose holder
-can press** (read from the engine rather than typed, the way `SINGLE_ACT_BUILDING_IDS` is guarded
-today), and **give the Wagon Yard's free hire a press of its own**.
+Half of that is now answered. The engine offers the free hire for any live building and offers it
+on the same step or the same turn field as the paid hire of that building, so there is a press for
+each TARGET: a free Guild activation is a press on the Guild's card, a free Kogge is the sow that
+walks the reversed spokes. What there is still no press for is the Wagon Yard's own card — its
+bolt would mean "and now choose which of these to take for nothing", which is a question about
+other cards rather than about itself, and the board has no gesture for that yet. Its owner's bolt
+is therefore still grey, and a holder reading only its own card cannot tell that the free hire is
+on offer at all.
+
+So what is left here is one piece: **narrow the set to the cards whose holder can press** (read
+from the engine rather than typed, the way `SINGLE_ACT_BUILDING_IDS` is guarded today), and decide
+whether the Wagon Yard's card gets a bolt that opens a choice of targets or stays grey because
+every target already has its own.
 
 ### The relocation question has never been played
 
@@ -1005,6 +1038,27 @@ bank 21, mill 3 and chapter_house 2 behind them, over 4,342 groups in 320 positi
 `docs/audits/explicit_hire_audit.json` holds the numbers and
 `docs/architecture/engine_and_ui_overview.md` the table; closing it would make the recordings the
 player mines worth more.
+
+### A free hire the board does not name
+
+`hire_text` on a committed step states the hire the POSITION resolves, and a hire the Wagon Yard
+settles has a different price from the one the position would charge. The sentence says "for free
+with Wagon Yard" now rather than naming a fee that nobody pays — but only where the position
+resolves a hire at all. Where it refuses one on price, which is the whole point of a free hire for
+a seat holding nothing, `building_ability_source` answers with a refusal and the sentence is
+EMPTY: the player is offered a free hire of the Grain Store and told nothing about where it comes
+from. Restoring the source for the sentence means the board reconstructing an engine fact, so the
+fix belongs on the engine's side of the seam, and it is not done.
+
+### The Confession Box and the end of the round
+
+The card is hired in the round end's own sequence and nothing in a turn reaches it. The rule
+agreed in December 2026 is that a Wagon Yard unspent when the round ends makes that one hire free
+— and no other building may be hired at the end of a round, with or without a Wagon Yard. The
+engine cannot answer it yet: `turn_progress.used_buildings`, which is where "the Wagon Yard is
+spent" is written down, is rebuilt at the turn boundary, so by the time the round end asks, the
+answer is gone. A round-scoped field is what it wants, and `start_player_confession_pending` is
+the precedent. Not done.
 
 ### The Reliquary cannot be taken at all
 

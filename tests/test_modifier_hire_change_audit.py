@@ -44,7 +44,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
     }
 
     assert actual == {
-        "corpus_scenario_count": 329,
+        "corpus_scenario_count": 339,
         # AND `legal_actions` DOES NOT MOVE WITH THE OTHER TWO, which reads like a typo and is
         # not one. It counts the TOP-LEVEL corpus and not the playtest boards: scenarios/ holds
         # 318 files beside scenarios/playtest/'s 9, which is the 327 the other two count. So
@@ -52,7 +52,11 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # one alone -- which is also how the two readings of 318 were told apart, since "318 of
         # 326 have a legal-actions capture" fits the old numbers just as well and predicts 319
         # here. It predicted wrongly.
-        "capture_scenario_counts": {"legal_actions": 320, "turn_steps": 329},
+        #
+        # AND SEVEN MORE OF EACH WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: 320 to 327 and 329
+        # to 336. Those are the seven top-level positions written to witness the widened rule, so
+        # both readings move together this time.
+        "capture_scenario_counts": {"legal_actions": 330, "turn_steps": 339},
         "buildings": {
             "bank": {
                 "standalone_step_scenarios": 1,
@@ -73,44 +77,55 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                 },
             },
             "scriptorium": {
-                "standalone_step_scenarios": 5,
+                # FIVE TO EIGHT POSITIONS, and every figure below grew with them. The Scriptorium
+                # is hired on a committed step, and a position whose only hire of it was
+                # unaffordable now offers that hire for free -- three of the corpus's positions
+                # are in that case, and each brings its own turns and its own frontier.
+                "standalone_step_scenarios": 8,
                 "after_commit": {
-                    "full_turn_action_count": 25,
-                    "uses_effect_count": 10,
-                    "does_not_use_effect_count": 15,
+                    "full_turn_action_count": 40,
+                    "uses_effect_count": 16,
+                    "does_not_use_effect_count": 24,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,
-                "only_through_effect_actions": 10,
+                "only_through_effect_actions": 16,
                 "frontiers": {
                     "classification": "improving",
-                    "frontier_count": 5,
-                    "opt_out_frontier_count": 5,
+                    "frontier_count": 8,
+                    "opt_out_frontier_count": 8,
                     "no_opt_out_frontier_count": 0,
-                    "declining_full_turn_action_count": 15,
+                    "declining_full_turn_action_count": 24,
                 },
             },
             "customs_house": {
-                "standalone_step_scenarios": 8,
+                # EIGHT TO ELEVEN POSITIONS, for the same reason as the Scriptorium above.
+                "standalone_step_scenarios": 11,
                 "after_commit": {
                     # TWO MORE TURNS THAT DO NOT USE THE EFFECT, 141 to 143 and 105 to 107, and
                     # the 36 that do is unchanged. They are the Produce turns that decline a
                     # hire, which the enumerator withheld while the building was on the market.
-                    "full_turn_action_count": 143,
+                    #
+                    # AND 143 TO 152, 107 TO 116, with the 36 still unchanged: the three new
+                    # positions reach the Customs House's hire for free and none of their turns
+                    # uses its effect.
+                    "full_turn_action_count": 152,
                     "uses_effect_count": 36,
-                    "does_not_use_effect_count": 107,
+                    "does_not_use_effect_count": 116,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,
                 "only_through_effect_actions": 36,
                 "frontiers": {
                     "classification": "improving",
-                    "frontier_count": 8,
-                    "opt_out_frontier_count": 8,
+                    "frontier_count": 11,
+                    "opt_out_frontier_count": 11,
                     "no_opt_out_frontier_count": 0,
-                    "declining_full_turn_action_count": 167,
+                    "declining_full_turn_action_count": 176,
                 },
             },
         },
-        "capture_impact": {"legal_actions": 9, "turn_steps": 13, "removed_steps": 13},
+        # 9/13/13 to 11/15/19: the free hire reaches more positions, so replacing the standalone
+        # step would touch more captures and remove more steps.
+        "capture_impact": {"legal_actions": 11, "turn_steps": 15, "removed_steps": 19},
     }

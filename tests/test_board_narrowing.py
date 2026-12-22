@@ -365,12 +365,18 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
             if len(set(answers["ordination"])) > 1:
                 counted["ordinations that mix kinds, now reachable"] += 1
 
+    # 255 to 258 and 7054 to 7109 when the Wagon Yard's free hire became any live building: the
+    # Kogge is free-hireable now and the position written to witness that sows into a build_roads
+    # tile. The mixed-kind ordinations are untouched, which is the point of counting them here.
+    # 258 to 260 and 37 to 38 and 7109 to 7162 when the seven duty-action hires joined the free
+    # hire: the positions written for it sow into build_roads tiles, and one of them is an
+    # Ordination whose second step the free Infirmary buys.
     assert dict(counted) == {
-        "build_roads_deferred": 255,
+        "build_roads_deferred": 260,
         "construct_building_and_road_deferred": 68,
-        "ordinations that mix kinds, now reachable": 37,
+        "ordinations that mix kinds, now reachable": 38,
     }, dict(counted)
-    assert offers == 7054, offers
+    assert offers == 7162, offers
 
 
 @needs_node
@@ -509,7 +515,11 @@ def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> 
                  and len({one["answers"]["hire"] for one in g}) == 1]
     may_decline = [g for g in groups if any(one["answers"]["hire"] is None for one in g)
                    and len({json.dumps(one["answers"]["hire"]) for one in g}) > 1]
-    assert (len(must_hire), len(may_decline)) == (148, 104), (
+    # 148/104 to 151/106 when the seven duty-action hires joined the free hire. The three new
+    # must-hire groups are the Infirmary's extra step and two sow routes whose turn exists only
+    # because the building does; the two new declinable ones are free hires with a plain turn
+    # beside them.
+    assert (len(must_hire), len(may_decline)) == (151, 104), (
         "the corpus no longer holds the two cases the rule is written for: %d groups where every "
         "offer hires the same building and %d where they disagree"
         % (len(must_hire), len(may_decline))
@@ -588,8 +598,14 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
                     held.setdefault(key, set()).add(one["id"])
             ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
         counts.append(ambiguous)
-    assert counts == [407, 411, 121], (
-        "the ambiguity the two answers were carried for has moved: %s against [407, 411, 121]"
+    # AND THE FIGURE MOVED WHEN THE WAGON YARD'S FREE HIRE BECAME ANY LIVE BUILDING: [407, 411,
+    # 121] to [413, 417, 118]. The first two rose because a Wagon Yard owner is offered more turns
+    # -- the free hire now stands beside the paid hires instead of replacing them. The third FELL
+    # by three, which is the better half of the same change: the Guild's free hire used to be
+    # written onto the turn as well as onto the step that hires it, and those duplicate turns were
+    # three of the ambiguous groups this counted.
+    assert counts == [415, 417, 118], (
+        "the ambiguity the two answers were carried for has moved: %s against [415, 417, 118]"
         % counts
     )
 
@@ -631,8 +647,11 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
                         held.setdefault(key, set()).add(one["id"])
                 ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
             counts.append(ambiguous)
-    assert counts == [121, 105, 75, 45], (
-        "what the ordination's steps settle has moved: %s against [121, 105, 75, 45]" % counts
+    # AND IT FELL BY THREE WHEN THE GUILD'S FREE HIRE STOPPED BEING WRITTEN TWICE: [121, 105, 75,
+    # 45] to [118, 102, 75, 45]. Those three were a turn and its twin -- the same turn with the
+    # Wagon Yard's free hire of the Guild stamped on it, which the committed step already carries.
+    assert counts == [118, 102, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [118, 102, 75, 45]" % counts
     )
 
 
@@ -670,7 +689,10 @@ def test_the_three_smaller_answers_settle_what_step_seven_said_they_would() -> N
                         ).add(one["id"])
                 ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
             rows.append(ambiguous)
-    assert rows == [105, 64, 92, 102, 43, 45, 40, 5, 45, 0], (
+    # 105/64/92/102/43 to 102/61/89/99/40 when the Guild's free hire stopped being written onto
+    # the turn as well as onto the step that hires it: three duplicate turns left the corpus, and
+    # they were an ambiguous group under each of the first five readings.
+    assert rows == [102, 61, 89, 99, 40, 45, 40, 5, 45, 0], (
         "what the three smaller answers settle has moved: %s against "
         "[105, 64, 92, 102, 43, 45, 40, 5, 45, 0]" % rows
     )
@@ -716,9 +738,11 @@ def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
                         ).add(one["id"])
                 ambiguous += sum(1 for ids in held.values() if len(ids) > 1)
             rows.append(ambiguous)
-    assert rows == [43, 7, 39, 40, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
+    # 43/7/39/40/43 to 40/4/36/40/40 when the Guild's free hire stopped being written onto the
+    # turn as well as onto the step that hires it: the same three duplicate turns as above.
+    assert rows == [40, 4, 36, 40, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
         "what the four buildings settle has moved: %s against "
-        "[43, 7, 39, 40, 43, 0, 0] twice" % rows
+        "[40, 4, 36, 40, 40, 0, 0] twice" % rows
     )
 
 
