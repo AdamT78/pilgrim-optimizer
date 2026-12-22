@@ -173,7 +173,7 @@ and the board all read, so an option removed here is removed for all three — w
 when the board was already refusing it, and a board refusing a legal turn is a board holding a
 rule. Read against the guideline below: a dominated option is not a meaningful strategic choice.
 
-Example, the only one today:
+Examples, of which there are two:
 
 - An Allocation turn whose moves net to nothing — an acolyte carried out and straight back — is
   not generated. On the same tile a player may take a tithe resource instead of the duty action:
@@ -184,6 +184,32 @@ Example, the only one today:
   18 affected scenarios it can enumerate. `_allocation_move_sequences` declines to record the
   empty outcome; the detour is still walked *through*, because a longer spelling of a real outcome
   can run along one.
+
+- **Hiring the Wagon Yard is not generated at all.** Its effect is one hire for no fee, so paying
+  for it is paying for the thing that means not paying. Every hire in this game costs the same:
+  `_HIRE_COST` is 1 and the resource is whatever the Merchant's counter shows, the same for every
+  building in a round — so a seat that pays 1 to hire the Wagon Yard and then frees a hire of X
+  ends the turn with X in use and 1 less, which is exactly where hiring X directly would have left
+  it. The option is the long spelling of the short one. `NOT_HIRED_AT_ALL` is the rule and
+  `_legal_modifier_building_hire_steps` skips it; its own effect reaches a turn through
+  `_hire_payment_states`, as a way of paying for somebody else's hire, and needs no step of its
+  own.
+
+  Measured over the 339-scenario corpus: four positions offered the hire and `legal_actions` at the
+  root did not change at all, because the Wagon Yard's hire was only ever a committed step. What
+  went is what the step opened — 38 legal actions and 3 further steps behind those four, one of
+  them a 58-turn walk. A committed step is a branch, so the saving is a subtree per position
+  rather than four moves.
+
+  **And the dominance is not quite total, which is worth saying rather than rounding off.** A
+  market hire pays the bank and an opponent's hire pays that opponent. So a seat that hires the
+  Wagon Yard *from the market* for 1 and then free-hires a building held by an *opponent* denies
+  that opponent the 1 they would have been paid, at the same cost to itself — one line where the
+  long spelling is not merely equal. It is a denial play rather than a gain, it reverses when the
+  Wagon Yard is the opponent's and the target is the market's, and no corpus position exercises
+  it. The rule is still that the option goes: the strategic choice it removes is "pay the bank
+  instead of a rival for the same building", which is thin against the branching it costs, and
+  what it cannot remove is the Wagon Yard's own effect, which an owner keeps in full.
 
 ### 7) Redundant-action pruning — a hire that returns exactly what it cost
 
@@ -240,7 +266,8 @@ building is added whose payback is not a stock at all.
 | --- | --- | --- | --- |
 | Scriptorium | `_scriptorium_can_affect_action(...)` excludes no-impact resolutions | avoid no-op variants | Implemented |
 | Customs House | `_customs_house_can_affect_action(...)` keeps Taxation-only | effect applies only to Taxation relation checks | Implemented |
-| Wagon Yard | own-active enabler only, no self-target, target-source filtering, supported-composition filtering | avoid nested/free-hire composition explosion and unsupported chains | Implemented with explicit deferred edges |
+| Wagon Yard | hiring it is not generated (`NOT_HIRED_AT_ALL`) | paying for the building whose effect is not paying is the long spelling of hiring the target directly, at the same price | Implemented; rules-driven, see Dominance pruning |
+| Wagon Yard | own-active enabler only, no self-target, one free hire per turn recorded in `used_buildings` | the free hire is an act and is spent when taken, so a turn that has taken it has none left | Implemented. The target list is no longer hand-kept: eligibility is the ordinary hire's |
 | Confession Box | always keep no-use; keep use/hire combinations only when next `start_player` differs from no-use baseline | outcome-based pruning under deterministic self-selection policy | Implemented |
 | Mixed pre-sow modifiers | explicit `"Combining ... is deferred"` validation checks | hire-order-sensitive composition intentionally deferred | Implemented as scope boundary |
 | Allocation | `_allocation_move_sequences` does not record an outcome that nets to nothing | the no-op turn is dominated by taking the tithe on the same tile, which gains a resource where it gains none | Implemented; rules-driven, see Dominance pruning |

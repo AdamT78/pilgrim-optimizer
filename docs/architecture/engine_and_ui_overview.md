@@ -509,6 +509,40 @@ Beyond that the server did not change for any of this, and the engine's publishi
 `legal()` publishes each action's fields as `dataclasses.asdict`, so `allocation_moves` was already
 there, and `duty_text.json` already gave Allocation its `engineAction`.
 
+### The Wagon Yard is not for hire, which is the same argument with a different shape
+
+Allocation's no-op was removed because another option on the same tile was strictly better.
+Hiring the **Wagon Yard** is removed for the same kind of reason, and the reason is worth setting
+down beside it because the two are not identical.
+
+**Every hire in this game costs one of the same thing.** `_HIRE_COST` is 1 and the resource is
+whatever the Merchant's counter shows this round, so the price is not per building: hiring the
+Kogge, the Pulpit or the Grain Store all cost one of the counter. The Wagon Yard's effect is one
+hire for no fee. So a seat that pays one to hire the Wagon Yard and then frees a hire of X ends
+the turn holding X and one less — exactly where hiring X directly would have left it. The option
+is the long spelling of the short one, and `NOT_HIRED_AT_ALL` is the rule that says so.
+
+**What it costs a search, measured.** Over the 339-scenario corpus four positions offered the
+hire, and `legal_actions` at the root did not move at all: the Wagon Yard's hire was only ever a
+committed step. What went is what each step opened — 38 legal actions and 3 further steps behind
+the four, one of them a 58-turn walk. That is the point of pruning a committed step rather than a
+turn: a step is a branch, so the saving is a subtree per position rather than four moves. It is
+small on this corpus and it is not meant to be large; it is meant to be free, and that is the
+claim the next paragraph is careful about.
+
+**It is not free in quite the way Allocation's was, and the exception is named rather than
+rounded off.** A market hire pays the bank; a hire from another player pays that player. So a seat
+that takes the Wagon Yard from the market for one and then free-hires a building held by a rival
+denies that rival the one they would have been paid, at the same cost to itself. That is a denial
+play rather than a gain, it reverses when the Wagon Yard is the rival's and the target the
+market's, and nothing in the corpus reaches it — but it is a strategic choice the removal takes
+away, and "pay the bank rather than a rival for the same building" is what it was. The judgement
+is that this is thin against the branching, and that nothing of the Wagon Yard's own effect is
+touched: an owner still frees one hire a round, now of any live building.
+
+The pruning is a consequence of the rule rather than a reason for it, as with Allocation, and
+`search_and_pruning_model.md` carries it as the second example under dominance pruning.
+
 ### Give Alms, where the answer is a pair and the panel cannot be trusted
 
 Taxation's answers accumulate and allocation's arrangement is compared whole. Give Alms is the

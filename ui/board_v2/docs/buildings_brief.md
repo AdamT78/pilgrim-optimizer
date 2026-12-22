@@ -541,6 +541,20 @@ and whatever it then freed could have been paid for directly at the same price. 
 is the rule. What reaches a turn now is its OWNER's free hire, which is not a hire of the Wagon
 Yard but the reason something else was not paid for -- and that is a different kind of row.
 
+**THE REASON IT WENT IS THE TREE SEARCH, AND IT COST NO STRATEGY TO SAY SO.** Every hire costs one
+of whatever the Merchant's counter shows -- `_HIRE_COST` is 1 and the price is not per building --
+so paying one for the Wagon Yard and then freeing a hire of X leaves a seat holding X and one
+less, which is where hiring X directly would have left it. The option was the long spelling of the
+short one, and a search spends visits on both. Over the 339-scenario corpus four positions offered
+the hire; `legal_actions` did not move, because it was only ever a committed step, and what went
+was what the step opened: 38 legal actions and 3 further steps behind the four, one of them a
+58-turn walk. A step is a branch, so what is saved is a subtree per position rather than four
+moves. `docs/architecture/search_and_pruning_model.md` carries it as the second example under
+dominance pruning, including the one line where the dominance is not total: a market hire pays the
+bank and a hire from another player pays that player, so taking the Wagon Yard from the market to
+free-hire a rival's building denied that rival their fee at no extra cost. The board is not
+affected either way -- it never drew a press for it.
+
 **Two of the catalogue reach a turn in no way at all, and each for its own reason.** The
 Confession Box is hired in the round end's own sequence rather than in anybody's turn —
 `HIRED_OUTSIDE_A_TURN`, and the card draws no mark for exactly that reason. The **Reliquary** is
