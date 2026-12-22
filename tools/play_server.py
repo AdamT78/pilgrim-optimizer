@@ -98,6 +98,7 @@ from pilgrim.rules.transition import (  # noqa: E402
     turn_step_id,
     apply_action,
     apply_turn_step as apply_engine_turn_step,
+    hire_payment_resources,
     legal_actions,
     taxation_majority_unlocks_for_action,
     turn_steps,
@@ -358,10 +359,28 @@ def turn_steps_payload(state: Any, config: Any) -> list[dict[str, Any]]:
     return payload
 
 
+_SUPPLY_NAME = "the supply"
+
+
 def _building_ability_party_name(party: str | None) -> str | None:
-    """Name an ability's owner or payee exactly as the player-facing log does."""
-    if party is None or party == "bank":
-        return party
+    """Name an ability's owner or payee exactly as the player-facing log does.
+
+    THE PAYEE IS WHO GETS THE FEE, which is a different fact from where the building was
+    standing. A hire's source says it came from the market or from a rival's board; its payee
+    says the wheat funded that rival or vanished into the supply, and a route sentence names a
+    payee for no other reason than to tell those two apart. Naming the payee after the place
+    would collapse the distinction the sentence exists to carry.
+
+    AND THE SUPPLY IS NOT CALLED THE BANK, because a building is. The engine's word for the payee
+    of a market hire is `bank` -- the supply -- and that was harmless while no player ever saw it
+    beside the Bank's own hire. The Bank became an ordinary hireable modifier when its hire became
+    a committed step, and its status line read "pay 1 silver to bank": a building named as the
+    payee of its own fee. Every market hire had been saying it; only this one looked absurd.
+    """
+    if party is None:
+        return None
+    if party == "bank":
+        return _SUPPLY_NAME
     return SEAT_COLOURS.get(party, party)
 
 
@@ -586,29 +605,7 @@ def _building_ability_is_greyed(source: Any) -> bool:
     }
 
 
-_PAID_BANK_TILE_STATUS_TEXT = "Usable: choose it when an action asks how to pay."
-_BANK_WITHOUT_PAYMENT_ACTION_STATUS_TEXT = "Cannot be used: no action this turn can use the Bank."
-
-
-def _paid_bank_hire_source(source: Any) -> bool:
-    """Whether this is the paid Bank source now selected inside a full-turn action.
-
-    Wagon Yard's free Bank hire remains a committed step. It resolves as an ``unavailable``
-    generic source while its enumerated step is the authority, so it deliberately does not enter
-    this inline-payment presentation.
-    """
-    return (
-        source.building_key == "bank"
-        and source.source_type in {"live_market_hire", "opponent_active_hire"}
-        and source.hire_cost > 0
-    )
-
-
-def _building_ability_source_payload(
-    source: Any,
-    *,
-    paid_bank_payment_on_offer: bool = False,
-) -> dict[str, Any]:
+def _building_ability_source_payload(source: Any) -> dict[str, Any]:
     """Serialize every fact the browser needs to describe one resolved building source."""
     payload = {
         "building_id": source.building_key,
@@ -627,25 +624,13 @@ def _building_ability_source_payload(
         # engine reason produces no sentence instead of a helpful-looking fiction.
         "status_text": _building_ability_status_text(source),
     }
-    if (
-        source.building_key == "bank"
-        and source.reason == BuildingAbilityReason.INSUFFICIENT_RESOURCE
-    ):
-        return payload | {"status_text": _BANK_WITHOUT_PAYMENT_ACTION_STATUS_TEXT}
-    if not _paid_bank_hire_source(source) or source.reason == BuildingAbilityReason.MID_SOW:
-        return payload
-    if paid_bank_payment_on_offer:
-        return payload | {"status_text": _PAID_BANK_TILE_STATUS_TEXT}
-
-    # A paid Bank source is useful only through an enumerated full-turn payment choice. Its
-    # generic source may still be affordable even when no action asks for a replaceable resource,
-    # so the tile's affordance has to follow that action set rather than quote the stale hire fee.
-    return payload | {
-        "usable": False,
-        "reason": None,
-        "greyed": True,
-        "status_text": _BANK_WITHOUT_PAYMENT_ACTION_STATUS_TEXT,
-    }
+    # AND THE BANK NEEDS NO AFFORDANCE OF ITS OWN ANY MORE. A paid Bank source used to be useful
+    # only through an action that hired it and spent it in one breath, so the tile had to say
+    # "choose it when an action asks how to pay", and had to go dark with "no action this turn
+    # can use the Bank" wherever no action asked. It was the one building whose affordance came
+    # from the action list rather than from its own source. Hiring it is a committed step like
+    # every other modifier hire now, so the ordinary sentence above is the true one.
+    return payload
 
 
 def _building_is_live_market_tile(state: Any, config: Any, building_key: str) -> bool:
@@ -729,12 +714,9 @@ def building_abilities_payload(
     actions: tuple[Any, ...] | list[Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Resolve every catalogue building for the active player in this exact window."""
-    available_actions = tuple(legal_actions(state, config) if actions is None else actions)
-    paid_bank_payment_on_offer = _paid_bank_payment_on_offer(available_actions)
     return [
         _building_ability_source_payload(
             source,
-            paid_bank_payment_on_offer=paid_bank_payment_on_offer,
         )
         | _building_ability_map_fields(state, config, building)
         | _route_family_ability_fields(source, route_family_building_ids)
@@ -765,8 +747,6 @@ def building_ability_windows_payload(
     What is left here is presentation: the affordance a paid bank payment changes, the map-only
     fields, and the route family's own wording.
     """
-    available_actions = tuple(legal_actions(state, config) if actions is None else actions)
-    paid_bank_payment_on_offer = _paid_bank_payment_on_offer(available_actions)
 
     def window(engine_window: Any) -> dict[str, Any]:
         return {
@@ -774,7 +754,6 @@ def building_ability_windows_payload(
             "abilities": [
                 _building_ability_source_payload(
                     source,
-                    paid_bank_payment_on_offer=paid_bank_payment_on_offer,
                 )
                 | _building_ability_map_fields(
                     state,
@@ -1176,7 +1155,6 @@ BANK_PAYMENT_FIELDS: tuple[str, ...] = (
     "bank_payment_building_source",
     "bank_payment_replaced_resource",
     "bank_payment_silver_amount",
-    "bank_payment_hired_building_id",
     "hire_payments",
 )
 BANK_PAYMENT_PROMPT = "Choose how to pay."
@@ -1940,7 +1918,6 @@ def _hire_payment_resource_steps(
     asked_buildings: tuple[str, ...],
     state: Any,
     config: Any,
-    bank_replaced_resource: str | None = None,
 ) -> list[tuple[dict, tuple[str, ...]]]:
     """One stock-choice step per open hire payment, using the action's effective stock."""
     payments = _hire_payment_map(action)
@@ -1952,9 +1929,6 @@ def _hire_payment_resource_steps(
                 "Missing hire payment for asked building "
                 f"{building_id!r} on action {action_id(action)}."
             )
-        bank_pays_this_hire = action.bank_payment_hired_building_id == building_id
-        if bank_pays_this_hire:
-            resource = "silver"
         source = building_ability_source(
             state,
             config,
@@ -1962,12 +1936,19 @@ def _hire_payment_resource_steps(
             building_key=building_id,
         )
         building_name = building_by_id(config.buildings, building_id).name
-        bank_offered_for_this_hire = (
-            bank_replaced_resource is not None and action.hired_building_id == building_id
-        )
-        if bank_offered_for_this_hire:
-            prompt = _bank_payment_prompt(bank_replaced_resource)
-            fields = BANK_PAYMENT_FIELDS
+        # THE BANK'S SILVER IS ONE OF THE ANSWERS TO THIS STEP, not a step of its own. A fee is
+        # owed in the resource the Merchant named, so silver recorded against one of those fees
+        # is the Bank paying it -- the same field, a different value, and the press that picks
+        # between them is the press that picks between any two payments.
+        #
+        # THE QUESTION IS THE SAME SENTENCE FOR BOTH ANSWERS, which is not decoration: a prompt
+        # that named the resource would differ between the two actions, and two spellings of one
+        # question are two candidates -- the player would be shown the same choice twice. Whether
+        # there are two answers to show is the engine's to say, so it is asked.
+        payable_with = hire_payment_resources(state, config, building_key=building_id)
+        if len(payable_with) > 1 and source.hire_resource not in (None, CORNUCOPIA_COUNTER):
+            prompt = _bank_payment_prompt(source.hire_resource)
+            fields = HIRE_PAYMENT_FIELDS
         elif source.hire_resource == CORNUCOPIA_COUNTER and not source.hire_resource_chosen:
             prompt = RESOURCE_PROMPT
             fields = HIRE_PAYMENT_FIELDS
@@ -2138,277 +2119,6 @@ def _bank_payment_prompt(replaced_resource: str) -> str:
     )
 
 
-def _bank_hire_fact(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> str:
-    """State the Bank hire and substitution with the source and amounts the action selected."""
-    source = action.bank_payment_building_source
-    replaced_resource = action.bank_payment_replaced_resource
-    substitution_silver = action.bank_payment_silver_amount
-    if source is None or replaced_resource is None or substitution_silver is None:
-        raise AssertionError("A Bank hire fact requires its source, replaced resource, and silver.")
-    hire_source = "the market" if source == "market" else _building_ability_party_name(source)
-    if not hire_source:
-        raise AssertionError("A Bank hire fact requires a player-facing hire source.")
-    hire_resource, hire_cost = _paid_bank_hire_payment(action, state=state, config=config)
-    return (
-        "This action uses the Bank — "
-        f"{hire_cost} {hire_resource} to hire it from {hire_source}, and "
-        f"{substitution_silver} silver in place of {substitution_silver} {replaced_resource}."
-    )
-
-
-def _paid_bank_hire_step(
-    action: FullTurnAction,
-    *,
-    source: Any,
-    replaced_resource: str,
-) -> tuple[dict, tuple[str, ...]]:
-    """Ask whether this otherwise-identical action hires the Bank before its payment opens."""
-    if source.building_key != "bank" or not _paid_bank_hire_source(source):
-        raise AssertionError("A paid Bank hire question requires the Bank's paid ability record.")
-    if source.hire_cost <= 0 or source.hire_resource is None:
-        raise AssertionError("A paid Bank hire question requires its engine-reported cost.")
-
-    source_label = action.bank_payment_building_source
-    if source_label is None:
-        # The no-Bank half of this choice has no source of its own. Its paired Bank action supplied
-        # the ability record above, while this value is deliberately the player's refusal.
-        step = {
-            "kind": "combination",
-            "value": "none",
-            "label": "Pay without it",
-            "prompt": _paid_bank_hire_prompt(source, replaced_resource=replaced_resource),
-        }
-        if action.resolution.value == "ordination":
-            # Ordination alone has an extendable move phase.  Construct has already fixed its
-            # building, so it must not inherit a movement-only fact merely because the question
-            # uses the same Bank-payment shape.
-            step["ends_ordination"] = True
-        return (
-            step,
-            BANK_PAYMENT_FIELDS,
-        )
-
-    if source_label == "market":
-        hire_source = "the market"
-    else:
-        hire_source = _building_ability_party_name(source_label)
-    if not hire_source:
-        raise AssertionError("A paid Bank hire question requires a player-facing source.")
-    step = {
-        "kind": "combination",
-        "value": f"bank:{source_label}",
-        "label": f"Hire the Bank for {_building_hire_cost_phrase(source)}",
-        "prompt": _paid_bank_hire_prompt(
-            source,
-            replaced_resource=replaced_resource,
-            hire_source=hire_source,
-        ),
-    }
-    if action.resolution.value == "ordination":
-        step["ends_ordination"] = True
-    return (
-        step,
-        BANK_PAYMENT_FIELDS,
-    )
-
-
-def _paid_bank_hire_prompt(
-    source: Any,
-    *,
-    replaced_resource: str,
-    hire_source: str | None = None,
-) -> str:
-    """Write the Bank question from the same ability record that supplied its price."""
-    if hire_source is None:
-        hire_source = (
-            "the market"
-            if source.source_type == "live_market_hire"
-            else _building_ability_party_name(source.owner)
-        )
-    if hire_source is None:
-        raise AssertionError("A paid Bank hire prompt requires its player-facing source.")
-    if source.hire_resource is None:
-        raise AssertionError("A paid Bank hire prompt requires its engine-reported resource.")
-    return (
-        f"Hire the Bank from {hire_source} for {_building_hire_cost_phrase(source)}? "
-        f"It lets you pay in coins instead of {replaced_resource}."
-    )
-
-
-def _paid_bank_payment_step(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> tuple[dict, tuple[str, ...]]:
-    """Put the selected Bank path's full engine cost onto the acting player's board.
-
-    Where both paths are affordable, the preceding question settles whether the hire fee belongs
-    in this action.  It is still part of the transaction the engine enumerated, so the allocation
-    is read from that transaction rather than reconstructed from the Bank rule or from the Merchant
-    counter in the browser.
-    """
-    resource_costs, piety_cost = _resource_payment_costs(action, state, config)
-    if piety_cost:
-        raise AssertionError("A paid Bank payment cannot include a separate piety cost.")
-    if _is_paid_bank_payment_action(action):
-        hire_resource, hire_cost = _paid_bank_hire_payment(action, state=state, config=config)
-        resource_costs[hire_resource] += hire_cost
-    amounts = [
-        (resource, resource_costs[resource])
-        for resource in COMBINATION_STOCKS
-        if resource_costs[resource]
-    ]
-    if not amounts:
-        raise AssertionError("A paid Bank payment must spend at least one resource.")
-
-    def one_paid_stock(resource: str) -> dict[str, int]:
-        return {stock: -int(stock == resource) for stock in COMBINATION_STOCKS}
-
-    step = {
-        "kind": "combination",
-        "value": ",".join(f"{resource}={amount}" for resource, amount in amounts),
-        # This is also the non-rendered record of every retained stock.  Board pills use the
-        # encoded value, but the complete label keeps a two-move Bank payment from silently
-        # turning its wheat into an invisible cost again.
-        "label": _bank_payment_label(amounts),
-        "prompt": BANK_PAYMENT_PROMPT,
-        "resource_allocation": True,
-        "resource_total": sum(amount for _resource, amount in amounts),
-        "resource_allocation_no_undo": True,
-        "resource_unit_deltas": {
-            resource: one_paid_stock(resource) for resource in COMBINATION_STOCKS
-        },
-        "requires_explicit_answer": True,
-    }
-    if _is_paid_bank_payment_action(action):
-        step["hire_text"] = _paid_bank_hire_fact(action, state=state, config=config)
-    return step, BANK_PAYMENT_FIELDS
-
-
-def _paid_bank_hire_source_for_action(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> Any:
-    """Return the ability record that enumerated this paid Bank action."""
-    source = building_ability_source(
-        state,
-        config,
-        acting_player=state.active_player,
-        building_key="bank",
-    )
-    if not _paid_bank_hire_source(source):
-        raise AssertionError("A paid Bank action must have an available paid Bank ability record.")
-    expected = "market" if source.source_type == "live_market_hire" else source.owner
-    if action.bank_payment_building_source != expected:
-        raise AssertionError("A paid Bank action and its ability record disagree about the source.")
-    return source
-
-
-def _paid_bank_hire_payment(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> tuple[str, int]:
-    """Read this Bank action's chosen hire stock and cost from its enumerated source."""
-    source = _paid_bank_hire_source_for_action(action, state=state, config=config)
-    resource = _hire_payment_map(action).get("bank")
-    if resource is None:
-        raise AssertionError("A paid Bank action must carry a Bank hire payment.")
-    if source.hire_cost <= 0:
-        raise AssertionError("A paid Bank action must carry a positive ability-record hire cost.")
-    return resource, source.hire_cost
-
-
-def _paid_bank_hire_fact(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> str:
-    """State the Bank hire using its enumerated source, not a copied Merchant price."""
-    source_label = action.bank_payment_building_source
-    replaced_resource = action.bank_payment_replaced_resource
-    substitution_silver = action.bank_payment_silver_amount
-    if source_label is None or replaced_resource is None or substitution_silver is None:
-        raise AssertionError("A paid Bank hire fact requires its complete Bank payment choice.")
-    hire_resource, hire_cost = _paid_bank_hire_payment(action, state=state, config=config)
-    hire_source = (
-        "the market"
-        if source_label == "market"
-        else _building_ability_party_name(source_label)
-    )
-    if not hire_source:
-        raise AssertionError("A paid Bank hire fact requires a player-facing source.")
-    return (
-        "This action uses the Bank — "
-        f"{hire_cost} {hire_resource} to hire it from {hire_source}, and "
-        f"{substitution_silver} silver in place of {substitution_silver} {replaced_resource}."
-    )
-
-
-def _legacy_bank_payment_step(
-    action: FullTurnAction,
-    *,
-    state: Any,
-    config: Any,
-) -> tuple[dict, tuple[str, ...]]:
-    """Present the old atomic Bank hire-and-substitution choice.
-
-    Kept only as the narrow fallback for a non-Ordination Bank action until that action has a
-    board allocation of its own.  The current market/opponent Bank corpus reaches Ordination.
-    """
-    if action.bank_payment_building_id is None:
-        value = "none"
-        label = _resource_payment_label(action, state, config)
-        hire_text = ""
-    else:
-        source = action.bank_payment_building_source
-        replaced_resource = action.bank_payment_replaced_resource
-        substitution_silver = action.bank_payment_silver_amount
-        if source is None or replaced_resource is None or substitution_silver is None:
-            raise AssertionError("A Bank payment action must carry its complete payment choice.")
-        value = ":".join(
-            (
-                source,
-                replaced_resource,
-                str(substitution_silver),
-            )
-        )
-        resource_costs, piety_cost = _resource_payment_costs(action, state, config)
-        if piety_cost:
-            raise AssertionError("A legacy Bank payment cannot include a separate piety cost.")
-        hire_resource, hire_cost = _paid_bank_hire_payment(action, state=state, config=config)
-        resource_costs[hire_resource] += hire_cost
-        costs = [
-            f"{resource_costs[resource]} {resource}"
-            for resource in COMBINATION_STOCKS
-            if resource_costs[resource]
-        ]
-        if not costs:
-            raise AssertionError("A paid Bank action must spend at least one resource.")
-        label = f"{', '.join(costs)}, hires the Bank"
-        hire_text = _bank_hire_fact(action, state=state, config=config)
-    return (
-        {
-            "kind": "combination",
-            "value": value,
-            "label": label,
-            "prompt": BANK_PAYMENT_PROMPT,
-            **({"hire_text": hire_text} if hire_text else {}),
-        },
-        BANK_PAYMENT_FIELDS,
-    )
-
-
 def _presented(
     action: Any,
     *,
@@ -2417,14 +2127,9 @@ def _presented(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> list[tuple[dict, tuple[str, ...]]]:
     """Each further question this page can put about one action, with the fields it answers.
@@ -2440,16 +2145,11 @@ def _presented(
     resource_step_metadata = (
         _resource_step_metadata(action, state, config) if include_preview_effects else {}
     )
-    bank_hire_payment_buildings = tuple(
-        building_id
-        for building_id in hire_payment_buildings
-        if offer_bank_payment and building_id == "bank"
-    )
-    ordinary_hire_payment_buildings = tuple(
-        building_id
-        for building_id in hire_payment_buildings
-        if building_id not in bank_hire_payment_buildings
-    )
+    # EVERY HIRE PAYMENT IS AN ORDINARY ONE NOW. The Bank's own hire used to be asked inside the
+    # action that spent its substitution, so its stock question had to be held back and asked
+    # there; the hire is a committed step like every other modifier hire, so there is no second
+    # kind of hire payment left to separate out.
+    ordinary_hire_payment_buildings = tuple(hire_payment_buildings)
     if isinstance(action, StartPlayerConfessionBoxAction):
         # A `combination` and not a kind of its own, because the shape is the one the alms pair and
         # the taxation mix already have: several fields that only go together one way, offered whole
@@ -2521,7 +2221,6 @@ def _presented(
                 asked_buildings=ordinary_hire_payment_buildings,
                 state=state,
                 config=config,
-                bank_replaced_resource=hire_payment_bank_replaced_resource,
             )
         )
     if isinstance(action, FullTurnAction) and (offer_effective_acolyte or offer_free_hire):
@@ -2622,42 +2321,6 @@ def _presented(
                 replaced_resource=own_active_bank_payment_replaced_resource,
             )
         )
-    if offer_bank_payment and isinstance(action, FullTurnAction):
-        if state is None or config is None:
-            raise ValueError("state and config are required to present Bank payment choices.")
-        if action.resolution.value in {"ordination", "construct_building"}:
-            if offer_paid_bank_hire_choice:
-                if (
-                    paid_bank_hire_source is None
-                    or paid_bank_hire_replaced_resource is None
-                ):
-                    raise ValueError(
-                        "A paid Bank hire choice requires its ability record and replacement."
-                    )
-                presented.append(
-                    _paid_bank_hire_step(
-                        action,
-                        source=paid_bank_hire_source,
-                        replaced_resource=paid_bank_hire_replaced_resource,
-                    )
-                )
-            if bank_hire_payment_buildings:
-                bank_hire_resource_steps = _hire_payment_resource_steps(
-                    action,
-                    asked_buildings=bank_hire_payment_buildings,
-                    state=state,
-                    config=config,
-                )
-                for step, _fields in bank_hire_resource_steps:
-                    # Cornucopia's stock is the remaining answer to this same Bank hire.  It ends
-                    # Ordination only: Construct already closed its building choice, and has no
-                    # iterative movement question to settle.
-                    if action.resolution.value == "ordination":
-                        step["ends_ordination"] = True
-                presented.extend(bank_hire_resource_steps)
-            presented.append(_paid_bank_payment_step(action, state=state, config=config))
-        else:
-            presented.append(_legacy_bank_payment_step(action, state=state, config=config))
     return presented
 
 
@@ -2669,14 +2332,9 @@ def _presented_rows(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> list[tuple[dict, tuple[str, ...]]]:
     """Call `_presented`, while still allowing tests to monkeypatch the old one-arg shape."""
@@ -2688,14 +2346,9 @@ def _presented_rows(
             offer_hire=offer_hire,
             offer_effective_acolyte=offer_effective_acolyte,
             offer_free_hire=offer_free_hire,
-            offer_bank_payment=offer_bank_payment,
-            offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-            paid_bank_hire_source=paid_bank_hire_source,
-            paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
             offer_own_active_bank_payment=offer_own_active_bank_payment,
             own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
             hire_payment_buildings=hire_payment_buildings,
-            hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
             include_preview_effects=include_preview_effects,
         )
     except TypeError as exc:
@@ -2712,14 +2365,9 @@ def _presented_steps(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> list[dict]:
     return [
@@ -2731,14 +2379,9 @@ def _presented_steps(
             offer_hire=offer_hire,
             offer_effective_acolyte=offer_effective_acolyte,
             offer_free_hire=offer_free_hire,
-            offer_bank_payment=offer_bank_payment,
-            offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-            paid_bank_hire_source=paid_bank_hire_source,
-            paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
             offer_own_active_bank_payment=offer_own_active_bank_payment,
             own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
             hire_payment_buildings=hire_payment_buildings,
-            hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
             include_preview_effects=include_preview_effects,
         )
     ]
@@ -2937,27 +2580,19 @@ def _bank_payment_context_key(action: FullTurnAction) -> tuple[Any, ...]:
     )
 
 
-def _is_paid_bank_payment_action(action: Any) -> bool:
-    """Whether a full-turn action atomically hires the Bank and uses its payment effect."""
+def _is_bank_in_hand_payment_action(action: Any) -> bool:
+    """Whether this full-turn action spends a substitution from a Bank the turn already has.
+
+    OWNED, OR PAID FOR BY A COMMITTED STEP, and the action says which by naming a source or
+    naming none. Both are the same question to a player -- the Bank is theirs for this turn and
+    the only choice left is how to pay -- and there is no third kind now that an action cannot
+    hire a Bank of its own.
+    """
     return (
         isinstance(action, FullTurnAction)
         and action.bank_payment_building_id == "bank"
-        and action.bank_payment_building_source not in (None, "own_active")
+        and action.bank_payment_building_source in (None, "own_active")
     )
-
-
-def _is_owned_bank_payment_action(action: Any) -> bool:
-    """Whether this full-turn action uses the acting player's already-active Bank."""
-    return (
-        isinstance(action, FullTurnAction)
-        and action.bank_payment_building_id == "bank"
-        and action.bank_payment_building_source == "own_active"
-    )
-
-
-def _paid_bank_payment_on_offer(actions: tuple[Any, ...] | list[Any]) -> bool:
-    """Whether this exact action list contains a paid Bank payment choice."""
-    return any(_is_paid_bank_payment_action(action) for action in actions)
 
 
 def _steps_before_hire_payment_questions(
@@ -2967,9 +2602,6 @@ def _steps_before_hire_payment_questions(
     state: Any,
     config: Any,
     offer_hire: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> list[dict]:
     """Decision steps through the hire choice, stopping before any hire-payment stock choice."""
@@ -3030,15 +2662,6 @@ def _steps_before_hire_payment_questions(
     if offer_hire and isinstance(action, FullTurnAction):
         hire_step, _fields = _hire_step(action, state, config)
         steps.append(hire_step)
-    if offer_paid_bank_hire_choice and isinstance(action, FullTurnAction):
-        if paid_bank_hire_source is None or paid_bank_hire_replaced_resource is None:
-            raise ValueError("A paid Bank hire choice requires its ability record and replacement.")
-        bank_hire_step, _fields = _paid_bank_hire_step(
-            action,
-            source=paid_bank_hire_source,
-            replaced_resource=paid_bank_hire_replaced_resource,
-        )
-        steps.append(bank_hire_step)
     return _address_steps(steps, player_id)
 
 
@@ -3049,27 +2672,10 @@ def _hire_payment_question_buildings_by_action_id(
     state: Any,
     config: Any,
     offer_hire_by_action_id: dict[str, bool],
-    offer_paid_bank_hire_choice_by_action_id: dict[str, bool] | None = None,
-    paid_bank_hire_source_by_action_id: dict[str, Any | None] | None = None,
-    paid_bank_hire_replaced_resource_by_action_id: dict[str, str | None] | None = None,
     include_preview_effects: bool = True,
 ) -> dict[str, tuple[str, ...]]:
     """Per action, which hired buildings still need a stock-choice question."""
     action_with_ids = [(action, action_id(action)) for action in actions]
-    # Audit callers that only ask about ordinary hire payments intentionally have no paid-Bank
-    # context. Keep that narrow seam so they do not reproduce a Bank source rule just to say none.
-    if offer_paid_bank_hire_choice_by_action_id is None:
-        offer_paid_bank_hire_choice_by_action_id = {
-            move_id: False for _action, move_id in action_with_ids
-        }
-    if paid_bank_hire_source_by_action_id is None:
-        paid_bank_hire_source_by_action_id = {
-            move_id: None for _action, move_id in action_with_ids
-        }
-    if paid_bank_hire_replaced_resource_by_action_id is None:
-        paid_bank_hire_replaced_resource_by_action_id = {
-            move_id: None for _action, move_id in action_with_ids
-        }
     by_action_id: dict[str, tuple[str, ...]] = {
         move_id: tuple() for _action, move_id in action_with_ids
     }
@@ -3082,11 +2688,6 @@ def _hire_payment_question_buildings_by_action_id(
                 state=state,
                 config=config,
                 offer_hire=offer_hire_by_action_id[move_id],
-                offer_paid_bank_hire_choice=offer_paid_bank_hire_choice_by_action_id[move_id],
-                paid_bank_hire_source=paid_bank_hire_source_by_action_id[move_id],
-                paid_bank_hire_replaced_resource=(
-                    paid_bank_hire_replaced_resource_by_action_id[move_id]
-                ),
                 include_preview_effects=include_preview_effects,
             )
         )
@@ -3302,14 +2903,9 @@ def _covered_fields(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> set[str]:
     """Which residue fields this action's steps actually answer.
@@ -3326,14 +2922,9 @@ def _covered_fields(
             offer_hire=offer_hire,
             offer_effective_acolyte=offer_effective_acolyte,
             offer_free_hire=offer_free_hire,
-            offer_bank_payment=offer_bank_payment,
-            offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-            paid_bank_hire_source=paid_bank_hire_source,
-            paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
             offer_own_active_bank_payment=offer_own_active_bank_payment,
             own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
             hire_payment_buildings=hire_payment_buildings,
-            hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
             include_preview_effects=include_preview_effects,
         )
         for name in fields
@@ -3368,14 +2959,9 @@ def decision_steps(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     preview_effects: dict[str, Any] | None = None,
     minority_silver_cost: int | None = None,
     include_preview_effects: bool = True,
@@ -3413,14 +2999,9 @@ def decision_steps(
                 offer_hire=offer_hire,
                 offer_effective_acolyte=offer_effective_acolyte,
                 offer_free_hire=offer_free_hire,
-                offer_bank_payment=offer_bank_payment,
-                offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-                paid_bank_hire_source=paid_bank_hire_source,
-                paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
                 offer_own_active_bank_payment=offer_own_active_bank_payment,
                 own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
                 hire_payment_buildings=hire_payment_buildings,
-                hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
                 include_preview_effects=include_preview_effects,
             ),
             player_id,
@@ -3483,14 +3064,9 @@ def decision_steps(
         offer_hire=offer_hire,
         offer_effective_acolyte=offer_effective_acolyte,
         offer_free_hire=offer_free_hire,
-        offer_bank_payment=offer_bank_payment,
-        offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-        paid_bank_hire_source=paid_bank_hire_source,
-        paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
         offer_own_active_bank_payment=offer_own_active_bank_payment,
         own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
         hire_payment_buildings=hire_payment_buildings,
-        hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
         include_preview_effects=include_preview_effects,
     )
     if preview_effects is None and include_preview_effects:
@@ -3500,7 +3076,7 @@ def decision_steps(
             config,
             split_ordination_cost=_can_split_ordination_cost_preview(
                 action,
-                offer_bank_payment=offer_bank_payment or offer_own_active_bank_payment,
+                offer_bank_payment=offer_own_active_bank_payment,
             ),
         )
     if preview_effects is None:
@@ -3598,14 +3174,9 @@ def _unresolved_fields(
     offer_hire: bool = False,
     offer_effective_acolyte: bool = False,
     offer_free_hire: bool = False,
-    offer_bank_payment: bool = False,
-    offer_paid_bank_hire_choice: bool = False,
-    paid_bank_hire_source: Any | None = None,
-    paid_bank_hire_replaced_resource: str | None = None,
     offer_own_active_bank_payment: bool = False,
     own_active_bank_payment_replaced_resource: str | None = None,
     hire_payment_buildings: tuple[str, ...] = (),
-    hire_payment_bank_replaced_resource: str | None = None,
     include_preview_effects: bool = True,
 ) -> list[str]:
     """Which fields the actions in one group still disagree about.
@@ -3628,14 +3199,9 @@ def _unresolved_fields(
         offer_hire=offer_hire,
         offer_effective_acolyte=offer_effective_acolyte,
         offer_free_hire=offer_free_hire,
-        offer_bank_payment=offer_bank_payment,
-        offer_paid_bank_hire_choice=offer_paid_bank_hire_choice,
-        paid_bank_hire_source=paid_bank_hire_source,
-        paid_bank_hire_replaced_resource=paid_bank_hire_replaced_resource,
         offer_own_active_bank_payment=offer_own_active_bank_payment,
         own_active_bank_payment_replaced_resource=own_active_bank_payment_replaced_resource,
         hire_payment_buildings=hire_payment_buildings,
-        hire_payment_bank_replaced_resource=hire_payment_bank_replaced_resource,
         include_preview_effects=include_preview_effects,
     )
     unresolved = [
@@ -3907,56 +3473,6 @@ ORDINATION_PAID_BANK_NEXT_MOVE_CONSEQUENCE = (
 )
 
 
-def _attach_paid_bank_ordination_next_move_consequences(
-    *,
-    actions: list[Any],
-    steps_by_action_id: dict[str, list[dict]],
-    offer_paid_bank_hire_choice_by_action_id: dict[str, bool],
-) -> None:
-    """Write the next-move consequence only where the engine frontier makes it true.
-
-    The live Bank question shares its prefix with complete actions, not with a browser-side cost
-    calculation. Compare those actions at that prefix: a non-hiring action one Ordination move
-    later disproves the sentence; otherwise the next enabled move necessarily selects the Bank.
-    """
-    ordination_actions: list[tuple[FullTurnAction, tuple[tuple[str, Any], ...]]] = []
-    for action in actions:
-        if not isinstance(action, FullTurnAction) or action.resolution.value != "ordination":
-            continue
-        steps = steps_by_action_id[action_id(action)]
-        index = next(index for index, step in enumerate(steps) if step["kind"] == "ordination")
-        ordination_actions.append((action, _ordination_choice_context(steps, index)))
-
-    for action, context in ordination_actions:
-        steps = steps_by_action_id[action_id(action)]
-        if not offer_paid_bank_hire_choice_by_action_id[action_id(action)]:
-            continue
-        current_moves = action.ordination_steps
-        next_move_actions = [
-            candidate
-            for candidate, candidate_context in ordination_actions
-            if candidate_context == context
-            and len(candidate.ordination_steps) == len(current_moves) + 1
-            and candidate.ordination_steps[: len(current_moves)] == current_moves
-        ]
-        # A current paid-Bank question guarantees that a non-hiring action exists at this prefix.
-        # If no action advances it, the duty is already spent and the controls are dark instead.
-        if not next_move_actions or any(
-            not _is_paid_bank_payment_action(candidate) for candidate in next_move_actions
-        ):
-            continue
-        question_steps = [
-            step
-            for step in steps
-            if step["kind"] == "combination" and step.get("ends_ordination") is True
-        ]
-        if len(question_steps) != 1:
-            raise AssertionError("A paid Bank Ordination choice must contain one Bank question.")
-        question_steps[0]["ordination_next_move_consequence"] = (
-            ORDINATION_PAID_BANK_NEXT_MOVE_CONSEQUENCE
-        )
-
-
 def _mark_unambiguous_edge_steps(candidates: list[dict]) -> list[int]:
     """Name the family selections that make a movement continuation automatic.
 
@@ -4158,58 +3674,14 @@ def _turn_candidates_and_auto_family_indexes(
         config,
         enabler_field="free_hire_enabler_building_id",
     )
-    paid_bank_actions_by_context: collections.defaultdict[tuple[Any, ...], list[FullTurnAction]] = (
-        collections.defaultdict(list)
-    )
-    non_bank_actions_by_context: collections.defaultdict[tuple[Any, ...], list[FullTurnAction]] = (
-        collections.defaultdict(list)
-    )
-    for action in actions:
-        if not isinstance(action, FullTurnAction):
-            continue
-        context = _bank_payment_context_key(action)
-        if _is_paid_bank_payment_action(action):
-            paid_bank_actions_by_context[context].append(action)
-        elif action.bank_payment_building_id is None:
-            non_bank_actions_by_context[context].append(action)
-    bank_payment_contexts = set(paid_bank_actions_by_context)
-    paid_bank_hire_choice_contexts = {
-        context
-        for context in bank_payment_contexts
-        if non_bank_actions_by_context[context]
-    }
-    paid_bank_hire_sources_by_context = {
-        context: _paid_bank_hire_source_for_action(
-            members[0],
-            state=state,
-            config=config,
-        )
-        for context, members in paid_bank_actions_by_context.items()
-    }
-    paid_bank_hire_replaced_resources_by_context: dict[tuple[Any, ...], str] = {}
-    for context, members in paid_bank_actions_by_context.items():
-        replacements = {member.bank_payment_replaced_resource for member in members}
-        if len(replacements) != 1 or None in replacements:
-            raise AssertionError("One paid Bank hire question must name one replaced resource.")
-        paid_bank_hire_replaced_resources_by_context[context] = replacements.pop()
     owned_bank_payment_resources_by_context: dict[tuple[Any, ...], str] = {}
-    owned_bank_hire_payments_by_context: dict[tuple[Any, ...], tuple[str, str]] = {}
     for action in actions:
-        if not _is_owned_bank_payment_action(action):
+        if not _is_bank_in_hand_payment_action(action):
             continue
         replaced_resource = action.bank_payment_replaced_resource
         if replaced_resource is None:
             raise AssertionError("An owned-Bank payment action must name its replaced resource.")
         context = _bank_payment_context_key(action)
-        hired_building_id = action.bank_payment_hired_building_id
-        if hired_building_id is not None:
-            replacement = (hired_building_id, replaced_resource)
-            earlier_replacement = owned_bank_hire_payments_by_context.setdefault(
-                context, replacement
-            )
-            if earlier_replacement != replacement:
-                raise AssertionError("One hire-payment context must name one Bank substitution.")
-            continue
         earlier_resource = owned_bank_payment_resources_by_context.setdefault(
             context, replaced_resource
         )
@@ -4219,13 +3691,8 @@ def _turn_candidates_and_auto_family_indexes(
     offer_hire_by_action_id: dict[str, bool] = {}
     offer_effective_acolyte_by_action_id: dict[str, bool] = {}
     offer_free_hire_by_action_id: dict[str, bool] = {}
-    offer_bank_payment_by_action_id: dict[str, bool] = {}
-    offer_paid_bank_hire_choice_by_action_id: dict[str, bool] = {}
-    paid_bank_hire_source_by_action_id: dict[str, Any | None] = {}
-    paid_bank_hire_replaced_resource_by_action_id: dict[str, str | None] = {}
     offer_own_active_bank_payment_by_action_id: dict[str, bool] = {}
     own_active_bank_payment_replaced_resource_by_action_id: dict[str, str | None] = {}
-    hire_payment_bank_replaced_resource_by_action_id: dict[str, str | None] = {}
     preview_effects_by_action_id: dict[str, dict[str, Any]] = {}
     minority_silver_cost_by_action_id: dict[str, int] = {}
     preview_effect_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -4243,25 +3710,6 @@ def _turn_candidates_and_auto_family_indexes(
             resolution_context in effective_acolyte_contexts
         )
         offer_free_hire_by_action_id[move_id] = resolution_context in free_hire_contexts
-        offer_bank_payment_by_action_id[move_id] = isinstance(action, FullTurnAction) and (
-            _bank_payment_context_key(action) in bank_payment_contexts
-        )
-        paid_bank_context = (
-            _bank_payment_context_key(action) if isinstance(action, FullTurnAction) else None
-        )
-        offer_paid_bank_hire_choice_by_action_id[move_id] = (
-            paid_bank_context in paid_bank_hire_choice_contexts
-        )
-        paid_bank_hire_source_by_action_id[move_id] = (
-            paid_bank_hire_sources_by_context.get(paid_bank_context)
-            if paid_bank_context is not None
-            else None
-        )
-        paid_bank_hire_replaced_resource_by_action_id[move_id] = (
-            paid_bank_hire_replaced_resources_by_context.get(paid_bank_context)
-            if paid_bank_context is not None
-            else None
-        )
         own_active_bank_payment_replaced_resource = (
             owned_bank_payment_resources_by_context.get(_bank_payment_context_key(action))
             if isinstance(action, FullTurnAction)
@@ -4273,19 +3721,6 @@ def _turn_candidates_and_auto_family_indexes(
         offer_own_active_bank_payment_by_action_id[move_id] = (
             own_active_bank_payment_replaced_resource is not None
         )
-        bank_hire_payment = (
-            owned_bank_hire_payments_by_context.get(_bank_payment_context_key(action))
-            if isinstance(action, FullTurnAction)
-            else None
-        )
-        if (
-            bank_hire_payment is not None
-            and action.hired_building_id != bank_hire_payment[0]
-        ):
-            raise AssertionError("A Bank hire-payment context changed its hired building.")
-        hire_payment_bank_replaced_resource_by_action_id[move_id] = (
-            bank_hire_payment[1] if bank_hire_payment is not None else None
-        )
         preview_effects = (
             _turn_action_preview_effects(
                 action,
@@ -4294,10 +3729,7 @@ def _turn_candidates_and_auto_family_indexes(
                 cache=preview_effect_cache,
                 split_ordination_cost=_can_split_ordination_cost_preview(
                     action,
-                    offer_bank_payment=(
-                        offer_bank_payment_by_action_id[move_id]
-                        or offer_own_active_bank_payment_by_action_id[move_id]
-                    ),
+                    offer_bank_payment=offer_own_active_bank_payment_by_action_id[move_id],
                 ),
             )
             if include_preview_effects and isinstance(action, FullTurnAction)
@@ -4315,11 +3747,6 @@ def _turn_candidates_and_auto_family_indexes(
         state=state,
         config=config,
         offer_hire_by_action_id=offer_hire_by_action_id,
-        offer_paid_bank_hire_choice_by_action_id=offer_paid_bank_hire_choice_by_action_id,
-        paid_bank_hire_source_by_action_id=paid_bank_hire_source_by_action_id,
-        paid_bank_hire_replaced_resource_by_action_id=(
-            paid_bank_hire_replaced_resource_by_action_id
-        ),
         include_preview_effects=include_preview_effects,
     )
     for action in actions:
@@ -4332,20 +3759,11 @@ def _turn_candidates_and_auto_family_indexes(
             offer_hire=offer_hire_by_action_id[move_id],
             offer_effective_acolyte=offer_effective_acolyte_by_action_id[move_id],
             offer_free_hire=offer_free_hire_by_action_id[move_id],
-            offer_bank_payment=offer_bank_payment_by_action_id[move_id],
-            offer_paid_bank_hire_choice=offer_paid_bank_hire_choice_by_action_id[move_id],
-            paid_bank_hire_source=paid_bank_hire_source_by_action_id[move_id],
-            paid_bank_hire_replaced_resource=(
-                paid_bank_hire_replaced_resource_by_action_id[move_id]
-            ),
             offer_own_active_bank_payment=offer_own_active_bank_payment_by_action_id[move_id],
             own_active_bank_payment_replaced_resource=(
                 own_active_bank_payment_replaced_resource_by_action_id[move_id]
             ),
             hire_payment_buildings=hire_payment_buildings_by_action_id[move_id],
-            hire_payment_bank_replaced_resource=(
-                hire_payment_bank_replaced_resource_by_action_id[move_id]
-            ),
             preview_effects=preview_effects_by_action_id[move_id],
             minority_silver_cost=minority_silver_cost_by_action_id[move_id],
             include_preview_effects=include_preview_effects,
@@ -4358,11 +3776,6 @@ def _turn_candidates_and_auto_family_indexes(
         key = _steps_key(steps)
         grouped.setdefault(key, []).append(action)
 
-    _attach_paid_bank_ordination_next_move_consequences(
-        actions=actions,
-        steps_by_action_id=steps_by_action_id,
-        offer_paid_bank_hire_choice_by_action_id=offer_paid_bank_hire_choice_by_action_id,
-    )
     _attach_minority_fee_action_unavailability(
         actions=actions,
         state=state,
@@ -4381,12 +3794,6 @@ def _turn_candidates_and_auto_family_indexes(
                 offer_hire=offer_hire_by_action_id[move_id],
                 offer_effective_acolyte=offer_effective_acolyte_by_action_id[move_id],
                 offer_free_hire=offer_free_hire_by_action_id[move_id],
-                offer_bank_payment=offer_bank_payment_by_action_id[move_id],
-                offer_paid_bank_hire_choice=offer_paid_bank_hire_choice_by_action_id[move_id],
-                paid_bank_hire_source=paid_bank_hire_source_by_action_id[move_id],
-                paid_bank_hire_replaced_resource=(
-                    paid_bank_hire_replaced_resource_by_action_id[move_id]
-                ),
                 offer_own_active_bank_payment=offer_own_active_bank_payment_by_action_id[
                     move_id
                 ],
@@ -4394,9 +3801,6 @@ def _turn_candidates_and_auto_family_indexes(
                     own_active_bank_payment_replaced_resource_by_action_id[move_id]
                 ),
                 hire_payment_buildings=hire_payment_buildings_by_action_id[move_id],
-                hire_payment_bank_replaced_resource=(
-                    hire_payment_bank_replaced_resource_by_action_id[move_id]
-                ),
                 include_preview_effects=include_preview_effects,
             )
             if len(members) > 1

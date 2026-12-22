@@ -173,7 +173,7 @@ and the board all read, so an option removed here is removed for all three — w
 when the board was already refusing it, and a board refusing a legal turn is a board holding a
 rule. Read against the guideline below: a dominated option is not a meaningful strategic choice.
 
-Examples, of which there are two:
+Examples, of which there are three:
 
 - An Allocation turn whose moves net to nothing — an acolyte carried out and straight back — is
   not generated. On the same tile a player may take a tithe resource instead of the duty action:
@@ -210,6 +210,22 @@ Examples, of which there are two:
   it. The rule is still that the option goes: the strategic choice it removes is "pay the bank
   instead of a rival for the same building", which is thin against the branching it costs, and
   what it cannot remove is the Wagon Yard's own effect, which an owner keeps in full.
+
+- **A Bank hired from the market in the round's own resource is not offered as a payer.** The
+  Bank's effect is silver instead of one resource for one transaction, and a hire fee is a
+  transaction — but every hire in a round costs the same resource, `_HIRE_COST` of 1 in whatever
+  the Merchant's counter shows. So a seat that pays 1 wheat to the market for a Bank and then
+  settles some building's 1 wheat fee in silver has handed over the wheat either way and handed
+  over a silver on top: strictly poorer than paying the fee. The substitution is withheld in that
+  one case rather than the hire, because the Bank bought that way is still worth having for a
+  duty's own costs, where the resource it replaces is not the one it cost.
+
+  **It reverses on the two sources, as the Wagon Yard's does.** A market hire pays the supply; a
+  rival's pays the rival. A Bank hired from an opponent for 1 wheat, spent on another building's
+  1 wheat fee, costs the same wheat and a silver — and takes a wheat off a rival, which paying the
+  fee directly would not. So the refusal is scoped to market hires, and
+  `_the_banks_own_market_hire_resource` is the question it asks. An owned Bank and a Bank the
+  Wagon Yard freed are outside it entirely: they cost nothing, so there is nothing to compare.
 
 ### 7) Redundant-action pruning — a hire that returns exactly what it cost
 

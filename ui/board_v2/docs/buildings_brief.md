@@ -249,11 +249,14 @@ The board reads the hire list for the hire and the ability lists for everything 
 means **before** the acolytes come up; from the first one lifted to the last one down there is no
 hire moment at all, and `hireMoment()` answers null there.
 
-How many buildings are open at each moment: **10 before the sow, 17 after it, 2 at the end of
-the turn.** The Guild is the only one in all three. (It read 9 and 4 until the lists were read
+How many buildings are open at each moment: **10 before the sow, 17 after it, 3 at the end of
+the turn.** The Guild and the Bank are in all three. (It read 9 and 4 until the lists were read
 again in December 2026, and 11/18/3 until the Wagon Yard left every window -- it frees a hire, so
-hiring it was paying for the thing that means not paying. See `NOT_HIRED_AT_ALL`. The numbers here
-are held against `HIRE_WINDOW_BUILDING_IDS` by a test rather than remembered.)
+hiring it was paying for the thing that means not paying. See `NOT_HIRED_AT_ALL`. The end-of-turn
+count went back to 3 when the Bank joined that window: what the Bank does is pay for other hires,
+and the hires it may pay for are in all three moments, so stopping short of the last one left the
+Guild's and the Library's fees as the only two no silver could reach. The numbers here are held
+against `HIRE_WINDOW_BUILDING_IDS` by a test rather than remembered.)
 
 ---
 
@@ -800,9 +803,12 @@ there.**
 
 ### The Bank is a currency, and it is the one real choice between two prices
 
-`bank_payment_building_id` is not another hire. It is a substitution that names the hire it
-covers, through `bank_payment_hired_building_id`, and the only thing it changes is which coin
-leaves the player's hand:
+The Bank does two separate things and they are written down in two separate places.
+
+**A hire fee paid in its silver is an ordinary hire payment.** A fee is owed in the resource the
+Merchant named, so `hire_payments` reading `guild: silver` where the counter says wheat is the
+Bank paying it, and nothing else can make that true. There is no field saying so, for the same
+reason there is no field saying which of two wheats was spent:
 
 ```
 holds stone 0 / silver 2 / wheat 2, owns the Bank
@@ -813,8 +819,25 @@ holds stone 0 / silver 2 / wheat 2, owns the Bank
 Same allocation, same hire, same outcome. **This is the only mechanism on the board that offers
 one action at two prices**, and the board cannot choose well between them, because whether wheat
 or silver is dearer depends entirely on what the player intends next. So it is not folded into the
-price as "1 silver (via Bank)" — that would hide a decision. It reads as a second clause the
-player opts into, after the hire has stated its own cost.
+price as "1 silver (via Bank)" — that would hide a decision. Both answers hang under one question,
+"The Bank lets you pay in coins instead of wheat. Choose how to pay.", and the page asks the
+engine (`hire_payment_resources`) whether there are two answers rather than working it out.
+
+**A duty's own costs are what `bank_payment_building_id` is for**, and that is all it is for now.
+It used to carry hire fees as well, through a `bank_payment_hired_building_id` naming the hire it
+covered — which reached the seven buildings whose hire an action happens to carry and left the
+other fifteen, every hire that arrives as a committed step, unable to be paid for in silver at
+all. One fact, two homes, and the second one was the smaller.
+
+**One transaction a turn, counted across both.** A turn may replace a hire fee or a duty cost,
+not one of each: the card gives one transaction and these are two uses of it. The engine reads
+what has been spent off the turn's own hire events rather than storing it.
+
+**Hiring the Bank is a committed step, in all three windows.** A seat that does not own one needs
+it in hand before a fee is owed, and the earliest fees are owed before the sow. One way in, so
+there is one spelling of a turn that uses it. A Bank hired from the market in the round's own
+resource is not offered as a payer, because every hire that round costs that same resource: the
+turn would hand it over either way and hand over a silver on top.
 
 ### One free choice that still changes what is drawn
 

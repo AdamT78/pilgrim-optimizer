@@ -216,6 +216,11 @@ HIRE_WINDOW_BUILDING_IDS: dict[str, frozenset[str]] = {
         "well",
     }),
     HIRE_WINDOW_END_OF_TURN: frozenset({
+        # THE BANK IS IN ALL THREE WINDOWS because what it does is pay for other hires, and the
+        # hires it may pay for are in all three. It used to stop before the end of turn, which
+        # left the Guild's and the Library's end-of-turn fees as the only two a seat could not
+        # reach with silver -- not a rule anyone wrote, just the edge of a list.
+        "bank",
         "guild",
         "library",
     }),
@@ -315,6 +320,19 @@ class BuildingAbilitySource:
     # having to know which buildings the free hire was once hand-listed for -- that list is what
     # this field replaced, and it was wrong about four of the nine it named.
     free_hire_enabler: str | None = None
+    # THE BUILDING WHOSE SILVER STANDS IN FOR THIS HIRE'S FEE, or none when the fee is paid in the
+    # resource the Merchant named.
+    #
+    # ONLY THE BANK EVER SETS IT, AND IT IS NOT THE SAME THING AS `free_hire_enabler`. The Wagon
+    # Yard pays a fee nobody then owes; the Bank changes which coin the fee is owed in, and the
+    # fee is still owed and still paid. So a source carrying this name has `hire_resource` reading
+    # silver where the Merchant's counter says wheat or stone, and `hire_cost` unchanged -- which
+    # is what every reader of a hire's price should see, because that is what the payer will
+    # actually hand over.
+    #
+    # ONE PER TURN, which is the card's "one transaction". Where that is enforced is
+    # `_the_banks_transaction_is_spent`, read off the turn's own hire events rather than stored.
+    bank_hire_enabler: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

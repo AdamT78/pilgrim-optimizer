@@ -69,8 +69,12 @@ ROUTE_HIRE_BUILDING_IDS = ("kogge", "cloisters")
 # change and both put a target building on the market, so the boundary has to name them or the
 # guard below stops being a subset check.
 SCOPED_SCENARIO_PATHS = (
+    "scenarios/bank_active_one_transaction_fee_or_duty_cost_001.json",
+    "scenarios/bank_active_silver_hire_is_one_per_turn_001.json",
     "scenarios/bank_hire_market_construct_substitution_001.json",
+    "scenarios/bank_hire_opponent_then_silver_hire_market_guild_001.json",
     "scenarios/bank_hire_market_ordination_001.json",
+    "scenarios/bank_hire_market_ordination_different_resource_001.json",
     "scenarios/bank_hire_opponent_ordination_001.json",
     "scenarios/cloisters_hire_market_skip_duty_tile_001.json",
     "scenarios/cloisters_hire_opponent_skip_city_001.json",

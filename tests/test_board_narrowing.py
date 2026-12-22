@@ -371,12 +371,19 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # 258 to 260 and 37 to 38 and 7109 to 7162 when the seven duty-action hires joined the free
     # hire: the positions written for it sow into build_roads tiles, and one of them is an
     # Ordination whose second step the free Infirmary buys.
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there. Three of the mixed-kind Ordinations were
+    # that twin, which is why the witnessed count falls with the offers and the two road figures
+    # do not move at all.
     assert dict(counted) == {
-        "build_roads_deferred": 260,
+        "build_roads_deferred": 261,
         "construct_building_and_road_deferred": 68,
-        "ordinations that mix kinds, now reachable": 38,
+        "ordinations that mix kinds, now reachable": 37,
     }, dict(counted)
-    assert offers == 7162, offers
+    assert offers == 7182, offers
 
 
 @needs_node
@@ -519,7 +526,14 @@ def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> 
     # must-hire groups are the Infirmary's extra step and two sow routes whose turn exists only
     # because the building does; the two new declinable ones are free hires with a plain turn
     # beside them.
-    assert (len(must_hire), len(may_decline)) == (151, 104), (
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there. Thirty-five must-hire groups went with it, each
+    # being the same hire paid in silver rather than a hire a seat could not decline; the
+    # declinable groups are untouched, which is the half of the rule that matters here.
+    assert (len(must_hire), len(may_decline)) == (116, 104), (
         "the corpus no longer holds the two cases the rule is written for: %d groups where every "
         "offer hires the same building and %d where they disagree"
         % (len(must_hire), len(may_decline))
@@ -604,8 +618,13 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     # by three, which is the better half of the same change: the Guild's free hire used to be
     # written onto the turn as well as onto the step that hires it, and those duplicate turns were
     # three of the ambiguous groups this counted.
-    assert counts == [415, 417, 118], (
-        "the ambiguity the two answers were carried for has moved: %s against [415, 417, 118]"
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there.
+    assert counts == [414, 416, 81], (
+        "the ambiguity the two answers were carried for has moved: %s against [414, 416, 81]"
         % counts
     )
 
@@ -650,8 +669,13 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
     # AND IT FELL BY THREE WHEN THE GUILD'S FREE HIRE STOPPED BEING WRITTEN TWICE: [121, 105, 75,
     # 45] to [118, 102, 75, 45]. Those three were a turn and its twin -- the same turn with the
     # Wagon Yard's free hire of the Guild stamped on it, which the committed step already carries.
-    assert counts == [118, 102, 75, 45], (
-        "what the ordination's steps settle has moved: %s against [118, 102, 75, 45]" % counts
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there.
+    assert counts == [81, 69, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [81, 69, 75, 45]" % counts
     )
 
 
@@ -692,7 +716,12 @@ def test_the_three_smaller_answers_settle_what_step_seven_said_they_would() -> N
     # 105/64/92/102/43 to 102/61/89/99/40 when the Guild's free hire stopped being written onto
     # the turn as well as onto the step that hires it: three duplicate turns left the corpus, and
     # they were an ambiguous group under each of the first five readings.
-    assert rows == [102, 61, 89, 99, 40, 45, 40, 5, 45, 0], (
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there.
+    assert rows == [69, 28, 57, 66, 8, 45, 40, 5, 45, 0], (
         "what the three smaller answers settle has moved: %s against "
         "[105, 64, 92, 102, 43, 45, 40, 5, 45, 0]" % rows
     )
@@ -740,9 +769,14 @@ def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
             rows.append(ambiguous)
     # 43/7/39/40/43 to 40/4/36/40/40 when the Guild's free hire stopped being written onto the
     # turn as well as onto the step that hires it: the same three duplicate turns as above.
-    assert rows == [40, 4, 36, 40, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
+    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
+    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
+    # root; the hire is one press earlier now and the twin is behind it. A few came back with
+    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
+    # fee that is still owed there.
+    assert rows == [8, 4, 4, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
         "what the four buildings settle has moved: %s against "
-        "[40, 4, 36, 40, 40, 0, 0] twice" % rows
+        "[8, 4, 4, 8, 8, 0, 0] twice" % rows
     )
 
 

@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 339,
-    "turn_steps": 339
+    "legal_actions": 344,
+    "turn_steps": 344
   },
-  "corpus_scenario_count": 339,
+  "corpus_scenario_count": 344,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -603,6 +603,34 @@
     },
     {
       "capture_file_groups": {
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "bank_active_one_transaction_fee_or_duty_cost_001.txt",
+        "turn_steps": "bank_active_one_transaction_fee_or_duty_cost_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 7,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "scriptorium"
+        ],
+        "target_hire_step_count": 2,
+        "turn_steps_count": 2
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 3
+      },
+      "scenario": "scenarios/bank_active_one_transaction_fee_or_duty_cost_001.json"
+    },
+    {
+      "capture_file_groups": {
         "legal_actions": [],
         "turn_steps": []
       },
@@ -655,21 +683,95 @@
         ]
       },
       "capture_files": {
-        "legal_actions": "bank_hire_market_construct_substitution_001.txt",
-        "turn_steps": "bank_hire_market_construct_substitution_001.txt"
+        "legal_actions": "bank_active_silver_hire_is_one_per_turn_001.txt",
+        "turn_steps": "bank_active_silver_hire_is_one_per_turn_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 43,
+        "legal_actions_count": 7,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
+          "scriptorium",
           "customs_house"
         ],
-        "target_hire_step_count": 1,
+        "target_hire_step_count": 4,
         "turn_steps_count": 4
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 36
+        "states_examined": 7
+      },
+      "scenario": "scenarios/bank_active_silver_hire_is_one_per_turn_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "bank_active_silver_hire_market_guild_001.txt",
+        "turn_steps": "bank_active_silver_hire_market_guild_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 6,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 1
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 2
+      },
+      "scenario": "scenarios/bank_active_silver_hire_market_guild_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "bank_active_silver_hire_market_kogge_001.txt",
+        "turn_steps": "bank_active_silver_hire_market_kogge_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 15,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/bank_active_silver_hire_market_kogge_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "bank_hire_market_construct_substitution_001.txt",
+        "turn_steps": "bank_hire_market_construct_substitution_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 31,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "bank",
+          "customs_house"
+        ],
+        "target_hire_step_count": 2,
+        "turn_steps_count": 5
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 52
       },
       "scenario": "scenarios/bank_hire_market_construct_substitution_001.json"
     },
@@ -687,37 +789,45 @@
         "turn_steps": "bank_hire_market_ordination_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
-        "offers_target_hire_step": false,
-        "target_hire_step_building_ids": [],
-        "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "legal_actions_count": 2,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "bank"
+        ],
+        "target_hire_step_count": 1,
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/bank_hire_market_ordination_001.json"
     },
     {
       "capture_file_groups": {
-        "legal_actions": [],
-        "turn_steps": []
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
       },
       "capture_files": {
         "legal_actions": "bank_hire_market_ordination_different_resource_001.txt",
         "turn_steps": "bank_hire_market_ordination_different_resource_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
-        "offers_target_hire_step": false,
-        "target_hire_step_building_ids": [],
-        "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "legal_actions_count": 2,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "bank"
+        ],
+        "target_hire_step_count": 1,
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/bank_hire_market_ordination_different_resource_001.json"
     },
@@ -735,17 +845,47 @@
         "turn_steps": "bank_hire_opponent_ordination_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
-        "offers_target_hire_step": false,
-        "target_hire_step_building_ids": [],
-        "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "legal_actions_count": 2,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "bank"
+        ],
+        "target_hire_step_count": 1,
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/bank_hire_opponent_ordination_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "bank_hire_opponent_then_silver_hire_market_guild_001.txt",
+        "turn_steps": "bank_hire_opponent_then_silver_hire_market_guild_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 6,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "bank"
+        ],
+        "target_hire_step_count": 1,
+        "turn_steps_count": 2
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 5
+      },
+      "scenario": "scenarios/bank_hire_opponent_then_silver_hire_market_guild_001.json"
     },
     {
       "capture_file_groups": {
@@ -4094,14 +4234,15 @@
         "legal_actions_count": 14,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
+          "bank",
           "customs_house"
         ],
-        "target_hire_step_count": 1,
-        "turn_steps_count": 11
+        "target_hire_step_count": 2,
+        "turn_steps_count": 12
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 31
+        "states_examined": 34
       },
       "scenario": "scenarios/kogge_donated_no_extra_routes_001.json"
     },
@@ -4148,14 +4289,15 @@
         "legal_actions_count": 23,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
+          "bank",
           "customs_house"
         ],
-        "target_hire_step_count": 1,
-        "turn_steps_count": 11
+        "target_hire_step_count": 2,
+        "turn_steps_count": 12
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 31
+        "states_examined": 34
       },
       "scenario": "scenarios/kogge_hire_opponent_city_to_west_001.json"
     },
@@ -6556,14 +6698,15 @@
         "legal_actions_count": 27,
         "offers_target_hire_step": true,
         "target_hire_step_building_ids": [
+          "bank",
           "customs_house"
         ],
-        "target_hire_step_count": 1,
-        "turn_steps_count": 4
+        "target_hire_step_count": 2,
+        "turn_steps_count": 5
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 17
+        "states_examined": 21
       },
       "scenario": "scenarios/stone_yard_buy_then_construct_001.json"
     },
@@ -7717,14 +7860,18 @@
     }
   ],
   "scope": {
-    "baseline_affected_scenario_count": 30,
-    "current_capture_snapshot_affected_scenario_count": 16,
+    "baseline_affected_scenario_count": 34,
+    "current_capture_snapshot_affected_scenario_count": 22,
     "current_capture_snapshot_matches_reviewed_baseline": false,
     "expected_changed_capture_files": {
       "legal_actions": [
+        "bank_active_one_transaction_fee_or_duty_cost_001.txt",
+        "bank_active_silver_hire_is_one_per_turn_001.txt",
         "bank_hire_market_construct_substitution_001.txt",
         "bank_hire_market_ordination_001.txt",
+        "bank_hire_market_ordination_different_resource_001.txt",
         "bank_hire_opponent_ordination_001.txt",
+        "bank_hire_opponent_then_silver_hire_market_guild_001.txt",
         "cloisters_hire_market_skip_duty_tile_001.txt",
         "cloisters_hire_opponent_skip_city_001.txt",
         "customs_house_hire_market_taxation_majority_001.txt",
@@ -7754,9 +7901,13 @@
         "wagon_yard_opponent_not_hireable_001.txt"
       ],
       "turn_steps": [
+        "bank_active_one_transaction_fee_or_duty_cost_001.txt",
+        "bank_active_silver_hire_is_one_per_turn_001.txt",
         "bank_hire_market_construct_substitution_001.txt",
         "bank_hire_market_ordination_001.txt",
+        "bank_hire_market_ordination_different_resource_001.txt",
         "bank_hire_opponent_ordination_001.txt",
+        "bank_hire_opponent_then_silver_hire_market_guild_001.txt",
         "cloisters_hire_market_skip_duty_tile_001.txt",
         "cloisters_hire_opponent_skip_city_001.txt",
         "customs_house_hire_market_taxation_majority_001.txt",
@@ -7929,9 +8080,13 @@
         "allocation_hire_infirmary_market_001.txt",
         "allocation_hire_infirmary_opponent_001.txt",
         "bank_active_give_alms_hire_mill_market_wheat3_001.txt",
+        "bank_active_one_transaction_fee_or_duty_cost_001.txt",
+        "bank_active_silver_hire_is_one_per_turn_001.txt",
         "bank_hire_market_construct_substitution_001.txt",
         "bank_hire_market_ordination_001.txt",
+        "bank_hire_market_ordination_different_resource_001.txt",
         "bank_hire_opponent_ordination_001.txt",
+        "bank_hire_opponent_then_silver_hire_market_guild_001.txt",
         "building_hire_live_market_001.txt",
         "building_hire_opponent_owned_001.txt",
         "clerical_devotion_hire_chapel_market_001.txt",
@@ -7983,9 +8138,13 @@
         "allocation_hire_infirmary_market_001.txt",
         "allocation_hire_infirmary_opponent_001.txt",
         "bank_active_give_alms_hire_mill_market_wheat3_001.txt",
+        "bank_active_one_transaction_fee_or_duty_cost_001.txt",
+        "bank_active_silver_hire_is_one_per_turn_001.txt",
         "bank_hire_market_construct_substitution_001.txt",
         "bank_hire_market_ordination_001.txt",
+        "bank_hire_market_ordination_different_resource_001.txt",
         "bank_hire_opponent_ordination_001.txt",
+        "bank_hire_opponent_then_silver_hire_market_guild_001.txt",
         "building_hire_live_market_001.txt",
         "building_hire_opponent_owned_001.txt",
         "clerical_devotion_hire_chapel_market_001.txt",
@@ -10111,10 +10270,10 @@
               ]
             }
           ],
-          "turn_steps_count": 10
+          "turn_steps_count": 11
         },
         "scenario": "scenarios/bank_hire_market_construct_substitution_001.json",
-        "states_examined": 36
+        "states_examined": 52
       },
       {
         "first_later_hire_window": {
@@ -10376,16 +10535,16 @@
               ]
             }
           ],
-          "turn_steps_count": 9
+          "turn_steps_count": 10
         },
         "scenario": "scenarios/stone_yard_buy_then_construct_001.json",
-        "states_examined": 17
+        "states_examined": 21
       }
     ],
     "overlap_with_target_hire_step_group": [
       "scenarios/deep_round_eighteen_seed_seven_two_player_001.json"
     ],
-    "union_with_target_hire_step_group_scenario_count": 52
+    "union_with_target_hire_step_group_scenario_count": 56
   },
   "target_building_ids": [
     "kogge",

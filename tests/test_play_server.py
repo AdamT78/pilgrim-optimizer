@@ -939,7 +939,7 @@ def test_pulpit_playtest_offers_the_hired_step_for_hand_exercise() -> None:
 
     assert pulpit["source"] == "market"
     assert pulpit["hire_payment"] == "wheat"
-    assert pulpit["ability"]["status_text"] == "Usable: pay 1 wheat to bank."
+    assert pulpit["ability"]["status_text"] == "Usable: pay 1 wheat to the supply."
     assert pulpit["answers"] == [
         {"field": "building", "label": "Pulpit", "value": "pulpit"},
         {"field": "hire_payment", "label": "wheat", "value": "wheat"},
@@ -1022,7 +1022,7 @@ def test_market_hire_sentence_names_the_market_not_its_bank_payee() -> None:
     (
         (
             "kogge_hire_market_city_to_east_001.json",
-            "This route uses Kogge — 1 wheat to bank.",
+            "This route uses Kogge — 1 wheat to the supply.",
         ),
         (
             "kogge_hire_opponent_city_to_west_001.json",
@@ -1066,8 +1066,8 @@ def test_city_to_east_candidates_share_kogge_cost_before_cloisters_is_settled() 
         next(step["hire_text"] for step in candidate["steps"] if "hire_text" in step)
         for candidate in city_to_east_candidates
     } == {
-        "This route uses Kogge — 1 wheat to bank.",
-        "This route uses Kogge — 1 wheat to bank.\nand the Cloisters — 1 wheat to bank.",
+        "This route uses Kogge — 1 wheat to the supply.",
+        "This route uses Kogge — 1 wheat to the supply.\nand the Cloisters — 1 wheat to the supply.",
     }
 
 
@@ -1098,7 +1098,7 @@ def test_route_hire_cost_fact_reuses_the_turn_step_sentence_helper(monkeypatch) 
     route_sentence = play_server._route_hire_sentence(action, scenario.state, scenario.config)
     turn_step_sentence = play_server._building_hire_sentence("Kogge", source)
 
-    assert route_sentence == "This route uses Kogge — the helper's shared price to bank."
+    assert route_sentence == "This route uses Kogge — the helper's shared price to the supply."
     assert turn_step_sentence == "Hire Kogge from market for the helper's shared price."
     assert seen == [source, source]
 
@@ -2282,7 +2282,7 @@ def test_every_unresolved_field_has_server_written_player_text(
                 if not isinstance(text, str) or not text:
                     unnamed.append((scenario_path.name, field))
 
-    assert scenarios_checked == 339, "the player-wording check no longer walks the full corpus"
+    assert scenarios_checked == 344, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact
@@ -5537,145 +5537,101 @@ def test_ordination_hire_step_precedes_ordination_and_controls_step_count() -> N
 
 
 @pytest.mark.parametrize(
-    ("scenario_name", "bank_value", "expected_hire_prompt", "expected_hire_text"),
+    ("scenario_name", "expected_step"),
     (
-        (
-            "bank_hire_market_ordination_001.json",
-            "bank:market",
-            "player_one: Hire the Bank from the market for 1 silver? "
-            "It lets you pay in coins instead of wheat.",
-            "This action uses the Bank — 1 silver to hire it from the market, and "
-            "1 silver in place of 1 wheat.",
-        ),
-        (
-            "bank_hire_opponent_ordination_001.json",
-            "bank:player_two",
-            "player_one: Hire the Bank from Yellow for 1 silver? "
-            "It lets you pay in coins instead of wheat.",
-            "This action uses the Bank — 1 silver to hire it from Yellow, and "
-            "1 silver in place of 1 wheat.",
-        ),
+        ("bank_hire_market_ordination_001.json", ("market", "silver")),
+        ("bank_hire_opponent_ordination_001.json", ("player_two", "silver")),
     ),
 )
-def test_paid_bank_hire_asks_before_its_board_payment(
+def test_a_paid_bank_is_hired_by_a_step_and_its_payment_asked_behind_it(
     scenario_name: str,
-    bank_value: str,
-    expected_hire_prompt: str,
-    expected_hire_text: str,
+    expected_step: tuple[str, str],
 ) -> None:
+    """Hiring the Bank is one press, and how to pay is the next -- not one question doing both.
+
+    TWO GUARDS USED TO LIVE HERE AND BOTH DESCRIBED A FLOW THAT IS GONE. A paid Bank could only
+    be reached by an action that hired it and spent its substitution in the same breath, so the
+    page had to ask a question of its own -- "Hire the Bank for 1 silver" against "Pay without
+    it" -- and had to carry a sentence saying what the action would do with it, and a warning
+    about what the next Ordination move would cost. All three existed because the hire had no
+    step to live in.
+
+    IT HAS ONE NOW, the same kind every other modifier hire has, so the page asks what it asks
+    for the Scriptorium: take the step, then answer the question the step opens. What is left to
+    check is that the step is offered with its real price, and that the substitution is on the
+    other side of it.
+    """
     scenario = load_scenario(SCENARIOS / scenario_name)
-    candidates = play_server.turn_candidates(scenario.state, scenario.config)
-    hire_steps = [
+    bank_steps = [
         step
-        for candidate in candidates
-        for step in candidate["steps"]
-        if step.get("ends_ordination") is True
+        for step in turn_steps(scenario.state, scenario.config)
+        if getattr(step, "building_id", None) == "bank"
     ]
+
+    assert [(step.source, step.hire_payment) for step in bank_steps] == [expected_step]
+
+    assert not [
+        step
+        for candidate in play_server.turn_candidates(scenario.state, scenario.config)
+        for step in candidate["steps"]
+        if step.get("hire_text") is not None
+        or step.get("ordination_next_move_consequence") is not None
+    ]
+
+    state_after_hire = apply_turn_step(scenario.state, scenario.config, bank_steps[0])
     payment_steps = [
         step
-        for candidate in candidates
+        for candidate in play_server.turn_candidates(state_after_hire, scenario.config)
         for step in candidate["steps"]
         if step.get("resource_allocation") is True
     ]
 
-    assert {(step["value"], step["label"], step["prompt"]) for step in hire_steps} == {
-        ("none", "Pay without it", expected_hire_prompt),
-        (bank_value, "Hire the Bank for 1 silver", expected_hire_prompt),
+    assert payment_steps
+    assert {step["value"] for step in payment_steps} == {
+        "wheat=1",
+        "silver=1",
+        "wheat=1,silver=1",
     }
-    assert {step.get("ordination_next_move_consequence") for step in hire_steps} == {
-        "Another move can only be paid by hiring the Bank."
+    # ONE QUESTION, THREE ANSWERS. A prompt that named the stock would differ between them and
+    # the player would be shown the same choice three times over.
+    assert {step["prompt"] for step in payment_steps} == {
+        "player_one: The Bank lets you pay in coins instead of wheat. Choose how to pay."
     }
-    assert all(step.get("hire_text") is None for step in hire_steps)
-    assert {(step["value"], step["resource_total"], step["label"]) for step in payment_steps} == {
-        ("wheat=1", 1, "Pay 1 wheat."),
-        ("silver=2", 2, "Pay 2 silver."),
-        ("silver=2,wheat=1", 3, "Pay 2 silver and 1 wheat."),
-    }
-    assert {step.get("hire_text") for step in payment_steps} == {None, expected_hire_text}
     assert all(
         step["resource_allocation_no_undo"] is True
         and step["requires_explicit_answer"] is True
         for step in payment_steps
     )
-    assert all(candidate["action_id"] is not None for candidate in candidates)
 
 
-def test_paid_bank_ordination_warning_stays_off_when_another_move_needs_no_hire() -> None:
-    """Extra stock and a serf leave a non-hiring second Ordination move in the frontier."""
-    scenario = load_scenario(SCENARIOS / "bank_hire_market_ordination_001.json")
+def test_a_cornucopia_bank_hire_is_one_committed_step_per_affordable_stock() -> None:
+    """The Bank's wild hire stays an engine choice, offered as steps instead of action fields.
 
-    def hire_steps_after_one_ordination_move(state) -> list[dict]:
-        return [
-            step
-            for candidate in play_server.turn_candidates(
-                state, scenario.config, include_preview_effects=False
-            )
-            if any(
-                step["kind"] == "ordination" and step["value"] == "ordain=1"
-                for step in candidate["steps"]
-            )
-            for step in candidate["steps"]
-            if step.get("ends_ordination") is True
-        ]
-
-    unmutated_steps = hire_steps_after_one_ordination_move(scenario.state)
-    assert {step["value"] for step in unmutated_steps} == {"none", "bank:market"}
-    assert {step.get("ordination_next_move_consequence") for step in unmutated_steps} == {
-        "Another move can only be paid by hiring the Bank."
-    }
-
-    player_id = scenario.state.active_player
-    player = scenario.state.player_state(player_id)
-    state = scenario.state.with_player_state(
-        player_id,
-        replace(
-            player,
-            resources=replace(player.resources, wheat=3, silver=2),
-            workforce=replace(player.workforce, village=3),
-        ),
-    )
-    mutated_steps = hire_steps_after_one_ordination_move(state)
-    assert {step["value"] for step in mutated_steps} == {"none", "bank:market"}
-    assert {step.get("ordination_next_move_consequence") for step in mutated_steps} == {None}
-
-
-def test_cornucopia_bank_hire_asks_which_stock_pays_before_its_board_payment() -> None:
-    """The Bank's wild hire stock stays an engine choice before the combined payment opens."""
+    THE WILDCARD NEVER CHANGED; WHERE IT IS ANSWERED DID. The Merchant's cornucopia lets a payer
+    choose which of their stocks settles a hire, and this used to be asked inside the action that
+    hired the Bank -- one action per stock, each carrying its pick in `hire_payments`. The hire
+    is a committed step now, so the same three answers are three steps, and the engine is still
+    the one that says which stocks can afford it.
+    """
     scenario = load_scenario(SCENARIOS / "bank_hire_market_ordination_001.json")
     state = _with_stock(scenario.state, stone=5, silver=5, wheat=5)
     config = _with_counter_under_the_merchant(scenario, "cornucopia")
-    legal = {action_id(action): action for action in legal_actions(state, config)}
-    candidates = play_server.turn_candidates(state, config)
-    bank_candidates = [
-        candidate
-        for candidate in candidates
-        if any(step["value"] == "bank:market" for step in candidate["steps"])
+
+    bank_steps = [
+        step
+        for step in turn_steps(state, config)
+        if getattr(step, "building_id", None) == "bank"
     ]
 
-    bank_choices = {
-        step["label"]
-        for candidate in bank_candidates
-        for step in candidate["steps"]
-        if step["value"] == "bank:market"
-    }
-    asked_stocks = {
-        next(step["value"] for step in candidate["steps"] if step["kind"] == "resource")
-        for candidate in bank_candidates
-    }
-    assert bank_choices == {"Hire the Bank for 1 resource of your choice"}
-    assert asked_stocks == {"stone", "silver", "wheat"}
-    assert all(
-        next(step for step in candidate["steps"] if step["kind"] == "resource")[
-            "ends_ordination"
-        ]
-        is True
-        for candidate in bank_candidates
-    )
-    assert all(
-        dict(legal[candidate["action_id"]].hire_payments)["bank"]
-        == next(step["value"] for step in candidate["steps"] if step["kind"] == "resource")
-        for candidate in bank_candidates
-    )
+    assert {step.source for step in bank_steps} == {"market"}
+    assert {step.hire_payment for step in bank_steps} == {"wheat", "stone", "silver"}
+
+    poor = _with_stock(scenario.state, stone=0, silver=5, wheat=0)
+    assert {
+        step.hire_payment
+        for step in turn_steps(poor, config)
+        if getattr(step, "building_id", None) == "bank"
+    } == {"silver"}
 
 
 def test_taxation_merchant_without_a_resource_does_not_offer_the_bank() -> None:
@@ -6038,49 +5994,48 @@ def test_owned_bank_construct_payment_allocates_the_engine_payment_mix() -> None
 
 
 def test_hired_bank_construct_asks_after_building_and_allocates_every_applied_cost() -> None:
+    """Behind the Bank's step, each Construct offers its stone price and its silver twin.
+
+    THE HIRE FEE IS NO LONGER INSIDE THE ALLOCATION. This walk used to begin at the root, where
+    an action hired the Bank and spent it at once, so the board allocation it asked for carried
+    three things -- the duty's stone, the substitution's silver, and the Bank's own hire. The
+    hire is a committed step now and has already been paid when these questions are asked, so
+    the allocation is the duty's cost alone and the pairs below are one stone lighter.
+
+    WHAT IS STILL BEING CHECKED is the thing that mattered: every resource the engine actually
+    takes is named in the question the player answered, with nothing arriving silently.
+    """
     scenario = load_scenario(SCENARIOS / "bank_hire_market_construct_substitution_001.json")
+    bank_step = next(
+        step
+        for step in turn_steps(scenario.state, scenario.config)
+        if getattr(step, "building_id", None) == "bank"
+    )
+    state = apply_turn_step(scenario.state, scenario.config, bank_step)
     actions = {
         action_id(action): action
-        for action in legal_actions(scenario.state, scenario.config)
+        for action in legal_actions(state, scenario.config)
         if isinstance(action, FullTurnAction)
     }
-    before = scenario.state.player_state(scenario.state.active_player).resources
+    before = state.player_state(state.active_player).resources
     ordination_only_fields = {"ends_ordination", "ordination_next_move_consequence"}
-    observed: dict[str, set[tuple[str | None, str, int, str, str | None]]] = {}
-    for candidate in play_server.turn_candidates(
-        scenario.state,
-        scenario.config,
-    ):
+    observed: dict[str, set[tuple[str, int, str]]] = {}
+    for candidate in play_server.turn_candidates(state, scenario.config):
         action = actions[candidate["action_id"]]
         payments = [step for step in candidate["steps"] if step.get("resource_allocation")]
         if action.resolution is not TurnResolutionType.CONSTRUCT_BUILDING or not payments:
             continue
         assert len(payments) == 1
-        result = apply_action(scenario.state, action, scenario.config)
-        after = result.state.player_state(scenario.state.active_player).resources
+        result = apply_action(state, action, scenario.config)
+        after = result.state.player_state(state.active_player).resources
         spent = {
             resource: max(0, getattr(before, resource) - getattr(after, resource))
             for resource in ("stone", "silver", "wheat")
         }
-        question = next(
-            (
-                step
-                for step in candidate["steps"]
-                if step["kind"] == "combination" and not step.get("resource_allocation")
-            ),
-            None,
-        )
         payment = payments[0]
         fee_step = next(step for step in candidate["steps"] if step.get("minority_fee"))
-        question_value = question["value"] if question is not None else None
         observed.setdefault(action.construct_building_id, set()).add(
-            (
-                question_value,
-                payment["value"],
-                payment["resource_total"],
-                payment["label"],
-                payment.get("hire_text"),
-            )
+            (payment["value"], payment["resource_total"], payment["label"])
         )
         assert spent == {
             resource: int(payment["value"].split(f"{resource}=", 1)[1].split(",", 1)[0])
@@ -6093,28 +6048,30 @@ def test_hired_bank_construct_asks_after_building_and_allocates_every_applied_co
             else 0
         )}
         assert not ordination_only_fields.intersection(payment)
-        if question is not None:
-            assert not ordination_only_fields.intersection(question)
+        # AND NO QUESTION BEFORE IT ANY MORE. The Bank's hire was its own combination step here;
+        # the committed step is where that press lives now.
+        assert not [
+            step
+            for step in candidate["steps"]
+            if step["kind"] == "combination" and not step.get("resource_allocation")
+        ]
+        assert payment.get("hire_text") is None
 
-    hire_fact = (
-        "This action uses the Bank — 1 silver to hire it from the market, and "
-        "1 silver in place of 1 stone."
-    )
     assert observed == {
         building: {
-            ("none", "stone=1", 1, "Pay 1 stone.", None),
-            ("bank:market", "silver=2", 2, "Pay 2 silver.", hire_fact),
+            ("stone=1", 1, "Pay 1 stone."),
+            ("silver=1", 1, "Pay 1 silver."),
         }
         for building in ("well", "chapel", "mint", "quarry")
     } | {
         building: {
-            ("none", "stone=2", 2, "Pay 2 stone.", None),
-            ("bank:market", "stone=1,silver=2", 3, "Pay 1 stone and 2 silver.", hire_fact),
+            ("stone=2", 2, "Pay 2 stone."),
+            ("stone=1,silver=1", 2, "Pay 1 stone and 1 silver."),
         }
         for building in ("brewery", "cloisters", "dormitory", "grain_store")
     } | {
         building: {
-            (None, "stone=2,silver=2", 4, "Pay 2 stone and 2 silver.", hire_fact),
+            ("stone=2,silver=1", 3, "Pay 2 stone and 1 silver."),
         }
         for building in ("wagon_yard", "customs_house", "inquisition", "bank")
     }
@@ -6122,82 +6079,106 @@ def test_hired_bank_construct_asks_after_building_and_allocates_every_applied_co
 
 def test_minority_fee_precedes_construct_payment_and_leaves_every_engine_cost_accounted_for(
 ) -> None:
-    scenario = load_scenario(SCENARIOS / "bank_hire_market_construct_substitution_001.json")
-    actions = {
-        action_id(action): action
-        for action in legal_actions(scenario.state, scenario.config)
-        if isinstance(action, FullTurnAction)
-    }
-    before = scenario.state.player_state(scenario.state.active_player).resources
-    observed: dict[str, set[tuple[int, int, int]]] = {}
-    for candidate in play_server.turn_candidates(
-        scenario.state,
-        scenario.config,
-    ):
-        action = actions[candidate["action_id"]]
-        if action.resolution is not TurnResolutionType.CONSTRUCT_BUILDING:
-            continue
-        resolution_index = next(
-            index
-            for index, step in enumerate(candidate["steps"])
-            if step["kind"] == "resolution"
-        )
-        fee_step = candidate["steps"][resolution_index + 1]
-        assert fee_step["minority_fee"] == 1
-        assert fee_step["value"] == "silver"
-        assert fee_step["prompt"] == (
-            "player_one: You are in the minority here. Pay 1 silver to take this Duty Action."
-        )
-        payment = next(
-            (step for step in candidate["steps"] if step.get("resource_allocation")),
-            None,
-        )
-        if payment is not None:
-            stated = {
-                resource: int(payment["value"].split(f"{resource}=", 1)[1].split(",", 1)[0])
-                if f"{resource}=" in payment["value"]
-                else 0
-                for resource in ("stone", "silver", "wheat")
-            }
-            stated_total = payment["resource_total"]
-        else:
-            # A route-hired Construct has no separate allocation control. Its building step is
-            # still server-described with the residual action cost after the fee.
-            action_cost_steps = [
-                step
-                for step in candidate["steps"][resolution_index + 2 :]
-                if "resource_delta" in step
-            ]
-            assert len(action_cost_steps) == 1
-            stated = {
-                resource: max(0, -int(action_cost_steps[0]["resource_delta"][resource]))
-                for resource in ("stone", "silver", "wheat")
-            }
-            stated_total = sum(stated.values())
-        result = apply_action(scenario.state, action, scenario.config)
-        after = result.state.player_state(scenario.state.active_player).resources
-        spent = {
-            resource: max(0, getattr(before, resource) - getattr(after, resource))
-            for resource in ("stone", "silver", "wheat")
-        }
-        assert spent == {
-            **stated,
-            "silver": stated["silver"] + fee_step["minority_fee"],
-        }
-        observed.setdefault(action.construct_building_id, set()).add(
-            (fee_step["minority_fee"], stated_total, sum(spent.values()))
-        )
+    """Every Construct names its minority fee first, and every cost it then takes is stated.
 
-    assert observed == {
+    THE WALK IS RUN TWICE NOW, once at the root and once behind the Bank's committed step. Four
+    of these buildings cost two stone and are only affordable with the substitution, so they used
+    to appear at the root inside an action that hired the Bank and spent it at once; they are
+    behind the step instead. The other eight are untouched, which is what the first half of this
+    guard is for.
+    """
+    scenario = load_scenario(SCENARIOS / "bank_hire_market_construct_substitution_001.json")
+    bank_step = next(
+        step
+        for step in turn_steps(scenario.state, scenario.config)
+        if getattr(step, "building_id", None) == "bank"
+    )
+
+    def walked(state) -> dict[str, set[tuple[int, int, int]]]:
+        actions = {
+            action_id(action): action
+            for action in legal_actions(state, scenario.config)
+            if isinstance(action, FullTurnAction)
+        }
+        before = state.player_state(state.active_player).resources
+        observed: dict[str, set[tuple[int, int, int]]] = {}
+        for candidate in play_server.turn_candidates(state, scenario.config):
+            action = actions[candidate["action_id"]]
+            if action.resolution is not TurnResolutionType.CONSTRUCT_BUILDING:
+                continue
+            resolution_index = next(
+                index
+                for index, step in enumerate(candidate["steps"])
+                if step["kind"] == "resolution"
+            )
+            fee_step = candidate["steps"][resolution_index + 1]
+            assert fee_step["minority_fee"] == 1
+            assert fee_step["value"] == "silver"
+            assert fee_step["prompt"] == (
+                "player_one: You are in the minority here. Pay 1 silver to take this Duty Action."
+            )
+            payment = next(
+                (step for step in candidate["steps"] if step.get("resource_allocation")),
+                None,
+            )
+            if payment is not None:
+                stated = {
+                    resource: int(payment["value"].split(f"{resource}=", 1)[1].split(",", 1)[0])
+                    if f"{resource}=" in payment["value"]
+                    else 0
+                    for resource in ("stone", "silver", "wheat")
+                }
+                stated_total = payment["resource_total"]
+            else:
+                # A route-hired Construct has no separate allocation control. Its building step is
+                # still server-described with the residual action cost after the fee.
+                action_cost_steps = [
+                    step
+                    for step in candidate["steps"][resolution_index + 2 :]
+                    if "resource_delta" in step
+                ]
+                assert len(action_cost_steps) == 1
+                stated = {
+                    resource: max(0, -int(action_cost_steps[0]["resource_delta"][resource]))
+                    for resource in ("stone", "silver", "wheat")
+                }
+                stated_total = sum(stated.values())
+            result = apply_action(state, action, scenario.config)
+            after = result.state.player_state(state.active_player).resources
+            spent = {
+                resource: max(0, getattr(before, resource) - getattr(after, resource))
+                for resource in ("stone", "silver", "wheat")
+            }
+            assert spent == {
+                **stated,
+                "silver": stated["silver"] + fee_step["minority_fee"],
+            }
+            observed.setdefault(action.construct_building_id, set()).add(
+                (fee_step["minority_fee"], stated_total, sum(spent.values()))
+            )
+
+        return observed
+
+    at_the_root = walked(scenario.state)
+    behind_the_step = walked(apply_turn_step(scenario.state, scenario.config, bank_step))
+
+    cheap = {
         building: {(1, 1, 2), (1, 2, 3)}
         for building in ("well", "chapel", "mint", "quarry")
-    } | {
+    }
+    middling = {
         building: {(1, 2, 3), (1, 3, 4)}
         for building in ("brewery", "cloisters", "dormitory", "grain_store")
-    } | {
-        building: {(1, 4, 5)}
+    }
+    # TWO STONE EACH, WHICH THIS SEAT CANNOT FIND WITHOUT THE SUBSTITUTION, so these four are the
+    # ones the Bank's step opens. Four spent rather than five: the hire fee is the step's now.
+    needs_the_bank = {
+        building: {(1, 3, 4)}
         for building in ("wagon_yard", "customs_house", "inquisition", "bank")
     }
+
+    assert at_the_root == cheap | middling
+    assert behind_the_step == cheap | middling | needs_the_bank
 
 
 def test_minority_taxation_preview_delta_is_not_attached_to_take_nothing_twice() -> None:
@@ -6245,12 +6226,26 @@ def test_minority_fee_is_a_category_blind_non_tithe_step_in_the_corpus(corpus_ac
     fees = 0
     ordination_candidates = 0
     for scenario_path, scenario, actions in corpus_actions:
-        candidates = play_server.turn_candidates(
-            scenario.state,
-            scenario.config,
-            actions=actions,
-            include_preview_effects=False,
+        # AND BEHIND THE BANK'S STEP AS WELL AS AT THE ROOT. A Construct a seat can only afford
+        # with the substitution used to be offered by an action that hired the Bank inline; it is
+        # one committed step further in now, and a walk that stopped at the root would quietly
+        # stop counting it. The Bank is the only hire this moved, so it is the only step walked.
+        states = [(scenario.state, actions)]
+        states.extend(
+            (apply_turn_step(scenario.state, scenario.config, step), None)
+            for step in turn_steps(scenario.state, scenario.config)
+            if getattr(step, "building_id", None) == "bank"
         )
+        candidates = [
+            candidate
+            for state, state_actions in states
+            for candidate in play_server.turn_candidates(
+                state,
+                scenario.config,
+                actions=state_actions,
+                include_preview_effects=False,
+            )
+        ]
         player_id = scenario.state.active_player.name.lower()
         for candidate in candidates:
             steps = candidate["steps"]
@@ -6291,22 +6286,38 @@ def test_bank_payment_labels_keep_one_as_an_explicit_price_amount() -> None:
 
 
 @pytest.mark.parametrize(
-    ("scenario_name", "expected"),
+    ("scenario_name", "expected_status", "expected_step"),
     (
         (
             "bank_hire_market_ordination_001.json",
-            (True, None, False, "Usable: choose it when an action asks how to pay."),
+            "Usable: pay 1 silver to the supply.",
+            ("market", "silver"),
         ),
         (
             "kogge_donated_no_extra_routes_001.json",
-            (False, None, True, "Cannot be used: no action this turn can use the Bank."),
+            "Usable: pay 1 wheat to the supply.",
+            ("market", "wheat"),
         ),
     ),
 )
-def test_paid_bank_tile_follows_whether_an_action_offers_its_payment(
+def test_the_bank_tile_reads_like_any_other_hireable_modifier(
     scenario_name: str,
-    expected: tuple[bool, None, bool, str],
+    expected_status: str,
+    expected_step: tuple[str, str],
 ) -> None:
+    """The Bank's tile says its price, and says it whatever the turn's actions happen to offer.
+
+    THIS GUARD USED TO SAY THE OPPOSITE, in two halves. A paid Bank was reachable only through an
+    action that hired it and spent its substitution in one breath, so the tile could not state a
+    price a player could act on: it read "choose it when an action asks how to pay", and went
+    dark with "no action this turn can use the Bank" wherever no action asked. Both sentences
+    were the tile standing in for a hire that had no step of its own.
+
+    HIRING THE BANK IS A COMMITTED STEP NOW, so the tile has an ordinary price and an ordinary
+    affordance, and the two scenarios below -- one where an action wanted the substitution and
+    one where none did -- give the same kind of answer instead of opposite ones. The step beside
+    each is what makes the price true rather than decorative.
+    """
     scenario = load_scenario(SCENARIOS / scenario_name)
     actions = list(legal_actions(scenario.state, scenario.config))
     tile = next(
@@ -6319,22 +6330,15 @@ def test_paid_bank_tile_follows_whether_an_action_offers_its_payment(
         if ability["building_id"] == "bank"
     )
 
-    assert tuple(tile[field] for field in ("usable", "reason", "greyed", "status_text")) == expected
-    assert play_server._paid_bank_payment_on_offer(actions) is expected[0]
+    assert tuple(tile[field] for field in ("usable", "reason", "greyed")) == (True, None, False)
+    assert tile["status_text"] == expected_status
 
-
-def test_paid_bank_hire_fact_is_absent_when_only_the_dominated_option_is_pruned() -> None:
-    scenario = load_scenario(SCENARIOS / "kogge_donated_no_extra_routes_001.json")
-
-    candidates = play_server.turn_candidates(scenario.state, scenario.config)
-
-    assert candidates
-    assert not {
-        step["hire_text"]
-        for candidate in candidates
-        for step in candidate["steps"]
-        if step.get("hire_text", "").startswith("This action uses the Bank")
-    }
+    bank_steps = [
+        step
+        for step in turn_steps(scenario.state, scenario.config)
+        if getattr(step, "building_id", None) == "bank"
+    ]
+    assert [(step.source, step.hire_payment) for step in bank_steps] == [expected_step]
 
 
 def test_wagon_yard_free_bank_hire_keeps_its_committed_step_wording() -> None:
@@ -7890,20 +7894,12 @@ def test_building_window_tiles_preserve_sources_without_a_committed_step_in_eith
             }
             for building_id in absent_from_steps:
                 source = sources[building_id]
-                if (
-                    play_server._paid_bank_hire_source(source)
-                    and not play_server._paid_bank_payment_on_offer(actions)
-                ):
-                    assert tuple(
-                        abilities[building_id][field]
-                        for field in ("usable", "reason", "greyed", "status_text")
-                    ) == (
-                        False,
-                        None,
-                        True,
-                        "Cannot be used: no action this turn can use the Bank.",
-                    ), f"{scenario_path.name} {window} {building_id}"
-                    continue
+                # THE BANK USED TO BE THE ONE EXCEPTION HERE, and it is not one any more. A paid
+                # Bank was reachable only through an action that hired it and spent it at once,
+                # so its tile had to be darkened by hand wherever no action asked -- the only
+                # building whose affordance came from the action list rather than from its own
+                # source. Hiring it is a committed step now, so it answers the same question as
+                # every other building and the exception is gone rather than moved.
                 assert (
                     abilities[building_id]["usable"],
                     abilities[building_id]["reason"],
@@ -7974,7 +7970,7 @@ def test_movement_window_tiles_name_the_unavailable_turn_window() -> None:
     assert relevant == {
         "beginning": {
             "dormitory": (True, None, False, "Usable: no payment."),
-            "inquisition": (True, None, False, "Usable: pay 1 silver to bank."),
+            "inquisition": (True, None, False, "Usable: pay 1 silver to the supply."),
             "library": (
                 False,
                 "end_of_turn_not_reached",
@@ -7995,7 +7991,7 @@ def test_movement_window_tiles_name_the_unavailable_turn_window() -> None:
                 True,
                 "Cannot be used: Beginning of Turn has passed.",
             ),
-            "library": (True, None, False, "Usable: pay 1 silver to bank."),
+            "library": (True, None, False, "Usable: pay 1 silver to the supply."),
         },
     }
 
@@ -8348,7 +8344,9 @@ def test_cornucopia_turn_step_payload_keeps_the_enumerated_payment_resource() ->
         assert all(step["ability"]["hire_resource_chosen"] for step in hired)
         for step in hired:
             payee = step["ability"]["payable_to"]
-            displayed_payee = SEAT_COLOURS.get(payee, payee)
+            # THE ENGINE'S WORD FOR THE SUPPLY IS `bank`, and a building is called the Bank, so
+            # player-facing text calls the payee of a market hire the supply instead.
+            displayed_payee = "the supply" if payee == "bank" else SEAT_COLOURS.get(payee, payee)
             assert step["ability"]["status_text"] == (
                 f"Usable: pay 1 {step['hire_payment']} to {displayed_payee}."
             )

@@ -42,6 +42,8 @@ from pilgrim.rules.buildings import (
     BUILDING_PULPIT as _BUILDING_PULPIT,
     BUILDING_SCRIPTORIUM as _BUILDING_SCRIPTORIUM,
     BUILDING_WAGON_YARD as _BUILDING_WAGON_YARD,
+    HIRE_WINDOW_BUILDING_IDS,
+    HIRE_WINDOW_END_OF_TURN,
     HIRED_MODIFIER_BUILDING_IDS as _HIRED_MODIFIER_BUILDING_IDS,
     NOT_HIRED_AT_ALL as _NOT_HIRED_AT_ALL,
     ROUTE_BUILDING_CLOISTERS as _ROUTE_BUILDING_CLOISTERS,
@@ -314,7 +316,6 @@ class _BankPaymentOption:
     source: BuildingAbilitySource
     replaced_resource: str
     silver_amount: int
-    hired_building_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,8 +326,6 @@ class _ResolvedBankPayment:
     source: BuildingAbilitySource
     replaced_resource: str
     silver_amount: int
-    hired_building_id: str | None = None
-    hired_source: BuildingAbilitySource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,6 +408,11 @@ _STONE_YARD_SELL_STONE = "sell_stone"
 _BUILDING_BREWERY = "brewery"
 _BREWERY_SELL_WHEAT_FOR_SILVER = "sell_wheat_for_silver"
 _BANK_REPLACED_RESOURCES: tuple[str, ...] = ("wheat", "stone", "piety")
+_RESOURCE_SILVER = "silver"
+# The action id an enumeration-only hire event carries. A turn that is being enumerated has
+# no committed step to name, and the only reader is `_the_banks_transaction_is_spent`, which
+# asks what the turn has spent rather than which action spent it.
+_ENUMERATION_HIRE_ACTION_ID = "enumeration:hire"
 _BUILDING_CONFESSION_BOX = "confession_box"
 CONFESSION_BOX_PIETY_BONUS = 2
 _SIMPLE_BONUS_BUILDING_BY_ACTION: dict[TurnResolutionType, str] = {
@@ -706,7 +710,13 @@ def _apply_building_activation_step(
         step.building_id
         in (_BUILDING_PULPIT, *_HIRED_MODIFIER_BUILDING_IDS)
         and state.turn_progress.resolution_committed
+        and step.building_id not in HIRE_WINDOW_BUILDING_IDS[HIRE_WINDOW_END_OF_TURN]
     ):
+        # EXCEPT THE ONES THE END-OF-TURN WINDOW NAMES, which today is the Bank alone. A
+        # modifier that boosts a duty action is meaningless once that action is resolved, and
+        # that is what this refusal is for. The Bank boosts nothing: it pays, and a fee can be
+        # owed after the action -- the Guild's and the Library's are. Refusing its hire here
+        # would have made its own window a thing the engine printed and did not honour.
         raise TransitionValidationError(
             "Modifier-building hires are only available before resolution."
         )
@@ -1427,7 +1437,6 @@ def _legal_full_turn_actions_for_state(
         required_wheat: int = 0,
         required_piety: int = 0,
         hired_source: BuildingAbilitySource | None = None,
-        bank_payment_hired_building_id: str | None = None,
     ) -> None:
         if not allow_bank_modifier:
             return
@@ -1446,7 +1455,6 @@ def _legal_full_turn_actions_for_state(
                 required_wheat=required_wheat,
                 required_piety=required_piety,
                 hired_source=hired_source,
-                bank_payment_hired_building_id=bank_payment_hired_building_id,
             )
             for bank_option in bank_options:
                 if _paid_market_bank_hire_is_dominated_by_no_bank_twin(
@@ -2080,55 +2088,14 @@ def _legal_full_turn_actions_for_state(
                             tithe_resource=tithe_resource,
                         )
                     )
-                actions_before_hire_bank_variants = len(actions)
-                if bank_modifier_allowed_for_turn:
-                    for index in range(actions_before_duty, actions_before_hire_bank_variants):
-                        action = actions[index]
-                        if (
-                            not isinstance(action, FullTurnAction)
-                            or action.hired_building_id is None
-                            or action.bank_payment_building_id is not None
-                        ):
-                            continue
-                        hired_source = _hire_source_for_action(
-                            building_ability_source(
-                                state_for_turn,
-                                config,
-                                acting_player=state.active_player,
-                                building_key=action.hired_building_id,
-                            ),
-                            action,
-                        )
-                        required_silver = silver_cost
-                        required_wheat = 0
-                        if action.resolution is TurnResolutionType.GIVE_ALMS_PAID:
-                            required_silver += action.alms_payment_silver
-                            required_wheat = mill_actual_wheat_cost(action.alms_payment_wheat)
-                        elif action.resolution is TurnResolutionType.ORDINATION:
-                            mill_source = building_ability_source(
-                                state_for_turn,
-                                config,
-                                acting_player=state.active_player,
-                                building_key="mill",
-                            )
-                            required_wheat = _ordination_wheat_cost(
-                                len(action.ordination_steps),
-                                mill_active=(
-                                    action.hired_building_id == "mill"
-                                    or (
-                                        mill_source.source_type == "own_active"
-                                        and mill_source.usable
-                                    )
-                                ),
-                            )
-                        _append_bank_payment_variants_for_action(
-                            action=action,
-                            state_for_action=state_for_turn,
-                            required_silver=required_silver,
-                            required_wheat=required_wheat,
-                            hired_source=hired_source,
-                            bank_payment_hired_building_id=action.hired_building_id,
-                        )
+                # AND NO SECOND SPELLING OF A HIRE PAID IN SILVER. The Bank's substitution on a
+                # hire fee is recorded where every other hire payment is recorded, in
+                # `hire_payments`, and is offered beside the Merchant's resource by
+                # `_hire_payment_options_with_free_variant`. There used to be a second pass here
+                # that wrapped the same hire in `bank_payment_*` fields instead, which reached
+                # seven buildings -- the seven whose hire an action happens to carry -- and left
+                # the other fifteen unable to be paid for in silver at all. The fields that
+                # remain are the Bank's other use: a duty's own costs.
                 if route_option.building_id is not None:
                     for index in range(actions_before_duty, len(actions)):
                         action = actions[index]
@@ -2365,6 +2332,12 @@ def _apply_full_turn_action(
     pre_sowing_events: list[GameEvent] = list(state.turn_progress.events)
 
     wagon_yard_free_hire = _resolved_wagon_yard_free_hire_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    )
+    _validate_the_banks_hires_for_action(
         state=state_for_sow,
         config=config,
         player=player,
@@ -2663,7 +2636,7 @@ def _apply_full_turn_action(
             required_wheat: int = 0,
             required_piety: int = 0,
         ) -> tuple[int, int, int, int]:
-            if bank_payment is None or bank_payment.hired_building_id is not None:
+            if bank_payment is None:
                 return (
                     max(0, required_stone),
                     max(0, required_silver),
@@ -2798,7 +2771,6 @@ def _apply_full_turn_action(
                 action.bank_payment_building_source,
                 action.bank_payment_replaced_resource,
                 action.bank_payment_silver_amount,
-                action.bank_payment_hired_building_id,
             )
         ):
             raise TransitionValidationError(
@@ -2819,22 +2791,13 @@ def _apply_full_turn_action(
                 raise TransitionValidationError(
                     "Bank silver substitution amount must be at least 1."
                 )
-            if action.bank_payment_hired_building_id == _BUILDING_BANK:
-                raise TransitionValidationError("Bank cannot substitute its own hire cost.")
-            if action.bank_payment_hired_building_id is None and action.resolution not in (
+            if action.resolution not in (
                 TurnResolutionType.ORDINATION,
                 TurnResolutionType.CONSTRUCT_BUILDING,
                 TurnResolutionType.CONSTRUCT_BUILDING_AND_ROAD_DEFERRED,
             ):
                 raise TransitionValidationError(
                     "Bank payment substitution is only supported for Ordination and Construct building actions."
-                )
-            if (
-                action.bank_payment_hired_building_id is not None
-                and action.hired_building_id != action.bank_payment_hired_building_id
-            ):
-                raise TransitionValidationError(
-                    "Bank hire-payment substitution must target the action's hired building."
                 )
             if has_route_building_id or has_secondary_route_building_id:
                 raise TransitionValidationError(
@@ -3835,11 +3798,7 @@ def _apply_full_turn_action(
             if not _can_afford_resolution_costs(
                 state_after_sow.player_state(player),
                 required_silver=silver_cost,
-                hired_source=(
-                    _source_with_bank_hire_payment(allocation_hire_source, bank_payment)
-                    if allocation_hire_source is not None
-                    else None
-                ),
+                hired_source=allocation_hire_source,
             ):
                 raise TransitionValidationError(
                     "Allocation hires plus duty costs are not affordable for this action."
@@ -4932,11 +4891,17 @@ def _legal_modifier_building_hire_steps(
     state: GameState,
     config: GameConfig,
 ) -> tuple[BuildingActivationStep, ...]:
-    """Return the paid pre-resolution hires that make a modifier usable this turn."""
-    if state.turn_progress.resolution_committed:
-        return ()
+    """Return the paid hires that make a modifier usable this turn."""
+    after_resolution = state.turn_progress.resolution_committed
     steps: list[BuildingActivationStep] = []
     for building_id in _HIRED_MODIFIER_BUILDING_IDS:
+        if after_resolution and building_id not in HIRE_WINDOW_BUILDING_IDS[
+            HIRE_WINDOW_END_OF_TURN
+        ]:
+            # SEE `_apply_building_activation_step`: a modifier that boosts a duty action has
+            # nothing to boost once that action is resolved, and only the Bank -- which pays
+            # rather than boosts -- is named in the end-of-turn window.
+            continue
         # AND THE WAGON YARD IS NOT AMONG THEM ANY MORE, though it is in the modifier list: its
         # effect is a free hire, so paying to hire it is paying for the thing that means not
         # paying, and whatever it then frees could have been paid for directly at the same price.
@@ -4949,10 +4914,13 @@ def _legal_modifier_building_hire_steps(
         if source is None or not _is_hired_source(source):
             continue
         for hire_source, _state_after_hire in _hire_payment_states(state, config, source):
-            if building_id == _BUILDING_BANK and hire_source.free_hire_enabler is None:
-                # A paid Bank hire belongs on the action that spends its substitution. Keeping the
-                # free Wagon Yard activation as a step preserves that separate committed effect.
-                continue
+            # AND A PAID BANK HIRE IS A STEP LIKE ANY OTHER AGAIN. It was kept off this list
+            # while the only thing a hired Bank could pay for was the duty costs on the action
+            # that hired it, where offering it as a step as well would have been the same hire
+            # twice. Now that its silver can settle any hire fee, including the fees of the
+            # buildings a turn hires BEFORE its action, the step is the only way a seat that
+            # does not own a Bank can reach one in time -- and it is the one way, because the
+            # action no longer hires a Bank of its own.
             steps.append(
                 BuildingActivationStep(
                     building_id=building_id,
@@ -5249,6 +5217,192 @@ def _source_hired_for_free_wagon_yard(source: BuildingAbilitySource) -> Building
         free_hire_enabler=_BUILDING_WAGON_YARD,
     )
 
+
+def _source_hired_with_the_banks_silver(source: BuildingAbilitySource) -> BuildingAbilitySource:
+    """The source as the Bank's silver leaves it: the same hire, the same price, a different coin.
+
+    THE PRICE STAYS, WHICH IS THE WHOLE DIFFERENCE FROM THE WAGON YARD. A freed hire drops its
+    cost because nobody pays it; a substituted hire is paid in full, so `hire_cost` is untouched
+    and only `hire_resource` moves. Everything that reads a hire's price -- what a turn can still
+    afford, how much wheat an Ordination has left -- then reads the true one, and reads it
+    against the stock the payer will actually spend from.
+
+    THE PICK IS MARKED because it is one. `hire_resource_chosen` already means "a resource the
+    payer picked rather than the one the Merchant named", which is exactly what this is; the
+    cornucopia was simply the first thing to create such a pick, not the only thing that can.
+    """
+    return replace(
+        _source_restored_as_hireable(source),
+        hire_resource=_RESOURCE_SILVER,
+        hire_resource_chosen=True,
+        bank_hire_enabler=_BUILDING_BANK,
+    )
+
+
+def _the_banks_transaction_is_spent(state: GameState) -> bool:
+    """Whether this turn has already spent the Bank's one substitution on a hire.
+
+    DERIVED FROM THE TURN'S OWN EVENTS, not stored beside them. `used_buildings` cannot answer
+    this: for every other modifier a name in that set means "paid for, and therefore mine for the
+    rest of the turn", and the Bank is no exception -- a Bank hired as a step has to stay usable
+    afterwards or the hire bought nothing. So membership there says the Bank is in hand, which is
+    a different question from whether its one transaction is still to come.
+
+    WHAT A SPENT SUBSTITUTION DOES HAVE IS THE HIRE EVENT, which `_building_hired_event` stamps
+    with the enabler whenever the fee was paid in the Bank's silver. Reading it off the events is
+    the same lesson `TurnProgress.hired_buildings` records: the stored field would have had to be
+    maintained at every hire path, and the next one added would have been the one that forgot.
+    """
+    return any(
+        event.event_type is EventType.BUILDING_HIRED
+        and dict(event.details).get("enabler_building") == _BUILDING_BANK
+        for event in state.turn_progress.events
+    )
+
+
+def _the_banks_own_market_hire_resource(state: GameState) -> str | None:
+    """What this turn paid the supply to hire its Bank, when that is how it got one.
+
+    A BANK BOUGHT WITH THE RESOURCE IT THEN REPLACES HAS SOLD THE SEAT NOTHING. The fee it pays
+    for itself and the fee it then settles are the same size and the same coin, so the turn hands
+    over that resource either way and hands over silver on top -- strictly poorer than the twin
+    that simply pays the fee. The old hire wrote both halves onto one action and could compare
+    them in place; the hire is a committed step now, so the comparison reads the step's own hire
+    event instead. Only a market hire counts: hiring from another player also moves THEIR
+    resources, which is a difference and not a waste.
+    """
+    for event in state.turn_progress.events:
+        if event.event_type is not EventType.BUILDING_HIRED:
+            continue
+        details = dict(event.details)
+        if details.get("building_id") != _BUILDING_BANK:
+            continue
+        if details.get("payee") != "bank":
+            return None
+        resource = details.get("resource")
+        return None if resource in (None, "none") else str(resource)
+    return None
+
+
+def _bank_source_available_this_turn(
+    state: GameState,
+    config: GameConfig,
+) -> BuildingAbilitySource | None:
+    """The Bank this turn may still spend a substitution from, or none."""
+    if _the_banks_transaction_is_spent(state):
+        return None
+    return _modifier_building_source_available_this_turn(
+        state,
+        config,
+        building_id=_BUILDING_BANK,
+    )
+
+
+def _fee_the_banks_silver_could_replace(
+    source: BuildingAbilitySource,
+    *,
+    building_id: str | None = None,
+) -> bool:
+    """Whether this fee is one silver could stand in for, asking only about the fee.
+
+    IT IS THE SHAPE OF THE FEE AND NOT THE STATE OF THE TURN, which is why it is asked on its own.
+    The offer also has to know whether a Bank is in hand and unspent; reading an action back has
+    already been told that by `_validate_the_banks_hires_for_action` and must not ask again,
+    because by then the hire it is reading has been paid and the Bank it was paid from may read
+    as spent. Both still have to agree about which fees are replaceable at all, and this is where
+    that agreement lives.
+    """
+    key = building_id if building_id is not None else source.building_key
+    if key == _BUILDING_BANK:
+        # It cannot pay to hire itself: the substitution it would spend is the one the hire is
+        # meant to bring.
+        return False
+    if source.hire_resource not in _BANK_REPLACED_RESOURCES:
+        # Which is also how `piety` stays out of it: a hire fee is never owed in piety, so the
+        # card's "including Piety" bites on duty costs and never here. A fee already owed in
+        # silver has nothing to replace, and a cornucopia fee already offers silver among the
+        # resources the payer may pick.
+        return False
+    return source.hire_cost > 0
+
+
+def _the_banks_silver_pays_this_hire(
+    state: GameState,
+    config: GameConfig,
+    *,
+    building_id: str,
+    source: BuildingAbilitySource,
+) -> bool:
+    """Whether the Bank's silver may stand in for this hire's fee.
+
+    EVERY HIRE, WHICH IS WHAT THE CARD SAYS -- silver instead of any single resource, for one
+    transaction, and a hire fee is a transaction. The question is therefore the one an ordinary
+    hire asks, the same question `_activation_is_free_with_wagon_yard` asks for the other
+    enabler: is this building reachable as a hire at all, counting a refusal that is only about
+    price. A seat holding no wheat and three silver is exactly the case the substitution is for,
+    so the refusal it lifts is the one that says `insufficient_resource`.
+
+    THERE ARE THREE FEES IT CANNOT TOUCH, and each is a fact about the fee rather than a list of
+    buildings. A fee already owed in silver has nothing to replace. A cornucopia fee already
+    offers silver among the resources the payer may pick. And the Bank cannot pay to hire itself,
+    because the substitution it would spend is the one the hire is meant to bring.
+    """
+    if not _fee_the_banks_silver_could_replace(source, building_id=building_id):
+        return False
+    if _the_banks_own_market_hire_resource(state) == source.hire_resource:
+        # DOMINATED, AND NOT OFFERED. See `_the_banks_own_market_hire_resource`.
+        return False
+    return (
+        (
+            _is_hired_source(source)
+            or (
+                source.reason in {"insufficient_resource", "merchant_resource_none"}
+                and source.payable_to is not None
+            )
+        )
+        and _bank_source_available_this_turn(state, config) is not None
+    )
+
+
+def _state_with_the_banks_hire_recorded(
+    state: GameState,
+    config: GameConfig,
+    *,
+    source: BuildingAbilitySource,
+    payment: BuildingHirePayment,
+) -> GameState:
+    """Record a hire the Bank's silver paid for, so the next question knows it is spent.
+
+    ONE TRANSACTION PER TURN HAS TO HOLD ACROSS THE WHOLE OF A TURN rather than inside each
+    enumerator, for the same reason one free hire does: a turn asks for its hires in several
+    places -- the sow's two routes, then the duty action's own -- and each asks whether the
+    substitution is still to be had. Spending it has to be visible to the next question, or the
+    sow spends it and the duty action spends it again and the turn pays two fees in silver out of
+    one Bank.
+
+    IT IS WRITTEN AS THE EVENT THE APPLIED TURN WILL WRITE, built by the same builder, because
+    `_the_banks_transaction_is_spent` reads the events and a second way of saying it would be a
+    second home for the fact. A paid hire already hands back the state its payment left; this is
+    the rest of that state.
+    """
+    if source.bank_hire_enabler is None:
+        return state
+    return replace(
+        state,
+        turn_progress=replace(
+            state.turn_progress,
+            events=state.turn_progress.events
+            + (
+                _building_hired_event(
+                    source=source,
+                    payment=payment,
+                    actor=state.active_player,
+                    action_id=_ENUMERATION_HIRE_ACTION_ID,
+                    config=config,
+                ),
+            ),
+        ),
+    )
 
 def _legal_cloisters_route_options(
     state: GameState,
@@ -5777,6 +5931,21 @@ def _hire_source_for_action(
                 f"{source.building_key} is named as the free hire and cannot also be paid for."
             )
         return _source_hired_for_free_wagon_yard(source)
+    if dict(action.hire_payments).get(source.building_key) == _RESOURCE_SILVER and (
+        _is_hired_source(source) or source.payable_to is not None
+    ) and _fee_the_banks_silver_could_replace(source):
+        # OR SILVER WHERE THE COUNTER SAYS WHEAT, which is the Bank saying so and needs no field
+        # of its own. A fee is owed in the resource the Merchant named; silver recorded against
+        # one of those fees is a substitution, and there is only one building that makes one.
+        #
+        # ASKED BEFORE `_is_hired_source`, for the reason the free hire is: the refusal this
+        # lifts is a refusal about price, and a source carrying one does not read as a hire yet.
+        # `payable_to` being set is how a refusal says it is about price.
+        #
+        # Whether this turn had a Bank, and had not already spent it, is settled by
+        # `_validate_the_banks_hires_for_action`, which reads the position rather than the
+        # action alone -- the same division of labour the free hire uses.
+        return _source_hired_with_the_banks_silver(source)
     if not _is_hired_source(source):
         return source
     payments = dict(action.hire_payments)
@@ -5834,6 +6003,48 @@ def _state_with_the_free_hire_spent(
     )
 
 
+def hire_payment_resources(
+    state: GameState,
+    config: GameConfig,
+    *,
+    building_key: str,
+) -> tuple[str, ...]:
+    """Every resource that may settle this building's hire fee from this position.
+
+    THE BOARD HAS TO ASK RATHER THAN WORK IT OUT. A hire fee used to have one answer -- the
+    resource the Merchant named -- and a page could read it off the source. It can now have two,
+    because a Bank in hand lets silver stand in, and which of the two a player is being offered
+    is a rules question: whether a Bank is there, whether its one transaction is still unspent,
+    whether this fee is one silver may replace at all. A page that worked that out would be a
+    second copy of those three rules, and the first of them to change is the one it would get
+    wrong.
+
+    The Merchant's own resource comes first, and the cornucopia's choices come in its place.
+    """
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=state.active_player,
+        building_key=building_key,
+    )
+    resources: list[str] = [
+        option.resource
+        for option in _legal_hire_payment_options(
+            source=source,
+            player_state=state.player_state(state.active_player),
+        )
+        if option.resource is not None
+    ]
+    if _the_banks_silver_pays_this_hire(
+        state,
+        config,
+        building_id=building_key,
+        source=source,
+    ) and _RESOURCE_SILVER not in resources:
+        resources.append(_RESOURCE_SILVER)
+    return tuple(resources)
+
+
 def _hire_payment_options_with_free_variant(
     state: GameState,
     config: GameConfig,
@@ -5864,6 +6075,22 @@ def _hire_payment_options_with_free_variant(
             _HirePaymentOption(
                 resource=None,
                 source=_source_hired_for_free_wagon_yard(source),
+            )
+        )
+    if source.bank_hire_enabler is None and _the_banks_silver_pays_this_hire(
+        state,
+        config,
+        building_id=source.building_key,
+        source=source,
+    ):
+        # THE SAME SECOND COIN THE STEPS ARE OFFERED, offered here in the other shape. It is a
+        # payment like the others and names its resource, which is what keeps
+        # `_can_afford_resolution_costs` honest about the silver an action will have left.
+        options.append(
+            _HirePaymentOption(
+                resource=_RESOURCE_SILVER,
+                source=_source_hired_with_the_banks_silver(source),
+                chosen=True,
             )
         )
     if _is_hired_source(source) and source.usable:
@@ -5923,6 +6150,37 @@ def _hire_payment_states(
     ):
         free_source = _source_hired_for_free_wagon_yard(source)
         pairs.append((free_source, _state_with_the_free_hire_spent(state, free_source)))
+    if source.bank_hire_enabler is None and _the_banks_silver_pays_this_hire(
+        state,
+        config,
+        building_id=source.building_key,
+        source=source,
+    ):
+        # AND THE BANK IS ONE MORE WAY OF PAYING, beside the Merchant's resource and beside the
+        # hire the Wagon Yard settles. It is a payment and not an exemption, so it goes through
+        # the same `apply_building_hire_payment` as every other fee and is dropped the same way
+        # when the silver is not there.
+        bank_source = _source_hired_with_the_banks_silver(source)
+        try:
+            bank_paid_state, bank_payment = apply_building_hire_payment(
+                state,
+                acting_player=state.active_player,
+                source=bank_source,
+            )
+        except ValueError:
+            pass
+        else:
+            pairs.append(
+                (
+                    bank_source,
+                    _state_with_the_banks_hire_recorded(
+                        bank_paid_state,
+                        config,
+                        source=bank_source,
+                        payment=bank_payment,
+                    ),
+                )
+            )
     for hire_source in _hire_payment_source_variants(
         source,
         state.player_state(state.active_player),
@@ -6134,32 +6392,14 @@ def _legal_bank_payment_options_for_action(
     required_wheat: int = 0,
     required_piety: int = 0,
     hired_source: BuildingAbilitySource | None = None,
-    bank_payment_hired_building_id: str | None = None,
 ) -> tuple[_BankPaymentOption, ...]:
     costs = {
         "stone": max(0, required_stone),
         "wheat": max(0, required_wheat),
         "piety": max(0, required_piety),
     }
-    if bank_payment_hired_building_id is None:
-        substituted_costs = costs
-        affordability_hired_source = hired_source
-    else:
-        if (
-            hired_source is None
-            or not _is_hired_source(hired_source)
-            or not hired_source.usable
-            or hired_source.building_key != bank_payment_hired_building_id
-            or hired_source.building_key == _BUILDING_BANK
-            or hired_source.hire_resource not in _BANK_REPLACED_RESOURCES
-            or hired_source.hire_cost <= 0
-        ):
-            return ()
-        costs[hired_source.hire_resource] += hired_source.hire_cost
-        substituted_costs = {hired_source.hire_resource: hired_source.hire_cost}
-        # A transformed hire payment is included in the substituted cost itself, so it must not
-        # also be charged through the normal-hire affordability path.
-        affordability_hired_source = None
+    substituted_costs = costs
+    affordability_hired_source = hired_source
 
     if max(substituted_costs.values(), default=0) <= 0:
         return ()
@@ -6170,11 +6410,7 @@ def _legal_bank_payment_options_for_action(
             continue
         player_state = state.player_state(state.active_player)
         max_substitution = min(required_amount, player_state.resources.silver)
-        if bank_payment_hired_building_id is None:
-            substitution_amounts = range(1, max_substitution + 1)
-        else:
-            substitution_amounts = (required_amount,) if max_substitution == required_amount else ()
-        for silver_amount in substitution_amounts:
+        for silver_amount in range(1, max_substitution + 1):
             (
                 adjusted_stone,
                 adjusted_silver,
@@ -6204,7 +6440,6 @@ def _legal_bank_payment_options_for_action(
                     source=source,
                     replaced_resource=replaced_resource,
                     silver_amount=silver_amount,
-                    hired_building_id=bank_payment_hired_building_id,
                 )
             )
 
@@ -6223,42 +6458,34 @@ def _paid_market_bank_hire_is_dominated_by_no_bank_twin(
     Bank-only difference is its own resource payment and the resource it replaces.  Opponent
     hires are excluded because their payment also changes the opponent's resources.
     """
-    source = option.source
-    return (
-        action.bank_payment_building_id is None
-        and source.source_type == "live_market_hire"
-        and source.payable_to == "bank"
-        and source.hire_resource == option.replaced_resource
-        and source.hire_cost >= option.silver_amount
-    )
+    if action.bank_payment_building_id is not None:
+        return False
+    hire_resource = _the_banks_own_market_hire_resource(option.state)
+    return hire_resource is not None and hire_resource == option.replaced_resource
 
 
 def _bank_payment_source_variants(
     state: GameState,
     config: GameConfig,
 ) -> tuple[tuple[BuildingAbilitySource, GameState], ...]:
-    """Return Bank sources with any paid hire already reflected in the affordability state."""
-    source = _modifier_building_source_available_this_turn(
-        state,
-        config,
-        building_id=_BUILDING_BANK,
-    )
-    if source is not None:
-        return ((source, state),)
+    """The Bank this turn may still spend a substitution from, paired with the state it is in.
 
-    source = building_ability_source(
-        state,
-        config,
-        acting_player=state.active_player,
-        building_key=_BUILDING_BANK,
-    )
-    if not _is_hired_source(source) or not source.usable:
+    IT NEVER HIRES ONE OF ITS OWN ANY MORE. An action that wanted a Bank it did not own used to
+    hire one inline, in the same fields that recorded the substitution. That was the only way in
+    while a hired Bank could pay for nothing but the costs of the action that hired it. It is now
+    one of two ways, because `_legal_modifier_building_hire_steps` offers the paid hire as a
+    committed step -- and two ways into one building is two spellings of one turn, which is what
+    the offer sheet exists to catch. The step is the one that was kept: it is in every window, so
+    it reaches the hires an action is too late for.
+
+    ONE TRANSACTION, AND A COMMITTED STEP MAY ALREADY HAVE SPENT IT. A hire fee paid in the
+    Bank's silver spends the same allowance a duty cost would, so a turn that took one has none
+    left for the other.
+    """
+    source = _bank_source_available_this_turn(state, config)
+    if source is None:
         return ()
-    # NO FREE VARIANT HERE. A Bank hire the Wagon Yard settles is a committed step -- see
-    # `_legal_modifier_building_hire_steps`, which keeps the free Bank activation as a step
-    # precisely so the substitution it enables stays a separate committed effect. Offering it
-    # again as an action field would be the same hire twice.
-    return _hire_payment_states(state, config, source, free_hire=False)
+    return ((source, state),)
 
 
 def _legal_guild_activation_sources(
@@ -6520,7 +6747,6 @@ def _with_bank_payment_fields(
         bank_payment_building_source=source_label,
         bank_payment_replaced_resource=option.replaced_resource,
         bank_payment_silver_amount=option.silver_amount,
-        bank_payment_hired_building_id=option.hired_building_id,
     )
     if paid_in_a_prior_step:
         return updated
@@ -6823,11 +7049,10 @@ def _resolved_bank_payment_for_action(
     source_label = action.bank_payment_building_source
     replaced_resource = action.bank_payment_replaced_resource
     silver_amount = action.bank_payment_silver_amount
-    hired_building_id = action.bank_payment_hired_building_id
     if building_id is None:
         if any(
             field is not None
-            for field in (source_label, replaced_resource, silver_amount, hired_building_id)
+            for field in (source_label, replaced_resource, silver_amount)
         ):
             raise TransitionValidationError(
                 "Bank payment fields require bank_payment_building_id."
@@ -6845,44 +7070,24 @@ def _resolved_bank_payment_for_action(
         raise TransitionValidationError(f"Bank replaced resource must be one of: {replaced_text}.")
     if silver_amount <= 0:
         raise TransitionValidationError("Bank silver substitution amount must be at least 1.")
-    if hired_building_id == _BUILDING_BANK:
-        raise TransitionValidationError("Bank cannot substitute its own hire cost.")
-    if hired_building_id is None and action.resolution not in (
+    if action.resolution not in (
         TurnResolutionType.ORDINATION,
         TurnResolutionType.CONSTRUCT_BUILDING,
         TurnResolutionType.CONSTRUCT_BUILDING_AND_ROAD_DEFERRED,
     ):
+        # A DUTY'S OWN COSTS, WHICH IS ALL THESE FIELDS ARE FOR NOW. A hire fee paid in the
+        # Bank's silver is recorded in `hire_payments` like every other hire payment and read
+        # back by `_validate_the_banks_hires_for_action`.
         raise TransitionValidationError(
             "Bank payment substitution is only supported for Ordination and Construct building actions."
         )
-    if hired_building_id is not None:
-        if action.hired_building_id != hired_building_id:
-            raise TransitionValidationError(
-                "Bank hire-payment substitution must target the action's hired building."
-            )
-        hired_source = _hire_source_for_action(
-            building_ability_source(
-                state,
-                config,
-                acting_player=player,
-                building_key=hired_building_id,
-            ),
-            action,
+    if any(resource == _RESOURCE_SILVER for _building, resource in action.hire_payments):
+        _validate_the_banks_hires_for_action(
+            state=state,
+            config=config,
+            player=player,
+            action=action,
         )
-        if not _is_hired_source(hired_source) or not hired_source.usable:
-            raise TransitionValidationError(
-                "Bank hire-payment substitution requires a usable hired building."
-            )
-        if hired_source.hire_resource != replaced_resource:
-            raise TransitionValidationError(
-                "Bank replaced resource does not match the hired building's payment resource."
-            )
-        if hired_source.hire_cost != silver_amount:
-            raise TransitionValidationError(
-                "Bank hire-payment substitution must replace the full hire cost."
-            )
-    else:
-        hired_source = None
 
     source = _modifier_building_source_available_this_turn(
         state,
@@ -6928,29 +7133,7 @@ def _resolved_bank_payment_for_action(
         source=source,
         replaced_resource=replaced_resource,
         silver_amount=silver_amount,
-        hired_building_id=hired_building_id,
-        hired_source=hired_source,
     )
-
-
-def _source_with_bank_hire_payment(
-    source: BuildingAbilitySource,
-    bank_payment: _ResolvedBankPayment | None,
-) -> BuildingAbilitySource:
-    """Return the actual payment source after an action-targeted Bank substitution."""
-    if bank_payment is None or bank_payment.hired_building_id != source.building_key:
-        return source
-    if source.building_key == _BUILDING_BANK:
-        raise TransitionValidationError("Bank cannot substitute its own hire cost.")
-    if (
-        not _is_hired_source(source)
-        or source.hire_resource != bank_payment.replaced_resource
-        or source.hire_cost != bank_payment.silver_amount
-    ):
-        raise TransitionValidationError(
-            "Bank hire-payment substitution does not match the resolved hire cost."
-        )
-    return replace(source, hire_resource="silver")
 
 
 def _settled_action_hire(
@@ -7000,15 +7183,70 @@ def _apply_hire_payment_with_bank_substitution(
     bank_payment: _ResolvedBankPayment | None,
 ) -> tuple[GameState, BuildingHirePayment]:
     """Settle one resolution-level hire, replacing its full resource cost when Bank targets it."""
-    payment_source = _source_with_bank_hire_payment(source, bank_payment)
     try:
         return apply_building_hire_payment(
             state,
             acting_player=acting_player,
-            source=payment_source,
+            source=source,
         )
     except ValueError as exc:
         raise TransitionValidationError(str(exc)) from exc
+
+
+def _validate_the_banks_hires_for_action(
+    *,
+    state: GameState,
+    config: GameConfig,
+    player: PlayerId,
+    action: FullTurnAction,
+) -> tuple[str, ...]:
+    """Check every hire this action paid for in the Bank's silver, and return which they were.
+
+    THE ACTION SAYS IT BY WHAT IT PAID. A fee is owed in the resource the Merchant named, so
+    silver recorded in `hire_payments` against a fee owed in wheat or stone is a substitution,
+    and the Bank is the only building that makes one. There is no separate field to keep in step
+    with the payment, which is the whole reason this reads the way it does.
+
+    AND THE POSITION SAYS WHETHER IT WAS ALLOWED. `_hire_source_for_action` takes the recorded
+    silver at face value because by the time it runs the fee may already have been paid out of
+    the stock it would have had to check. This runs first, against the state the turn began in,
+    and is the only thing that asks whether a Bank was in hand at all.
+
+    ONE TRANSACTION, COUNTED ACROSS BOTH THINGS THE BANK CAN DO. A turn may replace a hire fee or
+    a duty cost, not one of each and not two of either: the card gives one transaction and the
+    two shapes are two uses of it, not two allowances.
+    """
+    paid_in_silver = tuple(
+        building_id
+        for building_id, resource in action.hire_payments
+        if resource == _RESOURCE_SILVER
+    )
+    substituted: list[str] = []
+    for building_id in paid_in_silver:
+        source = building_ability_source(
+            state,
+            config,
+            acting_player=player,
+            building_key=building_id,
+        )
+        if _fee_the_banks_silver_could_replace(source, building_id=building_id):
+            substituted.append(building_id)
+    if not substituted:
+        return ()
+    if len(substituted) > 1:
+        listed = ", ".join(sorted(substituted))
+        raise TransitionValidationError(
+            "Action pays two hire fees in the Bank's silver "
+            f"({listed}); the Bank settles one transaction a turn."
+        )
+    if action.bank_payment_building_id is not None:
+        raise TransitionValidationError(
+            f"Action pays {substituted[0]}'s hire in the Bank's silver and also names a Bank "
+            "payment for its own costs; the Bank settles one transaction a turn."
+        )
+    if _bank_source_available_this_turn(state, config) is None:
+        raise TransitionValidationError("Bank is unavailable in current state.")
+    return tuple(substituted)
 
 
 def _resolved_wagon_yard_free_hire_for_action(
@@ -7281,17 +7519,13 @@ def _resolved_simple_bonus_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve and validate simple building-bonus source against action hire fields."""
-    if bank_payment is not None and bank_payment.hired_building_id == building_key:
-        source = bank_payment.hired_source
-        assert source is not None
-    else:
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=player,
-            building_key=building_key,
-        )
-        source = _hire_source_for_action(source, action)
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=player,
+        building_key=building_key,
+    )
+    source = _hire_source_for_action(source, action)
     action_has_hire_fields = action.hired_building_id is not None
 
     if source.source_type == "own_active" and source.usable:
@@ -7339,17 +7573,13 @@ def _resolved_infirmary_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve/validate Infirmary source for allocation or ordination actions."""
-    if bank_payment is not None and bank_payment.hired_building_id == "infirmary":
-        source = bank_payment.hired_source
-        assert source is not None
-    else:
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=player,
-            building_key="infirmary",
-        )
-        source = _hire_source_for_action(source, action)
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=player,
+        building_key="infirmary",
+    )
+    source = _hire_source_for_action(source, action)
     action_hires_infirmary = action.hired_building_id == "infirmary"
     uses_infirmary_bonus = False
     if mode == "allocation":
@@ -7382,7 +7612,7 @@ def _resolved_infirmary_source_for_action(
                 "Infirmary hire fields are only legal when action uses the extra Infirmary bonus."
             )
         required_wheat = ordination_wheat_cost if mode == "ordination" else 0
-        affordability_source = _source_with_bank_hire_payment(source, bank_payment)
+        affordability_source = source
         if not _can_afford_resolution_costs(
             state.player_state(player),
             required_silver=silver_cost,
@@ -7409,17 +7639,13 @@ def _resolved_chapter_house_source_for_allocation(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve Chapter House for one Allocation, requiring a hired source to raise capacity."""
-    if bank_payment is not None and bank_payment.hired_building_id == "chapter_house":
-        source = bank_payment.hired_source
-        assert source is not None
-    else:
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=player,
-            building_key="chapter_house",
-        )
-        source = _hire_source_for_action(source, action)
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=player,
+        building_key="chapter_house",
+    )
+    source = _hire_source_for_action(source, action)
     action_hires_chapter_house = action.hired_building_id == "chapter_house"
 
     if source.source_type == "own_active" and source.usable:
@@ -7446,7 +7672,7 @@ def _resolved_chapter_house_source_for_allocation(
                 "Chapter House hire fields are only legal when Allocation places a second acolyte "
                 "on a Special Activity."
             )
-        affordability_source = _source_with_bank_hire_payment(source, bank_payment)
+        affordability_source = source
         if not _can_afford_resolution_costs(
             state.player_state(player),
             required_silver=silver_cost,
@@ -7499,24 +7725,37 @@ def _step_source_with_free_hire_honoured(
     step: TurnStep,
     source: BuildingAbilitySource,
 ) -> BuildingAbilitySource:
-    """The step's resolved source, marked as the Wagon Yard's free hire when that is what it is.
+    """The step's resolved source, marked with whatever settled its fee -- free hire or silver.
 
     THE STEP IS ASKED, NOT THE STATE. Free and paid are both legal for the same building in the
     same position now -- a seat with silver and an unspent Wagon Yard may pay for one hire and
     free another -- so which one a step means can only come from the step. It says free by naming
     a hired source and no payment; `_step_hire_is_freed_by_wagon_yard` is that reading. The state
     is still asked whether the free hire was available, which is what makes the claim legal.
+
+    AND IT SAYS SILVER THE SAME WAY, by recording a payment in a coin the Merchant did not name.
+    Only the Bank makes that possible, so the step needs no field to say which building did it;
+    the state is asked whether a Bank was in hand and unspent, exactly as it is asked about the
+    Wagon Yard. Honouring it here rather than at each of the four places a step's payment is
+    checked is what keeps those four asking one question.
     """
-    if not _step_hire_is_freed_by_wagon_yard(step):
-        return source
-    if not _activation_is_free_with_wagon_yard(
+    if _step_hire_is_freed_by_wagon_yard(step):
+        if not _activation_is_free_with_wagon_yard(
+            state,
+            config,
+            building_id=step.building_id,
+            source=source,
+        ):
+            return source
+        return _source_hired_for_free_wagon_yard(source)
+    if step.hire_payment == _RESOURCE_SILVER and _the_banks_silver_pays_this_hire(
         state,
         config,
         building_id=step.building_id,
         source=source,
     ):
-        return source
-    return _source_hired_for_free_wagon_yard(source)
+        return _source_hired_with_the_banks_silver(source)
+    return source
 
 
 def _buildings_spent_by_step(step: TurnStep) -> frozenset[str]:
@@ -7552,10 +7791,10 @@ def _activatable_building_source(
 ) -> BuildingAbilitySource | None:
     """The active player's own or hired source for a building whose ability they may use now.
 
-    “Activatable” excludes neither-own-nor-hired sources, and unavailable ones except where the
-    Wagon Yard can lift the refusal -- a fee its owner's free hire would settle is not a reason
-    the ability cannot be used. It still does not cover the separate hired-only or in-turn
-    route-source predicates.
+    “Activatable” excludes neither-own-nor-hired sources, and unavailable ones except where a
+    building the player already has would lift the refusal -- a fee the Wagon Yard's free hire
+    would settle, or one the Bank's silver would pay, is not a reason the ability cannot be used.
+    It still does not cover the separate hired-only or in-turn route-source predicates.
     """
     source = building_ability_source(
         state,
@@ -7576,6 +7815,16 @@ def _activatable_building_source(
         # goes back to reading as a hire so every enumerator below asks the same questions of it
         # as of any other, and `_hire_payment_states` is where the free variant is added.
         return _source_restored_as_hireable(source)
+    if _the_banks_silver_pays_this_hire(
+        state,
+        config,
+        building_id=building_key,
+        source=source,
+    ):
+        # NOR WHEN THE BANK IS PAYING IT IN SILVER. Same refusal, same lifting, a different
+        # second coin: the seat holds no wheat but holds the silver the Bank lets it spend
+        # instead. `_hire_payment_states` adds that variant beside the others.
+        return _source_restored_as_hireable(source)
     return None
 
 
@@ -7592,17 +7841,13 @@ def _resolved_mill_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve/validate Mill source for Give Alms paid or Ordination actions."""
-    if bank_payment is not None and bank_payment.hired_building_id == "mill":
-        source = bank_payment.hired_source
-        assert source is not None
-    else:
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=player,
-            building_key="mill",
-        )
-        source = _hire_source_for_action(source, action)
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=player,
+        building_key="mill",
+    )
+    source = _hire_source_for_action(source, action)
     action_hires_mill = action.hired_building_id == "mill"
     if required_wheat < 0:
         raise TransitionValidationError("Mill required wheat cannot be negative.")
@@ -7629,7 +7874,7 @@ def _resolved_mill_source_for_action(
             raise TransitionValidationError(
                 "Mill hire fields are only legal when wheat cost is present."
             )
-        affordability_source = _source_with_bank_hire_payment(source, bank_payment)
+        affordability_source = source
         if not _can_afford_resolution_costs(
             state.player_state(player),
             required_silver=silver_cost + additional_silver_cost,
@@ -7804,6 +8049,16 @@ def _building_hired_event(
             payee=payment.payee,
             resource=payment.resource or "none",
             amount=payment.amount,
+            # AND WHO MADE THAT COIN POSSIBLE, when the fee was owed in one resource and paid in
+            # another. The Wagon Yard's free hire stamps the same key from its own builder, so a
+            # reader asking "did another building settle this hire, and which" asks one question
+            # of both. It is also where `_the_banks_transaction_is_spent` reads the Bank's one
+            # transaction from.
+            **(
+                {"enabler_building": source.bank_hire_enabler}
+                if source.bank_hire_enabler is not None
+                else {}
+            ),
         ),
     )
 
@@ -8559,6 +8814,12 @@ def _sown_reading_for_action(
     # freed building is hired rather than borrowed, but an action claiming one it may not have is
     # as wrong here as at resolution, and this walk exists to answer with the same mouth.
     _resolved_wagon_yard_free_hire_for_action(
+        state=state_for_sow,
+        config=config,
+        player=player,
+        action=action,
+    )
+    _validate_the_banks_hires_for_action(
         state=state_for_sow,
         config=config,
         player=player,

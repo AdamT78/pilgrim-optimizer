@@ -2159,6 +2159,40 @@ def _merchant_visible_at(page, position: int) -> bool:
     )
 
 
+def _hire_the_bank(page, *, payment: str, source_text: str) -> None:
+    """Take the Bank's committed hire on the page, the way every modifier hire is taken.
+
+    IT USED TO BE A QUESTION INSIDE AN ACTION -- "Hire the Bank for 1 silver" against "Pay
+    without it" -- because the only thing a hired Bank could pay for was the costs of the action
+    that hired it. Its silver settles hire fees now, in every window, so the hire is a committed
+    step like the Stone Yard's or the Brewery's: pick the building, pick the coin, confirm.
+    """
+    building = page.locator(
+        '[data-turn-step-building-id="bank"][data-turn-step-offered="true"]'
+    ).first
+    assert building.count() == 1, "the Bank was not offered as a committed building step"
+    _click_handle_centre(page, building.element_handle(), require_hit=True)
+    assert page.locator('[data-turn-step-hire-text="true"]').inner_text() == source_text
+    # A ROUND PRICES EVERY HIRE IN ONE RESOURCE, so there is usually nothing to pick and the
+    # pill is shown rather than offered. Where the Merchant's cornucopia makes it a choice, the
+    # pill is pressed like any other answer.
+    hire = page.locator(
+        f'[data-turn-step-hire-payment="{payment}"][data-turn-step-hire-offered="true"]'
+    )
+    if hire.count():
+        _click_handle_centre(page, hire.element_handle(), require_hit=True)
+    else:
+        assert page.locator(
+            f'[data-turn-step-hire-payment="{payment}"]'
+        ).count() == 1, f"the Bank's hire was not priced in {payment}"
+    assert _confirm_enabled(page)
+    page.locator('[data-turn-control="confirm"]').click()
+    page.wait_for_selector(
+        '[data-turn-step-building-id="bank"][data-turn-step-used="true"]',
+        state="attached",
+    )
+
+
 def _stage_guild(page):
     guild = page.query_selector(
         '[data-turn-step-building-id="guild"][data-turn-step-offered="true"]'
@@ -4096,7 +4130,7 @@ def test_route_edge_paints_and_cost_facts_follow_server_metadata(page, serve) ->
     assert paint(city_east) == {"fill": "rgb(122, 79, 181)", "borderWidth": "6px"}
     _click_handle_centre(page, city_east.element_handle(), require_hit=True)
     assert page.locator('[data-turn-hire-fact="true"]').inner_text() == (
-        "This route uses Kogge — 1 wheat to bank."
+        "This route uses Kogge — 1 wheat to the supply."
     )
     _click_handle_centre(
         page,
@@ -4128,8 +4162,8 @@ def test_route_edge_paints_and_cost_facts_follow_server_metadata(page, serve) ->
     _click_handle_centre(page, city_east.element_handle(), require_hit=True)
 
     assert page.locator('[data-turn-hire-fact="true"]').inner_text() == (
-        "This route uses Kogge — 1 wheat to bank.\n"
-        "and the Cloisters — 1 wheat to bank."
+        "This route uses Kogge — 1 wheat to the supply.\n"
+        "and the Cloisters — 1 wheat to the supply."
     )
 
 
@@ -4710,7 +4744,14 @@ def test_owned_bank_construct_payment_uses_the_player_board(page, serve) -> None
 
 
 def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(page, serve) -> None:
-    """Construct fixes its building before a hired Bank decides and allocates its payment."""
+    """Construct fixes its building, then allocates a payment a committed Bank hire opened.
+
+    THE BANK'S HIRE IS A PRESS OF ITS OWN NOW, taken before the turn rather than inside it, so
+    the question this used to walk -- "Hire the Bank for 1 silver" against "Pay without it" --
+    is gone and the walk starts one press later. What is still being checked is what mattered:
+    the building is fixed first, and the allocation that follows names every stone and silver
+    the engine takes. The hire's own coin is not among them, because the step paid it.
+    """
     base_url, server = serve(SCENARIOS / "bank_hire_market_construct_substitution_001.json")
 
     def offered_resources() -> dict[str, int]:
@@ -4729,8 +4770,8 @@ def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(pag
             for index in range(buildings.count())
         }
 
-    def choose_building(building_id: str) -> None:
-        candidate = next(
+    def candidate_for(building_id: str) -> dict:
+        return next(
             candidate
             for candidate in server.payload["turn_candidates"]
             if any(
@@ -4738,6 +4779,9 @@ def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(pag
                 for step in candidate["steps"]
             )
         )
+
+    def choose_building(building_id: str) -> None:
+        candidate = candidate_for(building_id)
         page.goto(base_url, wait_until="networkidle")
         _click_candidate_prefix(page, candidate, before_kind="building")
         _click_candidate_step(
@@ -4751,21 +4795,30 @@ def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(pag
             page.locator(
                 f'[data-active-seat="true"] [data-resource-choice-key="{resource}"]'
                 '[data-turn-offered="true"]'
-            ).element_handle(),
+            ).first.element_handle(),
             require_hit=True,
         )
 
-    candidate = next(
-        candidate
-        for candidate in server.payload["turn_candidates"]
-        if any(
-            step["kind"] == "building" and step["value"] == "well"
-            for step in candidate["steps"]
-        )
-    )
     page.goto(base_url, wait_until="networkidle")
-    _click_candidate_prefix(page, candidate, before_kind="building")
+    # FOUR OF THE TWELVE COST TWO STONE and this seat holds one, so they are not offered until
+    # the Bank is in hand -- which is the whole reason a seat buys one.
+    _click_candidate_prefix(page, candidate_for("well"), before_kind="building")
+    assert offered_buildings() == {
+        "well",
+        "chapel",
+        "mint",
+        "quarry",
+        "brewery",
+        "cloisters",
+        "dormitory",
+        "grain_store",
+    }
+
+    page.goto(base_url, wait_until="networkidle")
+    _hire_the_bank(page, payment="silver", source_text="Hire Bank from market for 1 silver.")
+
     cost = page.locator("[data-ordination-payment-cost]")
+    _click_candidate_prefix(page, candidate_for("well"), before_kind="building")
     assert offered_buildings() == {
         "well",
         "chapel",
@@ -4780,6 +4833,7 @@ def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(pag
         "inquisition",
         "bank",
     }
+    # AND NO QUESTION ABOUT THE BANK ANYWHERE IN THE TURN, which is the retired one.
     assert not any(
         "Hire the Bank from" in prompt
         for prompt in page.locator('[data-turn-prompt][data-turn-offered="true"]').evaluate_all(
@@ -4792,57 +4846,36 @@ def test_hired_bank_construct_asks_after_building_then_uses_the_acting_board(pag
         "false",
     )
 
-    _click_candidate_step(
-        page,
-        next(step for step in candidate["steps"] if step["kind"] == "building"),
-    )
-    hire_prompt = (
-        "player_one: Hire the Bank from the market for 1 silver? "
-        "It lets you pay in coins instead of stone."
-    )
-    hire_prompt_selector = f'[data-turn-prompt="{hire_prompt}"][data-turn-offered="true"]'
-    assert page.locator(hire_prompt_selector).count() == 1
-    assert {
-        value: page.locator(f'[data-combination-key="{value}"][data-turn-offered="true"]').count()
-        for value in ("none", "bank:market")
-    } == {"none": 1, "bank:market": 1}
-    assert offered_buildings() == set()
-    assert offered_resources() == {"stone": 0, "silver": 0, "wheat": 0}
-    assert (cost.inner_text(), cost.get_attribute("data-ordination-payment-cost-shown")) == (
-        "",
-        "false",
-    )
-
-    page.locator('[data-combination-key="none"][data-turn-offered="true"]').click()
+    choose_building("well")
+    assert page.locator('[data-turn-hire-fact-active="true"]').count() == 0
     assert cost.inner_text() == "Cost 1 · paid 0"
-    assert offered_resources() == {"stone": 1, "silver": 0, "wheat": 0}
+    assert offered_resources() == {"stone": 1, "silver": 1, "wheat": 0}
     click_resource("stone")
     assert cost.inner_text() == "Cost 1 · paid 1"
-    # The paid building remains closed after its one-stone action price is complete.
     assert offered_buildings() == set()
     assert _confirm_enabled(page)
 
+    # THE SAME WELL, PAID IN THE BANK'S SILVER INSTEAD, is the other answer to the same question.
     choose_building("well")
-    page.locator('[data-combination-key="bank:market"][data-turn-offered="true"]').click()
-    assert cost.inner_text() == "Cost 2 · paid 0"
-    assert offered_resources() == {"stone": 0, "silver": 1, "wheat": 0}
-    for paid in range(1, 3):
-        click_resource("silver")
-        assert cost.inner_text() == f"Cost 2 · paid {paid}"
+    click_resource("silver")
+    assert cost.inner_text() == "Cost 1 · paid 1"
     assert _confirm_enabled(page)
 
+    # AND ONE OF THE FOUR THE BANK OPENED, which costs two stone where the seat holds one.
     choose_building("customs_house")
-    assert page.locator(hire_prompt_selector).count() == 0
-    assert page.locator('[data-turn-hire-fact-active="true"]').inner_text() == (
-        "This action uses the Bank — 1 silver to hire it from the market, and "
-        "1 silver in place of 1 stone."
-    )
-    assert cost.inner_text() == "Cost 4 · paid 0"
+    assert cost.inner_text() == "Cost 3 · paid 0"
     assert offered_resources() == {"stone": 1, "silver": 1, "wheat": 0}
     assert offered_buildings() == set()
 
 
 def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve) -> None:
+    """The fee comes first, and only then does the Construct offer its buildings.
+
+    THE BANK IS HIRED BEFORE THE TURN HERE, because four of the twelve buildings cost two stone
+    and this seat holds one: without the substitution they are not offered at all, and the set
+    below would be eight. That hire used to be a question inside the turn and is a committed
+    step now, which moves it ahead of the fee rather than changing what the fee does.
+    """
     base_url, server = serve(SCENARIOS / "bank_hire_market_construct_substitution_001.json")
 
     def offered_resources() -> dict[str, int]:
@@ -4861,6 +4894,9 @@ def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve)
             for index in range(buildings.count())
         }
 
+    page.goto(base_url, wait_until="networkidle")
+    _hire_the_bank(page, payment="silver", source_text="Hire Bank from market for 1 silver.")
+
     candidate = next(
         candidate
         for candidate in server.payload["turn_candidates"]
@@ -4868,7 +4904,6 @@ def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve)
             step["kind"] == "building" and step["value"] == "mint"
             for step in candidate["steps"]
         )
-        and any(step.get("value") == "none" for step in candidate["steps"])
     )
     fee_step = next(step for step in candidate["steps"] if step.get("minority_fee"))
     mint_step = next(
@@ -4876,7 +4911,6 @@ def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve)
         for step in candidate["steps"]
         if step["kind"] == "building" and step["value"] == "mint"
     )
-    page.goto(base_url, wait_until="networkidle")
     _click_candidate_prefix(page, candidate, before_kind="resource")
 
     prompt = page.locator(
@@ -4886,10 +4920,11 @@ def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve)
     assert prompt.count() == 1
     assert offered_resources() == {"stone": 0, "silver": 1, "wheat": 0}
     assert offered_buildings() == set()
-    assert _player_holdings(page)["silver"] == 3
+    # TWO, NOT THREE: the Bank's own hire took one silver before any of this.
+    assert _player_holdings(page)["silver"] == 2
 
     _click_candidate_step(page, fee_step)
-    assert _player_holdings(page)["silver"] == 2
+    assert _player_holdings(page)["silver"] == 1
     assert offered_buildings() == {
         "well",
         "chapel",
@@ -4906,10 +4941,9 @@ def test_minority_fee_is_paid_before_construct_opens_its_map_choice(page, serve)
     }
 
     _click_candidate_step(page, mint_step)
-    page.locator('[data-combination-key="none"][data-turn-offered="true"]').click()
     cost = page.locator('[data-ordination-payment-cost]')
     assert cost.inner_text() == "Cost 1 · paid 0"
-    assert offered_resources() == {"stone": 1, "silver": 0, "wheat": 0}
+    assert offered_resources() == {"stone": 1, "silver": 1, "wheat": 0}
 
 
 def test_minority_fee_keeps_tithe_live_and_explains_an_unaffordable_action(page, serve) -> None:
@@ -4960,11 +4994,19 @@ def test_taxation_minority_fee_uses_the_same_server_sentence(page, serve) -> Non
 
 
 def test_hired_bank_ordination_asks_then_uses_the_acting_board(page, serve) -> None:
-    """A paid Bank decides its hire before its whole engine cost opens as board pills."""
-    base_url, _server = serve(SCENARIOS / "bank_hire_market_ordination_001.json")
+    """A Bank hired by a committed step opens a second coin on the Ordination's payment.
 
+    THIS WALK USED TO BEGIN WITH A QUESTION INSIDE THE TURN -- "Hire the Bank for 1 silver"
+    against "Pay without it" -- and with a sentence warning what the next Ordination move would
+    cost. Both existed because the hire had nowhere else to live. It is a committed step now, so
+    the walk takes it first and the turn that follows simply has two ways to pay.
+    """
     def reach_ordination() -> None:
+        # A FRESH SERVER EACH TIME. The hire is a committed step now, so taking it changes the
+        # server's state; a second walk against the same server would start past it.
+        base_url, _server = serve(SCENARIOS / "bank_hire_market_ordination_001.json")
         page.goto(base_url, wait_until="networkidle")
+        _hire_the_bank(page, payment="silver", source_text="Hire Bank from market for 1 silver.")
         _walk_live_dom_until(
             page,
             lambda: page.locator('[data-ordination-choice="true"]').count() == 1,
@@ -4985,45 +5027,29 @@ def test_hired_bank_ordination_asks_then_uses_the_acting_board(page, serve) -> N
     ordain = page.locator('[data-ordination-action="ordain"]')
     mission = page.locator('[data-ordination-action="mission"]')
     cost = page.locator('[data-ordination-payment-cost]')
-    consequence = page.locator('[data-ordination-bank-consequence]')
     assert page.locator(
         '[data-turn-prompt="player_one: Move serfs and acolytes, up to 2 in total."]'
         '[data-turn-offered="true"]'
     ).count() == 1
     assert ordain.is_enabled() and not mission.is_enabled()
-    assert page.locator(
-        '[data-ordination-unavailable-reason="mission"]'
-        '[data-ordination-reason-shown="true"]'
-    ).inner_text() == "No acolyte in the Abbey."
     assert page.locator('[data-turn-hire-fact-active="true"]').count() == 0
     assert cost.get_attribute('data-ordination-payment-cost-shown') == "false"
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
     assert offered_resources() == {"wheat": 0, "silver": 0, "stone": 0}
 
+    # AND NO QUESTION ABOUT THE BANK ANYWHERE, which is the retired one.
     ordain.click()
-    assert page.locator(
-        '[data-turn-prompt="player_one: Hire the Bank from the market for 1 silver? '
-        'It lets you pay in coins instead of wheat."][data-turn-offered="true"]'
-    ).count() == 1
-    assert {
-        value: page.locator(f'[data-combination-key="{value}"][data-turn-offered="true"]').count()
-        for value in ("none", "bank:market")
-    } == {"none": 1, "bank:market": 1}
-    assert ordain.is_enabled() and mission.is_enabled()
-    assert page.locator('[data-turn-hire-fact-active="true"]').count() == 0
-    assert cost.get_attribute('data-ordination-payment-cost-shown') == "false"
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "true"
-    assert consequence.inner_text() == "Another move can only be paid by hiring the Bank."
-    assert offered_resources() == {"wheat": 0, "silver": 0, "stone": 0}
-
-    page.locator('[data-combination-key="none"][data-turn-offered="true"]').click()
-    assert not ordain.is_enabled() and not mission.is_enabled()
+    assert not any(
+        "Hire the Bank from" in prompt
+        for prompt in page.locator('[data-turn-prompt][data-turn-offered="true"]').evaluate_all(
+            "nodes => nodes.map(node => node.getAttribute('data-turn-prompt'))"
+        )
+    )
+    assert page.locator('[data-combination-key="bank:market"]').count() == 0
     assert cost.inner_text() == "Cost 1 · paid 0"
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
-    assert offered_resources() == {"wheat": 1, "silver": 0, "stone": 0}
+    # ONE MOVE, AND TWO COINS THAT CAN PAY FOR IT: the Merchant's wheat, and the Bank's silver.
+    assert offered_resources() == {"wheat": 1, "silver": 1, "stone": 0}
     assert not _confirm_enabled(page)
+
     page.locator(
         '[data-active-seat="true"] [data-resource-choice-key="wheat"]'
         '[data-turn-offered="true"]'
@@ -5033,82 +5059,45 @@ def test_hired_bank_ordination_asks_then_uses_the_acting_board(page, serve) -> N
 
     reach_ordination()
     ordain = page.locator('[data-ordination-action="ordain"]')
-    mission = page.locator('[data-ordination-action="mission"]')
     cost = page.locator('[data-ordination-payment-cost]')
-    consequence = page.locator('[data-ordination-bank-consequence]')
     ordain.click()
-    page.locator('[data-combination-key="bank:market"][data-turn-offered="true"]').click()
-    assert not ordain.is_enabled() and not mission.is_enabled()
-    assert cost.inner_text() == "Cost 2 · paid 0"
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
-    assert offered_resources() == {"wheat": 0, "silver": 1, "stone": 0}
     page.locator(
         '[data-active-seat="true"] [data-resource-choice-key="silver"]'
         '[data-turn-offered="true"]'
     ).click()
-    assert cost.inner_text() == "Cost 2 · paid 1"
-    assert not _confirm_enabled(page)
-    page.locator(
-        '[data-active-seat="true"] [data-resource-choice-key="silver"]'
-        '[data-turn-offered="true"]'
-    ).click()
-    assert cost.inner_text() == "Cost 2 · paid 2"
+    assert cost.inner_text() == "Cost 1 · paid 1"
     assert _confirm_enabled(page)
 
-    reach_ordination()
-    ordain = page.locator('[data-ordination-action="ordain"]')
-    cost = page.locator('[data-ordination-payment-cost]')
-    ordain.click()
-    ordain.click()
-    assert not ordain.is_enabled() and not mission.is_enabled()
-    assert page.locator(
-        '[data-turn-prompt="player_one: Hire the Bank from the market for 1 silver? '
-        'It lets you pay in coins instead of wheat."][data-turn-offered="true"]'
-    ).count() == 0
-    assert page.locator('[data-turn-hire-fact-active="true"]').inner_text() == (
-        "This action uses the Bank — 1 silver to hire it from the market, and "
-        "1 silver in place of 1 wheat."
-    )
-    assert cost.inner_text() == "Cost 3 · paid 0"
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
-    assert offered_resources() == {"wheat": 1, "silver": 1, "stone": 0}
 
+def test_an_opponents_bank_is_hired_by_a_step_and_warns_about_nothing(page, serve) -> None:
+    """REWRITTEN. This guard pinned a warning that had a live paid-Bank question to warn about.
 
-def test_opponent_hired_bank_ordination_warns_before_its_last_move(page, serve) -> None:
-    """The paid-Bank warning is the same server fact when another player owns the Bank."""
+    THE SENTENCE WAS "Another move can only be paid by hiring the Bank", written onto the two
+    answers of a question asked inside the turn. There is no such question: the hire is a
+    committed step, taken or not taken before the turn begins, and what follows is an ordinary
+    payment with however many coins the seat has. The span that carried the sentence is gone
+    from the page with it.
+    """
     base_url, _server = serve(SCENARIOS / "bank_hire_opponent_ordination_001.json")
+    page.goto(base_url, wait_until="networkidle")
 
-    def reach_ordination() -> None:
-        page.goto(base_url, wait_until="networkidle")
-        _walk_live_dom_until(
-            page,
-            lambda: page.locator('[data-ordination-choice="true"]').count() == 1,
-            target="opponent Bank Ordination step",
-            preferred_resolution="ordination",
+    assert page.locator('[data-ordination-bank-consequence]').count() == 0
+    _hire_the_bank(page, payment="silver", source_text="Hire Bank from Yellow for 1 silver.")
+    _walk_live_dom_until(
+        page,
+        lambda: page.locator('[data-ordination-choice="true"]').count() == 1,
+        target="opponent Bank Ordination step",
+        preferred_resolution="ordination",
+    )
+    page.locator('[data-ordination-action="ordain"]').click()
+
+    assert page.locator('[data-ordination-bank-consequence]').count() == 0
+    assert not any(
+        "Hire the Bank from" in prompt
+        for prompt in page.locator('[data-turn-prompt][data-turn-offered="true"]').evaluate_all(
+            "nodes => nodes.map(node => node.getAttribute('data-turn-prompt'))"
         )
-
-    reach_ordination()
-    ordain = page.locator('[data-ordination-action="ordain"]')
-    mission = page.locator('[data-ordination-action="mission"]')
-    consequence = page.locator('[data-ordination-bank-consequence]')
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
-
-    ordain.click()
-    assert page.locator(
-        '[data-turn-prompt="player_one: Hire the Bank from Yellow for 1 silver? '
-        'It lets you pay in coins instead of wheat."][data-turn-offered="true"]'
-    ).count() == 1
-    assert ordain.is_enabled() and mission.is_enabled()
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "true"
-    assert consequence.inner_text() == "Another move can only be paid by hiring the Bank."
-
-    page.locator('[data-combination-key="bank:player_two"][data-turn-offered="true"]').click()
-    assert not ordain.is_enabled()
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
+    )
 
 
 @pytest.mark.parametrize(
@@ -5131,12 +5120,10 @@ def test_owned_bank_ordination_never_shows_the_paid_hire_consequence(
         preferred_resolution="ordination",
     )
 
-    consequence = page.locator('[data-ordination-bank-consequence]')
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
+    # THE SPAN IS GONE FROM THE PAGE, with the question it was written for.
+    assert page.locator('[data-ordination-bank-consequence]').count() == 0
     page.locator('[data-ordination-action="ordain"][data-turn-offered="true"]').click()
-    assert consequence.get_attribute('data-ordination-bank-consequence-shown') == "false"
-    assert consequence.inner_text() == ""
+    assert page.locator('[data-ordination-bank-consequence]').count() == 0
 
 
 @pytest.mark.parametrize(

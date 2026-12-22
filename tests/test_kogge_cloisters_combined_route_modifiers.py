@@ -422,12 +422,19 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # to 6982. The Well, the Quarry, the Mint, the Chapel, the Mill, the Infirmary and the
     # Chapter House are hired on the turn rather than before it, and that second shape had been
     # left out.
-    assert sum(legacy_counts.values()) == 7660, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7660"
+    #
+    # AND FIFTEEN FEWER WHEN A PAID BANK HIRE BECAME A COMMITTED STEP: 7660 to 7645. Each of the
+    # fifteen was an action that hired a Bank and spent its substitution in one breath; the hire
+    # is one press earlier now and the turn stands behind it, so a count taken at the root no
+    # longer sees it. Nothing a player can do was lost -- see the manifest, which records the
+    # steps those turns moved behind. 7645 to 7666 with the five positions written for the
+    # Bank's silver, which bring their own turns.
+    assert sum(legacy_counts.values()) == 7666, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7666"
         % sum(legacy_counts.values())
     )
-    assert sum(current_counts.values()) == 6982, (
-        "the corpus offers a different number of turns: %d against 6982"
+    assert sum(current_counts.values()) == 6988, (
+        "the corpus offers a different number of turns: %d against 6988"
         % sum(current_counts.values())
     )
 

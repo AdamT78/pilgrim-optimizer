@@ -377,6 +377,14 @@ Four of them needed more than reading an event.
   hand-made action or a replayed transcript meets the same answer as the board; and the Bank's
   share is subtracted from what must be held, so a seat holding two wheat and a silver takes three
   ordination steps with a Bank standing and is refused them without one.
+- **And the Bank's share is a hire payment like any other now.** A fee is owed in the resource
+  the Merchant named, so `hire_payments` reading `guild: silver` where the counter says wheat is
+  the Bank paying it and nothing else can make that true -- no second field, and no second place
+  for the fact to drift. `bank_payment_*` is what a duty's OWN costs use, and that is all it is
+  for; it used to carry hire fees too, which reached the seven buildings whose hire an action
+  happens to carry and left the other fifteen unable to be paid for in silver at all. One
+  transaction a turn, counted across both uses. The hire of the Bank itself is a committed step
+  in all three windows, because the earliest fees are owed before the sow.
 - **And its line states both numbers.** "3 wheat (3/3) · costs 1 wheat (2 waived, Mill)": the seat
   holds everything it gives and spends only what the Mill has not waived. The clause arrives with
   the answer and not before — two steps pressed with a third still on offer is a question still
@@ -972,8 +980,8 @@ board has to refuse the ways a turn can be reached that would make the hire on t
 Two columns, because they are two different facts and they disagree almost everywhere they are
 interesting. `is_explicit_hire` is the board's: whether a player must press Hire for this building
 to be taken. `is_explicit_hire_player` is the turn player's: whether the tool under
-`tools/turn_player/` can press that hire at all. Only the Bank is "no" in both, for two unrelated
-reasons.
+`tools/turn_player/` can press that hire at all. The Bank was once "no" in both, for two unrelated
+reasons; the first of them has gone and the second is now stale -- see below.
 
 **AND THE SECOND COLUMN IS NOT ABOUT THE ENGINE.** The turn player mines for bugs by playing the way
 a PERSON plays -- through the board, press by press, in the same windows and under the same rules,
@@ -991,8 +999,8 @@ repository's readers presses anything.
 
 | Building | is_explicit_hire | is_explicit_hire_player | Note |
 | --- | --- | --- | --- |
-| Chapel | yes | yes |  |
-| Chapter House | **no** | yes | UI: unavoidable in 2 groups |
+| Chapel | **no** | yes | UI: unavoidable in 1 group |
+| Chapter House | **no** | yes | UI: unavoidable in 1 group |
 | Confession Box | yes | yes |  |
 | Guild | yes | yes |  |
 | Infirmary | yes | yes |  |
@@ -1007,11 +1015,11 @@ repository's readers presses anything.
 | Library | yes | yes |  |
 | Reliquary | yes | yes |  |
 | Stone Yard | yes | yes |  |
-| Bank | **no** | **no** | UI: unavoidable in 21 groups; player: the Bank's silver has no press |
+| Bank | yes | **no** | player: the refusal is stale -- see below |
 | Customs House | yes | **no** | player: the Customs House has no press |
 | Inquisition | yes | yes |  |
 | Kogge | yes | **no** | player: hired by walking, not by a press |
-| Mill | **no** | yes | UI: unavoidable in 3 groups |
+| Mill | **no** | yes | UI: unavoidable in 1 group |
 | Pulpit | yes | yes |  |
 | Scriptorium | yes | **no** | player: the Scriptorium has no press |
 | Wagon Yard | yes | **no** | player: the Wagon Yard has no press |
@@ -1019,22 +1027,31 @@ repository's readers presses anything.
 **Both columns are generated, not written down.** `tools/audits/explicit_hire_audit.py` reads the
 engine and writes `docs/audits/explicit_hire_audit.json`; re-run it with
 `PYTHONPATH=. python3 tools/audits/explicit_hire_audit.py`. The counts are groups in the rule
-corpus -- all 320 scenarios, 4,342 groups -- where every turn under everything a player has
+corpus -- all 335 scenarios, 4,435 groups -- where every turn under everything a player has
 answered hires or pays for the same building, which is the state in which making the move makes
 the hire. They are not a measure of how often a player meets one: the Cloisters' figure is a
 handful of scenarios enumerated many ways. The player column is read from the tool's own refusals -- `NOT_YET`
 in `pressing.py` and the route pair -- rather than from a list kept here.
 
-**Why a "no" in the first column is a no.** The Bank, the Mill and the Chapter House are the three
-the board still lets a turn hire without a press, because the engine offers no version of those
-turns without the hire: the move the hire buys is the only move there is. The Cloisters and the
+**Why a "no" in the first column is a no.** The Mill, the Chapter House and the Chapel are the
+three the board still lets a turn hire without a press, because the engine offers no version of
+those turns without the hire: the move the hire buys is the only move there is.
+
+**AND THE BANK HAS LEFT THAT LIST**, from 21 groups to none. It was there because a turn could
+hire a Bank inside the fields that recorded its substitution, so pressing the substitution made
+the hire. The hire is a committed step now -- its own press, in all three windows -- and nothing
+reaches a Bank without it. The Cloisters and the
 Kogge were in that state and are refused now -- a sow carried by a building the seat has not got is
 not a sow it is walking -- and the Infirmary was, until a duty value raised by a building nobody has
 hired stopped counting.
 
 **And why a "no" in the second is a no.** Four are answers the player has no press for at all, so it
 refuses the whole turn by name: the Bank's silver, the Scriptorium, the Customs House and the Wagon
-Yard. The other two are the route pair, hired by walking rather than by a press -- which is the gap
+Yard. **THE BANK'S IS NOW STALE AND IS LEFT AS A FINDING RATHER THAN FIXED.** Its silver does have
+a press: the hire fee is an ordinary hire payment and the substitution hangs under the same "choose
+how to pay" question the owned Bank already used. Whether `pressing.py` can play those turns end to
+end is a question for the turn player and not for this change, so the refusal stands until somebody
+measures it. The other two are the route pair, hired by walking rather than by a press -- which is the gap
 worth keeping in view, because those are the two turns the board is now strictest about and the two
 nothing can exercise end to end.
 

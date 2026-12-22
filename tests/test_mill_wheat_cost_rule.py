@@ -509,7 +509,6 @@ def test_the_banks_share_of_the_mill_wheat_is_not_held() -> None:
         bank_payment_building_source=None,
         bank_payment_replaced_resource=None,
         bank_payment_silver_amount=None,
-        bank_payment_hired_building_id=None,
         hire_payments=(),
     )
     result = apply_action(state, bank_three_steps, scenario.config)
