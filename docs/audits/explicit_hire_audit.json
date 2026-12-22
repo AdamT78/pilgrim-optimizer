@@ -1,12 +1,12 @@
 {
-  "scenarios_read": 320,
-  "groups": 4342,
+  "scenarios_read": 335,
+  "groups": 4435,
   "buildings": [
     {
       "id": "chapel",
       "name": "Chapel",
       "level": 1,
-      "unavoidable_groups": 0,
+      "unavoidable_groups": 1,
       "player_can_press": true,
       "player_reason": null
     },
@@ -14,7 +14,7 @@
       "id": "chapter_house",
       "name": "Chapter House",
       "level": 1,
-      "unavoidable_groups": 2,
+      "unavoidable_groups": 1,
       "player_can_press": true,
       "player_reason": null
     },
@@ -38,7 +38,7 @@
       "id": "infirmary",
       "name": "Infirmary",
       "level": 1,
-      "unavoidable_groups": 190,
+      "unavoidable_groups": 160,
       "player_can_press": true,
       "player_reason": null
     },
@@ -134,7 +134,7 @@
       "id": "bank",
       "name": "Bank",
       "level": 3,
-      "unavoidable_groups": 21,
+      "unavoidable_groups": 0,
       "player_can_press": false,
       "player_reason": "the Bank's silver has no press"
     },
@@ -158,7 +158,7 @@
       "id": "kogge",
       "name": "Kogge",
       "level": 3,
-      "unavoidable_groups": 638,
+      "unavoidable_groups": 656,
       "player_can_press": false,
       "player_reason": "hired by walking, not by a press"
     },
@@ -166,7 +166,7 @@
       "id": "mill",
       "name": "Mill",
       "level": 3,
-      "unavoidable_groups": 3,
+      "unavoidable_groups": 1,
       "player_can_press": true,
       "player_reason": null
     },

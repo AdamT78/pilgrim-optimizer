@@ -175,42 +175,76 @@ def test_customs_house_hire_window_closes_after_resolution() -> None:
     assert not [step for step in turn_steps(_pre_resolution_state(scenario), scenario.config) if step.building_id == "customs_house"]
 
 
-def test_paid_bank_hire_is_carried_by_the_substitution_action() -> None:
-    scenario = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
+def test_a_paid_bank_hire_is_a_committed_step_like_every_other_modifier_hire() -> None:
+    """REWRITTEN. These two guards pinned the inline hire this change removes.
 
-    assert not [step for step in turn_steps(scenario.state, scenario.config) if step.building_id == "bank"]
-    enabled = [
-        action
-        for action in legal_actions(scenario.state, scenario.config)
-        if isinstance(action, FullTurnAction) and action.bank_payment_building_id == "bank"
-    ]
-    assert enabled
-    assert all(action.bank_payment_building_source == "player_two" for action in enabled)
-    assert all(dict(action.hire_payments) == {"bank": "silver"} for action in enabled)
+    THEY SAID IT WELL AND THE SHAPE WENT. One held that a paid Bank hire is carried by the action
+    that spends its substitution, the other that the hire pays its market or its opponent from
+    that same action. Both were true while the only thing a hired Bank could pay for was the
+    costs of the action that hired it, which is what made the inline form the only way in.
 
+    ITS SILVER SETTLES HIRE FEES NOW, in every window, including fees owed before an action
+    exists -- so the hire had to be reachable earlier than an action, and two ways into one
+    building would have been two spellings of one turn. The step is the one that was kept, and
+    this is the same claim read off it: the hire is offered with its price, it pays whoever owns
+    the building, and the substitution is on the other side of it.
 
-def test_paid_bank_hire_pays_its_opponent_and_market_sources_on_the_action() -> None:
+    Falsify: offer the inline hire again; let an action name a market or an opponent as the
+    source of a Bank it did not hire; take the substitution without taking the step.
+    """
     opponent = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
-    opponent_action = next(
-        action
-        for action in legal_actions(opponent.state, opponent.config)
-        if isinstance(action, FullTurnAction)
-        and action.bank_payment_building_id == "bank"
-        and action.bank_payment_building_source == "player_two"
-    )
-    after_opponent = apply_action(opponent.state, opponent_action, opponent.config).state
+    opponent_step = _activation_step(opponent.state, opponent.config, "bank")
+    assert (opponent_step.source, opponent_step.hire_payment) == ("player_two", "silver")
+    after_opponent = apply_turn_step(opponent.state, opponent.config, opponent_step)
     _assert_opponent_hire_payment(opponent.state, after_opponent, building_id="bank")
 
     market = load_scenario("scenarios/bank_hire_market_ordination_001.json")
-    market_action = next(
+    market_step = _activation_step(market.state, market.config, "bank")
+    assert (market_step.source, market_step.hire_payment) == ("market", "silver")
+    after_market = apply_turn_step(market.state, market.config, market_step)
+    _assert_market_hire_pays_bank(after_market, building_id="bank")
+
+    # NOTHING AT THE ROOT NAMES A BANK IT HAS NOT GOT. An action may still spend a substitution,
+    # and it says so by naming no source for the Bank -- which is how it says the step paid.
+    assert not [
         action
-        for action in legal_actions(market.state, market.config)
+        for action in legal_actions(opponent.state, opponent.config)
+        if isinstance(action, FullTurnAction) and action.bank_payment_building_id is not None
+    ]
+    enabled = [
+        action
+        for action in legal_actions(after_opponent, opponent.config)
+        if isinstance(action, FullTurnAction) and action.bank_payment_building_id == "bank"
+    ]
+    assert enabled
+    assert all(action.bank_payment_building_source is None for action in enabled)
+    assert all(action.hire_payments == () for action in enabled)
+
+
+def test_a_paid_bank_hire_pays_first_then_changes_the_later_transaction() -> None:
+    """The hire is settled by its step, and the substitution it bought lands on the action."""
+    scenario = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
+    step = _activation_step(scenario.state, scenario.config, "bank")
+    state_after_hire = apply_turn_step(scenario.state, scenario.config, step)
+
+    hire_events = _building_hires(state_after_hire)
+    assert dict(hire_events[0].details)["building_id"] == "bank"
+    assert dict(hire_events[0].details)["payee"] == "player_two"
+
+    action = next(
+        action
+        for action in legal_actions(state_after_hire, scenario.config)
         if isinstance(action, FullTurnAction)
         and action.bank_payment_building_id == "bank"
-        and action.bank_payment_building_source == "market"
+        and action.bank_payment_replaced_resource == "wheat"
     )
-    after_market = apply_action(market.state, market_action, market.config).state
-    _assert_market_hire_pays_bank(after_market, building_id="bank")
+    result = apply_action(state_after_hire, action, scenario.config)
+
+    assert any(
+        dict(event.details).get("building") == "bank"
+        and dict(event.details).get("action") == "payment_substitution"
+        for event in result.events
+    )
 
 
 def test_free_wagon_yard_bank_hire_remains_a_step() -> None:
@@ -254,36 +288,38 @@ def test_unaffordable_paid_bank_hire_is_not_offered() -> None:
     )
 
 
-def test_paid_bank_hire_window_closes_after_resolution() -> None:
-    scenario = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
+def test_the_paid_bank_hire_window_stays_open_after_resolution() -> None:
+    """REWRITTEN. This guard said the window closed, and the window is the Bank's own.
 
+    IT WAS TRUE OF EVERY MODIFIER AND IT IS STILL TRUE OF THE OTHER TWO. A Scriptorium or a
+    Customs House changes how a duty action is read, so hiring one after that action is resolved
+    buys a reading of something already read. The Bank reads nothing: it pays, and a fee can
+    still be owed at the end of a turn -- the Guild's and the Library's are the two.
+
+    SO THE REFUSAL IS BY WINDOW NOW RATHER THAN BY RESOLUTION, and the Bank is named in the
+    end-of-turn window. What closes after resolution is the SUBSTITUTION ON A DUTY'S OWN COSTS,
+    which this still asks for: those costs are settled, so no action offers it.
+
+    Falsify: take the Bank out of `HIRE_WINDOW_END_OF_TURN`, or refuse every modifier hire after
+    resolution again, and the step below stops being offered.
+    """
+    scenario = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
     state = _pre_resolution_state(scenario)
-    assert not [step for step in turn_steps(state, scenario.config) if step.building_id == "bank"]
+
+    bank_steps = [
+        step for step in turn_steps(state, scenario.config) if step.building_id == "bank"
+    ]
+    assert [(step.source, step.hire_payment) for step in bank_steps] == [
+        ("player_two", "silver")
+    ]
+    assert not [
+        step
+        for step in turn_steps(state, scenario.config)
+        if step.building_id in {"scriptorium", "customs_house"}
+    ]
     assert not any(
-        isinstance(action, FullTurnAction) and action.bank_payment_building_source == "player_two"
+        isinstance(action, FullTurnAction) and action.bank_payment_building_id is not None
         for action in legal_actions(state, scenario.config)
-    )
-
-
-def test_paid_bank_hire_pays_first_then_changes_the_later_transaction() -> None:
-    scenario = load_scenario("scenarios/bank_hire_opponent_ordination_001.json")
-    action = next(
-        action
-        for action in legal_actions(scenario.state, scenario.config)
-        if isinstance(action, FullTurnAction)
-        and action.bank_payment_building_id == "bank"
-        and action.bank_payment_building_source == "player_two"
-        and action.bank_payment_replaced_resource == "wheat"
-    )
-    result = apply_action(scenario.state, action, scenario.config)
-    events = _building_hires(result.state)
-
-    assert dict(events[0].details)["building_id"] == "bank"
-    assert dict(events[0].details)["payee"] == "player_two"
-    assert any(
-        dict(event.details).get("building") == "bank"
-        and dict(event.details).get("action") == "payment_substitution"
-        for event in result.events
     )
 
 

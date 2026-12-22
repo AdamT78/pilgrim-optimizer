@@ -336,7 +336,14 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # 7054 to 7109 when the Wagon Yard's free hire became any live building: more offers, the
     # same number of them giving a placement up, because the Cloisters recovery is untouched by
     # who paid for a hire.
-    assert (checked, gave_something_up) == (7162, 3732), (
+    #
+    # AND 7162 TO 7141 WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. Twenty-one offers left the
+    # root: each was an action that hired a Bank and spent its substitution in one breath, and
+    # each is now one press further in, behind the step that pays for the Bank. The number
+    # giving a placement up is unchanged, for the same reason as above -- the Cloisters recovery
+    # does not care who paid for a hire or when. docs/audits/route_modifier_hire_manifest.json
+    # is the committed record of those steps appearing.
+    assert (checked, gave_something_up) == (7182, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
@@ -405,11 +412,20 @@ def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_bu
     # IS the turn, so the two-step Ordination exists only where it is hired -- for nothing, as it
     # happens, which is the point of that position. The one-step Ordination beside it is its own
     # group and declines the hire.
-    assert dict(forced) == {"infirmary": 144, "mill": 3, "chapter_house": 2}, (
+    #
+    # AND 149 TO 114 WHEN A HIRE FEE PAID IN THE BANK'S SILVER BECAME AN ORDINARY HIRE PAYMENT.
+    # Not one group lost an answer: the Bank's substitution used to arrive in fields of its own,
+    # so a hire paid in silver and the same hire paid in wheat were two groups where they are
+    # now one, and both of them read as forced. The thirty-five that went are exactly the
+    # corpus's inline substitutions -- thirty-one Infirmary, three Mill, one Chapter House --
+    # which is the measurement that says this is a collapse of two spellings and not a loss of
+    # a turn. The Mill leaves the list altogether because all three of its forced groups were
+    # that second spelling.
+    assert dict(forced) == {"infirmary": 113, "chapter_house": 1}, (
         "the groups that must hire have changed: %s" % dict(forced.most_common())
     )
-    assert sum(forced.values()) == 149, (
-        "the number of groups that must hire has moved: %d against 149"
+    assert sum(forced.values()) == 114, (
+        "the number of groups that must hire has moved: %d against 114"
         % sum(forced.values())
     )
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (

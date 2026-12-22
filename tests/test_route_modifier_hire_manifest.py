@@ -15,7 +15,7 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
     rows = manifest.collect_capture_snapshot_rows()
     target_rows = tuple(row for row in rows if row.offered_building_ids)
 
-    assert len(rows) == 339
+    assert len(rows) == 344
     assert {row.scenario_path for row in target_rows} < set(manifest.SCOPED_SCENARIO_PATHS)
     # 14, TWO FEWER SINCE THE WAGON YARD LEFT EVERY HIRE WINDOW. Two of the sixteen were its own
     # hire offered from a market and from an opponent; paying for the building whose effect is not
@@ -23,7 +23,15 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
     #
     # AND BACK TO 16 WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: the two positions written for
     # that change each put target buildings on the market, so each is a row here.
-    assert len(target_rows) == 16
+    #
+    # AND 19 WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. Three positions hold a Bank on a
+    # market and offered no target hire step at all while the only way to reach that Bank was an
+    # action that hired it and spent it in one breath. The step is the row.
+    #
+    # AND 22 WITH THE THREE POSITIONS WRITTEN FOR THE BANK'S SILVER that put a target building
+    # on a market: a Scriptorium and a Customs House to be hired with it, and a rival's Bank to
+    # be hired before them.
+    assert len(target_rows) == 22
     assert not {
         building_id
         for row in target_rows
@@ -31,19 +39,29 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
     } & set(manifest.ROUTE_HIRE_BUILDING_IDS)
     assert target_rows[-1].scenario_path == (
         "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json")
+    # NAMED RATHER THAN INDEXED, because the rows are in path order and the positions written
+    # for the Bank's silver sort ahead of this one.
+    construct = next(
+        row
+        for row in target_rows
+        if row.scenario_path == "scenarios/bank_hire_market_construct_substitution_001.json"
+    )
     # 43, two more than before: this scenario has a Well and a Quarry on the market, so Produce
     # Wheat and Produce Stone are each offered declined as well as hired.
-    assert target_rows[0].legal_actions_count == 43
+    #
+    # AND 31 ONCE THE BANK'S OWN HIRE LEFT THE ROOT: twelve of those forty-three were Constructs
+    # this seat can only afford with the substitution, and they stand behind the Bank's step now.
+    assert construct.legal_actions_count == 31
     # AND FOUR STEPS WHERE THERE WERE FIVE, for the same reason: the fifth was the Wagon Yard's
-    # own hire standing in this position's market.
-    assert target_rows[0].turn_steps_count == 4
+    # own hire standing in this position's market. Back to five with the Bank's.
+    assert construct.turn_steps_count == 5
 
 
 def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> None:
     payload = json.loads(manifest.output_path().read_text(encoding="utf-8"))
     rows = payload["scenarios"]
 
-    assert len(rows) == 339
+    assert len(rows) == 344
     assert any(row["reachable_committed_step_scan"]["states_examined"] > 1 for row in rows)
     observed = {
         row["scenario"]: row["reachable_committed_step_scan"]["additional_target_hire_windows"]
@@ -58,7 +76,7 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
     # which is the thing this manifest was written to find. The Wagon Yard cannot be hired any
     # more, so that walk has nothing to walk through and the set is empty.
     #
-    # EMPTY IS STILL AN ANSWER AND IS ASSERTED AS ONE. The scan runs over all 339 scenarios and
+    # EMPTY IS STILL AN ANSWER AND IS ASSERTED AS ONE. The scan runs over all 344 scenarios and
     # examines more than one state in some of them -- the line above says so -- so this is "the
     # scan looked and found none", not "the scan stopped running".
     assert observed == {}
@@ -72,8 +90,8 @@ def test_manifest_records_capture_coverage_and_limitations() -> None:
         if row["scenario"] == "scenarios/playtest/movement_2p.json"
     )
 
-    assert payload["corpus_scenario_count"] == 339
-    assert payload["capture_scenario_counts"] == {"legal_actions": 339, "turn_steps": 339}
+    assert payload["corpus_scenario_count"] == 344
+    assert payload["capture_scenario_counts"] == {"legal_actions": 344, "turn_steps": 344}
     assert movement["capture_files"] == {
         "legal_actions": "movement_2p.txt",
         "turn_steps": "movement_2p.txt",
@@ -298,7 +316,10 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     assert set(group["overlap_with_target_hire_step_group"]) == {
         "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
     }
-    assert group["union_with_target_hire_step_group_scenario_count"] == 52
+    # 52 TO 53 WITH THE BANK'S OWN COMMITTED STEP, which `bank_hire_market_ordination_
+    # different_resource_001` now offers and did not before, and to 56 with the three positions
+    # written for the Bank's silver that put a target building on a market.
+    assert group["union_with_target_hire_step_group_scenario_count"] == 56
     assert set(later) == {
         "scenarios/bank_hire_market_construct_substitution_001.json",
         "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
@@ -318,8 +339,10 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     (
         (manifest.SOW_CARRIED_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 23),
         (manifest.SOW_CARRIED_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 23),
-        (manifest.UNION_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 52),
-        (manifest.UNION_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 52),
+        # 52 TO 53 WITH THE BANK'S OWN COMMITTED STEP, and to 56 with the three positions
+        # written for the Bank's silver that put a target building on a market.
+        (manifest.UNION_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 56),
+        (manifest.UNION_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 56),
     ),
 )
 def test_capture_file_change_helper_accepts_each_sow_scope_group(

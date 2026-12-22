@@ -40,15 +40,30 @@ def _bank_actions(path: str):
     return scenario, actions, bank_actions
 
 
-def _inline_hired_bank_actions(path: str):
+def _bank_actions_behind_the_hire(path: str):
+    """Hire the Bank as its own committed step, then read the actions that step opens up.
+
+    THE HIRE IS A STEP AND THE SUBSTITUTION IS THE ACTION, which is two answers where there was
+    one. An action used to hire a Bank inside the same fields that recorded the substitution,
+    which was the only way in while a hired Bank could pay for nothing but the costs of the
+    action that hired it. Its silver now settles hire fees too, in every window, so the hire has
+    to be reachable before an action exists -- and two ways into one building would be two
+    spellings of one turn. These tests therefore walk the step first; what they are about, the
+    substitution and what it costs, is unchanged.
+    """
     scenario = load_scenario(path)
+    step = _first_action(
+        turn_steps(scenario.state, scenario.config),
+        lambda candidate: getattr(candidate, "building_id", None) == "bank",
+    )
+    state_after_hire = apply_turn_step(scenario.state, scenario.config, step)
     actions = [
         action
-        for action in legal_actions(scenario.state, scenario.config)
+        for action in legal_actions(state_after_hire, scenario.config)
         if isinstance(action, FullTurnAction)
     ]
     bank_actions = [action for action in actions if action.bank_payment_building_id == "bank"]
-    return scenario, actions, bank_actions
+    return scenario, step, state_after_hire, actions, bank_actions
 
 
 def test_minority_fee_shortage_leaves_only_tithe_actions() -> None:
@@ -68,9 +83,13 @@ def test_minority_fee_shortage_leaves_only_tithe_actions() -> None:
         for action in legal_actions(no_silver_state, scenario.config)
     )
 
+    # SIXTEEN AT THE ROOT AND TWENTY-EIGHT BEHIND THE BANK'S STEP, which is where the other
+    # twelve went: the Bank on this board is on the market, and the substitution it sells is only
+    # reachable once a committed step has paid for it. The second count is taken below so the
+    # move is measured and not assumed.
     assert affordable_counts == Counter(
         {
-            TurnResolutionType.CONSTRUCT_BUILDING: 28,
+            TurnResolutionType.CONSTRUCT_BUILDING: 16,
             TurnResolutionType.CONSTRUCT_ROAD_DEFERRED: 2,
             TurnResolutionType.TITHE: 5,
             TurnResolutionType.GIVE_ALMS_PAID: 4,
@@ -83,6 +102,19 @@ def test_minority_fee_shortage_leaves_only_tithe_actions() -> None:
         }
     )
     assert no_silver_counts == Counter({(4, TurnResolutionType.TITHE): 1})
+
+    bank_step = _first_action(
+        turn_steps(scenario.state, scenario.config),
+        lambda step: getattr(step, "building_id", None) == "bank",
+    )
+    behind_the_step = Counter(
+        action.resolution
+        for action in legal_actions(
+            apply_turn_step(scenario.state, scenario.config, bank_step),
+            scenario.config,
+        )
+    )
+    assert behind_the_step[TurnResolutionType.CONSTRUCT_BUILDING] == 28
 
 
 def _legacy_paid_bank_step(scenario) -> BuildingActivationStep:
@@ -252,7 +284,7 @@ def test_bank_construct_substitution_spends_silver_and_not_stone() -> None:
 
 
 def test_hired_market_bank_construct_substitution_is_reachable_with_the_hire_in_its_cost() -> None:
-    scenario, _actions, bank_actions = _inline_hired_bank_actions(
+    scenario, _step, state_after_hire, _actions, bank_actions = _bank_actions_behind_the_hire(
         "scenarios/bank_hire_market_construct_substitution_001.json"
     )
     construct_bank_actions = [
@@ -270,7 +302,9 @@ def test_hired_market_bank_construct_substitution_is_reachable_with_the_hire_in_
     observed_costs = {}
     for building_id in ("well", "brewery", "customs_house"):
         action = action_for_building(building_id)
-        result = apply_action(scenario.state, action, scenario.config)
+        result = apply_action(state_after_hire, action, scenario.config)
+        # FROM BEFORE THE STEP, because the hire is part of what the turn pays even though it is
+        # no longer part of what the action records.
         before_resources = scenario.state.player_state(scenario.state.active_player).resources
         resources = result.state.player_state(PlayerId.PLAYER_ONE).resources
         payment = {
@@ -312,10 +346,14 @@ def test_hired_market_bank_construct_substitution_is_reachable_with_the_hire_in_
             "well",
         },
         "count": 12,
-        "sources": {"market"},
+        # THE HIRE IS THE STEP'S AND THE SUBSTITUTION IS THE ACTION'S, so the action records no
+        # source for the Bank and no payment for it. The three costs below are measured from
+        # before the step and are what they always were, which is the point: moving where the
+        # hire is written down did not move what the turn pays.
+        "sources": {None},
         "replaced_resources": {"stone"},
         "substitution_silver": {1},
-        "hire_payments": {(("bank", "silver"),)},
+        "hire_payments": {()},
         "costs": {
             "well": {
                 "payment": {"stone": 0, "silver": 3, "wheat": 0},
@@ -385,7 +423,7 @@ def test_bank_variants_only_exist_for_supported_payment_resolutions() -> None:
 
 
 def test_hired_market_bank_pays_hire_before_substitution_and_cannot_use_merchant_none() -> None:
-    scenario, _actions, bank_actions = _inline_hired_bank_actions(
+    scenario, _step, state_after_hire, _actions, bank_actions = _bank_actions_behind_the_hire(
         "scenarios/bank_hire_market_ordination_001.json"
     )
     action = _first_action(
@@ -393,23 +431,27 @@ def test_hired_market_bank_pays_hire_before_substitution_and_cannot_use_merchant
         lambda candidate: (
             candidate.resolution is TurnResolutionType.ORDINATION
             and candidate.ordination_steps == ("ordain", "ordain")
-            and candidate.bank_payment_building_source == "market"
+            # NAMED BY NOBODY, because the step named it. An action that spends a substitution
+            # out of a Bank a committed step already paid for records no source for it; that is
+            # how it says the fee is settled rather than owed.
+            and candidate.bank_payment_building_source is None
             and candidate.bank_payment_replaced_resource == "wheat"
             and candidate.bank_payment_silver_amount == 1
         ),
     )
-    result = apply_action(scenario.state, action, scenario.config)
-    hired_event = _events_of_type(result.events, EventType.BUILDING_HIRED)[0]
+    hired_details = dict(
+        _events_of_type(state_after_hire.turn_progress.events, EventType.BUILDING_HIRED)[0].details
+    )
+    assert hired_details["building_id"] == "bank"
+    assert hired_details["source"] == "market"
+    assert hired_details["payee"] == "bank"
+
+    result = apply_action(state_after_hire, action, scenario.config)
     bonus_event = _first_action(
         _events_of_type(result.events, EventType.BUILDING_BONUS),
         lambda event: dict(event.details).get("building") == "bank",
     )
     sow_event = _events_of_type(result.events, EventType.SOWING)[0]
-    hired_details = dict(hired_event.details)
-    assert hired_details["building_id"] == "bank"
-    assert hired_details["source"] == "market"
-    assert hired_details["payee"] == "bank"
-    assert result.events.index(hired_event) < result.events.index(bonus_event)
     assert result.events.index(bonus_event) < result.events.index(sow_event)
     assert result.state.player_state(PlayerId.PLAYER_ONE).resources.wheat == 0
     assert result.state.player_state(PlayerId.PLAYER_ONE).resources.silver == 0
@@ -423,7 +465,7 @@ def test_hired_market_bank_pays_hire_before_substitution_and_cannot_use_merchant
 
 
 def test_hired_opponent_bank_pays_owner_before_substitution() -> None:
-    scenario, _actions, bank_actions = _inline_hired_bank_actions(
+    scenario, _step, state_after_hire, _actions, bank_actions = _bank_actions_behind_the_hire(
         "scenarios/bank_hire_opponent_ordination_001.json"
     )
     action = _first_action(
@@ -431,22 +473,40 @@ def test_hired_opponent_bank_pays_owner_before_substitution() -> None:
         lambda candidate: (
             candidate.resolution is TurnResolutionType.ORDINATION
             and candidate.ordination_steps == ("ordain", "ordain")
-            and candidate.bank_payment_building_source == "player_two"
+            and candidate.bank_payment_building_source is None
             and candidate.bank_payment_replaced_resource == "wheat"
             and candidate.bank_payment_silver_amount == 1
         ),
     )
-    result = apply_action(scenario.state, action, scenario.config)
-    hired_details = dict(_events_of_type(result.events, EventType.BUILDING_HIRED)[0].details)
+    hired_details = dict(
+        _events_of_type(state_after_hire.turn_progress.events, EventType.BUILDING_HIRED)[0].details
+    )
     assert hired_details["building_id"] == "bank"
     assert hired_details["source"] == "player_two"
     assert hired_details["payee"] == "player_two"
+    assert state_after_hire.player_state(PlayerId.PLAYER_TWO).resources.silver == 1
+
+    result = apply_action(state_after_hire, action, scenario.config)
     assert result.state.player_state(PlayerId.PLAYER_ONE).resources.wheat == 0
     assert result.state.player_state(PlayerId.PLAYER_ONE).resources.silver == 0
     assert result.state.player_state(PlayerId.PLAYER_TWO).resources.silver == 1
 
 
-def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_removed() -> None:
+def test_the_paid_bank_hire_is_a_step_and_nothing_hires_a_bank_inline() -> None:
+    """One way into a Bank the seat does not own, and the turns behind it are still there.
+
+    THIS GUARD USED TO SAY THE OPPOSITE. The paid Bank hire was kept off the step list while the
+    only thing a hired Bank could pay for was the costs of the action that hired it: offering it
+    as a step as well would have been the same hire written twice, and the guard measured that
+    the step's outcomes were preserved by the inline form. The Bank's silver now settles hire
+    fees too, including fees owed before an action exists, so the step is the one that survives
+    and the inline hire is the one that is gone.
+
+    FOUR CLAIMS, EACH MEASURED. No action hires a Bank of its own. The step is offered. What a
+    turn can reach without the Bank is exactly what it could reach with the Bank switched off --
+    so nothing moved except where the hire is written. And the substitution is still reachable,
+    behind the step, with outcomes no root action has.
+    """
     paid_hire_scenarios = (
         "bank_hire_market_ordination_001.json",
         "bank_hire_opponent_ordination_001.json",
@@ -454,38 +514,21 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
         "kogge_hire_opponent_city_to_west_001.json",
         "stone_yard_buy_then_construct_001.json",
     )
-    preserved_non_bank_outcomes = 0
-    preserved_paid_bank_outcomes = 0
-    removed_paid_non_use_actions = 0
-    removed_paid_non_use_end_states = 0
-    added_actions: list[FullTurnAction] = []
+    bank_steps_offered = 0
+    root_outcomes_preserved = 0
+    substitution_outcomes_behind_the_step = 0
 
     for scenario_name in paid_hire_scenarios:
         scenario = load_scenario(f"scenarios/{scenario_name}")
-        legacy_step = _legacy_paid_bank_step(scenario)
-        assert legacy_step.hire_payment is not None
-        legacy_state = apply_turn_step(
-            scenario.state,
-            scenario.config,
-            legacy_step,
-        )
-        legacy_actions = [
+        root_actions = [
             action
-            for action in legal_actions(legacy_state, scenario.config)
+            for action in legal_actions(scenario.state, scenario.config)
             if isinstance(action, FullTurnAction)
         ]
-        legacy_bank_use_outcomes = {
-            _outcome_without_action_id_spellings(
-                apply_action(legacy_state, action, scenario.config).state
-            )
-            for action in legacy_actions
-            if action.bank_payment_building_id == "bank"
-        }
-        legacy_paid_non_use_outcomes = {
-            _physical_outcome(apply_action(legacy_state, action, scenario.config).state)
-            for action in legacy_actions
-            if action.bank_payment_building_id is None
-        }
+        assert all(
+            action.bank_payment_building_source in (None, "own_active")
+            for action in root_actions
+        )
 
         baseline_actions = [
             action
@@ -500,70 +543,48 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
             )
             if isinstance(action, FullTurnAction)
         ]
-        current_actions = [
-            action
-            for action in legal_actions(scenario.state, scenario.config)
-            if isinstance(action, FullTurnAction)
+        root_without_bank = [
+            action for action in root_actions if action.bank_payment_building_id is None
         ]
-        inline_bank_actions = [
-            action
-            for action in current_actions
-            if action.bank_payment_building_id == "bank"
-            and action.bank_payment_building_source not in (None, "own_active")
-        ]
-        legacy_inline_bank_actions = [
-            action
-            for action in inline_bank_actions
-            if action.bank_payment_hired_building_id is None
-        ]
-        current_non_bank_actions = [
-            action for action in current_actions if action not in inline_bank_actions
-        ]
-
         assert {
             apply_action(scenario.state, action, scenario.config).state
-            for action in current_non_bank_actions
+            for action in root_without_bank
         } == {
             apply_action(scenario.state, action, scenario.config).state
             for action in baseline_actions
         }
-        assert {
-            _outcome_without_action_id_spellings(
-                apply_action(scenario.state, action, scenario.config).state
-            )
-            for action in legacy_inline_bank_actions
-        } == legacy_bank_use_outcomes
-        assert legacy_paid_non_use_outcomes.isdisjoint(
+        root_outcomes_preserved += len(baseline_actions)
+
+        bank_step = _first_action(
+            turn_steps(scenario.state, scenario.config),
+            lambda step: getattr(step, "building_id", None) == "bank",
+        )
+        assert bank_step.source in {"market", "player_two"}
+        assert bank_step.hire_payment is not None
+        bank_steps_offered += 1
+
+        state_after_hire = apply_turn_step(scenario.state, scenario.config, bank_step)
+        behind_the_step = [
+            action
+            for action in legal_actions(state_after_hire, scenario.config)
+            if isinstance(action, FullTurnAction) and action.bank_payment_building_id == "bank"
+        ]
+        assert all(action.bank_payment_building_source is None for action in behind_the_step)
+        substitution_outcomes = {
+            _physical_outcome(apply_action(state_after_hire, action, scenario.config).state)
+            for action in behind_the_step
+        }
+        assert substitution_outcomes.isdisjoint(
             {
                 _physical_outcome(apply_action(scenario.state, action, scenario.config).state)
-                for action in current_actions
-                if action.bank_payment_hired_building_id is None
+                for action in root_actions
             }
         )
+        substitution_outcomes_behind_the_step += len(substitution_outcomes)
 
-        added_actions.extend(
-            action for action in legacy_inline_bank_actions if action not in baseline_actions
-        )
-        preserved_non_bank_outcomes += len(baseline_actions)
-        preserved_paid_bank_outcomes += len(legacy_bank_use_outcomes)
-        removed_paid_non_use_actions += sum(
-            action.bank_payment_building_id is None for action in legacy_actions
-        )
-        removed_paid_non_use_end_states += len(legacy_paid_non_use_outcomes)
-
-    assert preserved_non_bank_outcomes == 68
-    assert preserved_paid_bank_outcomes == 6
-    assert removed_paid_non_use_actions == 24
-    assert removed_paid_non_use_end_states == 20
-    assert all(action.bank_payment_building_id == "bank" for action in added_actions)
-    assert all(
-        action.bank_payment_building_source in {"market", "player_two"}
-        for action in added_actions
-    )
-    assert all(action.bank_payment_replaced_resource is not None for action in added_actions)
-    assert all(action.bank_payment_silver_amount is not None for action in added_actions)
-    assert all(dict(action.hire_payments).get("bank") is not None for action in added_actions)
-    assert len(added_actions) == 6
+    assert bank_steps_offered == 5
+    assert root_outcomes_preserved == 68
+    assert substitution_outcomes_behind_the_step == 6
 
 
 @pytest.mark.parametrize(
@@ -573,7 +594,7 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
         "kogge_hire_opponent_city_to_west_001.json",
     ),
 )
-def test_paid_market_bank_hire_that_pays_in_its_replaced_resource_is_refused(
+def test_a_market_bank_bought_with_the_coin_it_would_replace_is_not_offered(
     scenario_name: str,
 ) -> None:
     """The two Kogge lines are each worse than their surviving no-Bank twin.
@@ -583,6 +604,12 @@ def test_paid_market_bank_hire_that_pays_in_its_replaced_resource_is_refused(
     prices in wheat on this board, and one is given: the Mill waives the SPENDING of what is given
     and not the holding of it, so a seat holding one has nothing left to give once the hire is
     paid, and the twin this is about stops existing.
+
+    THE WASTE IS THE SAME SHAPE IT ALWAYS WAS, in a different place. The Bank is hired here for
+    one wheat and the only thing its silver could then settle is the Mill's fee, which is also
+    one wheat -- so the turn pays the wheat either way and pays a silver on top. It used to be
+    one action naming both halves and refused there; it is a committed step and then an action
+    now, and `_the_banks_own_market_hire_resource` is what still refuses it.
     """
     scenario = load_scenario(f"scenarios/{scenario_name}")
     seat = scenario.state.player_state(PlayerId.PLAYER_ONE)
@@ -603,46 +630,51 @@ def test_paid_market_bank_hire_that_pays_in_its_replaced_resource_is_refused(
             and candidate.alms_payment_wheat == 1
         ),
     )
-    refused_bank_action = replace(
-        twin,
-        bank_payment_building_id="bank",
-        bank_payment_building_source="market",
-        bank_payment_replaced_resource="wheat",
-        bank_payment_silver_amount=1,
-        bank_payment_hired_building_id="mill",
-        hire_payments=tuple(sorted((*twin.hire_payments, ("bank", "wheat")))),
-    )
-
     assert twin in actions
-    assert refused_bank_action not in actions
+
+    bank_step = _first_action(
+        turn_steps(state, scenario.config),
+        lambda step: getattr(step, "building_id", None) == "bank",
+    )
+    assert (bank_step.source, bank_step.hire_payment) == ("market", "wheat")
+
+    state_after_hire = apply_turn_step(state, scenario.config, bank_step)
+    behind_the_step = [
+        action
+        for action in legal_actions(state_after_hire, scenario.config)
+        if isinstance(action, FullTurnAction)
+    ]
+    assert not [
+        action
+        for action in behind_the_step
+        if dict(action.hire_payments).get("mill") == "silver"
+    ]
+    assert not [
+        action for action in behind_the_step if action.bank_payment_building_id is not None
+    ]
 
     before = state.player_state(PlayerId.PLAYER_ONE).resources
     twin_after = apply_action(state, twin, scenario.config).state.player_state(
         PlayerId.PLAYER_ONE
     ).resources
-    bank_after = apply_action(
-        state,
-        refused_bank_action,
-        scenario.config,
-    ).state.player_state(PlayerId.PLAYER_ONE).resources
     twin_spend = {
         resource: getattr(before, resource) - getattr(twin_after, resource)
         for resource in ("stone", "silver", "wheat")
     }
-    bank_spend = {
-        resource: getattr(before, resource) - getattr(bank_after, resource)
-        for resource in ("stone", "silver", "wheat")
-    }
-
-    assert (twin_spend, bank_spend) == (
-        ({"stone": 0, "silver": 0, "wheat": 1}, {"stone": 0, "silver": 1, "wheat": 1})
-    )
+    assert twin_spend == {"stone": 0, "silver": 0, "wheat": 1}
 
 
 def test_paid_market_bank_hire_with_a_different_resource_remains_a_real_trade() -> None:
+    """A Bank bought in stone to spare a wheat is a trade, not a waste, and is still offered."""
     scenario = load_scenario(
         "scenarios/bank_hire_market_ordination_different_resource_001.json"
     )
+    bank_step = _first_action(
+        turn_steps(scenario.state, scenario.config),
+        lambda step: getattr(step, "building_id", None) == "bank",
+    )
+    assert (bank_step.source, bank_step.hire_payment) == ("market", "stone")
+    state_after_hire = apply_turn_step(scenario.state, scenario.config, bank_step)
     actions = legal_actions(scenario.state, scenario.config)
     ordinary_action = _first_action(
         actions,
@@ -654,15 +686,14 @@ def test_paid_market_bank_hire_with_a_different_resource_remains_a_real_trade() 
         ),
     )
     bank_action = _first_action(
-        actions,
+        legal_actions(state_after_hire, scenario.config),
         lambda candidate: (
             isinstance(candidate, FullTurnAction)
             and candidate.resolution is TurnResolutionType.ORDINATION
             and candidate.ordination_steps == ("ordain",)
             and candidate.bank_payment_building_id == "bank"
-            and candidate.bank_payment_building_source == "market"
+            and candidate.bank_payment_building_source is None
             and candidate.bank_payment_replaced_resource == "wheat"
-            and dict(candidate.hire_payments).get("bank") == "stone"
         ),
     )
 
@@ -672,7 +703,7 @@ def test_paid_market_bank_hire_with_a_different_resource_remains_a_real_trade() 
         ordinary_action,
         scenario.config,
     ).state.player_state(PlayerId.PLAYER_ONE).resources
-    bank_after = apply_action(scenario.state, bank_action, scenario.config).state.player_state(
+    bank_after = apply_action(state_after_hire, bank_action, scenario.config).state.player_state(
         PlayerId.PLAYER_ONE
     ).resources
     ordinary_spend = {
@@ -760,6 +791,10 @@ def test_bank_replaces_a_hired_mill_payment_without_changing_total_spend() -> No
             isinstance(action, FullTurnAction)
             and action.resolution is TurnResolutionType.GIVE_ALMS_PAID
             and action.hired_building_id == "mill"
+            # PAID IN THE MERCHANT'S OWN COIN, which is the twin this one is measured against.
+            # Both forms now record their fee in `hire_payments` and neither names a Bank field,
+            # so the resource is what tells them apart.
+            and dict(action.hire_payments).get("mill") == "wheat"
             and action.bank_payment_building_id is None
             and action.alms_payment_silver == 0
             and action.alms_payment_wheat == 3
@@ -771,8 +806,11 @@ def test_bank_replaces_a_hired_mill_payment_without_changing_total_spend() -> No
             isinstance(action, FullTurnAction)
             and action.resolution is TurnResolutionType.GIVE_ALMS_PAID
             and action.hired_building_id == "mill"
-            and action.bank_payment_building_id == "bank"
-            and action.bank_payment_hired_building_id == "mill"
+            # THE FEE IS RECORDED WHERE EVERY FEE IS RECORDED, and silver where the Merchant's
+            # counter says wheat is the Bank saying so. The `bank_payment_*` fields are the
+            # Bank's other use, a duty's own costs, and this action is not making it.
+            and dict(action.hire_payments).get("mill") == "silver"
+            and action.bank_payment_building_id is None
             and action.alms_payment_silver == 0
             and action.alms_payment_wheat == 3
         ),
@@ -797,32 +835,76 @@ def test_bank_replaces_a_hired_mill_payment_without_changing_total_spend() -> No
     assert sum(bank_spend.values()) == sum(ordinary_spend.values())
 
 
-def test_bank_hire_variants_name_one_hired_payment_target() -> None:
+def test_a_turn_pays_one_hire_fee_in_silver_and_names_no_bank_fields_for_it() -> None:
+    """One transaction, and a fee paid in silver spends it without any Bank field saying so."""
     scenario = load_scenario("scenarios/bank_active_give_alms_hire_mill_market_wheat3_001.json")
-    bank_actions = [
+    actions = [
         action
         for action in legal_actions(scenario.state, scenario.config)
-        if isinstance(action, FullTurnAction) and action.bank_payment_building_id == "bank"
+        if isinstance(action, FullTurnAction)
+    ]
+    silver_fee_actions = [
+        action
+        for action in actions
+        if any(resource == "silver" for _building, resource in action.hire_payments)
     ]
 
-    assert bank_actions
-    assert all(action.bank_payment_hired_building_id == "mill" for action in bank_actions)
-    assert all(action.hired_building_id == "mill" for action in bank_actions)
-    assert all(action.bank_payment_replaced_resource == "wheat" for action in bank_actions)
-    assert all(action.bank_payment_silver_amount == 1 for action in bank_actions)
-
-
-def test_bank_cannot_substitute_its_own_hire_cost() -> None:
-    scenario = load_scenario("scenarios/bank_hire_market_ordination_001.json")
-    bank_action = _first_action(
-        legal_actions(scenario.state, scenario.config),
-        lambda action: (
-            isinstance(action, FullTurnAction)
-            and action.bank_payment_building_id == "bank"
-            and action.bank_payment_building_source == "market"
-        ),
+    assert silver_fee_actions
+    assert all(
+        [resource for _building, resource in action.hire_payments].count("silver") == 1
+        for action in silver_fee_actions
     )
-    invalid_action = replace(bank_action, bank_payment_hired_building_id="bank")
+    assert all(
+        dict(action.hire_payments).get("mill") == "silver" for action in silver_fee_actions
+    )
+    assert all(action.hired_building_id == "mill" for action in silver_fee_actions)
+    assert all(action.bank_payment_building_id is None for action in silver_fee_actions)
 
-    with pytest.raises(TransitionValidationError, match="Bank cannot substitute its own hire cost"):
-        apply_action(scenario.state, invalid_action, scenario.config)
+
+def test_the_bank_cannot_pay_its_own_hire_fee_in_its_own_silver() -> None:
+    """The substitution a Bank hire would spend is the one that hire is meant to bring."""
+    scenario = load_scenario("scenarios/bank_hire_market_ordination_001.json")
+    offered_by_counter: dict[str | None, set[str | None]] = {}
+    for position in scenario.config.duty_positions():
+        state = scenario.state.with_merchant_board_position(position)
+        counter = building_ability_source(
+            state,
+            scenario.config,
+            acting_player=state.active_player,
+            building_key="bank",
+        ).hire_resource
+        payments = {
+            step.hire_payment
+            for step in turn_steps(state, scenario.config)
+            if getattr(step, "building_id", None) == "bank"
+        }
+        if payments:
+            offered_by_counter.setdefault(counter, set()).update(payments)
+
+    # EVERY OTHER HIRE ON THIS BOARD IS OFFERED IN SILVER AS WELL AS THE COUNTER'S RESOURCE,
+    # because the seat owns no Bank until this step pays for one -- so a wheat round offering
+    # the Bank in wheat alone is the refusal, measured rather than asserted.
+    assert "wheat" in offered_by_counter
+    assert offered_by_counter == {counter: {counter} for counter in offered_by_counter}
+
+    wheat_position = _first_action(
+        scenario.config.duty_positions(),
+        lambda position: building_ability_source(
+            scenario.state.with_merchant_board_position(position),
+            scenario.config,
+            acting_player=scenario.state.active_player,
+            building_key="bank",
+        ).hire_resource
+        == "wheat",
+    )
+    wheat_state = scenario.state.with_merchant_board_position(wheat_position)
+    bank_step = _first_action(
+        turn_steps(wheat_state, scenario.config),
+        lambda step: getattr(step, "building_id", None) == "bank",
+    )
+    invalid_step = replace(bank_step, hire_payment="silver")
+    with pytest.raises(
+        TransitionValidationError,
+        match="hire payment does not match the Merchant's current counter",
+    ):
+        apply_turn_step(wheat_state, scenario.config, invalid_step)
