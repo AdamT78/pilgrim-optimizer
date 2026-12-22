@@ -816,6 +816,25 @@ or silver is dearer depends entirely on what the player intends next. So it is n
 price as "1 silver (via Bank)" — that would hide a decision. It reads as a second clause the
 player opts into, after the hire has stated its own cost.
 
+**WHAT IT DOES NOT COVER, AND WHY EACH IS DELIBERATE.** The card says "instead of any single
+resource (including Piety) for one transaction", and three kinds of transaction do not offer it.
+
+*The four trades.* The Grain Store, the Stone Yard, Indulgences and the Brewery are each priced in
+silver on one side: you spend wheat to get silver, or silver to get wheat. Substituting silver for
+the other side is either nothing at all — paying silver to receive silver — or a sentence with no
+meaning. So no trade step offers the Bank, and that is a decision rather than an omission: the
+Bank replaces what a transaction COSTS, and a trade's cost is the thing being traded.
+
+*Piety.* `_BANK_REPLACED_RESOURCES` names it and nothing can reach it, because nothing in the game
+costs piety yet: piety is a position on a track rather than a stock a seat holds, and `Resources`
+carries stone, silver and wheat alone. What will cost it is building shrines and connecting roads
+to a pilgrimage site, both of which want the map. The name is kept in the set deliberately, as the
+place that work will land, and until then no caller passes a piety cost.
+
+*The Confession Box.* The card says the Bank reaches it and the engine does not: the round end pays
+for the Box through `apply_building_hire_payment` with no substitution in the path. That one is a
+gap rather than a decision, and it is in section 14.
+
 ### One free choice that still changes what is drawn
 
 For an OWNED route building the skip may be declined: the same route reaches the same state with
@@ -1073,6 +1092,14 @@ engine cannot answer it yet: `turn_progress.used_buildings`, which is where "the
 spent" is written down, is rebuilt at the turn boundary, so by the time the round end asks, the
 answer is gone. A round-scoped field is what it wants, and `start_player_confession_pending` is
 the precedent. Not done.
+
+**AND THE BANK WANTS THE SAME RECORD FOR THE SAME REASON.** Its card reaches the Box too — silver
+instead of the resource the Merchant is standing on — and on the same terms: once a round, so a
+seat that has already spent the substitution in its own turn has none left at the round end. The
+round end pays through `apply_building_hire_payment` with no substitution in the path, so this is
+not offered at all today. The two abilities differ in what they do to the price and not in what
+they need to be asked: one round-scoped record of which once-a-round abilities are still unspent
+answers both, and writing it twice would be the second home for one fact.
 
 ### The Reliquary cannot be taken at all
 

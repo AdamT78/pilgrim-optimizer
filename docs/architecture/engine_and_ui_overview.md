@@ -543,6 +543,39 @@ touched: an owner still frees one hire a round, now of any live building.
 The pruning is a consequence of the rule rather than a reason for it, as with Allocation, and
 `search_and_pruning_model.md` carries it as the second example under dominance pruning.
 
+### What the Bank's silver does not cover, and why each case is deliberate
+
+The card reads "{silver} can be used instead of any single resource (including Piety) for one
+transaction", and the engine honours it where a turn SPENDS one: a Construct's stone, an
+Ordination's wheat, a Give Alms payment's wheat, and a hired building's fee, which is how an
+Allocation reaches it through a hired Infirmary or Chapter House. Partial substitution is
+enumerated, so "some or all of the grain" is a real choice: a three-step Ordination may pay one
+wheat and two silver or any other split. One action carries one substitution, and a hire fee is
+replaced whole, which costs nothing to enforce because every hire costs exactly one.
+
+Three kinds of transaction do not offer it, and they are not the same kind of absence.
+
+**The four trades are out by the shape of the rule.** The Grain Store, the Stone Yard, Indulgences
+and the Brewery are each priced in silver on one side — wheat for silver, or silver for wheat — so
+substituting silver for the other side is either paying silver to receive silver or a sentence
+with no meaning. The Bank replaces what a transaction COSTS, and a trade's cost is the thing being
+traded. Nothing in the conversion steps asks about the Bank and nothing should.
+
+**Piety is deferred rather than missing.** `_BANK_REPLACED_RESOURCES` names it and no caller can
+reach it, because nothing in the game costs piety: piety is a position on a track, not a stock,
+and `Resources` carries stone, silver and wheat alone. What will cost it is building shrines and
+connecting roads to a pilgrimage site, and both want the map. The name stays in the set as the
+place that work lands; until then `required_piety` is never passed and
+`_resource_amount_of`'s piety branch is unreachable.
+
+**The Confession Box is a gap.** The card says the Bank reaches it, including at the end of a
+round, and the round end pays for the Box through `apply_building_hire_payment` with no
+substitution anywhere in the path — so a seat holding a Bank and not the Merchant's resource
+cannot take the Box at all. It is the same shape as the Wagon Yard's free hire of the Box: both
+are once-a-round abilities that have to be readable from outside a turn, and
+`turn_progress.used_buildings` is rebuilt at the turn boundary, so neither can be answered until
+there is a round-scoped record of what is still unspent. One record serves both.
+
 ### Give Alms, where the answer is a pair and the panel cannot be trusted
 
 Taxation's answers accumulate and allocation's arrangement is compared whole. Give Alms is the
