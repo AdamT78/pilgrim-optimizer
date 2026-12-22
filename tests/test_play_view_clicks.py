@@ -760,6 +760,7 @@ def _exercise_optional_modifier_answers(
     values: tuple[str, str],
     fields: tuple[str, ...],
     screenshot: Path | None = None,
+    route_toggles: tuple[str, ...] = (),
 ) -> dict[str, object]:
     outcomes = {}
     for answer_index, answer in enumerate(values):
@@ -788,7 +789,9 @@ def _exercise_optional_modifier_answers(
         expected_state = apply_action(opening_state, chosen_action, server.config).state
 
         page.goto(base_url, wait_until="networkidle")
-        _click_candidate_prefix(page, candidate, before_kind="combination")
+        _click_candidate_prefix(
+            page, candidate, before_kind="combination", route_toggles=route_toggles
+        )
         options = page.locator('[data-combination-key][data-turn-offered="true"]')
         option_layout = options.evaluate_all(
             """nodes => nodes.map(node => {
@@ -923,6 +926,10 @@ def test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers(page, s
             SCENARIOS / "wagon_yard_active_free_or_paid_hire_market_kogge_001.json"
         ),
         resolution="build_roads_deferred",
+        # THE REVERSED SPOKE IS NOT DRAWN UNTIL THE HIRED KOGGE IS SHOWN. `city->east` exists only
+        # because the Kogge does, so the walk to this turn goes through the same family toggle a
+        # player uses; the Guild position this guard used to stand on needed no such step.
+        route_toggles=("kogge",),
         values=values,
         fields=(
             "free_hire_enabler_building_id",
