@@ -2282,7 +2282,7 @@ def test_every_unresolved_field_has_server_written_player_text(
                 if not isinstance(text, str) or not text:
                     unnamed.append((scenario_path.name, field))
 
-    assert scenarios_checked == 336, "the player-wording check no longer walks the full corpus"
+    assert scenarios_checked == 339, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact
@@ -2538,6 +2538,7 @@ def test_cloisters_loop_fixture_proves_revisit_was_the_counter_bug() -> None:
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=scenario.state,
@@ -2572,6 +2573,7 @@ def test_cloisters_loop_fixture_proves_revisit_was_the_counter_bug() -> None:
             state=scenario.state,
             config=scenario.config,
             offer_hire=offer_hire_by_action_id[action_id(action)],
+            offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
             hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
         )
         edge_steps = [step for step in steps if step["kind"] == "edge"]
@@ -3287,7 +3289,9 @@ def test_turn_stage_contract_covers_mixed_frontiers_and_the_short_setup_spine(
             ]
             assert stages == ["lift_acolytes", "walk_route"]
 
-    assert len(mixed_frontiers) == 95
+    # 95 to 97 when the free hire reached the duty-action hires: two more walks whose frontier
+    # mixes kinds, each from a position written for that change.
+    assert len(mixed_frontiers) == 97
     assert len(setup_positions) == 5
     assert setup_candidates == 30
 
@@ -3482,6 +3486,7 @@ def test_every_hired_candidate_in_the_corpus_asks_the_hire_step(corpus_actions) 
         (
             offer_hire_by_action_id,
             hire_payment_buildings_by_action_id,
+            offer_free_hire_by_action_id,
         ) = _offer_flags_by_action_id(
             actions,
             state=scenario.state,
@@ -3502,6 +3507,7 @@ def test_every_hired_candidate_in_the_corpus_asks_the_hire_step(corpus_actions) 
                 state=scenario.state,
                 config=scenario.config,
                 offer_hire=offer_hire_by_action_id[action_id(action)],
+                offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
                 hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
             )
             by_key.setdefault(key_for_steps(steps), []).append(action)
@@ -3580,6 +3586,12 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
 
             if action.hired_building_id is None:
                 cost_kind = "none"
+            elif action.free_hire_target_building_id == action.hired_building_id:
+                # A HIRE NOBODY PAID FOR IS NOT A PAID HIRE, which is the whole of what the
+                # Wagon Yard does to a turn. It is counted as its own shape so the turns it adds
+                # are still witnessed here, and kept out of the paid tally so that figure keeps
+                # meaning what its name says.
+                cost_kind = "free"
             else:
                 paid_resolution_hires += 1
                 source = building_ability_source(
@@ -3722,12 +3734,25 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
             # credited before anybody asked what the seat held are now taken with a hire paid for
             # in full, or not taken at all.
             ("fixed", ("hire", "resource", "combination")): 18,
-            ("none", ("hire", "combination")): 20,
+            # AND THREE "NONE" SHAPES BESIDE THE THREE FREE ONES, which are the turns that
+            # DECLINE those free hires: the Wagon Yard's answer is a question, so each free hire
+            # in the corpus has a twin that hires nothing and pays nothing.
+            ("none", ("hire", "combination")): 21,
+            ("none", ("hire", "combination", "combination")): 1,
+            ("none", ("hire", "combination", "ordination")): 1,
             ("choice", ("hire", "resource")): 12,
             ("fixed", ("hire", "resource", "ordination")): 10,
             ("fixed", ("hire", "resource")): 9,
             ("none", ("hire", "ordination")): 10,
             ("fixed", ("hire", "resource", "resource")): 2,
+            # AND THREE SHAPES THAT PAY NOTHING, which are the three positions written for the
+            # duty-action half of the free hire: a Mill on a Give Alms, a Chapel on a Devotion
+            # and an Infirmary buying an Ordination's extra step. Each carries a `combination`
+            # after the hire because the Wagon Yard's answer is a question of its own -- take the
+            # free hire, or keep it.
+            ("free", ("hire", "combination")): 1,
+            ("free", ("hire", "combination", "combination")): 1,
+            ("free", ("hire", "combination", "ordination")): 1,
         }
     )
     frontier_mismatches = [
@@ -3747,8 +3772,10 @@ def test_corpus_hire_payments_are_immediate_exact_and_single_bank_use(
     # so two hires that were only affordable because the waiver was credited before anybody asked
     # what the seat held are no longer offered, and the fixtures that held less wheat than they
     # gave away now carry it.
-    assert hire_questions == 585, (
-        "the corpus asks a different number of hire questions: %d against 585" % hire_questions
+    # 585 to 591 when the seven duty-action hires joined the free hire: six more questions, each
+    # one a seat choosing between a hire it pays for and the same hire for nothing.
+    assert hire_questions == 591, (
+        "the corpus asks a different number of hire questions: %d against 591" % hire_questions
     )
     assert paid_resolution_hires == 439, (
         "the corpus pays for a different number of hires: %d against 439" % paid_resolution_hires
@@ -3778,6 +3805,7 @@ def test_every_cloisters_skip_candidate_in_the_corpus_asks_the_skip_step(corpus_
         (
             offer_hire_by_action_id,
             hire_payment_buildings_by_action_id,
+            offer_free_hire_by_action_id,
         ) = _offer_flags_by_action_id(
             actions,
             state=scenario.state,
@@ -3798,6 +3826,7 @@ def test_every_cloisters_skip_candidate_in_the_corpus_asks_the_skip_step(corpus_
                 state=scenario.state,
                 config=scenario.config,
                 offer_hire=offer_hire_by_action_id[action_id(action)],
+                offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
                 hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
             )
             by_key.setdefault(key_for_steps(steps), []).append(action)
@@ -4128,16 +4157,35 @@ def _offer_flags_by_action_id(
     state: Any,
     config: Any,
 ) -> tuple[dict[str, bool], dict[str, tuple[str, ...]]]:
-    """Mirror play-server context gating for hire-step emission."""
+    """Mirror play-server context gating for hire-step emission.
+
+    AND FOR THE FREE HIRE'S OWN STEP, which is a second question about the same hire. The server
+    asks both -- `offer_hire` for the building, `offer_free_hire` for what settles it -- and a
+    caller that mirrors only the first builds a step sequence the server never writes, so every
+    comparison against `turn_candidates` misses. That is what happened the day the free hire
+    reached the buildings a turn carries.
+    """
     hire_contexts = play_server._hire_contexts(actions, config)
+    free_hire_contexts = play_server._optional_modifier_contexts(
+        actions,
+        config,
+        enabler_field="free_hire_enabler_building_id",
+    )
     player_id = play_server._speaking_player_id(state)
     offer_hire_by_action_id: dict[str, bool] = {}
+    offer_free_hire_by_action_id: dict[str, bool] = {}
     hire_payment_buildings_by_action_id: dict[str, tuple[str, ...]] = {}
     for action in actions:
         move_id = action_id(action)
-        offer_hire_by_action_id[move_id] = isinstance(action, FullTurnAction) and (
-            play_server._resolution_context_key(action, config) in hire_contexts
+        context = (
+            play_server._resolution_context_key(action, config)
+            if isinstance(action, FullTurnAction)
+            else None
         )
+        offer_hire_by_action_id[move_id] = isinstance(action, FullTurnAction) and (
+            context in hire_contexts
+        )
+        offer_free_hire_by_action_id[move_id] = context in free_hire_contexts
     hire_payment_buildings_by_action_id = play_server._hire_payment_question_buildings_by_action_id(
         actions,
         player_id=player_id,
@@ -4148,6 +4196,7 @@ def _offer_flags_by_action_id(
     return (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     )
 
 
@@ -4156,6 +4205,7 @@ def _engine_steps(
     *,
     config: Any,
     offer_hire: bool = False,
+    offer_free_hire: bool = False,
     hire_payment_buildings: tuple[str, ...] = (),
 ) -> list[dict]:
     """One legal action as the sequence of decisions that reaches it, spelled out here by hand.
@@ -4193,6 +4243,23 @@ def _engine_steps(
         steps.append({"kind": "hire", "value": _hire_step_value(action)})
     for building_id in hire_payment_buildings:
         steps.append({"kind": "resource", "value": paid_resource_for(building_id)})
+    if offer_free_hire:
+        # WHO SETTLED THE HIRE IS A SECOND QUESTION ABOUT IT, asked after the building and its
+        # payment and before anything the duty itself asks. Spelled out from the action here, the
+        # way every other step on this side is.
+        enabler = action.free_hire_enabler_building_id
+        target = action.free_hire_target_building_id
+        source = action.free_hire_target_building_source
+        steps.append(
+            {
+                "kind": "combination",
+                "value": (
+                    "free_hire:decline"
+                    if enabler is None
+                    else f"free_hire:{enabler}:{target}:{source}"
+                ),
+            }
+        )
     for name in ("tithe_resource", "taxation_step1_resource"):
         # Read through the constant so that a test which takes a field off the page takes it off
         # this side too. Everywhere else the two are the same tuple, and this mirror is still built
@@ -4247,6 +4314,7 @@ def _engine_decisions(server) -> list[list[dict]]:
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=server.state,
@@ -6994,6 +7062,7 @@ def _offered_pairs(server) -> tuple[set, set]:
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=server.state,
@@ -7009,6 +7078,7 @@ def _offered_pairs(server) -> tuple[set, set]:
                 action,
                 config=server.config,
                 offer_hire=offer_hire_by_action_id[action_id(action)],
+                offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
                 hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
             ),
             "combination",
@@ -7145,6 +7215,7 @@ def _mixes_the_engine_allows(server, prefix: tuple) -> set[str]:
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=server.state,
@@ -7156,6 +7227,7 @@ def _mixes_the_engine_allows(server, prefix: tuple) -> set[str]:
             action,
             config=server.config,
             offer_hire=offer_hire_by_action_id[action_id(action)],
+            offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
             hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
         )
         if getattr(action, "resolution", None) is None or action.resolution.value != "taxation":
@@ -8431,6 +8503,7 @@ def _buildings_the_engine_would_construct(server, prefix: tuple) -> list[str]:
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=server.state,
@@ -9101,6 +9174,7 @@ def test_a_turn_the_page_cannot_finish_is_refused_with_the_open_fields_named(
     (
         offer_hire_by_action_id,
         hire_payment_buildings_by_action_id,
+        offer_free_hire_by_action_id,
     ) = _offer_flags_by_action_id(
         actions,
         state=server.state,
@@ -9114,6 +9188,7 @@ def test_a_turn_the_page_cannot_finish_is_refused_with_the_open_fields_named(
                 action,
                 config=server.config,
                 offer_hire=offer_hire_by_action_id[action_id(action)],
+                offer_free_hire=offer_free_hire_by_action_id[action_id(action)],
                 hire_payment_buildings=hire_payment_buildings_by_action_id[action_id(action)],
             )
         )

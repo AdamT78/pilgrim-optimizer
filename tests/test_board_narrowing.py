@@ -368,12 +368,15 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # 255 to 258 and 7054 to 7109 when the Wagon Yard's free hire became any live building: the
     # Kogge is free-hireable now and the position written to witness that sows into a build_roads
     # tile. The mixed-kind ordinations are untouched, which is the point of counting them here.
+    # 258 to 260 and 37 to 38 and 7109 to 7162 when the seven duty-action hires joined the free
+    # hire: the positions written for it sow into build_roads tiles, and one of them is an
+    # Ordination whose second step the free Infirmary buys.
     assert dict(counted) == {
-        "build_roads_deferred": 258,
+        "build_roads_deferred": 260,
         "construct_building_and_road_deferred": 68,
-        "ordinations that mix kinds, now reachable": 37,
+        "ordinations that mix kinds, now reachable": 38,
     }, dict(counted)
-    assert offers == 7109, offers
+    assert offers == 7162, offers
 
 
 @needs_node
@@ -512,7 +515,11 @@ def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> 
                  and len({one["answers"]["hire"] for one in g}) == 1]
     may_decline = [g for g in groups if any(one["answers"]["hire"] is None for one in g)
                    and len({json.dumps(one["answers"]["hire"]) for one in g}) > 1]
-    assert (len(must_hire), len(may_decline)) == (148, 104), (
+    # 148/104 to 151/106 when the seven duty-action hires joined the free hire. The three new
+    # must-hire groups are the Infirmary's extra step and two sow routes whose turn exists only
+    # because the building does; the two new declinable ones are free hires with a plain turn
+    # beside them.
+    assert (len(must_hire), len(may_decline)) == (151, 104), (
         "the corpus no longer holds the two cases the rule is written for: %d groups where every "
         "offer hires the same building and %d where they disagree"
         % (len(must_hire), len(may_decline))
@@ -597,8 +604,8 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     # by three, which is the better half of the same change: the Guild's free hire used to be
     # written onto the turn as well as onto the step that hires it, and those duplicate turns were
     # three of the ambiguous groups this counted.
-    assert counts == [413, 417, 118], (
-        "the ambiguity the two answers were carried for has moved: %s against [413, 417, 118]"
+    assert counts == [415, 417, 118], (
+        "the ambiguity the two answers were carried for has moved: %s against [415, 417, 118]"
         % counts
     )
 

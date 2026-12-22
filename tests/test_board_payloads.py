@@ -408,7 +408,9 @@ def test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out() -> None:
         assert recording["turns_left_out"] == 0, (
             "%s left %d turns out of the tree" % (path.name, recording["turns_left_out"])
         )
-    assert (positions, hiring) == (21, 439), (positions, hiring)
+    # 21/439 to 24/442: three more positions whose tree holds a hiring turn, which are the three
+    # written for the duty-action half of the free hire.
+    assert (positions, hiring) == (24, 442), (positions, hiring)
 
 
 def test_a_sow_is_asked_for_its_walks_once_and_not_once_per_offer(monkeypatch) -> None:

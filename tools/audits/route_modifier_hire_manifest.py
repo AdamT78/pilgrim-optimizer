@@ -150,6 +150,12 @@ SOW_CARRIED_HIRE_SCENARIO_PATHS = (
     "scenarios/produce_wheat_fields_hire_well_market_001.json",
     "scenarios/produce_wheat_hire_well_market_001.json",
     "scenarios/produce_wheat_hire_well_opponent_001.json",
+    # AND THE THREE WRITTEN FOR THE DUTY-ACTION HALF OF THE FREE HIRE, which each put one of
+    # these buildings on the market: a Mill on a Give Alms, a Chapel on a Devotion and an
+    # Infirmary buying an Ordination's extra step.
+    "scenarios/wagon_yard_active_free_hire_market_infirmary_ordination_001.json",
+    "scenarios/wagon_yard_active_free_hire_market_mill_alms_001.json",
+    "scenarios/wagon_yard_active_free_hire_sow_or_duty_001.json",
 )
 
 

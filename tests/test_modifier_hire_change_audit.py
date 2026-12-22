@@ -44,7 +44,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
     }
 
     assert actual == {
-        "corpus_scenario_count": 336,
+        "corpus_scenario_count": 339,
         # AND `legal_actions` DOES NOT MOVE WITH THE OTHER TWO, which reads like a typo and is
         # not one. It counts the TOP-LEVEL corpus and not the playtest boards: scenarios/ holds
         # 318 files beside scenarios/playtest/'s 9, which is the 327 the other two count. So
@@ -56,7 +56,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # AND SEVEN MORE OF EACH WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: 320 to 327 and 329
         # to 336. Those are the seven top-level positions written to witness the widened rule, so
         # both readings move together this time.
-        "capture_scenario_counts": {"legal_actions": 327, "turn_steps": 336},
+        "capture_scenario_counts": {"legal_actions": 330, "turn_steps": 339},
         "buildings": {
             "bank": {
                 "standalone_step_scenarios": 1,

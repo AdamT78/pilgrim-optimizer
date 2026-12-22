@@ -895,9 +895,13 @@ def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_ac
             )
             assert cost["source"] == "mill"
 
+    # 37 TO 38, THE EXTRA ONE BEING A MILL NOBODY PAID FOR:
+    # `wagon_yard_active_free_hire_market_mill_alms_001` holds one wheat and gives it in alms,
+    # which the Mill waives -- and the Mill is on the market at a price the seat cannot meet, so
+    # that turn exists only because the Wagon Yard settles the hire.
     assert (waived_offers, counts) == (
-        37,
-        {"give_alms_paid": 23, "ordination": 14},
+        38,
+        {"give_alms_paid": 24, "ordination": 14},
     ), "the corpus offers %d waived turns, as %s" % (waived_offers, counts)
 
 

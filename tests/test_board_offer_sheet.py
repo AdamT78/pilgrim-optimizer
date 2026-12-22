@@ -68,6 +68,13 @@ def _grouped_by_everything_but_the_hire(board, actions):
     THE HIRE IS THE ONE ANSWER THE BOARD DOES NOT YET CARRY, which is why it is held out: these
     are the groups a player has narrowed as far as the board can take them, with the hire still
     to settle.
+
+    AND THE WAGON YARD'S ANSWER IS PART OF THE HIRE, so it is held out with it. The sheet reports
+    a free hire twice -- once as `hire`, naming the building, and once as `wagon_yard`, naming
+    what settled it -- and holding out only the first put a free hire and the plain turn beside it
+    into different groups. Each free hire then looked like a group with nothing left to ask, which
+    is the shape of "this turn cannot be taken without hiring" and is the opposite of what a free
+    hire is: one more thing on offer beside the turn that declines it.
     """
     groups = collections.defaultdict(set)
     for action in actions:
@@ -76,7 +83,7 @@ def _grouped_by_everything_but_the_hire(board, actions):
             sorted(
                 (name, repr(value))
                 for name, value in sheet.items()
-                if name not in ("hire", "payment")
+                if name not in ("hire", "payment", "wagon_yard")
             )
         )
         # THE SHEET'S OWN ANSWER AND NOT THE FIELD BESIDE IT. Read straight off the action this
@@ -329,7 +336,7 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # 7054 to 7109 when the Wagon Yard's free hire became any live building: more offers, the
     # same number of them giving a placement up, because the Cloisters recovery is untouched by
     # who paid for a hire.
-    assert (checked, gave_something_up) == (7109, 3696), (
+    assert (checked, gave_something_up) == (7162, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
@@ -363,7 +370,9 @@ def test_a_question_that_may_be_answered_none_has_none_among_its_live_values(
         "offers disagree about the hire and not hiring is not among them, so an unpressed hire "
         "has no safe default: %s" % without_none[:5]
     )
-    assert disagreeing == 104, (
+    # 104 to 106 when the seven duty-action hires joined the free hire: two more groups where
+    # the hire is a live question, each from a position written to witness that change.
+    assert disagreeing == 106, (
         "the hire is live in a different number of groups than measured: %d" % disagreeing
     )
 
@@ -391,11 +400,16 @@ def test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_bu
         for _rest, hired in _grouped_by_everything_but_the_hire(board, actions).items():
             if len(hired) == 1 and None not in hired:
                 forced[next(iter(hired))] += 1
-    assert dict(forced) == {"infirmary": 143, "mill": 3, "chapter_house": 2}, (
+    # 143 TO 144 FOR THE INFIRMARY, and it is the sound case rather than the one #501 removed:
+    # in `wagon_yard_active_free_hire_market_infirmary_ordination_001` the Infirmary's extra step
+    # IS the turn, so the two-step Ordination exists only where it is hired -- for nothing, as it
+    # happens, which is the point of that position. The one-step Ordination beside it is its own
+    # group and declines the hire.
+    assert dict(forced) == {"infirmary": 144, "mill": 3, "chapter_house": 2}, (
         "the groups that must hire have changed: %s" % dict(forced.most_common())
     )
-    assert sum(forced.values()) == 148, (
-        "the number of groups that must hire has moved: %d against 148"
+    assert sum(forced.values()) == 149, (
+        "the number of groups that must hire has moved: %d against 149"
         % sum(forced.values())
     )
     assert not [one for one in forced if one in DUTY_BONUS_BUILDINGS], (

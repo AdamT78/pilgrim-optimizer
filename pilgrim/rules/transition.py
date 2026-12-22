@@ -294,9 +294,13 @@ class _HirePaymentOption:
 
     `source` is the hire source with `hire_resource` resolved to `resource`, so affordability
     checks and payment keep reading it the way they already do.
+
+    AND `resource` IS NONE WHEN NOTHING IS PAID, which is the hire the Wagon Yard settles. It is
+    an option beside the others and a player picks it the same way; what it does not have is a
+    resource to name, which is also what `source.free_hire_enabler` says to everything downstream.
     """
 
-    resource: str
+    resource: str | None
     source: BuildingAbilitySource
     chosen: bool = False
 
@@ -1483,6 +1487,10 @@ def _legal_full_turn_actions_for_state(
                 ),
                 cloisters_with_kogge=uses_kogge and uses_cloisters,
             )
+            # AND `route_state` ALREADY SAYS WHETHER THE FREE HIRE IS LEFT. A hire the Wagon
+            # Yard settles hands back a state with it spent -- see `_hire_payment_states` -- so
+            # the duty action's own hires, enumerated against this state below, are offered free
+            # only when the sow did not take it.
             state_for_turn = route_state
             player_state = state_for_turn.player_state(state.active_player)
             player_resources = player_state.resources
@@ -1576,37 +1584,38 @@ def _legal_full_turn_actions_for_state(
                             # SO THE BRANCH IS GONE RATHER THAN CORRECTED, because corrected it
                             # asks exactly what the check above asks and adds the same action a
                             # second time.
-                            if _is_hired_source(mill_source) and mill_source.usable:
-                                for hire_option in _legal_hire_payment_options(
-                                    source=mill_source,
-                                    player_state=player_state,
+                            for hire_option in _hire_payment_options_with_free_variant(
+                                state_for_turn,
+                                config,
+                                source=mill_source,
+                                player_state=player_state,
+                            ):
+                                # AND A MILL HIRED THIS TURN IS THE SAME RULE WITH A PRICE
+                                # ON IT: the wheat given is held, and the hire is paid on top
+                                # -- so the seat needs what it gives AND what the Mill costs.
+                                if not _can_afford_resolution_costs(
+                                    player_state,
+                                    required_silver=required_silver,
+                                    required_wheat=required_wheat,
+                                    hired_source=hire_option.source,
                                 ):
-                                    # AND A MILL HIRED THIS TURN IS THE SAME RULE WITH A PRICE
-                                    # ON IT: the wheat given is held, and the hire is paid on top
-                                    # -- so the seat needs what it gives AND what the Mill costs.
-                                    if not _can_afford_resolution_costs(
-                                        player_state,
-                                        required_silver=required_silver,
-                                        required_wheat=required_wheat,
-                                        hired_source=hire_option.source,
-                                    ):
-                                        continue
-                                    hired_action = _with_hire_payment_fields(
-                                        FullTurnAction(
-                                            origin=origin,
-                                            route=route,
-                                            selected_duty=duty_position,
-                                            resolution=TurnResolutionType.GIVE_ALMS_PAID,
-                                            alms_payment_silver=payment.silver,
-                                            alms_payment_wheat=payment.wheat,
-                                            hired_building_id="mill",
-                                            hired_building_source=(
-                                                _hired_building_source_label(hire_option.source)
-                                            ),
+                                    continue
+                                hired_action = _with_hire_payment_fields(
+                                    FullTurnAction(
+                                        origin=origin,
+                                        route=route,
+                                        selected_duty=duty_position,
+                                        resolution=TurnResolutionType.GIVE_ALMS_PAID,
+                                        alms_payment_silver=payment.silver,
+                                        alms_payment_wheat=payment.wheat,
+                                        hired_building_id="mill",
+                                        hired_building_source=(
+                                            _hired_building_source_label(hire_option.source)
                                         ),
-                                        option=hire_option,
-                                    )
-                                    actions.add_if_new(hired_action)
+                                    ),
+                                    option=hire_option,
+                                )
+                                actions.add_if_new(hired_action)
                         if TurnResolutionType.GIVE_ALMS_DONATE_BUILDING in category_actions:
                             for building_id in _legal_give_alms_donation_buildings(
                                 player_state,
@@ -1650,21 +1659,17 @@ def _legal_full_turn_actions_for_state(
                         chapter_house_source.source_type == "own_active"
                         and chapter_house_source.usable
                     )
-                    infirmary_hire_options = (
-                        _legal_hire_payment_options(
-                            source=infirmary_source,
-                            player_state=player_state,
-                        )
-                        if _is_hired_source(infirmary_source) and infirmary_source.usable
-                        else ()
+                    infirmary_hire_options = _hire_payment_options_with_free_variant(
+                        state_for_turn,
+                        config,
+                        source=infirmary_source,
+                        player_state=player_state,
                     )
-                    chapter_house_hire_options = (
-                        _legal_hire_payment_options(
-                            source=chapter_house_source,
-                            player_state=player_state,
-                        )
-                        if _is_hired_source(chapter_house_source) and chapter_house_source.usable
-                        else ()
+                    chapter_house_hire_options = _hire_payment_options_with_free_variant(
+                        state_for_turn,
+                        config,
+                        source=chapter_house_source,
+                        player_state=player_state,
                     )
 
                     def append_allocation_hire_variant(
@@ -1918,7 +1923,9 @@ def _legal_full_turn_actions_for_state(
                     # A HIRED INFIRMARY BUYS THE EXTRA STEP AND NOTHING ELSE, so its seed carries
                     # the bonus span alone: the lengths up to the duty value are the plain seed's
                     # and were already offered without paying for anything.
-                    for hire_option in _legal_hire_payment_options(
+                    for hire_option in _hire_payment_options_with_free_variant(
+                        state_for_turn,
+                        config,
                         source=infirmary_source,
                         player_state=player_state,
                     ):
@@ -1939,7 +1946,9 @@ def _legal_full_turn_actions_for_state(
 
                     # AND A MILL HIRED THIS TURN WAIVES THIS TURN'S WHEAT, which is why its seed is
                     # the only one that does not ask whether the Mill is owned.
-                    for hire_option in _legal_hire_payment_options(
+                    for hire_option in _hire_payment_options_with_free_variant(
+                        state_for_turn,
+                        config,
                         source=mill_source,
                         player_state=player_state,
                     ):
@@ -3045,21 +3054,15 @@ def _apply_full_turn_action(
                 alms_payment_actual_wheat = action.alms_payment_wheat - credited_wheat_waiver
             state_for_give_alms = state_after_sow
             if mill_source is not None and _is_hired_source(mill_source):
-                state_for_give_alms, hire_payment = _apply_hire_payment_with_bank_substitution(
+                state_for_give_alms, hire_event = _settled_action_hire(
                     state_for_give_alms,
                     acting_player=player,
                     source=mill_source,
                     bank_payment=bank_payment,
+                    action_id=transition_action_id,
+                    config=config,
                 )
-                building_hired_events.append(
-                    _building_hired_event(
-                        source=mill_source,
-                        payment=hire_payment,
-                        actor=player,
-                        action_id=transition_action_id,
-                        config=config,
-                    )
-                )
+                building_hired_events.append(hire_event)
             give_alms_player_state = state_for_give_alms.player_state(player)
             _refuse_a_mill_waiver_the_seat_cannot_hold(
                 give_alms_player_state,
@@ -3603,22 +3606,16 @@ def _apply_full_turn_action(
             elif mill_source is not None and _is_hired_source(mill_source):
                 hired_ordination_source = mill_source
             if hired_ordination_source is not None:
-                state_for_ordination, hire_payment = _apply_hire_payment_with_bank_substitution(
+                state_for_ordination, hire_event = _settled_action_hire(
                     state_for_ordination,
                     acting_player=player,
                     source=hired_ordination_source,
                     bank_payment=bank_payment,
+                    action_id=transition_action_id,
+                    config=config,
                 )
                 new_player_state = state_for_ordination.player_state(player)
-                building_hired_events.append(
-                    _building_hired_event(
-                        source=hired_ordination_source,
-                        payment=hire_payment,
-                        actor=player,
-                        action_id=transition_action_id,
-                        config=config,
-                    )
-                )
+                building_hired_events.append(hire_event)
             if not _can_afford_resolution_costs(
                 new_player_state,
                 required_silver=adjusted_silver_cost,
@@ -3878,22 +3875,16 @@ def _apply_full_turn_action(
             state_for_allocation = state_after_sow
             new_player_state = state_for_allocation.player_state(player)
             if allocation_hire_source is not None:
-                state_for_allocation, hire_payment = _apply_hire_payment_with_bank_substitution(
+                state_for_allocation, hire_event = _settled_action_hire(
                     state_for_allocation,
                     acting_player=player,
                     source=allocation_hire_source,
                     bank_payment=bank_payment,
+                    action_id=transition_action_id,
+                    config=config,
                 )
                 new_player_state = state_for_allocation.player_state(player)
-                building_hired_events.append(
-                    _building_hired_event(
-                        source=allocation_hire_source,
-                        payment=hire_payment,
-                        actor=player,
-                        action_id=transition_action_id,
-                        config=config,
-                    )
-                )
+                building_hired_events.append(hire_event)
             second_acolyte_placements = 0
             second_acolyte_destinations: list[str] = []
             for move in action.allocation_moves:
@@ -4120,25 +4111,16 @@ def _apply_full_turn_action(
                 new_piety_position = state_after_sow.player_state(player).piety
                 state_after_resolution = state_after_sow.with_player_state(player, new_player_state)
                 if selected_simple_source is not None and _is_hired_source(selected_simple_source):
-                    (
-                        state_after_resolution,
-                        hire_payment,
-                    ) = _apply_hire_payment_with_bank_substitution(
+                    state_after_resolution, hire_event = _settled_action_hire(
                         state_after_resolution,
                         acting_player=player,
                         source=selected_simple_source,
                         bank_payment=bank_payment,
+                        action_id=transition_action_id,
+                        config=config,
                     )
                     new_player_state = state_after_resolution.player_state(player)
-                    building_hired_events.append(
-                        _building_hired_event(
-                            source=selected_simple_source,
-                            payment=hire_payment,
-                            actor=player,
-                            action_id=transition_action_id,
-                            config=config,
-                        )
-                    )
+                    building_hired_events.append(hire_event)
                 resource_delta = _resource_delta_between(
                     resolution_resource_delta_baseline,
                     new_player_state.resources,
@@ -4251,25 +4233,16 @@ def _apply_full_turn_action(
                     raise TransitionValidationError(str(exc)) from exc
                 state_after_resolution = state_after_sow.with_player_state(player, new_player_state)
                 if selected_simple_source is not None and _is_hired_source(selected_simple_source):
-                    (
-                        state_after_resolution,
-                        hire_payment,
-                    ) = _apply_hire_payment_with_bank_substitution(
+                    state_after_resolution, hire_event = _settled_action_hire(
                         state_after_resolution,
                         acting_player=player,
                         source=selected_simple_source,
                         bank_payment=bank_payment,
+                        action_id=transition_action_id,
+                        config=config,
                     )
                     new_player_state = state_after_resolution.player_state(player)
-                    building_hired_events.append(
-                        _building_hired_event(
-                            source=selected_simple_source,
-                            payment=hire_payment,
-                            actor=player,
-                            action_id=transition_action_id,
-                            config=config,
-                        )
-                    )
+                    building_hired_events.append(hire_event)
                 resource_delta = _resource_delta_between(
                     resolution_resource_delta_baseline,
                     new_player_state.resources,
@@ -5260,9 +5233,19 @@ def _source_restored_as_hireable(source: BuildingAbilitySource) -> BuildingAbili
 
 
 def _source_hired_for_free_wagon_yard(source: BuildingAbilitySource) -> BuildingAbilitySource:
-    """The source as the Wagon Yard's free hire leaves it: hireable, and marked as settled by it."""
+    """The source as the Wagon Yard's free hire leaves it: hireable, costing nothing, and marked.
+
+    THE PRICE GOES AS WELL AS THE REFUSAL. Everything that reads a hire's cost reads
+    `hire_resource` and `hire_cost` -- what a turn can still afford, how much wheat an Ordination
+    has left -- and a free hire that kept the Merchant's price would have those readers subtract a
+    payment nobody makes. There is no resource to name, which is the same thing
+    `free_hire_enabler` says in the other direction.
+    """
     return replace(
         _source_restored_as_hireable(source),
+        hire_resource=None,
+        hire_cost=0,
+        hire_resource_chosen=False,
         free_hire_enabler=_BUILDING_WAGON_YARD,
     )
 
@@ -5819,6 +5802,77 @@ def _hire_source_for_action(
     return source
 
 
+def _state_with_the_free_hire_spent(
+    state: GameState,
+    *sources: BuildingAbilitySource | None,
+) -> GameState:
+    """Record the Wagon Yard as used when one of these sources is the hire it settled.
+
+    ONE FREE HIRE PER TURN HAS TO HOLD ACROSS THE WHOLE OF A TURN rather than inside each
+    enumerator. A turn asks for its hires in several places -- the sow's two routes, then the duty
+    action's own -- and each of them asks whether the free hire is still to be had. Taking it has
+    to be visible to the next question, or the sow takes it and the duty action takes it again and
+    the action that comes out names two free hires, which `_with_hire_payment_for_source` refuses
+    by raising rather than shipping.
+
+    SO A FREE HIRE'S STATE IS A STATE WITH IT SPENT. A paid hire hands back the state its payment
+    left; this is the same courtesy for the hire that pays nothing, and it is what makes the
+    chained enumerations -- Kogge then Cloisters, sow then duty -- ask the right question second.
+    It is written where the committed steps write it, in `used_buildings`, so
+    `_wagon_yard_source_available_this_turn` stays the only thing that has to know what it means.
+    """
+    if not any(
+        source is not None and source.free_hire_enabler is not None for source in sources
+    ):
+        return state
+    return replace(
+        state,
+        turn_progress=replace(
+            state.turn_progress,
+            used_buildings=state.turn_progress.used_buildings | {_BUILDING_WAGON_YARD},
+        ),
+    )
+
+
+def _hire_payment_options_with_free_variant(
+    state: GameState,
+    config: GameConfig,
+    *,
+    source: BuildingAbilitySource,
+    player_state: PlayerState,
+) -> tuple[_HirePaymentOption, ...]:
+    """The ways one action-carried hire may be paid for, the Wagon Yard's among them.
+
+    `_hire_payment_states` answers this for the hires that arrive as committed steps, and for the
+    sow's routes, by handing back a state per payment. The hires an action carries on
+    `hired_building_id` are enumerated as OPTIONS instead -- a resource and the source resolved to
+    expect it -- because the turn that carries them has to weigh each payment against what the
+    duty itself costs. Same question, two shapes; this is the second one.
+
+    THE FREE OPTION COMES FIRST AND IT IS NOT A PAYMENT. It names no resource and its source
+    costs nothing, so `_can_afford_resolution_costs` and `_hire_wheat_cost` add nothing for it --
+    which is how a seat holding one wheat can give that wheat in alms AND hire the Mill.
+    """
+    options: list[_HirePaymentOption] = []
+    if _activation_is_free_with_wagon_yard(
+        state,
+        config,
+        building_id=source.building_key,
+        source=source,
+    ):
+        options.append(
+            _HirePaymentOption(
+                resource=None,
+                source=_source_hired_for_free_wagon_yard(source),
+            )
+        )
+    if _is_hired_source(source) and source.usable:
+        options.extend(
+            _legal_hire_payment_options(source=source, player_state=player_state)
+        )
+    return tuple(options)
+
+
 def _hire_payment_source_variants(
     source: BuildingAbilitySource,
     player_state: PlayerState | None = None,
@@ -5867,7 +5921,8 @@ def _hire_payment_states(
         building_id=source.building_key,
         source=source,
     ):
-        pairs.append((_source_hired_for_free_wagon_yard(source), state))
+        free_source = _source_hired_for_free_wagon_yard(source)
+        pairs.append((free_source, _state_with_the_free_hire_spent(state, free_source)))
     for hire_source in _hire_payment_source_variants(
         source,
         state.player_state(state.active_player),
@@ -6508,7 +6563,14 @@ def _legal_action_variants_for_resolution(
         acting_player=state.active_player,
         building_key=building_key,
     )
-    if source.source_type in ("live_market_hire", "opponent_active_hire") and source.usable:
+    player_state = state.player_state(state.active_player)
+    hire_options = _hire_payment_options_with_free_variant(
+        state,
+        config,
+        source=source,
+        player_state=player_state,
+    )
+    if hire_options:
         hire_context = BuildingHireTurnContext()
         if not can_hire_building_this_turn(hire_context, building_key=building_key):
             return (
@@ -6558,7 +6620,6 @@ def _legal_action_variants_for_resolution(
             selected_duty=selected_duty,
             resolution=resolution,
         )
-        player_state = state.player_state(state.active_player)
         return (plain,) + tuple(
             _with_hire_payment_fields(
                 FullTurnAction(
@@ -6571,10 +6632,7 @@ def _legal_action_variants_for_resolution(
                 ),
                 option=hire_option,
             )
-            for hire_option in _legal_hire_payment_options(
-                source=source,
-                player_state=player_state,
-            )
+            for hire_option in hire_options
             if _can_afford_resolution_costs(
                 player_state,
                 required_silver=silver_cost,
@@ -6893,6 +6951,45 @@ def _source_with_bank_hire_payment(
             "Bank hire-payment substitution does not match the resolved hire cost."
         )
     return replace(source, hire_resource="silver")
+
+
+def _settled_action_hire(
+    state: GameState,
+    *,
+    acting_player: PlayerId,
+    source: BuildingAbilitySource,
+    bank_payment: _ResolvedBankPayment | None,
+    action_id: str,
+    config: GameConfig,
+) -> tuple[GameState, GameEvent]:
+    """Settle one hire a turn carries, by payment or by the Wagon Yard, and say which it was.
+
+    THE FIVE PLACES A TURN PAYS FOR A HIRE ALL ASKED THE SAME TWO QUESTIONS and neither of them
+    was "did anybody actually pay". A source the Wagon Yard settled has no cost and no resource,
+    so the payment it was handed to died in `apply_building_hire_payment` with "missing
+    cost/resource details" -- a turn that enumerated perfectly well and then refused to apply.
+    """
+    if source.free_hire_enabler is not None:
+        return state, _wagon_yard_free_hire_event(
+            actor=acting_player,
+            action_id=action_id,
+            target_building_id=source.building_key,
+            target_source=_hired_building_source_label(source),
+            config=config,
+        )
+    paid_state, payment = _apply_hire_payment_with_bank_substitution(
+        state,
+        acting_player=acting_player,
+        source=source,
+        bank_payment=bank_payment,
+    )
+    return paid_state, _building_hired_event(
+        source=source,
+        payment=payment,
+        actor=acting_player,
+        action_id=action_id,
+        config=config,
+    )
 
 
 def _apply_hire_payment_with_bank_substitution(
@@ -7564,7 +7661,14 @@ def _can_afford_resolution_costs(
     required_wheat = max(0, required_wheat)
     required_piety = max(0, required_piety)
 
-    if hired_source is not None and _is_hired_source(hired_source):
+    if (
+        hired_source is not None
+        and _is_hired_source(hired_source)
+        # A HIRE THE WAGON YARD SETTLES ADDS NOTHING TO THE JOINT COST. It names no resource, and
+        # the check below reads a missing resource as "this hire cannot be paid for" -- true of a
+        # hire the payer settles and exactly wrong for one they do not.
+        and hired_source.free_hire_enabler is None
+    ):
         if not hired_source.usable:
             return False
         if hired_source.hire_resource is None or hired_source.hire_cost <= 0:

@@ -345,7 +345,7 @@ def _offers(scenario):
     # 5400/4770 to 5455/4825 when the Wagon Yard's free hire became any live building: 55 more
     # offers before the second spellings are dropped and the same 55 after, because a free hire is
     # not a second spelling of a paid one -- it is a different turn with a different cost.
-    [("scenarios/*.json", 5455, 4825), ("scenarios/playtest/*.json", 2616, 2284)],
+    [("scenarios/*.json", 5508, 4878), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

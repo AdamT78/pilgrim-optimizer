@@ -417,12 +417,17 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # than in place of them, so a seat holding silver and an unspent Wagon Yard has both to
     # choose between where it used to have only the free one; and the free hire now reaches the
     # routes, the trades and the relocations, which the list of nine never named.
-    assert sum(legacy_counts.values()) == 7607, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7607"
+    #
+    # AND BY FIFTY-THREE MORE WHEN THE SEVEN DUTY-ACTION HIRES JOINED IT: 7607 to 7660 and 6929
+    # to 6982. The Well, the Quarry, the Mint, the Chapel, the Mill, the Infirmary and the
+    # Chapter House are hired on the turn rather than before it, and that second shape had been
+    # left out.
+    assert sum(legacy_counts.values()) == 7660, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7660"
         % sum(legacy_counts.values())
     )
-    assert sum(current_counts.values()) == 6929, (
-        "the corpus offers a different number of turns: %d against 6929"
+    assert sum(current_counts.values()) == 6982, (
+        "the corpus offers a different number of turns: %d against 6982"
         % sum(current_counts.values())
     )
 

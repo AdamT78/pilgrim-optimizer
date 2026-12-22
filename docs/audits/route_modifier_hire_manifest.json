@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 336,
-    "turn_steps": 336
+    "legal_actions": 339,
+    "turn_steps": 339
   },
-  "corpus_scenario_count": 336,
+  "corpus_scenario_count": 339,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -7189,6 +7189,32 @@
     },
     {
       "capture_file_groups": {
+        "legal_actions": [
+          "sow_carried_hires"
+        ],
+        "turn_steps": [
+          "sow_carried_hires"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 3,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_infirmary_ordination_001.json"
+    },
+    {
+      "capture_file_groups": {
         "legal_actions": [],
         "turn_steps": []
       },
@@ -7252,6 +7278,32 @@
         "states_examined": 1
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_library_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "sow_carried_hires"
+        ],
+        "turn_steps": [
+          "sow_carried_hires"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_mill_alms_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_mill_alms_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 4,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_mill_alms_001.json"
     },
     {
       "capture_file_groups": {
@@ -7446,6 +7498,32 @@
         "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_opponent_taxation_merchant_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "sow_carried_hires"
+        ],
+        "turn_steps": [
+          "sow_carried_hires"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_sow_or_duty_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_sow_or_duty_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 46,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_sow_or_duty_001.json"
     },
     {
       "capture_file_groups": {
@@ -7763,7 +7841,7 @@
     }
   },
   "sow_carried_hire_group": {
-    "baseline_initial_affected_scenario_count": 20,
+    "baseline_initial_affected_scenario_count": 23,
     "building_ids": [
       "infirmary",
       "chapter_house",
@@ -7775,22 +7853,22 @@
     ],
     "candidate_hire_step_index_basis": "zero-based",
     "current_initial_action_counts_by_building": {
-      "chapel": 2,
+      "chapel": 3,
       "chapter_house": 2,
-      "infirmary": 148,
-      "mill": 26,
+      "infirmary": 149,
+      "mill": 27,
       "mint": 1,
       "quarry": 1,
       "well": 17
     },
-    "current_initial_affected_scenario_count": 20,
+    "current_initial_affected_scenario_count": 23,
     "current_initial_hire_frontier_counts_by_kind": {
       "enabling": 0,
-      "improving": 26
+      "improving": 29
     },
     "current_initial_scenario_counts_by_hire_kind": {
       "enabling": 0,
-      "improving": 20
+      "improving": 23
     },
     "current_initial_snapshot_matches_reviewed_baseline": true,
     "expected_changed_capture_files": {
@@ -7814,7 +7892,10 @@
         "produce_stone_hire_quarry_market_001.txt",
         "produce_wheat_fields_hire_well_market_001.txt",
         "produce_wheat_hire_well_market_001.txt",
-        "produce_wheat_hire_well_opponent_001.txt"
+        "produce_wheat_hire_well_opponent_001.txt",
+        "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+        "wagon_yard_active_free_hire_market_mill_alms_001.txt",
+        "wagon_yard_active_free_hire_sow_or_duty_001.txt"
       ],
       "turn_steps": [
         "allocation_hire_infirmary_chapter_house_bank_001.txt",
@@ -7836,7 +7917,10 @@
         "produce_stone_hire_quarry_market_001.txt",
         "produce_wheat_fields_hire_well_market_001.txt",
         "produce_wheat_hire_well_market_001.txt",
-        "produce_wheat_hire_well_opponent_001.txt"
+        "produce_wheat_hire_well_opponent_001.txt",
+        "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+        "wagon_yard_active_free_hire_market_mill_alms_001.txt",
+        "wagon_yard_active_free_hire_sow_or_duty_001.txt"
       ]
     },
     "expected_changed_capture_files_for_union": {
@@ -7884,9 +7968,12 @@
         "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
+        "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+        "wagon_yard_active_free_hire_market_mill_alms_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
         "wagon_yard_active_free_hire_opponent_customs_house_001.txt",
         "wagon_yard_active_free_hire_opponent_scriptorium_001.txt",
+        "wagon_yard_active_free_hire_sow_or_duty_001.txt",
         "wagon_yard_hire_opponent_free_hire_market_scriptorium_001.txt",
         "wagon_yard_market_not_hireable_001.txt",
         "wagon_yard_opponent_not_hireable_001.txt"
@@ -7935,9 +8022,12 @@
         "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
+        "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+        "wagon_yard_active_free_hire_market_mill_alms_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
         "wagon_yard_active_free_hire_opponent_customs_house_001.txt",
         "wagon_yard_active_free_hire_opponent_scriptorium_001.txt",
+        "wagon_yard_active_free_hire_sow_or_duty_001.txt",
         "wagon_yard_hire_opponent_free_hire_market_scriptorium_001.txt",
         "wagon_yard_market_not_hireable_001.txt",
         "wagon_yard_opponent_not_hireable_001.txt"
@@ -9725,6 +9815,223 @@
           "states_examined": 1
         },
         "scenario": "scenarios/produce_wheat_hire_well_opponent_001.json"
+      },
+      {
+        "capture_file_groups": {
+          "legal_actions": [
+            "sow_carried_hires"
+          ],
+          "turn_steps": [
+            "sow_carried_hires"
+          ]
+        },
+        "capture_files": {
+          "legal_actions": "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt",
+          "turn_steps": "wagon_yard_active_free_hire_market_infirmary_ordination_001.txt"
+        },
+        "capture_snapshot": {
+          "candidate_hire_step_index_basis": "zero-based",
+          "complete_turn_action_count": 3,
+          "complete_turn_without_hire_count": 2,
+          "distinct_hire_frontier_option_labels": [
+            "Don't hire",
+            "Hire Infirmary from market"
+          ],
+          "distinct_hire_option_labels": [
+            "Hire Infirmary from market"
+          ],
+          "hire_frontiers": [
+            {
+              "candidate_hire_step_index": 4,
+              "candidate_step_prefix": [
+                "origin=5",
+                "edge=\"south->south_west\"",
+                "duty=6",
+                "resolution=\"ordination\""
+              ],
+              "complete_option_labels": [
+                "Don't hire",
+                "Hire Infirmary from market"
+              ],
+              "hire_kind": "improving",
+              "hire_option_labels": [
+                "Hire Infirmary from market"
+              ],
+              "hired_building_ids": [
+                "infirmary"
+              ],
+              "offers_opt_out": true
+            }
+          ],
+          "legal_actions_count": 3,
+          "options": [
+            {
+              "action_count": 1,
+              "building_id": "infirmary",
+              "candidate_hire_step_indices": [
+                4
+              ],
+              "hire_option_labels": [
+                "Hire Infirmary from market"
+              ]
+            }
+          ],
+          "sow_carried_hire_action_count": 1,
+          "sow_carried_hire_building_ids": [
+            "infirmary"
+          ],
+          "turn_steps_count": 0
+        },
+        "reachable_committed_step_scan": {
+          "first_later_hire_window": null,
+          "states_examined": 1
+        },
+        "scenario": "scenarios/wagon_yard_active_free_hire_market_infirmary_ordination_001.json"
+      },
+      {
+        "capture_file_groups": {
+          "legal_actions": [
+            "sow_carried_hires"
+          ],
+          "turn_steps": [
+            "sow_carried_hires"
+          ]
+        },
+        "capture_files": {
+          "legal_actions": "wagon_yard_active_free_hire_market_mill_alms_001.txt",
+          "turn_steps": "wagon_yard_active_free_hire_market_mill_alms_001.txt"
+        },
+        "capture_snapshot": {
+          "candidate_hire_step_index_basis": "zero-based",
+          "complete_turn_action_count": 4,
+          "complete_turn_without_hire_count": 3,
+          "distinct_hire_frontier_option_labels": [
+            "Don't hire",
+            "Hire Mill from market"
+          ],
+          "distinct_hire_option_labels": [
+            "Hire Mill from market"
+          ],
+          "hire_frontiers": [
+            {
+              "candidate_hire_step_index": 4,
+              "candidate_step_prefix": [
+                "origin=4",
+                "edge=\"south_east->south\"",
+                "duty=5",
+                "resolution=\"give_alms_paid\""
+              ],
+              "complete_option_labels": [
+                "Don't hire",
+                "Hire Mill from market"
+              ],
+              "hire_kind": "improving",
+              "hire_option_labels": [
+                "Hire Mill from market"
+              ],
+              "hired_building_ids": [
+                "mill"
+              ],
+              "offers_opt_out": true
+            }
+          ],
+          "legal_actions_count": 4,
+          "options": [
+            {
+              "action_count": 1,
+              "building_id": "mill",
+              "candidate_hire_step_indices": [
+                4
+              ],
+              "hire_option_labels": [
+                "Hire Mill from market"
+              ]
+            }
+          ],
+          "sow_carried_hire_action_count": 1,
+          "sow_carried_hire_building_ids": [
+            "mill"
+          ],
+          "turn_steps_count": 0
+        },
+        "reachable_committed_step_scan": {
+          "first_later_hire_window": null,
+          "states_examined": 1
+        },
+        "scenario": "scenarios/wagon_yard_active_free_hire_market_mill_alms_001.json"
+      },
+      {
+        "capture_file_groups": {
+          "legal_actions": [
+            "sow_carried_hires"
+          ],
+          "turn_steps": [
+            "sow_carried_hires"
+          ]
+        },
+        "capture_files": {
+          "legal_actions": "wagon_yard_active_free_hire_sow_or_duty_001.txt",
+          "turn_steps": "wagon_yard_active_free_hire_sow_or_duty_001.txt"
+        },
+        "capture_snapshot": {
+          "candidate_hire_step_index_basis": "zero-based",
+          "complete_turn_action_count": 10,
+          "complete_turn_without_hire_count": 9,
+          "distinct_hire_frontier_option_labels": [
+            "Don't hire",
+            "Hire Chapel from market"
+          ],
+          "distinct_hire_option_labels": [
+            "Hire Chapel from market"
+          ],
+          "hire_frontiers": [
+            {
+              "candidate_hire_step_index": 5,
+              "candidate_step_prefix": [
+                "origin=0",
+                "edge=\"city->north\"",
+                "edge=\"north->north_east\"",
+                "duty=2",
+                "resolution=\"clerical_devotion\""
+              ],
+              "complete_option_labels": [
+                "Don't hire",
+                "Hire Chapel from market"
+              ],
+              "hire_kind": "improving",
+              "hire_option_labels": [
+                "Hire Chapel from market"
+              ],
+              "hired_building_ids": [
+                "chapel"
+              ],
+              "offers_opt_out": true
+            }
+          ],
+          "legal_actions_count": 10,
+          "options": [
+            {
+              "action_count": 1,
+              "building_id": "chapel",
+              "candidate_hire_step_indices": [
+                5
+              ],
+              "hire_option_labels": [
+                "Hire Chapel from market"
+              ]
+            }
+          ],
+          "sow_carried_hire_action_count": 1,
+          "sow_carried_hire_building_ids": [
+            "chapel"
+          ],
+          "turn_steps_count": 0
+        },
+        "reachable_committed_step_scan": {
+          "first_later_hire_window": null,
+          "states_examined": 1
+        },
+        "scenario": "scenarios/wagon_yard_active_free_hire_sow_or_duty_001.json"
       }
     ],
     "later_reachable_scenarios": [
@@ -10078,7 +10385,7 @@
     "overlap_with_target_hire_step_group": [
       "scenarios/deep_round_eighteen_seed_seven_two_player_001.json"
     ],
-    "union_with_target_hire_step_group_scenario_count": 49
+    "union_with_target_hire_step_group_scenario_count": 52
   },
   "target_building_ids": [
     "kogge",

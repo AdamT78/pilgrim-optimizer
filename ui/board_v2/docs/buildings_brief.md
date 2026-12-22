@@ -512,9 +512,23 @@ relocation, all of which are hired the ordinary way — and wrong about four of 
 name, listed as supported while no turn could carry them. A hire the Wagon Yard settles now
 arrives **wherever that building's hire arrives**: on the step for the Guild, the Pulpit, the
 three modifiers, the four trades and the three relocations, and on the turn's own hire fields for
-the two sow routes and the duty-action hires. It is offered **beside** the paid hires rather than
-in place of them, and taking it spends the Wagon Yard for the rest of the turn — which is one
-turn, which is one round.
+the two sow routes and the seven a duty action carries. It is offered **beside** the paid hires
+rather than in place of them, and taking it spends the Wagon Yard for the rest of the turn — which
+is one turn, which is one round.
+
+**IT REACHES ALL TWENTY-TWO AND A TEST SAYS WHICH.** The widening came in two halves and the
+first one looked complete: hires are settled in two shapes — a state per payment for the steps and
+the sow, and a list of payment OPTIONS for the seven a turn carries on `hired_building_id` — and
+only the first was asked, so the Well, the Quarry, the Mint, the Chapel, the Mill, the Infirmary
+and the Chapter House were still left out while every guard that named a building passed. The
+guard that now holds this reads the catalogue instead of naming buildings: it takes the hireable
+set from `HIRE_WINDOW_BUILDING_IDS`, subtracts what the catalogue calls deferred, and fails on a
+building a turn can hire and the Wagon Yard cannot.
+
+**AND ONE FREE HIRE IS ONE PER TURN AND NOT ONE PER QUESTION.** A turn asks for hires in several
+places — the sow's two routes, then the duty action's own — so a hire the Wagon Yard settles hands
+back a state with it spent, the same courtesy a paid hire does with its payment. Without that the
+sow takes it and the duty action takes it again.
 
 Three cards appear in more than one row. The Bank is both a step and a payment on a turn; the
 Customs House is a step and a field on the taxation; Kogge and Cloisters are the sow's and are
