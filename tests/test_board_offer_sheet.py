@@ -326,7 +326,10 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
             if not offer["answers"]["walk"]["paths"]:
                 missing.append((path, offer["id"]))
     assert not missing, "offers with no walk a player could take: %s" % missing[:5]
-    assert (checked, gave_something_up) == (7054, 3696), (
+    # 7054 to 7109 when the Wagon Yard's free hire became any live building: more offers, the
+    # same number of them giving a placement up, because the Cloisters recovery is untouched by
+    # who paid for a hire.
+    assert (checked, gave_something_up) == (7109, 3696), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )

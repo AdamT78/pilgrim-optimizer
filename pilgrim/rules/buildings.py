@@ -307,6 +307,14 @@ class BuildingAbilitySource:
     # consumer of a hire source gets to see this rather than having to remember the cornucopia
     # exists, which is what went wrong the three times it has gone wrong.
     hire_resource_chosen: bool = False
+    # THE BUILDING WHOSE EFFECT PAYS THIS HIRE, or none when the payer pays it themselves.
+    #
+    # Only the Wagon Yard ever sets it, and only once in a turn: its whole effect is one hire for
+    # no fee, so a source carrying this name is a hire that costs nothing and spends the Wagon
+    # Yard in place of a resource. Every consumer of a hire source gets to see that rather than
+    # having to know which buildings the free hire was once hand-listed for -- that list is what
+    # this field replaced, and it was wrong about four of the nine it named.
+    free_hire_enabler: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

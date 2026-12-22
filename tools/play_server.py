@@ -305,7 +305,11 @@ def turn_steps_payload(state: Any, config: Any) -> list[dict[str, Any]]:
             "answers": _turn_step_answers(step, building_name, after_step),
             # A hire is described before any of its answer controls are drawn. In particular, a
             # Merchant-named payment is stated rather than turned into a one-option question.
-            "hire_text": _building_hire_sentence(building_name, source),
+            "hire_text": _building_hire_sentence(
+                building_name,
+                source,
+                settled_by=_free_hire_enabler_name(result, step, config),
+            ),
             # Applying the exact enumerated step is what carries a Cornucopia payer's concrete
             # stock choice. Looking the source up again would find the Merchant's wildcard, so
             # hand the page this applied source rather than asking it to reconstruct a payment.
@@ -421,12 +425,38 @@ def _building_ability_status_text(source: Any) -> str:
     raise AssertionError(f"Known building ability reason has no player-facing status: {reason!r}")
 
 
-def _building_hire_sentence(building_name: str, source: Any) -> str:
+def _free_hire_enabler_name(result: Any, step: Any, config: Any) -> str | None:
+    """The name of the building that settled this step's hire, as the engine's event reports it."""
+    for event in result.events:
+        if event.event_type is not EventType.BUILDING_HIRED:
+            continue
+        if event.action_id != turn_step_id(step):
+            continue
+        details = dict(event.details)
+        enabler = details.get("enabler_building")
+        if not enabler:
+            continue
+        return building_by_id(config.buildings, str(enabler)).name
+    return None
+
+
+def _building_hire_sentence(
+    building_name: str,
+    source: Any,
+    *,
+    settled_by: str | None = None,
+) -> str:
     """State an offered building hire without asking the page to write the price.
 
     A Cornucopia still names its price here, but not a false resource: its later answer is the
     payer's choice. The concrete turn steps each carry are not allowed to leak that future choice
     into the sentence shown when the building is first selected.
+
+    AND A HIRE ANOTHER BUILDING SETTLES HAS NO PRICE TO STATE. `source` is the hire as the
+    POSITION resolves it, which is the fee the player would pay; a step that pays nothing is a
+    different offer and saying "for 1 silver" over it is simply false. `settled_by` is the name of
+    the building that pays instead, and the caller gets it from the engine's own hire event rather
+    than from any rule of its own.
     """
     if source.source_type == "own_active":
         return ""
@@ -436,8 +466,12 @@ def _building_hire_sentence(building_name: str, source: Any) -> str:
         hire_source = _building_ability_party_name(source.owner)
     else:
         return ""
+    if not hire_source:
+        return ""
+    if settled_by is not None:
+        return f"Hire {building_name} from {hire_source} for free with {settled_by}."
     cost_phrase = _building_hire_cost_phrase(source)
-    if cost_phrase is None or not hire_source:
+    if cost_phrase is None:
         return ""
     return f"Hire {building_name} from {hire_source} for {cost_phrase}."
 

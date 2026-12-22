@@ -360,22 +360,12 @@ class _ResolvedCustomsHouseTaxation:
 
 
 @dataclass(frozen=True, slots=True)
-class _WagonYardFreeHireOption:
-    """One Wagon Yard free-hire target option with temporary active target state."""
-
-    state: GameState
-    target_building_id: str
-    target_source: str
-
-
-@dataclass(frozen=True, slots=True)
 class _ResolvedWagonYardFreeHire:
     """Validated Wagon Yard free-hire directive for one target building/source."""
 
     enabler_building_id: str
     target_building_id: str
     target_source: str
-    target_was_temporary_added: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -417,27 +407,6 @@ _BREWERY_SELL_WHEAT_FOR_SILVER = "sell_wheat_for_silver"
 _BANK_REPLACED_RESOURCES: tuple[str, ...] = ("wheat", "stone", "piety")
 _BUILDING_CONFESSION_BOX = "confession_box"
 CONFESSION_BOX_PIETY_BONUS = 2
-_WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS: frozenset[str] = frozenset(
-    {
-        _BUILDING_PULPIT,
-        _BUILDING_SCRIPTORIUM,
-        _BUILDING_CUSTOMS_HOUSE,
-        _BUILDING_BANK,
-    }
-)
-_WAGON_YARD_SUPPORTED_TARGET_BUILDINGS: frozenset[str] = frozenset(
-    {
-        _BUILDING_GRAIN_STORE,
-        _BUILDING_INDULGENCES,
-        _BUILDING_STONE_YARD,
-        _BUILDING_BREWERY,
-        _BUILDING_BANK,
-        _BUILDING_GUILD,
-        _BUILDING_PULPIT,
-        _BUILDING_SCRIPTORIUM,
-        _BUILDING_CUSTOMS_HOUSE,
-    }
-)
 _SIMPLE_BONUS_BUILDING_BY_ACTION: dict[TurnResolutionType, str] = {
     TurnResolutionType.PRODUCE_WHEAT: "well",
     TurnResolutionType.PRODUCE_STONE: "quarry",
@@ -641,7 +610,17 @@ def apply_turn_step(
     player = state.active_player
     next_state = state
     events = list(state.turn_progress.events)
-    if _is_hired_source(conversion.source):
+    if conversion.source.free_hire_enabler is not None:
+        events.append(
+            _wagon_yard_free_hire_event(
+                actor=player,
+                action_id=turn_step_id(step),
+                target_building_id=step.building_id,
+                target_source=_hired_building_source_label(conversion.source),
+                config=config,
+            )
+        )
+    elif _is_hired_source(conversion.source):
         try:
             next_state, payment = apply_building_hire_payment(
                 next_state,
@@ -695,7 +674,7 @@ def apply_turn_step(
     )
     progress = replace(
         next_state.turn_progress,
-        used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+        used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
         # Conversion outcomes commute, so the state value must not remember which independent
         # conversion was committed first. Keep each step's events together, but canonicalise the
         # groups by their stable step id before storing them.
@@ -735,14 +714,8 @@ def _apply_building_activation_step(
         acting_player=player,
         building_key=step.building_id,
     )
-    free_with_wagon_yard = _activation_is_free_with_wagon_yard(
-        state,
-        config,
-        building_id=step.building_id,
-        source=source,
-    )
-    if free_with_wagon_yard:
-        source = _source_hired_for_free_wagon_yard(source)
+    source = _step_source_with_free_hire_honoured(state, config, step, source)
+    free_with_wagon_yard = source.free_hire_enabler is not None
     if not free_with_wagon_yard and (
         not source.usable
         or (source.source_type != "own_active" and not _is_hired_source(source))
@@ -763,10 +736,6 @@ def _apply_building_activation_step(
     events = list(state.turn_progress.events)
     transition_action_id = turn_step_id(step)
     if free_with_wagon_yard:
-        if step.hire_payment is not None:
-            raise TransitionValidationError(
-                f"Wagon Yard's free {step.building_id.title()} hire does not take a payment."
-            )
         events.append(
             _wagon_yard_free_hire_event(
                 actor=player,
@@ -814,7 +783,7 @@ def _apply_building_activation_step(
             next_state,
             turn_progress=replace(
                 next_state.turn_progress,
-                used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+                used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
                 events=tuple(sorted(events, key=lambda event: event.action_id)),
             ),
         )
@@ -839,7 +808,7 @@ def _apply_building_activation_step(
             next_state,
             turn_progress=replace(
                 next_state.turn_progress,
-                used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+                used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
                 events=tuple(sorted(events, key=lambda event: event.action_id)),
             ),
         )
@@ -856,7 +825,7 @@ def _apply_building_activation_step(
         next_state,
         turn_progress=replace(
             next_state.turn_progress,
-            used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+            used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
             events=tuple(sorted(events, key=lambda event: event.action_id)),
         ),
     )
@@ -890,6 +859,7 @@ def _apply_building_relocation_step(
         raise TransitionValidationError(
             f"{step.building_id.title()} is unavailable in current state."
         )
+    source = _step_source_with_free_hire_honoured(state, config, step, source)
     expected_source = _own_or_hired_building_source_label(source)
     if step.source != expected_source:
         raise TransitionValidationError(
@@ -900,7 +870,17 @@ def _apply_building_relocation_step(
     transition_action_id = turn_step_id(step)
     next_state = state
     events = list(state.turn_progress.events)
-    if _is_hired_source(source):
+    if source.free_hire_enabler is not None:
+        events.append(
+            _wagon_yard_free_hire_event(
+                actor=player,
+                action_id=transition_action_id,
+                target_building_id=step.building_id,
+                target_source=_hired_building_source_label(source),
+                config=config,
+            )
+        )
+    elif _is_hired_source(source):
         if step.hire_payment not in CORNUCOPIA_HIRE_RESOURCES:
             raise TransitionValidationError(
                 f"{step.building_id.title()} hire payment must name a concrete resource."
@@ -985,7 +965,7 @@ def _apply_building_relocation_step(
         next_state,
         turn_progress=replace(
             next_state.turn_progress,
-            used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+            used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
             events=tuple(sorted(events, key=lambda event: event.action_id)),
         ),
     )
@@ -1007,6 +987,7 @@ def _apply_library_relocation_step(
     source = _activatable_building_source(state, config, building_key="library")
     if source is None:
         raise TransitionValidationError("Library is unavailable in the End of Turn window.")
+    source = _step_source_with_free_hire_honoured(state, config, step, source)
     expected_source = _own_or_hired_building_source_label(source)
     if step.source != expected_source:
         raise TransitionValidationError(
@@ -1016,7 +997,17 @@ def _apply_library_relocation_step(
     transition_action_id = turn_step_id(step)
     next_state = state
     events = list(state.turn_progress.events)
-    if _is_hired_source(source):
+    if source.free_hire_enabler is not None:
+        events.append(
+            _wagon_yard_free_hire_event(
+                actor=player,
+                action_id=transition_action_id,
+                target_building_id=step.building_id,
+                target_source=_hired_building_source_label(source),
+                config=config,
+            )
+        )
+    elif _is_hired_source(source):
         if step.hire_payment not in CORNUCOPIA_HIRE_RESOURCES:
             raise TransitionValidationError("Library hire payment must name a concrete resource.")
         if source.hire_resource == CORNUCOPIA_COUNTER:
@@ -1103,7 +1094,7 @@ def _apply_library_relocation_step(
         next_state,
         turn_progress=replace(
             next_state.turn_progress,
-            used_buildings=next_state.turn_progress.used_buildings | {step.building_id},
+            used_buildings=next_state.turn_progress.used_buildings | _buildings_spent_by_step(step),
             events=tuple(sorted(events, key=lambda event: event.action_id)),
         ),
     )
@@ -1393,7 +1384,6 @@ def _legal_full_turn_actions(state: GameState, config: GameConfig) -> tuple[Game
         config,
         allow_scriptorium_modifier=True,
         allow_customs_house_modifier=True,
-        allow_wagon_yard_modifier=True,
         allow_bank_modifier=True,
         uses_scriptorium_effective_counts=False,
         uses_customs_house_taxation_override=False,
@@ -1412,7 +1402,6 @@ def _legal_full_turn_actions_for_state(
     *,
     allow_scriptorium_modifier: bool,
     allow_customs_house_modifier: bool,
-    allow_wagon_yard_modifier: bool,
     allow_bank_modifier: bool,
     uses_scriptorium_effective_counts: bool,
     uses_customs_house_taxation_override: bool,
@@ -2150,7 +2139,6 @@ def _legal_full_turn_actions_for_state(
                 config,
                 allow_scriptorium_modifier=False,
                 allow_customs_house_modifier=False,
-                allow_wagon_yard_modifier=False,
                 allow_bank_modifier=False,
                 uses_scriptorium_effective_counts=True,
                 uses_customs_house_taxation_override=False,
@@ -2175,7 +2163,6 @@ def _legal_full_turn_actions_for_state(
                 config,
                 allow_scriptorium_modifier=False,
                 allow_customs_house_modifier=False,
-                allow_wagon_yard_modifier=False,
                 allow_bank_modifier=False,
                 uses_scriptorium_effective_counts=False,
                 uses_customs_house_taxation_override=True,
@@ -2191,40 +2178,6 @@ def _legal_full_turn_actions_for_state(
                     option=customs_house_option,
                 )
                 actions.add_if_new(customs_house_action)
-    if allow_wagon_yard_modifier:
-        wagon_yard_options = _legal_wagon_yard_free_hire_options(state, config)
-        for wagon_yard_option in wagon_yard_options:
-            for action in _legal_full_turn_actions_for_state(
-                wagon_yard_option.state,
-                config,
-                allow_scriptorium_modifier=(
-                    wagon_yard_option.target_building_id == _BUILDING_SCRIPTORIUM
-                ),
-                allow_customs_house_modifier=(
-                    wagon_yard_option.target_building_id == _BUILDING_CUSTOMS_HOUSE
-                ),
-                allow_wagon_yard_modifier=False,
-                allow_bank_modifier=(wagon_yard_option.target_building_id == _BUILDING_BANK),
-                uses_scriptorium_effective_counts=False,
-                uses_customs_house_taxation_override=False,
-            ):
-                if not isinstance(action, FullTurnAction):
-                    continue
-                if not _wagon_yard_action_uses_target_building(
-                    action,
-                    target_building_id=wagon_yard_option.target_building_id,
-                ):
-                    continue
-                if not _wagon_yard_action_is_supported_composition(
-                    action,
-                    target_building_id=wagon_yard_option.target_building_id,
-                ):
-                    continue
-                wagon_yard_action = _with_wagon_yard_free_hire_fields(
-                    action,
-                    option=wagon_yard_option,
-                )
-                actions.add_if_new(wagon_yard_action)
     return actions.as_tuple()
 
 
@@ -2409,11 +2362,6 @@ def _apply_full_turn_action(
         action=action,
     )
     if wagon_yard_free_hire is not None:
-        state_for_sow, _ = _state_with_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
-        )
         pre_sowing_events.append(
             _wagon_yard_free_hire_event(
                 actor=player,
@@ -2436,7 +2384,7 @@ def _apply_full_turn_action(
         player=player,
         action=action,
     )
-    route_hired_sources = tuple(
+    route_hires = tuple(
         source
         for source in (
             kogge_source,
@@ -2444,7 +2392,12 @@ def _apply_full_turn_action(
         )
         if source is not None and _is_hired_source(source)
     )
-    route_hired_buildings = frozenset(source.building_key for source in route_hired_sources)
+    # A FREE HIRE IS STILL A HIRE, so the building counts as used for the rest of the turn; what
+    # it is not is paid for, so it is kept out of the loop that settles the fees.
+    route_hired_buildings = frozenset(source.building_key for source in route_hires)
+    route_hired_sources = tuple(
+        source for source in route_hires if source.free_hire_enabler is None
+    )
     for route_hire_source in route_hired_sources:
         try:
             state_for_sow, hire_payment = apply_building_hire_payment(
@@ -2555,13 +2508,6 @@ def _apply_full_turn_action(
                 replaced_resource=bank_payment.replaced_resource,
                 silver_amount=bank_payment.silver_amount,
             )
-        )
-
-    if wagon_yard_free_hire is not None and wagon_yard_free_hire.target_was_temporary_added:
-        state_for_sow = _state_without_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
         )
 
     player_vector = state_for_sow.player_vector(player)
@@ -2969,14 +2915,8 @@ def _apply_full_turn_action(
             target_source = action.free_hire_target_building_source
             assert target_building_id is not None
             assert target_source is not None
-            if (
-                target_building_id not in _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS
-                or target_building_id
-                in (_BUILDING_WAGON_YARD, *_WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS)
-            ):
-                raise TransitionValidationError(
-                    "Wagon Yard free-hire target building is unsupported."
-                )
+            if target_building_id == _BUILDING_WAGON_YARD:
+                raise TransitionValidationError("Wagon Yard cannot free its own hire.")
             if target_source in ("own_active", _player_label(player)):
                 raise TransitionValidationError(
                     "Wagon Yard free-hire target source cannot be own active building."
@@ -2999,23 +2939,17 @@ def _apply_full_turn_action(
                 raise TransitionValidationError(
                     "Wagon Yard free-hire target source is unavailable in current state."
                 )
-            if not _wagon_yard_action_uses_target_building(
-                action,
-                target_building_id=target_building_id,
+            if (
+                _action_hired_building_source_label(action, building_id=target_building_id)
+                != target_source
             ):
                 raise TransitionValidationError(
-                    "Wagon Yard free-hire action must use the selected target building effect."
+                    "Wagon Yard free-hire target must be the building this action hires, "
+                    "from that source."
                 )
-            if not _wagon_yard_action_is_supported_composition(
-                action,
-                target_building_id=target_building_id,
-            ):
+            if target_building_id in dict(action.hire_payments):
                 raise TransitionValidationError(
-                    "Combining Wagon Yard free-hire with additional hired/modifier effects is deferred."
-                )
-            if has_bank_payment_modifier and target_building_id != _BUILDING_BANK:
-                raise TransitionValidationError(
-                    "Bank payment substitution with Wagon Yard is only supported when Wagon Yard targets Bank."
+                    "Wagon Yard free-hire target cannot also record a hire payment."
                 )
         hire_context = BuildingHireTurnContext()
         if (action.hired_building_id is None) != (action.hired_building_source is None):
@@ -4531,6 +4465,11 @@ def _apply_full_turn_action(
         )
 
     hired_buildings = route_hired_buildings
+    if wagon_yard_free_hire is not None:
+        # AND THE WAGON YARD IS SPENT BY IT. See `_buildings_spent_by_step` for the same record on
+        # the committed-step side: one free hire is the whole effect, and the turn has to say it
+        # is gone.
+        hired_buildings = hired_buildings | {_BUILDING_WAGON_YARD}
     if (
         bank_payment is not None
         and _is_hired_source(bank_payment.source)
@@ -5028,47 +4967,26 @@ def _legal_modifier_building_hire_steps(
         # AND THE WAGON YARD IS NOT AMONG THEM ANY MORE, though it is in the modifier list: its
         # effect is a free hire, so paying to hire it is paying for the thing that means not
         # paying, and whatever it then frees could have been paid for directly at the same price.
-        # See NOT_HIRED_AT_ALL. Its own effect reaches a turn through
-        # `_legal_wagon_yard_free_hire_options` and needs no step of its own.
+        # See NOT_HIRED_AT_ALL. Its own effect reaches a turn through `_hire_payment_states`,
+        # which offers a hire it settles beside the hires the player pays for, and needs no step
+        # of its own.
         if building_id in _NOT_HIRED_AT_ALL:
             continue
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=state.active_player,
-            building_key=building_id,
-        )
-        free_with_wagon_yard = _activation_is_free_with_wagon_yard(
-            state,
-            config,
-            building_id=building_id,
-            source=source,
-        )
-        if building_id == _BUILDING_BANK and not free_with_wagon_yard:
-            # A paid Bank hire belongs on the action that spends its substitution. Keeping the
-            # free Wagon Yard activation as a step preserves that separate committed effect.
+        source = _activatable_building_source(state, config, building_key=building_id)
+        if source is None or not _is_hired_source(source):
             continue
-        if not _is_hired_source(source) and not free_with_wagon_yard:
-            continue
-        if not source.usable and not free_with_wagon_yard:
-            continue
-        if free_with_wagon_yard:
-            source = _source_hired_for_free_wagon_yard(source)
+        for hire_source, _state_after_hire in _hire_payment_states(state, config, source):
+            if building_id == _BUILDING_BANK and hire_source.free_hire_enabler is None:
+                # A paid Bank hire belongs on the action that spends its substitution. Keeping the
+                # free Wagon Yard activation as a step preserves that separate committed effect.
+                continue
             steps.append(
                 BuildingActivationStep(
                     building_id=building_id,
-                    source=_hired_building_source_label(source),
+                    source=_hired_building_source_label(hire_source),
+                    hire_payment=_building_source_hire_payment(hire_source),
                 )
             )
-            continue
-        steps.extend(
-            BuildingActivationStep(
-                building_id=building_id,
-                source=_hired_building_source_label(hire_source),
-                hire_payment=hire_source.hire_resource,
-            )
-            for hire_source, _state_after_hire in _hire_payment_states(state, source)
-        )
     return tuple(steps)
 
 
@@ -5086,7 +5004,7 @@ def _legal_dormitory_relocation_steps(
             selected_position=duty_position,
             hire_payment=_building_source_hire_payment(hire_source),
         )
-        for hire_source, state_after_hire in _hire_payment_states(state, source)
+        for hire_source, state_after_hire in _hire_payment_states(state, config, source)
         for duty_position in config.duty_positions()
         if state_after_hire.player_vector(state.active_player)[duty_position] > 0
     )
@@ -5107,7 +5025,7 @@ def _legal_inquisition_relocation_steps(
             selected_position=duty_position,
             hire_payment=_building_source_hire_payment(hire_source),
         )
-        for hire_source, state_after_hire in _hire_payment_states(state, source)
+        for hire_source, state_after_hire in _hire_payment_states(state, config, source)
         if state_after_hire.player_vector(state.active_player)[city_position] > 0
         for duty_position in config.duty_positions()
     )
@@ -5132,7 +5050,7 @@ def _legal_library_relocation_steps(
             selected_position=target,
             hire_payment=_building_source_hire_payment(hire_source),
         )
-        for hire_source, state_after_hire in _hire_payment_states(state, source)
+        for hire_source, state_after_hire in _hire_payment_states(state, config, source)
         if state_after_hire.player_vector(state.active_player)[city_position] > 0
         for target in _library_end_turn_targets(config)
     )
@@ -5242,17 +5160,12 @@ def _route_building_source_variants(
     building_id: str,
 ) -> tuple[tuple[BuildingAbilitySource, GameState], ...]:
     """Return action-carried route sources with the stock each candidate has left to spend."""
-    source = building_ability_source(
-        state,
-        config,
-        acting_player=state.active_player,
-        building_key=building_id,
-    )
-    if not source.usable or (source.source_type != "own_active" and not _is_hired_source(source)):
+    source = _activatable_building_source(state, config, building_key=building_id)
+    if source is None:
         return ()
     if source.source_type == "own_active":
         return ((source, state),)
-    return _hire_payment_states(state, source)
+    return _hire_payment_states(state, config, source)
 
 
 def _modifier_building_source_available_this_turn(
@@ -5298,10 +5211,27 @@ def _activation_is_free_with_wagon_yard(
     building_id: str,
     source: BuildingAbilitySource,
 ) -> bool:
-    """Whether Wagon Yard turns this modifier's otherwise hired activation into a free step."""
+    """Whether the Wagon Yard would settle this building's hire instead of the player.
+
+    ANY LIVE BUILDING, WHICH IS WHAT THE CARD SAYS. There used to be a list of nine buildings
+    here and the answer was no for everything outside it. The list was both too small -- it never
+    named the routes, the conversions or the relocations, all of which are hired the ordinary way
+    -- and wrong about four of the nine it did name, which it listed as supported while no action
+    could ever carry them. The question now is the one an ordinary hire asks: is this building
+    reachable as a hire at all, counting a refusal that is only about price. Which buildings
+    satisfy that is the eligibility `building_ability_source` already answers, and this function
+    does not second-guess it.
+
+    A REFUSAL ABOUT PRICE STILL COUNTS, because paying nothing is the whole effect. A refusal
+    about anything else -- donated, not live, already yours, nobody holding it -- is a refusal the
+    Wagon Yard cannot lift, and `payable_to` being set is how a price refusal says so.
+    """
+    if building_id == _BUILDING_WAGON_YARD:
+        # IT CANNOT FREE ITS OWN HIRE, and since piece one it cannot be hired at all. See
+        # NOT_HIRED_AT_ALL.
+        return False
     return (
-        building_id in _WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS
-        and (
+        (
             _is_hired_source(source)
             or (
                 source.reason in {"insufficient_resource", "merchant_resource_none"}
@@ -5312,8 +5242,13 @@ def _activation_is_free_with_wagon_yard(
     )
 
 
-def _source_hired_for_free_wagon_yard(source: BuildingAbilitySource) -> BuildingAbilitySource:
-    """Restore the payable source label when Wagon Yard bypasses its otherwise unaffordable fee."""
+def _source_restored_as_hireable(source: BuildingAbilitySource) -> BuildingAbilitySource:
+    """The same source with a price refusal lifted, so it reads as the hire it would have been.
+
+    It says nothing about who pays. A source restored this way still enumerates its paid variants
+    -- which will be dropped for want of the resource -- and it is `_hire_payment_states` that
+    adds the one variant the Wagon Yard settles.
+    """
     if _is_hired_source(source):
         return source
     return replace(
@@ -5321,6 +5256,14 @@ def _source_hired_for_free_wagon_yard(source: BuildingAbilitySource) -> Building
         source_type=("live_market_hire" if source.payable_to == "bank" else "opponent_active_hire"),
         usable=True,
         reason="",
+    )
+
+
+def _source_hired_for_free_wagon_yard(source: BuildingAbilitySource) -> BuildingAbilitySource:
+    """The source as the Wagon Yard's free hire leaves it: hireable, and marked as settled by it."""
+    return replace(
+        _source_restored_as_hireable(source),
+        free_hire_enabler=_BUILDING_WAGON_YARD,
     )
 
 
@@ -5545,7 +5488,7 @@ def _legal_grain_store_conversion_options(
         return ()
 
     options: list[_BuildingConversionOption] = []
-    for hire_source, state_after_hire in _hire_payment_states(state, source):
+    for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         resources = player_state.resources
 
@@ -5597,7 +5540,7 @@ def _legal_indulgences_conversion_options(
         return ()
 
     options: list[_BuildingConversionOption] = []
-    for hire_source, state_after_hire in _hire_payment_states(state, source):
+    for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         resources = player_state.resources
         piety_position = player_state.piety
@@ -5654,7 +5597,7 @@ def _legal_stone_yard_conversion_options(
         return ()
 
     options: list[_BuildingConversionOption] = []
-    for hire_source, state_after_hire in _hire_payment_states(state, source):
+    for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         resources = player_state.resources
 
@@ -5706,7 +5649,7 @@ def _legal_brewery_conversion_options(
         return ()
 
     options: list[_BuildingConversionOption] = []
-    for hire_source, state_after_hire in _hire_payment_states(state, source):
+    for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         resources = player_state.resources
         if resources.wheat < 1:
@@ -5831,7 +5774,26 @@ def _hire_source_for_action(
     source: BuildingAbilitySource,
     action: FullTurnAction,
 ) -> BuildingAbilitySource:
-    """Resolve one hire source to the resource this action recorded for that building."""
+    """Resolve one hire source to the resource this action recorded for that building.
+
+    OR TO NO RESOURCE AT ALL, when the action says the Wagon Yard settled this hire. A free hire
+    is still a hire -- the building comes from the market or from another player's board and is
+    labelled as such -- so the only thing it does not have is a payment, and demanding one of it
+    is the mistake this branch exists to stop.
+    """
+    if action.free_hire_target_building_id == source.building_key and (
+        _is_hired_source(source) or source.payable_to is not None
+    ):
+        # ASKED BEFORE `usable`, because a price refusal is exactly what the free hire lifts and
+        # the source still carries it here. `payable_to` is what makes a refusal a price refusal;
+        # whether the Wagon Yard was free to lift it has already been settled by
+        # `_resolved_wagon_yard_free_hire_for_action`, which reads the position rather than the
+        # action alone.
+        if source.building_key in dict(action.hire_payments):
+            raise TransitionValidationError(
+                f"{source.building_key} is named as the free hire and cannot also be paid for."
+            )
+        return _source_hired_for_free_wagon_yard(source)
     if not _is_hired_source(source):
         return source
     payments = dict(action.hire_payments)
@@ -5878,7 +5840,10 @@ def _hire_payment_source_variants(
 
 def _hire_payment_states(
     state: GameState,
+    config: GameConfig,
     source: BuildingAbilitySource,
+    *,
+    free_hire: bool = True,
 ) -> tuple[tuple[BuildingAbilitySource, GameState], ...]:
     """Pair each way of paying for an ability with the state left after paying it.
 
@@ -5886,8 +5851,23 @@ def _hire_payment_states(
     payment option, dropping any the player cannot actually settle. Enumerators that need to see
     the post-payment stock -- the conversions, which offer amounts out of it -- read it from here
     rather than each repeating the hire-payment prologue.
+
+    AND THE WAGON YARD IS ONE MORE WAY OF PAYING, which is why it is answered here and nowhere
+    else. Its free hire used to be written into each enumerator that knew about it, by a branch
+    that returned the free step INSTEAD of the paid ones -- so a seat holding both silver and a
+    Wagon Yard could not pay for one building and free-hire another; the paid move had stopped
+    being offered. A hire settled by the Wagon Yard is a payment option beside the others, and a
+    player picks among them like any other. Taking it spends the Wagon Yard: see
+    `_buildings_spent_by_step`.
     """
     pairs: list[tuple[BuildingAbilitySource, GameState]] = []
+    if free_hire and source.free_hire_enabler is None and _activation_is_free_with_wagon_yard(
+        state,
+        config,
+        building_id=source.building_key,
+        source=source,
+    ):
+        pairs.append((_source_hired_for_free_wagon_yard(source), state))
     for hire_source in _hire_payment_source_variants(
         source,
         state.player_state(state.active_player),
@@ -5923,6 +5903,22 @@ def _with_hire_payment_for_source(
 ) -> FullTurnAction:
     if not _is_hired_source(source):
         return action
+    if source.free_hire_enabler is not None:
+        # A HIRE WITH NO PAYMENT TO RECORD, so what the action records instead is which hire it
+        # was and what settled it. The three fields are the action's whole account of the Wagon
+        # Yard, and validation reads them back against the same eligibility that offered them.
+        previous = action.free_hire_target_building_id
+        if previous is not None and previous != source.building_key:
+            raise ValueError(
+                "Action names two free hires in one turn "
+                f"({previous} and {source.building_key}); the Wagon Yard settles one."
+            )
+        return replace(
+            action,
+            free_hire_enabler_building_id=source.free_hire_enabler,
+            free_hire_target_building_id=source.building_key,
+            free_hire_target_building_source=_hired_building_source_label(source),
+        )
     resource = source.hire_resource
     if resource is None or resource == CORNUCOPIA_COUNTER:
         raise ValueError(
@@ -5946,9 +5942,9 @@ def _with_hire_payment_for_source(
     return replace(action, hire_payments=canonical)
 
 
-def _declared_hired_buildings(action: FullTurnAction) -> tuple[str, ...]:
-    """Building ids this action says are hired (source set and not own_active)."""
-    candidates = (
+def _action_hire_fields(action: FullTurnAction) -> tuple[tuple[str | None, str | None], ...]:
+    """Every (building, source) pair an action can use to name a hire of its own."""
+    return (
         (action.hired_building_id, action.hired_building_source),
         (action.sow_route_building_id, action.sow_route_building_source),
         (action.sow_route_secondary_building_id, action.sow_route_secondary_building_source),
@@ -5956,9 +5952,28 @@ def _declared_hired_buildings(action: FullTurnAction) -> tuple[str, ...]:
         (action.taxation_majority_building_id, action.taxation_majority_building_source),
         (action.bank_payment_building_id, action.bank_payment_building_source),
     )
+
+
+def _action_hired_building_source_label(
+    action: FullTurnAction,
+    *,
+    building_id: str,
+) -> str | None:
+    """The source this action names for one hired building, or none if it names no hire of it."""
+    for candidate_id, source_label in _action_hire_fields(action):
+        if candidate_id != building_id:
+            continue
+        if source_label is None or source_label == "own_active":
+            return None
+        return source_label
+    return None
+
+
+def _declared_hired_buildings(action: FullTurnAction) -> tuple[str, ...]:
+    """Building ids this action says are hired (source set and not own_active)."""
     return tuple(
         building_id
-        for building_id, source_label in candidates
+        for building_id, source_label in _action_hire_fields(action)
         if building_id is not None and source_label is not None and source_label != "own_active"
     )
 
@@ -5997,6 +6012,17 @@ def _validate_hire_payments_for_action(
     *,
     hired_buildings: tuple[str, ...],
 ) -> None:
+    """One payment per hire the action names, and none for the hire the Wagon Yard settled.
+
+    THE FREE HIRE IS THE ONE EXEMPTION and it is a narrow one: the action names the target and
+    the source, and `_resolved_wagon_yard_free_hire_for_action` has already checked that the
+    position allowed it. Everything else the action calls a hire still has to say what it paid.
+    """
+    hired_buildings = tuple(
+        building_id
+        for building_id in hired_buildings
+        if building_id != action.free_hire_target_building_id
+    )
     entries = action.hire_payments
     if tuple(sorted(entries)) != entries:
         raise TransitionValidationError("hire_payments must be sorted by building id.")
@@ -6173,7 +6199,11 @@ def _bank_payment_source_variants(
     )
     if not _is_hired_source(source) or not source.usable:
         return ()
-    return _hire_payment_states(state, source)
+    # NO FREE VARIANT HERE. A Bank hire the Wagon Yard settles is a committed step -- see
+    # `_legal_modifier_building_hire_steps`, which keeps the free Bank activation as a step
+    # precisely so the substitution it enables stays a separate committed effect. Offering it
+    # again as an action field would be the same hire twice.
+    return _hire_payment_states(state, config, source, free_hire=False)
 
 
 def _legal_guild_activation_sources(
@@ -6184,7 +6214,7 @@ def _legal_guild_activation_sources(
     source = _activatable_building_source(state, config, building_key=_BUILDING_GUILD)
     if source is None:
         return ()
-    return _hire_payment_states(state, source)
+    return _hire_payment_states(state, config, source)
 
 
 def _legal_scriptorium_effective_acolyte_options(
@@ -6229,40 +6259,6 @@ def _legal_customs_house_taxation_options(
     )
 
 
-def _legal_wagon_yard_free_hire_options(
-    state: GameState,
-    config: GameConfig,
-) -> tuple[_WagonYardFreeHireOption, ...]:
-    if _wagon_yard_source_available_this_turn(state, config) is None:
-        return ()
-
-    options: list[_WagonYardFreeHireOption] = []
-    for target_building_id in sorted(_WAGON_YARD_SUPPORTED_TARGET_BUILDINGS):
-        if target_building_id in (
-            _BUILDING_WAGON_YARD,
-            *_WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS,
-        ):
-            continue
-        for target_source in _wagon_yard_target_sources_for_building(
-            state,
-            config,
-            target_building_id=target_building_id,
-        ):
-            borrowed_state, _temporarily_added = _state_with_temporary_active_building(
-                state,
-                player=state.active_player,
-                building_id=target_building_id,
-            )
-            options.append(
-                _WagonYardFreeHireOption(
-                    state=borrowed_state,
-                    target_building_id=target_building_id,
-                    target_source=target_source,
-                )
-            )
-    return tuple(options)
-
-
 def _legal_pulpit_workforce_move_steps(
     state: GameState,
     config: GameConfig,
@@ -6271,36 +6267,12 @@ def _legal_pulpit_workforce_move_steps(
     if state.turn_progress.resolution_committed:
         return ()
 
-    source = building_ability_source(
-        state,
-        config,
-        acting_player=state.active_player,
-        building_key=_BUILDING_PULPIT,
-    )
-    free_with_wagon_yard = _activation_is_free_with_wagon_yard(
-        state,
-        config,
-        building_id=_BUILDING_PULPIT,
-        source=source,
-    )
-    if not free_with_wagon_yard and (
-        not source.usable
-        or (source.source_type != "own_active" and not _is_hired_source(source))
-    ):
+    source = _activatable_building_source(state, config, building_key=_BUILDING_PULPIT)
+    if source is None:
         return ()
-    if free_with_wagon_yard:
-        source = _source_hired_for_free_wagon_yard(source)
-        if state.player_state(state.active_player).workforce.village < 1:
-            return ()
-        return (
-            BuildingActivationStep(
-                building_id=_BUILDING_PULPIT,
-                source=_hired_building_source_label(source),
-            ),
-        )
 
     steps: list[BuildingActivationStep] = []
-    for hire_source, state_after_hire in _hire_payment_states(state, source):
+    for hire_source, state_after_hire in _hire_payment_states(state, config, source):
         player_state = state_after_hire.player_state(state.active_player)
         if player_state.workforce.village < 1:
             continue
@@ -6319,6 +6291,12 @@ def _wagon_yard_source_available_this_turn(
     state: GameState,
     config: GameConfig,
 ) -> BuildingAbilitySource | None:
+    if _BUILDING_WAGON_YARD in state.turn_progress.used_buildings:
+        # AND IT IS SPENT. See `_buildings_spent_by_step`: one free hire is the whole effect, so
+        # the turn that has taken it has none left. The membership means the opposite here to what
+        # it means for every other modifier, which is the price of the Wagon Yard not being a
+        # permitter.
+        return None
     return _modifier_building_source_available_this_turn(
         state,
         config,
@@ -6332,8 +6310,6 @@ def _wagon_yard_target_sources_for_building(
     *,
     target_building_id: str,
 ) -> tuple[str, ...]:
-    if target_building_id not in _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS:
-        return ()
     if target_building_id == _BUILDING_WAGON_YARD:
         return ()
 
@@ -6363,51 +6339,6 @@ def _wagon_yard_target_sources_for_building(
             continue
         sources.append(_player_label(opponent))
     return tuple(sources)
-
-
-def _state_with_temporary_active_building(
-    state: GameState,
-    *,
-    player: PlayerId,
-    building_id: str,
-) -> tuple[GameState, bool]:
-    player_state = state.player_state(player)
-    if building_id in player_state.player_board_slots.active_buildings:
-        return state, False
-    updated_slots = replace(
-        player_state.player_board_slots,
-        active_buildings=(*player_state.player_board_slots.active_buildings, building_id),
-    )
-    return (
-        state.with_player_state(
-            player,
-            replace(player_state, player_board_slots=updated_slots),
-        ),
-        True,
-    )
-
-
-def _state_without_temporary_active_building(
-    state: GameState,
-    *,
-    player: PlayerId,
-    building_id: str,
-) -> GameState:
-    player_state = state.player_state(player)
-    if building_id not in player_state.player_board_slots.active_buildings:
-        return state
-    updated_slots = replace(
-        player_state.player_board_slots,
-        active_buildings=tuple(
-            current_building
-            for current_building in player_state.player_board_slots.active_buildings
-            if current_building != building_id
-        ),
-    )
-    return state.with_player_state(
-        player,
-        replace(player_state, player_board_slots=updated_slots),
-    )
 
 
 def _is_scriptorium_modifier_eligible_action(action: FullTurnAction) -> bool:
@@ -6480,77 +6411,6 @@ def _customs_house_can_affect_action(action: FullTurnAction) -> bool:
     return action.resolution is TurnResolutionType.TAXATION
 
 
-def _wagon_yard_action_uses_target_building(
-    action: FullTurnAction,
-    *,
-    target_building_id: str,
-) -> bool:
-    if target_building_id in (
-        _BUILDING_GRAIN_STORE,
-        _BUILDING_INDULGENCES,
-        _BUILDING_STONE_YARD,
-        _BUILDING_BREWERY,
-    ):
-        return False
-    if target_building_id == _BUILDING_GUILD:
-        # Guild's effect is a committed building step, not a FullTurnAction modifier. Wagon Yard
-        # may still hire it for free; there is simply no extra effect to encode in this action.
-        return True
-    if target_building_id == _BUILDING_SCRIPTORIUM:
-        return (
-            action.effective_acolyte_building_id == _BUILDING_SCRIPTORIUM
-            and action.effective_acolyte_building_source == "own_active"
-        )
-    if target_building_id == _BUILDING_CUSTOMS_HOUSE:
-        return (
-            action.taxation_majority_building_id == _BUILDING_CUSTOMS_HOUSE
-            and action.taxation_majority_building_source == "own_active"
-        )
-    if target_building_id == _BUILDING_BANK:
-        return (
-            action.bank_payment_building_id == _BUILDING_BANK
-            and action.bank_payment_building_source == "own_active"
-        )
-    return False
-
-
-def _wagon_yard_action_is_supported_composition(
-    action: FullTurnAction,
-    *,
-    target_building_id: str,
-) -> bool:
-    if (
-        action.sow_route_building_id is not None
-        or action.sow_route_secondary_building_id is not None
-    ):
-        return False
-    if action.hired_building_id is not None or action.hired_building_source is not None:
-        return False
-
-    if (
-        target_building_id != _BUILDING_SCRIPTORIUM
-        and action.effective_acolyte_building_id is not None
-    ):
-        return False
-    if (
-        target_building_id != _BUILDING_CUSTOMS_HOUSE
-        and action.taxation_majority_building_id is not None
-    ):
-        return False
-    if target_building_id != _BUILDING_BANK and action.bank_payment_building_id is not None:
-        return False
-    if (
-        target_building_id == _BUILDING_BANK
-        and action.bank_payment_replaced_resource not in _BANK_REPLACED_RESOURCES
-    ):
-        return False
-    if target_building_id == _BUILDING_BANK and (
-        action.bank_payment_silver_amount is None or action.bank_payment_silver_amount <= 0
-    ):
-        return False
-    return True
-
-
 def _with_scriptorium_effective_acolyte_fields(
     action: FullTurnAction,
     *,
@@ -6585,19 +6445,6 @@ def _with_customs_house_taxation_fields(
         taxation_majority_building_source=source_label,
     )
     return updated
-
-
-def _with_wagon_yard_free_hire_fields(
-    action: FullTurnAction,
-    *,
-    option: _WagonYardFreeHireOption,
-) -> FullTurnAction:
-    return replace(
-        action,
-        free_hire_enabler_building_id=_BUILDING_WAGON_YARD,
-        free_hire_target_building_id=option.target_building_id,
-        free_hire_target_building_source=option.target_source,
-    )
 
 
 def _with_bank_payment_fields(
@@ -7098,12 +6945,8 @@ def _resolved_wagon_yard_free_hire_for_action(
         raise TransitionValidationError(
             "Only Wagon Yard is supported for free_hire_enabler_building_id."
         )
-    if (
-        target_building_id not in _WAGON_YARD_SUPPORTED_TARGET_BUILDINGS
-        or target_building_id
-        in (_BUILDING_WAGON_YARD, *_WAGON_YARD_COMMITTED_STEP_TARGET_BUILDINGS)
-    ):
-        raise TransitionValidationError("Wagon Yard free-hire target building is unsupported.")
+    if target_building_id == _BUILDING_WAGON_YARD:
+        raise TransitionValidationError("Wagon Yard cannot free its own hire.")
     if target_source in ("own_active", _player_label(player)):
         raise TransitionValidationError(
             "Wagon Yard free-hire target source cannot be own active building."
@@ -7122,29 +6965,22 @@ def _resolved_wagon_yard_free_hire_for_action(
         raise TransitionValidationError(
             "Wagon Yard free-hire target source is unavailable in current state."
         )
-    if not _wagon_yard_action_uses_target_building(
-        action,
-        target_building_id=target_building_id,
-    ):
+    # AND THE ACTION HAS TO BE USING WHAT IT FREED, which it says by naming the building as one of
+    # its hires, from that same source, with nothing recorded against it in `hire_payments`. There
+    # used to be a per-building table here saying which effects an action could carry; the action
+    # says it itself, and saying it twice is how the table came to be wrong about four buildings.
+    if _action_hired_building_source_label(action, building_id=target_building_id) != target_source:
         raise TransitionValidationError(
-            "Wagon Yard free-hire action must use the selected target building effect."
+            "Wagon Yard free-hire target must be the building this action hires, from that source."
         )
-    if not _wagon_yard_action_is_supported_composition(
-        action,
-        target_building_id=target_building_id,
-    ):
+    if target_building_id in dict(action.hire_payments):
         raise TransitionValidationError(
-            "Combining Wagon Yard free-hire with additional hired/modifier effects is deferred."
+            "Wagon Yard free-hire target cannot also record a hire payment."
         )
-
-    target_was_temporary_added = (
-        target_building_id not in state.player_state(player).player_board_slots.active_buildings
-    )
     return _ResolvedWagonYardFreeHire(
         enabler_building_id=_BUILDING_WAGON_YARD,
         target_building_id=target_building_id,
         target_source=target_source,
-        target_was_temporary_added=target_was_temporary_added,
     )
 
 
@@ -7179,7 +7015,10 @@ def _resolved_conversion_for_step(
         acting_player=state.active_player,
         building_key=step.building_id,
     )
-    if _is_hired_source(source):
+    source = _step_source_with_free_hire_honoured(state, config, step, source)
+    # A hire the Wagon Yard settles names no resource, so there is no payment to check against
+    # the Merchant's counter and none to refuse an own-active source for.
+    if source.free_hire_enabler is None and _is_hired_source(source):
         if source.hire_resource == CORNUCOPIA_COUNTER:
             if step.hire_payment not in CORNUCOPIA_HIRE_RESOURCES:
                 raise TransitionValidationError(
@@ -7194,7 +7033,7 @@ def _resolved_conversion_for_step(
             raise TransitionValidationError(
                 f"Turn step hire payment does not match {step.building_id} source."
             )
-    elif step.hire_payment is not None:
+    elif source.free_hire_enabler is None and step.hire_payment is not None:
         raise TransitionValidationError("Own-active conversion steps cannot name a hire payment.")
 
     if not source.usable:
@@ -7545,8 +7384,69 @@ def _is_hired_source(source: BuildingAbilitySource) -> bool:
     return source.source_type in ("live_market_hire", "opponent_active_hire")
 
 
+def _step_hire_is_freed_by_wagon_yard(step: TurnStep) -> bool:
+    """Whether this committed step's hire was settled by the Wagon Yard rather than paid for.
+
+    A hired source always costs something unless a building's effect settles it, and the only
+    building that settles one is the Wagon Yard. So a step that names a hired source and carries
+    no hire payment is its free hire, written down. This reads the step rather than resolving the
+    source again, because by the time a step is applied the payment has already been decided and
+    the ability lookup would answer about the state after it.
+    """
+    return step.source != "own_active" and step.hire_payment is None
+
+
+def _step_source_with_free_hire_honoured(
+    state: GameState,
+    config: GameConfig,
+    step: TurnStep,
+    source: BuildingAbilitySource,
+) -> BuildingAbilitySource:
+    """The step's resolved source, marked as the Wagon Yard's free hire when that is what it is.
+
+    THE STEP IS ASKED, NOT THE STATE. Free and paid are both legal for the same building in the
+    same position now -- a seat with silver and an unspent Wagon Yard may pay for one hire and
+    free another -- so which one a step means can only come from the step. It says free by naming
+    a hired source and no payment; `_step_hire_is_freed_by_wagon_yard` is that reading. The state
+    is still asked whether the free hire was available, which is what makes the claim legal.
+    """
+    if not _step_hire_is_freed_by_wagon_yard(step):
+        return source
+    if not _activation_is_free_with_wagon_yard(
+        state,
+        config,
+        building_id=step.building_id,
+        source=source,
+    ):
+        return source
+    return _source_hired_for_free_wagon_yard(source)
+
+
+def _buildings_spent_by_step(step: TurnStep) -> frozenset[str]:
+    """The buildings a committed step uses up: its own, and the Wagon Yard when that paid for it.
+
+    ONE FREE HIRE, AND TAKING IT SPENDS THE WAGON YARD. It is not a permitter -- see
+    PERMITTER_BUILDING_IDS, which subtracts it by name -- so the turn that takes its hire has
+    nothing left to take, and the record of the turn has to say so. Every other modifier reads its
+    own name in `used_buildings` as "paid for, and therefore mine for the rest of the turn"; this
+    one reads it as "used up", which is why `_wagon_yard_source_available_this_turn` checks for it
+    before anything else.
+    """
+    if _step_hire_is_freed_by_wagon_yard(step):
+        return frozenset({step.building_id, _BUILDING_WAGON_YARD})
+    return frozenset({step.building_id})
+
+
 def _building_source_hire_payment(source: BuildingAbilitySource) -> str | None:
-    """The resource paid to hire a source, or none for an own-active source."""
+    """The resource paid to hire a source, or none when nothing is paid for it.
+
+    Nothing is paid for an own-active source, and nothing is paid for a hire another building's
+    effect settles -- see `BuildingAbilitySource.free_hire_enabler`. A step or action built from
+    such a source therefore carries a hired source label and no hire payment, which is how a free
+    hire has always been written down and is what validation reconstructs.
+    """
+    if source.free_hire_enabler is not None:
+        return None
     return source.hire_resource if _is_hired_source(source) else None
 
 
@@ -7555,8 +7455,10 @@ def _activatable_building_source(
 ) -> BuildingAbilitySource | None:
     """The active player's own or hired source for a building whose ability they may use now.
 
-    “Activatable” excludes unavailable and neither-own-nor-hired sources. It deliberately does
-    not cover the separate hired-only, Wagon Yard free-use, or in-turn route-source predicates.
+    “Activatable” excludes neither-own-nor-hired sources, and unavailable ones except where the
+    Wagon Yard can lift the refusal -- a fee its owner's free hire would settle is not a reason
+    the ability cannot be used. It still does not cover the separate hired-only or in-turn
+    route-source predicates.
     """
     source = building_ability_source(
         state,
@@ -7564,9 +7466,20 @@ def _activatable_building_source(
         acting_player=state.active_player,
         building_key=building_key,
     )
-    if not source.usable or (source.source_type != "own_active" and not _is_hired_source(source)):
-        return None
-    return source
+    if source.usable and (source.source_type == "own_active" or _is_hired_source(source)):
+        return source
+    if _activation_is_free_with_wagon_yard(
+        state,
+        config,
+        building_id=building_key,
+        source=source,
+    ):
+        # A PRICE IS NOT A REASON WHEN THE WAGON YARD IS PAYING. The building is hireable; only
+        # the fee stood in the way, and that is the one refusal its owner can lift. The source
+        # goes back to reading as a hire so every enumerator below asks the same questions of it
+        # as of any other, and `_hire_payment_states` is where the free variant is added.
+        return _source_restored_as_hireable(source)
+    return None
 
 
 def _resolved_mill_source_for_action(
@@ -8538,18 +8451,15 @@ def _sown_reading_for_action(
     player = state.active_player
     state_for_sow = state
     relation_context = _DutyRelationModifierContext(acting_player=player)
-    wagon_yard_free_hire = _resolved_wagon_yard_free_hire_for_action(
+    # Read for its refusals alone: a free hire changes nothing about the sow itself now that the
+    # freed building is hired rather than borrowed, but an action claiming one it may not have is
+    # as wrong here as at resolution, and this walk exists to answer with the same mouth.
+    _resolved_wagon_yard_free_hire_for_action(
         state=state_for_sow,
         config=config,
         player=player,
         action=action,
     )
-    if wagon_yard_free_hire is not None:
-        state_for_sow, _ = _state_with_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
-        )
 
     cloisters_route = _resolved_cloisters_route_for_action(
         state=state_for_sow,
@@ -8577,13 +8487,6 @@ def _sown_reading_for_action(
         action=action,
     ) is not None:
         relation_context = replace(relation_context, uses_customs_house=True)
-
-    if wagon_yard_free_hire is not None and wagon_yard_free_hire.target_was_temporary_added:
-        state_for_sow = _state_without_temporary_active_building(
-            state_for_sow,
-            player=player,
-            building_id=wagon_yard_free_hire.target_building_id,
-        )
 
     player_vector = state_for_sow.player_vector(player)
     sowed_vector = _sow_vector_with_optional_city_kogge(

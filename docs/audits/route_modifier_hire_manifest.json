@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 329,
-    "turn_steps": 329
+    "legal_actions": 336,
+    "turn_steps": 336
   },
-  "corpus_scenario_count": 329,
+  "corpus_scenario_count": 336,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -6973,6 +6973,64 @@
         ]
       },
       "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 3,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "scriptorium",
+          "customs_house"
+        ],
+        "target_hire_step_count": 4,
+        "turn_steps_count": 6
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 20
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_is_one_per_turn_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 3,
+        "offers_target_hire_step": true,
+        "target_hire_step_building_ids": [
+          "scriptorium",
+          "customs_house"
+        ],
+        "target_hire_step_count": 2,
+        "turn_steps_count": 3
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 4
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [
+          "target_hire_steps"
+        ],
+        "turn_steps": [
+          "target_hire_steps"
+        ]
+      },
+      "capture_files": {
         "legal_actions": "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "turn_steps": "wagon_yard_active_free_hire_market_bank_ordination_001.txt"
       },
@@ -7005,11 +7063,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_brewery_001.json"
     },
@@ -7047,6 +7105,28 @@
         "turn_steps": []
       },
       "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_dormitory_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_dormitory_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 3,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 1
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 2
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_dormitory_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
         "legal_actions": "wagon_yard_active_free_hire_market_grain_store_001.txt",
         "turn_steps": "wagon_yard_active_free_hire_market_grain_store_001.txt"
       },
@@ -7055,11 +7135,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_grain_store_001.json"
     },
@@ -7073,15 +7153,15 @@
         "turn_steps": "wagon_yard_active_free_hire_market_guild_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 6,
+        "legal_actions_count": 3,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_guild_001.json"
     },
@@ -7099,13 +7179,79 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
+        "turn_steps_count": 1
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 2
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_indulgences_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_inquisition_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_inquisition_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 5,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 8
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 9
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_inquisition_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_kogge_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_kogge_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 14,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
         "turn_steps_count": 0
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
         "states_examined": 1
       },
-      "scenario": "scenarios/wagon_yard_active_free_hire_market_indulgences_001.json"
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_kogge_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_hire_market_library_001.txt",
+        "turn_steps": "wagon_yard_active_free_hire_market_library_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 5,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_market_library_001.json"
     },
     {
       "capture_file_groups": {
@@ -7171,11 +7317,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_stone_yard_001.json"
     },
@@ -7193,11 +7339,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_market_taxation_merchant_001.json"
     },
@@ -7215,11 +7361,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 0
+        "turn_steps_count": 1
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 1
+        "states_examined": 2
       },
       "scenario": "scenarios/wagon_yard_active_free_hire_opponent_brewery_001.json"
     },
@@ -7293,13 +7439,35 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
+        "turn_steps_count": 1
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 2
+      },
+      "scenario": "scenarios/wagon_yard_active_free_hire_opponent_taxation_merchant_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "wagon_yard_active_free_or_paid_hire_market_kogge_001.txt",
+        "turn_steps": "wagon_yard_active_free_or_paid_hire_market_kogge_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 25,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
         "turn_steps_count": 0
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
         "states_examined": 1
       },
-      "scenario": "scenarios/wagon_yard_active_free_hire_opponent_taxation_merchant_001.json"
+      "scenario": "scenarios/wagon_yard_active_free_or_paid_hire_market_kogge_001.json"
     },
     {
       "capture_file_groups": {
@@ -7435,11 +7603,11 @@
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
-        "turn_steps_count": 1
+        "turn_steps_count": 2
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 2
+        "states_examined": 3
       },
       "scenario": "scenarios/wagon_yard_not_live_no_modifier_001.json"
     },
@@ -7471,8 +7639,8 @@
     }
   ],
   "scope": {
-    "baseline_affected_scenario_count": 28,
-    "current_capture_snapshot_affected_scenario_count": 14,
+    "baseline_affected_scenario_count": 30,
+    "current_capture_snapshot_affected_scenario_count": 16,
     "current_capture_snapshot_matches_reviewed_baseline": false,
     "expected_changed_capture_files": {
       "legal_actions": [
@@ -7496,6 +7664,8 @@
         "scriptorium_hire_market_majority_selected_duty_001.txt",
         "scriptorium_hire_opponent_majority_selected_duty_001.txt",
         "stone_yard_buy_then_construct_001.txt",
+        "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt",
+        "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
@@ -7526,6 +7696,8 @@
         "scriptorium_hire_market_majority_selected_duty_001.txt",
         "scriptorium_hire_opponent_majority_selected_duty_001.txt",
         "stone_yard_buy_then_construct_001.txt",
+        "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt",
+        "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
@@ -7708,6 +7880,8 @@
         "scriptorium_hire_market_majority_selected_duty_001.txt",
         "scriptorium_hire_opponent_majority_selected_duty_001.txt",
         "stone_yard_buy_then_construct_001.txt",
+        "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt",
+        "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
@@ -7757,6 +7931,8 @@
         "scriptorium_hire_market_majority_selected_duty_001.txt",
         "scriptorium_hire_opponent_majority_selected_duty_001.txt",
         "stone_yard_buy_then_construct_001.txt",
+        "wagon_yard_active_free_hire_beside_a_paid_hire_001.txt",
+        "wagon_yard_active_free_hire_is_one_per_turn_001.txt",
         "wagon_yard_active_free_hire_market_bank_ordination_001.txt",
         "wagon_yard_active_free_hire_market_customs_house_001.txt",
         "wagon_yard_active_free_hire_market_scriptorium_001.txt",
@@ -9902,7 +10078,7 @@
     "overlap_with_target_hire_step_group": [
       "scenarios/deep_round_eighteen_seed_seven_two_player_001.json"
     ],
-    "union_with_target_hire_step_group_scenario_count": 47
+    "union_with_target_hire_step_group_scenario_count": 49
   },
   "target_building_ids": [
     "kogge",

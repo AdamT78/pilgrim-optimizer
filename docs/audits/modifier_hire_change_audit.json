@@ -239,9 +239,9 @@
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 15,
-        "full_turn_action_count": 25,
-        "uses_effect_count": 10
+        "does_not_use_effect_count": 24,
+        "full_turn_action_count": 40,
+        "uses_effect_count": 16
       },
       "building_id": "scriptorium",
       "building_name": "Scriptorium",
@@ -258,13 +258,13 @@
       },
       "same_frontier_opt_out": {
         "classification": "improving",
-        "declining_full_turn_action_count": 15,
-        "frontier_count": 5,
+        "declining_full_turn_action_count": 24,
+        "frontier_count": 8,
         "no_opt_out_frontier_count": 0,
-        "opt_out_frontier_count": 5
+        "opt_out_frontier_count": 8
       },
       "standalone_hire_step": {
-        "scenario_count": 5,
+        "scenario_count": 8,
         "scenarios": [
           {
             "after_committing_standalone_hire": {
@@ -404,6 +404,216 @@
               "hire_payment": "silver",
               "source": "player_two",
               "step_id": "turn_step:building_activation:scriptorium:from:player_two:pay:silver"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [
+                null
+              ],
+              "full_turn_action_count": 5,
+              "uses_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "uses_effect_count": 2
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 2,
+              "only_through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 5,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+            "standalone_hire_step": {
+              "hire_payment": null,
+              "source": "market",
+              "step_id": "turn_step:building_activation:scriptorium:from:market"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [
+                null
+              ],
+              "full_turn_action_count": 5,
+              "uses_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "uses_effect_count": 2
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 2,
+              "only_through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 5,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+            "standalone_hire_step": {
+              "hire_payment": "wheat",
+              "source": "market",
+              "step_id": "turn_step:building_activation:scriptorium:from:market:pay:wheat"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [
+                null
+              ],
+              "full_turn_action_count": 5,
+              "uses_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "uses_effect_count": 2
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 2,
+              "only_through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 5,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
+            "standalone_hire_step": {
+              "hire_payment": null,
+              "source": "market",
+              "step_id": "turn_step:building_activation:scriptorium:from:market"
             }
           },
           {
@@ -617,32 +827,34 @@
             }
           }
         ],
-        "step_count": 5
+        "step_count": 8
       },
       "standalone_step_removal_safety": {
         "all_only_through_step_actions_use_the_effect": true,
         "comparison_basis": "sum of per-scenario FullTurnAction action_id sets",
-        "only_through_step_action_count": 10,
-        "only_through_step_effect_action_count": 10,
+        "only_through_step_action_count": 16,
+        "only_through_step_effect_action_count": 16,
         "only_through_step_unused_action_count": 0,
         "only_without_step_action_count": 0,
         "safe_without_first_adding_inline_actions": false,
         "scenarios_with_only_through_step_actions": [
           "scenarios/scriptorium_hire_market_majority_selected_duty_001.json",
           "scenarios/scriptorium_hire_opponent_majority_selected_duty_001.json",
+          "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+          "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
           "scenarios/wagon_yard_active_free_hire_market_scriptorium_001.json",
           "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
           "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
         ],
-        "shared_action_count": 15,
-        "through_step_action_count": 25,
-        "without_step_action_count": 15
+        "shared_action_count": 24,
+        "through_step_action_count": 40,
+        "without_step_action_count": 24
       }
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 107,
-        "full_turn_action_count": 143,
+        "does_not_use_effect_count": 116,
+        "full_turn_action_count": 152,
         "uses_effect_count": 36
       },
       "building_id": "customs_house",
@@ -660,13 +872,13 @@
       },
       "same_frontier_opt_out": {
         "classification": "improving",
-        "declining_full_turn_action_count": 167,
-        "frontier_count": 8,
+        "declining_full_turn_action_count": 176,
+        "frontier_count": 11,
         "no_opt_out_frontier_count": 0,
-        "opt_out_frontier_count": 8
+        "opt_out_frontier_count": 11
       },
       "standalone_hire_step": {
-        "scenario_count": 8,
+        "scenario_count": 11,
         "scenarios": [
           {
             "after_committing_standalone_hire": {
@@ -1576,6 +1788,177 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [],
+              "full_turn_action_count": 3,
+              "uses_effect_action_ids": [],
+              "uses_effect_count": 0
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 0,
+              "only_through_step_action_ids": [],
+              "only_through_step_effect_action_ids": [],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 3,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+            "standalone_hire_step": {
+              "hire_payment": null,
+              "source": "market",
+              "step_id": "turn_step:building_activation:customs_house:from:market"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [],
+              "full_turn_action_count": 3,
+              "uses_effect_action_ids": [],
+              "uses_effect_count": 0
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 0,
+              "only_through_step_action_ids": [],
+              "only_through_step_effect_action_ids": [],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 3,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+            "standalone_hire_step": {
+              "hire_payment": "wheat",
+              "source": "market",
+              "step_id": "turn_step:building_activation:customs_house:from:market:pay:wheat"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "does_not_use_effect_count": 3,
+              "effect_source_values": [],
+              "full_turn_action_count": 3,
+              "uses_effect_action_ids": [],
+              "uses_effect_count": 0
+            },
+            "full_turn_action_outcome_comparison": {
+              "only_through_step_action_count": 0,
+              "only_through_step_action_ids": [],
+              "only_through_step_effect_action_ids": [],
+              "only_through_step_unused_action_ids": [],
+              "only_without_step_action_count": 0,
+              "only_without_step_action_ids": [],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "through_step_action_count": 3,
+              "through_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "without_step_action_count": 3,
+              "without_step_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ]
+            },
+            "same_frontier_opt_out": {
+              "classification": "improving",
+              "declining_full_turn_action_count": 3,
+              "declining_full_turn_action_ids": [
+                "turn:sow:1:2:duty:2:action:clerical_devotion",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:tithe:gain:silver"
+              ],
+              "full_turn_action_count": 3
+            },
+            "scenario": "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
+            "standalone_hire_step": {
+              "hire_payment": null,
+              "source": "market",
+              "step_id": "turn_step:building_activation:customs_house:from:market"
+            }
+          },
+          {
+            "after_committing_standalone_hire": {
+              "does_not_use_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
@@ -1890,7 +2273,7 @@
             }
           }
         ],
-        "step_count": 8
+        "step_count": 11
       },
       "standalone_step_removal_safety": {
         "all_only_through_step_actions_use_the_effect": true,
@@ -1906,17 +2289,17 @@
           "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
           "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json"
         ],
-        "shared_action_count": 107,
-        "through_step_action_count": 143,
-        "without_step_action_count": 167
+        "shared_action_count": 116,
+        "through_step_action_count": 152,
+        "without_step_action_count": 176
       }
     }
   ],
   "capture_scenario_counts": {
-    "legal_actions": 320,
-    "turn_steps": 329
+    "legal_actions": 327,
+    "turn_steps": 336
   },
-  "corpus_scenario_count": 329,
+  "corpus_scenario_count": 336,
   "generated_by": "python3 tools/audits/modifier_hire_change_audit.py",
   "limitations": [
     "The manifest measures each scenario's initial state, exactly as the two capture scripts do. It does not walk later turns or action results.",
@@ -1931,25 +2314,27 @@
   },
   "predicted_capture_impact_if_inline_hire_and_use_replaces_the_step": {
     "legal_actions": {
-      "predicted_changed_file_count": 9,
+      "predicted_changed_file_count": 11,
       "predicted_changed_scenarios": [
         "scenarios/customs_house_hire_market_taxation_majority_001.json",
         "scenarios/customs_house_hire_opponent_taxation_majority_001.json",
         "scenarios/scriptorium_hire_market_majority_selected_duty_001.json",
         "scenarios/scriptorium_hire_opponent_majority_selected_duty_001.json",
+        "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+        "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
         "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
         "scenarios/wagon_yard_active_free_hire_market_scriptorium_001.json",
         "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json",
         "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
         "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
       ],
-      "predicted_unchanged_file_count": 311,
+      "predicted_unchanged_file_count": 316,
       "rough_change": "add source-bearing modifier-use FullTurnAction variants for the currently post-step-only effect choices; existing non-hire actions remain",
-      "total_capture_file_count": 320
+      "total_capture_file_count": 327
     },
     "prediction_basis": "current initial-state offers and the effect-use actions visible only after their standalone step; this is a computed scope, not an observed hypothetical diff",
     "turn_steps": {
-      "predicted_changed_file_count": 13,
+      "predicted_changed_file_count": 15,
       "predicted_changed_scenarios": [
         "scenarios/bank_hire_market_construct_substitution_001.json",
         "scenarios/customs_house_hire_market_taxation_majority_001.json",
@@ -1959,16 +2344,18 @@
         "scenarios/scriptorium_hire_market_majority_selected_duty_001.json",
         "scenarios/scriptorium_hire_opponent_majority_selected_duty_001.json",
         "scenarios/stone_yard_buy_then_construct_001.json",
+        "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+        "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
         "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
         "scenarios/wagon_yard_active_free_hire_market_scriptorium_001.json",
         "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json",
         "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
         "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
       ],
-      "predicted_unchanged_file_count": 316,
-      "removed_standalone_activation_step_count": 13,
+      "predicted_unchanged_file_count": 321,
+      "removed_standalone_activation_step_count": 19,
       "rough_change": "remove one paid target BuildingActivationStep per offer; Bank's free Wagon Yard step stays",
-      "total_capture_file_count": 329
+      "total_capture_file_count": 336
     }
   }
 }

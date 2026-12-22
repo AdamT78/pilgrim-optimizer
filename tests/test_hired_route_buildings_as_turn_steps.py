@@ -115,11 +115,16 @@ def test_route_building_fields_are_present_if_and_only_if_the_route_requires_the
                 if building_id is not None
             }
             payments = dict(action.hire_payments)
+            # EVERY HIRED ROUTE BUILDING IS PAID FOR, OR THE ONE THE WAGON YARD SETTLED. A free
+            # hire is a hire with no payment recorded, so the action names the source and leaves
+            # `hire_payments` empty for that one building; everything else it calls a hire still
+            # has to say what it paid.
+            settled_free = {action.free_hire_target_building_id} - {None}
             assert {
                 building_id
                 for building_id, source_label in route_hire_sources.items()
                 if source_label not in (None, "own_active")
-            } == set(payments) & set(ROUTE_BUILDINGS)
+            } == (set(payments) | settled_free) & set(ROUTE_BUILDINGS)
             checked += 1
 
     # This is every current initial corpus action, including playtests; keep the property a

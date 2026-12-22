@@ -15,12 +15,15 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
     rows = manifest.collect_capture_snapshot_rows()
     target_rows = tuple(row for row in rows if row.offered_building_ids)
 
-    assert len(rows) == 329
+    assert len(rows) == 336
     assert {row.scenario_path for row in target_rows} < set(manifest.SCOPED_SCENARIO_PATHS)
     # 14, TWO FEWER SINCE THE WAGON YARD LEFT EVERY HIRE WINDOW. Two of the sixteen were its own
     # hire offered from a market and from an opponent; paying for the building whose effect is not
     # paying was a move nobody should make, so it is not offered. See NOT_HIRED_AT_ALL.
-    assert len(target_rows) == 14
+    #
+    # AND BACK TO 16 WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: the two positions written for
+    # that change each put target buildings on the market, so each is a row here.
+    assert len(target_rows) == 16
     assert not {
         building_id
         for row in target_rows
@@ -40,7 +43,7 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
     payload = json.loads(manifest.output_path().read_text(encoding="utf-8"))
     rows = payload["scenarios"]
 
-    assert len(rows) == 329
+    assert len(rows) == 336
     assert any(row["reachable_committed_step_scan"]["states_examined"] > 1 for row in rows)
     observed = {
         row["scenario"]: row["reachable_committed_step_scan"]["additional_target_hire_windows"]
@@ -55,7 +58,7 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
     # which is the thing this manifest was written to find. The Wagon Yard cannot be hired any
     # more, so that walk has nothing to walk through and the set is empty.
     #
-    # EMPTY IS STILL AN ANSWER AND IS ASSERTED AS ONE. The scan runs over all 329 scenarios and
+    # EMPTY IS STILL AN ANSWER AND IS ASSERTED AS ONE. The scan runs over all 336 scenarios and
     # examines more than one state in some of them -- the line above says so -- so this is "the
     # scan looked and found none", not "the scan stopped running".
     assert observed == {}
@@ -69,8 +72,8 @@ def test_manifest_records_capture_coverage_and_limitations() -> None:
         if row["scenario"] == "scenarios/playtest/movement_2p.json"
     )
 
-    assert payload["corpus_scenario_count"] == 329
-    assert payload["capture_scenario_counts"] == {"legal_actions": 329, "turn_steps": 329}
+    assert payload["corpus_scenario_count"] == 336
+    assert payload["capture_scenario_counts"] == {"legal_actions": 336, "turn_steps": 336}
     assert movement["capture_files"] == {
         "legal_actions": "movement_2p.txt",
         "turn_steps": "movement_2p.txt",
@@ -284,12 +287,15 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     # those seats held a single wheat and the Merchant priced its hire in wheat, so paying for the
     # Mill left nothing to give; the Mill no longer lets a seat name wheat it does not hold, so no
     # sow-carried hire stands there any more. They fell out of the overlap and out of the later
-    # windows together, which is why the union is still 47: the group lost two and the overlap
+    # windows together, which is why the union was still 47: the group lost two and the overlap
     # lost the same two.
+    #
+    # AND 47 TO 49 WHEN THE FREE HIRE BECAME ANY LIVE BUILDING, which is the two new positions
+    # joining the target group; the overlap is untouched because neither carries a sow hire.
     assert set(group["overlap_with_target_hire_step_group"]) == {
         "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
     }
-    assert group["union_with_target_hire_step_group_scenario_count"] == 47
+    assert group["union_with_target_hire_step_group_scenario_count"] == 49
     assert set(later) == {
         "scenarios/bank_hire_market_construct_substitution_001.json",
         "scenarios/deep_round_eighteen_seed_seven_two_player_001.json",
@@ -309,8 +315,8 @@ def test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows()
     (
         (manifest.SOW_CARRIED_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 20),
         (manifest.SOW_CARRIED_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 20),
-        (manifest.UNION_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 47),
-        (manifest.UNION_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 47),
+        (manifest.UNION_HIRE_GROUP, manifest.LEGAL_ACTIONS_CAPTURE, 49),
+        (manifest.UNION_HIRE_GROUP, manifest.TURN_STEPS_CAPTURE, 49),
     ),
 )
 def test_capture_file_change_helper_accepts_each_sow_scope_group(

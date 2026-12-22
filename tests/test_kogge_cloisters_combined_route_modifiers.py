@@ -411,12 +411,18 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # with them: 308 positions now against 302, and the 21 still excluded are the ones offering
     # one of the other four. No position offers more turns than it did; six more positions are
     # being counted.
-    assert sum(legacy_counts.values()) == 7558, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7558"
+    #
+    # AND BY FORTY-NINE WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: 7558 to 7607 and 6880 to
+    # 6929. A hire the Wagon Yard settles is offered beside the hires the player pays for rather
+    # than in place of them, so a seat holding silver and an unspent Wagon Yard has both to
+    # choose between where it used to have only the free one; and the free hire now reaches the
+    # routes, the trades and the relocations, which the list of nine never named.
+    assert sum(legacy_counts.values()) == 7607, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7607"
         % sum(legacy_counts.values())
     )
-    assert sum(current_counts.values()) == 6880, (
-        "the corpus offers a different number of turns: %d against 6880"
+    assert sum(current_counts.values()) == 6929, (
+        "the corpus offers a different number of turns: %d against 6929"
         % sum(current_counts.values())
     )
 

@@ -64,6 +64,10 @@ ROUTE_HIRE_BUILDING_IDS = ("kogge", "cloisters")
 # This is a deliberately fixed pre-refactor boundary, not a fresh prediction from the changed
 # engine.  The next branch must compare its capture diff to this reviewed baseline before it
 # updates the current-state portion of the generated manifest.
+#
+# TWO POSITIONS JOINED IT WHEN THE FREE HIRE BECAME ANY LIVE BUILDING. Both were written for that
+# change and both put a target building on the market, so the boundary has to name them or the
+# guard below stops being a subset check.
 SCOPED_SCENARIO_PATHS = (
     "scenarios/bank_hire_market_construct_substitution_001.json",
     "scenarios/bank_hire_market_ordination_001.json",
@@ -85,6 +89,8 @@ SCOPED_SCENARIO_PATHS = (
     "scenarios/scriptorium_hire_market_majority_selected_duty_001.json",
     "scenarios/scriptorium_hire_opponent_majority_selected_duty_001.json",
     "scenarios/stone_yard_buy_then_construct_001.json",
+    "scenarios/wagon_yard_active_free_hire_beside_a_paid_hire_001.json",
+    "scenarios/wagon_yard_active_free_hire_is_one_per_turn_001.json",
     "scenarios/wagon_yard_active_free_hire_market_bank_ordination_001.json",
     "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
     "scenarios/wagon_yard_active_free_hire_market_scriptorium_001.json",

@@ -2056,8 +2056,13 @@ def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
     own_scriptorium = load_scenario(
         str(SCENARIOS / "scriptorium_active_majority_selected_duty_001.json")
     )
+    # THE FREE HIRE IS AN OPTION ON A TURN ONLY WHERE THE TURN CARRIES THE HIRE. The Guild used
+    # to stand here, and its free hire is a committed step now -- the step hires and activates it
+    # in one press, which is what `turn_steps` offers. The Kogge's hire belongs to the sow, so it
+    # is still a combination step the server writes, and this position can afford either way of
+    # taking it so the decline is on offer beside it.
     wagon_yard = load_scenario(
-        str(SCENARIOS / "wagon_yard_active_free_hire_market_guild_001.json")
+        str(SCENARIOS / "wagon_yard_active_free_or_paid_hire_market_kogge_001.json")
     )
     hired_scriptorium = load_scenario(
         str(SCENARIOS / "scriptorium_hire_market_majority_selected_duty_001.json")
@@ -2102,7 +2107,7 @@ def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
             "clerical_devotion",
             state=after_hire,
         ),
-        "wagon_yard": options_at(wagon_yard, "clerical_devotion"),
+        "wagon_yard": options_at(wagon_yard, "build_roads_deferred"),
     } == {
         "own_scriptorium": [
             {
@@ -2139,8 +2144,8 @@ def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
                 "prompt": "player_one: Choose whether to use the Wagon Yard's free hire.",
             },
             {
-                "value": "free_hire:wagon_yard:guild:market",
-                "label": "Use the Wagon Yard to hire Guild from the market for free",
+                "value": "free_hire:wagon_yard:kogge:market",
+                "label": "Use the Wagon Yard to hire Kogge from the market for free",
                 "prompt": "player_one: Choose whether to use the Wagon Yard's free hire.",
             },
         ],
@@ -2148,14 +2153,16 @@ def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
 
 
 def test_wagon_yard_option_list_keeps_distinct_non_null_bundles() -> None:
+    """THE GUILD USED TO STAND HERE and its free hire is a committed step now, so the Kogge --
+    whose hire the sow carries -- is the position that still puts a free hire on a turn."""
     scenario = load_scenario(
-        str(SCENARIOS / "wagon_yard_active_free_hire_market_guild_001.json")
+        str(SCENARIOS / "wagon_yard_active_free_or_paid_hire_market_kogge_001.json")
     )
     actions = [
         action
         for action in legal_actions(scenario.state, scenario.config)
         if isinstance(action, FullTurnAction)
-        and action.resolution is TurnResolutionType.CLERICAL_DEVOTION
+        and action.resolution is TurnResolutionType.BUILD_ROADS_DEFERRED
     ]
     declined = next(
         action for action in actions if action.free_hire_enabler_building_id is None
@@ -2183,8 +2190,8 @@ def test_wagon_yard_option_list_keeps_distinct_non_null_bundles() -> None:
     }) == (
         {
             "free_hire:decline",
-            "free_hire:wagon_yard:guild:market",
-            "free_hire:wagon_yard:guild:player_two",
+            "free_hire:wagon_yard:kogge:market",
+            "free_hire:wagon_yard:kogge:player_two",
         },
         [1, 1, 1],
         {()},
@@ -2231,7 +2238,7 @@ def test_every_unresolved_field_has_server_written_player_text(
                 if not isinstance(text, str) or not text:
                     unnamed.append((scenario_path.name, field))
 
-    assert scenarios_checked == 329, "the player-wording check no longer walks the full corpus"
+    assert scenarios_checked == 336, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact

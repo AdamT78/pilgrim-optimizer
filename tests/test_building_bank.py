@@ -494,7 +494,6 @@ def test_paid_bank_hire_outcomes_are_atomic_and_the_paid_non_use_outcomes_are_re
                 scenario.config,
                 allow_scriptorium_modifier=True,
                 allow_customs_house_modifier=True,
-                allow_wagon_yard_modifier=True,
                 allow_bank_modifier=False,
                 uses_scriptorium_effective_counts=False,
                 uses_customs_house_taxation_override=False,
