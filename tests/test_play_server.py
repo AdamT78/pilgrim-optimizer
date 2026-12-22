@@ -2198,6 +2198,50 @@ def test_wagon_yard_option_list_keeps_distinct_non_null_bundles() -> None:
     )
 
 
+def test_the_browser_guards_free_hire_position_still_offers_both_answers() -> None:
+    """THE PAYLOAD HALF OF `test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers`.
+
+    That guard drives a real page and so runs only where Playwright has a browser, which is CI and
+    not the machine this engine is usually changed on. Every time it broke it broke for a reason
+    that was already visible in the payload -- the position stopped offering one of the two
+    answers -- and the round trip to find that out was a CI run. This asks the payload the same
+    question in the fast lane: the two answers are on offer for that resolution, each narrows to
+    one action, and neither leaves a field unanswered.
+
+    It does not replace the browser guard, which checks that both are LAID OUT and that pressing
+    each commits the action it names. It stops the browser guard being the first to notice that
+    the position moved.
+
+    Falsify: point it at a position offering only the free hire; the decline goes missing.
+    """
+    scenario = load_scenario(
+        str(SCENARIOS / "wagon_yard_active_free_or_paid_hire_market_kogge_001.json")
+    )
+    candidates = [
+        candidate
+        for candidate in play_server.turn_candidates(scenario.state, scenario.config)
+        if any(
+            step["kind"] == "resolution" and step["value"] == "build_roads_deferred"
+            for step in candidate["steps"]
+        )
+    ]
+    answered = {
+        str(step["value"]): candidate
+        for candidate in candidates
+        for step in candidate["steps"]
+        if step["kind"] == "combination" and str(step["value"]).startswith("free_hire:")
+    }
+
+    assert set(answered) == {
+        "free_hire:decline",
+        "free_hire:wagon_yard:kogge:market",
+    }
+    for value, candidate in answered.items():
+        assert candidate["variants"] == 1, value
+        assert tuple(candidate["unresolved"]) == (), value
+        assert candidate["action_id"], value
+
+
 def test_no_refused_candidate_names_a_decided_field(corpus_actions, playtest_actions) -> None:
     decided_field_blocked: list[tuple[str, tuple[str, ...], int]] = []
     for scenario_path, scenario, actions in _all_corpus_actions(corpus_actions, playtest_actions):
