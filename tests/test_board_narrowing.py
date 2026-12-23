@@ -383,7 +383,9 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
         "construct_building_and_road_deferred": 68,
         "ordinations that mix kinds, now reachable": 37,
     }, dict(counted)
-    assert offers == 7182, offers
+    # 7182 to 7186 with the two Confession Box scenarios that pin the round end taking the
+    # Merchant's named resource and nothing else: four turns of their own, no change in kind.
+    assert offers == 7186, offers
 
 
 @needs_node

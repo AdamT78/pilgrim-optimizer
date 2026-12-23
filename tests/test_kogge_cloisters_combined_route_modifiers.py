@@ -429,12 +429,16 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # longer sees it. Nothing a player can do was lost -- see the manifest, which records the
     # steps those turns moved behind. 7645 to 7666 with the five positions written for the
     # Bank's silver, which bring their own turns.
-    assert sum(legacy_counts.values()) == 7666, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7666"
+    # 7666 to 7670 with the two Confession Box scenarios written for the round end's flat
+    # price, which bring four turns of their own.
+    assert sum(legacy_counts.values()) == 7670, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7670"
         % sum(legacy_counts.values())
     )
-    assert sum(current_counts.values()) == 6988, (
-        "the corpus offers a different number of turns: %d against 6988"
+    # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
+    # price the round end charges, which no reading of a turn's offers can tell apart.
+    assert sum(current_counts.values()) == 6992, (
+        "the corpus offers a different number of turns: %d against 6992"
         % sum(current_counts.values())
     )
 
