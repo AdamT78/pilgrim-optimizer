@@ -1606,6 +1606,134 @@ walking with it — has not been played end to end, because the turn player cann
 and cannot press the sow's own confirm. Those are the same piece of work, and until it is done a
 sweep cannot reach a Cloisters holder's turn at all.
 
+## A turn that cannot be taken: the acolyte shortage
+
+> If, at the start of a player's turn, they have no acolytes in the city or on Duties and therefore
+> cannot execute the move element of their turn, they must 'Oblate'. Either, move 1 acolyte from the
+> abbey to the city, or, if the abbey is empty, move 1 serf from the village to the abbey, paying no
+> grain. This ends their turn.
+
+Until December 2026 the engine answered such a seat with an empty tuple. A reachability sweep over
+the corpus found four positions where `legal_actions` offered nothing at all: one was game over and
+correctly silent, and the other three were live seats the engine could not give a turn to. That
+count is now one.
+
+**The rule lives in `pilgrim/rules/shortage.py` and nowhere else.** `seat_is_short` is one number --
+nothing anywhere on the nine mancala positions, which are the City and the eight Duty tiles, so the
+rulebook's "no acolytes in the city or on Duties" needs no second reading. Committed acolytes do not
+count and that is the rule rather than an oversight: a seat with four at the alms table still cannot
+sow, so it IS short. `oblate_outcome` returns the one answer the rule settles on, and `apply_oblate`
+performs it.
+
+**It is the Ordination's two steps with the grain waived.** Ordain already moves a serf from the
+village to the abbey; mission moves an acolyte from the abbey to the City; each costs a wheat. The
+Oblate is those same two movements, chosen by the abbey rather than by the player, and free. The
+"paying no grain" clause is the one that matters, because an ordination step refuses outright at
+zero wheat and a seat in shortage is usually a seat with nothing.
+
+### The seat chooses nothing, so nothing is offered
+
+"Either ... or, if the abbey is empty" is a CONDITION AND NOT AN OFFER. An acolyte in the abbey must
+be the one that moves, and only an empty abbey reaches the village. So the rule settles both halves
+-- whether, and which -- and the first shape this was built in, an `OblateAction` the player
+submitted, asked somebody to confirm an answer they had never given. It cost two presses for a turn
+in which nothing was chosen.
+
+**A seat that cannot sow now finds its turn already spent and the end of it waiting.** One press,
+and it is the confirm. The press itself costs no code: `legal_actions` has always answered a
+committed resolution with End Turn.
+
+### Settled at the funnel, not at the boundaries
+
+A turn is handed over in at least three places -- the ordinary advance in `pilgrim.rules.timing`,
+the round end's First Player marker, and the start-player selection that follows it. Installing the
+rule at each is the shape of bug `TurnProgress.hired_buildings` documents at length, where the next
+boundary added is the one that forgets.
+
+**Every one of them returns through `apply_action`, so the question is asked once, there.** A blank
+`TurnProgress` and a seat that cannot sow is a turn that has just begun and cannot be taken. The
+blank progress is the engine's own existing answer to "where did this turn start" -- see
+`_untouched_turn` in `pilgrim.io.transcript` -- so no new fact was invented to carry it. And it
+cannot fire twice on one turn, because the Oblate it applies leaves its own event behind and a turn
+carrying an event is no longer blank.
+
+### Two doors, and only one of them is reachable
+
+A loaded position is handed a turn by nothing, so a scenario written with a short seat mid-turn
+never passes the funnel. `legal_actions` still answers those with the `OblateAction`, through the
+same `apply_oblate`. It is the only door such a position has, nothing reachable by play uses it, and
+nothing in the game loses acolytes yet -- so **today every shortage is of that kind, and the rule is
+unreachable through play.** It becomes live with the map, where actions can cost a seat its
+acolytes.
+
+### An empty abbey costs two turns
+
+The serf lands in the ABBEY, not the City. So the seat still has nobody in the City or on a Duty and
+is short again next turn -- when the abbey is no longer empty, so that turn moves the acolyte
+onward. Two turns to recover from an empty abbey, one from a stocked one, and it is deliberate.
+
+**The tempting bug is to be helpful and chain them into one**, which is why the guard plays a real
+round rather than asserting the rule, and why a mutation that carries the serf all the way to the
+City is one of the fourteen.
+
+### Nobody to oblate with
+
+The rulebook gives no branch for an empty abbey AND an empty village, because play is not expected
+to reach it. The seat is skipped and still presses, so no position is ever left with nothing to
+press. It is also, today, the ONLY shape the corpus contains: every one of the 222 seats with an
+empty City and Duties has an empty abbey and village too.
+
+### This ends their turn, and that is one line
+
+Ending the turn means the resolution is committed and `turn_steps` then offers nothing. That is one
+question at the top of `turn_steps` rather than a Library special case, so the conversions, the
+Guild, the Pulpit, the modifier hires and both relocations go with it. `turn_was_an_oblate` reads
+the answer off the turn's own event and stores nothing, for the reason given above.
+
+**It also settles the Pulpit, which was briefly open.** The Pulpit's card is "Ordain one serf from
+the village and move them to the abbey with no wheat cost" -- literally the empty-abbey Oblate, free
+-- so while the Oblate was an action a seat could use the Pulpit first and then Oblate that acolyte
+onward, turning the two-turn recovery into one. With the rule settled before the player can touch
+anything, there is no window in which to do it.
+
+### What the board is told
+
+The board cannot infer an Oblate. A turn spent this way has no action pressed and no sow walked, and
+absences are also what a turn spent some other way looks like. So `oblate_in_progress` reads the
+outcome off the engine's `ACOLYTE_SHORTAGE` event, `/actions.json` carries it, and the page reads it
+first in `endTurnWhyNot` -- before every test that starts from the leaf a walk reached, since an
+Oblate turn has no sow in it at all.
+
+The three sentences join the end-of-turn family, which is a generic press plus a reason clause, so
+they do not repeat the press:
+
+    the Oblate sent an Acolyte from your Abbey to the City    54
+    the Oblate moved a serf from your Village to your Abbey   55
+    the Oblate found nobody in your Abbey or Village          48
+
+all inside the 57 characters of the longest line the board already publishes. The origins are named
+rather than implied, ruled on in December 2026: the shorter forms lose nothing strictly, since a
+serf can only come from the Village and an Acolyte can only reach the City from the Abbey on this
+turn, but the player is being told why a turn vanished and the movement is the whole explanation.
+
+### What it moved, and what that taught
+
+Two turn-count pins rose by three -- the three previously-silent positions, and nothing else -- and
+the route-modifier manifest moved the same three entries from zero offers to one. No legal turn
+changed.
+
+**Four guards elsewhere said "the next turn's record is blank" and meant "nothing of the turn that
+ended survives".** Those were the same statement until this rule existed. The corpus is full of
+placeholder second seats with no acolytes anywhere, so the rule spends their turns the moment they
+arrive, and the new turn's record often holds that seat's own Oblate. Each is now asked of the actor
+an event belongs to.
+
+**And one CLI pin moved because a dead seat no longer stops the game.**
+`taxation_merchant_resource_none_001` has such a seat, which previously had no legal action at all,
+so a solved line stopped there and the Merchant never advanced -- the "none" that test checked was
+partly an artefact of a game that could not continue. The claim was about the formatter, so it moved
+to a scenario at the same Merchant position where both seats can play.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
@@ -1865,6 +1993,23 @@ position reachable?" before the question "where is the bug?".
 ## Things that are easy to get wrong here
 
 Collected from being wrong about them, mostly in this repository's own history.
+
+**A turn with no action on offer is not always a bug, and was not always a rule.** Before the
+acolyte shortage existed, a seat with nobody in the City or on a Duty got an empty tuple from
+`legal_actions` and the board had nothing to draw. Three corpus positions were in that state and
+nothing complained, because an empty tuple reads as "this fixture is not about turns". If a position
+offers nothing now, the questions are whether the seat is short -- in which case the rule should have
+spent its turn -- and whether the game is over, which is the one honest silence.
+
+**Do not be helpful about the Oblate's two turns.** An empty abbey takes a serf as far as the abbey
+and no further, so the seat is short again next turn and only then reaches the City. Chaining the
+two into one turn is the obvious kindness and is wrong; it is pinned by a guard that plays a real
+round, and by a mutation.
+
+**A guard that says "the new turn's record is blank" is probably saying the wrong thing.** What
+almost every such guard means is "nothing of the turn that ended survives", and those were the same
+statement until a seat could arrive at a turn already spent. Four of them had to be rewritten on the
+day the shortage rule landed. Ask it of the actor an event belongs to.
 
 **The sow recordings hold whole turns, not sows.** The filenames say `duty_sow_offers_*`. The tree
 runs from a start-of-turn relocation through origin, route, any omission, the selected duty, and an

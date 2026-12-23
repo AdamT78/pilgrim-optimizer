@@ -1044,6 +1044,25 @@ Section 13 keeps the questions this file has argued with, answered and unanswere
 shorter and more boring: **what is built and not right, and what is built and not yet played.** It
 is written to be worked through and emptied.
 
+### No card can act on a turn the acolyte shortage spends
+
+A seat with nobody in the City or on a Duty cannot sow, so the rule spends its turn before the board
+is drawn -- see "A turn that cannot be taken" in the engine and UI overview. **Nothing is pressable
+on such a turn**, from either end of it: the resolution arrives already committed, so `turn_steps`
+answers with nothing, and that is one question at the top of it rather than a list of which cards to
+exclude.
+
+THE PULPIT IS WHY THIS IS WORTH SAYING OUT LOUD. Its card -- "Ordain one serf from the village and
+move them to the abbey with no {wheat} cost" -- is word for word the empty-abbey Oblate, free. While
+the Oblate was an action a seat submitted, a Pulpit holder could use the card first and then Oblate
+that acolyte onward to the City, collapsing the rule's two-turn recovery into one. Measured over the
+whole catalogue, six cards could act in a shortage before the rule was settled at the turn boundary:
+the four conversions, the Guild, and the Pulpit. None can now.
+
+AND THE TWO START-OF-TURN CARDS COULD NEVER HAVE HELPED ANYWAY, which was a happy accident and is
+now pinned. The Dormitory brings an acolyte back from a Duty and a short seat has none on Duties;
+the Inquisition sends one out of the City and a short seat has none in the City.
+
 ### The bolt is drawn on four cards where it can never light
 
 A held card carries the bolt when its own effect is an act — section 10. Nine cards qualify, and
