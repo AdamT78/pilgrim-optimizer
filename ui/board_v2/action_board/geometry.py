@@ -1737,31 +1737,44 @@ LINES = {
     # they agree in 154 of 176 positions and the offers take less in 22, where the turn's own
     # hire spends the silver first.
     "almsSpend": "spend up to %s",
+    # WHAT IS ON OFFER, IN THE PLAYER'S TWO WORDS FOR IT, AT BOTH ENDS OF THE TURN.
+    #
+    # USE AND HIRE, AND NEVER WHO HOLDS WHAT. Hiring is one act whatever the building and the
+    # stacks answer "which"; using is a different act per card and the cards answer it by being
+    # live rather than grey. Ownership is a price, and a price belongs on the card -- a line that
+    # said it needed one sentence per combination, which is how this one came to name Library
+    # three times over and never mention the Bank at all.
     "sowOpen": "Pick up Acolytes and Sow",
-    "sowOpenHire": "Pick up Acolytes and Sow, or Hire a Building",
+    "sowOpenUse": "Pick up Acolytes and Sow, or use a building",
+    "sowOpenHire": "Pick up Acolytes and Sow, or hire a building",
+    "sowOpenUseOrHire": "Pick up Acolytes and Sow, or use or hire a building",
     # AND THE END OF A TURN, IN THREE. The turn is over once a duty action or a tithe has been
     # chosen; what is left is the confirm, and whatever Library can still do for you.
     #
     # THREE AND NOT TWO, because "or hire Library" is wrong for a player who already owns it --
     # there is nothing to buy, and the board would be offering a purchase it would refuse. What
     # they get is the move itself.
+    #
+    # THE WAY OUT OF A CARD'S OPEN QUESTION, which is the only pressable word this board's
+    # status bar ever carries. A sow declines on the confirm; a card has no confirm while
+    # its question is open, and the mark that opened it is a corner the player has to find.
+    "cancelOpenQuestion": "Cancel",
     "endTurn": "Confirm End of Turn",
-    "endTurnHireLibrary": "Confirm End of Turn, or hire Library",
-    "endTurnUseLibrary": "Confirm End of Turn, or send one out from the City",
-    # AND A FOURTH, WHICH IS THE ONE SENTENCE TWELVE SITES WERE GOING TO SAY EACH.
+    "endTurnUse": "Confirm End of Turn, or use a building",
+    "endTurnHire": "Confirm End of Turn, or hire a building",
+    "endTurnUseOrHire": "Confirm End of Turn, or use or hire a building",
+    # AND THERE USED TO BE A FOURTH SAYING THE WINDOW WAS SHUT: "nothing more to hire this turn".
     #
-    # The line under a building's name answers "when can I have this?", and at the end of a turn
-    # the answer is "not this turn" for very nearly everything: measured over the 117 positions in
-    # scenarios/ that deal a full board, 10 to 12 of the 12 sites would print it together once the
-    # buildings have arrived, averaging 11.5 of 12 at round 13. A word that every site prints is
-    # wallpaper, and the thing it is describing is not a fact about any one building -- it is a
-    # fact about the MOMENT. So the sites fall silent and the moment says it once, here.
+    # IT WAS WRITTEN FOR A REAL MEASUREMENT. The line under a building's name answers "when can I
+    # have this?", and at the end of a turn the answer is "not this turn" for very nearly
+    # everything -- 10 to 12 of the 12 sites on a dealt board would print it together. A word
+    # every site prints is wallpaper, so the sites fell silent and the moment said it once here.
     #
-    # AND ONLY WHEN IT IS TRUE OF EVERYTHING. Three buildings besides Library may still be taken
-    # at the end of a turn -- Guild, Confession Box, Wagon Yard -- so this is gated on nothing at
-    # all being hireable rather than on Library alone, which is the gate the three lines above
-    # were written with and the reason the fourth could not simply be their else.
-    "endTurnNoHire": "Confirm End of Turn \u2014 nothing more to hire this turn",
+    # IT WENT WITH "HIRE" STOPPING BEING THE WHOLE STORY. The end of a turn offers trades,
+    # activations and the Library's move as well, so a sentence denying only hiring was denying
+    # the wrong thing -- and the cards go grey either way, so the board stops explaining the
+    # silence rather than saying something untrue about it. Ruled on in December 2026. If it
+    # reads as a shrug in play, the sentence to bring back is "nothing more to do this turn".
     # AND WHEN A TURN HAS BEEN CONFIRMED AND THE ENGINE STILL OFFERS NOTHING, which is a real
     # answer and not a failure. The board used to confirm the turn and do nothing visible at all:
     # no phase change, no tiles, no sentence. "Correct and silent" is indistinguishable from
@@ -1788,7 +1801,8 @@ LINES = {
     # AND THE SILENCE IS THE FIFTH ANSWER, not a gap where one is missing. A hire that is open NOW
     # is said by the press being there, a building that is already yours needs no answer, a
     # donated one says so in red, and at the end of a turn the closed windows are said once on the
-    # status line -- see endTurnNoHire. Four sentences and four reasons to say nothing.
+    # status line, which no longer says it at all. Four sentences, four reasons to say
+    # nothing, and one of them now says nothing twice over.
     #
     # SHORT ENOUGH FOR A 128px SITE AT --word-size, which is measured rather than hoped: the slot
     # is one line hanging below the site and the grid gives back exactly `roundDrop` for it, so a

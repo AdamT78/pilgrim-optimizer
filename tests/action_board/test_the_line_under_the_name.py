@@ -80,9 +80,9 @@ LINES = {
     "siteWhenRoundEnd": "End of round",
     "siteWhenNotThisTurn": "Not this turn",
     "endTurn": "Confirm End of Turn",
-    "endTurnHireLibrary": "Confirm End of Turn, or hire Library",
-    "endTurnUseLibrary": "Confirm End of Turn, or send one out from the City",
-    "endTurnNoHire": "Confirm End of Turn — nothing more to hire this turn",
+    "endTurnUse": "Confirm End of Turn, or use a building",
+    "endTurnHire": "Confirm End of Turn, or hire a building",
+    "endTurnUseOrHire": "Confirm End of Turn, or use or hire a building",
 }
 
 # A BOARD SMALL ENOUGH TO ASK THE QUESTION OF, with one building per shape of answer. The window
@@ -278,61 +278,51 @@ var GEO = {lines: __LINES__};
 var BUILDINGS = {endOfTurnEffect: ["library"], hiredOutsideATurn: ["confession_box"]};
 var S = {seat: 0};
 var WALK = {at: null, why: __WHY__};
-var LIB = {id: "library", name: "Library"};
-function buildingById(id){ return id === "library" ? LIB : null; }
-function inEffectFor(){ return __IN_EFFECT__; }
-function hireableNow(){ return __HIREABLE__; }
-function anythingHireable(){ return __ANYTHING__; }
+function anythingUsable(){ return __USABLE__; }
+function anythingHireable(){ return __HIREABLE__; }
+__OFFER_LINE__
 __END_TURN_LINE__
 """
 
 
-def _end(body, in_effect=False, hireable=False, anything=False, why=None):
+def _end(body, usable=False, hireable=False, why=None):
     pre = (_END_STUB
            .replace("__LINES__", json.dumps(LINES))
            .replace("__WHY__", json.dumps(why))
-           .replace("__IN_EFFECT__", json.dumps(in_effect))
+           .replace("__USABLE__", json.dumps(usable))
            .replace("__HIREABLE__", json.dumps(hireable))
-           .replace("__ANYTHING__", json.dumps(anything))
+           .replace("__OFFER_LINE__", _function(body, "offerLine"))
            .replace("__END_TURN_LINE__", _function(body, "endTurnLine")))
     return _node(pre, "endTurnLine()")
 
 
-def test_the_status_line_says_it_once_when_nothing_at_all_can_be_hired(body):
-    """Falsified by leaving the plain line there, which is the silence the sites now keep.
+def test_the_line_says_what_is_on_offer_and_never_who_holds_it(body):
+    """Falsified by a sentence that changes with ownership rather than with the offer.
 
-    The sites stop saying "Not this turn" at the end of a turn on the understanding that this
-    line says it for the board. If this clause goes, the fact is said nowhere at all and the
-    change has subtracted rather than moved.
+    IT USED TO NAME LIBRARY IN THREE FORMS -- hold it, hire it, or nothing -- which needed one
+    sentence per combination of holder and moment, and said nothing at all about the six other
+    buildings the end of a turn offers. Measured over the corpus that moment carries four trades,
+    two activations and the Library's move.
+
+    SO THE TWO WORDS ARE WHAT CAN BE DONE, AND OWNERSHIP IS A PRICE. Hiring is one act whatever
+    the card and the stacks say which; using is a different act per card and the cards say which
+    by being live. Four states, four sentences, and none of them asks who owns anything.
     """
-    assert _end(body) == LINES["endTurnNoHire"]
+    assert _end(body) == LINES["endTurn"]
+    assert _end(body, usable=True) == LINES["endTurnUse"]
+    assert _end(body, hireable=True) == LINES["endTurnHire"]
+    assert _end(body, usable=True, hireable=True) == LINES["endTurnUseOrHire"]
 
 
-def test_it_does_not_claim_nothing_is_hireable_while_something_is(body):
-    """Falsified by gating the fourth form on Library rather than on the whole board.
+def test_the_engines_reason_still_wins_over_all_four(body):
+    """Falsified by letting an offer clause hide the reason a confirmed turn changed nothing.
 
-    Three buildings besides Library sit in the engine's end_of_turn window -- Guild, Confession
-    Box and Wagon Yard -- so a line that asked only about Library would announce "nothing more to
-    hire" in the position where one of those is on offer. That is why this could not simply be
-    the else of the two Library clauses above it.
+    A turn that resolves and leaves the board as it was cannot be told apart from a press that
+    never registered -- which was reported, fairly, as the confirm being broken. The engine's own
+    reason is carried on the walk and comes first, whatever else is on offer.
     """
-    assert _end(body, anything=True) == LINES["endTurn"]
-
-
-def test_librarys_own_two_forms_are_untouched(body):
-    """Falsified by letting the new clause run before them.
-
-    The fourth form is a fallback and not a replacement: a Library you hold gets the move, and a
-    Library you can buy gets the price, exactly as before.
-
-    AND THE POSITION THAT TELLS THEM APART IS A LIBRARY ALREADY YOURS. Holding it is not the same
-    as being able to hire it, so a board where you own Library and nothing at all is on offer has
-    nothing hireable AND something to do -- and a fourth form placed above these two would take
-    the move away and say there was nothing left.
-    """
-    assert _end(body, in_effect=True, anything=False) == LINES["endTurnUseLibrary"]
-    assert _end(body, in_effect=True, anything=True) == LINES["endTurnUseLibrary"]
-    assert _end(body, hireable=True, anything=True) == LINES["endTurnHireLibrary"]
+    said = _end(body, usable=True, hireable=True, why="the Tithe leaves your Acolyte standing")
+    assert said == LINES["endTurn"] + " \u2014 the Tithe leaves your Acolyte standing", said
 
 
 # ------------------------------------------------------------------------- what the page wires up

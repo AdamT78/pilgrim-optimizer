@@ -4707,7 +4707,13 @@ def _the_wheel_as_a_ring(tmpl):
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
         _function(tmpl, "movingSteps"),
+        # THE ABBEY IS ONE OF THE PLACES THIS QUESTION MAY BE ANSWERED WITH, and the only
+        # one that is not a tile -- so its name and the lookup that serves both kinds of
+        # place are lifted here rather than stubbed, or the harness would be answering a
+        # different question from the page.
+        "var ABBEY = %s;" % _decl(tmpl, "ABBEY"),
         _function(tmpl, "movePlaces"),
+        _function(tmpl, "movePlaceKey"),
         _function(tmpl, "openTheMove"),
         _function(tmpl, "moveClick"),
         _function(tmpl, "closeTheMove"),
@@ -4841,6 +4847,88 @@ def test_a_relocation_is_asked_on_the_wheel_and_the_acolyte_comes_up_to_ask_it(t
         % (got["answerApartFromTheLift"],))
 
 
+def test_the_abbey_lights_on_the_acting_seats_board_and_no_other(tmpl):
+    """Falsified by a space lit on a board whose turn it is not.
+
+    THE SEAT SELECTOR CAN BE SHOWING SOMEBODY ELSE. A Library sends an acolyte to a Duty tile or
+    to the Abbey, and the Abbey is drawn in a column that the player may have switched to another
+    seat -- so a space lit without asking whose board this is would be an offer to a player who
+    cannot take it, on a turn that is not theirs.
+
+    IT IS THE SAME GATE ALLOCATION'S OWN SPACES USE, one line above, and deliberately so: two
+    questions asked of the same cell cannot test two different things about whose cell it is.
+
+    Falsify: light it for every seat; light it with no question open; take the press without the
+    question.
+    """
+    assert "seat.acting && space === ABBEY && MOVE && S.offers[ABBEY]" in tmpl, (
+        "the Abbey's offer is not gated on the acting seat, an open question and the offer")
+    assert 'if (offered) cell.addEventListener("click", function(){ moveClick(ABBEY); });' in tmpl, (
+        "the Abbey lights without taking the press, or takes it without being lit")
+    assert "#mine .pm-offer .pm-figs" in tmpl, "the Abbey's lit state has no drawing"
+    assert "animation:abbeyoffer var(--offer-beat)" in tmpl, (
+        "the Abbey does not breathe on the wheel's own beat")
+    assert "@media (prefers-reduced-motion:reduce)" in tmpl.split("#mine .pm-offer")[1][:600], (
+        "the Abbey keeps moving where the wheel would stop")
+
+
+@needs_node
+def test_the_abbey_is_named_wherever_a_sentence_says_where(tmpl):
+    """Falsified by "nowhere", which is what this said for as long as the Library has offered it.
+
+    placeName answers for the City and for the eight tiles and fell through to the slug for
+    anything else -- so a landing in the Abbey read "Put them down on nowhere". The preposition
+    moved with it: you put somebody down ON a tile and IN an Abbey, and "at" is the one word that
+    is wrong for neither.
+    """
+    pre = "\n".join([
+        "var CITY_SLOT = 'city';",
+        "var ABBEY = %s;" % _decl(tmpl, "ABBEY"),
+        "var GEO = {duties: [{slug: 'ordination', name: 'Ordination'}]};",
+        "function sowSlug(pos){ return pos === 0 ? CITY_SLOT : 'ordination'; }",
+        _function(tmpl, "placeName"),
+    ])
+    got = _node(pre, "({abbey: placeName(ABBEY), city: placeName(0), tile: placeName(8)})")
+
+    assert got["abbey"] == "your Abbey", "the Abbey is called %r" % got["abbey"]
+    assert got["city"] == "the City" and got["tile"] == "Ordination", (
+        "naming the Abbey changed what the other places are called: %s" % (got,))
+    assert '"Put them down at " + placeName(move.to)' in tmpl, (
+        "the landing still says ON, which is wrong for a space in the column")
+
+
+def test_the_way_out_of_an_open_question_is_written_in_the_bar(tmpl):
+    """Falsified by a question with no visible exit, which is where this started.
+
+    A CARD'S QUESTION HAS NO CONFIRM TO DECLINE ON, and while one is open every press on the
+    wheel is handed to it -- so a player who opened it by mistake has a board that ignores them
+    and says nothing about why. The mark that opened it does close it, but it is a corner, and a
+    player who has lost the thread of what they pressed is reading the bar rather than hunting.
+
+    AND IT IS LIVE ONLY WHILE SOMETHING IS OPEN, so an ordinary instruction never carries a
+    pressable word for the player to discover by trying.
+    """
+    paint = _code(_function(tmpl, "paintCancelOnStatus"))
+
+    assert "GEO.lines.cancelOpenQuestion" in paint, (
+        "the word is typed into the page rather than published with the rest of the wording")
+    assert "if (!MOVE) return;" in paint, (
+        "the control is drawn over instructions that have nothing to decline")
+    assert 'out.addEventListener("click", function(){ if (closeTheMove()) render(); });' in paint, (
+        "the way out does not put the question down")
+    # ---- AND INSIDE THE SENTENCE'S OWN CELL, which is the hand's rule and for the same reason:
+    # #status is a grid, so a second child of it is a second ROW and the control drops out of the
+    # bar's own height. Measured when it was first built as a sibling, where it did exactly that.
+    assert 'el("span", "statuscancel", null, line)' in paint, (
+        "the control is a second grid row rather than part of the sentence")
+    assert 'document.getElementById("statusText")' in paint, (
+        "the control is not hung off the line it belongs to")
+    assert "paintCancelOnStatus();" in _code(_function(tmpl, "setStatus")), (
+        "setStatus writes the sentence and never offers the way out of it")
+    assert ".statuscancel:hover" in tmpl, (
+        "the only pressable word on this bar does not answer the pointer")
+
+
 @needs_node
 def test_the_mark_that_opened_the_question_is_the_way_out_of_it(tmpl):
     """The engine OFFERS the step and never requires it, so the board must not require it either.
@@ -4850,12 +4938,15 @@ def test_the_mark_that_opened_the_question_is_the_way_out_of_it(tmpl):
     the acolyte goes back where they came from. Without this the only way out of an Inquisition
     opened by mistake would be the reset, which takes the whole turn back with it.
 
-    AND A PLACE THE WHEEL DOES NOT HOLD IS NOT DRAWN SOMEWHERE WRONG. Library may send an acolyte
-    to the Abbey, which is answered in the column and has no tile: it is left out of the pulse
-    rather than lighting the City or the first tile that happens to be nearby.
+    AND A PLACE THE WHEEL DOES NOT HOLD IS OFFERED UNDER ITS OWN NAME. Library may send an acolyte
+    to the Abbey, which is a space in the acting seat's column and not a tile -- so it is carried
+    in the offered places as "abbey" and the column lights itself from that, while the wheel
+    draws only the tiles it holds. It used to be dropped here entirely, with the reason written
+    down: the wheel has nothing to pulse for it. True of the wheel, and the Abbey is not on it.
 
-    Falsify: leave the question open on a second press; keep the acolyte in the air; light the
-    Abbey as though it were a tile.
+    Falsify: leave the question open on a second press; keep the acolyte in the air; draw the
+    Abbey as though it were a tile; drop it from the offer and leave the column with nothing to
+    light.
     """
     pre = "\n".join(_the_wheel_as_a_ring(tmpl))
     out = ",".join(
@@ -4885,9 +4976,12 @@ def test_the_mark_that_opened_the_question_is_the_way_out_of_it(tmpl):
     assert got["shut"]["sent"] == [], (
         "closing the question sent a step: %s" % (got["shut"],))
 
-    # ---- AND THE ABBEY IS NOT LIT, because there is no tile to light.
-    assert got["withAnAbbey"]["lit"] == ["d1", "d2"], (
-        "a place the wheel does not hold was drawn on it: %s" % (got["withAnAbbey"]["lit"],))
+    # ---- AND THE ABBEY IS OFFERED UNDER ITS OWN NAME, beside the tiles and not among them.
+    assert got["withAnAbbey"]["lit"] == ["abbey", "d1", "d2"], (
+        "the Abbey is not offered beside the tiles it is an alternative to: %s"
+        % (got["withAnAbbey"]["lit"],))
+    assert "abbey" not in _code(_function(tmpl, "sowSlug")), (
+        "the wheel's slug table has grown a name for a place that is not on the wheel")
     assert got["withAnAbbey"]["open"] == "inquisition", (
         "a question with a place the wheel cannot draw did not open at all: %s"
         % (got["withAnAbbey"],))
@@ -5157,7 +5251,13 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
     THE LINE ASKS IT IN THE SOW'S OWN WORDS, because it is the sow's own question asked in another
     part of the turn: one acolyte, one place, and the two directions the three cards move in. What
     it cannot borrow is the sow's way out -- a walk declines on the confirm, and a card's question
-    has no confirm -- so the sentence names the mark instead of leaving it to be found.
+    has no confirm -- so the bar carries a pressable Cancel for as long as one is open, which is
+    asserted where that control is built rather than here.
+
+    AND THE PLACES COME FROM THE STEPS ON OFFER. One sentence serves two cards that do not offer
+    the same destinations: an Inquisition sends one to a Duty tile, a Library to a Duty tile or
+    the Abbey. A line with the Abbey written into it would promise the Inquisition somewhere the
+    engine has never offered, which is what asking movePlaces() instead prevents.
 
     AND THE WHEEL HANDS THE PRESS TO IT FIRST. A click on a duty tile means four different things
     on this board depending on what is open, and while a card is asking it means the card's answer:
@@ -5173,12 +5273,18 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         "function setupSowMade(){ return null; }",
         "var GEO = {lines: {}};",
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        "var ABBEY = %s;" % _decl(tmpl, "ABBEY"),
         "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+        "var PLACES = [];",
+        "function movePlaces(){ return PLACES; }",
+        _function(tmpl, "moveAsk"),
         _function(tmpl, "phaseLine"),
-        "function lineFor(out){ MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
+        "function lineFor(out, places){ PLACES = places || [];"
+        "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
         "  return phaseLine(); }",
     ])
-    got = _node(pre, "({out: lineFor(true), home: lineFor(false)})")
+    got = _node(pre, "({out: lineFor(true), home: lineFor(false),"
+                     " abbey: lineFor(true, ['ordination', 'abbey'])})")
 
     # ---- EACH DIRECTION HAS ITS OWN SENTENCE, and each says what is being asked for.
     assert got["out"] and got["home"], "the line says nothing while a card is asking: %s" % (got,)
@@ -5188,9 +5294,13 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         "the line for a move out of the City does not say where they come from: %r" % got["out"])
     for said in (got["out"], got["home"]):
         assert "Acolyte" in said, "the line does not say what is in the air: %r" % said
-        # ---- AND THE WAY OUT IS NAMED, because this question has no confirm to decline on.
-        assert "mark" in said, (
-            "the line does not say how to put the question down again: %r" % said)
+
+    # ---- AND THE DESTINATIONS ARE THE ONES ON OFFER, which is what keeps one sentence honest
+    # for two cards. The Abbey is named when a step targets it and not otherwise.
+    assert "Abbey" not in got["out"], (
+        "a move offering only tiles named the Abbey: %r" % got["out"])
+    assert "Abbey" in got["abbey"], (
+        "a move the engine offered the Abbey for did not name it: %r" % got["abbey"])
 
     # ---- AND THE WHEEL ASKS THE CARD'S QUESTION BEFORE ANY OF ITS OWN.
     wheel = _code(_function(tmpl, "sowClick"))
@@ -5658,6 +5768,12 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         "function sowLine(){ return \"a walk is running\"; }",
         "function titheName(x){ return x; }",
         "function anythingHireable(){ return false; }",
+        # THE OFFER LINE'S OWN TWO CALLEES. phaseLine asks what is on offer in two words --
+        # use and hire -- so a harness lifting it has to answer both, and the sentence a
+        # card's open question asks is the third thing it can return.
+        "function anythingUsable(){ return false; }",
+        _function(tmpl, "offerLine"),
+        "function moveAsk(){ return \"a card is asking\"; }",
         "function endTurnLine(){ return \"\"; }",
         # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
         # two presses, so a harness that lifts any of them has to say whether either is
@@ -5738,6 +5854,12 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         "function sowLine(){ return \"a walk is running\"; }",
         "function titheName(x){ return x; }",
         "function anythingHireable(){ return false; }",
+        # THE OFFER LINE'S OWN TWO CALLEES. phaseLine asks what is on offer in two words --
+        # use and hire -- so a harness lifting it has to answer both, and the sentence a
+        # card's open question asks is the third thing it can return.
+        "function anythingUsable(){ return false; }",
+        _function(tmpl, "offerLine"),
+        "function moveAsk(){ return \"a card is asking\"; }",
         "function endTurnLine(){ return \"\"; }",
         # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
         # two presses, so a harness that lifts any of them has to say whether either is
@@ -6103,6 +6225,9 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk is running'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        "function anythingUsable(){ return false; }",
+        _function(tmpl, "offerLine"),
+        "function moveAsk(){ return 'a card is asking'; }",
         "var SETUP_SOW = null;",
         _function(tmpl, "confirmable"),
         _still_to_choose_quiet(tmpl),
@@ -6844,6 +6969,9 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        "function anythingUsable(){ return false; }",
+        _function(tmpl, "offerLine"),
+        "function moveAsk(){ return 'a card is asking'; }",
         "function boardMayMoveThePhase(){ return true; }",
         # NO TAXATION QUESTION IN THIS ONE. The line asks whether a duty action has questions of
         # its own before falling back; here there is no duty action at all.
@@ -8901,6 +9029,10 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "statusLine"),
+        # AND THE WAY OUT OF AN OPEN QUESTION, which setStatus offers after writing the
+        # sentence. Nothing is open in any sweep below, so it has nothing to draw -- but a
+        # lifted function calling one nobody declared throws rather than answering.
+        "function paintCancelOnStatus(){}",
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
         """
@@ -17673,6 +17805,9 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        "function anythingUsable(){ return false; }",
+        _function(tmpl, "offerLine"),
+        "function moveAsk(){ return 'a card is asking'; }",
         _still_to_choose_quiet(tmpl),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.

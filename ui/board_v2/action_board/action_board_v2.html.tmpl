@@ -1023,6 +1023,32 @@ body.measuring #canvaskeys{display:block}
    AND THE SPACE IT CAME FROM STAYS LIT WHILE ONE IS IN THE AIR, because putting it back is
    always allowed and is the way out of a hand nothing else will take. */
 #mine .pm-press .pm-box,#mine .pm-press .pm-figs{cursor:pointer;border-color:#5c5547}
+/* THE WAY OUT OF AN OPEN QUESTION, IN THE SENTENCE THAT ASKS IT. Absent unless something is
+   open -- see the comment where it is built -- and it has to LOOK pressable on a bar that never
+   is, so it takes a hand and answers to the pointer rather than relying on weight alone. */
+.statuscancel{cursor:pointer;font-weight:700;margin-left:.6em;color:var(--line,#c9b27a)}
+.statuscancel::before{content:"\2014\00a0";font-weight:400;opacity:.7}
+.statuscancel:hover{text-decoration:underline}
+/* THE ABBEY WHILE A CARD'S QUESTION MAY BE ANSWERED WITH IT, which is the same offer the wheel's
+   tiles wear and is therefore drawn in the same hue, on the same beat, at the same weight.
+   A SPACE IN THE COLUMN AND A TILE ON THE WHEEL ARE ONE QUESTION, so they cannot speak two
+   languages. The column's own press mark is a border a shade off the resting one -- right for
+   allocation, where nothing else is competing -- and beside a tile breathing in gold it reads as
+   not lit at all. The information is in the colour, exactly as it is out there.
+   AND THE BEAT IS THE WHEEL'S, half a turn out of step so it joins the wave rather than ticking
+   on its own: `--offer-turn` is a tile's place round the ring, and the Abbey is not on the ring. */
+/* ITS OWN KEYFRAMES AND THE WHEEL'S BEAT. A tile paints one edge and this is a box, so the two
+   cannot share a rule without the tiles growing three borders they do not want. What they share
+   is the thing that matters -- the two hues and `--offer-beat` -- so they stay in step by naming
+   the same numbers rather than by one reaching into the other's painting. */
+@keyframes abbeyoffer{0%,100%{border-color:var(--rest)}50%{border-color:var(--line)}}
+#mine .pm-offer .pm-figs{cursor:pointer;border-width:2px;
+  animation:abbeyoffer var(--offer-beat) ease-in-out infinite;
+  animation-delay:calc(-0.5 * var(--offer-beat))}
+/* The information is in the colour and not in the travel, so it survives the motion being off --
+   which is the tiles' own rule and has to be the same rule here. */
+@media (prefers-reduced-motion:reduce){
+  #mine .pm-offer .pm-figs{animation:none;border-color:var(--line)}}
 #mine .pm-dim{filter:brightness(.45) saturate(.3)}
 #mine .pm-dim .pm-box,#mine .pm-dim .pm-figs{cursor:default}
 #mine .pm-from .pm-box,#mine .pm-from .pm-figs{border-style:dashed;border-color:#8a7a4a}
@@ -3174,39 +3200,48 @@ function anythingHireable(){
 // there is nothing to buy and the board would be offering a purchase it would refuse. They get
 // the move itself. And a Library that is donated, absent, or not theirs to take leaves the
 // confirm on its own rather than naming a card that can do nothing.
+// WHAT IS STILL ON OFFER AT A MOMENT, IN THE PLAYER'S TWO WORDS FOR IT.
+//
+// IT USED TO NAME LIBRARY AND ONLY LIBRARY, in three forms: hold it, hire it, or nothing. That
+// was written when the end of a turn was believed to offer one thing. Measured over the corpus
+// it offers seven buildings and three kinds of step -- four trades, two activations and the
+// Library's move -- so a line naming one card said nothing about most of what was there, and a
+// line naming all of them is not a sentence.
+//
+// SO IT SAYS WHAT CAN BE DONE AND NOT WHAT IS HELD. Hiring is one act whatever the building, and
+// the stacks already answer "which"; using is a different act per card, and the cards already
+// answer it by being live rather than grey. Whose building it is never enters the sentence --
+// that is a price, and a price is on the card.
+// THE FOUR SENTENCES ARE PASSED IN BY NAME AND NOT LOOKED UP FROM A KEY, which is a guard's
+// rule rather than a taste: every published line has to appear in this page as `GEO.lines.<key>`
+// or it reads as wording nobody uses, and a key assembled at runtime is invisible to that check.
+function offerLine(nothing, use, hire, both){
+  var canUse = anythingUsable(), canHire = anythingHireable();
+  if (canUse && canHire) return both;
+  if (canUse) return use;
+  if (canHire) return hire;
+  return nothing;
+}
+
+// WHETHER ANYTHING THE SEAT ALREADY HOLDS HAS SOMETHING LEFT TO DO, asked of the engine's own
+// offers rather than of a list of buildings: a step on a card you hold is a use, and a step on
+// one you do not is the hire that takes it.
+function anythingUsable(){
+  var i;
+  for (i = 0; i < LIVE_STEPS.length; i++)
+    if (LIVE_STEPS[i].source === OWN_ACTIVE) return true;
+  return false;
+}
+
 function endTurnLine(){
   // AND WHEN THE ENGINE OFFERS NOTHING, THE LINE SAYS WHY. A confirmed turn that leaves the
   // board exactly as it was cannot be told apart from a press that never registered -- it was
   // reported as the confirm being broken, fairly. `why` is read when the turn is resolved and
   // carries the engine's own reason: a Tithe leaves your acolyte standing, so nobody came home
   // to send out again.
-  //
-  // IT USED TO HANG OFF THE END-OF-TURN PHASE'S OWN LINE, as a clause added in phaseLine. That
-  // phase has gone; the reason has not, so it moved to the sentence that replaced it.
   if (WALK.at === null && WALK.why) return GEO.lines.endTurn + " \u2014 " + WALK.why;
-  var ends = (BUILDINGS && BUILDINGS.endOfTurnEffect) || [], lib = ends.length ? buildingById(ends[0]) : null;
-  if (lib && inEffectFor(lib, S.seat) === true) return GEO.lines.endTurnUseLibrary;
-  if (lib && hireableNow(lib)) return GEO.lines.endTurnHireLibrary;
-  // AND A FOURTH FORM, WHICH IS THE SENTENCE TWELVE SITES NO LONGER EACH PRINT.
-  //
-  // The line under a building's name answers "when can I have this?" and at the end of a turn
-  // the answer is the same for nearly every building on the board: measured across the 117
-  // positions in scenarios/ that deal a full board, 10 to 12 of the 12 would print "Not this
-  // turn" together. That is not a fact about any one building -- it is a fact about the moment,
-  // and a fact about the moment belongs on the one line that describes the moment.
-  //
-  // GATED ON NOTHING BEING HIREABLE AND NOT ON LIBRARY. Two others may still be taken here --
-  // the Guild and the Bank are in the engine's end_of_turn HIRE window -- so "nothing more to
-  // hire" has to ask the whole board or it is a lie in the position where one of them is on
-  // offer. Which is also why this could not simply be the else of the two clauses above: they
-  // ask about Library, and Library is not the only thing left.
-  //
-  // AND `ends` ABOVE IS THE OTHER LIST ENTIRELY, WHICH IS WHY IT CAN BE READ AS LIBRARY.
-  // `endOfTurnEffect` is whose EFFECT belongs to this moment and holds Library alone; the hire
-  // window holds three. Both were called "end of turn" until the names were split, and this
-  // comment used to invite reading one as the other -- it named the hire window's members while
-  // the code three lines up indexed the effect list.
-  return anythingHireable() ? GEO.lines.endTurn : GEO.lines.endTurnNoHire;
+  return offerLine(GEO.lines.endTurn, GEO.lines.endTurnUse,
+                   GEO.lines.endTurnHire, GEO.lines.endTurnUseOrHire);
 }
 
 function phaseLine(){
@@ -3216,7 +3251,7 @@ function phaseLine(){
   if (SETUP_SOW && setupSowMade()) return GEO.lines.setupSowConfirm;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
-  if (MOVE) return MOVE.out ? SOW_ASKS.move_out : SOW_ASKS.move_home;
+  if (MOVE) return moveAsk();
   // AND A WHOLE TURN THAT IS NOT YET ONE OF THE ENGINE'S SAYS SO, rather than leaving the
   // confirm dark beside a line describing a choice already made. Asked only once a slot is
   // chosen: before that the board is asking for the duty and its own lines are right.
@@ -3281,7 +3316,11 @@ function phaseLine(){
   // of a turn now that the start of a turn is not a room of its own -- and the offer is made
   // only when the stack is actually holding something this player may take.
   if (S.phase === GEO.sowPhase && !S.lifted)
-    return anythingHireable() ? GEO.lines.sowOpenHire : GEO.lines.sowOpen;
+    // THE SAME TWO WORDS AT THE OTHER END OF THE TURN. Measured, the start offers eleven
+    // buildings across three kinds of step -- so "or Hire a Building" was naming the one
+    // thing on that list it is not about.
+    return offerLine(GEO.lines.sowOpen, GEO.lines.sowOpenUse,
+                     GEO.lines.sowOpenHire, GEO.lines.sowOpenUseOrHire);
   // AND ONCE THE TURN IS RESOLVED, WHAT IS LEFT IS THE CONFIRM AND WHATEVER LIBRARY CAN DO.
   //
   // THE LINE THAT USED TO BE HERE DESCRIBED A PRESS THAT HAS GONE. "The sow is done -- confirm
@@ -3460,6 +3499,7 @@ function setStatus(){
     report("said", {text: says});
   }
   document.getElementById("statusText").textContent = says;
+  paintCancelOnStatus();
   paintHandOnStatus();
 }
 
@@ -4194,6 +4234,15 @@ function takeStepOf(id, mine){
 //: row -- it is one question, asked on the wheel, and the wheel is where the answer is given.
 var MOVE = null;
 
+// THE ABBEY, NAMED ONCE. It is where allocation's acolytes come from and go back to, and where a
+// Library may send one at the end of a turn -- and the engine spells it exactly this way in both,
+// in an AllocationMove's source and destination and in a relocation step's selected position.
+//
+// IT IS DECLARED HERE RATHER THAN BESIDE ALLOCATION, which is where it used to sit. The question
+// above is the first thing that needs it: the Abbey is one of the places that question may be
+// answered with, and it is the only one of them that is not a tile on the wheel.
+var ABBEY = "abbey";
+
 // WHICH OF A CARD'S TAKINGS MOVE AN ACOLYTE. The engine says so by publishing the move; a board
 // that asked which buildings relocate would be keeping that list in a second place.
 function movingSteps(left){
@@ -4204,16 +4253,29 @@ function movingSteps(left){
 
 // THE PLACES THIS QUESTION MAY BE ANSWERED WITH, as slugs, which is what the pulse is drawn from.
 function movePlaces(){
-  var out = [], key, slug;
+  var out = [], key, sel, slug;
   if (!MOVE) return out;
   for (key in MOVE.by){
-    slug = sowSlug(MOVE.by[key].selected);
-    // AND A PLACE THE WHEEL DOES NOT HOLD IS LEFT OUT RATHER THAN DRAWN SOMEWHERE WRONG. Library
-    // may send an acolyte to the Abbey, which is not a tile: it is answered in the column, and
-    // the wheel has nothing to pulse for it.
+    sel = MOVE.by[key].selected;
+    // THE ABBEY IS A PLACE AND NOT A TILE, and it is carried here under its own name rather than
+    // left out. It used to be dropped, with the reason written down: the wheel has nothing to
+    // pulse for it. True of the wheel, and the Abbey is not on the wheel -- it is a space in the
+    // acting seat's own column, which lights itself from this list exactly as a tile does.
+    if (sel === ABBEY){
+      if (out.indexOf(ABBEY) < 0) out.push(ABBEY);
+      continue;
+    }
+    slug = sowSlug(sel);
     if (slug && out.indexOf(slug) < 0) out.push(slug);
   }
   return out;
+}
+
+// AND THE KEY THIS QUESTION FILED A PLACE UNDER. The wheel's places are board positions and the
+// Abbey is a name, so the one lookup that serves both asks which it is rather than putting the
+// Abbey through a position table that has never held it.
+function movePlaceKey(place){
+  return place === ABBEY ? ABBEY : String(sowPos(place));
 }
 
 // OPENING IT: the tiles light, and the acolyte comes up where every answer agrees they would.
@@ -4250,8 +4312,21 @@ function openTheMove(id, mine, left){
 // ANSWERING IT. A press on a tile this question did not light is not an error -- it is a tile the
 // question is not about -- so it does nothing and says nothing, which is the rule the sow's own
 // steps follow.
+// WHAT THE OPEN QUESTION ASKS, WITH ITS OWN DESTINATIONS IN IT.
+//
+// THE PLACES COME FROM THE STEPS ON OFFER, which is the only list that cannot be wrong. A card
+// that starts offering somewhere new says so here without anybody editing a sentence, and a card
+// that stops says so the same day.
+function moveAsk(){
+  if (!MOVE) return "";
+  if (!MOVE.out) return SOW_ASKS.move_home;
+  var places = movePlaces();
+  return SOW_ASKS.move_out.replace(
+    "%s", places.indexOf(ABBEY) < 0 ? SOW_ASKS.move_dest : SOW_ASKS.move_dest_abbey);
+}
+
 function moveClick(slug){
-  var pos = sowPos(slug), step = MOVE && MOVE.by[String(pos)], here;
+  var step = MOVE && MOVE.by[movePlaceKey(slug)], here;
   if (!step) return false;
   if (MOVE.from === null){
     here = sowSlug(step.moves.from);
@@ -4820,7 +4895,8 @@ function lastChanceNow(b){
 // deal a full board, the end of a turn has 10 to 12 of the 12 sites printing "Not this turn"
 // together once the buildings have arrived -- 11.5 of 12 on average at round 13 -- while the
 // same sentence before the action never passes 4 of 12 and is usually 1. So it is kept where it
-// is news and dropped where it is wallpaper, and endTurnNoHire says it for the board.
+// is news and dropped where it is wallpaper. The status line used to say it once for the
+// board; it no longer says it at all -- see the note where that sentence was retired.
 //
 // THE ARRIVAL FORM IS NOT GATED ON THE MOMENT. "Round 7" answers when a building reaches the
 // board, which is a fact about the game rather than about this turn, so it survives the sow --
@@ -5537,11 +5613,20 @@ function drawPlayerBoard(){
     var count = arranging && space ? allocShows(space) : pool[1];
     var st = arranging && space ? allocSpaceState(space)
                                 : {press: false, from: false, dim: false};
+    // AND THE ONE PLACE A CARD'S QUESTION IS ANSWERED OFF THE WHEEL. A Library sends an acolyte
+    // to a Duty tile or to the Abbey, and the Abbey is here rather than out there -- so this
+    // space lights from the same list the tiles light from, and takes the same press.
+    //
+    // THE ACTING SEAT'S OWN BOARD AND NO OTHER, which is `arranging`'s rule one line up: the seat
+    // selector may be showing somebody else's column, and a space lit on a board whose turn it is
+    // not would be an offer to a player who cannot take it.
+    var offered = !!(seat.acting && space === ABBEY && MOVE && S.offers[ABBEY]);
     var cell = el("div", "pm-pool" + (count ? "" : " pm-empty")
                          + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
-                         + (st.from ? " pm-from" : ""), null, pools);
+                         + (st.from ? " pm-from" : "") + (offered ? " pm-offer" : ""), null, pools);
     if (space) cell.dataset.space = space;
     if (st.press) cell.addEventListener("click", allocClick);
+    if (offered) cell.addEventListener("click", function(){ moveClick(ABBEY); });
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = pool[0];
     poolFigures(el("div", "pm-figs", null, cell), count, pool[2], pool[3]);
@@ -6419,6 +6504,32 @@ function drawBuildingCard(box, f){
 // INSIDE THE SENTENCE'S OWN CELL. #status is a GRID, so a second child of it is a second ROW:
 // the hand appeared under the line, in the 7px the box had left, and the board hides its
 // overflow so there was nothing to see but a smudge.
+// THE ONE WAY OUT OF AN OPEN QUESTION, WRITTEN WHERE THE QUESTION IS.
+//
+// A CARD'S QUESTION HAS NO CONFIRM TO DECLINE ON. The sow declines on the confirm; a card asks
+// with no such press, and while one is open every press on the wheel is handed to it -- so a
+// player who opened it by mistake has a board that ignores them and says nothing about why. The
+// mark that opened it does close it, but it is a corner, and the player who needs that is the
+// one who has lost the thread of what they pressed. They are reading this bar, because this bar
+// is where the question is.
+//
+// INSIDE THE SENTENCE'S OWN CELL, which is paintHandOnStatus's rule one function down and for
+// the same reason: #status is a GRID, so a second child of it is a second ROW. Appended after
+// the sentence is written, because writing it clears whatever was in there.
+//
+// AND ONLY WHILE SOMETHING IS OPEN, so an ordinary instruction never carries a pressable word
+// for a player to discover by trying.
+function paintCancelOnStatus(){
+  var line = document.getElementById("statusText");
+  if (!line) return;
+  var was = line.querySelector(".statuscancel");
+  if (was) was.remove();
+  if (!MOVE) return;
+  var out = el("span", "statuscancel", null, line);
+  out.textContent = GEO.lines.cancelOpenQuestion;
+  out.addEventListener("click", function(){ if (closeTheMove()) render(); });
+}
+
 function paintHandOnStatus(){
   var line = document.getElementById("statusText");
   if (!line) return;
@@ -10059,6 +10170,9 @@ function offersFrom(node){
 // something to look up rather than something to know.
 function placeName(pos){
   var slug = sowSlug(pos), i;
+  // THE ABBEY IS NAMED AND NOT LOOKED UP, because it is not on the wheel and never was: this
+  // fell through to "nowhere" for as long as the Library has been able to send one there.
+  if (pos === ABBEY) return "your Abbey";
   if (slug === CITY_SLOT) return "the City";
   for (i = 0; i < GEO.duties.length; i++)
     if (GEO.duties[i].slug === slug) return GEO.duties[i].name;
@@ -10087,15 +10201,21 @@ var SOW_ASKS = {
   // AND THE SAME TWO QUESTIONS ASKED BY A CARD RATHER THAN BY A WALK. The sow declines on the
   // confirm; a card's question has no confirm to decline on, so the mark that opened it is the
   // way out and the line says so rather than leaving it to be discovered.
-  move_out: "One Acolyte may go out from the City \u2014 press a lit tile, or the mark again to "
-          + "put them back",
-  move_home: "One Acolyte may come home \u2014 press the tile they leave, or the mark again to "
-           + "leave them where they are",
+  // THE DESTINATIONS ARE FILLED IN AND NOT WRITTEN DOWN, because this one sentence serves two
+  // cards that do not offer the same places: an Inquisition sends one to a Duty tile, a Library
+  // to a Duty tile or the Abbey. A line naming the Abbey for both would promise the Inquisition
+  // a destination the engine has never offered.
+  move_out: "One Acolyte may leave the City for %s",
+  move_dest: "a Duty tile",
+  move_dest_abbey: "a Duty tile or your Abbey",
+  // AND THE OTHER DIRECTION ASKS WHICH ONE RATHER THAN WHERE TO. A Dormitory brings somebody
+  // home and the City is the only place they can go, so the press names who leaves.
+  move_home: "One Acolyte may come home \u2014 press the Duty tile they leave",
   // AND THE SAME QUESTION ASKED AT THE OTHER END OF THE TURN. Library sends one OUT of the City
   // once the turn is resolved, so the sentence is the mirror of the one above -- and the way to
   // refuse it is the phase chip that follows, which for the end of a turn is the beginning of
   // the next one.
-  relocation_out: "One Acolyte may go out from the City \u2014 or confirm to leave them there",
+  relocation_out: "One Acolyte may leave the City \u2014 or confirm to leave them there",
   // NOT A DECISION THE RECORDING HAS, and the only entries here that are not. They are the
   // second beat of the two above: the answer is taken, the acolyte is in the air, and the line
   // says where they are going rather than going quiet between the lift and the landing.
@@ -10114,7 +10234,10 @@ function sowLine(){
     // THE LANDING NAMES WHERE, because there are two wheres now. A return comes home to the
     // City on every path; a Library move lands on the tile that was answered.
     move = (n.moves || {})[String(WALK.rel)] || {};
-    return out ? "Put them down on " + placeName(move.to) : SOW_ASKS.relocation_landing;
+    // "AT" AND NOT "ON", because the same sentence now has to carry a tile and a space in
+    // the column: you put somebody down ON Ordination and IN an Abbey, and "at" is the one
+    // preposition that is not wrong for either.
+    return out ? "Put them down at " + placeName(move.to) : SOW_ASKS.relocation_landing;
   }
   if (d === "relocation" && out && WALK.shown && WALK.shown.duty !== undefined){
     // A QUESTION BEING SHOWN NAMES THE TURN IT BELONGS TO, because the player did not choose it
@@ -12263,10 +12386,6 @@ function taxLine(){
     : GEO.lines.taxStep2 + " (" + S.tax2.length + "/" + q.want + ")";
   return name + " (" + dv + ") \u2014 " + ask + costClause(held);
 }
-
-// THE ABBEY, NAMED ONCE. It is where allocation's acolytes come from and go back to, and the
-// engine spells it exactly this way in an AllocationMove's source and destination.
-var ABBEY = "abbey";
 
 // ---- ALLOCATION'S ARITHMETIC, WHICH IS ARITHMETIC AND NOT A RULE ----
 //
