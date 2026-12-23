@@ -71,6 +71,7 @@ from pilgrim.model.actions import (  # noqa: E402
     BuildingRelocationStep,
     EndTurnAction,
     FullTurnAction,
+    OblateAction,
     SetupSowAction,
     StartPlayerConfessionBoxAction,
     StartPlayerSelectionAction,
@@ -2223,6 +2224,21 @@ def _presented(
                 (),
             )
         ]
+    if isinstance(action, OblateAction):
+        return [
+            (
+                {
+                    "kind": "resolution",
+                    "value": "oblate",
+                    # The seat chooses nothing: the rule settles the move by the state of the
+                    # abbey. So this is one press like End Turn, and which of the three outcomes
+                    # it was belongs to the status line rather than to a choice.
+                    "prompt": "Oblate.",
+                    "direct_confirm": True,
+                },
+                (),
+            )
+        ]
     presented: list[tuple[dict, tuple[str, ...]]] = []
     if offer_hire and isinstance(action, FullTurnAction):
         if state is None or config is None:
@@ -2629,7 +2645,12 @@ def _steps_before_hire_payment_questions(
     """Decision steps through the hire choice, stopping before any hire-payment stock choice."""
     if isinstance(
         action,
-        (EndTurnAction, StartPlayerConfessionBoxAction, StartPlayerSelectionAction),
+        (
+            EndTurnAction,
+            OblateAction,
+            StartPlayerConfessionBoxAction,
+            StartPlayerSelectionAction,
+        ),
     ):
         return _address_steps(
             _presented_steps(
@@ -3011,7 +3032,12 @@ def decision_steps(
     # of the action.
     if isinstance(
         action,
-        (EndTurnAction, StartPlayerConfessionBoxAction, StartPlayerSelectionAction),
+        (
+            EndTurnAction,
+            OblateAction,
+            StartPlayerConfessionBoxAction,
+            StartPlayerSelectionAction,
+        ),
     ):
         return _address_steps(
             _presented_steps(

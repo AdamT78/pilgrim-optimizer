@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.actions import FullTurnAction
+from pilgrim.model.actions import FullTurnAction, OblateAction
 from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
 from pilgrim.rules.transition import apply_action, legal_actions
 
@@ -219,7 +219,18 @@ def test_scriptorium_only_changes_occupied_duties_when_its_source_is_available()
     ]
 
     assert len(unavailable_actions) >= len(unavailable_states)
-    assert all(action.effective_acolyte_building_id is None for action in unavailable_actions)
+    # The last of the four states is a seat with nobody in the City or on a Duty, which cannot sow
+    # at all: it contributes an Oblate and no full turn. The claim here is about what a FULL TURN
+    # carries, so it is asked of full turns -- and the Oblate is named rather than filtered away,
+    # because an action silently dropped from this list is how the claim would come to cover
+    # nothing without anyone noticing.
+    full_turns = [
+        action for action in unavailable_actions if isinstance(action, FullTurnAction)
+    ]
+    oblates = [action for action in unavailable_actions if isinstance(action, OblateAction)]
+    assert len(oblates) == 1
+    assert len(full_turns) == len(unavailable_actions) - 1
+    assert all(action.effective_acolyte_building_id is None for action in full_turns)
 
     tithe_actions = _actions_for(
         scenario.state,

@@ -180,6 +180,25 @@ class EndTurnAction:
 
 
 @dataclass(frozen=True, slots=True)
+class OblateAction:
+    """Oblate: the forced turn of a seat with no acolytes in the City or on a Duty.
+
+    THE SEAT CHOOSES NOTHING, which is why this action carries nothing. The rulebook settles the
+    move by the state of the abbey rather than by the player: an acolyte in the abbey moves to the
+    City, and if the abbey is empty a serf moves from the village to the abbey paying no grain.
+    So there is one press and the engine works out which of the two it was -- see
+    `pilgrim.rules.shortage`, which owns that decision and is the only place it is made.
+
+    IT DOES NOT END THE TURN BY ITSELF. The rule says the Oblate ends the turn, and it does: the
+    resolution is committed and nothing further may be used or hired. But the seat still presses
+    End Turn, because a turn that vanishes without a press reads as a dropped turn rather than a
+    skipped one.
+    """
+
+    action_type: ActionType = field(default=ActionType.OBLATE, init=False)
+
+
+@dataclass(frozen=True, slots=True)
 class AllocationMove:
     """One allocation sub-move between Abbey and special-activity slots."""
 
@@ -209,6 +228,7 @@ GameAction = (
     | StartPlayerConfessionBoxAction
     | StartPlayerSelectionAction
     | EndTurnAction
+    | OblateAction
 )
 
 
@@ -228,6 +248,9 @@ def action_id(action: GameAction) -> str:
 
     if isinstance(action, EndTurnAction):
         return "end_turn"
+
+    if isinstance(action, OblateAction):
+        return "oblate"
 
     # Full-turn actions only below.
     route = "->".join(str(position) for position in action.route)
@@ -518,6 +541,14 @@ def action_choice_summary_for_players(
     if isinstance(action, EndTurnAction):
         return f"{speaker} ended the turn."
 
+    if isinstance(action, OblateAction):
+        # WHAT the Oblate did is not said here, and deliberately. The action carries no outcome,
+        # because the seat chooses none: the rule reads it off the abbey at the moment it is
+        # applied. A sentence naming the movement would have to guess, or the action would have to
+        # remember an answer the engine can give -- so the movement is reported from the
+        # ACOLYTE_SHORTAGE event, which carries it, and this says only what was pressed.
+        return f"{speaker} had no acolytes in the City or on a Duty and oblated."
+
     duty = _player_wording(duty_category_at_position(config, action.selected_duty))
     if action.resolution is TurnResolutionType.TITHE:
         gained = action.tithe_resource or "a resource"
@@ -598,6 +629,9 @@ def action_summary(action: GameAction, config: GameConfig) -> str:
 
     if isinstance(action, EndTurnAction):
         return "End turn"
+
+    if isinstance(action, OblateAction):
+        return "Oblate"
 
     # Full-turn actions only below.
     selected_duty = position_name(action.selected_duty, positions)

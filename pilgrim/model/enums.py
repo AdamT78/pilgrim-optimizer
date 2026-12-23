@@ -193,6 +193,7 @@ class ActionType(Enum):
     START_PLAYER_SELECTION = "start_player_selection"
     FULL_TURN = "full_turn"
     END_TURN = "end_turn"
+    OBLATE = "oblate"
     SOW = "sow"
     RESOLVE_DUTY = "resolve_duty"
     TITHE = "tithe"
@@ -215,6 +216,12 @@ class EventType(Enum):
     WORKFORCE_MOVE = "workforce_move"
     ACOLYTE_RECALL = "acolyte_recall"
     ORDINATION = "ordination"
+    # An ACOLYTE SHORTAGE turn: the seat had nobody in the City or on a Duty, so it could
+    # not sow and had to Oblate. Carries the outcome the rule determined -- mission, ordain
+    # or none -- because the seat chooses nothing and the engine decides all three. Whether
+    # a turn WAS an Oblate is read off this event rather than stored, the way
+    # `hired_buildings` is read off BUILDING_HIRED, and for the same reason.
+    ACOLYTE_SHORTAGE = "acolyte_shortage"
     TAXATION = "taxation"
     ALMS_PAYMENT = "alms_payment"
     BUILDING_DONATION = "building_donation"
