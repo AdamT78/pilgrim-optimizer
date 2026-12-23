@@ -1702,6 +1702,16 @@ LINES = {
     # `payoutExtraUnnamed`'s rule: a served game can waive a cost from something added after this
     # page was built, and the figures are still true.
     "costWaivedUnnamed": "%s waived",
+    # AND WHAT THE BANK'S SILVER BOUGHT, which is a saving of a different kind standing beside
+    # the Mill's and has to be said as one. The waiver is wheat NOT SPENT; the Bank's share is
+    # wheat EXCHANGED for coin, and the coin really leaves. A line that prints the first and
+    # swallows the second tells a seat that just paid a silver that its turn cost nothing --
+    # which is `costWaived`'s own rule, that a saving a player cannot account for reads as a bug,
+    # turned on the board itself.
+    "costBought": "%s bought with silver, %s",
+    # AND WITHOUT THE NAME, for `costWaivedUnnamed`'s reason: a served game can substitute from
+    # something added after this page was built, and the figures are still true.
+    "costBoughtUnnamed": "%s bought with silver",
     # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
     # the arrangement COSTS and never how many times the player has pressed. The engine throws
     # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot
