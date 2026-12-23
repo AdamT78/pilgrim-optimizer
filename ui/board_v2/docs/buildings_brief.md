@@ -858,10 +858,12 @@ What is still deferred is a piety cost worth replacing — building shrines and 
 a pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps the name as the
 place that work will land, and until then no duty action passes a piety cost.
 
-*The Confession Box.* The card says the Bank reaches it and the engine does not: the round end pays
-for the Box through `apply_building_hire_payment` with no substitution in the path. It is now the
-only hire fee out of reach — every fee taken inside a turn takes silver — and a gap rather than a
-decision. It is in section 14.
+*The Confession Box, which is a rule and not a gap.* The card reads as though the Bank reaches
+it and the engine does not: the round end pays for the Box through `apply_building_hire_payment`
+with no substitution in the path, and the Wagon Yard's free hire does not reach it either. As of
+23 December 2026 that is the rule rather than an omission. It is the only hire fee in the game that
+silver cannot settle -- every fee taken inside a turn can. Section 14 has the reasoning and what the
+rule costs.
 
 *Give Alms, where the gap is one wheat wide.* A Give Alms payment's wheat is not reachable either,
 and it is worth stating why it nearly does not matter. Alms already takes wheat or silver, so
@@ -1121,21 +1123,27 @@ fix belongs on the engine's side of the seam, and it is not done.
 
 ### The Confession Box and the end of the round
 
-The card is hired in the round end's own sequence and nothing in a turn reaches it. The rule
-agreed in December 2026 is that a Wagon Yard unspent when the round ends makes that one hire free
-— and no other building may be hired at the end of a round, with or without a Wagon Yard. The
-engine cannot answer it yet: `turn_progress.used_buildings`, which is where "the Wagon Yard is
-spent" is written down, is rebuilt at the turn boundary, so by the time the round end asks, the
-answer is gone. A round-scoped field is what it wants, and `start_player_confession_pending` is
-the precedent. Not done.
+The card is hired in the round end's own sequence and nothing in a turn reaches it. A rule
+agreed earlier in December 2026 would have made that hire free for a Wagon Yard left unspent, and
+would have let the Bank's silver pay it on the same once-a-round terms. **Both were reversed on
+23 December 2026.** The round end takes the resource the Merchant names, at the ordinary price, and
+no building changes that: the Confession Box is the only building hired or used at the end of a
+round, and neither the Bank nor the Wagon Yard has any effect there.
 
-**AND THE BANK WANTS THE SAME RECORD FOR THE SAME REASON.** Its card reaches the Box too — silver
-instead of the resource the Merchant is standing on — and on the same terms: once a round, so a
-seat that has already spent the substitution in its own turn has none left at the round end. The
-round end pays through `apply_building_hire_payment` with no substitution in the path, so this is
-not offered at all today. The two abilities differ in what they do to the price and not in what
-they need to be asked: one round-scoped record of which once-a-round abilities are still unspent
-answers both, and writing it twice would be the second home for one fact.
+**WHAT THE SIMPLER RULE BUYS.** Both abilities belong to a turn, and `turn_progress` is rebuilt at
+the turn boundary, so by the time the round end asks, the evidence is gone -- the seats that played
+earlier had their records overwritten by the turns that followed, and the last seat's went with its
+own boundary. Reaching the Box would have meant a round-scoped per-seat record of what is still
+unspent, a fourth moment in both window lists, and a line on the board telling a player mid-turn
+that spending the Bank now gives up the Box. None of that is built, and none of it is needed.
+
+**WHAT IT COSTS.** `confession_box_source_for` returns None for a seat that cannot pay, and the
+phase skips that seat, so the price is not higher for a seat holding only silver -- it is never
+asked. Since the Box is what buys the First Player marker, such a seat is out of the contest for the
+marker. That is the trade, and it is deliberate rather than inherited: it is pinned by
+`test_a_bank_full_of_silver_does_not_reach_the_round_ends_hire` and
+`test_an_unused_wagon_yard_does_not_free_the_round_ends_hire` in
+`tests/test_confession_box_start_player.py`, so a later reader finds a decision and not a gap.
 
 ### The Reliquary cannot be taken at all
 

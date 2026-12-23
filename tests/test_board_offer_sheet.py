@@ -343,7 +343,11 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # giving a placement up is unchanged, for the same reason as above -- the Cloisters recovery
     # does not care who paid for a hire or when. docs/audits/route_modifier_hire_manifest.json
     # is the committed record of those steps appearing.
-    assert (checked, gave_something_up) == (7182, 3732), (
+    #
+    # AND 7182 TO 7186 WITH THE TWO CONFESSION BOX SCENARIOS that pin the round end's hire as
+    # a flat price no building changes. Four more offers, the same number giving a placement
+    # up: the Cloisters recovery does not care what a round end charges.
+    assert (checked, gave_something_up) == (7186, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )

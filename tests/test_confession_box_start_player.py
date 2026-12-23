@@ -501,3 +501,77 @@ def test_awarding_the_marker_before_the_boxes_resolve_is_caught(
         "the box changed nothing here, so awarding early would not have been visible"
     )
     assert honest_state.active_player is PlayerId.PLAYER_ONE
+
+
+# ---------------------------------------------------------------------------------------------
+# What the round end does NOT reach
+# ---------------------------------------------------------------------------------------------
+# Hiring the Confession Box is the one hire that happens outside anybody's turn, and the two
+# buildings that change what a hire costs -- the Bank's silver and the Wagon Yard's free hire --
+# do not reach it. That is a RULE and not an oversight, which is the whole reason these two tests
+# exist: the engine would read the same either way, and without them the next reader finds a hire
+# the Bank cannot pay and closes what looks like a gap.
+
+
+def test_a_bank_full_of_silver_does_not_reach_the_round_ends_hire() -> None:
+    """The round end names a resource and takes that resource. No building stands in for it.
+
+    THE COST OF THE RULE IS NOT A HIGHER PRICE, IT IS SILENCE. A seat holding silver alone is not
+    charged more for the box -- it is never asked, because `confession_box_source_for` finds no
+    source it can afford and the phase skips it. Since the box is what buys the First Player
+    marker, a silver-rich and wheat-poor seat is out of the contest for the marker entirely. That
+    is deliberate; it is pinned here so it reads as a decision rather than as a bug.
+    """
+    _scenario, state, _events, asked = _played(
+        "scenarios/confession_box_a_banks_silver_does_not_reach_the_hire_001.json",
+        {PlayerId.PLAYER_TWO: "market"},
+    )
+    owner = state.player_state(PlayerId.PLAYER_ONE)
+
+    assert "bank" in owner.player_board_slots.active_buildings, (
+        "this scenario says nothing unless the silver is sitting behind a Bank"
+    )
+    assert owner.resources.wheat == 0 and owner.resources.silver >= 1, (
+        "the guard only bites while the seat can pay in silver and in nothing else"
+    )
+    assert PlayerId.PLAYER_TWO in asked, (
+        "nobody was asked, so this scenario cannot show one seat skipped and another not"
+    )
+    assert PlayerId.PLAYER_ONE not in asked, (
+        "a Bank and its silver bought a question at the Confession Box, which no rule allows"
+    )
+    assert owner.resources.silver == 3, (
+        "silver left a seat that was never asked to spend it"
+    )
+
+
+def test_an_unused_wagon_yard_does_not_free_the_round_ends_hire() -> None:
+    """The Wagon Yard's free hire belongs to a turn, and the round end is not inside one.
+
+    The seat here owns the Wagon Yard and has spent nothing, so inside a turn this hire would be
+    free. At the round end it pays the named resource like anybody else, and the resource leaves.
+    """
+    _scenario, state, events, asked = _played(
+        "scenarios/confession_box_an_unused_wagon_yard_does_not_free_the_hire_001.json",
+        {PlayerId.PLAYER_ONE: "market"},
+    )
+    owner_before = 1
+    box_hires = [
+        dict(event.details)
+        for event in _events_of_type(events, EventType.BUILDING_HIRED)
+        if dict(event.details).get("building_id") == "confession_box"
+    ]
+
+    assert PlayerId.PLAYER_ONE in asked, (
+        "the Wagon Yard's owner was never asked, so this scenario cannot show it paying"
+    )
+    assert len(box_hires) == 1, f"expected one Confession Box hire, got {len(box_hires)}"
+    assert (box_hires[0]["resource"], box_hires[0]["amount"]) == ("wheat", 1), (
+        "the round end charged something other than one of the Merchant's named resource"
+    )
+    assert box_hires[0].get("enabler_building") is None, (
+        "a building was recorded as having enabled a round-end hire"
+    )
+    assert state.player_state(PlayerId.PLAYER_ONE).resources.wheat == owner_before - 1, (
+        "the Wagon Yard's owner kept its wheat, so the free hire reached outside its turn"
+    )

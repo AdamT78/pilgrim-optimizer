@@ -366,4 +366,5 @@ def test_the_tree_is_the_same_over_every_position_in_the_corpus(
         )
         assert shared == asked_for, "the tree differs at %s" % _path
         checked += 1
-    assert checked == 335, "the positions that project a tree are no longer 335: %d" % checked
+    # 335 to 337 with the two Confession Box scenarios for the round end's flat price.
+    assert checked == 337, "the positions that project a tree are no longer 337: %d" % checked

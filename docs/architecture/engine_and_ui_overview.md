@@ -598,14 +598,26 @@ pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps th
 place that work lands; until then `required_piety` is never passed by a duty action, and
 `_resource_amount_of`'s piety branch is unreachable.
 
-**The Confession Box is a gap, and the last one.** Every other hire fee is reachable; this is the
-one hire that is not taken inside a turn. The card says the Bank reaches it, including at the end
-of a round, and the round end pays for the Box through `apply_building_hire_payment` with no
-substitution anywhere in the path — so a seat holding a Bank and not the Merchant's resource
-cannot take the Box at all. It is the same shape as the Wagon Yard's free hire of the Box: both
-are once-a-round abilities that have to be readable from outside a turn, and
-`turn_progress.used_buildings` is rebuilt at the turn boundary, so neither can be answered until
-there is a round-scoped record of what is still unspent. One record serves both.
+**The Confession Box takes the resource the Merchant names, and no building changes that.**
+Every other hire fee in the game can be settled with the Bank's silver. This one cannot, the Wagon
+Yard's free hire does not reach it either, and since 23 December 2026 that is a RULE rather than an
+omission waiting to be closed. The Box is the one hire taken outside anybody's turn: the round end
+pays for it through `apply_building_hire_payment` with no substitution in the path, and the two
+abilities that change what a hire costs belong to a turn. `turn_progress` is rebuilt at the turn
+boundary, so by the time the phase runs the seats that played earlier have had their records
+overwritten by the turns that followed, and the last seat's went with its own boundary. Reaching the
+Box would mean a round-scoped per-seat record of what is still unspent, a fourth moment in the
+window lists, and a way for the board to tell a player mid-turn that spending the Bank now costs
+them the Box. The decision is that the round end stays a flat price instead.
+
+**What the rule costs is silence rather than a higher price.** `confession_box_source_for` returns
+None for a seat that cannot afford the fee and the phase skips it, so a seat holding silver behind a
+Bank is not charged more for the Box -- it is never asked at all. The Box is what buys the First
+Player marker, so a seat rich in silver and holding none of the named resource is out of that
+contest entirely. Both halves are pinned, by
+`test_a_bank_full_of_silver_does_not_reach_the_round_ends_hire` and
+`test_an_unused_wagon_yard_does_not_free_the_round_ends_hire`, so that neither reads later as a gap
+worth closing.
 
 ### Give Alms, where the answer is a pair and the panel cannot be trusted
 

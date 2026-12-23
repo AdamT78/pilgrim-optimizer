@@ -195,7 +195,9 @@ def test_setup_generator_initial_state_and_metadata_defaults() -> None:
 def test_all_committed_scenarios_still_load_with_optional_start_player() -> None:
     root = Path(__file__).resolve().parents[1]
     paths = sorted(root.joinpath("scenarios").glob("*.json"))
-    assert len(paths) == 335
+    # 335 to 337 with the two Confession Box scenarios that pin the round end's hire as a
+    # flat price neither the Bank nor the Wagon Yard changes.
+    assert len(paths) == 337
     for path in paths:
         load_scenario(path)
 
