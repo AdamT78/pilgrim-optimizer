@@ -1785,6 +1785,23 @@ LINES = {
     # -- so when the same tile would have asked after its action, say that rather than leaving
     # the player to find it out by trying.
     "endTurnTitheKept": "the Tithe leaves your Acolyte standing, so none came home",
+    # AND WHEN THE TURN WAS SPENT BEFORE THE PLAYER SAW IT, which is the acolyte shortage. A seat
+    # with nobody in the City or on a Duty cannot sow, so the rule spends its turn for it -- "they
+    # must Oblate" names no decision, so nothing is pressed and the board opens at the END of the
+    # turn rather than the start. A turn that is simply gone reads as a dropped turn, so the line
+    # has to say both what happened and that it was the rule rather than a fault.
+    #
+    # THREE, BECAUSE THE RULE HAS THREE OUTCOMES. An acolyte in the Abbey moves to the City; an
+    # empty Abbey takes a serf from the Village instead, which is why an empty Abbey costs two
+    # turns; and a seat with neither has its turn spent on nothing at all.
+    #
+    # ORIGINS NAMED RATHER THAN IMPLIED, ruled on in December 2026. The shorter forms -- "sent an
+    # Acolyte to the City" -- lose nothing strictly, since a serf can only come from the Village
+    # and an Acolyte can only reach the City from the Abbey on this turn, but the player is being
+    # told why a turn vanished and the movement is the whole explanation.
+    "endTurnOblateMission": "the Oblate sent an Acolyte from your Abbey to the City",
+    "endTurnOblateOrdain": "the Oblate moved a serf from your Village to your Abbey",
+    "endTurnOblateNobody": "the Oblate found nobody in your Abbey or Village",
     # AND WHEN THE QUESTION IS BEING SHOWN RATHER THAN REACHED. Pressing the phase is how
     # somebody looks at what a phase does -- it is how Dormitory is looked at, because a return
     # is the recording's first node and is simply there when you load it. Library's question is

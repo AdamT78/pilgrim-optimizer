@@ -27,7 +27,7 @@ from pilgrim.model.config import GameConfig
 from pilgrim.model.enums import DutyStrength, EventType, PlayerId, TurnPhase, TurnResolutionType
 from pilgrim.model.events import GameEvent, make_event_details
 from pilgrim.model.special_activities import SPECIAL_ACTIVITY_IDS
-from pilgrim.model.state import GameState, PlayerState
+from pilgrim.model.state import GameState, PlayerState, TurnProgress
 from pilgrim.rules.alms import (
     AlmsPayment,
     alms_position_ceiling,
@@ -1209,6 +1209,12 @@ def turn_step_id(step: TurnStep) -> str:
 
 def apply_action(state: GameState, action: GameAction, config: GameConfig) -> TransitionResult:
     """Apply one full-turn action with invariant checks."""
+    return _settle_acolyte_shortage(_applied_action(state, action, config), config)
+
+
+def _applied_action(
+    state: GameState, action: GameAction, config: GameConfig
+) -> TransitionResult:
     if isinstance(action, SetupSowAction):
         return _apply_setup_sow_action(state, action, config)
     if isinstance(action, StartPlayerConfessionBoxAction):
@@ -1222,6 +1228,49 @@ def apply_action(state: GameState, action: GameAction, config: GameConfig) -> Tr
     if isinstance(action, FullTurnAction):
         return _apply_full_turn_action(state, action, config)
     raise TypeError(f"Unsupported action type: {type(action)!r}")
+
+
+def _settle_acolyte_shortage(
+    result: TransitionResult, config: GameConfig
+) -> TransitionResult:
+    """Oblate a seat that has just been handed a turn it cannot sow.
+
+    THE RULE IS COMPULSORY, so it is not offered. "They must Oblate" names no decision: the seat
+    chooses neither whether to do it nor which of the two movements it is, so making the player
+    submit an OblateAction asked them to confirm an answer they did not give. A seat that cannot
+    sow should find its turn already spent and the end of it waiting, which is what this does.
+
+    AND IT IS SETTLED HERE BECAUSE HERE IS THE ONE FUNNEL. A turn is handed over in at least three
+    places -- the ordinary advance in `pilgrim.rules.timing`, the round end's First Player marker,
+    and the start-player selection that follows it -- and settling it at each would be the shape of
+    bug `TurnProgress.hired_buildings` warns about, where the next boundary added is the one that
+    forgets. Every one of them returns through `apply_action`, so asking once, here, covers the
+    boundaries that exist and the ones that do not yet.
+
+    A TURN THAT HAS JUST BEGUN IS A BLANK `TurnProgress`, which is the engine's own existing answer
+    to "where did this turn start" -- see `_untouched_turn` in `pilgrim.io.transcript`. So this
+    cannot fire twice on one turn: the Oblate it applies leaves its own event behind, and a turn
+    carrying an event is no longer blank.
+
+    A LOADED POSITION IS NOT HANDED A TURN BY ANYTHING, so a scenario written with a short seat
+    mid-turn never passes through here, and `legal_actions` still answers it with the OblateAction
+    -- which is the same rule through the same `apply_oblate`, entered by the only door such a
+    position has. Nothing reachable by play uses that door, and nothing in the game loses acolytes
+    yet, so today every shortage is of that kind.
+    """
+    state = result.state
+    if state.game_over or state.phase is not TurnPhase.SOW:
+        return result
+    if state.turn_progress != TurnProgress():
+        return result
+    if not seat_is_short(state.players[state.active_player]):
+        return result
+
+    oblated = _apply_oblate_action(state, OblateAction(), config)
+    return TransitionResult(
+        state=oblated.state,
+        events=tuple(result.events) + tuple(oblated.events),
+    )
 
 
 def _legal_start_player_confession_actions(

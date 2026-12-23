@@ -183,6 +183,24 @@ def test_the_actions_carry_both_kinds_and_the_token_they_were_read_with(call):
     assert call("/actions.json")[1]["token"] == said["token"]
 
 
+def test_the_document_says_whether_the_acolyte_shortage_spent_this_turn(call):
+    """The board cannot infer an Oblate, so the document has to say it.
+
+    A turn spent by the shortage rule has no action pressed and no sow walked, so every other
+    field in this document is an absence -- and absences are also what a turn spent some other way
+    looks like. `oblate` is the engine's own word for which of the three movements the rule chose.
+
+    Falsified by dropping the key, or by serving it on a turn the rule did not spend.
+    """
+    call("/start", {"player_count": 2, "seed": 1234})
+    code, said = call("/actions.json")
+    assert code == 200
+    assert "oblate" in said, "the document cannot say whether the shortage rule spent this turn"
+    assert said["oblate"] is None, (
+        "a fresh game reports an Oblate, so the field is not reading the turn's own events"
+    )
+
+
 def test_the_marker_holder_names_the_start_player_and_the_turn_moves(call):
     """The first decision in a game, end to end over HTTP.
 

@@ -190,10 +190,25 @@ def test_cli_solve_verbose_shows_populated_player_board_slots_with_names(capsys)
 
 
 def test_cli_solve_taxation_merchant_verbose_shows_none_resource(capsys) -> None:
+    """That `--verbose` prints a Merchant with no resource as "none" rather than blank.
+
+    THE SCENARIO MOVED AND THE CLAIM DID NOT. It was
+    `taxation_merchant_resource_none_001`, whose second seat is a fixture placeholder with no
+    acolytes anywhere. That seat used to have NO legal action at all, so a solved line simply
+    stopped there and the Merchant never moved -- the "none" this checks was partly an artefact of
+    a game that could not continue. The acolyte shortage rule now spends such a seat's turn, the
+    round completes, and the round end advances the Merchant to produce/wheat. Correct, and no
+    longer a position with no resource.
+
+    `alms_sandbox_001` stands at the same Merchant position with both seats able to sow, so it
+    shows the same "none" for the reason this test is about -- the formatter -- and is not
+    sensitive to whether a seat can take its turn. The original scenario is still exercised by
+    `tests/test_merchant.py`.
+    """
     exit_code = main(
         [
             "solve",
-            "scenarios/taxation_merchant_resource_none_001.json",
+            "scenarios/alms_sandbox_001.json",
             "--depth",
             "1",
             "--verbose",

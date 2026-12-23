@@ -5,8 +5,9 @@ from dataclasses import replace
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.actions import EndTurnAction, action_id
+from pilgrim.model.actions import EndTurnAction, OblateAction, action_id
 from pilgrim.model.enums import EventType, TurnPhase, TurnResolutionType
+from pilgrim.rules.shortage import seat_is_short
 from pilgrim.rules.transition import (
     apply_action,
     apply_turn_step,
@@ -61,9 +62,20 @@ def test_devotion_keeps_the_turn_open_for_a_conversion_then_end_turn_passes() ->
     ended = apply_action(after_conversion, EndTurnAction(), scenario.config)
     assert ended.state.active_player is not before.active_player
     assert ended.state.turn == before.turn + 1
-    assert ended.state.turn_progress.resolution_committed is False
     assert ended.state.phase is TurnPhase.SOW
-    assert legal_actions(ended.state, scenario.config) != (EndTurnAction(),)
+
+    # AND THE TURN IT HANDS OVER IS FRESH -- UNLESS THE SEAT RECEIVING IT CANNOT SOW. This
+    # scenario's second seat is a fixture placeholder with no acolytes anywhere, in the City, on a
+    # Duty, in the Abbey or in the Village, so the acolyte shortage rule spends its turn the moment
+    # it arrives: committed, nothing on offer but the confirm. That is the rule and not this
+    # window's business, so the claim is made of whichever seat actually received the turn.
+    received = ended.state.players[ended.state.active_player]
+    if received.workforce.mancala_total == 0:
+        assert ended.state.turn_progress.resolution_committed is True
+        assert legal_actions(ended.state, scenario.config) == (EndTurnAction(),)
+    else:
+        assert ended.state.turn_progress.resolution_committed is False
+        assert legal_actions(ended.state, scenario.config) != (EndTurnAction(),)
 
 
 @pytest.mark.parametrize(
@@ -93,6 +105,14 @@ def test_resolution_without_a_conversion_defers_the_old_immediate_pass(
 
     expected_turn = resolution.state.next_player_turn()
     passed = apply_action(resolution.state, EndTurnAction(), scenario.config)
+
+    # `next_player_turn` IS THE RAW BOUNDARY, and `apply_action` does one thing more: a seat handed
+    # a turn it cannot sow has that turn spent by the acolyte shortage rule before anybody sees it.
+    # Most of these scenarios' second seats are fixture placeholders with no acolytes anywhere, so
+    # that is what happens here. The claim being made is about the advance, so the expectation is
+    # carried through the same rule -- by the engine's own door, not by copying what it did.
+    if seat_is_short(expected_turn.players[expected_turn.active_player]):
+        expected_turn = apply_action(expected_turn, OblateAction(), scenario.config).state
 
     assert passed.state == expected_turn
     assert EventType.TURN_ADVANCE in {event.event_type for event in passed.events}

@@ -7974,8 +7974,28 @@ function seatRowTo(row){
 // after its Tithe is the whole of what Library turns on -- the action sends the acting Acolyte
 // home and the Tithe leaves them standing -- and saying so is cheaper than letting somebody find
 // it out by pressing confirm and watching nothing happen.
+// AND THE ACOLYTE SHORTAGE IS ASKED FIRST, because it is the one reason that is true of a turn
+// with no sow in it at all. A seat that cannot sow has its turn spent by the rule before the board
+// is drawn -- nothing was pressed and nothing was walked -- so every test below it, which starts
+// from the leaf a walk reached, answers "" for the one turn that most needs a sentence. The server
+// says which of the three movements the rule chose; the page does not work it out, because that
+// depends on the abbey and the engine has already answered it.
+// THE THREE ARE SPELLED OUT RATHER THAN LOOKED UP BY THE ENGINE'S WORD. A map from `outcome` to
+// a key would read as the neater thing and would hide all three sentences from the guard that
+// holds every published line to having a reader on this page -- which is the guard that caught
+// them being written before anything showed them.
+function oblateWhy(){
+  var outcome = LEGAL && LEGAL.oblate;
+  if (outcome === "mission") return GEO.lines.endTurnOblateMission || "";
+  if (outcome === "ordain") return GEO.lines.endTurnOblateOrdain || "";
+  if (outcome === "none") return GEO.lines.endTurnOblateNobody || "";
+  return "";
+}
+
 function endTurnWhyNot(){
-  var leaf = WALK.leaf !== null ? SOW.nodes[WALK.leaf] : null, kinds, pos;
+  var leaf = WALK.leaf !== null ? SOW.nodes[WALK.leaf] : null, kinds, pos, oblate;
+  oblate = oblateWhy();
+  if (oblate) return oblate;
   if (!leaf || !leaf.end_turn || !committable()) return "";
   pos = sowPos(S.duty);
   if (pos < 0) return "";

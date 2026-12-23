@@ -23,6 +23,7 @@ from pilgrim.model.actions import (
     action_summary_for_players,
 )
 from pilgrim.model.enums import EventType
+from pilgrim.io.board import oblate_in_progress
 from pilgrim.io.event_text import format_event_for_players
 from pilgrim.rules.shortage import (
     CITY_POSITION,
@@ -133,23 +134,63 @@ def test_an_empty_abbey_takes_a_serf_as_far_as_the_abbey_and_no_further() -> Non
 
 
 def test_an_empty_abbey_costs_two_turns_played_through_a_real_round() -> None:
-    """Not asserted from the rule -- played, so that the second turn is a real second turn."""
+    """Not asserted from the rule -- played, so that the second turn is a real second turn.
+
+    THE RULE IS COUNTED, NOT THE PRESS, and the two are no longer the same thing. This position is
+    loaded mid-turn with a short seat, so its first Oblate comes through the action door -- the
+    only door a constructed position has. The second comes through the funnel, applied the moment
+    the seat is handed its next turn, with nothing pressed. Both are the same rule through the same
+    `apply_oblate`, so what this counts is ACOLYTE_SHORTAGE events: two of them, for the same seat,
+    on two different turns.
+    """
     scenario, state, seat = _seat(abbey=0, village=1)
-    oblates = 0
+    oblate_turns = []
     for _step in range(40):
         if state.game_over:
             break
         offers = legal_actions(state, scenario.config)
         assert offers, "a position with nothing on offer"
-        action = offers[0]
-        if state.active_player is seat and isinstance(action, OblateAction):
-            oblates += 1
-        state = apply_action(state, action, scenario.config).state
+        result = apply_action(state, offers[0], scenario.config)
+        for event in result.events:
+            if event.event_type is EventType.ACOLYTE_SHORTAGE and event.actor is seat:
+                oblate_turns.append(result.state.timing.absolute_turn)
+        state = result.state
         if state.players[seat].workforce.mancala_total > 0:
             break
-    assert oblates == 2
+    assert len(oblate_turns) == 2, oblate_turns
+    assert oblate_turns[0] != oblate_turns[1], "both Oblates landed inside one turn"
     assert _workforce(state, seat) == (1, 0, 0)
     assert state.players[seat].workforce.mancala[CITY_POSITION] == 1
+
+
+def test_a_seat_handed_a_turn_it_cannot_sow_finds_the_turn_already_spent() -> None:
+    """The rule is compulsory, so it is not offered: no Oblate is ever pressed in played order.
+
+    The seat here ends a turn and is handed the next one short. It should arrive at the end of that
+    turn, not at the start of it, with the movement already in the record.
+    """
+    # An empty abbey AND village, so the seat is still short when its next turn arrives -- with a
+    # stocked abbey the first Oblate would fix the shortage and this would pass by never testing
+    # the funnel at all.
+    scenario, state, seat = _seat(abbey=0, village=0)
+    state = apply_action(state, OblateAction(), scenario.config).state
+    pressed = []
+    state = apply_action(state, EndTurnAction(), scenario.config).state
+    while not state.game_over and state.active_player is not seat:
+        action = legal_actions(state, scenario.config)[0]
+        pressed.append(type(action).__name__)
+        state = apply_action(state, action, scenario.config).state
+
+    assert state.active_player is seat
+    assert seat_is_short(state.players[seat]) is True
+    # Arrived at the END of the turn rather than the start of it, with nothing pressed to get here.
+    assert turn_was_an_oblate(state) is True
+    assert state.turn_progress.resolution_committed is True
+    assert turn_steps(state, scenario.config) == ()
+    assert [type(action).__name__ for action in legal_actions(state, scenario.config)] == [
+        "EndTurnAction"
+    ]
+    assert "OblateAction" not in pressed
 
 
 def test_nobody_to_oblate_with_moves_nobody_and_still_offers_the_press() -> None:
@@ -273,3 +314,19 @@ def test_the_event_says_which_of_the_three_it_was_and_the_action_does_not() -> N
     assert "Village to the Abbey" in said[OBLATE_ORDAIN]
     assert "skipped" in said[OBLATE_NOBODY]
     assert len(set(said.values())) == 3
+
+
+def test_the_board_is_told_which_oblate_spent_the_turn() -> None:
+    """The page cannot work it out: which movement the rule chose depends on the abbey."""
+    for abbey, village, outcome in (
+        (1, 0, OBLATE_MISSION),
+        (0, 1, OBLATE_ORDAIN),
+        (0, 0, OBLATE_NOBODY),
+    ):
+        scenario, state, _seat_id = _seat(abbey=abbey, village=village)
+        assert oblate_in_progress(state) is None, "an unspent turn reports an Oblate"
+        after = apply_action(state, OblateAction(), scenario.config).state
+        assert oblate_in_progress(after) == outcome
+
+    stocked = load_scenario(STOCKED_SCENARIO)
+    assert oblate_in_progress(stocked.state) is None

@@ -57,6 +57,7 @@ from pilgrim.io.board import (
     capture_buildings,
     capture_duty,
     capture_offers,
+    oblate_in_progress,
     capture_step_moves,
     capture_round_end,
     capture_seats,
@@ -252,6 +253,10 @@ class BoardServer(ThreadingHTTPServer):
             ],
             "questions": sheet["questions"],
             "inseparable": sheet["inseparable"],
+            # AND WHETHER THIS TURN WAS SPENT BY THE ACOLYTE SHORTAGE RULE, which nothing else in
+            # this document can say. A turn settled by an Oblate has no action pressed and no sow
+            # walked, so a board left to infer it would be guessing from absences.
+            "oblate": oblate_in_progress(session.state),
         }
 
     def sow(self, **chosen) -> dict:

@@ -114,14 +114,23 @@ def test_the_turn_boundary_empties_it() -> None:
     thing that stays true until somebody writes a clearing branch and lists the fields by hand.
 
     Falsify: carry turn_progress across the boundary; keep the events and clear only the rest.
+
+    WHAT IS EMPTIED IS THE TURN THAT ENDED, not the record of the turn that begins. A seat handed a
+    turn it cannot sow has it spent by the acolyte shortage rule at once, and the fixtures here
+    have placeholder second seats with no acolytes anywhere -- so the new turn's record may already
+    hold that seat's own Oblate. Nothing of the turn that ended may survive, which is the claim,
+    and it is made of the actor each event belongs to.
     """
     scenario, state = _use_the_owned_building()
     action = next(iter(legal_actions(state, scenario.config)))
     resolution = apply_action(state, action, scenario.config)
+    acted = resolution.state.active_player
     ended = apply_action(resolution.state, EndTurnAction(), scenario.config)
     assert ended.state.turn_progress.used_buildings == frozenset()
     assert ended.state.turn_progress.hired_buildings == frozenset()
-    assert ended.state.turn_progress.events == ()
+    carried = ended.state.turn_progress.events
+    assert all(event.actor is not acted for event in carried), carried
+    assert all(event.action_id == "oblate" for event in carried), carried
 
 
 def test_nothing_new_is_serialised_and_a_scenario_still_round_trips() -> None:
