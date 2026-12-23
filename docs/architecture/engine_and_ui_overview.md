@@ -1817,6 +1817,47 @@ generated position is reachable by construction, so the corpus could be checked 
 property the hand-written one cannot promise. That, rather than the saved typing, is the real
 argument for building it.
 
+### TO DO: a generated SWEEP, which is a far smaller thing than a generated CORPUS
+
+**Agreed 23 December 2026, not started.** Everything above describes generating scenarios to KEEP,
+and the hard parts -- predicate, search, minimality, labelling, stability -- are all costs of
+keeping them. A sweep keeps nothing. It builds positions, asks three questions, prints what failed
+and throws the positions away, so it needs none of those five.
+
+THE THREE QUESTIONS ARE ALREADY WRITTEN, as the probes that found both freezes this month:
+
+    1. does legal_actions offer an action that apply_action then refuses?
+    2. does turn_steps offer a step that apply_turn_step then refuses?
+    3. can the BOARD be built for the position -- _turn_candidates_and_auto_family_indexes?
+
+And the third is the one that matters, because the engine being right and the page being able to
+draw it are different questions. The page has raised twice on positions the engine was happy with.
+
+WHY IT IS WORTH BUILDING IS A MEASUREMENT RATHER THAN A FEELING. Swept over the whole corpus on 23
+December 2026, all three questions came back clean -- 7,231 actions, 278 steps, 1,424 turns taken a
+ply deeper, 1,004 pages built, nothing refused and nothing crashed. Then the corpus was measured
+against itself:
+
+    buildings in the catalogue                24
+    distinct pairs ever held by one seat      17 of 276 possible   6.2%
+    seats holding two or more buildings       17 of 702
+    never held by any seat in any scenario    reliquary
+
+SEVENTEEN PAIRS OF TWO HUNDRED AND SEVENTY-SIX. Bank and Mill occur together twice in the corpus,
+and that one pair produced two separate freezes -- the dead Ordination press and the page assertion
+on a Mill-and-Bank payment -- neither of which was in a scenario, because both had to be hand-built
+to be seen at all. So the clean sweep above is true and thin: it covers one interaction in sixteen,
+and the bugs of this kind live where the corpus is empty.
+
+WHAT TO BUILD: positions assembled directly rather than played into -- every building pair crossed
+with a few purses and a few acolyte placements -- and the three questions run over each. A few
+thousand positions, no files written, a failure printed as the position that produced it. It is a
+script and an afternoon, not the project described above, and it would have caught both of this
+month's freezes before either shipped.
+
+WHEN: before the conversion-Bank work, not after, because putting a substitution on a step for the
+first time widens exactly the space this sweep covers.
+
 Until then: the hand-written corpus is the right tool and its limitation should be stated rather
 than designed around. A board bug that only appears in one scenario deserves the question "is this
 position reachable?" before the question "where is the bug?".
