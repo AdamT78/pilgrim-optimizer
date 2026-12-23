@@ -842,17 +842,38 @@ turn would hand it over either way and hand over a silver on top.
 **WHAT IT DOES NOT COVER, AND WHY EACH IS DELIBERATE.** The card says "instead of any single
 resource (including Piety) for one transaction", and three kinds of transaction do not offer it.
 
-*The four trades.* The Grain Store, the Stone Yard, Indulgences and the Brewery are each priced in
-silver on one side: you spend wheat to get silver, or silver to get wheat. Substituting silver for
-the other side is either nothing at all — paying silver to receive silver — or a sentence with no
-meaning. So no trade step offers the Bank, and that is a decision rather than an omission: the
-Bank replaces what a transaction COSTS, and a trade's cost is the thing being traded.
+*The four conversions, which ARE transactions and are in scope.* **Agreed 23 December 2026, and
+not yet built — this paragraph describes a decision and not the engine.** The Grain Store, the
+Stone Yard, Indulgences and the Brewery are called Conversion by the catalogue, and that is a
+category name rather than a rules claim: buying and selling are transactions, so the Bank's card
+covers them.
 
-*Piety.* This said nothing in the game costs piety, and one thing does — it is in the paragraph
-directly above. SELLING piety at the Indulgences spends piety, because a trade's cost is the thing
-being traded, and it is the only cost in the game owed in it. So the clause is reachable in
-principle and refused in practice, by the same decision that refuses the other three trades: it
-would hand over a silver to receive a silver.
+WHAT THAT ACTUALLY CHANGES IS ONE BUILDING, measured over both corpora. Three of the four trade at
+an even rate — one stone, one wheat or one piety for one silver each way — so paying the goods in
+silver cancels against the silver received and the seat ends on the position it started from:
+
+    sell 1 stone       give 1 stone,  receive 1 silver     1 stone fewer, 1 silver more
+    with the Bank      give 1 silver, receive 1 silver     exactly where it started
+
+THE BREWERY IS THE EXCEPTION BECAUSE ITS RATE IS THE ONLY UNEVEN ONE: a single wheat for TWO
+silver. The Bank pays the wheat with one silver and the sale pays two, so the seat is a silver
+ahead — every turn, for as long as both buildings stand. It is not free: it spends the Bank's one
+transaction, so it is what a seat does on a turn where the Bank has nothing better to pay for.
+**A silver a turn from Bank and Brewery together is intended.**
+
+AND THE SORTING IS THE RULE WE ALREADY HAVE, not a list of which buildings qualify. A substitution
+that lands on a position another turn already reaches is the same turn spelled twice -- which is
+what refuses Give Alms, and refuses the three even conversions for the same reason and in the same
+words. The Brewery is not refused because it is not a duplicate. Nothing names it, so a rate
+changed later opens or closes itself.
+
+*Piety.* The correction above has a correction of its own. This said nothing in the game costs
+piety; it was then changed to say that SELLING piety at the Indulgences is a piety cost, on the
+strength of a measurement that piety leaves the seat. That measurement was true and the conclusion
+was wrong: a conversion gives goods, it does not pay a cost, and the Bank pays what the game
+REQUIRES. Selling piety SPENDS piety and COSTS nothing. So the original statement stands — no cost
+in the game is owed in piety — and the card's "including Piety" clause has nowhere to bite until
+the map arrives.
 
 What is still deferred is a piety cost worth replacing — building shrines and connecting roads to
 a pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps the name as the
