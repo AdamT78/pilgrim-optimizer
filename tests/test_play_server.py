@@ -2283,7 +2283,8 @@ def test_every_unresolved_field_has_server_written_player_text(
                     unnamed.append((scenario_path.name, field))
 
     # 344 to 346 with the two Confession Box scenarios for the round end's flat price.
-    assert scenarios_checked == 346, "the player-wording check no longer walks the full corpus"
+    # 346 to 349 with the three Ordination scenarios for the Bank-before-Mill order.
+    assert scenarios_checked == 349, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact

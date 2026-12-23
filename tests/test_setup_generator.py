@@ -197,7 +197,8 @@ def test_all_committed_scenarios_still_load_with_optional_start_player() -> None
     paths = sorted(root.joinpath("scenarios").glob("*.json"))
     # 335 to 337 with the two Confession Box scenarios that pin the round end's hire as a
     # flat price neither the Bank nor the Wagon Yard changes.
-    assert len(paths) == 337
+    # 337 to 340 with the three Ordination scenarios for the Bank-before-Mill order.
+    assert len(paths) == 340
     for path in paths:
         load_scenario(path)
 

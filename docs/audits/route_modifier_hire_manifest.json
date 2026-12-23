@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 346,
-    "turn_steps": 346
+    "legal_actions": 349,
+    "turn_steps": 349
   },
-  "corpus_scenario_count": 346,
+  "corpus_scenario_count": 349,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -4681,6 +4681,28 @@
         "turn_steps": []
       },
       "capture_files": {
+        "legal_actions": "ordination_bank_no_mill_empty_granary_001.txt",
+        "turn_steps": "ordination_bank_no_mill_empty_granary_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 5,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/ordination_bank_no_mill_empty_granary_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
         "legal_actions": "ordination_hire_infirmary_insufficient_wheat_001.txt",
         "turn_steps": "ordination_hire_infirmary_insufficient_wheat_001.txt"
       },
@@ -4998,6 +5020,50 @@
         "states_examined": 1
       },
       "scenario": "scenarios/ordination_mill_active_two_steps_free_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "ordination_mill_and_bank_empty_granary_001.txt",
+        "turn_steps": "ordination_mill_and_bank_empty_granary_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 5,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/ordination_mill_and_bank_empty_granary_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "ordination_mill_and_bank_two_wheat_shown_001.txt",
+        "turn_steps": "ordination_mill_and_bank_two_wheat_shown_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 5,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/ordination_mill_and_bank_two_wheat_shown_001.json"
     },
     {
       "capture_file_groups": {

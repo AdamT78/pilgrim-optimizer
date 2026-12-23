@@ -47,7 +47,9 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # AND TWO MORE OF EACH WITH THE CONFESSION BOX SCENARIOS written for the round end's
         # flat price: 344 to 346 and 335 to 337. Both are top-level positions, so both readings
         # move together again.
-        "corpus_scenario_count": 346,
+        # AND THREE MORE OF EACH WITH THE ORDINATION SCENARIOS for the Bank-before-Mill
+        # order: 346 to 349 and 337 to 340. All three are top-level positions.
+        "corpus_scenario_count": 349,
         # AND `legal_actions` DOES NOT MOVE WITH THE OTHER TWO, which reads like a typo and is
         # not one. It counts the TOP-LEVEL corpus and not the playtest boards: scenarios/ holds
         # 318 files beside scenarios/playtest/'s 9, which is the 327 the other two count. So
@@ -59,7 +61,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # AND SEVEN MORE OF EACH WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: 320 to 327 and 329
         # to 336. Those are the seven top-level positions written to witness the widened rule, so
         # both readings move together this time.
-        "capture_scenario_counts": {"legal_actions": 337, "turn_steps": 346},
+        "capture_scenario_counts": {"legal_actions": 340, "turn_steps": 349},
         "buildings": {
             "bank": {
                 # AND THE QUESTION THIS AUDIT WAS OPENED TO ASK HAS BEEN ANSWERED THE OTHER WAY.

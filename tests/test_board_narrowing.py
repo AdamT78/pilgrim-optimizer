@@ -381,11 +381,15 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     assert dict(counted) == {
         "build_roads_deferred": 261,
         "construct_building_and_road_deferred": 68,
-        "ordinations that mix kinds, now reachable": 37,
+        # 37 to 43 with the three Ordination scenarios written for the Bank-before-Mill
+        # order: a seat that can show no grain now buys its moves in silver, and six of
+        # those turns mix kinds.
+        "ordinations that mix kinds, now reachable": 43,
     }, dict(counted)
     # 7182 to 7186 with the two Confession Box scenarios that pin the round end taking the
     # Merchant's named resource and nothing else: four turns of their own, no change in kind.
-    assert offers == 7186, offers
+    # 7186 to 7201 with the same three scenarios, which bring fifteen turns of their own.
+    assert offers == 7201, offers
 
 
 @needs_node
@@ -625,8 +629,10 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     # root; the hire is one press earlier now and the twin is behind it. A few came back with
     # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
     # fee that is still owed there.
-    assert counts == [414, 416, 81], (
-        "the ambiguity the two answers were carried for has moved: %s against [414, 416, 81]"
+    # 414/416/81 to 420/422/87 with the three Ordination scenarios for the Bank-before-Mill
+    # order: six more ordinations, each of which the hire and its payment still separate.
+    assert counts == [420, 422, 87], (
+        "the ambiguity the two answers were carried for has moved: %s against [420, 422, 87]"
         % counts
     )
 
@@ -676,8 +682,10 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
     # root; the hire is one press earlier now and the twin is behind it. A few came back with
     # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
     # fee that is still owed there.
-    assert counts == [81, 69, 75, 45], (
-        "what the ordination's steps settle has moved: %s against [81, 69, 75, 45]" % counts
+    # 81 to 87 with the same three scenarios, and the other three figures do not move: what
+    # the new turns add is ordinations, which is the first column alone.
+    assert counts == [87, 69, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [87, 69, 75, 45]" % counts
     )
 
 
