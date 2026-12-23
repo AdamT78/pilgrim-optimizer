@@ -9,11 +9,11 @@
     "silver": 9,
     "wheat": 4
   },
-  "start_of_turn_buildings": [
+  "start_of_turn_effect_buildings": [
     "dormitory",
     "inquisition"
   ],
-  "end_of_turn_buildings": [
+  "end_of_turn_effect_buildings": [
     "library"
   ],
   "route_buildings": [

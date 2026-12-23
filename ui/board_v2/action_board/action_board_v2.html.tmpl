@@ -1868,8 +1868,8 @@ function dressBuildings(rec){
     // and Cloisters shape where acolytes may GO, so their moment ends when the last one is put
     // down -- and with only two lists they stayed live through the action phase, offering a route
     // decision that was already over.
-    startOfTurn: rec.start_of_turn_buildings || [],
-    endOfTurn: rec.end_of_turn_buildings || [],
+    startOfTurnEffect: rec.start_of_turn_effect_buildings || [],
+    endOfTurnEffect: rec.end_of_turn_effect_buildings || [],
     routes: rec.route_buildings || [],
     // AND WHICH CARDS ARE TAKEN WHOLE RATHER THAN TRADED WITH. One act -- the Merchant moves, an
     // acolyte changes place, an ability is hired for the turn -- is pressed in the card's own
@@ -3184,7 +3184,7 @@ function endTurnLine(){
   // IT USED TO HANG OFF THE END-OF-TURN PHASE'S OWN LINE, as a clause added in phaseLine. That
   // phase has gone; the reason has not, so it moved to the sentence that replaced it.
   if (WALK.at === null && WALK.why) return GEO.lines.endTurn + " \u2014 " + WALK.why;
-  var ends = (BUILDINGS && BUILDINGS.endOfTurn) || [], lib = ends.length ? buildingById(ends[0]) : null;
+  var ends = (BUILDINGS && BUILDINGS.endOfTurnEffect) || [], lib = ends.length ? buildingById(ends[0]) : null;
   if (lib && inEffectFor(lib, S.seat) === true) return GEO.lines.endTurnUseLibrary;
   if (lib && hireableNow(lib)) return GEO.lines.endTurnHireLibrary;
   // AND A FOURTH FORM, WHICH IS THE SENTENCE TWELVE SITES NO LONGER EACH PRINT.
@@ -3195,11 +3195,17 @@ function endTurnLine(){
   // turn" together. That is not a fact about any one building -- it is a fact about the moment,
   // and a fact about the moment belongs on the one line that describes the moment.
   //
-  // GATED ON NOTHING BEING HIREABLE AND NOT ON LIBRARY. Three others may still be taken here --
-  // Guild, Confession Box and Wagon Yard are in the engine's end_of_turn window -- so "nothing
-  // more to hire" has to ask the whole board or it is a lie in the position where one of them is
-  // on offer. Which is also why this could not simply be the else of the two clauses above: they
+  // GATED ON NOTHING BEING HIREABLE AND NOT ON LIBRARY. Two others may still be taken here --
+  // the Guild and the Bank are in the engine's end_of_turn HIRE window -- so "nothing more to
+  // hire" has to ask the whole board or it is a lie in the position where one of them is on
+  // offer. Which is also why this could not simply be the else of the two clauses above: they
   // ask about Library, and Library is not the only thing left.
+  //
+  // AND `ends` ABOVE IS THE OTHER LIST ENTIRELY, WHICH IS WHY IT CAN BE READ AS LIBRARY.
+  // `endOfTurnEffect` is whose EFFECT belongs to this moment and holds Library alone; the hire
+  // window holds three. Both were called "end of turn" until the names were split, and this
+  // comment used to invite reading one as the other -- it named the hire window's members while
+  // the code three lines up indexed the effect list.
   return anythingHireable() ? GEO.lines.endTurn : GEO.lines.endTurnNoHire;
 }
 
@@ -4673,7 +4679,7 @@ function takeHireOf(id){
 // everything after it is not. The end of a turn is its own phase.
 function windowPassed(b){
   if (!b) return false;
-  var starts = BUILDINGS.startOfTurn || [], ends = BUILDINGS.endOfTurn || [],
+  var starts = BUILDINGS.startOfTurnEffect || [], ends = BUILDINGS.endOfTurnEffect || [],
       routes = BUILDINGS.routes || [];
   // ONCE A DUTY ACTION OR A TITHE IS CHOSEN THE TURN IS OVER BUT FOR THE CONFIRM, and Library is
   // the only card with anything left to say. Everything else has had its moment, the ones with
@@ -5249,7 +5255,7 @@ function inEffectFor(b, seatId){
   // AND A WINDOW THAT HAS CLOSED ENDS IT FOR EVERYBODY, THE OWNER INCLUDED.
   //
   // OWNING ONE IS NOT AN EXEMPTION. The window is a rule about WHEN the ability may be taken,
-  // and START_OF_TURN_BUILDING_IDS says so for Dormitory and Inquisition the same way it says
+  // and EFFECT_AT_START_OF_TURN_BUILDING_IDS says so for Dormitory and Inquisition the same way it says
   // it for a hire -- which is the rule already written into hireableNow's sibling in the
   // engine. An owner reading a lit card after the sow would be reading a promise the engine
   // would refuse, and the name beside it has already gone grey saying the opposite.

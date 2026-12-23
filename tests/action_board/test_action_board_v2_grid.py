@@ -12186,7 +12186,7 @@ def test_in_effect_is_ownership_or_a_hire_inside_an_open_window(tmpl):
         '           sowPhase: "sow", livePhase: "action"};',
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
-        'var BUILDINGS = {startOfTurn: ["dormitory"], endOfTurn: ["library"],',
+        'var BUILDINGS = {startOfTurnEffect: ["dormitory"], endOfTurnEffect: ["library"],',
         '                 routes: ["cloisters"]};',
         "var BUILDING_DONATED_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_DONATED_IN_EFFECT"),
         _function(tmpl, "seatIndexOf"),
@@ -16268,7 +16268,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1", phase: "sow", hand: [], lifted: false, resolved: false,'
         '         slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
-        'var BUILDINGS = {round: 8, startOfTurn: ["dormitory"], endOfTurn: ["library"],'
+        'var BUILDINGS = {round: 8, startOfTurnEffect: ["dormitory"], endOfTurnEffect: ["library"],'
         '                 routes: [], rows: ['
         '  {id: "guild", name: "Guild", liveRound: 4, owner: 1, hiredBy: null,'
         '   donated: false, usable: true},'
@@ -16429,8 +16429,8 @@ def test_a_building_whose_moment_has_gone_goes_grey(tmpl):
         'var GEO = {sowPhase: "sow", livePhase: "action"};',
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, phase: "sow", lifted: false, slot: null, tithe: null};',
         'var TITHE_SLOT = "tithe";',
-        'var BUILDINGS = {round: 8, startOfTurn: ["dormitory", "inquisition"],'
-        '                 endOfTurn: ["library"], routes: ["cloisters", "kogge"]};',
+        'var BUILDINGS = {round: 8, startOfTurnEffect: ["dormitory", "inquisition"],'
+        '                 endOfTurnEffect: ["library"], routes: ["cloisters", "kogge"]};',
         "var BUILDING_LIVE = %s;" % _decl(tmpl, "BUILDING_LIVE"),
         "var BUILDING_WAITING = %s;" % _decl(tmpl, "BUILDING_WAITING"),
         "var BUILDING_DONATED = %s;" % _decl(tmpl, "BUILDING_DONATED"),

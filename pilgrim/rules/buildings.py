@@ -67,8 +67,8 @@ HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
 # up and the turn is unresolved. A PREVIEW has that state, which is why these sets are exported:
 # the board invents the middle of a turn and is therefore the only place the rule can be broken.
 # See ui/board_v2/docs/buildings_brief.md section 12.
-START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
-END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
+EFFECT_AT_START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
+EFFECT_AT_END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
 
 # WHOSE EFFECT IS ONE ACT RATHER THAN A TRADE.
 #
@@ -94,8 +94,8 @@ SINGLE_ACT_BUILDING_IDS: frozenset[str] = frozenset(
         BUILDING_GUILD,
         BUILDING_PULPIT,
         *HIRED_MODIFIER_BUILDING_IDS,
-        *START_OF_TURN_BUILDING_IDS,
-        *END_OF_TURN_BUILDING_IDS,
+        *EFFECT_AT_START_OF_TURN_BUILDING_IDS,
+        *EFFECT_AT_END_OF_TURN_BUILDING_IDS,
     }
 )
 
@@ -132,7 +132,7 @@ PERMITTER_BUILDING_IDS: frozenset[str] = frozenset(
 #
 # THE THREE MOMENTS ARE THE BOARD'S, NOT THE ENGINE'S. A turn is atomic to the engine: there is
 # no state in which the acolytes are up and the turn is unresolved. The board invents that middle
-# -- see START_OF_TURN_BUILDING_IDS above, exported for the same reason -- so these windows are
+# -- see EFFECT_AT_START_OF_TURN_BUILDING_IDS above, exported for the same reason -- so these windows are
 # named for what a player has done rather than for a state the rules hold.
 HIRE_WINDOW_BEFORE_SOW = "before_sow"
 HIRE_WINDOW_BEFORE_ACTION = "before_action"
