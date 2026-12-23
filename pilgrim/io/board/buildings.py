@@ -17,14 +17,14 @@ from pilgrim.io.board.refusal import CannotProject
 
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules.buildings import (
-    END_OF_TURN_BUILDING_IDS,
+    EFFECT_AT_END_OF_TURN_BUILDING_IDS,
     NOT_HIRED_AT_ALL,
     HIRE_WINDOW_BUILDING_IDS,
     HIRE_WINDOW_NAMES,
     HIRED_OUTSIDE_A_TURN,
     ROUTE_BUILDING_IDS,
     SINGLE_ACT_BUILDING_IDS,
-    START_OF_TURN_BUILDING_IDS,
+    EFFECT_AT_START_OF_TURN_BUILDING_IDS,
     building_ability_in_turn,
 )
 # WHICH ROUND ENDS A SEASON, ASKED OF THE ENGINE RATHER THAN WORKED OUT HERE. See
@@ -38,7 +38,8 @@ from pilgrim.rules.transition import _pilgrimage_site_index_for_round_number
 class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
-    __slots__ = ("load", "source", "start_of_turn", "end_of_turn", "route", "single_act",
+    __slots__ = ("load", "source", "start_of_turn_effect", "end_of_turn_effect",
+                 "route", "single_act",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
                  "not_hired_at_all",
                  "season_site_index")
@@ -53,8 +54,8 @@ def _engine() -> Engine:
     return Engine(
         load=load_scenario,
         source=building_ability_in_turn,
-        start_of_turn=frozenset(START_OF_TURN_BUILDING_IDS),
-        end_of_turn=frozenset(END_OF_TURN_BUILDING_IDS),
+        start_of_turn_effect=frozenset(EFFECT_AT_START_OF_TURN_BUILDING_IDS),
+        end_of_turn_effect=frozenset(EFFECT_AT_END_OF_TURN_BUILDING_IDS),
         route=frozenset(ROUTE_BUILDING_IDS),
         single_act=frozenset(SINGLE_ACT_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
@@ -277,8 +278,8 @@ def capture(state, config, eng: Engine) -> dict:
         # acolytes are up" -- a turn is atomic -- so the only place that moment exists is the
         # board's own preview, which is exactly why the lists have to travel to it. See
         # ui/board_v2/docs/buildings_brief.md section 12.
-        "start_of_turn_buildings": sorted(eng.start_of_turn),
-        "end_of_turn_buildings": sorted(eng.end_of_turn),
+        "start_of_turn_effect_buildings": sorted(eng.start_of_turn_effect),
+        "end_of_turn_effect_buildings": sorted(eng.end_of_turn_effect),
         # AND THE THIRD MOMENT, WHICH IS THE SOW ITSELF. Kogge and Cloisters shape where
         # acolytes may go while they are being placed, so their window opens with the turn and
         # shuts when the sow does -- the engine says the same thing from the other side, by

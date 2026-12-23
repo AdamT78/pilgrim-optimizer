@@ -927,10 +927,25 @@ the answer is true of nearly everything, the sites fall silent and the status li
 belongs on the line that describes the moment, not on twelve sites.
 
 Two things left behind. The sentence is gated on nothing at all being hireable rather than on
-Library, because Guild, Confession Box and Wagon Yard are in the end-of-turn window too — so in
-the position where one of those IS on offer the line says the plain thing and the closed sites
-stay silent with nothing saying why. And the line still names only Library among the four. Both
-are smaller than what was there before, and neither is this question.
+Library, because the Guild and the Bank are in the end-of-turn hire window too — so in the
+position where one of those IS on offer the line says the plain thing and the closed sites stay
+silent with nothing saying why. And the line still names only Library among the three. Both are
+smaller than what was there before, and neither is this question.
+
+**THAT ROSTER WAS WRONG FOR A FORTNIGHT, IN TWO PLACES AT ONCE.** It read "Guild, Confession Box
+and Wagon Yard", here and in the board's own comment at the gate, and of those three only the
+Guild is still in that window: the Confession Box left it for the round end, which is not a turn,
+the Wagon Yard stopped being hireable at all in #597, and the Bank arrived in #601 without being
+named in either place. The COUNTS in this brief were held against the engine and stayed true
+through all three changes; the NAMES beside them were held against nothing, so they drifted.
+`test_the_brief_names_the_end_of_turn_window_the_way_the_engine_does` now holds them too.
+
+**AND THE TWO SETS THIS SENTENCE SITS BETWEEN HAVE BEEN RENAMED**, because both were called "end
+of turn" and they answer different questions. `EFFECT_AT_END_OF_TURN_BUILDING_IDS` is whose
+EFFECT belongs to that moment, and it is Library alone — a rule off a card.
+`HIRE_WINDOW_BUILDING_IDS["end_of_turn"]` is what may still be HIRED there, and it is the Bank,
+the Guild and the Library — a hand-kept reminder. Reading one as the other is what produced the
+roster above, so the names now say which is which.
 
 **~~Conditional hire windows.~~** Revisited, and two of the three are answered against the
 condition. The list in `pilgrim/rules/buildings.py` stays unconditional; the third is still open

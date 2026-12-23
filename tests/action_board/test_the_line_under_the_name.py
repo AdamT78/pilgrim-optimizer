@@ -275,7 +275,7 @@ def test_a_building_open_at_every_moment_never_prints_anything(body):
 
 _END_STUB = """
 var GEO = {lines: __LINES__};
-var BUILDINGS = {endOfTurn: ["library"], hiredOutsideATurn: ["confession_box"]};
+var BUILDINGS = {endOfTurnEffect: ["library"], hiredOutsideATurn: ["confession_box"]};
 var S = {seat: 0};
 var WALK = {at: null, why: __WHY__};
 var LIB = {id: "library", name: "Library"};

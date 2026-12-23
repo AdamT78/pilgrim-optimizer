@@ -22,6 +22,7 @@ from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules import legal_actions
 from pilgrim.rules.buildings import (
     HIRE_WINDOW_BUILDING_IDS,
+    HIRE_WINDOW_END_OF_TURN,
     HIRE_WINDOW_NAMES,
     SINGLE_ACT_BUILDING_IDS,
 )
@@ -29,6 +30,7 @@ from pilgrim.rules.transition import turn_steps
 
 BRIEF = pathlib.Path("ui/board_v2/docs/buildings_brief.md")
 SCENARIOS = pathlib.Path("scenarios")
+_NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
 
 
 def _row(table_row_label: str) -> set[str]:
@@ -143,3 +145,44 @@ def test_the_brief_counts_the_hire_windows_the_way_the_engine_does() -> None:
     engine = tuple(len(HIRE_WINDOW_BUILDING_IDS[name]) for name in HIRE_WINDOW_NAMES)
     assert tuple(int(one) for one in said.groups()) == engine, (
         "the brief counts %s and the engine holds %s" % (said.groups(), engine))
+
+
+def test_the_brief_names_the_end_of_turn_window_the_way_the_engine_does() -> None:
+    """Falsify: take a building out of the end-of-turn hire window and leave the sentence naming it.
+
+    THE COUNTS WERE GUARDED AND THE NAMES WERE NOT, so the names are what drifted. The sentence
+    this reads named the Confession Box and the Wagon Yard for a fortnight after the first left
+    for the round end and the second stopped being hireable at all, and it never mentioned the
+    Bank arriving -- while the figures a few paragraphs up stayed true through all three changes,
+    because those were read against the engine. A number that cannot be wrong sitting beside a
+    list that can is not a guarded claim.
+
+    AND THE SAME ROSTER WAS IN THE BOARD'S OWN COMMENT, which is the shape of mistake this file
+    was opened for: the brief is a second copy of the engine, and so is a comment that lists what
+    a set holds. This guards the brief; the comment is kept honest by sitting next to the code.
+    """
+    text = BRIEF.read_text(encoding="utf-8")
+    window = HIRE_WINDOW_BUILDING_IDS[HIRE_WINDOW_END_OF_TURN]
+
+    said = re.search(
+        r"rather than on\s+Library, because (.+?) are in the end-of-turn hire window too",
+        text,
+        re.S,
+    )
+    assert said, "the brief no longer says which buildings share the end-of-turn hire window"
+    named = {
+        one.strip().removeprefix("the ").strip().lower().replace(" ", "_")
+        for one in re.split(r",|\band\b", said.group(1))
+        if one.strip()
+    }
+    # THE SENTENCE NAMES THE OTHERS, because it is about the line gating on more than Library.
+    assert named == set(window) - {"library"}, (
+        "the brief names %s beside Library and the engine holds %s"
+        % (sorted(named), sorted(set(window) - {"library"}))
+    )
+
+    counted = re.search(r"names only Library among the (\w+)", text)
+    assert counted, "the brief no longer counts the window it names Library out of"
+    assert counted.group(1) == _NUMBER_WORDS[len(window)], (
+        "the brief says %r and the engine holds %d" % (counted.group(1), len(window))
+    )

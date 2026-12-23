@@ -20,9 +20,9 @@ import pytest
 
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.rules.buildings import (
-    END_OF_TURN_BUILDING_IDS,
+    EFFECT_AT_END_OF_TURN_BUILDING_IDS,
     SINGLE_ACT_BUILDING_IDS,
-    START_OF_TURN_BUILDING_IDS,
+    EFFECT_AT_START_OF_TURN_BUILDING_IDS,
 )
 from pilgrim.rules.building_windows import building_ability_windows
 from pilgrim.rules.transition import (
@@ -33,13 +33,13 @@ from pilgrim.rules.transition import (
 
 def test_the_two_sets_are_disjoint_and_name_real_buildings() -> None:
     """Falsify: put a building in both; name one the catalogue does not have."""
-    assert START_OF_TURN_BUILDING_IDS == frozenset({"dormitory", "inquisition"})
-    assert END_OF_TURN_BUILDING_IDS == frozenset({"library"})
-    assert not (START_OF_TURN_BUILDING_IDS & END_OF_TURN_BUILDING_IDS)
+    assert EFFECT_AT_START_OF_TURN_BUILDING_IDS == frozenset({"dormitory", "inquisition"})
+    assert EFFECT_AT_END_OF_TURN_BUILDING_IDS == frozenset({"library"})
+    assert not (EFFECT_AT_START_OF_TURN_BUILDING_IDS & EFFECT_AT_END_OF_TURN_BUILDING_IDS)
 
     scenario = load_scenario("scenarios/playtest/dormitory_2p.json")
     catalogue = {building.id for building in scenario.config.buildings.catalogue}
-    assert (START_OF_TURN_BUILDING_IDS | END_OF_TURN_BUILDING_IDS) <= catalogue
+    assert (EFFECT_AT_START_OF_TURN_BUILDING_IDS | EFFECT_AT_END_OF_TURN_BUILDING_IDS) <= catalogue
 
 
 def test_every_single_act_the_corpus_offers_is_named_in_the_set() -> None:
@@ -119,7 +119,7 @@ def test_an_end_of_turn_building_is_offered_only_once_the_resolution_is_committe
         name: {a.building_key for a in window.abilities if a.usable and a.reason is None}
         for name, window in windows.items()
     }
-    for building_id in END_OF_TURN_BUILDING_IDS:
+    for building_id in EFFECT_AT_END_OF_TURN_BUILDING_IDS:
         assert building_id in offered["end"], f"{building_id} is not offered at the end of a turn"
         assert building_id not in offered["beginning"]
         assert building_id not in offered["sow"]
@@ -138,7 +138,7 @@ def test_a_start_of_turn_step_is_refused_once_the_resolution_is_committed() -> N
     state, config = scenario.state, scenario.config
     step = next(
         s for s in turn_steps(state, config)
-        if getattr(s, "building_id", None) in START_OF_TURN_BUILDING_IDS
+        if getattr(s, "building_id", None) in EFFECT_AT_START_OF_TURN_BUILDING_IDS
     )
     committed = dataclasses.replace(
         state,
@@ -150,7 +150,7 @@ def test_a_start_of_turn_step_is_refused_once_the_resolution_is_committed() -> N
 
 
 @pytest.mark.parametrize(
-    "building_id", sorted(START_OF_TURN_BUILDING_IDS | END_OF_TURN_BUILDING_IDS)
+    "building_id", sorted(EFFECT_AT_START_OF_TURN_BUILDING_IDS | EFFECT_AT_END_OF_TURN_BUILDING_IDS)
 )
 def test_the_window_is_enforced_on_the_target_not_on_what_paid_for_it(building_id: str) -> None:
     """THE RULE THE TRIPWIRE HERE WAS STANDING IN FOR, now that it can be exercised.
@@ -166,7 +166,7 @@ def test_the_window_is_enforced_on_the_target_not_on_what_paid_for_it(building_i
     Falsify: enumerate the free hire separately from the paid hires and the window stops applying
     to it; `tests/test_wagon_yard_free_hire.py` holds the positions that show it.
     """
-    before_sow = building_id in START_OF_TURN_BUILDING_IDS
+    before_sow = building_id in EFFECT_AT_START_OF_TURN_BUILDING_IDS
     windows = {
         "dormitory": "scenarios/wagon_yard_active_free_hire_market_dormitory_001.json",
         "inquisition": "scenarios/wagon_yard_active_free_hire_market_inquisition_001.json",
@@ -197,6 +197,6 @@ def test_no_scenario_offers_a_start_of_turn_step_after_its_turn_resolved() -> No
         if not state.turn_progress.resolution_committed:
             continue
         for step in turn_steps(state, scenario.config):
-            if getattr(step, "building_id", None) in START_OF_TURN_BUILDING_IDS:
+            if getattr(step, "building_id", None) in EFFECT_AT_START_OF_TURN_BUILDING_IDS:
                 offending.append((path.name, step.building_id))
     assert not offending, f"start-of-turn steps offered after the resolution: {offending}"
