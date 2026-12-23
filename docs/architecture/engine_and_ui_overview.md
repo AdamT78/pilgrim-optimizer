@@ -574,24 +574,31 @@ turn, counted across both kinds, so a turn replaces a fee or a cost and not one 
 
 Three kinds of transaction do not offer it, and they are not the same kind of absence.
 
-**The four trades are out by the shape of the rule.** The Grain Store, the Stone Yard, Indulgences
-and the Brewery are each priced in silver on one side — wheat for silver, or silver for wheat — so
-substituting silver for the other side is either paying silver to receive silver or a sentence
-with no meaning. The Bank replaces what a transaction COSTS, and a trade's cost is the thing being
-traded. Nothing in the conversion steps asks about the Bank and nothing should.
+**The four conversions are in scope, and the engine does not offer them yet.** AGREED 23 DECEMBER
+2026 AND NOT BUILT: what follows is a decision, not a description. "Conversion" is the catalogue's
+category and not a rules claim — buying and selling are transactions, so the card covers them.
 
-**AND THAT IS TRUE BY ACCIDENT RATHER THAN BY A RULE**, which is worth saying while it is cheap to
-fix. A conversion is a committed step and the duty-cost substitution lives on the action, so no
-step ever asks; move the substitution and all four would appear, the piety one among them. The
-refusal belongs by name, beside the one that already declines a market Bank bought with the very
-coin it would replace.
+WHAT IT CHANGES IS ONE BUILDING. Three of the four trade one for one, so silver paid for the goods
+cancels against the silver received and the seat ends where it began. The Brewery alone has an
+uneven rate — one wheat for TWO silver — so the Bank's silver for the wheat leaves it a silver
+ahead, every turn, at the cost of its one transaction. That is intended.
 
-**Piety is deferred, and the reason given here was wrong.** This said nothing in the game costs
-piety. One thing does, and it is named four lines above: SELLING piety at the Indulgences spends
-piety, because a trade's cost is the thing being traded. It is the only cost in the game owed in
-piety, and it is the one the paragraph above refuses on purpose -- so the clause is unreachable
-through a trade that would hand over a silver to receive a silver, which is a narrower statement
-than "nothing costs piety" and the true one.
+AND THE SORTING IS THE DUPLICATE RULE RATHER THAN A LIST. A substitution landing on a position
+another turn already reaches is the same turn spelled twice; that refuses Give Alms today and
+refuses the three even conversions in the same words, while the Brewery passes because it is not a
+duplicate. Nothing names a building, so a rate changed later opens or closes itself.
+
+WHAT IT COSTS TO BUILD is the thing this section used to call cheap, and it is not. A conversion is
+a committed step and the substitution lives on the action, so the step has to be able to carry one
+-- and "one transaction a turn" has to be counted across steps and actions rather than off the
+action alone. That is a fact spanning a boundary it was not written for, which is the shape of
+problem the Confession Box turned into.
+
+**Piety, corrected twice and now back where it started.** This said nothing in the game costs
+piety. It was then changed to say that SELLING piety at the Indulgences is a piety cost, on a
+measurement that piety leaves the seat -- true, and the wrong conclusion. A conversion gives goods;
+it does not pay a cost, and the Bank pays what the game REQUIRES. Selling piety SPENDS piety and
+COSTS nothing. So the original stands: no cost in the game is owed in piety.
 
 What is still deferred is a piety cost worth replacing: building shrines and connecting roads to a
 pilgrimage site, both of which want the map. `_BANK_REPLACED_RESOURCES` keeps the name as the
