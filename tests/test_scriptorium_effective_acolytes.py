@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.actions import action_summary
+from pilgrim.model.actions import FullTurnAction, action_summary
 from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
 from pilgrim.rules.merchant import taxation_board_position
 from pilgrim.rules.transition import (
@@ -27,7 +27,8 @@ def _scriptorium_actions(path: str):
     scriptorium_actions = [
         action
         for action in actions
-        if action.effective_acolyte_building_id == "scriptorium"
+        if isinstance(action, FullTurnAction)
+        and action.effective_acolyte_building_id == "scriptorium"
     ]
     return scenario, actions, scriptorium_actions
 
@@ -38,7 +39,10 @@ def _hired_scriptorium_actions(path: str):
     state = apply_turn_step(scenario.state, scenario.config, step)
     actions = legal_actions(state, scenario.config)
     return scenario, state, actions, [
-        action for action in actions if action.effective_acolyte_building_id == "scriptorium"
+        action
+        for action in actions
+        if isinstance(action, FullTurnAction)
+        and action.effective_acolyte_building_id == "scriptorium"
     ]
 
 
@@ -150,7 +154,15 @@ def test_merchant_none_insufficient_donated_not_live_and_no_occupancy_block_scri
     for path in blocked_paths:
         _scenario, actions, scriptorium_actions = _scriptorium_actions(path)
         assert scriptorium_actions == []
-        assert all(action.effective_acolyte_building_id is None for action in actions)
+        full_turns = [action for action in actions if isinstance(action, FullTurnAction)]
+        assert all(action.effective_acolyte_building_id is None for action in full_turns)
+        # A seat with nobody in the City or on a Duty cannot sow at all, so it is offered the
+        # Oblate and nothing else -- `scriptorium_no_occupied_duty_no_modifier_001` is such a
+        # seat. That is a stronger statement than "no scriptorium action" and it belongs here,
+        # because before the Oblate existed this position offered NOTHING and the loop above
+        # passed by being empty.
+        if not full_turns:
+            assert [type(action).__name__ for action in actions] == ["OblateAction"]
 
 
 def test_scriptorium_turn_changes_selected_duty_relation_without_physical_acolyte_changes() -> None:

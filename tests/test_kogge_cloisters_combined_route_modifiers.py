@@ -432,15 +432,28 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7666 to 7670 with the two Confession Box scenarios written for the round end's flat
     # price, which bring four turns of their own.
     # 7670 to 7685 with the three Ordination scenarios for the Bank-before-Mill order.
-    assert sum(legacy_counts.values()) == 7685, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7685"
+    #
+    # AND THREE MORE FOR THE OBLATE: 7685 to 7688, which is the arithmetic of the acolyte
+    # shortage rule and nothing else. Four committed positions have a seat to move with nobody in
+    # the City or on a Duty; one of those four is already game over and still offers nothing; the
+    # other three now offer the Oblate, where before the engine offered them NOTHING AT ALL and a
+    # count of turns saw an empty tuple. So the corpus gained no legal turn it did not have -- it
+    # gained three turns the rules always had and the engine could not say. The three are
+    # scoring_resources_001, scoring_donated_buildings_001 and
+    # scriptorium_no_occupied_duty_no_modifier_001; each is a seat whose abbey and village are
+    # empty too, so all three are the skipped-turn outcome.
+    assert sum(legacy_counts.values()) == 7688, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7688"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
     # price the round end charges, which no reading of a turn's offers can tell apart.
     # 6992 to 7007 with the three Ordination scenarios for the Bank-before-Mill order.
-    assert sum(current_counts.values()) == 7007, (
-        "the corpus offers a different number of turns: %d against 7007"
+    # 7007 to 7010 for the Oblate, by the same three positions and the same arithmetic the legacy
+    # count above records: three seats that could not sow and were offered nothing now have the
+    # turn the rules always gave them.
+    assert sum(current_counts.values()) == 7010, (
+        "the corpus offers a different number of turns: %d against 7010"
         % sum(current_counts.values())
     )
 

@@ -1072,6 +1072,7 @@ _PLAYER_TURN_STEP_EVENT_TYPES: set[EventType] = {
     EventType.ALMS_THRESHOLD_REWARD,
     EventType.ACOLYTE_RECALL,
     EventType.ORDINATION,
+    EventType.ACOLYTE_SHORTAGE,
     EventType.START_PLAYER_SELECTION,
 }
 
@@ -1335,6 +1336,28 @@ def format_event_for_players(event: GameEvent, config: GameConfig) -> str | None
             if amount == 1:
                 return f"{actor} sent an acolyte on a mission. It is now in the City."
             return f"{actor} sent {amount} acolytes on a mission. They are now in the City."
+        return None
+
+    if event_type is EventType.ACOLYTE_SHORTAGE:
+        # The three outcomes of an Oblate. The movement is said HERE and not in the action's own
+        # summary, because the action carries no outcome: the rule reads it off the abbey at the
+        # moment it is applied, and this event is where that answer is recorded.
+        outcome = str(details.get("outcome", "")).strip()
+        if outcome == "mission":
+            return (
+                f"{actor} had no acolytes in the City or on a Duty and oblated. "
+                "An acolyte came from the Abbey to the City."
+            )
+        if outcome == "ordain":
+            return (
+                f"{actor} had no acolytes in the City or on a Duty and oblated. "
+                "A serf came from the Village to the Abbey, paying no wheat."
+            )
+        if outcome == "none":
+            return (
+                f"{actor} had no acolytes in the City or on a Duty, and none in the Abbey or "
+                "the Village to oblate with. The turn is skipped."
+            )
         return None
 
     if event_type is EventType.SHIP_ADVANCE:

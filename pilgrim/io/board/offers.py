@@ -30,6 +30,7 @@ import dataclasses
 from typing import Any
 
 from pilgrim.model.actions import BuildingRelocationStep, FullTurnAction, action_id
+from pilgrim.model.enums import EventType
 from pilgrim.rules.special_activities import allocation_outcome
 from pilgrim.rules.sow_routes import walks_reaching
 from pilgrim.rules.transition import (
@@ -200,6 +201,25 @@ def answers_for(action: FullTurnAction, board) -> dict[str, Any]:
             action.free_hire_target_building_id,
         ),
     }
+
+
+def oblate_in_progress(state) -> str | None:
+    """Which Oblate spent the turn in progress, or None if one did not.
+
+    THE TURN ARRIVES ALREADY SPENT, so the board has nothing to infer it from. An acolyte shortage
+    is settled the moment a seat is handed a turn it cannot sow: no action was pressed, no sow was
+    walked, and the only record that it happened at all is the engine's ACOLYTE_SHORTAGE event. A
+    board that guessed from an empty sow and a committed resolution would be reading tea leaves --
+    and would say the same thing about a turn that was spent some other way.
+
+    THE OUTCOME IS THE ENGINE'S WORD AND NOT A SECOND OPINION. Which of the three movements the
+    rule chose depends on the abbey, and the board does not get to work that out: it is in the
+    event because `apply_oblate` put it there.
+    """
+    for event in state.turn_progress.events:
+        if event.event_type is EventType.ACOLYTE_SHORTAGE:
+            return str(dict(event.details).get("outcome") or "") or None
+    return None
 
 
 def capture_offers(actions, board) -> dict[str, Any]:

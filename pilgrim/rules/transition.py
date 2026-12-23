@@ -15,6 +15,7 @@ from pilgrim.model.actions import (
     EndTurnAction,
     FullTurnAction,
     GameAction,
+    OblateAction,
     SetupSowAction,
     StartPlayerConfessionBoxAction,
     StartPlayerSelectionAction,
@@ -26,13 +27,17 @@ from pilgrim.model.config import GameConfig
 from pilgrim.model.enums import DutyStrength, EventType, PlayerId, TurnPhase, TurnResolutionType
 from pilgrim.model.events import GameEvent, make_event_details
 from pilgrim.model.special_activities import SPECIAL_ACTIVITY_IDS
-from pilgrim.model.state import GameState, PlayerState
+from pilgrim.model.state import GameState, PlayerState, TurnProgress
 from pilgrim.rules.alms import (
     AlmsPayment,
     alms_position_ceiling,
     resolve_alms_season_end,
     resolve_donate_building_alms,
     resolve_give_alms,
+)
+from pilgrim.rules.shortage import (
+    apply_oblate,
+    seat_is_short,
 )
 from pilgrim.rules.buildings import (
     EFFECT_AT_START_OF_TURN_BUILDING_IDS,
@@ -446,6 +451,8 @@ def legal_actions(state: GameState, config: GameConfig) -> tuple[GameAction, ...
         return ()
     if state.turn_progress.resolution_committed:
         return (EndTurnAction(),)
+    if seat_is_short(state.players[state.active_player]):
+        return (OblateAction(),)
     return _legal_full_turn_actions(state, config)
 
 
@@ -508,6 +515,24 @@ def duty_value_for_action(
     )
 
 
+def turn_was_an_oblate(state: GameState) -> bool:
+    """Was the turn in progress an Oblate? Read off the turn's own events, never stored.
+
+    AN OBLATE ENDS THE TURN, and this is what makes that true for everything a turn can still
+    offer. `turn_steps` is the single door to conversions, the Guild, the Pulpit, the modifier
+    hires and both relocations, so one question at the top of it shuts all of them -- rather than
+    the Library alone, which is the special case it would be tempting to write.
+
+    DERIVED RATHER THAN STORED, for the reason `TurnProgress.hired_buildings` gives at length: a
+    field beside `resolution_committed` would have to be set at every place a turn commits, and
+    the next one added would be the one that forgot. The event is already in the turn's record and
+    it empties with the turn for free.
+    """
+    return any(
+        event.event_type is EventType.ACOLYTE_SHORTAGE for event in state.turn_progress.events
+    )
+
+
 def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
     """Return the committed building steps legal in the current state.
 
@@ -516,6 +541,8 @@ def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
     after its first committed use while the other buildings remain available.
     """
     if state.game_over or state.phase is not TurnPhase.SOW:
+        return ()
+    if turn_was_an_oblate(state):
         return ()
 
     options = _legal_building_conversion_options(state, config)
@@ -1182,6 +1209,12 @@ def turn_step_id(step: TurnStep) -> str:
 
 def apply_action(state: GameState, action: GameAction, config: GameConfig) -> TransitionResult:
     """Apply one full-turn action with invariant checks."""
+    return _settle_acolyte_shortage(_applied_action(state, action, config), config)
+
+
+def _applied_action(
+    state: GameState, action: GameAction, config: GameConfig
+) -> TransitionResult:
     if isinstance(action, SetupSowAction):
         return _apply_setup_sow_action(state, action, config)
     if isinstance(action, StartPlayerConfessionBoxAction):
@@ -1190,9 +1223,54 @@ def apply_action(state: GameState, action: GameAction, config: GameConfig) -> Tr
         return _apply_start_player_selection_action(state, action, config)
     if isinstance(action, EndTurnAction):
         return _apply_end_turn_action(state, action, config)
+    if isinstance(action, OblateAction):
+        return _apply_oblate_action(state, action, config)
     if isinstance(action, FullTurnAction):
         return _apply_full_turn_action(state, action, config)
     raise TypeError(f"Unsupported action type: {type(action)!r}")
+
+
+def _settle_acolyte_shortage(
+    result: TransitionResult, config: GameConfig
+) -> TransitionResult:
+    """Oblate a seat that has just been handed a turn it cannot sow.
+
+    THE RULE IS COMPULSORY, so it is not offered. "They must Oblate" names no decision: the seat
+    chooses neither whether to do it nor which of the two movements it is, so making the player
+    submit an OblateAction asked them to confirm an answer they did not give. A seat that cannot
+    sow should find its turn already spent and the end of it waiting, which is what this does.
+
+    AND IT IS SETTLED HERE BECAUSE HERE IS THE ONE FUNNEL. A turn is handed over in at least three
+    places -- the ordinary advance in `pilgrim.rules.timing`, the round end's First Player marker,
+    and the start-player selection that follows it -- and settling it at each would be the shape of
+    bug `TurnProgress.hired_buildings` warns about, where the next boundary added is the one that
+    forgets. Every one of them returns through `apply_action`, so asking once, here, covers the
+    boundaries that exist and the ones that do not yet.
+
+    A TURN THAT HAS JUST BEGUN IS A BLANK `TurnProgress`, which is the engine's own existing answer
+    to "where did this turn start" -- see `_untouched_turn` in `pilgrim.io.transcript`. So this
+    cannot fire twice on one turn: the Oblate it applies leaves its own event behind, and a turn
+    carrying an event is no longer blank.
+
+    A LOADED POSITION IS NOT HANDED A TURN BY ANYTHING, so a scenario written with a short seat
+    mid-turn never passes through here, and `legal_actions` still answers it with the OblateAction
+    -- which is the same rule through the same `apply_oblate`, entered by the only door such a
+    position has. Nothing reachable by play uses that door, and nothing in the game loses acolytes
+    yet, so today every shortage is of that kind.
+    """
+    state = result.state
+    if state.game_over or state.phase is not TurnPhase.SOW:
+        return result
+    if state.turn_progress != TurnProgress():
+        return result
+    if not seat_is_short(state.players[state.active_player]):
+        return result
+
+    oblated = _apply_oblate_action(state, OblateAction(), config)
+    return TransitionResult(
+        state=oblated.state,
+        events=tuple(result.events) + tuple(oblated.events),
+    )
 
 
 def _legal_start_player_confession_actions(
@@ -4491,6 +4569,68 @@ def _apply_full_turn_action(
         action_id=transition_action_id,
         events=events,
         conservation_before=state,
+    )
+
+
+def _apply_oblate_action(
+    state: GameState,
+    action: OblateAction,
+    config: GameConfig,
+) -> TransitionResult:
+    """Apply the forced turn of a seat that cannot sow.
+
+    NOTHING IS SOWN AND NO DUTY IS RESOLVED, because the Oblate replaces the turn rather than
+    standing in for its move. No duty value is taken and nothing is collected.
+
+    THE RESOLUTION IS COMMITTED AND THE PRESS IS LEFT. Committing is what ends the turn in the
+    sense the rulebook means -- `turn_steps` then offers nothing, so nothing may be used or hired
+    -- while `legal_actions` already answers a committed resolution with End Turn, so the seat
+    still confirms. That press costs no code here; it is the one the engine already offers.
+    """
+    player = state.active_player
+    player_state = state.players[player]
+    if state.phase is not TurnPhase.SOW:
+        raise TransitionValidationError("Oblate is only legal during a sow phase.")
+    if state.turn_progress.resolution_committed:
+        raise TransitionValidationError("Oblate cannot follow a committed resolution.")
+    if not seat_is_short(player_state):
+        raise TransitionValidationError(
+            "Oblate is only legal for a seat with no acolytes in the City or on a Duty."
+        )
+
+    oblate_action_id = action_id(action)
+    updated_player, outcome = apply_oblate(player_state)
+    updated_state = state.with_player_state(player, updated_player)
+
+    events = [
+        GameEvent(
+            event_type=EventType.ACOLYTE_SHORTAGE,
+            actor=player,
+            action_id=oblate_action_id,
+            details=make_event_details(
+                outcome=outcome,
+                abbey_before=player_state.workforce.abbey,
+                village_before=player_state.workforce.village,
+            ),
+        )
+    ]
+    _validate_transition_state(state, updated_state, config)
+    events.append(
+        _post_transition_invariant_event(
+            actor=player,
+            action_id=oblate_action_id,
+            state=updated_state,
+            name="post_oblate",
+        )
+    )
+    window_progress = replace(
+        updated_state.turn_progress,
+        events=tuple(events),
+        resolution_committed=True,
+    )
+    return TransitionResult(
+        state=replace(updated_state, turn_progress=window_progress),
+        events=tuple(events),
     )
 
 

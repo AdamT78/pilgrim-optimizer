@@ -48,7 +48,14 @@ def test_turn_progress_is_serialised_and_end_of_turn_resets_it() -> None:
     assert resolution.state.turn_progress.used_buildings == frozenset({"grain_store"})
     result = apply_action(resolution.state, EndTurnAction(), scenario.config)
     assert result.state.turn_progress.used_buildings == frozenset()
-    assert result.state.turn_progress.events == ()
+    # NOTHING OF THE TURN THAT ENDED SURVIVES, which is the claim -- not that the new progress is
+    # empty. A seat handed a turn it cannot sow has it spent by the acolyte shortage rule straight
+    # away, and this scenario's second seat is a fixture placeholder with no acolytes anywhere, so
+    # its own Oblate is in the new turn's record. Every event here must therefore belong to the
+    # seat that has just received the turn, and to its Oblate.
+    carried = result.state.turn_progress.events
+    assert all(event.actor is result.state.active_player for event in carried), carried
+    assert all(event.action_id == "oblate" for event in carried), carried
 
 
 def test_two_independent_conversions_transpose() -> None:
