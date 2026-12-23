@@ -21901,6 +21901,73 @@ def test_a_scaled_bonus_is_one_name_and_one_amount_on_the_line(tmpl, geo):
 
 
 @needs_node
+def test_an_ordinations_line_says_what_the_banks_silver_bought(tmpl, geo):
+    """RUN, NOT READ: the clause where a Bank bought part of the price and a Mill waived the rest.
+
+    THE WAIVER WAS THE WHOLE CLAUSE UNTIL A SEAT COULD HOLD BOTH BUILDINGS. The Bank is applied
+    first -- its silver stands in for wheat the seat cannot show -- and the Mill then discounts
+    what is still shown, so a three-step ordination by a seat holding two wheat spends no wheat
+    at all and one silver. Printing the waiver alone said "costs no wheat (2 waived, Mill)" over
+    a turn that had just handed a coin across the table.
+
+    THE TWO SAVINGS ARE NAMED APART BECAUSE THEY ARE NOT THE SAME THING. Wheat waived is wheat
+    KEPT; wheat bought is wheat SWAPPED for coin that really goes. A player checking the line
+    against the card cannot tell which happened unless the line says so.
+
+    AND `bankAlone` IS THE PAGE AHEAD OF THE PAYLOAD, WHICH IS SAID HERE RATHER THAN IMPLIED.
+    `_cost` only reports a reading where something was WAIVED, so a turn the Bank paid for with
+    no Mill in it carries no cost reading at all and this clause is never reached through the
+    engine today -- the same as every other turn with nothing waived. What is asserted is that
+    the page would say the right thing if such a reading arrived, not that a player can see it.
+    Whether the clause should appear for turns with no waiver is a question about every duty and
+    not about the Bank, and it is not answered here.
+
+    Falsify: print the waiver and swallow the Bank's share; print the Bank's share as though it
+    were waived; drop the name of what bought it; join the two savings so they read as one pair.
+    """
+    got = _node(_ord_prelude(tmpl, [
+        _ord_offer("three", ["ordain", "ordain", "ordain"]),
+    ], geo), """(function(){
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      takeTheBox("ordination", "actionA");
+      pricing({resource: "wheat", stated: 3, bought_with_silver: 1, bought_source: "bank",
+               waived: 2, spent: 0, source: "mill"});
+      out.both = ordLine();
+      pricing({resource: "wheat", stated: 3, bought_with_silver: 3, bought_source: "bank",
+               waived: 0, spent: 0, source: null});
+      out.bankAlone = ordLine();
+      pricing({resource: "wheat", stated: 3, bought_with_silver: 1, bought_source: "not_a_card",
+               waived: 2, spent: 0, source: "mill"});
+      out.unnamed = ordLine();
+      pricing({resource: "wheat", stated: 3, bought_with_silver: 0, bought_source: null,
+               waived: 2, spent: 1, source: "mill"});
+      out.millAlone = ordLine();
+      return out;
+    })()""")
+
+    assert got["both"] == (
+        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
+        "(2 waived, Mill \u00b7 1 bought with silver, Bank)"
+    ), "a turn the Mill and the Bank both paid into reads %r" % got["both"]
+    assert got["bankAlone"] == (
+        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
+        "(3 bought with silver, Bank)"
+    ), "a turn the Bank paid for entirely reads %r" % got["bankAlone"]
+    assert got["unnamed"] == (
+        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
+        "(2 waived, Mill \u00b7 1 bought with silver)"
+    ), "a buyer this board has no wording for reads %r; the figures are still true" % (
+        got["unnamed"],
+    )
+    assert got["millAlone"] == (
+        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs 1 wheat (2 waived, Mill)"
+    ), "a turn with no Bank in it stopped reading as it did: %r" % got["millAlone"]
+
+
+
+@needs_node
 def test_an_ordinations_line_says_what_the_mill_waived(tmpl, geo):
     """RUN, NOT READ: the clause an ordination's line carries where a Mill waived part of it.
 

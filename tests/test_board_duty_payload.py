@@ -820,8 +820,10 @@ def test_a_turn_a_mill_waived_says_what_it_names_and_what_it_actually_spends(
         "resource": "wheat",
         "stated": stated,
         # NOTHING HERE IS BOUGHT WITH SILVER: none of these four seats holds a Bank, which is
-        # the ordinary case. The key is still published so the line always adds up the same way.
+        # the ordinary case. Both keys are still published so the line always adds up the same
+        # way, and so the clause has something to go quiet about rather than a missing field.
         "bought_with_silver": 0,
+        "bought_source": None,
         "waived": waived,
         "spent": spent,
         "source": "mill",

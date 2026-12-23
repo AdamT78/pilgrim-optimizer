@@ -12148,10 +12148,39 @@ function costItemText(cost){
         .replace("%s", String(cost.spent))
         .replace("%s", String(cost.resource))
     : GEO.lines.costItemNone.replace("%s", String(cost.resource));
+  // EVERY SAVING BETWEEN THE PRICE AND THE PAYMENT, IN THE ORDER THE ENGINE APPLIES THEM.
+  //
+  // IT USED TO BE THE WAIVER ALONE, which was the whole story until a seat could hold a Mill and
+  // a Bank at once. The Bank goes first -- its silver stands in for wheat the seat cannot show --
+  // and the Mill then discounts what is still shown. Printing only the waiver told a seat that
+  // had just handed over a silver that its turn cost no wheat and nothing else, which is true
+  // about the grain and a lie about the turn.
+  //
+  // THE SAVINGS ARE NAMED SEPARATELY BECAUSE THEY ARE NOT THE SAME KIND. Wheat waived is wheat
+  // kept; wheat bought is wheat swapped for coin that really leaves. A player checking the line
+  // against the card has to be able to tell which happened, and the clause is the only place
+  // either is said.
+  var savings = [];
   var named = dvSourceName(cost.source);
-  return said + " (" + (named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
-                         .replace("%s", String(cost.waived))
-                         .replace("%s", named || "") + ")";
+  if (cost.waived) {
+    savings.push((named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
+                   .replace("%s", String(cost.waived))
+                   .replace("%s", named || ""));
+  }
+  var boughtBy = dvSourceName(cost.bought_source);
+  if (cost.bought_with_silver) {
+    savings.push((boughtBy ? GEO.lines.costBought : GEO.lines.costBoughtUnnamed)
+                   .replace("%s", String(cost.bought_with_silver))
+                   .replace("%s", boughtBy || ""));
+  }
+  // AND A READING WITH NEITHER KEEPS ITS PARENTHESIS EMPTY OF NOTHING, rather than printing "()".
+  // `_cost` only reports where something was waived, so this cannot happen today -- which is
+  // exactly why it is written down rather than assumed.
+  if (!savings.length) return said;
+  // JOINED THE WAY THIS PAGE ALREADY JOINS A LINE TO ITS CLAUSE, and written here rather
+  // than published as a status line: a separator is punctuation, and the lines table is
+  // wording -- which is why every entry in it is checked for stray padding.
+  return said + " (" + savings.join(" \u00b7 ") + ")";
 }
 
 // AND IT IS APPENDED BY THE TWO LINES THAT ASK THE QUESTION, rather than being a line of its own.

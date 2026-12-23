@@ -281,6 +281,7 @@ def _cost(taken) -> dict | None:
     # cannot show -- and the Mill then waives what is still shown, so the arithmetic the board
     # prints is: named, less what the Bank bought, less what the Mill waived, is what was spent.
     bought_with_silver = 0
+    bought_source = None
     for event in taken.events:
         if event.event_type is not EventType.BUILDING_BONUS:
             continue
@@ -290,6 +291,10 @@ def _cost(taken) -> dict | None:
         if details.get("replaced_resource") != "wheat":
             continue
         bought_with_silver += int(details.get("silver_amount", 0) or 0)
+        # AND WHAT BOUGHT IT, BY NAME, for the waiver's reason one field down: a saving a player
+        # cannot account for reads as a bug. Only the Bank can do this today and the board still
+        # does not hard-code it, because the roster of what can is the engine's to say.
+        bought_source = details.get("building")
     for event in taken.events:
         if event.event_type is not EventType.BUILDING_BONUS:
             continue
@@ -301,6 +306,7 @@ def _cost(taken) -> dict | None:
             # WHAT THE BANK'S SILVER BOUGHT, so the three savings and the spend add up to what was
             # named. Zero for the seat that holds no Bank, which is almost every seat.
             "bought_with_silver": bought_with_silver,
+            "bought_source": bought_source,
             # WHAT THE TURN NAMED, WHICH THE SEAT MUST HOLD. The card says a third wheat "must be
             # held and spent", so the waiver is of the spending and not of the holding -- the
             # figure is in the payload because it is the one the count beside the line is read
