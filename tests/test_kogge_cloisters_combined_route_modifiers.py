@@ -431,14 +431,16 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # Bank's silver, which bring their own turns.
     # 7666 to 7670 with the two Confession Box scenarios written for the round end's flat
     # price, which bring four turns of their own.
-    assert sum(legacy_counts.values()) == 7670, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7670"
+    # 7670 to 7685 with the three Ordination scenarios for the Bank-before-Mill order.
+    assert sum(legacy_counts.values()) == 7685, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7685"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
     # price the round end charges, which no reading of a turn's offers can tell apart.
-    assert sum(current_counts.values()) == 6992, (
-        "the corpus offers a different number of turns: %d against 6992"
+    # 6992 to 7007 with the three Ordination scenarios for the Bank-before-Mill order.
+    assert sum(current_counts.values()) == 7007, (
+        "the corpus offers a different number of turns: %d against 7007"
         % sum(current_counts.values())
     )
 

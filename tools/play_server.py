@@ -2004,9 +2004,23 @@ def _resource_payment_costs(
     action: FullTurnAction,
     state: Any,
     config: Any,
-) -> tuple[dict[str, int], int]:
-    """Read this action's spent stocks and piety from the engine transaction it enumerated."""
+) -> tuple[dict[str, int], int, int]:
+    """Read this action's spent stocks, piety, and waived wheat from the engine transaction.
+
+    THE WAIVER IS READ AND NOT RECOMPUTED. A Mill pays for some of an Ordination's moves by
+    waiving them, so a mix built from what was SPENT does not add up to the number of moves --
+    and the page's own rule about that has to know how many were waived. It asks the engine,
+    which already says so in the Mill's BUILDING_BONUS event, rather than working the waiver
+    out a second time on this side of the seam.
+    """
     result = apply_action(state, action, config)
+    wheat_waived = 0
+    for event in result.events:
+        if event.event_type is not EventType.BUILDING_BONUS:
+            continue
+        details = dict(event.details)
+        if details.get("building") == "mill":
+            wheat_waived += int(details.get("wheat_waived", 0) or 0)
     resource_costs = {resource: 0 for resource in COMBINATION_STOCKS}
     for event in result.events:
         if event.event_type is not EventType.RESOURCE_DELTA or event.action_id != action_id(action):
@@ -2022,7 +2036,7 @@ def _resource_payment_costs(
     before_player = state.player_state(state.active_player)
     after_player = result.state.player_state(state.active_player)
     piety_cost = max(0, before_player.piety - after_player.piety)
-    return resource_costs, piety_cost
+    return resource_costs, piety_cost, wheat_waived
 
 
 def _minority_fee_step(amount: int) -> dict | None:
@@ -2040,7 +2054,7 @@ def _minority_fee_step(amount: int) -> dict | None:
 
 def _resource_payment_label(action: FullTurnAction, state: Any, config: Any) -> str:
     """Read this action's ordinary resource cost from the engine transaction it enumerated."""
-    resource_costs, piety_cost = _resource_payment_costs(action, state, config)
+    resource_costs, piety_cost, _wheat_waived = _resource_payment_costs(action, state, config)
     costs = [
         f"{amount} {resource}"
         for resource, amount in resource_costs.items()
@@ -2063,7 +2077,9 @@ def _own_active_bank_payment_step(
     replaced_resource: str,
 ) -> tuple[dict, tuple[str, ...]]:
     """Present one engine-enumerated owned-Bank mix in its resolution's existing shape."""
-    resource_costs, piety_cost = _resource_payment_costs(action, state, config)
+    resource_costs, piety_cost, wheat_the_mill_waived = _resource_payment_costs(
+        action, state, config
+    )
     if piety_cost:
         raise AssertionError("A Bank payment mix cannot include a separate piety cost.")
     payment_resources = (
@@ -2088,8 +2104,14 @@ def _own_active_bank_payment_step(
     }
     total = sum(amount for _resource, amount in amounts)
     if action.resolution.value == "ordination":
-        if total != len(action.ordination_steps):
-            raise AssertionError("An Ordination Bank payment must pay once for every move.")
+        # EVERY MOVE IS PAID ONCE, OR WAIVED BY THE MILL. The rule used to say only the first
+        # half, which was true until a seat could own a Mill and a Bank at once: the Mill pays
+        # for up to two moves by waiving them, so a mix built from what was spent came up short
+        # and this page could not be drawn at all for that seat.
+        if total + wheat_the_mill_waived != len(action.ordination_steps):
+            raise AssertionError(
+                "An Ordination Bank payment must pay once for every move the Mill did not waive."
+            )
     else:
         step["label"] = _bank_payment_label(amounts)
 

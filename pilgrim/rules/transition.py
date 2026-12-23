@@ -1437,6 +1437,7 @@ def _legal_full_turn_actions_for_state(
         required_wheat: int = 0,
         required_piety: int = 0,
         hired_source: BuildingAbilitySource | None = None,
+        wheat_a_mill_would_waive: int = 0,
     ) -> None:
         if not allow_bank_modifier:
             return
@@ -1460,6 +1461,12 @@ def _legal_full_turn_actions_for_state(
                 if _paid_market_bank_hire_is_dominated_by_no_bank_twin(
                     action=action,
                     option=bank_option,
+                ):
+                    continue
+                if _bank_silver_buys_a_move_the_mill_would_have_waived(
+                    option=bank_option,
+                    required_wheat=required_wheat,
+                    wheat_a_mill_would_waive=wheat_a_mill_would_waive,
                 ):
                     continue
                 bank_action = _with_bank_payment_fields(action, option=bank_option)
@@ -2026,8 +2033,19 @@ def _legal_full_turn_actions_for_state(
                                     action=action,
                                     state_for_action=state_for_turn,
                                     required_silver=silver_cost,
-                                    required_wheat=required_wheat,
+                                    # THE BANK IS OFFERED AGAINST EVERY WHEAT THE DUTY NAMES, and
+                                    # not just the part a Mill leaves behind, because the Bank is
+                                    # applied first and the Mill discounts what is still shown.
+                                    # Asking for the stated number here also makes this check the
+                                    # holding rule exactly: what is left after the silver is what
+                                    # the seat has to show, which is what the validator demands.
+                                    required_wheat=len(step_sequence),
                                     hired_source=hired_source,
+                                    wheat_a_mill_would_waive=(
+                                        mill_wheat_waiver(len(step_sequence))
+                                        if seed.mill_active
+                                        else 0
+                                    ),
                                 )
                 elif TurnResolutionType.TAXATION in category_actions:
                     strength = _taxation_duty_strength_for_position(
@@ -3487,31 +3505,54 @@ def _apply_full_turn_action(
                     "Ordination action must include at least 1 ordination step."
                 )
             required_mill_wheat = len(action.ordination_steps)
+            # THE BANK IS APPLIED BEFORE THE MILL, AND THE ORDER IS THE RULE RATHER THAN A DETAIL.
+            #
+            # IT USED TO BE THE OTHER WAY, AND THAT PUNISHED A SEAT FOR OWNING A MILL. The Mill
+            # waived two wheat off the price and the Bank was only allowed to buy what the Mill
+            # left, so a seat with an empty granary could not reach an Ordination the SAME SEAT
+            # WITHOUT A MILL could have funded entirely in silver: the waiver it could not use
+            # carried a holding requirement, and holding is the one thing silver cannot buy.
+            # A building must never make a player worse off, so the Bank goes first.
+            #
+            # SO THE SENTENCE IS: the Bank's silver stands in for wheat the seat cannot show, the
+            # Mill then discounts what remains, and the seat holds whatever the Bank did not buy.
+            # Each wheat held saves a silver, and a seat holding none pays the ordinary price --
+            # which is exactly what it would pay with no Mill at all.
+            #
+            # NOTHING THE OLD ORDER ACCEPTED MOVES, because the Bank could only ever buy what the
+            # Mill left -- so at least two wheat were always still shown, so the waiver was always
+            # the full two, and the arithmetic lands in the same place. What appears is the range
+            # the old order could not express: the Bank buying into the waiver itself.
+            (
+                _adjusted_stone_cost,
+                adjusted_silver_cost,
+                wheat_the_seat_must_show,
+                _adjusted_piety_cost,
+            ) = _resolution_costs_with_bank(
+                required_silver=silver_cost,
+                required_wheat=required_mill_wheat,
+            )
+            bank_wheat_credit = required_mill_wheat - wheat_the_seat_must_show
+            # AND THE MILL IS ASKED ABOUT THE WHEAT THAT IS ACTUALLY SHOWN, so a Bank that covers
+            # the whole cost leaves the Mill with nothing to do -- which also stops a seat hiring
+            # a Mill that would waive nothing.
             mill_source = _resolved_mill_source_for_action(
                 state=state_after_sow,
                 config=config,
                 player=player,
                 action=action,
-                required_wheat=required_mill_wheat,
+                required_wheat=wheat_the_seat_must_show,
                 silver_cost=silver_cost,
                 bank_payment=bank_payment,
             )
-            mill_waiver = mill_wheat_waiver(required_mill_wheat) if mill_source is not None else 0
-            mill_actual_wheat_spent = (
-                mill_actual_wheat_cost(required_mill_wheat)
+            mill_waiver = (
+                mill_wheat_waiver(wheat_the_seat_must_show) if mill_source is not None else 0
+            )
+            adjusted_wheat_cost = (
+                mill_actual_wheat_cost(wheat_the_seat_must_show)
                 if mill_source is not None
-                else required_mill_wheat
+                else wheat_the_seat_must_show
             )
-            (
-                _adjusted_stone_cost,
-                adjusted_silver_cost,
-                adjusted_wheat_cost,
-                _adjusted_piety_cost,
-            ) = _resolution_costs_with_bank(
-                required_silver=silver_cost,
-                required_wheat=mill_actual_wheat_spent,
-            )
-            bank_wheat_credit = mill_actual_wheat_spent - adjusted_wheat_cost
             ordination_source = _resolved_infirmary_source_for_action(
                 state=state_after_sow,
                 config=config,
@@ -3519,7 +3560,9 @@ def _apply_full_turn_action(
                 action=action,
                 duty_value=duty_value,
                 silver_cost=silver_cost,
-                ordination_wheat_cost=mill_actual_wheat_spent,
+                # THE WHEAT THIS TURN ACTUALLY SPENDS, which is after both the Bank and the
+                # Mill: a seat whose silver covers the cost does not need the grain as well.
+                ordination_wheat_cost=adjusted_wheat_cost,
                 mode="ordination",
                 bank_payment=bank_payment,
             )
@@ -3556,7 +3599,11 @@ def _apply_full_turn_action(
                             action=action.resolution.value,
                             wheat_waived=mill_waiver,
                             required_wheat=required_mill_wheat,
-                            actual_wheat_spent=mill_actual_wheat_spent,
+                            # WHAT THE TURN ACTUALLY SPENT IN WHEAT, after the Bank's share and
+                            # the Mill's waiver both. `required_wheat` stays the number the duty
+                            # named, so the event still reads as "it asked for n, waived w, and
+                            # this much grain actually left".
+                            actual_wheat_spent=adjusted_wheat_cost,
                         ),
                     )
                 )
@@ -6380,6 +6427,33 @@ def _validate_hire_payments_for_action(
             messages.append("payments for non-hired buildings " + ", ".join(extras))
         message = "hire_payments must match hired sources exactly: " + "; ".join(messages) + "."
         raise TransitionValidationError(message)
+
+
+def _bank_silver_buys_a_move_the_mill_would_have_waived(
+    *,
+    option: _BankPaymentOption,
+    required_wheat: int,
+    wheat_a_mill_would_waive: int,
+) -> bool:
+    """Refuse silver spent on wheat the Mill was going to waive and the seat could have shown.
+
+    THE BANK IS APPLIED BEFORE THE MILL, so the silver reduces the wheat the seat has to SHOW,
+    and the Mill then discounts whatever is still shown. That order is what stops a Mill being a
+    liability -- but taken without a limit it would also offer a seat silver it has no reason to
+    spend: paying a coin for a move the Mill was going to waive anyway, out of grain the seat is
+    holding in its hand.
+
+    SO THE LIMIT IS THE GRAIN ON THE TABLE. Silver is worth spending for a move the seat cannot
+    show the wheat for, or for a move past the two the Mill covers. It is never worth spending
+    for a move the Mill would have waived out of wheat the seat has. That is exactly the case
+    below, and it is refused by name rather than left to pruning, because an offer a player would
+    never take is a worse answer than no offer at all.
+    """
+    if wheat_a_mill_would_waive <= 0:
+        return False
+    wheat_the_seat_must_show = required_wheat - option.silver_amount
+    held = option.state.player_state(option.state.active_player).resources.wheat
+    return wheat_the_seat_must_show < min(wheat_a_mill_would_waive, held)
 
 
 def _legal_bank_payment_options_for_action(

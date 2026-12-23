@@ -819,6 +819,9 @@ def test_a_turn_a_mill_waived_says_what_it_names_and_what_it_actually_spends(
     assert cost == {
         "resource": "wheat",
         "stated": stated,
+        # NOTHING HERE IS BOUGHT WITH SILVER: none of these four seats holds a Bank, which is
+        # the ordinary case. The key is still published so the line always adds up the same way.
+        "bought_with_silver": 0,
         "waived": waived,
         "spent": spent,
         "source": "mill",
@@ -885,13 +888,32 @@ def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_ac
                 "%s publishes a price of %d and the store falls by %d"
                 % (action_id(action), cost["spent"], paid)
             )
-            assert cost["spent"] + cost["waived"] == cost["stated"], (
-                "%s names %d, waives %d and spends %d, which do not add up"
-                % (action_id(action), cost["stated"], cost["waived"], cost["spent"])
+            # NAMED, LESS WHAT THE BANK BOUGHT, LESS WHAT THE MILL WAIVED, IS THE SPEND. The
+            # middle term used to be missing, which held until a seat could own both buildings:
+            # the Bank is applied first, so its silver stands in for wheat the seat cannot show
+            # and the Mill waives whatever is still shown.
+            assert (
+                cost["spent"] + cost["waived"] + cost["bought_with_silver"] == cost["stated"]
+            ), (
+                "%s names %d, the Bank buys %d, the Mill waives %d and %d is spent, which do "
+                "not add up"
+                % (
+                    action_id(action),
+                    cost["stated"],
+                    cost["bought_with_silver"],
+                    cost["waived"],
+                    cost["spent"],
+                )
             )
-            assert cost["waived"] == min(cost["stated"], 2), (
-                "%s waives %d of %d, and the Mill waives up to the first two"
-                % (action_id(action), cost["waived"], cost["stated"])
+            assert cost["waived"] == min(
+                cost["stated"] - cost["bought_with_silver"], 2
+            ), (
+                "%s waives %d of the %d still shown, and the Mill waives up to the first two"
+                % (
+                    action_id(action),
+                    cost["waived"],
+                    cost["stated"] - cost["bought_with_silver"],
+                )
             )
             assert cost["source"] == "mill"
 
@@ -899,9 +921,12 @@ def test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store(corpus_ac
     # `wagon_yard_active_free_hire_market_mill_alms_001` holds one wheat and gives it in alms,
     # which the Mill waives -- and the Mill is on the market at a price the seat cannot meet, so
     # that turn exists only because the Wagon Yard settles the hire.
+    # AND 38 TO 42 WITH THE THREE ORDINATION SCENARIOS written for the Bank-before-Mill order:
+    # four more waived turns, all of them ordinations, from the seat that shows two wheat and
+    # lets the Bank buy the move the Mill does not cover.
     assert (waived_offers, counts) == (
-        38,
-        {"give_alms_paid": 24, "ordination": 14},
+        42,
+        {"give_alms_paid": 24, "ordination": 18},
     ), "the corpus offers %d waived turns, as %s" % (waived_offers, counts)
 
 

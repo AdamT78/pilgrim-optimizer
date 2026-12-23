@@ -349,7 +349,12 @@ def _offers(scenario):
     # 5528/4898 to 5532/4902 with the two Confession Box scenarios for the round end's flat
     # price: four more offers before the second spellings are dropped and the same four after,
     # because neither scenario turns on a sow at all.
-    [("scenarios/*.json", 5532, 4902), ("scenarios/playtest/*.json", 2616, 2284)],
+    #
+    # AND 5532/4902 TO 5547/4917 with the three Ordination scenarios for the
+    # Bank-before-Mill order: fifteen more offers before the second spellings are dropped
+    # and the same fifteen after, because paying in silver is a different turn and not a
+    # second spelling of paying in wheat.
+    [("scenarios/*.json", 5547, 4917), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

@@ -289,7 +289,8 @@ def test_kogge_widening_only_moves_corpus_scenarios_where_kogge_is_reachable(
     # The Bank+Mill carrier is part of the direct scenario corpus; this Kogge audit must keep
     # traversing it even though it cannot move under the legacy Kogge implementation.
     # 335 to 337 with the two Confession Box scenarios for the round end's flat price.
-    assert len(corpus_actions) == 337
+    # 337 to 340 with the three Ordination scenarios for the Bank-before-Mill order.
+    assert len(corpus_actions) == 340
 
     moved_without_kogge_reach: list[str] = []
     checked_without_kogge_reach = 0

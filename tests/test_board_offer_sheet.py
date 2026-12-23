@@ -347,7 +347,11 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # AND 7182 TO 7186 WITH THE TWO CONFESSION BOX SCENARIOS that pin the round end's hire as
     # a flat price no building changes. Four more offers, the same number giving a placement
     # up: the Cloisters recovery does not care what a round end charges.
-    assert (checked, gave_something_up) == (7186, 3732), (
+    #
+    # AND 7186 TO 7201 WITH THE THREE ORDINATION SCENARIOS for the Bank-before-Mill order.
+    # Fifteen more offers, the same number giving a placement up: the Cloisters recovery
+    # does not care how an Ordination's wheat was paid for.
+    assert (checked, gave_something_up) == (7201, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
