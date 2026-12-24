@@ -1197,6 +1197,12 @@ body.measuring #canvaskeys{display:block}
    what is being asked about", which is all it is. */
 .am-step.am-asking{border-color:var(--line,#c9b27a);background:#141109}
 .am-step.am-asking .am-i,.am-step.am-asking .am-r{color:var(--line,#c9b27a)}
+/* AND A ROW THAT HAS ALREADY PAID, which is news rather than a question. Quieter than the one
+   still asking and plainly different from it: the border alone, in the line colour held back,
+   with no change of ground. A move crossing rows 2 and 4 lights one of each at the same moment,
+   and the brighter one is the one that wants something. */
+.am-step.am-paid{border-color:#6f6450}
+.am-step.am-paid .am-i,.am-step.am-paid .am-r{color:#9a8f76}
 /* A mark and not a glyph, by decision: there is no room for the reward pictures, and an arrow
    that says something happens here is what was asked for instead. */
 .am-step .am-r{flex:1 1 auto;text-align:right;font:14px/17.5px Georgia,serif;color:#879099}
@@ -6090,10 +6096,13 @@ function drawAlmsTable(){
   // WHICH ROW IS WAITING ON AN ANSWER, if one is. Read off the engine's own offers rather than
   // worked out here -- see almsAsk -- and it is a fact about the table rather than about a seat,
   // so it stays lit while another seat's board is being looked at.
-  var waitingRow = almsAsk();
-  waitingRow = waitingRow === null ? null : waitingRow.row;
+  // TWO MARKS AND NOT ONE. A row still asking and a row that has already paid are both worth
+  // looking at and they are not the same news -- and a move crossing rows 2 and 4 has one of
+  // each standing at once, so a single mark for both would leave the player to work out which
+  // of the two lit rows wanted an answer.
+  var marks = almsRowsToMark();
   for (var n = L.almsPosition; n >= 0; n--){
-    var row = el("div", "am-step" + (n === waitingRow ? " am-asking" : ""), null, trk);
+    var row = el("div", "am-step" + (marks[n] ? " am-" + marks[n] : ""), null, trk);
     var num = el("span", "am-i", null, row);
     num.textContent = String(n);
     var discs = el("div", "am-discs", null, row);
@@ -6587,6 +6596,36 @@ function drawBuildingCard(box, f){
 // THE ENGINE SAYS WHICH ROW AND WHETHER IT IS WAITING. While it is, those two steps are the ONLY
 // ones on offer and End Turn is withheld -- so the board does not decide that the question is
 // open, it finds nothing else to draw. The row number is the engine's too, from the config.
+// WHAT THE ROWS NOBODY WAS ASKED ABOUT DID, in the engine's own words for each reward.
+//
+// THE PLAYER PRESSED NONE OF THIS. A row the rule takes by itself moves a serf out of the
+// Village and the only thing on screen is the piece arriving somewhere else; the row the player
+// ANSWERS needs no sentence, because pressing it was the sentence.
+//
+// THE REWARDS ARE SPELLED OUT RATHER THAN LOOKED UP BY THE ENGINE'S WORD, for the reason
+// oblateWhy gives: a map from reward key to line hides every one of them from the guard that
+// holds each published line to having a reader on this page.
+function almsPaidWhy(){
+  var said = (LEGAL && LEGAL.alms_paid) || [], out = [], i, line;
+  for (i = 0; i < said.length; i++){
+    line = "";
+    if (said[i].reward === "village_to_abbey") line = GEO.lines.endTurnAlmsToAbbey || "";
+    if (said[i].reward === "village_to_city") line = GEO.lines.endTurnAlmsToCity || "";
+    if (line) out.push(line);
+  }
+  return out.join(", ");
+}
+
+// AND WHICH ROWS THE TABLE MARKS, which is the ones that paid and the one still asking. The ask
+// is written last on purpose: a row cannot be both, and a question outranks news.
+function almsRowsToMark(){
+  var said = (LEGAL && LEGAL.alms_paid) || [], out = {}, i, ask;
+  for (i = 0; i < said.length; i++) out[said[i].row] = "paid";
+  ask = almsAsk();
+  if (ask) out[ask.row] = "asking";
+  return out;
+}
+
 function almsAsk(){
   var i, one, row = null, take = null, leave = null;
   for (i = 0; i < LIVE_STEPS.length; i++){
@@ -8097,6 +8136,10 @@ function endTurnWhyNot(){
   var leaf = WALK.leaf !== null ? SOW.nodes[WALK.leaf] : null, kinds, pos, oblate;
   oblate = oblateWhy();
   if (oblate) return oblate;
+  // AND WHAT THE ALMS ROWS TOOK WITHOUT ASKING, here for the Oblate's reason: this line stands
+  // until the turn is ended, so a thing nobody pressed cannot go by unseen.
+  var paid = almsPaidWhy();
+  if (paid) return paid;
   if (!leaf || !leaf.end_turn || !committable()) return "";
   pos = sowPos(S.duty);
   if (pos < 0) return "";

@@ -222,6 +222,38 @@ def oblate_in_progress(state) -> str | None:
     return None
 
 
+def alms_rows_that_paid(state) -> tuple[tuple[int, str], ...]:
+    """Which crossed Alms rows took their effect without being asked about, and what each did.
+
+    THE PLAYER DID NOT PRESS THESE, which is the whole reason they need saying. A row the player
+    answers is a row they already know about -- they pressed it. Rows 2 and 6 are taken by the
+    rule, so a serf leaves the Village and appears somewhere else with nothing on screen to say
+    why, and the board can only tell them if it knows it happened.
+
+    A ROW THAT MOVED NOBODY IS NOT NEWS. Crossing a row with an empty Village changes nothing, and
+    a sentence about it would be reporting a non-event; the log records it either way.
+
+    AND AUTOMATIC MEANS "NEVER PENDING", not "not row 4". Which rows the player answers is a
+    config fact -- see `optional_threshold_rows` -- so this asks whether THIS turn held the row
+    back rather than comparing against a number the engine does not spell.
+    """
+    asked = {
+        int(dict(event.details).get("threshold", -1))
+        for event in state.turn_progress.events
+        if event.event_type is EventType.ALMS_THRESHOLD_PENDING
+    }
+    paid = []
+    for event in state.turn_progress.events:
+        if event.event_type is not EventType.ALMS_THRESHOLD_REWARD:
+            continue
+        details = dict(event.details)
+        row = int(details.get("threshold", -1))
+        if row in asked or not details.get("moved"):
+            continue
+        paid.append((row, str(details.get("reward") or "")))
+    return tuple(paid)
+
+
 def capture_offers(actions, board) -> dict[str, Any]:
     """The sheet: every offered turn with its answers, and the ones no press can separate."""
     offers = [

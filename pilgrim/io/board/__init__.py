@@ -10,6 +10,7 @@ from pilgrim.io.board.buildings import capture_buildings
 from pilgrim.io.board.duty import capture_duty
 from pilgrim.io.board.seats import capture_seats
 from pilgrim.io.board.offers import (
+    alms_rows_that_paid,
     capture_answers,
     capture_offers,
     capture_step_moves,
@@ -24,6 +25,7 @@ __all__ = [
     "capture_buildings",
     "capture_duty",
     "capture_answers",
+    "alms_rows_that_paid",
     "capture_offers",
     "oblate_in_progress",
     "capture_step_moves",

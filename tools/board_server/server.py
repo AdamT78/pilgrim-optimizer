@@ -56,6 +56,7 @@ from pilgrim.io.board import (
     CannotProject,
     capture_buildings,
     capture_duty,
+    alms_rows_that_paid,
     capture_offers,
     oblate_in_progress,
     capture_step_moves,
@@ -257,6 +258,12 @@ class BoardServer(ThreadingHTTPServer):
             # this document can say. A turn settled by an Oblate has no action pressed and no sow
             # walked, so a board left to infer it would be guessing from absences.
             "oblate": oblate_in_progress(session.state),
+            # AND WHAT THE ROWS NOBODY WAS ASKED ABOUT DID. A serf leaves the Village and appears
+            # somewhere else; without this the board has nothing to say about why.
+            "alms_paid": [
+                {"row": row, "reward": reward}
+                for row, reward in alms_rows_that_paid(session.state)
+            ],
         }
 
     def sow(self, **chosen) -> dict:

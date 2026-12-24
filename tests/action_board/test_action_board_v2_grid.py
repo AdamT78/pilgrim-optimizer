@@ -9211,12 +9211,16 @@ def test_the_waiting_row_is_lit_and_only_while_it_waits(tmpl) -> None:
     Falsify: light every row; light none; keep it lit after the answer; use the offer styling.
     """
     source = tmpl
-    # THE CLASS IS PUT ON BY THE DRAW AND TAKEN OFF BY THERE BEING NO QUESTION, which is one
+    # THE CLASS IS PUT ON BY THE DRAW AND TAKEN OFF BY THERE BEING NO MARK, which is one
     # expression rather than two, so there is no second path that forgets to clear it.
-    assert 'el("div", "am-step" + (n === waitingRow ? " am-asking" : ""), null, trk)' in source, (
-        "the waiting row is not marked where the track is drawn")
-    assert "var waitingRow = almsAsk();" in source, (
-        "the row being lit is not the row the engine says is waiting")
+    assert 'el("div", "am-step" + (marks[n] ? " am-" + marks[n] : ""), null, trk)' in source, (
+        "the marked rows are not marked where the track is drawn")
+    assert "var marks = almsRowsToMark();" in source, (
+        "the rows being marked are not the ones the engine accounts for")
+    # AND THE QUESTION OUTRANKS THE NEWS, which is what keeps a row from being both at once.
+    marking = _function(tmpl, "almsRowsToMark")
+    assert marking.index('"paid"') < marking.index('"asking"'), (
+        "a row that paid could overwrite the one still asking")
 
     # AND IT DOES NOT BORROW THE PRESSABLE STYLING.
     rule = source[source.index(".am-step.am-asking"):]
@@ -9344,6 +9348,84 @@ def test_no_hire_mark_while_the_turn_is_asking_which_building_it_means(tmpl) -> 
         "the page does not drop the hire mark while a building is being named")
     assert body.index("hiredOutsideATurn") < body.index("if (openNameAsk()) return;"), (
         "the naming guard runs before the one that belongs first")
+
+
+@needs_node
+def test_the_rows_nobody_was_asked_about_say_what_they_did(tmpl) -> None:
+    """Rows 2 and 6 are taken by the rule, so the board has to say so.
+
+    THE PLAYER PRESSED NONE OF IT. A serf leaves the Village and appears somewhere else, and the
+    only thing on screen is the piece arriving. The row the player ANSWERS needs no sentence --
+    pressing it was the sentence -- so a row that was asked about is left out of this.
+
+    AND A ROW THAT MOVED NOBODY IS NOT NEWS, which the engine settles before the board sees it:
+    `alms_rows_that_paid` drops those, so an empty Village produces no clause.
+
+    Falsify: speak for a row that was asked about; invent a clause for a reward with none; mark
+    the asking row as paid; let the news overwrite the question.
+    """
+    pre = "\n".join([
+        'var GEO = {lines: {endTurnAlmsToAbbey: "to the Abbey",'
+        ' endTurnAlmsToCity: "to the City"}};',
+        "var LEGAL = null, ASK = null;",
+        "function almsAsk(){ return ASK; }",
+        _function(tmpl, "almsPaidWhy"),
+        _function(tmpl, "almsRowsToMark"),
+        "function at(paid, ask){ LEGAL = {alms_paid: paid}; ASK = ask;"
+        "  return {said: almsPaidWhy(), marks: almsRowsToMark()}; }",
+    ])
+    got = _node(pre, "({"
+                " none: at([], null),"
+                " abbey: at([{row: 2, reward: 'village_to_abbey'}], null),"
+                " city: at([{row: 6, reward: 'village_to_city'}], null),"
+                " unknown: at([{row: 4, reward: 'abbey_to_city'}], null),"
+                " both: at([{row: 2, reward: 'village_to_abbey'}],"
+                "          {row: 4, take: 't', leave: 'l'}),"
+                " askOnly: at([], {row: 4, take: 't', leave: 'l'})"
+                "})")
+
+    # ---- NOTHING PAID, NOTHING SAID, AND NO ROW MARKED.
+    assert got["none"] == {"said": "", "marks": {}}
+
+    # ---- EACH REWARD THE RULE TAKES BY ITSELF HAS ITS OWN CLAUSE, and marks its own row.
+    assert got["abbey"] == {"said": "to the Abbey", "marks": {"2": "paid"}}
+    assert got["city"] == {"said": "to the City", "marks": {"6": "paid"}}
+
+    # ---- AND A REWARD WITH NO CLAUSE SAYS NOTHING RATHER THAN SOMETHING WRONG. Row 4 is the
+    # player's to answer, so it is never in this list today -- and if the config ever made it
+    # automatic, silence is the honest fallback until somebody writes it a sentence.
+    assert got["unknown"]["said"] == "", got["unknown"]
+
+    # ---- A QUESTION AND SOME NEWS STAND TOGETHER, each with its own mark. A move crossing rows
+    # 2 and 4 is exactly this, and one mark for both would leave the player guessing which row
+    # wanted an answer.
+    assert got["both"]["marks"] == {"2": "paid", "4": "asking"}, got["both"]
+    assert got["both"]["said"] == "to the Abbey"
+
+    # ---- AND A QUESTION ALONE MARKS ONLY ITSELF.
+    assert got["askOnly"]["marks"] == {"4": "asking"}, got["askOnly"]
+
+
+def test_the_alms_news_is_said_on_the_confirm_and_after_the_oblate(tmpl) -> None:
+    """Where it is said, and in what order -- both of which are the point of saying it there.
+
+    ON THE CONFIRM'S OWN LINE, which stands until the turn is ended, so a thing nobody pressed
+    cannot be missed by looking away. A toast would be the other way about.
+
+    AND AFTER THE OBLATE, because an Oblate turn sows nothing and crosses no Alms row: the two
+    can never both be true, and asking in this order keeps the Oblate's own sentence first where
+    the question of precedence does not arise.
+
+    Falsify: move the clause off endTurnWhyNot; ask it before the Oblate.
+    """
+    body = _function(tmpl, "endTurnWhyNot")
+    # ASKED AND RETURNED. `"almsPaidWhy()" in body` passes against a call whose answer is thrown
+    # away, which is a mutation that survived the first version of this.
+    assert "almsPaidWhy()" in body, "the confirm line does not carry what the Alms rows did"
+    assert "if (paid) return paid;" in body, (
+        "the clause is worked out and not said")
+    assert body.index("oblateWhy()") < body.index("almsPaidWhy()"), (
+        "the Alms news is asked before the Oblate's own sentence")
 
 
 def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):

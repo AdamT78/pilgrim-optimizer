@@ -1771,6 +1771,16 @@ LINES = {
     # board press would have to be on the Abbey -- the place the Acolyte LEAVES -- and would
     # invert the gesture those two teach. The Confession Box already asks a yes or no from the
     # status bar, and this joins it.
+    # AND WHAT THE ROWS NOBODY WAS ASKED ABOUT DID, said on the confirm because they happen
+    # without a press. A serf leaves the Village and appears somewhere else; the player chose
+    # none of it and has only the pieces moving to go on.
+    #
+    # ON THE CONFIRM'S OWN LINE AND NOT IN A TOAST, which is the Oblate's slot and the same
+    # reason: it stands until the turn is ended, so it cannot be missed by looking away. One
+    # clause per reward the rule can take by itself; the row the player answers needs none,
+    # because they pressed it.
+    "endTurnAlmsToAbbey": "a serf came from your Village to your Abbey",
+    "endTurnAlmsToCity": "a serf came from your Village to the City",
     "almsRowAsk": "Alms row %s reached — move an Acolyte to the City?",
     "almsRowTake": "Move",
     "almsRowLeave": "Leave them",

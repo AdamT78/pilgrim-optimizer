@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from pilgrim.io.board import oblate_in_progress  # noqa: F401  (import guard: board stays loadable)
+from pilgrim.io.board import alms_rows_that_paid, oblate_in_progress  # noqa: F401  (import guard: board stays loadable)
 from pilgrim.io.event_text import format_event_for_players
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.actions import AlmsThresholdStep, EndTurnAction, FullTurnAction
@@ -214,3 +214,36 @@ def test_a_turn_with_no_alms_row_asks_nothing() -> None:
     after = apply_action(scenario.state, other, scenario.config).state
     assert unanswered_alms_rows(after) == ()
     assert legal_actions(after, scenario.config) == (EndTurnAction(),)
+
+
+def test_only_the_rows_nobody_was_asked_about_are_reported_as_paid() -> None:
+    """What the board is told happened without a press, and what it is not told.
+
+    A ROW THE PLAYER ANSWERS IS NOT NEWS -- they pressed it -- and a row that moved nobody is not
+    news either, because nothing happened. Both are dropped here rather than on the page, so the
+    board never has to decide what counts.
+
+    Falsify: report a row that was asked about; report one that moved nobody.
+    """
+    # ---- ROWS 2 AND 4 TOGETHER: row 2 paid by itself, row 4 is waiting on the player.
+    scenario, result = _biggest_alms_turn(TWO_AND_FOUR)
+    assert alms_rows_that_paid(result.state) == ((2, "village_to_abbey"),)
+
+    # AND IT STAYS THAT WAY ONCE ROW 4 IS ANSWERED. Taking it moves an Acolyte, and that is still
+    # not news: the press was the telling.
+    taken = apply_turn_step(
+        result.state, scenario.config, AlmsThresholdStep(threshold=4, take=True)
+    )
+    assert alms_rows_that_paid(taken) == ((2, "village_to_abbey"),)
+
+    # ---- ROWS 4 AND 6: row 6 paid, row 4 asked, so only row 6 is reported.
+    _scenario, result = _biggest_alms_turn(FOUR_AND_SIX)
+    assert alms_rows_that_paid(result.state) == ((6, "village_to_city"),)
+
+    # ---- AND A ROW THAT CROSSED WITH NOBODY TO MOVE IS NOT REPORTED. Row 4 fires here with an
+    # empty Abbey, records that it moved nobody, and has nothing to say.
+    _scenario, result = _biggest_alms_turn(EMPTY_ABBEY)
+    assert alms_rows_that_paid(result.state) == ()
+
+    # ---- AND A TURN THAT CROSSED NOTHING REPORTS NOTHING.
+    assert alms_rows_that_paid(load_scenario(STOCKED).state) == ()
