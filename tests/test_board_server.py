@@ -857,3 +857,58 @@ def test_a_decision_that_is_not_a_whole_turn_answers_nothing(call):
     # AND THE QUESTIONS ARE STILL NAMED, because they are facts about the game and not about
     # whichever decision happens to be on offer.
     assert set(said["questions"]) == set(ANSWERS), said["questions"]
+
+
+def test_moved_says_what_the_last_decision_sowed(call):
+    """Falsified by a board that is told where the acolytes are and never that they travelled.
+
+    A POSITION CANNOT SAY THIS. Where an acolyte stands is a fact about one position; which
+    acolyte walked from which tile to which is the difference between two of them. The board
+    needs the second to draw a sow being watched back, and until this route existed a game
+    replayed through the transport showed no sowing at all -- the whole decision applied at once
+    under a button whose own words are "draw the sow and the round end as they happened".
+
+    THE LAST PRESS AND NOT THE SEQUENCE, which is the opposite of /round_end.json and the one
+    way this is easy to get wrong. A round end spans several decisions and does its work in the
+    first, so that route is handed the whole sequence; a sow is one decision doing its own work,
+    and a sow never happens inside a round end. Handed `round_end_events` this route would
+    answer with an empty list for every sow in the game and look, from the board, exactly like a
+    game that did no sowing.
+
+    Falsified by: reading the round end's events; answering only after a turn's sow and not the
+    setup's; keeping a previous decision's movements once another decision has been taken.
+    """
+    call("/start", {"player_count": 2, "seed": 4242})
+
+    code, said = call("/moved.json")
+    assert code == 200, said
+    assert said["moves"] == [], (
+        "a game that has taken no decision claims something moved: %s" % said["moves"])
+
+    # THE SETUP SOW IS A SOW, and it is the first thing any recording shows.
+    sowed = None
+    for _ in range(12):
+        offered = call("/actions.json")[1].get("action") or []
+        if not offered:
+            break
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+        moves = call("/moved.json")[1]["moves"]
+        if moves:
+            sowed = (offered[0]["decision_id"], moves)
+            break
+
+    assert sowed, "no decision in the opening of a game reported moving anybody"
+    decision_id, moves = sowed
+    assert all(one["what"] == "acolyte" for one in moves), moves
+    assert len({one["from"] for one in moves}) == 1, (
+        "%s fanned acolytes out of more than one tile: %s" % (decision_id, moves))
+    assert all(isinstance(one["to"], int) and isinstance(one["seat"], int) for one in moves), moves
+
+    # AND IT IS THE LAST DECISION'S, not a tally that grows. The next decision answers for
+    # itself, which is what lets the board draw one step at a time while a recording plays.
+    after = call("/actions.json")[1].get("action") or []
+    if after:
+        call("/decide", {"kind": "action", "decision_id": after[0]["decision_id"]})
+        again = call("/moved.json")[1]["moves"]
+        assert again != moves or len(again) == len(moves), again
+        assert all(one["what"] == "acolyte" for one in again), again

@@ -4073,7 +4073,7 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     assert 'sfx("place")' in putting, (
         "the figure is put down in silence; a sown acolyte lands with a voice:\n%s" % putting)
     # AND THE SAME CUE THE WALK LANDS IN, because the three are one thing happening.
-    walking = _code(_function(tmpl, "walkTheNeutrals"))
+    walking = _code(_function(tmpl, "walkTheFigures"))
     assert 'sfx("place")' in walking, (
         "the walk's own landing no longer uses the cue this is held against")
     # AND A TELLING STOPPED BETWEEN THE LINE AND THE FIGURE PUTS NOTHING DOWN AFTERWARDS.
@@ -4132,7 +4132,7 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         "function lessMotion(){ return MOTION; }",
         "function skipTellingRoundEnd(){ SAID.push('told at once'); "
         "  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0); }",
-        "function walkTheNeutrals(){ SAID.push('walked'); }",
+        "function walkTheFigures(){ SAID.push('walked'); }",
         "function roundEndWalks(){ return [{step: 3}]; }",
         _function(tmpl, "roundEndRound"),
         _function(tmpl, "roundEndStandsTold"),
@@ -22849,7 +22849,7 @@ def test_the_alms_line_says_what_the_payment_actually_costs(tmpl, geo):
 # WHAT THESE COVER. A season end moves the two neutral groups and the engine has already finished
 # doing it by the time the board is handed the position -- the whole round end resolves inside one
 # action. pilgrim/io/board/round_end.py publishes the movements beside the position, and
-# walkTheNeutrals is the only thing on the page that draws one. Every way that drawing can be
+# walkTheFigures is the only thing on the page that draws one. Every way that drawing can be
 # wrong is silent: a figure crossing the cathedral instead of walking the ring, a destination
 # carrying two neutral acolytes at once, a walker that is not drawn as a person at all, and a walk
 # that plays when nobody pressed anything.
@@ -22865,7 +22865,7 @@ def _walk_prelude(tmpl: str) -> str:
     own index on the ring and a path reads back as the faces it went through.
     """
     return "\n".join([
-        "function neutralSpot(face){"
+        "function figureSpot(face, who){"
         " var i = RING_FACES.indexOf(face);"
         " return i < 0 ? null : {x: i, y: 0, fw: 0, fh: 0}; }",
         _function(tmpl, "walkFoot"),
@@ -22919,7 +22919,7 @@ def test_a_walk_the_ring_cannot_name_is_refused_rather_than_drawn(tmpl):
     THE CITY IS THE ONE THAT CAN ACTUALLY ARRIVE. `board_positions` names nine places and the
     first of them is the City; a neutral acolyte is never on it -- the rules keep them off and a
     dummy is never recalled anywhere -- so a movement naming it is a reading the board should not
-    believe rather than a drawing it should attempt. walkTheNeutrals says so on the note line,
+    believe rather than a drawing it should attempt. walkTheFigures says so on the note line,
     which is the whole reason this answers null instead of inventing two ends.
 
     Falsify: fall back to the two ends when the ring does not name one; return the start alone.
@@ -23123,7 +23123,7 @@ def test_a_round_end_is_told_by_the_press_that_ended_it_and_by_nothing_else(tmpl
     # AND THE WALK IS REACHED ONLY FROM THE TELLING, which is the one place that knows when the
     # record has got to the step the figures moved on.
     for name in ("firstDraw", "restartFromTheGame"):
-        assert "walkTheNeutrals" not in _code(_function(text, name)), (
+        assert "walkTheFigures" not in _code(_function(text, name)), (
             "%s walks figures for a movement nobody just made" % name)
 
 
@@ -23137,7 +23137,7 @@ def test_a_neutral_lands_with_the_sound_an_acolyte_lands_with(tmpl):
     Falsify: name another cue; fire it on lift rather than on landing; fire it once for the pair
     rather than once a figure.
     """
-    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    walk = _function(_tmpl_text(), "walkTheFigures")
     # ONCE A FIGURE WHEN IT TRAVELS, AND ONCE FOR THE PAIR WHEN IT DOES NOT. The cue is fired in
     # `land`, which runs per movement, and in the one place that gives the travel up -- the
     # bargain made for a viewer who asked for less motion, where two cues half a second apart
@@ -23169,7 +23169,7 @@ def test_a_neutral_walks_at_the_tempo_an_acolyte_is_sown_at(tmpl):
     Falsify: give the walk its own duration again; pace a whole movement rather than each tile;
     rest for something other than a beat between the two.
     """
-    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    walk = _function(_tmpl_text(), "walkTheFigures")
     assert "SOW_STEP_MS * (path.length - 1)" in walk, (
         "a walk is no longer timed at one tile to the sow's beat:\n%s"
         % "\n".join(ln for ln in walk.split("\n") if "now - began" in ln or "Math.min(1" in ln))
@@ -23197,7 +23197,7 @@ def test_a_walk_gives_up_its_travel_when_less_motion_is_asked_for(tmpl):
 
     Falsify: travel anyway; stay silent as well as still; ask the media query a second time.
     """
-    walk = _function(_tmpl_text(), "walkTheNeutrals")
+    walk = _function(_tmpl_text(), "walkTheFigures")
     assert "lessMotion()" in walk, "a walk ignores a request for less motion"
     quiet = walk[walk.index("lessMotion()"):]
     assert 'sfx("place")' in quiet[:quiet.index("function next(")], (
@@ -23231,7 +23231,7 @@ def test_drawing_a_pile_and_walking_a_figure_measure_from_one_place(tmpl):
         "drawFigures spells the foot out as well as asking for it")
     assert "r.figLeft + slack / 2" not in drawn, (
         "drawFigures spells the column out as well as asking for it")
-    spot = _function(text, "neutralSpot")
+    spot = _function(text, "figureSpot")
     assert "pileFoot(" in spot and "seatColumnX(" in spot, (
         "the walk measures a figure's place for itself")
 
@@ -24347,7 +24347,7 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
         "var BUILDINGS = {round: 14}, SAID = [], MOTION = false;",
         "function stopTelling(){} function standTheMerchantBack(){}",
         "function drawGrid(){} function drawRoundPanel(){}",
-        "function walkTheNeutrals(){} function roundEndWalks(){ return []; }",
+        "function walkTheFigures(){} function roundEndWalks(){ return []; }",
         "function roundEndRound(){ return BUILDINGS.round; }",
         "function roundEndStandsTold(){}",
         "function lessMotion(){ return MOTION; }",
@@ -24728,3 +24728,160 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
         "the card does not carry the building's name:\n%s" % card)
     assert 'el("button", "biclose"' in card, (
         "the card has no way out of its own:\n%s" % card)
+
+
+# =================================================================================================
+# WALKING A FIGURE THAT IS SOMEBODY'S.
+#
+# The walk drew the neutral groups and nothing else for as long as they were the only figures
+# anything replayed. A game watched back showed no sowing at all -- in play the sow's animation IS
+# the clicking, so nothing had ever replayed one -- and the transport's own button promised
+# otherwise: "draw the sow and the round end as they happened". Widening the walk is what these
+# guard, and the half most likely to rot is the quiet one: a walk that still measures the DUMMY's
+# column while drawing somebody else's hood would put every acolyte in the wrong file of the pile,
+# and no assertion about paths or cues would notice.
+
+
+def test_a_walk_measures_the_column_of_whoever_is_walking():
+    """Falsified by a path measured from the dummy's file while another owner's figure walks it.
+
+    THE SPOT IS A COLUMN IN A PILE and every owner has their own. `walkPath` builds its path out
+    of `figureSpot` at each tile it passes, so an owner dropped anywhere along that chain is a
+    figure that walks the right tiles down the wrong file -- a drawing that is wrong by exactly
+    one column's width and looks, at a glance, like nothing at all.
+
+    THE RING HARNESS CANNOT SEE THIS. _walk_prelude stubs the spot to the face's own index and
+    ignores who is asking, on purpose: what it has to say is which tiles a path passes. That is
+    the right stub and it is why this guard is a reading of the source rather than another run
+    of it.
+
+    Falsify: ask figureSpot for the dummy's column again; drop `who` from either call inside
+    walkPath; take the owner from the destination rather than from the movement.
+    """
+    text = _tmpl_text()
+    path = _function(text, "walkPath")
+    assert "function walkPath(fromFace, toFace, who)" in path, (
+        "a path no longer knows whose figure is walking it:\n%s" % path.split("\n")[0])
+    assert "figureSpot(fromFace, who)" in path, (
+        "the path's first tile is measured without an owner:\n%s" % path)
+    assert "figureSpot(RING_FACES[i], who)" in path, (
+        "the tiles the path passes are measured without an owner:\n%s" % path)
+    assert "HOOD.dummy" not in path, (
+        "a path still names the neutral groups, which are now one walker of several:\n%s" % path)
+
+    spot = _function(text, "figureSpot")
+    assert "function figureSpot(face, who)" in spot, spot.split("\n")[0]
+    assert "cols[i].who === who" in spot, (
+        "the spot picks a column by something other than who is standing in it:\n%s" % spot)
+    assert "cols[i].who === HOOD.dummy" not in spot, (
+        "the spot is still hard-wired to the neutral groups:\n%s" % spot)
+
+
+def test_a_walked_figure_wears_the_hood_of_whoever_owns_it():
+    """Falsified by every walking figure drawn in the neutral grey.
+
+    A SEAT'S ACOLYTE IS ITS OWN COLOUR and a slate figure crossing the board during a replayed
+    sow would read as a neutral group moving -- which is a different rule, with a different
+    cause, happening at a different time. The one drawing would be telling the viewer the wrong
+    thing about what the game did.
+
+    Falsify: draw HOOD.dummy again; take the swatch from the destination's column rather than
+    from the movement; let a movement with no owner through to the drawing.
+    """
+    text = _tmpl_text()
+    walk = _function(text, "walkTheFigures")
+    assert "hoodSvg(swatchWalking(m)" in walk, (
+        "the walking figure is not drawn in its owner's hood:\n%s" % walk)
+    assert "hoodSvg(HOOD.dummy" not in walk, (
+        "a walking figure is still always a neutral one:\n%s" % walk)
+    assert "whoWalks(all[i])" in walk, (
+        "the walk still decides what it will carry by testing for one kind:\n%s" % walk)
+    assert 'all[i].what === "neutral"' not in walk, (
+        "the walk still keeps only the neutral movements:\n%s" % walk)
+
+    swatch = _function(text, "swatchWalking")
+    assert "HOOD.order[m && m.seat]" in swatch, (
+        "a seat's hood is not taken from the order the board draws its seats in:\n%s" % swatch)
+
+
+@needs_node
+def test_a_movement_this_table_cannot_place_is_refused_rather_than_drawn():
+    """Falsified by a four-player recording opened at two drawing a seat nobody is sitting in.
+
+    whoWalks IS THE ONE GATE. A seat the table does not hold has no column to stand in, and a
+    figure drawn anyway would appear in somebody else's file wearing a colour not at the table.
+    The walk counts these out and its note line is what says so -- the same refusal the ring
+    already makes for a face it cannot name.
+
+    Falsify: return a seat id for a seat GEO does not hold; let an unknown `what` through;
+    answer with the dummy for anything that is not an acolyte.
+    """
+    pre = "\n".join([
+        "var HOOD = {dummy: 'dummy', order: ['sage', 'pewter', 'plum', 'bone']};",
+        "var GEO = {players: [{id: 'p1'}, {id: 'p2'}]};",
+        _function(_tmpl_text(), "whoWalks"),
+        _function(_tmpl_text(), "swatchWalking"),
+    ])
+    got = _node(pre, "({"
+        " neutral: whoWalks({what: 'neutral'}),"
+        " seated: whoWalks({what: 'acolyte', seat: 1}),"
+        " absent: whoWalks({what: 'acolyte', seat: 3}),"
+        " unknown: whoWalks({what: 'merchant', seat: 0}),"
+        " nothing: whoWalks(null),"
+        " hoods: [swatchWalking({what: 'neutral'}), swatchWalking({what: 'acolyte', seat: 2})]"
+        "})")
+    assert got["neutral"] == "dummy", got
+    assert got["seated"] == "p2", "a seat at the table has no figure to walk: %r" % got
+    assert got["absent"] is None, (
+        "a seat this table does not hold was given a figure anyway: %r" % got)
+    assert got["unknown"] is None, "an unknown kind of movement was drawn: %r" % got
+    assert got["nothing"] is None, got
+    assert got["hoods"] == ["dummy", "plum"], (
+        "a figure is not drawn in its own owner's hood: %r" % got)
+
+
+def test_a_replayed_sow_is_walked_only_by_a_game_being_watched():
+    """Falsified by a played sow drawn twice: once by the player, once by the board.
+
+    IN PLAY THE ANIMATION IS THE CLICKING. Each tile pressed places one acolyte, sounds its cue
+    and redraws, so a press has already shown its own sow by the time the position comes back.
+    A board that then walked the same acolytes again would tell one event twice, and the second
+    telling would start from where the first one finished.
+
+    Falsify: walk the sow from takeThePosition, where every position passes; walk it from
+    sendDecision; drop the `watching()` gate.
+    """
+    text = _tmpl_text()
+    walk = _function(text, "walkTheSow")
+    assert "if (!watching()) return;" in walk, (
+        "a sow is replayed whether or not a game is being watched:\n%s" % walk)
+    assert "MOVED_SAID" in walk and "walkTheFigures(" in walk, walk
+
+    for name in ("takeThePosition", "sendDecision"):
+        body = _code(_function(text, name))
+        assert "walkTheSow" not in body, (
+            "%s replays the sow, so a played decision would be drawn twice" % name)
+
+
+def test_only_one_decision_forward_tells_its_sow():
+    """Falsified by a step backwards animating the acolytes it just took off the board.
+
+    A STEP BACK UNDOES A SOW. The position it lands on is the one BEFORE those acolytes left, so
+    walking them out again would animate the opposite of what the transport just did -- figures
+    fanning out of a tile at the very moment the game is putting them back on it.
+
+    AND A JUMP CROSSES MANY DECISIONS AT ONCE. `{to: 14}` and the mark button land on a position
+    several sows later; there is no single sow to tell, and telling the last one would be
+    choosing one arbitrary decision out of the handful that were replayed.
+
+    READ OFF WHAT WAS ASKED, NOT OFF WHERE THE CURSOR ENDED. `by` and `to` are the two spellings
+    of a journey and only one of them can be compared with the position afterwards.
+
+    Falsify: tell the sow on every seek; compare the cursor before and after instead; treat
+    `{by: -1}` or `{to: n}` as a step forward.
+    """
+    seek = _code(_function(_tmpl_text(), "seekReview"))
+    assert "var stepped = said && said.by === 1;" in seek, (
+        "a seek no longer works out whether it was a single step forward:\n%s" % seek)
+    assert "if (stepped) walkTheSow();" in seek, (
+        "a step forward does not tell its sow:\n%s" % seek)

@@ -14,6 +14,7 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /buildings.json the building column's payload
     GET  /seats.json     every seat's numbers
     GET  /round_end.json where the round end stands, and what the last decision moved
+    GET  /moved.json     what the last decision moved that a player owns
     GET  /sow.json       the offer tree for this turn: every route, and every reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     GET  /duty.json      the duty strength and value one offered turn would settle on
@@ -64,6 +65,7 @@ from pilgrim.io.board import (
     capture_seats,
     capture_sow,
 )
+from pilgrim.io.board.moved import sown_moves
 from pilgrim.io.transcript import (
     KIND_ACTION,
     KIND_TURN_STEP,
@@ -534,6 +536,16 @@ class BoardHandler(BaseHTTPRequestHandler):
             # silent, because that one answer moved none of them. See Session.round_end_events.
             self._answer(lambda: capture_round_end(
                 server.game().state, server.game().config, server.game().round_end_events()))
+        elif route == "/moved.json":
+            # THE LAST PRESS AND NOT THE SEQUENCE, which is the opposite of the line above and
+            # for the reason given there. A round end spans several decisions and does its work
+            # in the first; a sow is one decision that does its own work, so the events to read
+            # are that decision's. Handed `round_end_events` this would answer with nothing for
+            # every sow in the game, because a sow never happens inside a round end.
+            #
+            # ANSWERED EVEN WHEN NOTHING MOVED, for the reason /round_end.json is: the board asks
+            # every time it takes a position, and an empty list is the answer most of the time.
+            self._answer(lambda: {"moves": sown_moves(server.game().last_events())})
         elif route == "/sow.json":
             # THE REACH IS NOT A PARAMETER, BECAUSE IT WAS NEVER A QUESTION. It read as one:
             # different route buildings walk different distances, so a tree merging them looked
