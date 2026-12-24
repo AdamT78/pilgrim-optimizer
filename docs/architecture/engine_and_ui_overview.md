@@ -1990,6 +1990,54 @@ Until then: the hand-written corpus is the right tool and its limitation should 
 than designed around. A board bug that only appears in one scenario deserves the question "is this
 position reachable?" before the question "where is the bug?".
 
+### TO DO: three things the turn player does not look at
+
+**Agreed 24 December 2026, not started.** The turn player exists to catch the two faults no
+assertion can -- a control that is never reachable, and a question asked with nothing on screen to
+answer it -- and it does. What follows is not a complaint about it; it is the list of fault
+families it structurally cannot see, written down on the day seven bugs were found and it caught
+none of them.
+
+THE EVIDENCE IS ONE SESSION. The ordination greys, the cornucopia hire, the hire mark on named
+cards, the board not following the turn, the sow not drawn when a game is watched back, a review
+that silently kept the live game, and a review that offered a hundred and seventy-four turns it
+would then refuse. Every one was found by a person playing. Every lane was green throughout.
+
+**1. IT HAS NEVER WATCHED.** It plays; nothing in this repository steps a recording. Two of the
+worst faults of that session lived there, and both were invisible to every guard: opening a
+recording while a game was in progress kept the game, and a position being watched went on
+offering every turn in it. The cheap part is that a sweep ALREADY PRODUCES A RECORDING as a
+by-product of playing, so the material is free. What it would ask of its own recording: that the
+review opens against the right game rather than the one in hand -- the table size is what tells
+them apart, and nothing softer does, because the opening decisions of one game are often legal in
+another; that nothing is offered at any step; that one step forward moves one decision; and that
+what the board draws moving matches what `/moved.json` says moved, which is a route with exactly
+one consumer today.
+
+**2. IT ASKS WHETHER ITS PRESS LANDED, NOT WHETHER THE BOARD AGREED IT WAS PRESSABLE.** The
+ordination fault was a Mission icon greyed while the seat held the wheat for it: the engine
+offering a turn the board refused to let anybody start. `no_control` fires when the duty's boxes
+carry no action; this is the other shape, where the control exists and is dead. It is a family in
+both directions -- an offer with no pressable control, and a pressable control with no offer
+behind it -- and the player visits hundreds of positions where those two lists could simply be
+compared. Today it finds out only when the one press it chose happens to fail.
+
+**3. A PRESS THAT MOVED NOTHING IS NOT A FINDING.** `watching.py`'s own docstring names it as one
+of the real faults the tool was built from -- "a press that moved nothing" -- and there is no kind
+for it in the table. `press_missed` means no element was found, which is a different thing. The
+cornucopia hire and the hire mark on a named card were both presses that found their element,
+fired, and changed nothing.
+
+WHAT THE RANKING WAS AND WHY. Watching first, because it is the only wholly unexercised half of
+the board, the recordings are free, and it was proved that week that it can be completely broken
+with every test passing. Then the offers-against-pressable comparison, because it is nearly free
+at positions the sweep already visits. Then the press that moved nothing.
+
+BELOW THOSE, AND ALREADY WRITTEN DOWN ELSEWHERE: the Bank's silver, the Scriptorium, the Customs
+House and the Wagon Yard still cannot be pressed -- see `tools/turn_player/README.md` -- and the
+generated sweep above is still the thing that would widen WHERE it plays rather than WHAT it
+notices.
+
 ## Things that are easy to get wrong here
 
 Collected from being wrong about them, mostly in this repository's own history.
