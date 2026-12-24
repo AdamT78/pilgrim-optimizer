@@ -600,6 +600,12 @@ def _ord_quiet(tmpl) -> str:
         _function(tmpl, "ordQuestion"),
         _function(tmpl, "ordCeiling"),
         _function(tmpl, "ordWantsMore"),
+        # AND THE TWO THE REFUSAL NOW ASKS THROUGH. `ordLackLine` used to ask `ordWantsMore` --
+        # can another be ADDED -- and asks `ordCanTake` now, which is adding OR changing, so a
+        # box that refuses and a box that looks refused and a press that is turned away cannot
+        # be three different sets. A prelude lifting the old chain stops at a ReferenceError.
+        _function(tmpl, "ordStepsIfSwapped"),
+        _function(tmpl, "ordCanTake"),
         _function(tmpl, "ordHeld"),
         _function(tmpl, "ordReading"),
         _the_held_bonus_quiet(tmpl),
@@ -621,6 +627,12 @@ def _ord_absent(tmpl) -> str:
         "function ordQuestion(){ return null; }",
         _function(tmpl, "ordCeiling"),
         _function(tmpl, "ordWantsMore"),
+        # AND THE TWO THE REFUSAL NOW ASKS THROUGH. `ordLackLine` used to ask `ordWantsMore` --
+        # can another be ADDED -- and asks `ordCanTake` now, which is adding OR changing, so a
+        # box that refuses and a box that looks refused and a press that is turned away cannot
+        # be three different sets. A prelude lifting the old chain stops at a ReferenceError.
+        _function(tmpl, "ordStepsIfSwapped"),
+        _function(tmpl, "ordCanTake"),
         _function(tmpl, "ordHeld"),
         # AND THE READING THE HEAD NOW CARRIES, which answers nothing here: ordLine returns before
         # it is reached on a prelude whose chosenResolution is never an ordination.
@@ -5285,6 +5297,9 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5803,6 +5818,9 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5893,6 +5911,9 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6262,6 +6283,9 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -7023,6 +7047,9 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -9055,6 +9082,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -18231,6 +18261,9 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # while a row waits nothing else on the board is live -- but these harnesses are
         # about the lines underneath it. Its own guard drives the real one.
         'function almsAskLine(){ return ""; }',
+        # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
+        # harness that lifts the line has to carry whatever the line reads.
+        'var PRESS_REFUSED = "";',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -25212,3 +25245,106 @@ def test_the_confirm_reads_the_alms_news_where_the_table_reads_it():
         assert "LEGAL.alms_paid" in body, (
             "%s no longer reads the rows from the one place the server publishes them:\n%s"
             % (name, body))
+
+
+# =================================================================================================
+# THE THREE ASKERS OF ONE QUESTION.
+#
+# Reported from a game as "could not select mission": a seat with a one-step budget pressed Ordain
+# and then Mission, and nothing happened. The box was not grey -- the press CHANGES ITS MIND when
+# it cannot add -- and the press was turned away anyway, by a third opinion asking the narrower
+# question `ordCanTake` was written to replace. Driven on a real board before and after the fix.
+
+
+def test_the_press_the_grey_and_the_refusal_ask_one_question():
+    """Falsified by a box that looks pressable, is pressable, and is turned away anyway.
+
+    THREE PLACES ASK WHETHER AN ORDINATION STEP MAY BE PRESSED. `ordCanTake` answers the press
+    and the grey, and says so in its own comment: "a box that refuses and a box that looks
+    refused can never be two different sets." `ordLackLine` answers the press as well -- it is
+    consulted first, before anything is written -- and it asked `ordWantsMore`, which is "can
+    another be ADDED" and not "may this be pressed". A press that would have CHANGED the last
+    step was refused by it while the grey said yes.
+
+    Falsify: ask ordWantsMore here again; ask the offers directly; let the refusal keep a
+    question of its own.
+    """
+    body = _code(_function(_tmpl_text(), "ordLackLine"))
+    assert "ordCanTake(more)" in body, (
+        "the refusal asks something other than the question the press and the grey ask:\n%s"
+        % body)
+    assert "ordWantsMore(" not in body, (
+        "the refusal still asks whether a step can be ADDED, which turns away a press that "
+        "would have changed the last one:\n%s" % body)
+
+
+@needs_node
+def test_a_full_budget_changes_its_mind_rather_than_refusing(tmpl, gen):
+    """Falsified by the fault as reported: Ordain, then Mission, and nothing happens.
+
+    ONE WHEAT AND TWO STEPS ON OFFER. The engine offers an ordain turn and a mission turn and
+    the seat can afford one step. Pressing Ordain takes the ordain turn; pressing Mission then
+    cannot ADD -- there is no budget -- so it replaces the step already taken, which is the
+    turn the player is reaching for. Measured on a served board: before this, the second press
+    left the steps at ['ordain'] and the line unchanged.
+
+    AND THE REFUSAL AGREES. `ordLackLine` is asked before anything is written, so the same
+    position must produce no refusal at all for that press.
+    """
+    offers = [
+        {"id": "a", "answers": {"tile": 2, "resolution": "ordination", "ordination": ["ordain"]}},
+        {"id": "b", "answers": {"tile": 2, "resolution": "ordination", "ordination": ["mission"]}},
+    ]
+    pre = "\n".join([
+        _ord_prelude(tmpl, offers, gen.G),
+        "S.duty = 'ordination'; S.slot = 'actionA'; S.steps = ['ordain'];",
+    ])
+    got = _node(pre, "({"
+        " wantsMore: ordWantsMore('mission'),"
+        " ifSwapped: ordStepsIfSwapped('mission'),"
+        " canTake: ordCanTake('mission'),"
+        " refusal: ordLackLine('ordination', 'actionB')"
+        "})")
+    assert got["wantsMore"] is False, (
+        "this position is not the one being guarded: a mission can still be added here: %r" % got)
+    assert got["ifSwapped"] == ["mission"], (
+        "the press cannot change its mind, so there is nothing for the refusal to get wrong: %r"
+        % got)
+    assert got["canTake"] is True, got
+    assert got["refusal"] is None, (
+        "the press is turned away while the grey says it may be pressed -- which is the fault "
+        "as reported, 'could not select mission': %r" % got["refusal"])
+
+
+def test_a_press_that_was_turned_away_says_so_where_the_player_is_reading():
+    """Falsified by a refusal delivered to the diagnostics line and nowhere else.
+
+    THE SENTENCE EXISTED AND NOBODY SAW IT. A step the seat cannot take is refused with words --
+    "Mission needs an Acolyte in your Abbey, and there is none" -- and those words went to
+    `note()` alone. In a built board that line already carries the asset report: a dozen
+    sentences about sound files and inlined film. Delivering a player's answer there is the
+    same as not delivering it, and it was reported as presses that did nothing.
+
+    AND IT IS PUT DOWN BY THE NEXT PRESS THAT LANDS, so it describes the board as it stands
+    rather than lingering over a choice that has since been made.
+
+    AND IT GOES UNDER THE ALMS QUESTION, which outranks it: a row waiting for an answer
+    describes a board nobody can touch, where this describes the press you just made.
+
+    Falsify: keep it in the note alone; never clear it; put it above the question that blocks
+    the board.
+    """
+    text = _tmpl_text()
+    took = _code(_function(text, "takeTheBox"))
+    assert "PRESS_REFUSED = refused;" in took, (
+        "a refused press keeps nothing the line could read:\n%s" % took)
+    assert "note(refused)" in took, (
+        "the refusal stopped being recorded, so a bug hunt loses it afterwards")
+    assert 'PRESS_REFUSED = "";' in took, (
+        "a press that lands leaves the last refusal standing over it:\n%s" % took)
+
+    line = _code(_function(text, "phaseLine"))
+    assert "if (PRESS_REFUSED) return PRESS_REFUSED;" in line, (
+        "the status line never says that a press was turned away:\n%s" % line[:400])
+    assert line.index("almsAskLine()") < line.index("PRESS_REFUSED"), (
+        "a refusal is announced above the Alms question, which blocks the whole board")
