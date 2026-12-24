@@ -115,6 +115,10 @@ class BoardServer(ThreadingHTTPServer):
         #: The recording being watched, if one is. A review holds the whole transcript and the
         #: session holds however much of it has been played so far.
         self.watching: dict | None = None
+        #: WHICH TRANSCRIPT THE SESSION IN HAND WAS BUILT FROM -- the `watching` dict for a
+        #: recording, None for a game being played. The count of decisions alone cannot answer
+        #: this and was asked to: see `_at`.
+        self.session_of: dict | None = None
 
     # ---------------------------------------------------------------- starting
 
@@ -133,12 +137,14 @@ class BoardServer(ThreadingHTTPServer):
         self.watching = None
         self.session = Session.start(player_count=player_count, seed=chosen,
                                      deterministic=bool(deterministic))
+        self.session_of = None
         self.recording = Recording.begin(self.session.transcript.setup)
         return self.described()
 
     def resume_game(self, raw: dict) -> dict:
         self.watching = None
         self.session = Session(Transcript.from_json(raw))
+        self.session_of = None
         # A RESUMED GAME GETS A FILE OF ITS OWN AND SAYS SO. It shares a prefix with whatever it
         # was resumed from, and a reader holding both should not have to work that out; the
         # decisions it arrives with are written down so the new file stands alone.
@@ -168,6 +174,7 @@ class BoardServer(ThreadingHTTPServer):
         # way back to a shorter transcript is the way to any transcript: play it again. There is
         # no undo in the rules and there must not be one here.
         self.session = Session(session.transcript.truncated_to(kept))
+        self.session_of = None
         # AND THE RECORDING SAYS SO RATHER THAN BEING REWRITTEN. The file is appended to, so the
         # decisions that were taken back stay in it and this is what makes them readable as taken
         # back; `as_transcript` applies it. A recording that quietly dropped them would be the one
@@ -219,8 +226,42 @@ class BoardServer(ThreadingHTTPServer):
         `Session.legal()` IS UNTOUCHED. It fills each decision's stored `fields`, which the
         translation of an older transcript reads, and a projection for one page has no business
         changing what a game records.
+
+        AND A GAME BEING WATCHED OFFERS NOTHING, BECAUSE NOTHING MAY BE DECIDED IN ONE. `decide`
+        refuses while a review is open and always has; this route went on answering with every
+        turn the position allowed -- a hundred and seventy-four of them at one measured step --
+        and the board, which draws what it is offered, lit the tiles and let a viewer pick up
+        acolytes and walk a sow over a game somebody else had already played. The refusal only
+        arrived at the final press.
+
+        REPORTED FROM A WATCHED GAME as "completely broken", and it was: the board was not wrong
+        about anything it drew. It was told that a hundred and seventy-four things could be done
+        and that none of them could, by two routes of one server, and it believed the first.
+
+        SO THE ANSWER CHANGES HERE AND NOT ON THE BOARD. What may be decided in this position is
+        the engine's question to answer, and while a recording is open the answer is "nothing".
+        A board taught to ignore offers it had been given would be a second opinion about a rule
+        this side of the seam already owns -- and the one that would still be wrong the next time
+        something else asked.
         """
         session = self.game()
+        if self.watching is not None:
+            return {
+                "token": session.transcript.token(),
+                KIND_ACTION: [],
+                KIND_TURN_STEP: [],
+                "questions": [],
+                "inseparable": [],
+                # AND THE TWO READINGS OF THE POSITION STAY, because they are not offers. They
+                # say what the game DID -- a turn spent by the shortage rule, the Alms rows that
+                # paid without being asked -- and a recording being watched is exactly where
+                # somebody wants to read them.
+                "oblate": oblate_in_progress(session.state),
+                "alms_paid": [
+                    {"row": row, "reward": reward}
+                    for row, reward in alms_rows_that_paid(session.state)
+                ],
+            }
         legal = session.legal()
         sheet = capture_offers(session.offered_actions(), session.config.board)
         moves = capture_step_moves(session.state, session.config, session.offered_steps())
@@ -275,8 +316,17 @@ class BoardServer(ThreadingHTTPServer):
         projected from what is legal here, and the session enumerated that when the page read
         /actions.json a moment ago. Asking the engine again would be a second enumeration of a
         board the token says has not moved.
+
+        AND THERE IS NO TREE TO WALK IN A GAME BEING WATCHED, for the reason /actions.json now
+        offers nothing: a sow tree is a list of walks a player may take, and a viewer may take
+        none of them. This refuses rather than answering empty because the board already copes
+        with a refusal here -- a position that is not at a sow has no tree either -- where an
+        empty tree would be a new shape for it to learn.
         """
         session = self.game()
+        if self.watching is not None:
+            raise CannotProject(
+                "this is a recording being watched; there is no sow to walk in one")
         return capture_sow(
             session.state,
             session.config,
@@ -395,10 +445,31 @@ class BoardServer(ThreadingHTTPServer):
         return self._at(wanted)
 
     def _at(self, decisions: int) -> dict:
-        """The position after so many of the watched game's decisions."""
+        """The position after so many of the watched game's decisions.
+
+        THE SESSION IS REBUILT UNLESS IT IS ALREADY THIS RECORDING'S, AT THIS POINT. Replaying
+        from the start is what going anywhere in a recording means, and the only thing worth
+        skipping is a replay that would land exactly where the session already stands.
+
+        IT USED TO ASK THE COUNT ALONE, and a count is not an identity. Opening a recording
+        begins at decision nought -- and a game just started also stands at nought, so the
+        session in hand was judged to be already right and the player's own game was kept. The
+        board then drew that game, offered every turn in it and let a viewer sow, while the
+        transport counted through a recording the session had never heard of; the first step
+        tried to apply a decision from one game to the other and the seek threw. Reported as
+        "selected recorded game, pressed play and nothing happens -- I am able to pick up
+        acolytes and sow, completely broken", which is three symptoms of this one line.
+
+        IT NEEDED A GAME TO EXIST FIRST, which is why it survived: a recording opened on a
+        server that had never started one found no session and rebuilt correctly. The way in
+        from the setup page is what made the other order the usual one.
+        """
         whole = self.watching["transcript"]
-        if self.session is None or len(self.session.transcript.decisions) != decisions:
+        if (self.session is None
+                or self.session_of is not self.watching
+                or len(self.session.transcript.decisions) != decisions):
             self.session = Session(whole.truncated_to(decisions))
+            self.session_of = self.watching
         said = self.described()
         said["watching"] = self.reviewing()
         return said

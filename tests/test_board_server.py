@@ -27,7 +27,7 @@ from pilgrim.io.board import capture_buildings, capture_round_end, capture_seats
 from pilgrim.io.board.offers import ANSWERS, QUESTIONS, answers_for
 from pilgrim.io.transcript import _plain
 from pilgrim.model.actions import FullTurnAction, action_id
-from tools.board_server import serve
+from tools.board_server import recording, serve
 
 # THE TEMPLATE AND NOT THE BUILT PAGE, because the built one is generated and a checkout that has
 # not run the builder would skip the seam exactly when it matters -- after an edit.
@@ -45,8 +45,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 @pytest.fixture
-def call():
-    """A running server, and one function that speaks to it."""
+def call(tmp_path, monkeypatch):
+    """A running server, and one function that speaks to it.
+
+    AND ITS GAMES ARE WRITTEN SOMEWHERE NOBODY IS KEEPING ANYTHING. Every served game is
+    recorded as it is played, which is the point of the recorder and was not a thing this
+    fixture thought about: it left the module constant alone, so each run of this file wrote its
+    games into the repository's own `recordings/played/` -- beside the ones a person had played
+    and meant to keep.
+
+    IT WAS INVISIBLE UNTIL THERE WAS A WAY TO LOOK. Nothing listed the folder, so a few hundred
+    files accumulated unseen; the moment the setup page grew a list of games to watch, the top
+    of it was two dozen test games with no decisions in them, and a real game from that morning
+    was twenty rows down. Reported as "where are the games I played from today".
+
+    tmp_path, SO EACH TEST GETS ITS OWN. The pattern is test_watching_a_recording.py's, which
+    has always done this.
+    """
+    monkeypatch.setattr(recording, "PLAYED", tmp_path / "played")
     server = serve(0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -912,3 +928,177 @@ def test_moved_says_what_the_last_decision_sowed(call):
         again = call("/moved.json")[1]["moves"]
         assert again != moves or len(again) == len(moves), again
         assert all(one["what"] == "acolyte" for one in again), again
+
+
+def _played_folder():
+    """Where this test's server is recording, which the fixture points at a scratch path."""
+    from tools.board_server import recording as rec
+    return pathlib.Path(rec.PLAYED)
+
+
+def _watchable(call, name="guarded.jsonl"):
+    """A recording of a real game, written where this test's server will find it."""
+    import tools.board_server.recording as rec
+    call("/start", {"player_count": 2, "seed": 4242})
+    for _ in range(6):
+        offered = call("/actions.json")[1].get("action") or []
+        if not offered:
+            break
+        call("/decide", {"kind": "action", "decision_id": offered[0]["decision_id"]})
+    written = sorted(rec.PLAYED.glob("*.jsonl"))
+    assert written, "the server recorded no game to watch"
+    return written[-1].name
+
+
+def test_a_recording_opens_even_when_a_game_is_already_being_played(call):
+    """Falsified by a review that keeps the game the player was in the middle of.
+
+    THIS IS THE ORDINARY ORDER AND IT WAS THE BROKEN ONE. A server is started, a game exists,
+    and then somebody asks to watch a recording -- which is what the setup page's second tab
+    now makes a single press. What happened was that the review opened against the SESSION
+    ALREADY IN HAND: `_at` rebuilt only when the decision count differed, a recording opens at
+    nought, and a game just started also stands at nought, so the player's own game was judged
+    already right and kept.
+
+    THE TABLE SIZE IS WHAT TELLS THEM APART, and nothing softer does. Asking whether the seek
+    succeeded is not enough: the opening decisions of one game are often legal in another, so a
+    board showing the wrong game entirely will step through several of them without complaint.
+    This watches a two-seat recording from inside a three-seat game and asks how many seats are
+    on the board.
+
+    Falsify: compare decision counts alone again; keep a session across two different
+    recordings; let a started game leave `session_of` pointing at a recording.
+    """
+    name = _watchable(call)
+    watched_seats = call("/recordings.json")[1]["recordings"]
+    watched_seats = [one for one in watched_seats if one["name"] == name][0]["player_count"]
+
+    # A GAME IN HAND, AT THE SAME NUMBER OF DECISIONS A REVIEW OPENS AT, AND A DIFFERENT SIZE.
+    other = 3 if watched_seats != 3 else 2
+    call("/start", {"player_count": other, "seed": 99})
+    assert call("/actions.json")[1].get("action"), (
+        "the fresh game offers nothing, so this guard proves nothing")
+    assert len(call("/seats.json")[1]["seats"]) == other
+
+    code, said = call("/review", {"name": name})
+    assert code == 200, said
+    assert said["watching"]["at"] == 0, (
+        "the review did not open at the beginning: %s" % said["watching"])
+
+    seats = len(call("/seats.json")[1]["seats"])
+    assert seats == watched_seats, (
+        "the board shows %d seats and the recording was played at %d, so the review opened "
+        "against the game that was already in hand" % (seats, watched_seats))
+
+    code, stepped = call("/seek", {"by": 1})
+    assert code == 200, (
+        "one step into a recording failed, which on the board is a play button that does "
+        "nothing: %s" % stepped)
+    assert stepped["watching"]["at"] == 1, (
+        "one step forward moved %s decisions" % stepped["watching"]["at"])
+    assert len(call("/seats.json")[1]["seats"]) == watched_seats
+
+
+def test_a_game_being_watched_offers_nothing_that_playing_it_would_offer(call):
+    """Falsified by a board that lights up over somebody else's finished game.
+
+    `decide` HAS ALWAYS REFUSED DURING A REVIEW and /actions.json went on answering with every
+    turn the position allowed -- a hundred and seventy-four of them at one measured step. The
+    board draws what it is offered, so it lit the tiles and let a viewer pick up acolytes and
+    walk a sow; the refusal arrived only at the final press.
+
+    HELD AGAINST THE SAME POSITION PLAYED RATHER THAN WATCHED, which is the only way to ask
+    this honestly. "A review offers nothing" is satisfied by a position that offers nothing to
+    anybody, and most positions in a short recording are one or another kind of empty -- the
+    first version of this guard passed happily with the fix taken back out. So the recording is
+    walked twice, once by playing its own decisions and once by watching them, and the two
+    answers are compared at every step.
+
+    Falsify: offer the actions again; offer the turn steps; serve the sow tree; refuse the
+    whole document instead, which the board cannot draw a position over; drop the readings that
+    say what the game DID.
+    """
+    name = _watchable(call)
+    whole = [json.loads(line) for line in
+             (_played_folder() / name).read_text(encoding="utf-8").splitlines()]
+    decisions = [one for one in whole if one.get("line") == "decision"]
+    setup = [one for one in whole if one.get("line") == "setup"][0]
+
+    # ---- PLAYED: the same decisions, taken for real, remembering what each position offered.
+    call("/start", {"player_count": setup["player_count"], "seed": setup["seed"],
+                    "deterministic": setup.get("deterministic", False)})
+    playing = []
+    for one in decisions:
+        code, said = call("/decide", {"kind": one["kind"], "decision_id": one["decision_id"]})
+        if code != 200:
+            break
+        acts = call("/actions.json")[1]
+        playing.append({"action": len(acts["action"]), "turn_step": len(acts["turn_step"]),
+                        "sow": call("/sow.json")[0],
+                        "oblate": acts["oblate"], "alms_paid": acts["alms_paid"]})
+    assert playing, "none of the recording's decisions could be played, so there is no pair"
+    assert any(one["action"] or one["turn_step"] for one in playing), (
+        "no position in this recording offers anything even when played, so a watched one "
+        "offering nothing would prove nothing")
+    assert any(one["sow"] == 200 for one in playing), (
+        "no position in this recording serves a sow tree even when played, so a watched one "
+        "refusing would prove nothing")
+
+    # ---- WATCHED: the same walk, and nothing on offer at any step of it.
+    call("/review", {"name": name})
+    for i, was in enumerate(playing):
+        call("/seek", {"by": 1})
+        acts = call("/actions.json")[1]
+        assert acts["action"] == [], (
+            "step %d offers %d turns to take, where playing it offered %d"
+            % (i, len(acts["action"]), was["action"]))
+        assert acts["turn_step"] == [], acts["turn_step"]
+        assert acts["questions"] == [] and acts["inseparable"] == [], acts
+        code, said = call("/sow.json")
+        assert code != 200, "step %d serves a sow tree to walk" % i
+        assert "watched" in str(said.get("error", "")), (
+            "step %d refuses the tree for some other reason than the review: %r"
+            % (i, said.get("error")))
+        # ---- AND THE READINGS ARE THE ONES PLAYING IT GAVE, because they are not offers.
+        assert acts["oblate"] == was["oblate"], (
+            "step %d reads the shortage rule as %r watched and %r played"
+            % (i, acts["oblate"], was["oblate"]))
+        assert acts["alms_paid"] == was["alms_paid"], (
+            "step %d reads the Alms rows as %r watched and %r played"
+            % (i, acts["alms_paid"], was["alms_paid"]))
+
+    # ---- AND STARTING A GAME TAKES THE BOARD BACK.
+    call("/start", {"player_count": 2, "seed": 404})
+    assert call("/actions.json")[1]["action"], (
+        "starting a game after watching one offers nothing, so the board is now dead")
+
+
+def test_a_test_run_writes_no_games_into_the_repository(call):
+    """Falsified by a test suite that fills the list of games a person meant to keep.
+
+    EVERY SERVED GAME IS RECORDED AS IT IS PLAYED, which is the point of the recorder, and this
+    file's fixture serves a great many of them. The module constant pointed at the repository's
+    own `recordings/played/` and nothing redirected it, so each run wrote its games in beside
+    the ones somebody had played.
+
+    IT WAS INVISIBLE UNTIL SOMETHING LISTED THE FOLDER. The moment the setup page grew a list
+    of games to watch, the top of it -- newest first -- was two dozen test games with no
+    decisions in them, and a real game from that morning was twenty rows down. Reported as
+    "where are the games I played from today".
+
+    SO THIS ASKS THE FIXTURE AND NOT THE FILESYSTEM. Counting files before and after would pass
+    on a run that wrote and tidied up, and would be answering about whichever tests happened to
+    run first.
+
+    Falsify: drop the redirect from the fixture; point it somewhere inside the repository.
+    """
+    from tools.board_server import recording as rec
+
+    call("/start", {"player_count": 2, "seed": 4242})
+    where = pathlib.Path(rec.PLAYED).resolve()
+    repo = pathlib.Path(__file__).resolve().parents[1]
+    assert repo not in where.parents and where != repo / "recordings" / "played", (
+        "a served test game is recorded into %s, which is inside the repository" % where)
+    assert list(where.glob("*.jsonl")), (
+        "the game this test started was not recorded anywhere, so the redirect may be pointing "
+        "at a folder nothing writes to and this guard would pass on a broken recorder")
