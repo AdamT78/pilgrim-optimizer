@@ -24885,3 +24885,168 @@ def test_only_one_decision_forward_tells_its_sow():
         "a seek no longer works out whether it was a single step forward:\n%s" % seek)
     assert "if (stepped) walkTheSow();" in seek, (
         "a step forward does not tell its sow:\n%s" % seek)
+
+
+# =================================================================================================
+# THE DUTY TILES WEARING THEIR NAMES.
+#
+# A lab switch, off by default. While acolytes are being sown a tile is a PLACE and the useful
+# label for a place is what it is called; the action icons answer "what will this do", which is a
+# question nobody is asking until the sowing stops. So the icons come back when Action opens and
+# go again the moment an action is chosen.
+
+
+def test_the_duty_names_switch_is_a_drawing_control_and_starts_off():
+    """Falsified by a board that changes the moment it is opened, or by a switch nobody can find.
+
+    OFF BY DEFAULT, so the change can live here without being a decision: a board that nobody
+    has thrown the switch on draws exactly what it drew before.
+
+    AND BESIDE `bare`, which is the other switch that changes how the wheel is drawn, rather
+    than among the session's controls, which are about this sitting at the board.
+
+    Falsify: start it on; move it into the session block; make it a button, which would carry
+    `aria-pressed` and a different idea of what its state is.
+    """
+    text = _tmpl_text()
+    assert 'id=cNames' in text, "the lab has no duty-names switch"
+    assert "var DUTY_NAMES = false;" in text, (
+        "the switch does not start off, so opening the board changes it")
+
+    bare = text.index("id=cBare")
+    names = text.index("id=cNames")
+    session = text.index("<summary>the session</summary>")
+    assert bare < names < session, (
+        "the duty-names switch is not between `bare` and the session's own controls")
+    assert text[names - 200:names].count("<label class=chk>"), (
+        "the switch is not a checkbox like the one it sits beside")
+
+
+@needs_node
+def test_a_tile_is_named_everywhere_except_where_the_choice_is_live():
+    """Falsified by names during the one moment the icons are the useful label.
+
+    FOUR MOMENTS AND THEY ARE TWO PHASES AND A FACT. Sowing is named. Action with nothing
+    chosen is the window where a duty action is being picked, and there the icons come back.
+    Action with something chosen is the end of the turn, and the name returns. A tithe counts
+    as chosen, which is the half of this rule most easily left out -- `chosenResolution` has a
+    tithe branch and a predicate that asked only about a duty box would put the icons back up
+    for the rest of the turn.
+
+    AND THE SWITCH BEATS ALL OF IT. With it off nothing is ever named, whatever the phase.
+
+    Falsify: name the action phase too; leave the names off once an action is chosen; forget
+    the tithe; ignore the switch.
+    """
+    pre = "\n".join([
+        "var DUTY_NAMES = true, PHASE = 'sow', CHOSEN = null;",
+        "function actionPhase(){ return PHASE === 'action'; }",
+        "function chosenResolution(){ return CHOSEN; }",
+        _function(_tmpl_text(), "namingTheDuties"),
+        "function at(phase, chosen, on){",
+        "  PHASE = phase; CHOSEN = chosen; DUTY_NAMES = on === undefined ? true : on;",
+        "  return namingTheDuties(); }",
+    ])
+    got = _node(pre, "({"
+        " sowing: at('sow', null),"
+        " actionOpen: at('action', null),"
+        " actionChosen: at('action', {resolution: 'produce'}),"
+        " titheChosen: at('action', {resolution: 'tithe', tithe: 'wheat'}),"
+        " unbuiltChosen: at('action', {unbuilt: true}),"
+        " switchOffSowing: at('sow', null, false),"
+        " switchOffChosen: at('action', {resolution: 'produce'}, false)"
+        "})")
+    assert got["sowing"] is True, "a tile is not named while acolytes are being sown: %r" % got
+    assert got["actionOpen"] is False, (
+        "a tile wears its name in the one window where the icons are the question: %r" % got)
+    assert got["actionChosen"] is True, (
+        "the name does not come back once an action is chosen: %r" % got)
+    assert got["titheChosen"] is True, (
+        "a tithe does not count as chosen, so the icons stay up for the rest of the turn: %r"
+        % got)
+    assert got["unbuiltChosen"] is True, got
+    assert got["switchOffSowing"] is False and got["switchOffChosen"] is False, (
+        "the switch does not turn the whole thing off: %r" % got)
+
+
+@needs_node
+def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
+    """Falsified by eight names typed into the page, and by a name where a resource goes.
+
+    THE NAMES BELONG TO geometry.py, which publishes them beside each duty's slug and clock
+    angle. A list here would be a second place to rename a duty, and the one that nobody would
+    think to open.
+
+    AND THE TITHE FRAME CARRIES A DUTY TOO. It is the resource's frame -- same class, same
+    `data-duty`, a different fact -- so a sweep that took every plate with a duty on it would
+    write the duty's name over the tile's tithe.
+
+    Falsify: write the names out here; drop the tframe guard; build the label more than once,
+    which would stack them and leave the fade with two things to fade.
+    """
+    pre = "\n".join([
+        # NAMES NO TYPED TABLE WOULD HOLD. Fed the real ones, a hardcoded map of slug to name
+        # produces exactly the right answer and this guard passes while the fact has moved
+        # home -- which it did, the first time this was run as a mutant.
+        "var GEO = {duties: [{slug: 'clerical', name: 'Vestry Work'},",
+        "                    {slug: 'produce', name: 'Harvest'}]};",
+        "var DUTY_NAMES = true;",
+        "function namingTheDuties(){ return DUTY_NAMES; }",
+        "function el(tag, cls, css, parent){",
+        "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           classList: {add: function(c){ e.className += ' ' + c; },",
+        "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
+        "                       toggle: function(c, on){ e.on = on; }},",
+        "           querySelector: function(){ return e.kids[0] || null; }};",
+        "  if (parent) parent.kids.push(e);",
+        "  return e; }",
+        "function plate(duty, cls){",
+        "  var p = el('div', cls); p.dataset = {duty: duty}; return p; }",
+        "var PLATES = [plate('clerical', 'iplate'), plate('produce', 'iplate'),",
+        "              plate('clerical', 'iplate tframe')];",
+        "var document = {querySelectorAll: function(){ return PLATES; }};",
+        _function(_tmpl_text(), "markDutyNames"),
+        "markDutyNames(); markDutyNames();",        # twice, to catch a label built each sweep
+    ])
+    got = _node(pre, "PLATES.map(function(p){"
+        " return {cls: p.className, labels: p.kids.length,"
+        "         text: p.kids.map(function(k){ return k.textContent; }),"
+        "         named: p.on === undefined ? null : p.on}; })")
+    action, produce, frame = got
+    assert action["text"] == ["Vestry Work"] and produce["text"] == ["Harvest"], (
+        "the names are not the ones geometry publishes -- a page that answered 'Clerical' here "
+        "is reading a table of its own: %r" % got)
+    assert action["labels"] == 1 and produce["labels"] == 1, (
+        "a label is built on every sweep, so they stack: %r" % got)
+    assert frame["labels"] == 0 and frame["named"] is None, (
+        "the tithe frame was named, which puts a duty's name where its resource goes: %r" % got)
+    assert action["named"] is True and produce["named"] is True, got
+
+
+def test_whatever_redraws_the_plates_puts_the_names_back():
+    """Falsified by a slider that wipes the names until something else happens to redraw.
+
+    THE PLATES CARRY NO STATE OF THEIR OWN. drawGrid rebuilds all of them on every input event
+    -- which is every nudge of every slider -- so `markChosen` and `markOffers` are sweeps
+    rather than toggles set where the change happens. This is the third of those and has to be
+    swept in the same places, or the names come off under the pointer and stay off.
+
+    ASKED STRUCTURALLY RATHER THAN BY NAMING THE TWO FUNCTIONS, because the list is what
+    changes: a fourth path that redraws the plates should fail this rather than quietly drop
+    the names.
+
+    Falsify: sweep it in one place and not the other; call it before the plates are rebuilt.
+    """
+    text = _tmpl_text()
+    callers = [name for name in ("drawGrid", "sowDraw")
+               if "markOffers();" in _code(_function(text, name))]
+    assert len(callers) == 2, (
+        "markOffers is no longer swept by both of the functions this is held against: %s"
+        % callers)
+    for name in callers:
+        body = _code(_function(text, name))
+        assert "markDutyNames();" in body, (
+            "%s rebuilds the plates and sweeps the offers back on, but not the names" % name)
+        assert body.index("markOffers();") < body.index("markDutyNames();"), (
+            "%s sweeps the names before the offers; they were written to run together and the "
+            "order they were measured in is this one" % name)
