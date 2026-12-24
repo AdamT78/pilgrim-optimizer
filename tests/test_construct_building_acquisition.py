@@ -11,7 +11,12 @@ from pilgrim.rules.buildings import (
     produce_wheat_well_bonus,
     used_player_board_slots,
 )
-from pilgrim.rules.transition import apply_action, legal_actions
+from pilgrim.model.actions import FullTurnAction, action_id
+from pilgrim.rules.transition import (
+    apply_action,
+    duty_value_for_action,
+    legal_actions,
+)
 from pilgrim.rules.validation import TransitionValidationError
 
 
@@ -426,3 +431,97 @@ def test_apply_construct_building_and_road_requires_duty_value_two() -> None:
 
     with pytest.raises(TransitionValidationError, match="duty value >= 2"):
         apply_action(scenario.state, invalid_action, scenario.config)
+
+
+# A DUTY ACTION PUTS UP ONE BUILDING, AND A DUTY VALUE OF 2 DOES NOT BUY A SECOND.
+#
+# TRUE TODAY BY SHAPE RATHER THAN BY A CHECK, which is why it is worth pinning. `FullTurnAction`
+# carries ONE `construct_building_id`, so a second building is not refused -- it cannot be
+# spelled. Nothing asserts it: the construct tests above all reach for their event with
+# `next(...)`, which takes the first and never asks whether there is another.
+#
+# AND THE ROADS WORK IS WHERE THAT WOULD BREAK. `construct_building_and_road_deferred` already
+# pairs a building with a second thing, and the map brings the roads it defers; a second
+# construct field arriving beside the first is the plausible shape of that work, and on the day
+# it arrived nothing here would have failed.
+_CONSTRUCT_RESOLUTIONS = (
+    TurnResolutionType.CONSTRUCT_BUILDING,
+    TurnResolutionType.CONSTRUCT_BUILDING_AND_ROAD_DEFERRED,
+    TurnResolutionType.CONSTRUCT_ROAD_DEFERRED,
+)
+
+
+def _constructed_count(result) -> int:
+    return sum(
+        1
+        for event in result.events
+        if event.event_type is EventType.BUILDING_CONSTRUCTED
+    )
+
+
+def test_no_turn_in_the_corpus_constructs_more_than_one_building(
+    corpus_actions, playtest_actions
+) -> None:
+    """Measured over every construct turn the corpus offers, applied.
+
+    Falsify: emit a second BUILDING_CONSTRUCTED from one turn; let a duty value of 2 put up two.
+    """
+    built_by_value: dict[tuple[int, str], set[int]] = {}
+    seen = 0
+    for _path, scenario, actions in (*corpus_actions, *playtest_actions):
+        for action in actions:
+            if getattr(action, "resolution", None) not in _CONSTRUCT_RESOLUTIONS:
+                continue
+            seen += 1
+            reading = duty_value_for_action(scenario.state, scenario.config, action)
+            built = _constructed_count(apply_action(scenario.state, action, scenario.config))
+            assert built <= 1, (
+                "%s puts up %d buildings in one turn at duty value %d"
+                % (action_id(action), built, reading.duty_value)
+            )
+            key = (reading.duty_value, action.resolution.value)
+            built_by_value.setdefault(key, set()).add(built)
+
+    # ---- AND THE CLAIM IS WITNESSED RATHER THAN VACUOUS. "At most one" over an empty walk is
+    # true and says nothing; these are the counts measured on 24 December 2026.
+    assert seen == 355, "the corpus no longer offers 355 construct turns: %d" % seen
+    assert built_by_value == {
+        (1, "construct_building"): {1},
+        (1, "construct_road_deferred"): {0},
+        (2, "construct_building"): {1},
+        (2, "construct_building_and_road_deferred"): {1},
+        (2, "construct_road_deferred"): {0},
+    }, built_by_value
+
+    # ---- A DUTY VALUE OF 2 SPENDS ITS SECOND POINT ON A ROAD OR NOT AT ALL. Never on a second
+    # building, which is the rule this is about: at value 2 the three options are one building,
+    # one building and a deferred road, or roads alone.
+    at_two = {resolution for value, resolution in built_by_value if value == 2}
+    assert at_two == {
+        "construct_building",
+        "construct_building_and_road_deferred",
+        "construct_road_deferred",
+    }, at_two
+
+
+def test_a_turn_can_name_only_one_building_to_construct() -> None:
+    """The structural half, and the one the map work would trip.
+
+    A second building is unrepresentable rather than refused, so this asks the action's own shape
+    rather than its behaviour: exactly one field names a building being put up. A field added
+    beside it -- `construct_second_building_id`, or a tuple in place of the string -- fails here
+    on the day it is written, which is the whole point of the guard.
+
+    Falsify: add a second construct-building field; make the existing one hold several.
+    """
+    fields = FullTurnAction.__dataclass_fields__
+    naming = sorted(
+        name
+        for name in fields
+        if name.startswith("construct_") and name.endswith("_building_id")
+    )
+    assert naming == ["construct_building_id"], naming
+    assert fields["construct_building_id"].type == "str | None", (
+        "the field that names the building being put up no longer holds one name: %s"
+        % fields["construct_building_id"].type
+    )
