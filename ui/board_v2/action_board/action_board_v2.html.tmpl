@@ -3341,6 +3341,10 @@ function phaseLine(){
   // is withheld. Every line below would be describing a turn nobody can touch.
   var asked = almsAskLine();
   if (asked) return asked;
+  // AND A PRESS THAT WAS TURNED AWAY SAYS SO, under the question that outranks it. A refusal
+  // describes the press you just made; an Alms row waiting describes a board you cannot touch
+  // until it is answered, so the row goes first and this goes next.
+  if (PRESS_REFUSED) return PRESS_REFUSED;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -13150,9 +13154,21 @@ function ordLackLine(duty, slot){
   // AND WHAT THE OFFERS SAY NO TO HAS NO NAMED REASON. The duty value is spent, or the wheat
   // for one more went on the step before; the board knows only that no turn still standing
   // takes another, which is the one sentence it may say.
+  // AND IT ASKS THE QUESTION THE PRESS AND THE GREY ASK, WHICH IT DID NOT.
+  //
+  // REPORTED FROM A GAME AS "could not select mission". A seat with a one-step budget pressed
+  // Ordain and then Mission. The box was not grey -- ordCanTake said true, because the press
+  // CHANGES ITS MIND when it cannot add -- and the press did nothing at all. This line is why:
+  // it asked `ordWantsMore`, which is "can another be ADDED", and refused on no. That is the
+  // narrower question ordCanTake was written to replace, applied to the press and to the grey
+  // and left behind here. So a third opinion overrode both, and said so on a line the player
+  // does not read.
+  //
+  // THE THREE ASK ONE QUESTION NOW. ordCanTake is adding or changing; a box that refuses and a
+  // box that looks refused and a press that is turned away cannot be three different sets.
   var more = stepPressOf(duty, slot);
   if (more && ordQuestion()){
-    return ordWantsMore(more) ? null
+    return ordCanTake(more) ? null
          : GEO.lines.ordainNotNow.replace("%s", box.name || "That step");
   }
   // AND BEFORE ONE IS CHOSEN THE PUBLISHED LACK IS ALL THERE IS, which is the moment it was
@@ -14593,6 +14609,18 @@ function roadsCeiling(){
 // THE SLOT FOLLOWS THE LAST PRESS EVEN WHEN THE ACTION DOES NOT CHANGE, so the gold rim sits on
 // the step just taken and the line underneath names the whole sequence. A mixed ordination is
 // the one turn where those two are different facts.
+//: WHY THE LAST PRESS WAS TURNED AWAY, or "" when it was not.
+//:
+//: A REFUSAL IS AN ANSWER TO A PRESS AND BELONGS WHERE THE PRESS WAS LOOKING. This went to
+//: note() alone, which is the board's diagnostics line -- in a built board it already carries
+//: the asset report, a dozen sentences about sound files and inlined film. The one sentence a
+//: player needs at the moment they press something they cannot take was delivered there, which
+//: is the same as not delivering it. Reported as presses that did nothing.
+//:
+//: AND IT IS PUT DOWN BY THE NEXT PRESS THAT LANDS, not by a timer: it describes the board as
+//: it stands, and the board stands that way until something changes it.
+var PRESS_REFUSED = "";
+
 function takeTheBox(duty, slot){
   report("pressed", {control: "action", duty: duty, slot: slot});
   // AND A STEP THE SEAT CANNOT TAKE SAYS SO INSTEAD OF BEING TAKEN. The picture is already grey;
@@ -14602,9 +14630,14 @@ function takeTheBox(duty, slot){
   // attempt: a press that was refused is exactly the kind a bug hunt wants to find.
   var refused = ordLackLine(duty, slot);
   if (refused){
+    PRESS_REFUSED = refused;
+    // AND THE NOTE KEEPS IT TOO, because that is what a recording reads: a press that was
+    // refused is exactly the kind a bug hunt wants to find afterwards.
     note(refused);
+    render();
     return;
   }
+  PRESS_REFUSED = "";
   // BOTH ASKED BEFORE ANYTHING IS WRITTEN, because both compare the press with the action already
   // chosen -- and `S.duty` and `S.slot` ARE that action until they are overwritten. Asked after,
   // the road test compared the press with itself and answered yes to every first press: choosing
