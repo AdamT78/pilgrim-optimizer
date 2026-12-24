@@ -1621,10 +1621,17 @@ def _turn_action_preview_effects(
         )
         if progress_event is not None:
             effects["alms_progress"] = dict(progress_event.details)
+        # THE ROWS THIS PAYMENT WOULD CROSS, IN ORDER, AND WHAT EACH WOULD DO. A row the player
+        # may decline is in this list too, marked `pending`, because the preview's job is to show
+        # what the turn leads to -- and "this one will ask you" is as much a part of that as "this
+        # one moves a serf". Left out, a seat choosing a payment would see row 2's reward and
+        # nothing at all for row 4, which reads as row 4 doing nothing.
         threshold_rewards = [
             dict(event.details)
+            | {"pending": event.event_type is EventType.ALMS_THRESHOLD_PENDING}
             for event in result.events
-            if event.event_type is EventType.ALMS_THRESHOLD_REWARD
+            if event.event_type
+            in (EventType.ALMS_THRESHOLD_REWARD, EventType.ALMS_THRESHOLD_PENDING)
         ]
         if threshold_rewards:
             effects["alms_threshold_reward"] = threshold_rewards

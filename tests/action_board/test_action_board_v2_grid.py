@@ -5278,6 +5278,10 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         "var PLACES = [];",
         "function movePlaces(){ return PLACES; }",
         _function(tmpl, "moveAsk"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5789,6 +5793,10 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5875,6 +5883,10 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6234,6 +6246,10 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -6985,6 +7001,10 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -9013,6 +9033,10 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -9033,6 +9057,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # sentence. Nothing is open in any sweep below, so it has nothing to draw -- but a
         # lifted function calling one nobody declared throws rather than answering.
         "function paintCancelOnStatus(){}",
+        # Stubbed beside the cancel and for the same reason: setStatus paints the status
+        # bar's controls, and this harness is about the sentence rather than about them.
+        "function paintAlmsAnswerOnStatus(){}",
         _function(tmpl, "setStatus"), _function(tmpl, "hoverMark"),
         _function(tmpl, "hoverTithe"), _function(tmpl, "hover"),
         """
@@ -9101,6 +9128,116 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
                  "function say(", "function explain(", "function explainWhy"):
         assert dead not in _code(tmpl), (
             "%s is still here with nothing to call it" % dead)
+
+
+@needs_node
+def test_the_alms_row_question_is_read_off_the_engines_own_two_steps(tmpl) -> None:
+    """The board does not decide that a row is waiting -- it finds the engine offering nothing else.
+
+    WHILE A ROW WAITS, `turn_steps` answers with its two answers and END TURN IS WITHHELD. So the
+    page's whole job is to notice those two steps, name the row they are about, and send whichever
+    the player presses. The row number is the engine's, from configs/alms.json, which is why it is
+    substituted into the line rather than written on this board.
+
+    Falsify: read the row from somewhere other than the steps; treat one step as enough; answer a
+    question the engine is not asking.
+    """
+    pre = "\n".join([
+        "var LIVE_STEPS = [];",
+        'var GEO = {lines: {almsRowAsk: "row %s?"}};',
+        _function(tmpl, "almsAsk"),
+        _function(tmpl, "almsAskLine"),
+        "function asking(steps){ LIVE_STEPS = steps;"
+        "  return {ask: almsAsk(), line: almsAskLine()}; }",
+    ])
+    # ROW 5 AND NOT ROW 4, deliberately. The rule's row today is 4 and the config may move it, so
+    # a page that wrote a 4 of its own would pass every test driven at 4 and be wrong the day it
+    # changed. A mutation hardcoding 4 survives against a row-4 fixture and dies against this one.
+    building = {"id": "s1", "threshold": None, "take": None, "building": "grain_store"}
+    take = {"id": "take5", "threshold": 5, "take": True, "building": None}
+    leave = {"id": "leave5", "threshold": 5, "take": False, "building": None}
+    got = _node(pre, "({none: asking([]), buildings: asking([%s]),"
+                     " half: asking([%s]), both: asking([%s, %s]),"
+                     " mixedFirst: asking([%s, %s, %s]),"
+                     " mixedLast: asking([%s, %s, %s])})"
+                % (json.dumps(building), json.dumps(take),
+                   json.dumps(take), json.dumps(leave),
+                   json.dumps(building), json.dumps(take), json.dumps(leave),
+                   json.dumps(take), json.dumps(leave), json.dumps(building)))
+
+    # ---- NOTHING ON OFFER, OR ONLY BUILDINGS: there is no question and the line is silent.
+    assert got["none"]["ask"] is None and got["none"]["line"] == ""
+    assert got["buildings"]["ask"] is None, (
+        "a building step was read as an Alms question: %s" % (got["buildings"],))
+
+    # ---- ONE ANSWER IS NOT A QUESTION. The engine offers both or neither, and a page that drew
+    # a question it could only half answer would leave the turn unendable with no way out.
+    assert got["half"]["ask"] is None, (
+        "the board asked with only one answer on offer: %s" % (got["half"],))
+
+    # ---- AND BOTH ANSWERS NAME THE ROW AND CARRY THE IDS THE ENGINE GAVE THEM.
+    assert got["both"]["ask"] == {"row": 5, "take": "take5", "leave": "leave5"}
+    assert got["both"]["line"] == "row 5?", (
+        "the line does not take the row from the engine: %s" % (got["both"],))
+
+    # ---- AND A BUILDING STEP STANDING BESIDE THEM IS NOT MISTAKEN FOR AN ANSWER. A step with no
+    # threshold has no `take` either, so a page that failed to skip it would read it as the
+    # DECLINE and send a conversion when the player pressed "leave them".
+    #
+    # ASKED IN BOTH ORDERS, WHICH IS THE WHOLE POINT. With the building FIRST a page that fails to
+    # skip it is saved by the real answers overwriting what it wrote -- the bug is there and the
+    # test passes. Last is where it bites.
+    for where in ("mixedFirst", "mixedLast"):
+        assert got[where]["ask"] == got["both"]["ask"], (
+            "a building step on offer changed the question's answers (%s): %s"
+            % (where, got[where]))
+
+
+@needs_node
+def test_the_waiting_row_is_lit_and_only_while_it_waits(tmpl) -> None:
+    """The Alms table marks the row the question is about, and stops when it is answered.
+
+    IT IS LIT AND NOT MADE PRESSABLE, which is why `am-asking` is not the Abbey's rule. Gold at
+    2px with the breath on top is this board's one way of saying "you may press this", and the
+    answer to this question is in the status bar -- so spending that vocabulary on a row that does
+    nothing when pressed would leave the board with no way to say the other thing.
+
+    Falsify: light every row; light none; keep it lit after the answer; use the offer styling.
+    """
+    source = tmpl
+    # THE CLASS IS PUT ON BY THE DRAW AND TAKEN OFF BY THERE BEING NO QUESTION, which is one
+    # expression rather than two, so there is no second path that forgets to clear it.
+    assert 'el("div", "am-step" + (n === waitingRow ? " am-asking" : ""), null, trk)' in source, (
+        "the waiting row is not marked where the track is drawn")
+    assert "var waitingRow = almsAsk();" in source, (
+        "the row being lit is not the row the engine says is waiting")
+
+    # AND IT DOES NOT BORROW THE PRESSABLE STYLING.
+    rule = source[source.index(".am-step.am-asking"):]
+    rule = rule[:rule.index("}")]
+    assert "cursor:pointer" not in rule, "the lit row offers a press that does nothing"
+    assert "animation" not in rule, "the lit row breathes, which is the offer styling"
+    assert "--line" in rule, "the lit row does not use the board's own line colour"
+
+
+def test_the_alms_question_is_asked_before_every_line_it_must_precede(tmpl) -> None:
+    """Order, not presence. A branch that answers second never answers at all.
+
+    While a row waits, the engine offers its two answers and nothing else, and withholds End Turn.
+    Every other sentence `phaseLine` can reach describes a turn that is being assembled or waiting
+    to be ended -- none of which anybody can touch -- so the question has to be asked above them.
+
+    Falsify: move the call below the relocation, the end-of-turn line or the duty questions.
+    """
+    body = _function(tmpl, "phaseLine")
+    asked = body.index("almsAskLine()")
+    for later, what in (
+        ("if (MOVE) return moveAsk();", "a card's own relocation"),
+        ("if (LIVE_END) return GEO.lines.endTurn;", "the end-of-turn line"),
+    ):
+        assert later in body, "phaseLine no longer reaches %s" % what
+        assert asked < body.index(later), (
+            "the Alms question is asked after %s, so it never answers" % what)
 
 
 def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
@@ -17812,6 +17949,10 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
+        # THE ALMS ROW QUESTION IS STUBBED QUIET HERE. `phaseLine` asks it first, because
+        # while a row waits nothing else on the board is live -- but these harnesses are
+        # about the lines underneath it. Its own guard drives the real one.
+        'function almsAskLine(){ return ""; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
