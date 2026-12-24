@@ -9428,6 +9428,75 @@ def test_the_alms_news_is_said_on_the_confirm_and_after_the_oblate(tmpl) -> None
         "the Alms news is asked before the Oblate's own sentence")
 
 
+@needs_node
+def test_the_board_follows_the_turn_again_once_the_turn_moves(tmpl) -> None:
+    """A row is a view, and a view is over when the player it was taken during stops playing.
+
+    `VIEWED_SEAT` null means "whoever is acting", so the board follows the turn by default. A
+    press on a seat row pins it -- and it used to stay pinned for the rest of the game, so play
+    would move to the next player with somebody else's board on screen. Every stock, every Abbey
+    and every question answered on the player's own counters then belongs to a seat that is not
+    playing.
+
+    AND IT IS RELEASED WHEN THE TURN MOVES AND NOT ON EVERY POSITION. A committed step is a new
+    position too, and snapping back there would take the look away from somebody who had just
+    asked for it while their own turn was still open.
+
+    Falsify: never release it; release it on any new position; release it when the acting seat is
+    unchanged.
+    """
+    # THE PAGE'S OWN FUNCTIONS AND NOT COPIES OF THEM. Written here as a few lines of its own,
+    # this guard passed against four mutations of the real rule -- it was driving itself.
+    #
+    # AND THREE SEATS, NOT TWO. With two, looking at seat 1 and then handing the turn to seat 1
+    # gives the same answer whether the look was released or kept, so a mutation that never
+    # releases anything survived. The seat looked at must differ from the one that plays next.
+    pre = "\n".join([
+        "var VIEWED_SEAT = null, VIEWED_SEAT_SET_WHILE = null;",
+        "var TABLE = [{seat: 0}, {seat: 1}, {seat: 2}];",
+        "var SEATS = {seats: TABLE, actingSeat: 0};",
+        _function(tmpl, "lookAtSeat"),
+        _function(tmpl, "releaseTheLookIfTheTurnMoved"),
+        "function position(acting){ SEATS = {seats: TABLE, actingSeat: acting};"
+        "  releaseTheLookIfTheTurnMoved(); }",
+        _function(tmpl, "viewedSeat"),
+    ])
+    got = _node(pre, """(function(){
+      var out = {};
+      out.beforeAnyChoice = viewedSeat();
+      lookAtSeat(2);
+      out.chosen = viewedSeat();
+      position(0);
+      out.sameTurnStillChosen = viewedSeat();
+      position(1);
+      out.turnMovedFollows = viewedSeat();
+      lookAtSeat(0);
+      position(1);
+      out.chosenAgainHolds = viewedSeat();
+      position(2);
+      out.andReleasedAgain = viewedSeat();
+      return out;
+    })()""")
+
+    # ---- WITH NO CHOICE MADE THE BOARD IS THE ACTING SEAT'S.
+    assert got["beforeAnyChoice"] == 0
+
+    # ---- A PRESSED ROW IS LOOKED AT, AND SURVIVES A NEW POSITION IN THE SAME TURN.
+    assert got["chosen"] == 2
+    assert got["sameTurnStillChosen"] == 2, (
+        "the look was taken away by a position inside the same turn: %s" % (got,))
+
+    # ---- AND THE TURN MOVING RELEASES IT: the board is the new player's.
+    assert got["turnMovedFollows"] == 1, (
+        "the board did not follow the turn to the seat now playing: %s" % (got,))
+
+    # ---- AND IT ALL HOLDS A SECOND TIME, so the release is not a one-shot.
+    assert got["chosenAgainHolds"] == 0, (
+        "a look taken after the first release did not hold: %s" % (got,))
+    assert got["andReleasedAgain"] == 2, (
+        "the second look outlived the turn it was taken in: %s" % (got,))
+
+
 def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     """THE STATUS LINE'S OWN SENTENCES LIVE WITH THE PHASES, and reach the page as data.
 

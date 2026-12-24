@@ -5913,6 +5913,43 @@ function poolFigures(host, count, room, swatch){
 // seat does not open on a stale choice.
 var VIEWED_SEAT = null;
 
+// AND WHOSE TURN IT WAS WHEN THAT CHOICE WAS MADE, which is what releases it.
+//
+// A ROW IS A VIEW AND THE VIEW USED TO OUTLIVE THE TURN. `VIEWED_SEAT` null means "whoever is
+// acting", so the board follows the turn -- until somebody presses a row to look at another
+// seat, and then it never followed again. Play on, the turn moves to the next player, and their
+// board is not the one on screen: every stock, every Abbey, every question answered on the
+// player's own counters belongs to a seat that is not playing.
+//
+// SO THE CHOICE IS RELEASED WHEN THE TURN MOVES, and only then. Released on every new position
+// it would snap back mid-turn -- a committed step is a new position -- and take the look away
+// from somebody who had just asked for it while their own turn was still open.
+var VIEWED_SEAT_SET_WHILE = null;
+
+// AND LETTING THE BOARD FOLLOW THE TURN AGAIN WHEN THE TURN MOVES.
+//
+// ITS OWN FUNCTION AND NOT THREE LINES INSIDE `takeThePosition`, which is where it was written
+// first -- and a guard for it had to rebuild those three lines in its own harness to reach them.
+// A test driving a copy of the rule passes while the rule is broken: four mutations of it
+// survived, which is how this came out of there.
+// LOOKING AT A SEAT, which is a view and not an answer -- see the seat table's own note.
+//
+// IT REMEMBERS WHOSE TURN IT WAS TAKEN DURING, because that is what ends it. Written inline in
+// the row's handler first, where no guard could reach it: a mutation that forgot the turn
+// survived every test.
+function lookAtSeat(seat){
+  VIEWED_SEAT = seat;
+  VIEWED_SEAT_SET_WHILE = SEATS ? SEATS.actingSeat : null;
+}
+
+function releaseTheLookIfTheTurnMoved(){
+  if (VIEWED_SEAT === null || !SEATS) return;
+  if (SEATS.actingSeat === VIEWED_SEAT_SET_WHILE) return;
+  // AND ONLY THE CHOICE IS CLEARED. `VIEWED_SEAT_SET_WHILE` is read only while a choice stands,
+  // and the next one writes it, so clearing it here is a line nothing could ever observe.
+  VIEWED_SEAT = null;
+}
+
 function viewedSeat(){
   if (!SEATS || !SEATS.seats || !SEATS.seats.length) return 0;
   if (VIEWED_SEAT == null) return SEATS.actingSeat;
@@ -6007,7 +6044,7 @@ function drawSeatTable(){
       // Only the two things that depend on the choice are redrawn -- this table's own lit row
       // and the board below it -- because a full render would rebuild the wheel and every figure
       // on it to move one highlight.
-      VIEWED_SEAT = row.seat;
+      lookAtSeat(row.seat);
       drawSeatTable();
       drawPlayerBoard();
     };
@@ -15773,6 +15810,7 @@ function findTheGame(then){
 function takeThePosition(got){
   BUILDINGS = dressBuildings(got[0]);
   SEATS = dressSeats(got[1]);
+  releaseTheLookIfTheTurnMoved();
   ROUND_END_SAID = got[5];
   ROUND_END = roundEndFrom(ROUND_END_SAID);
   // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:

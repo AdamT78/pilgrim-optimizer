@@ -482,7 +482,11 @@ def test_a_row_chooses_whose_board_is_drawn(page):
     import re
     assert re.search(r"\btr\.onclick\s*=", body), (
         "a row cannot be pressed, and the board below can draw any seat")
-    assert "VIEWED_SEAT = row.seat" in body, "pressing a row does not choose that seat"
+    # THROUGH THE ONE FUNCTION THAT TAKES A LOOK, and not by writing the field here. `lookAtSeat`
+    # also remembers whose turn the look was taken during, which is what ends it when the turn
+    # moves on -- see test_the_board_follows_the_turn_again_once_the_turn_moves. Written inline,
+    # that memory was somewhere no guard could reach.
+    assert "lookAtSeat(row.seat)" in body, "pressing a row does not choose that seat"
     assert "drawSeatTable();" in body and "drawPlayerBoard();" in body, (
         "the press does not redraw the two things that depend on it")
     assert "render()" not in body, (
