@@ -857,6 +857,28 @@ body.measuring #canvaskeys{display:block}
    more present the honest fix is a higher alpha HERE, not a second hard-coded slate. */
 .iplate{position:absolute;border:1px solid var(--plate-edge);pointer-events:none;
   background:var(--plate-ground)}
+/* THE DUTY'S NAME, IN PLACE OF ITS ACTION ICONS, WHEN THE LAB ASKS FOR IT.
+   WHY A TILE WOULD RATHER BE NAMED THAN DRAWN. Eight tiles of icons is eight things to decode
+   at the one moment a player is not deciding between them: while acolytes are being sown, a
+   tile is a PLACE, and the useful label for a place is what it is called. The icons answer a
+   different question -- what will this do -- and that question is only live in the window
+   between the sow ending and an action being chosen. See namingTheDuties().
+   THE RESOURCE BESIDE IT IS NOT TOUCHED. The tithe frame is a different fact about the tile and
+   it is readable at a glance either way; only the action plate changes.
+   BOTH STATES ARE DRAWN AND ONE IS FADED, rather than the text being built and unbuilt. A
+   sweep that added and removed the element would have nothing to animate between, and the
+   label's width is what centres it -- measured once, when the plate is built. */
+.iplate > .dutyname{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;pointer-events:none;font-family:Georgia,serif;font-size:13px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--line);text-align:center;
+  line-height:1.2;padding:0 6px;opacity:0;transition:opacity .18s ease}
+.iplate.naming > .dutyname{opacity:1}
+.iplate.naming > .seal{opacity:0}
+.iplate > .seal{transition:opacity .18s ease}
+/* THE INFORMATION IS IN WHICH ONE IS SHOWN AND NOT IN THE FADE, so it survives the motion
+   being off -- the same bargain every other animation on this board makes. */
+@media (prefers-reduced-motion:reduce){
+  .iplate > .dutyname, .iplate > .seal{transition:none}}
 /* A BUILDING CARD IS A PLATE AND DOES NOT CARRY THE CLASS, which is a concession and worth
    saying why. drawGrid() sweeps `.dcell, .iplate, .tmark, .mmark` off #board on every rebuild,
    because anything hanging below a rectangle is a child of the board and is swept by the board
@@ -1781,6 +1803,11 @@ __FIGURE_VARS__
     <div class=row><span class=tag>trade</span><span class=val id=vMerch></span>
       <input type=range id=rMerch min=40 max=200 step=1 title="how big the merchant stands on the duty line, as a percentage of the height the line gives it -- the same measure the icons slider uses, so the two can be compared. It has a slot of its own and stands on the line rather than being centred in it; over 100 it grows past that slot on purpose, so the size can be chosen by eye"></div>
     <label class=chk><input type=checkbox id=cBare title="hide the rectangles' top, left and right edges and their ground; the bottom edge the acolytes stand on stays"> bare</label>
+    <!-- BESIDE `bare` AND NOT UNDER `sound`, because it is the same kind of switch: both change
+         how the wheel is DRAWN, where the session's controls are about this sitting at it. The
+         two land within fifty pixels of each other either way; what differs is which section
+         the next person looks in. -->
+    <label class=chk><input type=checkbox id=cNames title="the duty tiles show their names instead of their action icons, except in the window where a duty action is being chosen -- that is, from the sow until the action is picked, and again once it has been"> duty names</label>
   </details>
   <details open><summary>the session</summary>
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button>
@@ -9717,6 +9744,10 @@ function drawGrid(){
   drawExpansion();
   markStanding();
   markOffers();
+  // AND WHETHER THE TILES ARE WEARING THEIR NAMES, swept beside the two above and for the
+  // reason they are swept: a redrawn plate carries no state of its own, so whatever was true
+  // of it has to be put back by whoever redrew it.
+  markDutyNames();
   drawFigures();
   // LAST, BECAUSE THEY MEASURE WHAT THE REST OF THIS FUNCTION JUST DREW. The stack ends on the
   // lowest duty plate on the board and the control row is centred under the City, and where
@@ -9909,6 +9940,59 @@ function markStanding(){
 // A SWEEP RATHER THAN A TOGGLE WHERE THE CHANGE HAPPENS, for the reason the `sel` sweep gives:
 // the sliders rebuild these nine elements on every input event, and a class set once when the
 // offer was made would be gone the next time a slider moved.
+//: WHETHER THE LAB HAS ASKED FOR NAMED TILES. Off, and nothing below changes anything: the
+//: board draws what it has always drawn. Not a GRID setting -- GRID is the arrangement's
+//: measurements, published by geometry.py, and this is a choice about what a plate SHOWS.
+//:
+//: AND IT DOES NOT SURVIVE A RELOAD, which is true of every lab control on this board: nothing
+//: here is written to storage. Said once, here, rather than discovered.
+var DUTY_NAMES = false;
+
+// WHEN A TILE WEARS ITS NAME RATHER THAN ITS ICONS.
+//
+// NAMED EVERYWHERE EXCEPT THE WINDOW WHERE THE CHOICE IS LIVE. While acolytes are being sown a
+// tile is a PLACE, and the useful label for a place is what it is called; the icons answer
+// "what will this do", which is a question nobody is asking until the sowing stops. So the
+// icons come back when Action opens and go again the moment an action is chosen.
+//
+// WHICH IS TWO PHASES AND ONE FACT, AND NOT FOUR PHASES. "Beginning of Turn" and "End of Turn"
+// were phases here once and were taken out on the grounds that neither is a place a player
+// sits -- see PHASES in geometry.py. They are facts about the turn so far, and this rule wants
+// them as facts: the beginning is inside Sowing, and the end is Action with the choice made.
+// Asked that way there is no new state anywhere, and chosenResolution() is the fact the
+// building windows already close on.
+//
+// AND A PLAYER CAN STILL FIND OUT WHAT A TILE DOES. A duty tile the sow is not asking about
+// still takes a click and still shows its two pictures -- see pickDuty, which gives those
+// tiles "back to looking" on purpose. The names make the answer one press away rather than
+// ambient; they do not take it off the board.
+function namingTheDuties(){
+  return DUTY_NAMES && !(actionPhase() && !chosenResolution());
+}
+
+// A SWEEP, FOR THE REASON markChosen AND markOffers ARE SWEEPS: the sliders rebuild these
+// elements on every input event, so a class set where the change happens would be gone the
+// next time anybody moved one.
+//
+// THE LABEL IS BUILT ONCE AND KEPT. Both states are on the plate and one of them is faded --
+// a sweep that added and removed the text would have nothing to animate between.
+function markDutyNames(){
+  var naming = namingTheDuties(), names = {}, i;
+  for (i = 0; i < GEO.duties.length; i++) names[GEO.duties[i].slug] = GEO.duties[i].name;
+  [].forEach.call(document.querySelectorAll("#board .iplate[data-duty]"), function(plate){
+    // THE TITHE FRAME CARRIES A DUTY TOO and is not the action plate. It is the resource's
+    // frame -- same class, same duty, a different fact -- and naming it would put the duty's
+    // name where its tithe goes.
+    if (plate.classList.contains("tframe")) return;
+    var label = plate.querySelector(".dutyname");
+    if (!label){
+      label = el("div", "dutyname", null, plate);
+      label.textContent = names[plate.dataset.duty] || "";
+    }
+    plate.classList.toggle("naming", naming);
+  });
+}
+
 function markOffers(){
   GEO.duties.map(function(d){ return d.slug; }).concat([CITY_SLOT]).forEach(function(slug){
     var cell = document.getElementById("dcell-" + slug);
@@ -10543,6 +10627,10 @@ function sowDraw(){
   render();
   markStanding();
   markOffers();
+  // AND WHETHER THE TILES ARE WEARING THEIR NAMES, swept beside the two above and for the
+  // reason they are swept: a redrawn plate carries no state of its own, so whatever was true
+  // of it has to be put back by whoever redrew it.
+  markDutyNames();
   drawFigures();
   refreshSowControls();
 }
@@ -15618,6 +15706,14 @@ board.style.height = px(GEO.canvas.height);
 board.style.setProperty("--solid", String(GEO.ribbon.solidFraction));
 
 document.getElementById("buildTag").textContent = "build " + BUILD.version;
+// THE SWITCH, WIRED TO THE SWEEP AND NOT TO A REDRAW. Nothing about the arrangement changes
+// -- the plates are where they were and the same size -- so the whole board does not need
+// rebuilding to answer this. The sweep is idempotent and the fade is the stylesheet's.
+document.getElementById("cNames").addEventListener("change", function(){
+  DUTY_NAMES = this.checked;
+  markDutyNames();
+});
+
 document.getElementById("bSound").addEventListener("click", function(){
   SFX_ON = !SFX_ON;
   sfxBadge();
