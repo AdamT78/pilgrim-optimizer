@@ -4146,6 +4146,23 @@ function drawHirePress(e, f, b){
   // control on the card would be a second way to make one decision, and the second would have to
   // be refused at the moment somebody reached for it.
   if (hiredOutsideATurn(b)) return;
+  // AND NO HIRE MARK WHILE THE TURN IS ASKING WHICH BUILDING IT MEANS. Construct Building names a
+  // card to put up and Give Alms names one to give away: in both, every card the turn can take is
+  // lit and the press on one MEANS "this one". A hire mark sitting in the corner of the card
+  // being chosen is a second gesture competing for the same moment, on a question that has
+  // nothing to do with hiring -- and the mark is the smaller target, so it is the one that gets
+  // hit by mistake.
+  //
+  // BOTH NAMINGS AND NOT ONLY THE BUILD. Written for the build first and the donation left
+  // alone, on the grounds that emptying its corner was a separate call. It is the same call: a
+  // card being chosen is a card being chosen, and the corner cannot be a hire control in one and
+  // not the other without the player having to know which naming they are in.
+  //
+  // THE SLOT GOES RATHER THAN GREYING, which is the opposite of the rule below it and is the
+  // right way round here. Grey says "not now" about a hire the turn might still reach; this says
+  // there is no hire question open at all, because the question in front of the player is which
+  // building they mean. A greyed mark would be answering a question nobody asked.
+  if (openNameAsk()) return;
   // AND THE REST KEEP THEIR PRESS AND WEAR IT GREY WHERE THE HIRE CANNOT BE MADE, which is the
   // confirm's rule and not the one this followed.
   //

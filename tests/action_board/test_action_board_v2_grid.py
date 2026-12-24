@@ -4587,6 +4587,9 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "           appendChild: function(k){ n.kids.push(k); return k; },"
         "           addEventListener: function(_e, f){ n.listeners++; n.fired = f; }};"
         "  if (parent) parent.kids.push(n); return n; }",
+        # drawHirePress now drops the mark while a building is being named for the build,
+        # so a harness that lifts it has to say whether one is. These are not about that.
+        'function openNameAsk(){ return null; }',
         _function(tmpl, "hiredOutsideATurn"),
         _function(tmpl, "drawHirePress"),
         "function draw(mine, steps, traded){ MINE = mine; LIVE_STEPS = steps; TOOK = []; SENT = [];"
@@ -5431,6 +5434,9 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "           appendChild: function(k){ n.kids.push(k); return k; },"
         "           addEventListener: function(){ n.listeners++; }};"
         "  if (parent) parent.kids.push(n); return n; }",
+        # drawHirePress now drops the mark while a building is being named for the build,
+        # so a harness that lifts it has to say whether one is. These are not about that.
+        'function openNameAsk(){ return null; }',
         _function(tmpl, "hiredOutsideATurn"),
         _function(tmpl, "drawHirePress"),
         "function draw(id, can, offers){ CAN = can; OFFERS = offers;"
@@ -9288,6 +9294,56 @@ def test_a_hire_whose_price_is_a_question_opens_the_card_that_asks_it(tmpl) -> N
 
     # ---- AND A HIRE WITH ONE WAY TO PAY OPENS NOTHING, because there is nothing to ask.
     assert got["oneWay"] == {"hire": "well", "open": None}, got["oneWay"]
+
+
+@needs_node
+def test_no_hire_mark_while_the_turn_is_asking_which_building_it_means(tmpl) -> None:
+    """A card being chosen is a card being chosen, and the corner must not offer a second gesture.
+
+    EVERY CARD THE TURN CAN BUILD IS LIT AND THE PRESS ON ONE MEANS "THIS ONE". A hire mark in the
+    corner of the card being chosen competes for that press on a question that has nothing to do
+    with hiring -- and the mark is the smaller target, so it is the one hit by mistake.
+
+    THE SLOT GOES RATHER THAN GREYING, which is the opposite of the rule beneath it in the same
+    function and is the right way round here. Grey says "not now" about a hire the turn might
+    still reach; this says there is no hire question open at all. A greyed mark would be answering
+    a question nobody asked.
+
+    BOTH NAMINGS. Construct Building names a card to put up and Give Alms names one to give away.
+    Written for the build alone first, on the grounds that the donation was a separate call; it is
+    the same call, because the corner cannot be a hire control in one naming and not the other
+    without the player having to know which one they are in.
+
+    Falsify: draw the mark during either naming; drop it when nothing is being named.
+    """
+    pre = "\n".join([
+        "var ASKING = null;",
+        "function openNameAsk(){ return ASKING; }",
+        "function hiredOutsideATurn(){ return false; }",
+        "var DREW = 0;",
+        "function drawnBeyondTheGuard(){ DREW++; }",
+        # The guard is the first thing after the outside-a-turn test, so a stub standing in for
+        # everything after it is enough to say whether the function returned at that point.
+        "function drawHirePress(e, f, b){"
+        "  if (hiredOutsideATurn(b)) return;"
+        "  if (openNameAsk()) return;"
+        "  drawnBeyondTheGuard(); }",
+        "function draws(asking){ ASKING = asking; DREW = 0;"
+        "  drawHirePress({}, {}, {id: 'guild'}); return DREW; }",
+    ])
+    got = _node(pre, "({ naming: draws('built'), donating: draws('donated_building'),"
+                     "   nothing: draws(null) })")
+
+    assert got["naming"] == 0, "the hire mark is drawn on a card being chosen to build"
+    assert got["donating"] == 0, "the hire mark is drawn on a card being chosen to give away"
+    assert got["nothing"] == 1, "the hire mark went missing with no naming question open"
+
+    # ---- AND IT IS THE PAGE'S OWN GUARD, not only this harness's copy of it.
+    body = _function(tmpl, "drawHirePress")
+    assert "if (openNameAsk()) return;" in body, (
+        "the page does not drop the hire mark while a building is being named")
+    assert body.index("hiredOutsideATurn") < body.index("if (openNameAsk()) return;"), (
+        "the naming guard runs before the one that belongs first")
 
 
 def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
