@@ -6243,6 +6243,12 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk is running'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        # AND THE CONFIRM'S OWN LINE, REAL RATHER THAN STUBBED. phaseLine reaches it through
+        # endTurnWithNews now, and a stub returning the bare line would hide the clause this
+        # guard's neighbours are about. With no Alms row paid it answers exactly what the
+        # line used to be, which is what the assertions below expect.
+        "function almsPaidWhy(){ return ''; }",
+        _function(tmpl, "endTurnWithNews"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -6991,6 +6997,12 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        # AND THE CONFIRM'S OWN LINE, REAL RATHER THAN STUBBED. phaseLine reaches it through
+        # endTurnWithNews now, and a stub returning the bare line would hide the clause this
+        # guard's neighbours are about. With no Alms row paid it answers exactly what the
+        # line used to be, which is what the assertions below expect.
+        "function almsPaidWhy(){ return ''; }",
+        _function(tmpl, "endTurnWithNews"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -9243,7 +9255,7 @@ def test_the_alms_question_is_asked_before_every_line_it_must_precede(tmpl) -> N
     asked = body.index("almsAskLine()")
     for later, what in (
         ("if (MOVE) return moveAsk();", "a card's own relocation"),
-        ("if (LIVE_END) return GEO.lines.endTurn;", "the end-of-turn line"),
+        ("if (LIVE_END) return endTurnWithNews();", "the end-of-turn line"),
     ):
         assert later in body, "phaseLine no longer reaches %s" % what
         assert asked < body.index(later), (
@@ -18202,6 +18214,12 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         "function askedIn(){ return null; } function sowNode(){ return {}; }",
         "function sowLine(){ return 'a walk'; } function titheName(x){ return x; }",
         "function anythingHireable(){ return false; } function endTurnLine(){ return ''; }",
+        # AND THE CONFIRM'S OWN LINE, REAL RATHER THAN STUBBED. phaseLine reaches it through
+        # endTurnWithNews now, and a stub returning the bare line would hide the clause this
+        # guard's neighbours are about. With no Alms row paid it answers exactly what the
+        # line used to be, which is what the assertions below expect.
+        "function almsPaidWhy(){ return ''; }",
+        _function(tmpl, "endTurnWithNews"),
         "function anythingUsable(){ return false; }",
         _function(tmpl, "offerLine"),
         "function moveAsk(){ return 'a card is asking'; }",
@@ -25109,3 +25127,88 @@ def test_whatever_redraws_the_plates_puts_the_names_back():
         assert body.index("markOffers();") < body.index("markDutyNames();"), (
             "%s sweeps the names before the offers; they were written to run together and the "
             "order they were measured in is this one" % name)
+
+
+@needs_node
+def test_an_alms_row_that_paid_without_asking_says_so_before_the_turn_is_ended(gen):
+    """Falsified by news a player can only read after pressing the thing it was meant to explain.
+
+    THE ASK WAS LIVE AND THE NEWS WAS NOT. A row the player answers puts its question on the
+    line through `almsAskLine()`, read on every render. Rows 2 and 6 are taken by the rule, and
+    their sentence was read in ONE place -- inside `commitTurn`, after the confirm had been
+    pressed, and only in the branch where the engine asks nothing more. So a serf left the
+    Village, appeared in the Abbey, and the line underneath said "Confirm End of Turn" and
+    nothing else. Reported from a played game as no feedback for row 2.
+
+    THE TABLE WAS RIGHT THE WHOLE TIME, which is what makes this worth a guard of its own:
+    `almsRowsToMark` reads the same `alms_paid` on every render and lit the row correctly. One
+    fact, two readers, and only one of them awake -- so this asks the SECOND reader, at the
+    moment the first one is already right.
+
+    AND THE BARE LINE IS STILL THE ANSWER WHEN NOTHING PAID, because a clause with nothing in
+    it would be a dash at the end of every confirm in the game.
+
+    Falsify: read the news only at commit again; print the clause with no row paid; drop the
+    separator; let the news replace the confirm's own words rather than following them.
+    """
+    lines = gen.G.as_dict()["lines"]
+    pre = "\n".join([
+        "var GEO = %s;" % json.dumps({"lines": lines}),
+        "var LEGAL = {alms_paid: []};",
+        _function(_tmpl_text(), "almsPaidWhy"),
+        _function(_tmpl_text(), "endTurnWithNews"),
+        "function at(paid){ LEGAL = {alms_paid: paid}; return endTurnWithNews(); }",
+    ])
+    got = _node(pre, "({"
+        " nothing: at([]),"
+        " row2: at([{row: 2, reward: 'village_to_abbey'}]),"
+        " row6: at([{row: 6, reward: 'village_to_city'}]),"
+        " both: at([{row: 2, reward: 'village_to_abbey'},"
+        "           {row: 6, reward: 'village_to_city'}]),"
+        " unknown: at([{row: 2, reward: 'something_else'}]),"
+        # AND ONE OF EACH, which is the case that catches a sentence pushed empty. Alone, an
+        # unknown reward leaves a one-item list whose join is "" and the clause falls away of
+        # its own accord; beside a known one it becomes a dangling separator at the end of the
+        # line. The mutant that only this case kills was a real survivor.
+        " mixed: at([{row: 2, reward: 'village_to_abbey'},"
+        "            {row: 6, reward: 'something_else'}])"
+        "})")
+
+    assert got["nothing"] == lines["endTurn"], (
+        "a turn with no Alms row paid no longer says plainly what the press does: %r" % got)
+    assert got["row2"] == lines["endTurn"] + " \u2014 " + lines["endTurnAlmsToAbbey"], (
+        "row 2 pays a serf into the Abbey and the confirm does not say so: %r" % got["row2"])
+    assert got["row6"] == lines["endTurn"] + " \u2014 " + lines["endTurnAlmsToCity"], (
+        "row 6 pays a serf into the City and the confirm does not say so: %r" % got["row6"])
+    assert lines["endTurnAlmsToAbbey"] in got["both"] and lines["endTurnAlmsToCity"] in got["both"], (
+        "two rows paid in one turn and only one of them was reported: %r" % got["both"])
+    assert got["unknown"] == lines["endTurn"], (
+        "a reward this page has no sentence for was announced with an empty clause: %r"
+        % got["unknown"])
+    assert got["mixed"] == lines["endTurn"] + " \u2014 " + lines["endTurnAlmsToAbbey"], (
+        "a reward with no sentence left a dangling separator beside one that has: %r"
+        % got["mixed"])
+
+
+def test_the_confirm_reads_the_alms_news_where_the_table_reads_it():
+    """Falsified by the news coming from somewhere the row lighting does not.
+
+    ONE FACT, ONE PLACE TO ASK. `alms_paid` is what the server publishes about rows nobody
+    pressed; the table's marks and the confirm's clause are two readings of it, and they were
+    allowed to disagree for exactly as long as one of them was computed at a different moment
+    from the other.
+
+    Falsify: give the clause its own copy of the rows; read it off the turn's events on the
+    page; cache it at commit again.
+    """
+    text = _tmpl_text()
+    news = _code(_function(text, "endTurnWithNews"))
+    assert "almsPaidWhy()" in news, (
+        "the confirm works the news out for itself rather than asking the one reader:\n%s"
+        % news)
+    why = _code(_function(text, "almsPaidWhy"))
+    marks = _code(_function(text, "almsRowsToMark"))
+    for name, body in (("almsPaidWhy", why), ("almsRowsToMark", marks)):
+        assert "LEGAL.alms_paid" in body, (
+            "%s no longer reads the rows from the one place the server publishes them:\n%s"
+            % (name, body))
