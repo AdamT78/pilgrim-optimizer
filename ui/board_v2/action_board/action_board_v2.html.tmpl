@@ -862,7 +862,7 @@ body.measuring #canvaskeys{display:block}
    at the one moment a player is not deciding between them: while acolytes are being sown, a
    tile is a PLACE, and the useful label for a place is what it is called. The icons answer a
    different question -- what will this do -- and that question is only live in the window
-   between the sow ending and an action being chosen. See namingTheDuties().
+   between the sow ending and an action being chosen. See namingThisDuty().
    THE RESOURCE BESIDE IT IS NOT TOUCHED. The tithe frame is a different fact about the tile and
    it is readable at a glance either way; only the action plate changes.
    BOTH STATES ARE DRAWN AND ONE IS FADED, rather than the text being built and unbuilt. A
@@ -874,6 +874,18 @@ body.measuring #canvaskeys{display:block}
   line-height:1.2;padding:0 6px;opacity:0;transition:opacity .18s ease}
 .iplate.naming > .dutyname{opacity:1}
 .iplate.naming > .seal{opacity:0}
+/* AND A NAMED PLATE TAKES THE POINTER, WHICH NOTHING HERE DID BEFORE.
+   A PLATE IS NOT INSIDE ITS TILE. It hangs five pixels BELOW the rectangle the acolytes stand
+   on -- the tile ends at the line and the plate is under it -- so `pointer-events:none` was
+   free while the plate held only pictures: a click there landed on #board and there was
+   nothing it could have meant. A NAME is a different matter. It is a word with a frame round
+   it directly under the tile it names, it reads as the thing to press, and pressing it did
+   nothing at all. Reported as the tile names being hard to click, which was generous: the
+   hitbox was not small, it was absent.
+   THE WHOLE FRAME AND ITS GROUND, not the text. A word is a thin target and the plate is the
+   object; the label keeps `pointer-events:none` so the frame answers for both.
+   ONLY WHILE NAMED, because that is the state that invites the press. */
+.iplate.naming{pointer-events:auto;cursor:pointer}
 .iplate > .seal{transition:opacity .18s ease}
 /* THE INFORMATION IS IN WHICH ONE IS SHOWN AND NOT IN THE FADE, so it survives the motion
    being off -- the same bargain every other animation on this board makes. */
@@ -9950,24 +9962,33 @@ var DUTY_NAMES = false;
 
 // WHEN A TILE WEARS ITS NAME RATHER THAN ITS ICONS.
 //
-// NAMED EVERYWHERE EXCEPT THE WINDOW WHERE THE CHOICE IS LIVE. While acolytes are being sown a
-// tile is a PLACE, and the useful label for a place is what it is called; the icons answer
-// "what will this do", which is a question nobody is asking until the sowing stops. So the
-// icons come back when Action opens and go again the moment an action is chosen.
+// NAMED EVERYWHERE EXCEPT WHERE THE CHOICE IS LIVE -- AND THAT IS A TILE AT A TIME. While
+// acolytes are being sown a tile is a PLACE, and the useful label for a place is what it is
+// called; the icons answer "what will this do", which is a question nobody is asking until the
+// sowing stops. So the icons come back when Action opens and go again the moment an action is
+// chosen.
 //
-// WHICH IS TWO PHASES AND ONE FACT, AND NOT FOUR PHASES. "Beginning of Turn" and "End of Turn"
+// AND ONLY WHERE SOMEBODY IS STANDING. A duty is taken by the acolytes on it, so during Action
+// Selection a tile this seat has nobody on is not a choice -- showing its icons offers to
+// answer a question the board will refuse. It wore its name through the whole sow and goes on
+// wearing it. This asked the phase alone to begin with and lit all eight.
+//
+// WHICH IS TWO PHASES AND TWO FACTS, AND NOT FOUR PHASES. "Beginning of Turn" and "End of Turn"
 // were phases here once and were taken out on the grounds that neither is a place a player
 // sits -- see PHASES in geometry.py. They are facts about the turn so far, and this rule wants
 // them as facts: the beginning is inside Sowing, and the end is Action with the choice made.
-// Asked that way there is no new state anywhere, and chosenResolution() is the fact the
-// building windows already close on.
+// Asked that way there is no new state anywhere -- chosenResolution() is the fact the building
+// windows already close on, and standsOn is the one the films already mark.
 //
 // AND A PLAYER CAN STILL FIND OUT WHAT A TILE DOES. A duty tile the sow is not asking about
 // still takes a click and still shows its two pictures -- see pickDuty, which gives those
 // tiles "back to looking" on purpose. The names make the answer one press away rather than
 // ambient; they do not take it off the board.
-function namingTheDuties(){
-  return DUTY_NAMES && !(actionPhase() && !chosenResolution());
+function namingThisDuty(slug){
+  if (!DUTY_NAMES) return false;
+  // SOWING, OR THE CHOICE ALREADY MADE: named, whoever is standing where.
+  if (!(actionPhase() && !chosenResolution())) return true;
+  return !standsOn(S.seat, slug);
 }
 
 // A SWEEP, FOR THE REASON markChosen AND markOffers ARE SWEEPS: the sliders rebuild these
@@ -9977,7 +9998,7 @@ function namingTheDuties(){
 // THE LABEL IS BUILT ONCE AND KEPT. Both states are on the plate and one of them is faded --
 // a sweep that added and removed the text would have nothing to animate between.
 function markDutyNames(){
-  var naming = namingTheDuties(), names = {}, i;
+  var names = {}, i;
   for (i = 0; i < GEO.duties.length; i++) names[GEO.duties[i].slug] = GEO.duties[i].name;
   [].forEach.call(document.querySelectorAll("#board .iplate[data-duty]"), function(plate){
     // THE TITHE FRAME CARRIES A DUTY TOO and is not the action plate. It is the resource's
@@ -9988,8 +10009,18 @@ function markDutyNames(){
     if (!label){
       label = el("div", "dutyname", null, plate);
       label.textContent = names[plate.dataset.duty] || "";
+      // AND IT LOOKS RATHER THAN LIFTS, which is the same answer the tithe counter and the
+      // action marks get. The tile's own press is pickDuty, and pickDuty offers the SOW its
+      // step before it looks -- so a name routed through it would mean that pressing a word
+      // during a sow picks acolytes up or puts one down. The name is not the tile's body; it
+      // is a label hanging under it, in the company of every other patch that sits near a
+      // tile and may only look. Caught by the guard that counts pickDuty's callers, which
+      // exists for exactly this and had this change wrong first time.
+      plate.addEventListener("click", function(){ lookAtDuty(plate.dataset.duty); });
     }
-    plate.classList.toggle("naming", naming);
+    // A TILE AT A TIME, because the answer differs between them now: during Action Selection
+    // the icons belong to the tiles this seat is standing on and the rest keep their names.
+    plate.classList.toggle("naming", namingThisDuty(plate.dataset.duty));
   });
 }
 
