@@ -3286,6 +3286,28 @@ function almsAskLine(){
   return GEO.lines.almsRowAsk.replace("%s", String(ask.row));
 }
 
+// THE CONFIRM, CARRYING WHATEVER HAPPENED WITHOUT BEING PRESSED.
+//
+// THE ASK WAS LIVE AND THE NEWS WAS NOT, which is the whole of the fault this fixes. An Alms
+// row the player answers puts its question on the line through almsAskLine(), read on every
+// render; rows 2 and 6 are taken by the rule, and their sentence was read in ONE place --
+// inside commitTurn, after the confirm had been pressed, and only in the branch where the
+// engine asks nothing more. So a serf left the Village, appeared in the Abbey, and the line
+// underneath said "Confirm End of Turn" and nothing else. Reported from a played game as no
+// feedback for row 2.
+//
+// THE TABLE WAS RIGHT THE WHOLE TIME, which is what made it worth chasing: almsRowsToMark
+// reads the same `alms_paid` on every render and lit row 2 correctly. One fact, two readers,
+// and only one of them awake.
+//
+// AND A QUESTION STILL OUTRANKS IT, which is settled above this and not here: almsAskLine()
+// is asked before any of these lines, because while a row is waiting there are no steps but
+// its two answers and every line below would describe a turn nobody can touch.
+function endTurnWithNews(){
+  var news = almsPaidWhy();
+  return news ? GEO.lines.endTurn + " \u2014 " + news : GEO.lines.endTurn;
+}
+
 function endTurnLine(){
   // AND WHEN THE ENGINE OFFERS NOTHING, THE LINE SAYS WHY. A confirmed turn that leaves the
   // board exactly as it was cannot be told apart from a press that never registered -- it was
@@ -3315,7 +3337,7 @@ function phaseLine(){
   // chosen: before that the board is asking for the duty and its own lines are right.
   // AND A TURN THE ENGINE HAS TAKEN IS WAITING TO BE ENDED, which is the whole of what is
   // left to say about it: there is no choice in the press and nothing else on offer.
-  if (LIVE_END) return GEO.lines.endTurn;
+  if (LIVE_END) return endTurnWithNews();
   // AND A DUTY ACTION WITH QUESTIONS OF ITS OWN ASKS THEM BY NAME, ANSWERED OR NOT.
   //
   // "Something in this turn is still to be chosen" was the whole answer while no duty action
