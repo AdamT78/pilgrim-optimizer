@@ -133,9 +133,19 @@ class Standing:
     """The server's own three answers, without a socket.
 
     THE SERVER AND NOT A COPY OF IT. The point of the count is what the BOARD actually asks for,
-    so `sow` below is `BoardServer.sow` itself, called on this stand-in: it reads the game
-    through `game()` and nothing else, so a counted press here goes through the server's own
-    wiring rather than a second copy of it that could be right while the server is wrong.
+    so `sow` below is `BoardServer.sow` itself, called on this stand-in: a counted press here
+    goes through the server's own wiring rather than a second copy of it that could be right
+    while the server is wrong.
+
+    WHICH MEANS THIS HAS TO CARRY WHATEVER THAT METHOD READS. It used to read the game through
+    `game()` and nothing else, and this said so; then `sow` learnt to refuse a game being
+    watched and the stand-in had no `watching` to answer with, so two counts failed with an
+    AttributeError on a change that had nothing to do with counting. Caught by CI, which runs
+    the whole fast lane where the work had only run the files it thought were involved.
+
+    A STAND-IN THAT IS NOT WATCHING ANYTHING, which is the case these guards are about: they
+    count enumerations while a game is being PLAYED. If `sow` grows a third thing to read, this
+    is where it goes -- and the failure will say so as plainly as this one did.
 
     WITHOUT BINDING A SOCKET, which is the only reason this is a stand-in and not a BoardServer:
     that class is an HTTP server and starting one to count a function call would make this test
@@ -145,6 +155,7 @@ class Standing:
 
     def __init__(self, transcript) -> None:
         self.session = Session(transcript)
+        self.watching = None
 
     def actions(self) -> dict:
         return {"token": self.session.transcript.token(), **self.session.legal()}

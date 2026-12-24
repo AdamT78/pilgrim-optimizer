@@ -161,7 +161,20 @@ def test_the_applied_step_and_the_replayed_one_reach_the_same_board(served):
 def test_a_review_cannot_be_played(served):
     """Read-only, because a decision sent into a recording would be a second game under one name.
 
-    Falsify: take a decision while watching; take one back; let a review quietly become a game.
+    IT USED TO TAKE A DECISION OFF /actions.json AND HAVE IT REFUSED, which proved the refusal
+    and quietly recorded that the offers were there to take. They should never have been: the
+    board draws what it is offered, so a hundred and seventy-four turns on a watched position
+    is a board that lights its tiles and lets a viewer sow over somebody else's finished game.
+    The offers are gone now and the premise went with them -- this said so itself, which is why
+    it is rewritten here rather than relaxed.
+
+    THE DECISION IS THE RECORDING'S OWN NEXT ONE, which is stronger than anything the offers
+    could have given. It is the one decision certain to be legal in this position -- the game
+    being watched took it from here -- so a refusal cannot be explained away as the decision
+    having been a bad one.
+
+    Falsify: offer the turns again; accept the recording's own next decision; let the refused
+    decision move the cursor; refuse without saying why.
     """
     base, folder = served
     _play(base, 3)
@@ -169,10 +182,17 @@ def test_a_review_cannot_be_played(served):
     _ask(base, "/review", {"name": name})
     _ask(base, "/seek", {"by": 2})
 
-    offers = _ask(base, "/actions.json")["action"]
-    assert offers, "the position being watched offers nothing, so this proves nothing"
+    # ---- NOTHING IS ON OFFER, which is the half the board reads.
+    offered = _ask(base, "/actions.json")
+    assert offered["action"] == [], (
+        "a position being watched offers %d turns to take" % len(offered["action"]))
+    assert offered["turn_step"] == [], offered["turn_step"]
+
+    # ---- AND THE ONE DECISION THAT IS CERTAINLY LEGAL HERE IS REFUSED ANYWAY.
+    whole = json.loads((folder / name).read_text(encoding="utf-8").splitlines()[3])
+    assert whole.get("line") == "decision", whole
     with pytest.raises(urllib.error.HTTPError) as refused:
-        _ask(base, "/decide", {"kind": "action", "decision_id": offers[0]["decision_id"]})
+        _ask(base, "/decide", {"kind": whole["kind"], "decision_id": whole["decision_id"]})
     assert refused.value.code == 400
     assert "watched" in json.load(refused.value)["error"], "the refusal does not say why"
     assert _ask(base, "/review.json")["at"] == 2, "the refused decision moved the watching"
