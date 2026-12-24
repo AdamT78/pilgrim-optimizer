@@ -1650,7 +1650,7 @@ __ORBIT_CSS__
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
 /* AND THE ONE THAT IS NOT STANDING ANYWHERE. A neutral acolyte on its way from one duty tile to
-   the next is drawn by walkTheNeutrals rather than by drawFigures, and wears its own class for
+   the next is drawn by walkTheFigures rather than by drawFigures, and wears its own class for
    the reason `.handfig` does: the sweep at the top of drawFigures clears `.fig` whole, and a
    redraw in the middle of a walk would take the figure off the board mid-stride.
    ABOVE THE WHEEL AND UNDER THE TABLES. It crosses tiles, seals and other people's piles -- all
@@ -6863,6 +6863,10 @@ function drawLogo(){
 // handed the position -- the engine runs the whole sequence inside one action unless it has to
 // ask. So a page that kept only the live block would throw away every walk it was about to draw.
 var ROUND_END_SAID = __ROUND_END__;
+
+//: WHAT THE LAST DECISION MOVED, as the server last answered it. Null means nobody has asked
+//: yet or the server has no such route; an empty list means it was asked and nothing moved.
+var MOVED_SAID = null;
 var ROUND_END = roundEndFrom(ROUND_END_SAID);
 
 // AND WHAT COUNTS AS NOTHING RUNNING. The reading always answers -- the panel is on the board
@@ -7240,7 +7244,7 @@ function narrateRoundEnd(){
   if (!steps.length){
     // NOTHING TO TELL AND SOMETHING MAY STILL HAVE MOVED. A round end the board is handed after
     // the fact carries its movements and no sequence to hang them on.
-    walkTheNeutrals(roundEndWalks());
+    walkTheFigures(roundEndWalks());
     return;
   }
   ROUND_END_TOLD = 0;
@@ -7314,7 +7318,7 @@ function tellWhatMoved(step, done){
   // acolyte lifts, which is the order the rules resolve them in.
   if (roundEndWalks().length && _tellsTheWalks(step)){
     ROUND_END_TIMER = setTimeout(function(){
-      walkTheNeutrals(roundEndWalks(), done);
+      walkTheFigures(roundEndWalks(), done);
     }, ROUND_END_BEAT);
     return;
   }
@@ -14772,7 +14776,7 @@ function dummiesAt(slug){
   // round end, so the engine already has the figure standing on its destination -- and a figure
   // drawn there while it is also being drawn mid-stride puts two neutral acolytes on a tile the
   // rules never let carry two. The tile gives its figure up for as long as the walk carries it.
-  // See walkTheNeutrals.
+  // See walkTheFigures.
   return Math.max(0, (v[f] || 0) - (WALKING[f] || 0));
 }
 
@@ -14822,14 +14826,50 @@ function walkStop(){
 // NULL BEFORE ANYBODY HAS BEEN DRAWN. FIGSIZE is set by drawFigures and is how big a person
 // actually is on this board; asked before the first draw there is no size to answer with, and a
 // walk measured from a guess would start in the wrong place and land in the wrong one.
-function neutralSpot(face){
-  var slug = face && dutyAtFace(face), r = slug && GRIDPOS[slug];
+// WHERE ONE OWNER'S FIGURE STANDS ON A TILE, which is that owner's column in the pile.
+//
+// IT ASKED FOR THE DUMMY'S COLUMN AND NOTHING ELSE for as long as the neutral groups were the
+// only figures anything walked. A replayed sow walks a seat's own acolytes over the same ring,
+// along the same path, measured the same way -- so the question became "which column" rather
+// than "the dummy's column", and that is the whole of the difference.
+// WHICH CELL A FACE IS DRAWN IN, which is its duty for the eight on the ring and the City for
+// the one that is not. dutyAtFace answers null for the City on purpose -- the City is not a duty
+// and nothing may deal one onto it -- so a lookup that asked only that could never measure a
+// figure standing in the middle of the board. It did not need to while the neutral groups were
+// the only figures walking, because a dummy is never in the City; the first acolyte sown out of
+// one found the hole.
+function cellAtFace(face){
+  if (!face) return null;
+  if (face === CITY_SLOT) return GRIDPOS[CITY_SLOT] ? CITY_SLOT : null;
+  return dutyAtFace(face);
+}
+
+function figureSpot(face, who){
+  var slug = cellAtFace(face), r = slug && GRIDPOS[slug];
   if (!r || !FIGSIZE) return null;
   var cols = columnsNow(), j = -1, i;
-  for (i = 0; i < cols.length; i++) if (cols[i].who === HOOD.dummy) j = i;
-  if (j < 0) return null;                   // a full table has no neutral groups to walk
+  for (i = 0; i < cols.length; i++) if (cols[i].who === who) j = i;
+  if (j < 0) return null;                   // nobody of that owner stands at this table
   var fw = FIGSIZE.fw, fh = FIGSIZE.fh;
   return {x: seatColumnX(r, j, fw, fw * HOOD.gap), y: pileFoot(r) - fh, fw: fw, fh: fh};
+}
+
+// WHOSE FIGURE A MOVEMENT IS ABOUT, in the one vocabulary the pile's columns are keyed by.
+//
+// AND A MOVEMENT THIS BOARD CANNOT PLACE ANSWERS NULL RATHER THAN GUESSING. A seat the table
+// does not hold is the shape of a recording made at four players being opened at two; drawing
+// it as somebody else's acolyte would be worse than not drawing it, which is why the walker
+// counts these and says so on the note line.
+function whoWalks(m){
+  if (!m) return null;
+  if (m.what === "neutral") return HOOD.dummy;
+  if (m.what === "acolyte") return (GEO.players[m.seat] || {}).id || null;
+  return null;
+}
+
+// AND WHICH FIGURE IS DRAWN FOR IT, which is the owner's hood and not the column's position.
+function swatchWalking(m){
+  return m && m.what === "neutral" ? HOOD.dummy : HOOD.order[m && m.seat];
 }
 
 // THE POINT THAT TRAVELS, which is the figure's feet and not its box. A pile stands on the line and
@@ -14852,13 +14892,27 @@ function walkFoot(spot){ return {x: spot.x + spot.fw / 2, y: spot.y + spot.fh}; 
 //
 // AND IT GIVES UP RATHER THAN GUESSES. A face the ring does not name, or a tile with nowhere for a
 // figure to stand, ends the path at null and the caller says so on the note line.
-function walkPath(fromFace, toFace){
-  var i = RING_FACES.indexOf(fromFace), here = neutralSpot(fromFace), out = [];
-  if (i < 0 || RING_FACES.indexOf(toFace) < 0 || !here) return null;
+function walkPath(fromFace, toFace, who){
+  var i = RING_FACES.indexOf(fromFace), here = figureSpot(fromFace, who), out = [];
+  if (RING_FACES.indexOf(toFace) < 0 || !here) return null;
+  // OUT OF THE CITY IS NOT A JOURNEY ROUND THE RING, AND MUST NOT BE DRAWN AS ONE. The ring
+  // walk exists because a neutral group moving from one tile to another would otherwise cut
+  // through the cathedral in the middle of the board. An acolyte leaving the City starts IN
+  // that middle; it is coming out, not going round, and there is no file of tiles between the
+  // two for it to pass. So the path is the two ends.
+  //
+  // THE SETUP SOW IS ENTIRELY THIS. Every game opens with each seat emptying its City onto the
+  // ring, which is the first thing anybody watching a recording back sees -- and what they saw
+  // was the board giving up on the note line, five acolytes at a time.
+  if (i < 0) {
+    if (fromFace !== CITY_SLOT) return null;
+    var landing = figureSpot(toFace, who);
+    return landing ? [walkFoot(here), walkFoot(landing)] : null;
+  }
   out.push(walkFoot(here));
   for (var step = 0; step < RING_FACES.length; step++){
     i = (i + 1) % RING_FACES.length;
-    var spot = neutralSpot(RING_FACES[i]);
+    var spot = figureSpot(RING_FACES[i], who);
     if (!spot) return null;
     out.push(walkFoot(spot));
     if (RING_FACES[i] === toFace) return out;
@@ -14888,10 +14942,10 @@ function walkEase(p){
 // figure size yet, a full table with no neutral groups at all -- is a thing the game did that the
 // page is silently not showing, which is the loss this board refuses everywhere else. The note
 // line is the only thing left that can tell anybody.
-function walkTheNeutrals(moves, then){
+function walkTheFigures(moves, then){
   walkStop();
   var queue = [], all = moves || [], i;
-  for (i = 0; i < all.length; i++) if (all[i].what === "neutral") queue.push(all[i]);
+  for (i = 0; i < all.length; i++) if (whoWalks(all[i])) queue.push(all[i]);
   function done(){ if (then) then(); }
   // ASKED FOR LESS MOTION, SO THE TRAVEL GOES AND THE RESULT STAYS -- the same bargain sowRunOn
   // makes when it takes every forced step at once. There is nothing to redraw: the position the
@@ -14902,15 +14956,16 @@ function walkTheNeutrals(moves, then){
     if (!queue.length) return done();
     var m = queue.shift();
     var face = faceAt(m.to);
-    var from = neutralSpot(faceAt(m.from));
-    if (!from || !walkPath(faceAt(m.from), face)){
-      note("a neutral acolyte moved and this board could not draw the walk");
+    var who = whoWalks(m);
+    var from = figureSpot(faceAt(m.from), who);
+    var path = from && walkPath(faceAt(m.from), face, who);
+    if (!from || !path){
+      note("an acolyte moved and this board could not draw the walk");
       return done();
     }
-    var path = walkPath(faceAt(m.from), face);
     var fig = el("div", "walkfig", {left: px(from.x), top: px(from.y),
                                     width: px(from.fw), height: px(from.fh)});
-    fig.innerHTML = hoodSvg(HOOD.dummy, from.fw);
+    fig.innerHTML = hoodSvg(swatchWalking(m), from.fw);
     WALK_FIGS.push(fig);
     // THE DESTINATION GIVES UP ITS FIGURE FOR THE LENGTH OF THE WALK, and takes it back when this
     // one lands. Both redraws are drawFigures and not render(): nothing else on the board changes
@@ -15796,7 +15851,12 @@ function findTheGame(then){
       // AND WHERE THE ROUND END STANDS. Allowed to be absent like the sow: an older server has
       // no such route, and a board that refused to draw a position over it would be refusing
       // the whole game for the sake of one panel.
-      askServer("/round_end.json").then(function(block){ return block; }, function(){ return null; })
+      askServer("/round_end.json").then(function(block){ return block; }, function(){ return null; }),
+      // AND WHAT THE LAST DECISION MOVED. Absent on an older server like the two above, and
+      // absent is not empty: a board that drew nothing either way would be indistinguishable
+      // from one talking to a server that cannot answer, which is the difference the walk's
+      // note line exists to report.
+      askServer("/moved.json").then(function(block){ return block; }, function(){ return null; })
     ]);
   }).then(function(got){
     takeThePosition(got);
@@ -15812,6 +15872,11 @@ function takeThePosition(got){
   SEATS = dressSeats(got[1]);
   releaseTheLookIfTheTurnMoved();
   ROUND_END_SAID = got[5];
+  // WHAT THE DECISION THAT REACHED THIS POSITION MOVED, kept rather than drawn. A press does
+  // its own moving on screen -- the player placed those acolytes a tile at a time, and the
+  // board that animated them again would be telling the same thing twice -- so only a game
+  // being WATCHED reads this. See walkTheSow.
+  MOVED_SAID = got[6];
   ROUND_END = roundEndFrom(ROUND_END_SAID);
   // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:
   // the count has to go with the reading it counted, or everything that asks whether a telling
@@ -15993,6 +16058,29 @@ var REVIEW_BEAT = 2000;
 
 function watching(){ return !!REVIEW; }
 
+// THE SOW A REPLAYED DECISION MADE, WALKED.
+//
+// WHY THIS EXISTS AT ALL. A game watched back showed no sowing. In play the sow's animation IS
+// the clicking -- a tile pressed places one acolyte, sounds its cue and redraws -- so nothing
+// had ever replayed one, because in play nobody needed it. A review has nobody clicking: the
+// engine applies the whole sow as a single decision and the board drew the result with the
+// travel missing, under a button whose own words are "draw the sow and the round end as they
+// happened". Reported from a watched game.
+//
+// ONLY WHEN WATCHING, AND ONLY GOING FORWARD. A press already drew its own sow, so a played
+// decision must not draw it twice. And a step BACKWARD undoes a sow: the position it lands on
+// is the one before those acolytes left, so walking them out again would animate the opposite
+// of what just happened. The transport's other journeys -- a jump to a mark, a seek to a
+// number -- cross many decisions at once and have no single sow to tell.
+//
+// AT THE SOW'S OWN BEAT, WHICH IS NOT A CHOICE MADE HERE. walkTheFigures paces a tile at
+// SOW_STEP_MS and gives the travel up when less motion is asked for; a watched sow is the same
+// figures over the same ring, so it inherits both rather than restating either.
+function walkTheSow(){
+  if (!watching()) return;
+  walkTheFigures((MOVED_SAID && MOVED_SAID.moves) || []);
+}
+
 function playBar(){ return document.getElementById("play"); }
 
 function drawPlayBar(){
@@ -16035,6 +16123,10 @@ function stopPlaying(){
 // tell itself exactly as the played one did.
 function seekReview(said, then){
   if (!watching() || SENDING) return;
+  // ONE DECISION FORWARD IS THE ONLY JOURNEY WITH A SOW TO TELL, and it is read off what was
+  // ASKED rather than off where the cursor ended -- `by` and `to` are the two spellings of a
+  // journey and only one of them can be compared against the position afterwards.
+  var stepped = said && said.by === 1;
   SENDING = true;
   tellTheGame("/seek", said).then(function(answer){
     REVIEW = (answer && answer.watching) || REVIEW;
@@ -16044,6 +16136,7 @@ function seekReview(said, then){
         if (!found){ note("the recording is no longer there"); return done(); }
         drawTheNewPosition();
         narrateRoundEnd();
+        if (stepped) walkTheSow();
         // AND A RUN ENDS ON THE DECISION THAT ENDED IT, not on the beat after. The interval that
         // carries a playback on notices the end when it next wakes, which is a whole beat later
         // -- long enough for the bar to sit saying `pause` over a recording that has finished.

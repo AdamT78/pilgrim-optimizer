@@ -18,7 +18,14 @@ from pilgrim.model.enums import EventType, position_name
 from pilgrim.model.events import GameEvent
 
 
-def _parse_route(route_text: str) -> tuple[int, ...]:
+def parse_route(route_text: str) -> tuple[int, ...]:
+    """A stored route read back from the one spelling the events keep it in.
+
+    PUBLIC BECAUSE A SECOND READER ARRIVED. The sow writes its route into the event as
+    `5->6->7->8->1` and this turned it back into positions for the log line; the board's replay
+    of a sow needs the same positions, and a second parser of one spelling is how a separator
+    changed for a log line would silently stop a drawing.
+    """
     if not route_text:
         return ()
     return tuple(int(piece) for piece in route_text.split("->"))
@@ -34,7 +41,7 @@ def format_event(event: GameEvent, config: GameConfig) -> str | None:
         source = int(details.get("source", -1))
         picked_up = details.get("picked_up", "?")
         route_text = str(details.get("route", ""))
-        route = _parse_route(route_text)
+        route = parse_route(route_text)
         text = (
             f"{event_name}: picked up {picked_up} from {position_name(source, positions)}; "
             f"route {readable_route(source, route, positions=positions)}"
@@ -50,7 +57,7 @@ def format_event(event: GameEvent, config: GameConfig) -> str | None:
         route_names = str(details.get("route_names", "")).strip()
         if not route_names:
             route_text = str(details.get("route", ""))
-            route = _parse_route(route_text)
+            route = parse_route(route_text)
             route_names = readable_route(source, route, positions=positions)
         return (
             f"{event_name}: {actor_name} picked up {picked_up} from "
