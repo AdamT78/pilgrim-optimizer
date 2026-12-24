@@ -144,7 +144,29 @@ class BuildingRelocationStep:
     hire_payment: str | None = None
 
 
-TurnStep = BuildingConversionStep | BuildingActivationStep | BuildingRelocationStep
+@dataclass(frozen=True, slots=True)
+class AlmsThresholdStep:
+    """The player's answer to a crossed Alms row that is theirs to decline.
+
+    NOT A BUILDING, WHICH IS WHY IT IS NOT ONE OF THE THREE ABOVE. Every committed step before
+    this one was a building being used, hired or moved; this one is the Alms table asking a
+    question, and dressing it as a building step would have meant inventing a building for it.
+
+    `take` IS THE WHOLE ANSWER, and both values are real answers. Declining is not the absence of
+    a press -- it is a press, with an event of its own -- because a row left unanswered and a row
+    refused are different things and the log has to tell them apart.
+    """
+
+    threshold: int
+    take: bool
+
+
+TurnStep = (
+    BuildingConversionStep
+    | BuildingActivationStep
+    | BuildingRelocationStep
+    | AlmsThresholdStep
+)
 
 
 @dataclass(frozen=True, slots=True)

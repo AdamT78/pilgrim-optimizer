@@ -3531,10 +3531,10 @@
     }
   ],
   "capture_scenario_counts": {
-    "legal_actions": 340,
-    "turn_steps": 349
+    "legal_actions": 343,
+    "turn_steps": 352
   },
-  "corpus_scenario_count": 349,
+  "corpus_scenario_count": 352,
   "generated_by": "python3 tools/audits/modifier_hire_change_audit.py",
   "limitations": [
     "The manifest measures each scenario's initial state, exactly as the two capture scripts do. It does not walk later turns or action results.",
@@ -3569,9 +3569,9 @@
         "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
         "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
       ],
-      "predicted_unchanged_file_count": 323,
+      "predicted_unchanged_file_count": 326,
       "rough_change": "add source-bearing modifier-use FullTurnAction variants for the currently post-step-only effect choices; existing non-hire actions remain",
-      "total_capture_file_count": 340
+      "total_capture_file_count": 343
     },
     "prediction_basis": "current initial-state offers and the effect-use actions visible only after their standalone step; this is a computed scope, not an observed hypothetical diff",
     "turn_steps": {
@@ -3599,10 +3599,10 @@
         "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
         "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
       ],
-      "predicted_unchanged_file_count": 328,
+      "predicted_unchanged_file_count": 331,
       "removed_standalone_activation_step_count": 33,
       "rough_change": "remove one paid target BuildingActivationStep per offer; Bank's free Wagon Yard step stays",
-      "total_capture_file_count": 349
+      "total_capture_file_count": 352
     }
   }
 }

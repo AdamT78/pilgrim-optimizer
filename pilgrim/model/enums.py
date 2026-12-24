@@ -230,6 +230,16 @@ class EventType(Enum):
     BUILDING_BONUS = "building_bonus"
     ALMS_PROGRESS = "alms_progress"
     ALMS_THRESHOLD_REWARD = "alms_threshold_reward"
+    # A CROSSED ROW THE PLAYER HAS NOT ANSWERED YET. The rulebook's three threshold rewards are
+    # not forced; two are always worth taking and row 4 -- an Acolyte out of the Abbey and into
+    # the City -- is not, so row 4 is put to the player. This stands from the moment the disc
+    # lands on the row until an ALMS_THRESHOLD_REWARD or ALMS_THRESHOLD_DECLINED for the same row
+    # joins it, and while it stands the question is the only thing the turn offers.
+    ALMS_THRESHOLD_PENDING = "alms_threshold_pending"
+    # SAID BY A PLAYER WHO WAS ASKED AND SAID NO, for the reason CONFESSION_BOX_DECLINED gives:
+    # without it, a player who left the Acolyte in the Abbey on purpose and a player who was
+    # never asked read exactly alike in the log, and those are different games.
+    ALMS_THRESHOLD_DECLINED = "alms_threshold_declined"
     ALMS_SEASON_END = "alms_season_end"
     ALMS_SEASON_REWARD = "alms_season_reward"
     ALMS_RESET = "alms_reset"

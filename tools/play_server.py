@@ -70,6 +70,7 @@ from pilgrim.model.actions import (  # noqa: E402
     BuildingConversionStep,
     BuildingRelocationStep,
     EndTurnAction,
+    AlmsThresholdStep,
     FullTurnAction,
     OblateAction,
     SetupSowAction,
@@ -281,6 +282,27 @@ def turn_steps_payload(state: Any, config: Any) -> list[dict[str, Any]]:
     for step in turn_steps(state, config):
         result = apply_engine_turn_step(state, config, step)
         after_step = result.player_state(player)
+        # THE ALMS ROW IS NOT A BUILDING, so it carries none of what follows -- no source, no
+        # hire, no ability. It is the Alms table asking whether to take a reward it is holding,
+        # and every field below this is about a building being used, hired or moved.
+        if isinstance(step, AlmsThresholdStep):
+            payload.append(
+                {
+                    "step_id": turn_step_id(step),
+                    "kind": "alms_threshold",
+                    "threshold": step.threshold,
+                    "take": step.take,
+                    "prompt": (
+                        "Alms row %d: move 1 acolyte from Abbey to City."
+                        % step.threshold
+                        if step.take
+                        else "Alms row %d: leave the acolyte in the Abbey."
+                        % step.threshold
+                    ),
+                    "answers": [],
+                }
+            )
+            continue
         source = building_ability_source(
             state,
             config,

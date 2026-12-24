@@ -433,7 +433,11 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # price, which bring four turns of their own.
     # 7670 to 7685 with the three Ordination scenarios for the Bank-before-Mill order.
     #
-    # AND THREE MORE FOR THE OBLATE: 7685 to 7688, which is the arithmetic of the acolyte
+    # AND TWENTY MORE FOR THE ROW-FOUR QUESTION: 7688 to 7708, which is the three row-four scenarios (6 + 6 + 8 turns): a stocked Abbey, an empty one, and rows 4 and 6 in one move. No existing turn
+    # changed -- the question is a committed STEP and End Turn being withheld over it is not a
+    # turn either, so nothing a count at the root can see moved.
+    #
+    # AND THREE BEFORE THEM FOR THE OBLATE: 7685 to 7688, which is the arithmetic of the acolyte
     # shortage rule and nothing else. Four committed positions have a seat to move with nobody in
     # the City or on a Duty; one of those four is already game over and still offers nothing; the
     # other three now offer the Oblate, where before the engine offered them NOTHING AT ALL and a
@@ -442,8 +446,8 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # scoring_resources_001, scoring_donated_buildings_001 and
     # scriptorium_no_occupied_duty_no_modifier_001; each is a seat whose abbey and village are
     # empty too, so all three are the skipped-turn outcome.
-    assert sum(legacy_counts.values()) == 7688, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7688"
+    assert sum(legacy_counts.values()) == 7708, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7708"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
@@ -452,8 +456,9 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7007 to 7010 for the Oblate, by the same three positions and the same arithmetic the legacy
     # count above records: three seats that could not sow and were offered nothing now have the
     # turn the rules always gave them.
-    assert sum(current_counts.values()) == 7010, (
-        "the corpus offers a different number of turns: %d against 7010"
+    # 7010 to 7030 for the row-four question, by the three scenarios written for it.
+    assert sum(current_counts.values()) == 7030, (
+        "the corpus offers a different number of turns: %d against 7030"
         % sum(current_counts.values())
     )
 

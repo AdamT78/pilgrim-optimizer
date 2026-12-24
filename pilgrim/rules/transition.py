@@ -9,6 +9,7 @@ from itertools import combinations_with_replacement
 
 from pilgrim.model.actions import (
     AllocationMove,
+    AlmsThresholdStep,
     BuildingActivationStep,
     BuildingConversionStep,
     BuildingRelocationStep,
@@ -31,6 +32,7 @@ from pilgrim.model.state import GameState, PlayerState, TurnProgress
 from pilgrim.rules.alms import (
     AlmsPayment,
     alms_position_ceiling,
+    apply_alms_threshold_reward,
     resolve_alms_season_end,
     resolve_donate_building_alms,
     resolve_give_alms,
@@ -450,6 +452,11 @@ def legal_actions(state: GameState, config: GameConfig) -> tuple[GameAction, ...
     if state.phase is not TurnPhase.SOW:
         return ()
     if state.turn_progress.resolution_committed:
+        # THE TURN CANNOT BE ENDED OVER AN UNANSWERED QUESTION. The Alms row is the player's to
+        # decline, and declining is a press rather than a silence, so confirming the turn must not
+        # be the way out of it -- see `unanswered_alms_rows`.
+        if unanswered_alms_rows(state):
+            return ()
         return (EndTurnAction(),)
     if seat_is_short(state.players[state.active_player]):
         return (OblateAction(),)
@@ -515,6 +522,35 @@ def duty_value_for_action(
     )
 
 
+def unanswered_alms_rows(state: GameState) -> tuple[int, ...]:
+    """Which crossed Alms rows are still waiting on the player, read off the turn's own events.
+
+    DERIVED AND NOT STORED, for the reason `TurnProgress.hired_buildings` gives at length. The
+    resolution leaves an ALMS_THRESHOLD_PENDING behind for each row it held back, and the answer
+    -- an ALMS_THRESHOLD_REWARD or an ALMS_THRESHOLD_DECLINED for the same row -- joins it in the
+    same record. A row is outstanding while the first stands without the second, and the whole
+    thing empties with the turn for free.
+
+    IT IS ALSO WHY DECLINING NEEDED AN EVENT OF ITS OWN. Without one there would be nothing to
+    pair the pending event with, so a declined row would read as unanswered forever and the turn
+    could never be ended -- which is the same hole the Confession Box's declined event fills, for
+    the same reason.
+    """
+    pending: list[int] = []
+    answered: set[int] = set()
+    for event in state.turn_progress.events:
+        details = dict(event.details)
+        row = int(details.get("threshold", -1))
+        if event.event_type is EventType.ALMS_THRESHOLD_PENDING:
+            pending.append(row)
+        elif event.event_type in (
+            EventType.ALMS_THRESHOLD_REWARD,
+            EventType.ALMS_THRESHOLD_DECLINED,
+        ):
+            answered.add(row)
+    return tuple(row for row in pending if row not in answered)
+
+
 def turn_was_an_oblate(state: GameState) -> bool:
     """Was the turn in progress an Oblate? Read off the turn's own events, never stored.
 
@@ -544,6 +580,18 @@ def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
         return ()
     if turn_was_an_oblate(state):
         return ()
+
+    # A CROSSED ALMS ROW IS ASKED THE MOMENT THE DISC LANDS ON IT, AND IT IS ALL THAT IS ASKED.
+    # The disc moves inside the duty action, so this is the player's very next decision -- and
+    # while it stands, nothing else is offered and End Turn is withheld. A question that can be
+    # walked away from, by using a building or by confirming the turn, is not being asked.
+    outstanding = unanswered_alms_rows(state)
+    if outstanding:
+        return tuple(
+            AlmsThresholdStep(threshold=row, take=take)
+            for row in outstanding
+            for take in (True, False)
+        )
 
     options = _legal_building_conversion_options(state, config)
     conversions = tuple(
@@ -623,6 +671,73 @@ def _legal_building_conversion_options(
     return tuple(option for generator in generators for option in generator(state, config))
 
 
+def _apply_alms_threshold_step(
+    state: GameState,
+    config: GameConfig,
+    step: AlmsThresholdStep,
+) -> GameState:
+    """Answer a crossed Alms row the player was asked about.
+
+    BOTH ANSWERS LEAVE AN EVENT, which is what lets the question close. Taking it records the
+    reward the way an automatic row always has; declining records a declined event, so the pending
+    event has a partner and the row stops being outstanding. A row answered twice is refused,
+    because the second press would be answering a question nobody is asking.
+
+    THE AVAILABILITY IS RE-ASKED AT THE MOMENT IT IS APPLIED rather than trusted from when the
+    question was put. `apply_alms_threshold_reward` has always made that test on its way past, so
+    a row whose Acolyte somehow left the Abbey between the asking and the answering records "no
+    abbey acolyte available" and moves nobody, instead of conjuring one.
+    """
+    if step.threshold not in unanswered_alms_rows(state):
+        raise TransitionValidationError(
+            f"Alms row {step.threshold} is not waiting on an answer this turn."
+        )
+
+    player = state.active_player
+    player_state = state.players[player]
+    events = list(state.turn_progress.events)
+    reward_key = config.alms.threshold_reward_for_row(step.threshold) or ""
+
+    if step.take:
+        updated_player, outcome = apply_alms_threshold_reward(
+            player_state, step.threshold, config.alms
+        )
+        events.append(
+            GameEvent(
+                event_type=EventType.ALMS_THRESHOLD_REWARD,
+                actor=player,
+                action_id=turn_step_id(step),
+                details=make_event_details(
+                    threshold=outcome.threshold,
+                    reward=outcome.reward_key,
+                    moved=outcome.moved,
+                    description=outcome.description,
+                ),
+            )
+        )
+    else:
+        updated_player = player_state
+        events.append(
+            GameEvent(
+                event_type=EventType.ALMS_THRESHOLD_DECLINED,
+                actor=player,
+                action_id=turn_step_id(step),
+                details=make_event_details(
+                    threshold=step.threshold,
+                    reward=reward_key,
+                ),
+            )
+        )
+
+    updated_state = state.with_player_state(player, updated_player)
+    updated_state = replace(
+        updated_state,
+        turn_progress=replace(updated_state.turn_progress, events=tuple(events)),
+    )
+    _validate_transition_state(state, updated_state, config)
+    return updated_state
+
+
 def apply_turn_step(
     state: GameState,
     config: GameConfig,
@@ -632,6 +747,8 @@ def apply_turn_step(
     if state.game_over:
         raise TransitionValidationError("Cannot apply turn step: game is already over.")
     ensure_phase(state, expected=TurnPhase.SOW, action_name="Turn step")
+    if isinstance(step, AlmsThresholdStep):
+        return _apply_alms_threshold_step(state, config, step)
     if isinstance(step, BuildingActivationStep):
         return _apply_building_activation_step(state, config, step)
     if isinstance(step, BuildingRelocationStep):
@@ -1191,6 +1308,8 @@ def relocation_step_move(
 
 
 def turn_step_id(step: TurnStep) -> str:
+    if isinstance(step, AlmsThresholdStep):
+        return f"turn_step:alms_threshold:{step.threshold}:{'take' if step.take else 'decline'}"
     if isinstance(step, BuildingActivationStep):
         payment = f":pay:{step.hire_payment}" if step.hire_payment is not None else ""
         return f"turn_step:building_activation:{step.building_id}:from:{step.source}{payment}"
@@ -4448,7 +4567,22 @@ def _apply_full_turn_action(
                     ),
                 )
             )
+            # IN THE ORDER THE ROWS WERE CROSSED, questions among rewards. A move crossing 4
+            # and then 6 asks about 4 before 6 pays out, and the log says so.
             for outcome in give_alms_resolution.threshold_outcomes:
+                if outcome.pending:
+                    events.append(
+                        GameEvent(
+                            event_type=EventType.ALMS_THRESHOLD_PENDING,
+                            actor=player,
+                            action_id=transition_action_id,
+                            details=make_event_details(
+                                threshold=outcome.threshold,
+                                reward=outcome.reward_key,
+                            ),
+                        )
+                    )
+                    continue
                 events.append(
                     GameEvent(
                         event_type=EventType.ALMS_THRESHOLD_REWARD,
@@ -4478,7 +4612,22 @@ def _apply_full_turn_action(
                     ),
                 )
             )
+            # IN THE ORDER THE ROWS WERE CROSSED, questions among rewards. A move crossing 4
+            # and then 6 asks about 4 before 6 pays out, and the log says so.
             for outcome in donate_building_alms_resolution.threshold_outcomes:
+                if outcome.pending:
+                    events.append(
+                        GameEvent(
+                            event_type=EventType.ALMS_THRESHOLD_PENDING,
+                            actor=player,
+                            action_id=transition_action_id,
+                            details=make_event_details(
+                                threshold=outcome.threshold,
+                                reward=outcome.reward_key,
+                            ),
+                        )
+                    )
+                    continue
                 events.append(
                     GameEvent(
                         event_type=EventType.ALMS_THRESHOLD_REWARD,

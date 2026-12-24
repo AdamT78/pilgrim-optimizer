@@ -368,4 +368,6 @@ def test_the_tree_is_the_same_over_every_position_in_the_corpus(
         checked += 1
     # 335 to 337 with the two Confession Box scenarios for the round end's flat price.
     # 337 to 340 with the three Ordination scenarios for the Bank-before-Mill order.
-    assert checked == 340, "the positions that project a tree are no longer 340: %d" % checked
+    # 340 to 343 with the three row-four scenarios: a stocked Abbey, an empty one, and rows 4 and
+    # 6 in one move.
+    assert checked == 343, "the positions that project a tree are no longer 343: %d" % checked

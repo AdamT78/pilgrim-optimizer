@@ -72,6 +72,7 @@ def test_the_space_sits_directly_above_the_track_and_nowhere_else() -> None:
             AlmsConfig(
                 max_position=config.max_position,
                 threshold_rewards=config.threshold_rewards,
+                optional_threshold_rows=config.optional_threshold_rows,
                 alms_table_scoring=config.alms_table_scoring,
                 first_place_position=wrong,
             )

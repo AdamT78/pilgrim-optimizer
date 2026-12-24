@@ -104,6 +104,12 @@ class AlmsConfig:
 
     max_position: int
     threshold_rewards: tuple[tuple[int, str], ...]
+    # WHICH CROSSED ROWS THE PLAYER MAY DECLINE, which is a rules fact and not a number the
+    # engine should spell. The rulebook's three rewards are not forced, and two of them are
+    # always worth taking, so only row 4 -- an Acolyte out of the Abbey and into the City -- is
+    # ever worth refusing and only row 4 is asked. Named here so that a second optional row is a
+    # config line rather than a branch, and so the engine never contains a literal 4.
+    optional_threshold_rows: tuple[int, ...]
     alms_table_scoring: tuple[int, ...]
     # THE SINGLE SPACE ABOVE THE TRACK, which is "1st" on the board. It is not row 7 of the
     # track: the track's rows hold any number of discs and are compared against each other at
@@ -129,6 +135,17 @@ class AlmsConfig:
             raise ValueError("Alms threshold rows must be unique.")
         if any(row < 0 or row > self.max_position for row in rows):
             raise ValueError("Alms threshold rows must be within alms track bounds.")
+        optional = list(self.optional_threshold_rows)
+        if optional != sorted(optional):
+            raise ValueError("Alms optional threshold rows must be sorted ascending.")
+        if len(set(optional)) != len(optional):
+            raise ValueError("Alms optional threshold rows must be unique.")
+        missing = [row for row in optional if row not in rows]
+        if missing:
+            raise ValueError(
+                "Alms optional threshold rows must each have a reward: "
+                f"{missing} not in {rows}."
+            )
 
     def clamp(self, position: int) -> int:
         if position < 0:
@@ -136,6 +153,10 @@ class AlmsConfig:
         if position > self.max_position:
             return self.max_position
         return position
+
+    def row_is_the_players_to_decline(self, row: int) -> bool:
+        """Is the reward on this row offered to the player rather than simply taken?"""
+        return row in self.optional_threshold_rows
 
     def threshold_reward_for_row(self, row: int) -> str | None:
         for threshold_row, reward_key in self.threshold_rewards:
@@ -375,9 +396,15 @@ def alms_from_dict(raw: Mapping[str, Any]) -> AlmsConfig:
         int(alms_table_scoring_raw[str(index)]) for index in range(max_score_row + 1)
     )
 
+    optional_rows_raw = raw.get("optional_threshold_rows", ())
+    if isinstance(optional_rows_raw, Mapping) or isinstance(optional_rows_raw, str):
+        raise ValueError("Alms optional_threshold_rows must be a list of rows.")
+    optional_threshold_rows = tuple(sorted(int(row) for row in optional_rows_raw))
+
     return AlmsConfig(
         max_position=max_position,
         threshold_rewards=threshold_rewards,
+        optional_threshold_rows=optional_threshold_rows,
         alms_table_scoring=alms_table_scoring,
         # DERIVED WHEN ABSENT rather than refused, because it is not a free choice: the space
         # sits directly above the last row of the track and nowhere else, so a config that does

@@ -198,7 +198,9 @@ def test_all_committed_scenarios_still_load_with_optional_start_player() -> None
     # 335 to 337 with the two Confession Box scenarios that pin the round end's hire as a
     # flat price neither the Bank nor the Wagon Yard changes.
     # 337 to 340 with the three Ordination scenarios for the Bank-before-Mill order.
-    assert len(paths) == 340
+    # 340 to 343 with the three row-four scenarios: a stocked Abbey, an empty one, and rows
+    # 4 and 6 in one move.
+    assert len(paths) == 343
     for path in paths:
         load_scenario(path)
 

@@ -6,6 +6,7 @@
     "4": "abbey_to_city",
     "6": "village_to_city"
   },
+  "optional_threshold_rows": [4],
   "alms_table_scoring": {
     "0": 0,
     "1": 5,

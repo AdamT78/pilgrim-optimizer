@@ -30,12 +30,19 @@ class AlmsPayment:
 
 @dataclass(frozen=True, slots=True)
 class AlmsThresholdOutcome:
-    """Outcome for one crossed Alms threshold row."""
+    """Outcome for one crossed Alms threshold row.
+
+    A ROW PUT TO THE PLAYER IS ONE OF THESE TOO, with `pending` set and `moved` false, so that the
+    rows of one movement stay in the order they were crossed. Kept as separate lists first, and the
+    log read row 6's reward before row 4's question in a move that crossed 4 and then 6 -- which is
+    the wrong story about the same turn.
+    """
 
     threshold: int
     reward_key: str
     moved: bool
     description: str
+    pending: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +54,9 @@ class GiveAlmsResolution:
     old_position: int
     new_position: int
     threshold_outcomes: tuple[AlmsThresholdOutcome, ...]
+    # THE ROWS STILL TO BE ANSWERED, which is not the same as the rows that did nothing. A row
+    # here has somebody to move and the player has not yet said whether to move them.
+    pending_rows: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +67,7 @@ class DonateBuildingAlmsResolution:
     old_position: int
     new_position: int
     threshold_outcomes: tuple[AlmsThresholdOutcome, ...]
+    pending_rows: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +176,84 @@ def score_alms_table(acolytes_on_alms_table: int, config: AlmsConfig) -> int:
     return config.score(acolytes_on_alms_table)
 
 
+_REWARD_NEEDS = {
+    "village_to_abbey": "village",
+    "abbey_to_city": "abbey",
+    "village_to_city": "village",
+}
+
+
+def alms_threshold_reward_is_available(
+    player: PlayerState,
+    threshold: int,
+    config: AlmsConfig,
+) -> bool:
+    """Is there anybody for this row's reward to move?
+
+    ASKED IN ONE PLACE AND ANSWERED IN ONE PLACE. `apply_alms_threshold_reward` has always made
+    this test on its way past -- a crossed row with an empty Village records "no village serf
+    available" and moves nobody -- and now the question has a second caller, because a row the
+    player may decline is only WORTH asking about when there is somebody to decline moving. Two
+    copies of "is the Abbey empty" is how the two come to disagree.
+
+    IT IS READ AT THE MOMENT OF ASKING AND NOT AT THE START OF THE TURN, which is the whole reason
+    it takes a player state rather than a turn. Rows are crossed in ascending order, so a move that
+    crosses rows 2 and 4 together fires row 2 first and lands a serf in the Abbey -- and that serf
+    is then exactly what row 4 would carry on to the City. Judged from the Abbey as it stood before
+    the turn, row 4 would look empty and the question would never be put.
+    """
+    reward_key = config.threshold_reward_for_row(threshold)
+    if reward_key is None:
+        return False
+    needs = _REWARD_NEEDS.get(reward_key)
+    if needs is None:
+        raise ValueError(f"Unknown Alms threshold reward: {reward_key}")
+    return getattr(player.workforce, needs) > 0
+
+
+def apply_crossed_alms_thresholds(
+    player: PlayerState,
+    old_position: int,
+    new_position: int,
+    config: AlmsConfig,
+) -> tuple[PlayerState, tuple[AlmsThresholdOutcome, ...], tuple[int, ...]]:
+    """Fire every crossed row in ascending order, holding back the ones the player may decline.
+
+    IN ORDER, AND THE ORDER IS LOAD-BEARING. A move crossing rows 2 and 4 fires row 2 first, which
+    lands a serf in the Abbey -- and that serf is then what row 4 would carry on to the City. So
+    whether row 4 is a question at all is decided HERE, with the player state as row 2 left it,
+    and not from a list worked out before the move. Written the other way round first, and the
+    question would never have been put in the ten corpus turns that cross both.
+
+    A ROW WITH NOBODY TO MOVE IS NOT A QUESTION. It is a row that did nothing, and it is recorded
+    as one in `threshold_outcomes` exactly as it always was -- "crossed row 4; no abbey acolyte
+    available". Twenty of the corpus's twenty-five row-4 crossings are that, so asking about them
+    would be putting a question with one answer to a player twenty times out of twenty-five.
+
+    Returns the player, the rows that took effect, and the rows still to be answered.
+    """
+    outcomes: list[AlmsThresholdOutcome] = []
+    pending: list[int] = []
+    for threshold in crossed_alms_thresholds(old_position, new_position, config):
+        if config.row_is_the_players_to_decline(threshold) and (
+            alms_threshold_reward_is_available(player, threshold, config)
+        ):
+            pending.append(threshold)
+            outcomes.append(
+                AlmsThresholdOutcome(
+                    threshold=threshold,
+                    reward_key=config.threshold_reward_for_row(threshold) or "",
+                    moved=False,
+                    description=f"reached row {threshold}; waiting on the player",
+                    pending=True,
+                )
+            )
+            continue
+        player, outcome = apply_alms_threshold_reward(player, threshold, config)
+        outcomes.append(outcome)
+    return player, tuple(outcomes), tuple(pending)
+
+
 def apply_alms_threshold_reward(
     player: PlayerState,
     threshold: int,
@@ -270,17 +359,17 @@ def resolve_give_alms(
         alms_position=new_position,
     )
 
-    outcomes: list[AlmsThresholdOutcome] = []
-    for threshold in crossed_alms_thresholds(old_position, new_position, config):
-        updated_player, outcome = apply_alms_threshold_reward(updated_player, threshold, config)
-        outcomes.append(outcome)
+    updated_player, outcomes, pending_rows = apply_crossed_alms_thresholds(
+        updated_player, old_position, new_position, config
+    )
 
     return GiveAlmsResolution(
         player_state=updated_player,
         resource_delta=(0, -total_silver_cost, -payment.wheat),
         old_position=old_position,
         new_position=new_position,
-        threshold_outcomes=tuple(outcomes),
+        threshold_outcomes=outcomes,
+        pending_rows=pending_rows,
     )
 
 
@@ -295,16 +384,16 @@ def resolve_donate_building_alms(
     new_position = move_alms_position(old_position, 1, config, ceiling=ceiling)
     updated_player = replace(player, alms_position=new_position)
 
-    outcomes: list[AlmsThresholdOutcome] = []
-    for threshold in crossed_alms_thresholds(old_position, new_position, config):
-        updated_player, outcome = apply_alms_threshold_reward(updated_player, threshold, config)
-        outcomes.append(outcome)
+    updated_player, outcomes, pending_rows = apply_crossed_alms_thresholds(
+        updated_player, old_position, new_position, config
+    )
 
     return DonateBuildingAlmsResolution(
         player_state=updated_player,
         old_position=old_position,
         new_position=new_position,
-        threshold_outcomes=tuple(outcomes),
+        threshold_outcomes=outcomes,
+        pending_rows=pending_rows,
     )
 
 
