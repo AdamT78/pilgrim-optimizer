@@ -12780,6 +12780,41 @@ function ordWantsMore(kind){
   return false;
 }
 
+// AND A PRESS THAT CANNOT ADD CHANGES ITS MIND INSTEAD, which is the whole of this.
+//
+// REPORTED FROM A GAME: a seat with ONE wheat at a duty value of 2 pressed Ordain, then pressed
+// Mission, and was told "Mission is not something this turn can do". It could: the engine was
+// offering ('ordain',) and ('mission',) both, and refusing neither. What had happened is that
+// the first press narrowed the offers to the ordain turn, which left the mission turn not live
+// -- so `ordWantsMore` found nothing to ADD and the press was refused. The board could grow a
+// sequence and never change one, so with a one-step budget the first box pressed was final.
+//
+// IT REPLACES THE LAST STEP AND NOT THE WHOLE SEQUENCE, because that is what the press means at
+// both sizes. One wheat: Ordain then Mission becomes Mission. Two: Ordain, Ordain, then Mission
+// becomes Ordain, Mission -- which is the turn somebody pressing it wanted, and not a sequence
+// thrown away.
+//
+// AND IT IS JUDGED AGAINST THE OFFERS STANDING UNDER EVERY OTHER ANSWER, with `skip` leaving the
+// ordination's own out. Judged against the turns the current steps leave standing it would be
+// asking whether what was pressed is what was pressed -- the reason `liveStillOffered` takes
+// that argument at all.
+function ordStepsIfSwapped(kind){
+  if (!S.steps.length) return null;
+  var want = S.steps.slice(0, S.steps.length - 1), live, i;
+  want.push(kind);
+  live = liveStillOffered(false, "ordination");
+  for (i = 0; i < live.length; i++)
+    if (taxHoldsAll(live[i].answers.ordination, want)) return want;
+  return null;
+}
+
+// WHETHER A BOX CAN BE PRESSED AT ALL, which is adding or changing and not adding alone. The
+// press and the grey ask this one question, so a box that refuses and a box that looks refused
+// can never be two different sets.
+function ordCanTake(kind){
+  return ordWantsMore(kind) || ordStepsIfSwapped(kind) !== null;
+}
+
 // WHAT ONE OF THE TWO ORDINATION BOXES IS WEARING, which is Taxation's question for the other
 // answer on this board that is pressed more than once.
 //
@@ -12815,7 +12850,10 @@ function ordMarkState(slug, slot){
   // opened refuses a press the engine is offering. Found by the turn player, on a turn that
   // ordains and then sends that same acolyte out.
   if (!more || !ordQuestion()) return {lit: null, dim: !!ordStepLack(box.engineStep)};
-  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: !ordWantsMore(more)};
+  // THE GREY ASKS WHAT THE PRESS ASKS. Asked with `ordWantsMore` alone it greyed every box that
+  // could not be ADDED to, including the one a press would happily change to -- which is the
+  // fault reported from a game, wearing its other face.
+  return {lit: ordHeld(S.steps, box.engineStep) > 0, dim: !ordCanTake(more)};
 }
 
 // WHAT THE ACTING SEAT IS SHORT OF FOR THIS STEP, BY THE ENGINE'S OWN NAME FOR IT, or nothing.
@@ -14334,6 +14372,12 @@ function takeTheBox(duty, slot){
     // pressing one control once too often. The press is refused instead, and the line's count
     // says why it had nothing to do.
     if (ordWantsMore(more)) S.steps.push(more);
+    else {
+      // AND A PRESS THAT CANNOT ADD CHANGES ITS MIND -- see ordStepsIfSwapped. Still refused when
+      // neither is possible, which is then the truth: no turn on offer takes this step.
+      var swapped = ordStepsIfSwapped(more);
+      if (swapped) S.steps = swapped;
+    }
     return;
   }
   putResourcesDown();

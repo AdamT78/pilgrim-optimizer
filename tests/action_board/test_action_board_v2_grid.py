@@ -20712,6 +20712,12 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
     got = _node("\n".join([
         _seats_with({"ordain": None, "mission": "abbey_empty"}),
         _ord_prelude(tmpl, offers, geo),
+        # ordMarkState now asks ordCanTake -- can this be added OR changed to -- so the
+        # harness has to supply the half that answers "changed to". The offers it reads
+        # are the harness's own, through the same stub the rest of it uses.
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "ordStepsIfSwapped"),
+        _function(tmpl, "ordCanTake"),
         _function(tmpl, "ordMarkState"),
         "function state(){ return {ordain: ordMarkState('ordination', 'actionA'),"
         "                          mission: ordMarkState('ordination', 'actionB')}; }",
@@ -20796,6 +20802,12 @@ def test_a_turn_already_under_way_is_judged_by_the_offers_and_not_by_the_lack(tm
     got = _node("\n".join([
         _seats_with({"ordain": None, "mission": "abbey_empty"}),
         _ord_prelude(tmpl, offers, geo),
+        # ordMarkState now asks ordCanTake -- can this be added OR changed to -- so the
+        # harness has to supply the half that answers "changed to". The offers it reads
+        # are the harness's own, through the same stub the rest of it uses.
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "ordStepsIfSwapped"),
+        _function(tmpl, "ordCanTake"),
         _function(tmpl, "ordMarkState"),
         "function state(){ return {ordain: ordMarkState('ordination', 'actionA'),"
         "                          mission: ordMarkState('ordination', 'actionB')}; }",
@@ -20864,6 +20876,84 @@ def test_every_lack_the_engine_can_publish_has_a_sentence_of_its_own(tmpl, geo):
 
 
 @needs_node
+@needs_node
+def test_an_ordination_press_that_cannot_add_changes_its_mind(tmpl) -> None:
+    """The position this was reported from: one wheat, a duty value of 2, and both steps offered.
+
+    THE ENGINE REFUSED NEITHER. Replayed from the recording, the seat held 1 wheat, 8 serfs and 3
+    Acolytes in the Abbey, and `legal_actions` offered ('ordain',) and ('mission',) -- one step,
+    either kind, because each costs a wheat and there was one. Pressing Ordain and then Mission
+    was answered "Mission is not something this turn can do", which was false.
+
+    WHAT HAD HAPPENED is that the first press narrowed the offers to the ordain turn, leaving the
+    mission turn not live, so there was nothing left to ADD. The board could grow a sequence and
+    never change one.
+
+    Falsify: refuse the swap; swap the whole sequence instead of its last step; swap to a step no
+    turn on offer takes; let the grey and the press disagree.
+    """
+    pre = "\n".join([
+        "var S = {steps: []};",
+        "var LIVE = [];",
+        "function liveStillOffered(){ return LIVE; }",
+        _function(tmpl, "ordHeld"),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "ordStepsIfSwapped"),
+        "function ordWantsMore(){ return WANTS; }",
+        "var WANTS = false;",
+        _function(tmpl, "ordCanTake"),
+        "function press(steps, live, kind, wants){"
+        "  S.steps = steps.slice(); LIVE = live; WANTS = !!wants;"
+        "  var out = {can: ordCanTake(kind), swapped: ordStepsIfSwapped(kind)};"
+        "  if (ordWantsMore(kind)) S.steps.push(kind);"
+        "  else if (out.swapped) S.steps = out.swapped;"
+        "  out.steps = S.steps; return out; }",
+    ])
+    one_wheat = [{"answers": {"ordination": ["ordain"]}},
+                 {"answers": {"ordination": ["mission"]}}]
+    two_wheat = [{"answers": {"ordination": ["ordain", "ordain"]}},
+                 {"answers": {"ordination": ["ordain", "mission"]}},
+                 {"answers": {"ordination": ["mission", "mission"]}}]
+    got = _node(pre, "({"
+                " oneWheat: press(['ordain'], %s, 'mission', false),"
+                " twoWheat: press(['ordain', 'ordain'], %s, 'mission', false),"
+                " nothingTakesIt: press(['ordain'], %s, 'mission', false),"
+                " emptyStart: press([], %s, 'mission', false)"
+                "})" % (json.dumps(one_wheat), json.dumps(two_wheat),
+                        json.dumps([{"answers": {"ordination": ["ordain"]}}]),
+                        json.dumps(one_wheat)))
+
+    # ---- ONE WHEAT: the press changes its mind, and the box was never grey.
+    assert got["oneWheat"]["can"] is True, "Mission read as unpressable with a mission turn offered"
+    assert got["oneWheat"]["steps"] == ["mission"], got["oneWheat"]
+
+    # ---- TWO WHEAT: the LAST step changes and the first is kept, which is what the press meant.
+    assert got["twoWheat"]["steps"] == ["ordain", "mission"], got["twoWheat"]
+
+    # ---- AND A STEP NO TURN ON OFFER TAKES IS STILL REFUSED, which is then the truth.
+    assert got["nothingTakesIt"]["can"] is False
+    assert got["nothingTakesIt"]["steps"] == ["ordain"], got["nothingTakesIt"]
+
+    # ---- WITH NOTHING PRESSED THERE IS NOTHING TO SWAP, and adding is the only road in.
+    assert got["emptyStart"]["swapped"] is None
+    assert got["emptyStart"]["steps"] == [], got["emptyStart"]
+
+
+def test_the_ordination_grey_asks_exactly_what_the_press_asks(tmpl) -> None:
+    """One predicate behind both, so a box that refuses and a box that looks refused agree.
+
+    Falsify: grey from ordWantsMore while the press uses ordCanTake, or the other way about.
+    """
+    source = tmpl
+    assert "dim: !ordCanTake(more)" in source, (
+        "the grey no longer asks the question the press asks")
+    # `takeTheBox` is where a duty box's press lands, and where a step is added to the sequence.
+    press = _function(tmpl, "takeTheBox")
+    assert "ordWantsMore(more)" in press, "the press no longer tries to add first"
+    assert "ordStepsIfSwapped(more)" in press, (
+        "the press no longer offers to change its mind")
+
+
 def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
     """An ordination is two pictures and one turn, and the board lit one of them.
 
@@ -20892,6 +20982,12 @@ def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
     ]
     got = _node("\n".join([
         _ord_prelude(tmpl, offers, geo),
+        # ordMarkState now asks ordCanTake -- can this be added OR changed to -- so the
+        # harness has to supply the half that answers "changed to". The offers it reads
+        # are the harness's own, through the same stub the rest of it uses.
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "ordStepsIfSwapped"),
+        _function(tmpl, "ordCanTake"),
         _function(tmpl, "ordMarkState"),
         "function wearing(){ return {"
         "  ordain: ordMarkState('ordination', 'actionA'),"
@@ -20927,11 +21023,22 @@ def test_both_ordination_boxes_are_lit_while_both_are_in_the_turn(tmpl, geo):
     # ---- AND BOTH ARE LIT WHILE BOTH ARE IN THE TURN, which is the whole of this guard.
     assert got["mixed"]["ordain"]["lit"] is True and got["mixed"]["mission"]["lit"] is True, (
         "a mixed ordination lights one of its two steps: %s" % (got["mixed"],))
-    # ---- AND TWO OF ONE KIND LEAVES THE OTHER BOX DARK AND GREY: nothing on offer adds a
-    # mission to two ordains, and the box says so rather than taking a press that does nothing.
+    # ---- AND TWO OF ONE KIND LEAVES THE OTHER BOX DARK BUT NOT GREY. Nothing on offer ADDS a
+    # mission to two ordains -- and a press no longer has to add. "One of each" is on offer, so
+    # pressing Mission here turns the second ordain into a mission, and a box that can be pressed
+    # must not look like one that cannot.
+    #
+    # THIS ASSERTION USED TO READ `dim is True`, and it was the fault reported from a game wearing
+    # its other face: with one wheat at a duty value of 2 the same rule greyed Mission after an
+    # Ordain, though the engine was offering the mission turn and refusing nothing. A box that is
+    # genuinely unreachable -- by adding or by changing -- is still grey; see
+    # test_an_ordination_press_that_cannot_add_changes_its_mind, whose `nothingTakesIt` case is
+    # exactly that.
     assert got["twice"]["ordain"]["lit"] is True, got["twice"]
-    assert got["twice"]["mission"]["lit"] is False and got["twice"]["mission"]["dim"] is True, (
-        "the box the turn can take no more of is as bright as the one it can: %s"
+    assert got["twice"]["mission"]["lit"] is False, (
+        "a box with no step in the turn is lit: %s" % (got["twice"],))
+    assert got["twice"]["mission"]["dim"] is False, (
+        "Mission is greyed though changing the last ordain into one is a turn on offer: %s"
         % (got["twice"],))
     # ---- AND THE RULE REACHES NO OTHER TILE. A seal with no step is left to the slot.
     for moment in ("before", "ordained", "mixed", "twice"):
