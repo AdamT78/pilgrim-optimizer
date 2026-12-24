@@ -8411,10 +8411,16 @@ def test_paid_alms_preview_step_carries_engine_progress_and_threshold_events(
             event for event in result.events if event.event_type is EventType.ALMS_PROGRESS
         ).details
     )
+    # EVERY CROSSED ROW IN ORDER, REWARDS AND QUESTIONS ALIKE. Row 4 is the player's to decline,
+    # so a payment reaching it leaves a question rather than a reward -- and the preview has to
+    # carry that, or a seat choosing this payment would see the rows that paid out and nothing at
+    # all for the one that is about to ask them something. Each entry says which it is.
     expected_rewards = [
         dict(event.details)
+        | {"pending": event.event_type is EventType.ALMS_THRESHOLD_PENDING}
         for event in result.events
-        if event.event_type is EventType.ALMS_THRESHOLD_REWARD
+        if event.event_type
+        in (EventType.ALMS_THRESHOLD_REWARD, EventType.ALMS_THRESHOLD_PENDING)
     ]
 
     assert step["resource_allocation"] is True
@@ -8428,6 +8434,14 @@ def test_paid_alms_preview_step_carries_engine_progress_and_threshold_events(
     }
     assert step["alms_progress"] == expected_progress
     assert step["alms_threshold_reward"] == expected_rewards
+    # AND THE TWO SCENARIOS BETWEEN THEM COVER BOTH SHAPES, which is what makes the line above
+    # worth asserting: the two-crossings one reaches row 4 with somebody in the Abbey and so
+    # carries a question, and the row-six one reaches it with an empty Abbey and so carries a
+    # reward that moved nobody. A preview that dropped pending rows would pass against the second
+    # alone.
+    assert any(reward["pending"] for reward in expected_rewards) or all(
+        reward["moved"] is False or reward["threshold"] != 4 for reward in expected_rewards
+    )
     assert EventType.WORKFORCE_MOVE not in {event.event_type for event in result.events}
 
 
