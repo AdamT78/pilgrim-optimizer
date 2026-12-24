@@ -69,11 +69,24 @@ def test_the_colours_are_the_board_s_own_and_not_a_copy_of_them(gen, page):
     # AND IT DECLARES NO COLOUR OF ITS OWN. A hex literal in the sheet's own rules is exactly the
     # second palette this arrangement exists to prevent -- except for the few the board has no
     # name for, which are named here so that adding a sixth is a decision rather than a habit.
+    #
+    # THE SEAT COLOURS ARE HEX AND ARE NOT AN EXCEPTION TO THIS. They reach the page as literals
+    # because a chip's colour has to be an inline style, but they are not WRITTEN here: the build
+    # reads hood.py, which is where a seat's colour lives and where geometry.py was once caught
+    # keeping a second opinion -- amber, for a seat whose every acolyte is bone. So they are
+    # allowed by being hood.py's, and this asks that they still are. Naming them in the set below
+    # instead would let the sheet drift to the exact wrong colour that history already produced.
     after = page[page.index("\n}", page.index(":root{")):]
     allowed = {"#1b1915", "#232019", "#2c281f", "#121110", "#b5503f", "#fff"}
+    seats = set(gen.seat_colours())
+    assert seats, "the build offers no seat colours, so this guard would pass by having nothing"
+    assert seats & set(re.findall(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b", after)) == seats, (
+        "the page draws no chip in %s, so either the seats are gone or they are drawn in "
+        "something that is not the colour their acolytes wear" % sorted(seats))
     found = set(re.findall(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b", after))
-    assert found <= allowed, (
-        "the setup sheet writes colours the board has no name for: %s" % sorted(found - allowed))
+    assert found <= allowed | seats, (
+        "the setup sheet writes colours the board has no name for: %s"
+        % sorted(found - allowed - seats))
 
 
 def test_the_tables_offered_are_the_ones_the_rules_support(gen, page):
@@ -418,3 +431,274 @@ def test_a_builder_takes_its_own_last_output_down_before_it_runs():
         assert call in send, (
             "a new position does not %s, so the board it draws is not the board the page opens "
             "with:\n%s" % (call[:-2], send))
+
+
+# ---------------------------------------------------------------- the seats, and the way in
+
+
+def test_each_deal_button_is_named_for_the_deal_it_sets():
+    """Falsified by a label that names the other deal, or by no label at all.
+
+    THE LABELS WERE UNGUARDED AND WERE RENAMED WITHOUT ANYTHING NOTICING. "rolled" and "as
+    printed" became "Random Setup" and "First Play Setup", every guard stayed green, and a swap
+    of the two -- Random on the deterministic button -- would have stayed green as well. The
+    note underneath is checked against the engine two tests up; the WORD ON THE PRESS was
+    checked by nobody.
+
+    AND THE PAIRING IS THE WHOLE OF IT. A deal whose button says Random and whose flag says
+    deterministic is the one failure here that a player could not see: they would press Random,
+    get the printed timeline, and have no reason to suspect the page rather than the engine.
+    """
+    tmpl = (SETUP / "setup.html.tmpl").read_text(encoding="utf-8")
+    at = tmpl.index('<div class=row id=deal>')
+    block = tmpl[at:tmpl.index("</div>", at)]
+    pressed = re.findall(r'data-deterministic="(true|false)"[^>]*>([^<]+)<', block)
+    assert len(pressed) == 2, "the deal offers %d presses rather than two: %r" % (
+        len(pressed), pressed)
+    said = dict((flag, word.strip()) for flag, word in pressed)
+    assert set(said) == {"true", "false"}, "both presses set the same flag: %r" % said
+    assert said["false"] and said["true"], "a deal button carries no word: %r" % said
+    assert said["false"] != said["true"], "both deals are called %r" % said["false"]
+    assert "random" in said["false"].lower(), (
+        "the rolled deal is called %r, which does not tell a player it differs every time"
+        % said["false"])
+    assert "random" not in said["true"].lower(), (
+        "the printed deal is called %r, which promises the opposite of what it deals"
+        % said["true"])
+
+
+def test_the_sheet_draws_the_board_s_own_wordmark_and_carries_it_once(gen, page):
+    """Falsified by a second drawing of the name, or by one nobody can say the source of.
+
+    ONE FILE, TWO PAGES. The board's corner and this sheet's head wear the same mark in
+    different inks, and the ink is allowed to differ because the job does -- a corner the eye
+    should skip against the head of a sheet. The FILE is what must not fork: a setup page
+    carrying last version's drawing would look right on its own and wrong beside the board.
+
+    GATED BY THE RECORD, which is the board's rule for every cut it inlines and is not relaxed
+    for being the game's own name.
+
+    AND ONCE. The drawing is a mask, so the bytes appear in the stylesheet and nowhere else; an
+    <img> beside it for the browser to measure would be a second hundred kilobytes of the same
+    picture, which is how the shape came to be read out of the file instead.
+    """
+    drawing = gen.newest_logo()
+    assert drawing.is_file(), drawing
+    record = json.loads((ROOT / "ui" / "board_v2" / "attribution.json")
+                        .read_text(encoding="utf-8"))["files"]
+    assert "logo/%s" % drawing.name in record, (
+        "%s is drawn on the setup page with no attribution entry" % drawing.name)
+
+    import base64
+    want = base64.b64encode(drawing.read_bytes()).decode("ascii")
+    assert page.count(want) == 1, (
+        "the drawing appears %d times in the page; it is carried as a mask and belongs in it "
+        "exactly once" % page.count(want))
+
+    # AND THE BOARD PICKS THE SAME ONE. Both sort `pilgrim_logo_v*` and take the last, so a v02
+    # filed tomorrow moves both with nothing edited -- unless one of them stops sorting.
+    board_side = sorted(one.name for one in (ROOT / "ui" / "board_v2" / "logo")
+                        .glob("pilgrim_logo_v*") if one.is_file())
+    assert board_side[-1] == drawing.name, (
+        "the sheet draws %s and the newest filed is %s" % (drawing.name, board_side[-1]))
+
+
+def test_the_wordmark_s_shape_is_read_from_the_drawing_and_not_written_down(gen, page):
+    """Falsified by an aspect typed into the stylesheet, which stretches a redrawn mark.
+
+    A MASK HAS NO SHAPE OF ITS OWN. The board gives an <img> a height and lets the browser work
+    the width out from the drawing -- "no width anywhere, which is the whole of the sizing" --
+    and a mask cannot do that, so this is the one place the aspect has to be stated. Stated FROM
+    THE FILE it keeps the board's rule; typed in, a wordmark redrawn at another shape comes out
+    stretched by however much the shape changed, which on a letterform is small enough to argue
+    about and never small enough to be right.
+
+    CHECKED AGAINST A DIFFERENT READER, because asking the build's own parser whether the build's
+    own parser is right is not a question. Pillow decodes the whole image; this reads two dozen
+    bytes of header. They agree or one of them is wrong.
+    """
+    wide, tall = gen.wordmark_shape()
+    assert wide > 0 and tall > 0, (wide, tall)
+    assert "aspect-ratio:%d / %d" % (wide, tall) in page, (
+        "the page does not state the drawing's own %d by %d" % (wide, tall))
+
+    try:
+        from PIL import Image
+    except ImportError:                                  # pragma: no cover -- no Pillow here
+        pytest.skip("Pillow is not installed, so there is no second reader to check against")
+    with Image.open(gen.newest_logo()) as im:
+        assert im.size == (wide, tall), (
+            "the header says %s and the decoder says %s" % ((wide, tall), im.size))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_seat_rows_are_the_seats_and_the_ai_half_cannot_be_pressed(page):
+    """Falsified by a row per seat that is only a row, and by a grey that is only a grey.
+
+    TWO CLAIMS, AND THE SECOND IS THE ONE THAT ROTS. A disabled control drawn with
+    `color:var(--caption)` and nothing else looks exactly like this one and is reachable by a
+    keyboard; the look of a rule without the rule. So this asks the BUTTON whether it is
+    disabled rather than asking the stylesheet what colour it is.
+
+    AND THE ROWS FOLLOW THE COUNT rather than being hidden by it, so a row on screen is a seat
+    in the game with nothing behind it to fall out of step.
+    """
+    built = _drive_seats(page, [("count", 4), ("count", 2), ("count", 4)])
+    assert [len(step["rows"]) for step in built] == [4, 2, 4], (
+        "the rows do not follow the count: %s" % [len(s["rows"]) for s in built])
+    for step in built:
+        for row in step["rows"]:
+            roles = dict((b["role"], b) for b in row["buttons"])
+            assert set(roles) == {"human", "bot"}, roles
+            assert roles["bot"]["disabled"] is True, (
+                "the AI half of %s can be pressed, and there is no player behind it" % row["who"])
+            assert roles["human"]["disabled"] is False, (
+                "the Human half of %s cannot be pressed either, so the seat cannot be set at all"
+                % row["who"])
+            assert roles["human"]["pressed"] == "true", (
+                "%s is set to nothing; every seat is played by somebody" % row["who"])
+            assert roles["bot"]["pressed"] == "false", row
+            assert roles["bot"]["title"], (
+                "the AI half is dead and says nothing about why")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_a_seat_keeps_its_colour_and_its_name_from_the_build(page):
+    """Falsified by a chip drawn in a colour no acolyte of that seat wears.
+
+    geometry.py kept a second opinion about this once and was wrong about the fourth seat --
+    amber, where every acolyte of it is bone -- and nothing noticed until four drawings read it
+    one at a time. The sheet reads hood.py, and this asks that the chip on the i-th row is the
+    i-th swatch rather than merely A swatch.
+    """
+    swatches = json.loads(re.search(r"var SWATCHES = (\[[^\]]*\]);", page).group(1))
+    labels = json.loads(re.search(r"var LABELS = (\[[^\]]*\]);", page).group(1))
+    built = _drive_seats(page, [("count", 4)])[0]["rows"]
+    assert [row["chip"] for row in built] == swatches[:4], (
+        "the chips are %s and the seats wear %s" % ([r["chip"] for r in built], swatches[:4]))
+    assert [row["who"] for row in built] == labels[:4], (
+        "the rows are named %s and the seats are %s" % ([r["who"] for r in built], labels[:4]))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_watch_press_sends_the_game_that_was_picked(page):
+    """Falsified by a press that opens the first recording whatever was clicked.
+
+    THE PRESS IS ONE CONTROL DOING TWO ERRANDS and the wording at its foot is the only thing on
+    screen that says which. A press that read the list rather than the choice would be right
+    every time the chosen game happened to be the top one -- which, since the list is newest
+    first and the game you just played is the one you want, is most of the time in practice and
+    never in the case you actually care about.
+
+    AND NOTHING IS SENT WITH NOTHING PICKED, because /review with an empty name is a 400 the
+    page could have answered itself.
+    """
+    sent = _drive_press(page, watching="2026-01-02_three_p_seed9")
+    assert sent["route"] == "/review", "the watch press went to %r" % sent["route"]
+    assert sent["body"]["name"] == "2026-01-02_three_p_seed9", sent["body"]
+    assert "player_count" not in sent["body"], (
+        "the watch press carries a table size, which would start a game rather than open one")
+
+    nothing = _drive_press(page, watching=None)
+    assert nothing["route"] is None, (
+        "a press with no game picked still sent %r" % nothing["route"])
+    assert nothing["said"] and nothing["bad"], (
+        "a press with no game picked sent nothing and said nothing")
+
+
+# ---------------------------------------------------------------- driving the page in node
+#
+# THE PAGE'S OWN FUNCTIONS AND NOT A TRANSCRIPT OF THEM. Everything below lifts named functions
+# out of the built page and gives them the least document that lets them run. A harness that
+# re-implemented seatRow would go on passing through any change to the real one, which is the
+# failure this project has already had twice.
+
+
+def _slice(page: str, name: str) -> str:
+    at = page.index("function %s(" % name)
+    return page[at:page.index("\n}", at) + 2]
+
+
+_DOM = """
+var MADE = [];
+function elem(tag){
+  var e = {tag: tag, kids: [], attrs: {}, style: {}, dataset: {}, className: "",
+           disabled: false, title: "", type: "", textContent: "",
+           setAttribute: function(k, v){ e.attrs[k] = v; },
+           getAttribute: function(k){ return e.attrs[k]; },
+           appendChild: function(k){ e.kids.push(k); return k; },
+           addEventListener: function(_, fn){ e.onpress = fn; }};
+  MADE.push(e);
+  return e;
+}
+var BOXES = {};
+function box(id){
+  if (!BOXES[id]) BOXES[id] = elem("div");
+  return BOXES[id];
+}
+var document = {createElement: elem, getElementById: box,
+                querySelectorAll: function(){ return []; }};
+"""
+
+
+def _drive_seats(page: str, steps) -> list:
+    """Build the seat rows for a run of player counts, through the page's own paintSeats."""
+    script = "\n".join([
+        _DOM,
+        re.search(r"var SWATCHES = \[[^\]]*\];", page).group(0),
+        re.search(r"var LABELS = \[[^\]]*\];", page).group(0),
+        re.search(r'var NO_BOTS = "[^"]*";', page).group(0),
+        'var ROLE_HUMAN = "human", ROLE_BOT = "bot";',
+        "var S = {players: 2, roles: LABELS.map(function(){ return ROLE_HUMAN; })};",
+        _slice(page, "paintSeats"),
+        _slice(page, "seatRow"),
+        _slice(page, "roleButton"),
+        "var out = [];",
+        "%s.forEach(function(step){" % json.dumps([list(s) for s in steps]),
+        "  S.players = step[1];",
+        "  BOXES = {};",
+        "  paintSeats();",
+        "  out.push({rows: box('seats').kids.map(function(row){",
+        "    var pair = row.kids[row.kids.length - 1];",
+        "    return {who: row.kids[1].textContent, chip: row.kids[0].style.background,",
+        "            buttons: pair.kids.map(function(b){",
+        "              return {role: b.dataset.role, word: b.textContent,",
+        "                      disabled: b.disabled, title: b.title,",
+        "                      pressed: b.getAttribute('aria-pressed')};",
+        "            })};",
+        "  })});",
+        "});",
+        "process.stdout.write(JSON.stringify(out));",
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr.strip()
+    return json.loads(done.stdout)
+
+
+def _drive_press(page: str, watching) -> dict:
+    """Press the sheet's one button on the watch tab, and report what left the page."""
+    script = "\n".join([
+        "var SENT = null, SAID = '', BAD = false, WENT = null;",
+        "var GO = {disabled: false};",
+        "var document = {getElementById: function(id){ return GO; },",
+        "                querySelectorAll: function(){ return []; }};",
+        "function fetch(route, how){",
+        "  SENT = {route: route, body: JSON.parse(how.body)};",
+        "  return {then: function(){ return {then: function(){ ",
+        "    return {catch: function(){ }}; }}; }};",
+        "}",
+        "function say(text, bad){ SAID = text; BAD = !!bad; }",
+        "function openTheBoard(){ WENT = '/'; }",
+        "function seedOrNull(){ return null; }",
+        'var NEW = "new", WATCH = "watch";',
+        "var TAB = WATCH;",
+        "var S = {players: 2, deterministic: false, watching: %s};" % json.dumps(watching),
+        _slice(page, "send"),
+        _slice(page, "takeThePress"),
+        "takeThePress();",
+        "process.stdout.write(JSON.stringify({",
+        "  route: SENT && SENT.route, body: SENT && SENT.body, said: SAID, bad: BAD}));",
+    ])
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr.strip()
+    return json.loads(done.stdout)
