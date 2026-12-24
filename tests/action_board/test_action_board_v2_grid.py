@@ -24923,49 +24923,61 @@ def test_the_duty_names_switch_is_a_drawing_control_and_starts_off():
 
 
 @needs_node
-def test_a_tile_is_named_everywhere_except_where_the_choice_is_live():
+def test_a_tile_is_named_everywhere_except_where_its_own_choice_is_live():
     """Falsified by names during the one moment the icons are the useful label.
 
-    FOUR MOMENTS AND THEY ARE TWO PHASES AND A FACT. Sowing is named. Action with nothing
-    chosen is the window where a duty action is being picked, and there the icons come back.
-    Action with something chosen is the end of the turn, and the name returns. A tithe counts
-    as chosen, which is the half of this rule most easily left out -- `chosenResolution` has a
-    tithe branch and a predicate that asked only about a duty box would put the icons back up
+    FOUR MOMENTS AND THEY ARE TWO PHASES AND TWO FACTS. Sowing is named. Action with nothing
+    chosen is the window where a duty action is being picked, and there the icons come back --
+    BUT ONLY WHERE THIS SEAT IS STANDING. A duty is taken by the acolytes on it, so a tile with
+    nobody on it is not a choice, and showing its icons offers to answer a question the board
+    will refuse. Action with something chosen is the end of the turn, and the name returns
+    everywhere.
+
+    A TITHE COUNTS AS CHOSEN, which is the half most easily left out: `chosenResolution` has a
+    tithe branch, and a predicate that asked only about a duty box would put the icons back up
     for the rest of the turn.
 
-    AND THE SWITCH BEATS ALL OF IT. With it off nothing is ever named, whatever the phase.
+    IT ASKED THE PHASE ALONE TO BEGIN WITH and lit all eight tiles the moment the sow ended.
 
-    Falsify: name the action phase too; leave the names off once an action is chosen; forget
-    the tithe; ignore the switch.
+    Falsify: name the action phase too; show icons where nobody stands; leave the names off
+    once an action is chosen; forget the tithe; ignore the switch.
     """
     pre = "\n".join([
-        "var DUTY_NAMES = true, PHASE = 'sow', CHOSEN = null;",
+        "var DUTY_NAMES = true, PHASE = 'sow', CHOSEN = null, STANDING = [];",
+        "var S = {seat: 'p1'};",
         "function actionPhase(){ return PHASE === 'action'; }",
         "function chosenResolution(){ return CHOSEN; }",
-        _function(_tmpl_text(), "namingTheDuties"),
-        "function at(phase, chosen, on){",
-        "  PHASE = phase; CHOSEN = chosen; DUTY_NAMES = on === undefined ? true : on;",
-        "  return namingTheDuties(); }",
+        "function standsOn(seat, slug){ return STANDING.indexOf(slug) >= 0; }",
+        _function(_tmpl_text(), "namingThisDuty"),
+        "function at(phase, chosen, standing, on){",
+        "  PHASE = phase; CHOSEN = chosen; STANDING = standing || [];",
+        "  DUTY_NAMES = on === undefined ? true : on;",
+        "  return {where: namingThisDuty('produce'), elsewhere: namingThisDuty('clerical')}; }",
     ])
     got = _node(pre, "({"
-        " sowing: at('sow', null),"
-        " actionOpen: at('action', null),"
-        " actionChosen: at('action', {resolution: 'produce'}),"
-        " titheChosen: at('action', {resolution: 'tithe', tithe: 'wheat'}),"
-        " unbuiltChosen: at('action', {unbuilt: true}),"
-        " switchOffSowing: at('sow', null, false),"
-        " switchOffChosen: at('action', {resolution: 'produce'}, false)"
+        " sowing: at('sow', null, ['produce']),"
+        " actionOpen: at('action', null, ['produce']),"
+        " actionNobodyStands: at('action', null, []),"
+        " actionChosen: at('action', {resolution: 'produce'}, ['produce']),"
+        " titheChosen: at('action', {resolution: 'tithe', tithe: 'wheat'}, ['produce']),"
+        " unbuiltChosen: at('action', {unbuilt: true}, ['produce']),"
+        " switchOff: at('action', null, ['produce'], false)"
         "})")
-    assert got["sowing"] is True, "a tile is not named while acolytes are being sown: %r" % got
-    assert got["actionOpen"] is False, (
-        "a tile wears its name in the one window where the icons are the question: %r" % got)
-    assert got["actionChosen"] is True, (
+
+    assert got["sowing"] == {"where": True, "elsewhere": True}, (
+        "a tile is not named while acolytes are being sown, standing there or not: %r" % got)
+    assert got["actionOpen"] == {"where": False, "elsewhere": True}, (
+        "the icons do not follow where this seat stands once the choice is live: %r" % got)
+    assert got["actionNobodyStands"]["where"] is True, (
+        "a tile with nobody on it shows its icons during Action Selection, which offers a "
+        "choice the board would refuse: %r" % got)
+    assert got["actionChosen"] == {"where": True, "elsewhere": True}, (
         "the name does not come back once an action is chosen: %r" % got)
-    assert got["titheChosen"] is True, (
+    assert got["titheChosen"]["where"] is True, (
         "a tithe does not count as chosen, so the icons stay up for the rest of the turn: %r"
         % got)
-    assert got["unbuiltChosen"] is True, got
-    assert got["switchOffSowing"] is False and got["switchOffChosen"] is False, (
+    assert got["unbuiltChosen"]["where"] is True, got
+    assert got["switchOff"] == {"where": False, "elsewhere": False}, (
         "the switch does not turn the whole thing off: %r" % got)
 
 
@@ -24974,26 +24986,29 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
     """Falsified by eight names typed into the page, and by a name where a resource goes.
 
     THE NAMES BELONG TO geometry.py, which publishes them beside each duty's slug and clock
-    angle. A list here would be a second place to rename a duty, and the one that nobody would
-    think to open.
+    angle. A list here would be a second place to rename a duty, and the one nobody would think
+    to open.
 
     AND THE TITHE FRAME CARRIES A DUTY TOO. It is the resource's frame -- same class, same
     `data-duty`, a different fact -- so a sweep that took every plate with a duty on it would
     write the duty's name over the tile's tithe.
 
-    Falsify: write the names out here; drop the tframe guard; build the label more than once,
-    which would stack them and leave the fade with two things to fade.
+    THE HARNESS IS FED NAMES NO TYPED TABLE WOULD HOLD. Given the real ones, a page with its
+    own map of slug to name produces exactly the right answer and this passes while the fact
+    has moved home -- which it did, the first time this was run as a mutant.
+
+    Falsify: write the names out here; drop the tframe guard; build the label on every sweep,
+    which stacks them and leaves the fade with two things to fade.
     """
     pre = "\n".join([
-        # NAMES NO TYPED TABLE WOULD HOLD. Fed the real ones, a hardcoded map of slug to name
-        # produces exactly the right answer and this guard passes while the fact has moved
-        # home -- which it did, the first time this was run as a mutant.
         "var GEO = {duties: [{slug: 'clerical', name: 'Vestry Work'},",
         "                    {slug: 'produce', name: 'Harvest'}]};",
         "var DUTY_NAMES = true;",
-        "function namingTheDuties(){ return DUTY_NAMES; }",
+        "function namingThisDuty(){ return DUTY_NAMES; }",
+        "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
         "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           addEventListener: function(){ },",
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
         "                       toggle: function(c, on){ e.on = on; }},",
@@ -25001,12 +25016,13 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
         "  if (parent) parent.kids.push(e);",
         "  return e; }",
         "function plate(duty, cls){",
-        "  var p = el('div', cls); p.dataset = {duty: duty}; return p; }",
+        "  var p = el('div', cls); p.dataset = {duty: duty};",
+        "  p.addEventListener = function(){ p.pressable = true; }; return p; }",
         "var PLATES = [plate('clerical', 'iplate'), plate('produce', 'iplate'),",
         "              plate('clerical', 'iplate tframe')];",
         "var document = {querySelectorAll: function(){ return PLATES; }};",
         _function(_tmpl_text(), "markDutyNames"),
-        "markDutyNames(); markDutyNames();",        # twice, to catch a label built each sweep
+        "markDutyNames(); markDutyNames();",
     ])
     got = _node(pre, "PLATES.map(function(p){"
         " return {cls: p.className, labels: p.kids.length,"
@@ -25021,6 +25037,49 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
     assert frame["labels"] == 0 and frame["named"] is None, (
         "the tithe frame was named, which puts a duty's name where its resource goes: %r" % got)
     assert action["named"] is True and produce["named"] is True, got
+
+
+def test_a_duty_s_name_looks_at_its_tile_and_cannot_lift_from_it():
+    """Falsified by a word that picks acolytes up when it is pressed during a sow.
+
+    THE PLATE IS NOT INSIDE ITS TILE. It hangs five pixels BELOW the rectangle the acolytes
+    stand on, so `pointer-events:none` cost nothing while it held only pictures -- a press
+    there landed on #board and there was nothing it could have meant. A NAME is different: it
+    is a word with a frame round it, directly under the tile it names, and it reads as the
+    thing to press. Reported as the names being hard to click, which was generous; the hitbox
+    was not small, it was absent.
+
+    AND IT LOOKS RATHER THAN LIFTS, which is what every other patch near a tile does. The
+    tile's own press is pickDuty and pickDuty offers the SOW its step before looking, so a name
+    routed through it would mean that pressing a word during a sow picks an acolyte up or puts
+    one down. This change was written that way first and the guard that counts pickDuty's
+    callers caught it.
+
+    Falsify: route the name through pickDuty; leave the frame unpressable; put the press on
+    the label rather than the frame, which makes the target the word instead of the object.
+    """
+    text = _tmpl_text()
+    sweep = _code(_function(text, "markDutyNames"))
+    assert "lookAtDuty(plate.dataset.duty)" in sweep, (
+        "the name does not select the duty it names:\n%s" % sweep)
+    assert "pickDuty(" not in sweep, (
+        "a duty's name routes through the tile's own press, so pressing a word during a sow "
+        "can pick acolytes up:\n%s" % sweep)
+
+    # AND THE FRAME IS THE TARGET, NOT THE WORD. A label is a thin thing to hit and the plate
+    # is the object; the stylesheet keeps the label out of the pointer's way on purpose.
+    assert ".iplate.naming{pointer-events:auto" in text, (
+        "a named plate still ignores the pointer, so its name cannot be pressed at all")
+    label = text[text.index(".iplate > .dutyname{"):]
+    label = label[:label.index("}")]
+    # ASKED FOR WHAT WINS AND NOT FOR WHAT IS WRITTEN. A block can declare the property twice
+    # and the last one decides; a guard that only looked for `none` went on passing with an
+    # `auto` added after it, which is how this was found.
+    assert "pointer-events:none" in label and "pointer-events:auto" not in label, (
+        "the label takes the pointer itself, so the target is the word and not its frame:\n%s"
+        % label)
+    assert "cursor:pointer" in text[text.index(".iplate.naming{"):][:120], (
+        "a named plate does not say it can be pressed")
 
 
 def test_whatever_redraws_the_plates_puts_the_names_back():
