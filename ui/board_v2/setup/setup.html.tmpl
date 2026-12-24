@@ -14,9 +14,35 @@ html,body{margin:0;background:var(--film-black);color:var(--ink);
 body{display:flex;align-items:center;justify-content:center}
 #sheet{width:420px;padding:34px 38px 30px;background:var(--panel);
   border:1px solid var(--faint);border-radius:4px}
-h1{margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:.17em;text-transform:uppercase}
-.under{margin:0 0 26px;color:var(--caption);font-size:11px;letter-spacing:.1em;
-  text-transform:uppercase}
+
+/* THE NAME IS THE DRAWING AND NOT THE WORD, and it is inked the way the board inks it: the
+   picture is one flat colour on transparency, so it is a MASK with the colour behind it rather
+   than a picture tinted by a filter. A filter approximates; a mask names the token, and the day
+   --ink changes this changes with it.
+   THE BOARD WEARS THE SAME MARK IN --caption, which is right for a corner the eye is meant to
+   skip and wrong for the head of a sheet. The ink differs because the job does; the FILE is the
+   same file, and that is the part that must not fork.
+   ITS SHAPE IS READ OUT OF THE FILE at build time -- see wordmark_shape(). A mask has no shape
+   of its own, so this is the one place the aspect has to be stated, and stating it from the
+   drawing keeps the board's rule that a wordmark redrawn at another shape needs nothing
+   edited. */
+#mark{--wordmark:url("__WORDMARK__");
+  aspect-ratio:__ASPECT__;height:46px;margin:0 auto;background:var(--ink);
+  -webkit-mask-image:var(--wordmark);mask-image:var(--wordmark);
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+
+/* TWO TABS, BECAUSE WATCHING AND PLAYING ARE NOT TWO FLAVOURS OF ONE PRESS. The server keeps
+   them apart -- `decide` is refused while a review is open -- and a link at the foot of the new
+   game form would read as a variation on starting one. Siblings here, siblings there. */
+.tabs{display:flex;margin:20px 0 24px}
+.tabs button{flex:1;background:none;border:0;border-bottom:1px solid var(--faint);
+  color:var(--caption);font-family:inherit;font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;padding:0 0 10px;cursor:pointer}
+.tabs button:hover{color:var(--dim)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--line)}
+[hidden]{display:none !important}
+
 fieldset{border:0;margin:0 0 20px;padding:0}
 legend{padding:0 0 9px;color:var(--dim);font-size:11px;letter-spacing:.12em;
   text-transform:uppercase}
@@ -32,6 +58,37 @@ input{width:100%;box-sizing:border-box;background:#121110;color:var(--ink);
   border:1px solid var(--edge);border-radius:3px;padding:9px 10px;
   font:13px/1 ui-monospace,monospace}
 input::placeholder{color:var(--caption)}
+
+/* ONE ROW A SEAT, AND THE CHIP IS THE COLOUR ITS ACOLYTES ARE DRAWN IN -- hood.py's, read at
+   build time, because a second opinion about a seat's colour has been wrong here before. */
+.seat{display:flex;align-items:center;gap:9px;padding:6px 0}
+.seat + .seat{border-top:1px solid var(--panelline)}
+.chip{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.who{flex:1 1 auto;font-size:13px}
+.pair{display:flex;flex:0 0 auto}
+.pair button{background:#1b1915;color:var(--dim);border:1px solid var(--edge);
+  padding:5px 11px;font-family:inherit;font-size:11px;letter-spacing:.06em;cursor:pointer;
+  text-transform:uppercase}
+.pair button:first-child{border-radius:3px 0 0 3px}
+.pair button:last-child{border-radius:0 3px 3px 0;border-left:0}
+.pair button[aria-pressed="true"]{border-color:var(--line);color:#fff;background:#232019}
+/* GREY IS WHAT CANNOT BE PRESSED. That is the board's own word for it -- every duty icon it
+   greys means the same thing -- so the sheet borrows the meaning rather than inventing a
+   second one. And `disabled` rather than the look of it: a control a mouse cannot reach but a
+   keyboard can is the look of a rule without the rule. */
+.pair button[disabled]{color:var(--caption);background:var(--panel);
+  border-color:var(--plate-edge);cursor:default}
+
+/* A GAME ON DISK IS A ROW AND THE WHOLE ROW IS THE PRESS. */
+.rec{display:flex;align-items:baseline;gap:10px;padding:8px 0;cursor:pointer;
+  border:1px solid transparent;border-radius:3px;padding-left:7px;padding-right:7px}
+.rec + .rec{border-top-color:var(--panelline)}
+.rec:hover{background:#1b1915}
+.rec[aria-pressed="true"]{border-color:var(--line);background:#232019}
+.rec .nm{flex:1 1 auto;font:12px/1.4 ui-monospace,monospace;color:var(--ink);
+  overflow-wrap:anywhere}
+.rec .at{color:var(--caption);font-size:11px;white-space:nowrap}
+
 #go{width:100%;margin-top:6px;background:#232019;color:#fff;border:1px solid var(--line);
   border-radius:3px;padding:12px;font-family:inherit;font-size:14px;letter-spacing:.08em;
   text-transform:uppercase;cursor:pointer}
@@ -42,29 +99,50 @@ input::placeholder{color:var(--caption)}
 </style>
 
 <div id=sheet>
-  <h1>Pilgrim</h1>
-  <p class=under>new game</p>
+  <div id=mark role=img aria-label="Pilgrim"></div>
 
-  <fieldset>
-    <legend>players</legend>
-    <div class=row id=players></div>
-  </fieldset>
+  <div class=tabs role=tablist>
+    <button type=button id=tabnew role=tab aria-selected="true">New game</button>
+    <button type=button id=tabwatch role=tab aria-selected="false">Watch a recording</button>
+  </div>
 
-  <fieldset>
-    <legend>the deal</legend>
-    <div class=row id=deal>
-      <button type=button data-deterministic="false" aria-pressed="true">rolled</button>
-      <button type=button data-deterministic="true" aria-pressed="false">as printed</button>
-    </div>
-    <p class=note id=dealnote></p>
-  </fieldset>
+  <div id=panenew>
+    <fieldset>
+      <legend>players</legend>
+      <div class=row id=players></div>
+    </fieldset>
 
-  <fieldset>
-    <legend>seed</legend>
-    <input id=seed inputmode="numeric" placeholder="chosen for you">
-    <p class=note>The wheel is dealt from this, and so is the market when the deal is rolled. It
-      is said back to you either way, so a game worth playing again can be.</p>
-  </fieldset>
+    <fieldset>
+      <legend>seats</legend>
+      <div id=seats></div>
+      <p class=note id=seatnote></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>the deal</legend>
+      <div class=row id=deal>
+        <button type=button data-deterministic="false" aria-pressed="true">Random Setup</button>
+        <button type=button data-deterministic="true" aria-pressed="false">First Play Setup</button>
+      </div>
+      <p class=note id=dealnote></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>seed</legend>
+      <input id=seed inputmode="numeric" placeholder="chosen for you">
+      <p class=note>The wheel is dealt from this, and so is the market when the deal is rolled. It
+        is said back to you either way, so a game worth playing again can be.</p>
+    </fieldset>
+  </div>
+
+  <div id=panewatch hidden>
+    <fieldset>
+      <legend>games on disk</legend>
+      <div id=recordings></div>
+      <p class=note>A recording is watched, not played: the board grows a transport along its
+        head and refuses decisions until you start a game of your own.</p>
+    </fieldset>
+  </div>
 
   <button id=go type=button>Start new Game</button>
   <p id=said></p>
@@ -73,7 +151,79 @@ input::placeholder{color:var(--caption)}
 <script>
 var COUNTS = __COUNTS__;
 var NOTES = __NOTES__;
-var S = {players: COUNTS[0], deterministic: false};
+var SWATCHES = __SWATCHES__;
+var LABELS = __LABELS__;
+var NO_BOTS = __NO_BOTS__;
+
+// A SEAT IS PLAYED BY SOMEBODY AND THE SHEET SAYS WHO. Only one answer can be given today --
+// see NO_BOTS -- and the row is drawn anyway, because the question is settled now and the
+// answer arrives later. The roles are held for every seat the rules allow and not for the ones
+// on screen: choosing 2 after setting the fourth seat must not be how a setting is lost.
+var ROLE_HUMAN = "human", ROLE_BOT = "bot";
+var S = {players: COUNTS[0], deterministic: false, watching: null,
+         roles: LABELS.map(function(){ return ROLE_HUMAN; })};
+
+// WHICH TAB IS OPEN, AND IT IS A FACT ABOUT THE SHEET RATHER THAN A CLASS ON A BUTTON. The
+// press at the foot does two different things and its wording is the only way to tell them
+// apart; both reading it off one name keeps them from disagreeing.
+var NEW = "new", WATCH = "watch";
+var TAB = NEW;
+
+function paintTabs(){
+  document.getElementById("tabnew").setAttribute("aria-selected", String(TAB === NEW));
+  document.getElementById("tabwatch").setAttribute("aria-selected", String(TAB === WATCH));
+  document.getElementById("panenew").hidden = TAB !== NEW;
+  document.getElementById("panewatch").hidden = TAB === NEW;
+  var go = document.getElementById("go");
+  go.textContent = TAB === NEW ? "Start new Game" : "Watch this game";
+  go.disabled = TAB === WATCH && !S.watching;
+}
+
+// THE SEAT ROWS ARE BUILT FROM THE COUNT AND NOT HIDDEN BY IT, so a row on screen is a seat in
+// the game and there is nothing behind it to fall out of step.
+function paintSeats(){
+  var box = document.getElementById("seats");
+  box.textContent = "";
+  for (var i = 0; i < S.players; i++) box.appendChild(seatRow(i));
+  document.getElementById("seatnote").textContent = NO_BOTS;
+}
+
+function seatRow(i){
+  var row = document.createElement("div");
+  row.className = "seat";
+  row.dataset.seat = String(i);
+
+  var chip = document.createElement("span");
+  chip.className = "chip";
+  chip.style.background = SWATCHES[i];
+  row.appendChild(chip);
+
+  var who = document.createElement("span");
+  who.className = "who";
+  who.textContent = LABELS[i];
+  row.appendChild(who);
+
+  var pair = document.createElement("span");
+  pair.className = "pair";
+  pair.appendChild(roleButton(i, ROLE_HUMAN, "Human"));
+  pair.appendChild(roleButton(i, ROLE_BOT, "AI"));
+  row.appendChild(pair);
+  return row;
+}
+
+// AND THE ONE THAT CANNOT BE CHOSEN IS DISABLED, not merely drawn grey. `aria-pressed` says
+// which way the seat is set and `disabled` says which way it can be set; a page that only
+// looked the part would let a keyboard walk into a role the game has no player for.
+function roleButton(i, role, word){
+  var b = document.createElement("button");
+  b.type = "button";
+  b.dataset.role = role;
+  b.textContent = word;
+  b.setAttribute("aria-pressed", String(S.roles[i] === role));
+  if (role === ROLE_BOT) { b.disabled = true; b.title = NO_BOTS; return b; }
+  b.addEventListener("click", function(){ S.roles[i] = role; paintSeats(); });
+  return b;
+}
 
 function paint(){
   [].forEach.call(document.querySelectorAll("#players button"), function(b){
@@ -84,6 +234,8 @@ function paint(){
   });
   document.getElementById("dealnote").textContent =
     NOTES[S.deterministic ? "printed" : "rolled"];
+  paintSeats();
+  paintTabs();
 }
 
 COUNTS.forEach(function(n){
@@ -97,6 +249,89 @@ COUNTS.forEach(function(n){
     S.deterministic = b.dataset.deterministic === "true"; paint();
   });
 });
+
+document.getElementById("tabnew").addEventListener("click", function(){
+  TAB = NEW; say(""); paintTabs();
+});
+document.getElementById("tabwatch").addEventListener("click", function(){
+  TAB = WATCH; say(""); paintTabs(); loadRecordings();
+});
+
+// ASKED EVERY TIME THE TAB IS OPENED, because a game played in another window while this sheet
+// sat here is a game that should be in the list. The sheet is cheap to ask and the server
+// answers off the directory.
+function loadRecordings(){
+  var box = document.getElementById("recordings");
+  box.textContent = "";
+  var waiting = document.createElement("p");
+  waiting.className = "note";
+  waiting.textContent = "looking…";
+  box.appendChild(waiting);
+  fetch("/recordings.json")
+    .then(function(answer){ return answer.json(); })
+    .then(function(said){ drawRecordings(said.recordings || []); })
+    .catch(function(trouble){
+      box.textContent = "";
+      say(String(trouble.message || trouble), true);
+    });
+}
+
+// NEWEST FIRST HERE, THOUGH THE SERVER SENDS THEM NEWEST LAST. The server's order is the one a
+// log wants; a list somebody is about to pick from wants the game they just played at the top.
+function drawRecordings(list){
+  var box = document.getElementById("recordings");
+  box.textContent = "";
+  if (!list.length) {
+    var none = document.createElement("p");
+    none.className = "note";
+    none.textContent = "Nothing has been recorded yet. Every game served is written down as it "
+      + "is played, so the first one you finish will be here.";
+    box.appendChild(none);
+    S.watching = null;
+    paintTabs();
+    return;
+  }
+  list.slice().reverse().forEach(function(one){
+    box.appendChild(recordingRow(one));
+  });
+}
+
+function recordingRow(one){
+  var row = document.createElement("div");
+  row.className = "rec";
+  row.setAttribute("role", "button");
+  row.setAttribute("aria-pressed", String(S.watching === one.name));
+
+  var name = document.createElement("span");
+  name.className = "nm";
+  name.textContent = one.name;
+  row.appendChild(name);
+
+  var what = document.createElement("span");
+  what.className = "at";
+  what.textContent = saidOf(one);
+  row.appendChild(what);
+
+  row.addEventListener("click", function(){
+    S.watching = one.name;
+    [].forEach.call(document.querySelectorAll(".rec"), function(other){
+      other.setAttribute("aria-pressed", String(other === row));
+    });
+    paintTabs();
+  });
+  return row;
+}
+
+// WHAT IS IN ONE, IN THE FEWEST WORDS THAT TELL TWO GAMES APART. The name already carries the
+// date, the table size and the seed; what it cannot carry is how far the game got, which is the
+// one thing you want before you open a transport.
+function saidOf(one){
+  var parts = [];
+  parts.push(one.decisions === 1 ? "1 decision" : one.decisions + " decisions");
+  if (one.marks) parts.push(one.marks === 1 ? "1 mark" : one.marks + " marks");
+  return parts.join(" · ");
+}
+
 paint();
 
 // WHAT IS TYPED IS A SEED OR IT IS NOTHING. An empty box means nobody picked one and the server
@@ -115,32 +350,53 @@ function say(text, bad){
   said.className = bad ? "bad" : "";
 }
 
-document.getElementById("go").addEventListener("click", function(){
-  var seed = seedOrNull();
-  if (seed === undefined) return say("A seed is a whole number, or leave it empty.", true);
-  var body = {player_count: S.players, deterministic: S.deterministic};
-  if (seed !== null) body.seed = seed;
+// AND THE BOARD IS WHERE BOTH PRESSES GO, not a line on this page saying it worked. The game
+// exists now, or the recording is open now; a page still showing its own button is a page lying
+// about what it is for.
+function openTheBoard(){
+  window.location.href = "/";
+}
+
+function send(route, body, done){
   var go = document.getElementById("go");
   go.disabled = true;
-  say("dealing…");
-  fetch("/start", {method: "POST", headers: {"Content-Type": "application/json"},
-                   body: JSON.stringify(body)})
+  fetch(route, {method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(body)})
     .then(function(answer){
       return answer.json().then(function(said){
         if (!answer.ok) throw new Error(said.error || ("the server answered " + answer.status));
         return said;
       });
     })
-    .then(function(said){
-      // AND THE BOARD IS WHERE IT GOES, not a line on this page saying it worked. The game
-      // exists now; a page still showing a Start button is a page lying about what it is for.
-      say("seed " + said.seed + " — opening the board…");
-      window.location.href = "/";
-    })
+    .then(done)
     .catch(function(trouble){
       go.disabled = false;
       say(String(trouble.message || trouble), true);
     });
-});
+}
+
+// ONE PRESS, TWO ERRANDS, AND IT IS A NAMED FUNCTION BECAUSE OF THE SECOND ONE. Written inline
+// as a listener this would be reachable only by clicking it, and the thing most worth asking --
+// that the watch tab sends the game you picked and not the one at the top of the list -- would
+// have to be asked of a copy of this code written in a test. A copy passes while the original
+// is broken. So the press has a name and the listener is one line.
+function takeThePress(){
+  if (TAB === WATCH) {
+    if (!S.watching) return say("Pick a game to watch.", true);
+    say("opening…");
+    return send("/review", {name: S.watching}, openTheBoard);
+  }
+  var seed = seedOrNull();
+  if (seed === undefined) return say("A seed is a whole number, or leave it empty.", true);
+  var body = {player_count: S.players, deterministic: S.deterministic};
+  if (seed !== null) body.seed = seed;
+  say("dealing…");
+  send("/start", body, function(said){
+    say("seed " + said.seed + " — opening the board…");
+    openTheBoard();
+  });
+}
+
+document.getElementById("go").addEventListener("click", takeThePress);
 </script>
 </html>
