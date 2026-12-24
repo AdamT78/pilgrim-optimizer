@@ -9240,6 +9240,56 @@ def test_the_alms_question_is_asked_before_every_line_it_must_precede(tmpl) -> N
             "the Alms question is asked after %s, so it never answers" % what)
 
 
+@needs_node
+def test_a_hire_whose_price_is_a_question_opens_the_card_that_asks_it(tmpl) -> None:
+    """Reported as "cannot hire buildings when the Merchant is on the cornucopia".
+
+    IT IS NOT ABOUT THE CORNUCOPIA. The payment question is only asked while a card is open --
+    `hirePayAsk` wants `panelShowing() === PANEL_CARD`, because one card at a time is what makes
+    "these counters pay for THAT building" unambiguous -- and the hire mark calls
+    `ev.stopPropagation()` so the press never reaches the card beneath it. The mark went live,
+    the stocks stayed quiet, and the turn could never be narrowed to one.
+
+    THE CORNUCOPIA IS ONLY WHEN IT BITES. A Merchant naming one resource leaves one way to pay
+    and `hirePaymentAsk` returns null -- no question, nothing to miss. The cornucopia is the
+    payer's choice, so two or three resources pay and the unasked question is the whole turn.
+
+    Falsify: open no card; open it for a hire with one way to pay; open some other card.
+    """
+    pre = "\n".join([
+        "var BUILDING_SEL = null;",
+        "var S = {hire: null, seat: 0};",
+        "var ASKED = {};",
+        "function hirePaymentAsk(id){ return ASKED[id] || null; }",
+        "function report(){}",
+        "var BUILDINGS = {rows: []};",
+        "var HIRED = {};",
+        "function seatIndexOf(){ return 0; }",
+        "function paintBuildingSites(){}",
+        "function drawRoundPanel(){}",
+        "function drawPlayerBoard(){}",
+        "function setStatus(){}",
+        "function render(){}",
+        "function narrowedByHire(){}",
+        "function askReadings(){}",
+        _function(tmpl, "takeHireOf"),
+        "function hiring(id, asked){ BUILDING_SEL = null; S.hire = null; ASKED = asked;"
+        "  takeHireOf(id); return {hire: S.hire, open: BUILDING_SEL}; }",
+    ])
+    got = _node(pre, "({"
+                     " manyWays: hiring('well', {well: ['stone', 'wheat']}),"
+                     " oneWay: hiring('well', {}),"
+                     " another: hiring('chapel', {chapel: ['stone', 'wheat']})"
+                     "})")
+
+    # ---- A PRICE STILL TO SETTLE OPENS THE CARD THAT ASKS IT, which is where the stocks look.
+    assert got["manyWays"] == {"hire": "well", "open": "well"}, got["manyWays"]
+    assert got["another"] == {"hire": "chapel", "open": "chapel"}, got["another"]
+
+    # ---- AND A HIRE WITH ONE WAY TO PAY OPENS NOTHING, because there is nothing to ask.
+    assert got["oneWay"] == {"hire": "well", "open": None}, got["oneWay"]
+
+
 def test_the_refusal_wording_is_published_by_geometry(tmpl, geo):
     """THE STATUS LINE'S OWN SENTENCES LIVE WITH THE PHASES, and reach the page as data.
 
@@ -16597,6 +16647,9 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
         _function(tmpl, "hireableNow"),
+        # takeHireOf now opens the card where a price is still a question, so a harness
+        # that lifts it has to say whether there is one. These are not about the price.
+        'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
         _function(tmpl, "clearHires"),
     ]), "(function(){"
@@ -20203,6 +20256,9 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         # rather than stubbed silently, so the press's own asking is witnessed below.
         "var ASKED_PAY = 0;",
         "function askReadings(){ ASKED_PAY++; }",
+        # takeHireOf now opens the card where a price is still a question, so a harness
+        # that lifts it has to say whether there is one. These are not about the price.
+        'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
         _function(tmpl, "clearHires"),
     ]), """(function(){
@@ -22030,6 +22086,9 @@ def _hire_press_prelude(tmpl, geo):
         " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }",
         _function(tmpl, "someOfferHires"),
         _function(tmpl, "reconcileHire"),
+        # takeHireOf now opens the card where a price is still a question, so a harness
+        # that lifts it has to say whether there is one. These are not about the price.
+        'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
         _function(tmpl, "clearHires"),
         "function roadsWanted(){ return false; }",
