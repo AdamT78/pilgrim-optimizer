@@ -4749,6 +4749,21 @@ function takeHireOf(id){
   // what a hire did to this board; the filter never saw it, so a player who pressed Hire and a
   // player who did not were offered the same turns.
   S.hire = id;
+  // AND THE CARD OPENS WHERE A PRICE IS STILL TO BE SETTLED, which is what this press was
+  // missing.
+  //
+  // REPORTED AS "CANNOT HIRE BUILDINGS WHEN THE MERCHANT IS ON THE CORNUCOPIA", and that is
+  // exactly when it bit, for a reason that is not about the cornucopia at all. The payment
+  // question is only ASKED while a card is open -- see hirePayAsk, where one card at a time is
+  // what makes "these counters pay for THAT building" unambiguous -- and the hire mark stops the
+  // press from reaching the card beneath it, so nothing opened. The mark went live, the stocks
+  // stayed quiet, and the turn could never be narrowed to one.
+  //
+  // IT ONLY SHOWED UP UNDER THE CORNUCOPIA BECAUSE THAT IS WHEN THE PRICE IS A QUESTION. A
+  // Merchant naming one resource leaves `hirePaymentAsk` with a single answer and nothing to
+  // ask; the cornucopia is the payer's choice, so two or three resources pay and the unasked
+  // question is the whole turn.
+  if (hirePaymentAsk(id)) BUILDING_SEL = id;
   paintBuildingSites();
   // AND WHATEVER IS BEING READ, because a hire changes the words in the panel: the terms line
   // stops offering a price and says the building is in effect for the rest of the turn.
