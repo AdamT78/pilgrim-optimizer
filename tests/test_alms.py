@@ -1,7 +1,12 @@
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
-from pilgrim.model.actions import FullTurnAction, action_summary
+from pilgrim.model.actions import (
+    AlmsThresholdStep,
+    EndTurnAction,
+    FullTurnAction,
+    action_summary,
+)
 from pilgrim.model.enums import EventType, PlayerId, TurnPhase, TurnResolutionType
 from pilgrim.model.resources import Resources
 from pilgrim.model.state import GameState, PlayerState
@@ -13,7 +18,13 @@ from pilgrim.rules.alms import (
     resolve_alms_season_end,
     score_alms_table,
 )
-from pilgrim.rules.transition import apply_action, legal_actions
+from pilgrim.rules.transition import (
+    apply_action,
+    apply_turn_step,
+    legal_actions,
+    turn_steps,
+    unanswered_alms_rows,
+)
 from pilgrim.rules.validation import TransitionValidationError
 from pilgrim.search.evaluation import evaluate_state
 
@@ -154,7 +165,15 @@ def test_give_alms_transition_pays_advances_rewards_and_recalls() -> None:
     assert EventType.PIETY_DELTA not in event_types
 
 
-def test_scenario_payment_crossing_rows_two_and_four_moves_both_rewards() -> None:
+def test_scenario_payment_crossing_rows_two_and_four_asks_before_the_second() -> None:
+    """Row 2 takes effect; row 4 is put to the player, and taking it reaches where this landed.
+
+    THIS IS THE CHAIN, WHICH IS WHY THE SCENARIO IS KEPT. Row 2 lifts a serf from the Village into
+    the Abbey, and row 4 would carry that same serf on to the City -- so the question has to be
+    asked from the Abbey as row 2 left it, not as the turn found it. Before row 4 became the
+    player's to decline this read as one movement of two rewards; it is now a movement, a question,
+    and an answer, and the end state below is what the old assertion pinned.
+    """
     scenario = load_scenario("scenarios/give_alms_threshold_rewards_two_crossings_001.json")
     action = next(
         candidate
@@ -178,14 +197,47 @@ def test_scenario_payment_crossing_rows_two_and_four_moves_both_rewards() -> Non
     reward_details = [dict(event.details) for event in reward_events]
 
     assert len(crossed) == 2
-    assert [details["threshold"] for details in reward_details] == list(crossed)
-    assert [
-        details["reward"] for details in reward_details
-    ] == [scenario.config.alms.threshold_reward_for_row(row) for row in crossed]
-    assert [details["moved"] for details in reward_details] == [True, True]
+    assert list(crossed) == [2, 4]
+
+    # ROW 2 TOOK EFFECT ON ITS OWN, because it is not the player's to decline.
+    assert [details["threshold"] for details in reward_details] == [2]
+    assert reward_details[0]["reward"] == scenario.config.alms.threshold_reward_for_row(2)
+    assert reward_details[0]["moved"] is True
+
+    # AND ROW 4 IS WAITING, with the serf row 2 lifted standing in the Abbey for it.
+    pending = [
+        dict(event.details)
+        for event in result.events
+        if event.event_type is EventType.ALMS_THRESHOLD_PENDING
+    ]
+    assert [details["threshold"] for details in pending] == [4]
     assert after.workforce.village == before.workforce.village - 1
-    assert after.workforce.abbey == before.workforce.abbey
-    assert after.workforce.mancala[0] == before.workforce.mancala[0] + 1
+    assert after.workforce.abbey == before.workforce.abbey + 1
+    assert after.workforce.mancala[0] == before.workforce.mancala[0]
+    assert unanswered_alms_rows(result.state) == (4,)
+
+    # NOTHING ELSE IS ON OFFER WHILE IT WAITS, and the turn cannot be ended over it.
+    offered = turn_steps(result.state, scenario.config)
+    assert {(step.threshold, step.take) for step in offered} == {(4, True), (4, False)}
+    assert legal_actions(result.state, scenario.config) == ()
+
+    # TAKING IT REACHES WHERE THIS TEST USED TO LAND: the serf carries on to the City.
+    taken = apply_turn_step(
+        result.state, scenario.config, AlmsThresholdStep(threshold=4, take=True)
+    ).player_state(PlayerId.PLAYER_ONE)
+    assert taken.workforce.village == before.workforce.village - 1
+    assert taken.workforce.abbey == before.workforce.abbey
+    assert taken.workforce.mancala[0] == before.workforce.mancala[0] + 1
+
+    # AND DECLINING LEAVES THEM IN THE ABBEY, which is the whole point of asking.
+    declined_state = apply_turn_step(
+        result.state, scenario.config, AlmsThresholdStep(threshold=4, take=False)
+    )
+    declined = declined_state.player_state(PlayerId.PLAYER_ONE)
+    assert declined.workforce.abbey == before.workforce.abbey + 1
+    assert declined.workforce.mancala[0] == before.workforce.mancala[0]
+    assert unanswered_alms_rows(declined_state) == ()
+    assert legal_actions(declined_state, scenario.config) == (EndTurnAction(),)
 
 
 def test_scenario_mid_table_payment_reaches_row_six_and_moves_village_serf() -> None:

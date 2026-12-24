@@ -1070,6 +1070,8 @@ _PLAYER_TURN_STEP_EVENT_TYPES: set[EventType] = {
     EventType.ALMS_PAYMENT,
     EventType.ALMS_PROGRESS,
     EventType.ALMS_THRESHOLD_REWARD,
+    EventType.ALMS_THRESHOLD_PENDING,
+    EventType.ALMS_THRESHOLD_DECLINED,
     EventType.ACOLYTE_RECALL,
     EventType.ORDINATION,
     EventType.ACOLYTE_SHORTAGE,
@@ -1292,6 +1294,24 @@ def format_event_for_players(event: GameEvent, config: GameConfig) -> str | None
         if new_row == config.alms.first_place_position:
             return f"{actor} moved on the Alms table from row {old_row} to 1st."
         return f"{actor} moved on the Alms table from row {old_row} to row {new_row}."
+
+    if event_type is EventType.ALMS_THRESHOLD_PENDING:
+        # THE QUESTION ITSELF, said in the log at the moment the disc lands on the row. The
+        # rewards are not forced, and this one is the only one worth refusing, so the player is
+        # asked before the Acolyte moves rather than told after it has.
+        threshold = int(details.get("threshold", -1))
+        if str(details.get("reward", "")) == "abbey_to_city":
+            return (
+                f"Reached Alms row {threshold}: 1 acolyte may move from Abbey to City, "
+                "or stay in the Abbey."
+            )
+        return None
+
+    if event_type is EventType.ALMS_THRESHOLD_DECLINED:
+        threshold = int(details.get("threshold", -1))
+        if str(details.get("reward", "")) == "abbey_to_city":
+            return f"Left the acolyte in the Abbey at Alms row {threshold}."
+        return None
 
     if event_type is EventType.ALMS_THRESHOLD_REWARD:
         threshold = int(details.get("threshold", -1))

@@ -114,8 +114,14 @@ def building_ability_windows(
     )
 
     offered = {
+        # WHICH BUILDINGS A WINDOW OFFERS, and not every step it offers. Since a crossed Alms row
+        # became the player's to decline, `turn_steps` can answer with a step that is not about a
+        # building at all -- it is the Alms table asking a question -- so the buildings are picked
+        # out by having an id rather than by assuming every step carries one.
         window_name: {
-            step.building_id for step in turn_steps(_state_for_window(state, window_name), config)
+            step.building_id
+            for step in turn_steps(_state_for_window(state, window_name), config)
+            if hasattr(step, "building_id")
         }
         for window_name in _WINDOW_REASONS
     }

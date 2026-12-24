@@ -49,7 +49,10 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # move together again.
         # AND THREE MORE OF EACH WITH THE ORDINATION SCENARIOS for the Bank-before-Mill
         # order: 346 to 349 and 337 to 340. All three are top-level positions.
-        "corpus_scenario_count": 349,
+        # 349 to 352 with the three row-four scenarios: a stocked Abbey, an empty
+        # one, and rows 4 and 6 in one move. None hires a modifier, so the scope
+        # below is unmoved and only what the walk covers grew.
+        "corpus_scenario_count": 352,
         # AND `legal_actions` DOES NOT MOVE WITH THE OTHER TWO, which reads like a typo and is
         # not one. It counts the TOP-LEVEL corpus and not the playtest boards: scenarios/ holds
         # 318 files beside scenarios/playtest/'s 9, which is the 327 the other two count. So
@@ -61,7 +64,7 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
         # AND SEVEN MORE OF EACH WHEN THE FREE HIRE BECAME ANY LIVE BUILDING: 320 to 327 and 329
         # to 336. Those are the seven top-level positions written to witness the widened rule, so
         # both readings move together this time.
-        "capture_scenario_counts": {"legal_actions": 340, "turn_steps": 349},
+        "capture_scenario_counts": {"legal_actions": 343, "turn_steps": 352},
         "buildings": {
             "bank": {
                 # AND THE QUESTION THIS AUDIT WAS OPENED TO ASK HAS BEEN ANSWERED THE OTHER WAY.

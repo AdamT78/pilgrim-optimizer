@@ -389,7 +389,8 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # 7182 to 7186 with the two Confession Box scenarios that pin the round end taking the
     # Merchant's named resource and nothing else: four turns of their own, no change in kind.
     # 7186 to 7201 with the same three scenarios, which bring fifteen turns of their own.
-    assert offers == 7201, offers
+    # 7201 to 7221 with the three row-four scenarios, which bring twenty.
+    assert offers == 7221, offers
 
 
 @needs_node

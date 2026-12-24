@@ -354,7 +354,13 @@ def _offers(scenario):
     # Bank-before-Mill order: fifteen more offers before the second spellings are dropped
     # and the same fifteen after, because paying in silver is a different turn and not a
     # second spelling of paying in wheat.
-    [("scenarios/*.json", 5547, 4917), ("scenarios/playtest/*.json", 2616, 2284)],
+    #
+    # AND 5547/4917 TO 5567/4937 with the three row-four scenarios -- a stocked Abbey, an empty
+    # one, and rows 4 and 6 in one move. Twenty more offers before the second spellings are
+    # dropped and the same twenty after, because which Alms rows a turn crosses is not a spelling
+    # of a sow: the question those scenarios exist for is a committed step, taken after the turn
+    # the sow belongs to has already been chosen.
+    [("scenarios/*.json", 5567, 4937), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

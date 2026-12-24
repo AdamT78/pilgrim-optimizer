@@ -1029,6 +1029,13 @@ body.measuring #canvaskeys{display:block}
 .statuscancel{cursor:pointer;font-weight:700;margin-left:.6em;color:var(--line,#c9b27a)}
 .statuscancel::before{content:"\2014\00a0";font-weight:400;opacity:.7}
 .statuscancel:hover{text-decoration:underline}
+/* THE TWO ANSWERS TO AN ALMS ROW, beside the question in the same cell. Styled as the cancel is
+   because they are the same kind of control -- a word in the sentence's own line that answers the
+   question the sentence asks -- and the first is marked as the one that acts. */
+.statusanswer{cursor:pointer;font-weight:700;margin-left:.6em;color:var(--line,#c9b27a)}
+.statusanswer::before{content:"\2014\00a0";font-weight:400;opacity:.7}
+.statusanswer + .statusanswer::before{content:"/\00a0"}
+.statusanswer:hover{text-decoration:underline}
 /* THE ABBEY WHILE A CARD'S QUESTION MAY BE ANSWERED WITH IT, which is the same offer the wheel's
    tiles wear and is therefore drawn in the same hue, on the same beat, at the same weight.
    A SPACE IN THE COLUMN AND A TILE ON THE WHEEL ARE ONE QUESTION, so they cannot speak two
@@ -1183,6 +1190,13 @@ body.measuring #canvaskeys{display:block}
   height:var(--am-row-h);border:1px solid #1d1a14;background:#0a0908;padding:0 4px}
 /* The step's number is the type the building rows use for "Round 11": Georgia 14 in #879099. */
 .am-step .am-i{width:18px;font:14px/17.5px Georgia,serif;color:#879099;flex:0 0 auto}
+/* THE ROW A DISC IS WAITING ON, while its question is open. Lit and NOT pressable, which is why
+   this is not the Abbey's rule: gold at 2px with the breath on top is the board's one way of
+   saying "you may press this", and the answer to this question is in the status bar. So the row
+   takes the line colour at its own weight, with no cursor and no animation -- it says "this is
+   what is being asked about", which is all it is. */
+.am-step.am-asking{border-color:var(--line,#c9b27a);background:#141109}
+.am-step.am-asking .am-i,.am-step.am-asking .am-r{color:var(--line,#c9b27a)}
 /* A mark and not a glyph, by decision: there is no room for the reward pictures, and an arrow
    that says something happens here is what was asked for instead. */
 .am-step .am-r{flex:1 1 auto;text-align:right;font:14px/17.5px Georgia,serif;color:#879099}
@@ -3233,6 +3247,12 @@ function anythingUsable(){
   return false;
 }
 
+function almsAskLine(){
+  var ask = almsAsk();
+  if (!ask) return "";
+  return GEO.lines.almsRowAsk.replace("%s", String(ask.row));
+}
+
 function endTurnLine(){
   // AND WHEN THE ENGINE OFFERS NOTHING, THE LINE SAYS WHY. A confirmed turn that leaves the
   // board exactly as it was cannot be told apart from a press that never registered -- it was
@@ -3249,6 +3269,11 @@ function phaseLine(){
   // describes a question still open. "Pick up Acolytes and Sow" under a sow already walked
   // is an instruction to do the one thing the engine will refuse.
   if (SETUP_SOW && setupSowMade()) return GEO.lines.setupSowConfirm;
+  // AND AN ALMS ROW WAITING ON AN ANSWER ASKS BEFORE ANYTHING ELSE, because it is the only thing
+  // the engine is offering: while it stands there are no steps but its two answers and End Turn
+  // is withheld. Every line below would be describing a turn nobody can touch.
+  var asked = almsAskLine();
+  if (asked) return asked;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -3500,6 +3525,7 @@ function setStatus(){
   }
   document.getElementById("statusText").textContent = says;
   paintCancelOnStatus();
+  paintAlmsAnswerOnStatus();
   paintHandOnStatus();
 }
 
@@ -6029,8 +6055,13 @@ function drawAlmsTable(){
   // THE TRACK RUNS UP, SO IT IS DRAWN DOWN: the last row under the cap and 0 on the floor, which
   // is the way round it was asked for after the first attempt had it the other way.
   var trk = el("div", "am-trk", null, left);
+  // WHICH ROW IS WAITING ON AN ANSWER, if one is. Read off the engine's own offers rather than
+  // worked out here -- see almsAsk -- and it is a fact about the table rather than about a seat,
+  // so it stays lit while another seat's board is being looked at.
+  var waitingRow = almsAsk();
+  waitingRow = waitingRow === null ? null : waitingRow.row;
   for (var n = L.almsPosition; n >= 0; n--){
-    var row = el("div", "am-step", null, trk);
+    var row = el("div", "am-step" + (n === waitingRow ? " am-asking" : ""), null, trk);
     var num = el("span", "am-i", null, row);
     num.textContent = String(n);
     var discs = el("div", "am-discs", null, row);
@@ -6519,6 +6550,44 @@ function drawBuildingCard(box, f){
 //
 // AND ONLY WHILE SOMETHING IS OPEN, so an ordinary instruction never carries a pressable word
 // for a player to discover by trying.
+// THE ALMS ROW WAITING ON AN ANSWER, read off the steps the engine offers and nothing else.
+//
+// THE ENGINE SAYS WHICH ROW AND WHETHER IT IS WAITING. While it is, those two steps are the ONLY
+// ones on offer and End Turn is withheld -- so the board does not decide that the question is
+// open, it finds nothing else to draw. The row number is the engine's too, from the config.
+function almsAsk(){
+  var i, one, row = null, take = null, leave = null;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (one.threshold === null || one.threshold === undefined) continue;
+    row = one.threshold;
+    if (one.take) take = one.id; else leave = one.id;
+  }
+  if (row === null || take === null || leave === null) return null;
+  return {row: row, take: take, leave: leave};
+}
+
+function paintAlmsAnswerOnStatus(){
+  // INSIDE THE SENTENCE'S OWN CELL, which is what paintCancelOnStatus learned the hard way:
+  // #status is a GRID, so a sibling of #statusText is a second ROW and is clipped away.
+  var line = document.getElementById("statusText");
+  if (!line) return;
+  var was = line.querySelectorAll(".statusanswer"), i;
+  for (i = 0; i < was.length; i++) was[i].remove();
+  var ask = almsAsk();
+  if (!ask) return;
+  [[GEO.lines.almsRowTake, ask.take], [GEO.lines.almsRowLeave, ask.leave]].forEach(
+    function(pair){
+      var out = el("span", "statusanswer", null, line);
+      out.textContent = pair[0];
+      out.addEventListener("click", function(){
+        report("pressed", {control: "alms_row", row: ask.row, answer: pair[0]});
+        sendDecision("turn_step", pair[1]);
+      });
+    }
+  );
+}
+
 function paintCancelOnStatus(){
   var line = document.getElementById("statusText");
   if (!line) return;
@@ -11117,6 +11186,10 @@ function liveStepOffers(){
               // See capture_step_moves: the Dormitory's tile is where an acolyte leaves and the
               // Inquisition's is where one arrives, and which it is belongs to the card.
               selected: f.selected_position === undefined ? null : f.selected_position,
+              // AND THE ALMS ROW A QUESTION IS ABOUT, with the answer it carries. Not a building
+              // step at all: `building` above is null for these, which is what tells them apart.
+              threshold: f.threshold === undefined ? null : f.threshold,
+              take: f.take === undefined ? null : f.take,
               moves: one.moves || null});
   }
   return out;

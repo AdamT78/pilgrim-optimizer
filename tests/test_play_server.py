@@ -2284,7 +2284,9 @@ def test_every_unresolved_field_has_server_written_player_text(
 
     # 344 to 346 with the two Confession Box scenarios for the round end's flat price.
     # 346 to 349 with the three Ordination scenarios for the Bank-before-Mill order.
-    assert scenarios_checked == 349, "the player-wording check no longer walks the full corpus"
+    # 349 to 352 with the three row-four scenarios: a stocked Abbey, an empty one, and rows 4 and
+    # 6 in one move.
+    assert scenarios_checked == 352, "the player-wording check no longer walks the full corpus"
     assert not unnamed, f"unresolved fields without player text: {unnamed[:10]}"
     # Own-active Bank variants now have a whole payment step, so these fields are deliberately no
     # longer part of a corpus-wide unresolved candidate. Keep the corpus walk proving that exact
@@ -6398,7 +6400,11 @@ def _bank_player_texts_at_state(
     bank_texts.update(
         str(value)
         for step in play_server.turn_steps_payload(state, config)
-        if step["building_id"] == "bank"
+        # A STEP WITHOUT A BUILDING IS NOT A BANK STEP. Since a crossed Alms row became the
+        # player's to decline, `turn_steps` can answer with a step that is not about a building
+        # at all -- the Alms table asking a question -- so this asks for the key rather than
+        # assuming every step carries one.
+        if step.get("building_id") == "bank"
         for value in (
             step["prompt"],
             step["hire_text"],
@@ -8405,10 +8411,16 @@ def test_paid_alms_preview_step_carries_engine_progress_and_threshold_events(
             event for event in result.events if event.event_type is EventType.ALMS_PROGRESS
         ).details
     )
+    # EVERY CROSSED ROW IN ORDER, REWARDS AND QUESTIONS ALIKE. Row 4 is the player's to decline,
+    # so a payment reaching it leaves a question rather than a reward -- and the preview has to
+    # carry that, or a seat choosing this payment would see the rows that paid out and nothing at
+    # all for the one that is about to ask them something. Each entry says which it is.
     expected_rewards = [
         dict(event.details)
+        | {"pending": event.event_type is EventType.ALMS_THRESHOLD_PENDING}
         for event in result.events
-        if event.event_type is EventType.ALMS_THRESHOLD_REWARD
+        if event.event_type
+        in (EventType.ALMS_THRESHOLD_REWARD, EventType.ALMS_THRESHOLD_PENDING)
     ]
 
     assert step["resource_allocation"] is True
@@ -8422,6 +8434,14 @@ def test_paid_alms_preview_step_carries_engine_progress_and_threshold_events(
     }
     assert step["alms_progress"] == expected_progress
     assert step["alms_threshold_reward"] == expected_rewards
+    # AND THE TWO SCENARIOS BETWEEN THEM COVER BOTH SHAPES, which is what makes the line above
+    # worth asserting: the two-crossings one reaches row 4 with somebody in the Abbey and so
+    # carries a question, and the row-six one reaches it with an empty Abbey and so carries a
+    # reward that moved nobody. A preview that dropped pending rows would pass against the second
+    # alone.
+    assert any(reward["pending"] for reward in expected_rewards) or all(
+        reward["moved"] is False or reward["threshold"] != 4 for reward in expected_rewards
+    )
     assert EventType.WORKFORCE_MOVE not in {event.event_type for event in result.events}
 
 

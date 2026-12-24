@@ -7235,7 +7235,14 @@ def test_give_alms_threshold_rewards_preview_in_order_and_match_confirm(page, se
     assert [reward["reward"] for reward in rewards] == [
         server.config.alms.threshold_reward_for_row(reward["threshold"]) for reward in rewards
     ]
-    assert all(reward["moved"] is True for reward in rewards)
+    # ROW 2 IS TAKEN AND ROW 4 IS ASKED, which is what the preview has to show. Row 4 is the
+    # player's to decline -- an Acolyte out of the Abbey is the one threshold reward worth
+    # refusing -- so a payment reaching it does not move anybody yet. Left out of the preview
+    # entirely, a seat choosing this payment would see row 2's reward and nothing for row 4,
+    # which reads as row 4 doing nothing rather than row 4 waiting on them.
+    assert [reward.get("pending", False) for reward in rewards] == [False, True]
+    assert rewards[0]["moved"] is True
+    assert "moved" not in rewards[1]
     assert all(
         event.event_type.value != "workforce_move"
         for event in apply_action(initial_state, action, server.config).events

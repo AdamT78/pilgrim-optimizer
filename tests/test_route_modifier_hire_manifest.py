@@ -16,7 +16,10 @@ def test_manifest_covers_the_full_corpus_and_reviewed_initial_hire_boundary() ->
     target_rows = tuple(row for row in rows if row.offered_building_ids)
 
     # 344 to 346 with the two Confession Box scenarios for the round end's flat price.
-    assert len(rows) == 349
+    # 349 to 352 with the three row-four scenarios: a stocked Abbey, an empty one, and rows
+    # 4 and 6 in one move. Each walks the manifest like any other scenario; none hires a route
+    # modifier, so only the count moves.
+    assert len(rows) == 352
     assert {row.scenario_path for row in target_rows} < set(manifest.SCOPED_SCENARIO_PATHS)
     # 14, TWO FEWER SINCE THE WAGON YARD LEFT EVERY HIRE WINDOW. Two of the sixteen were its own
     # hire offered from a market and from an opponent; paying for the building whose effect is not
@@ -63,7 +66,7 @@ def test_manifest_walk_records_only_the_reviewed_later_target_hire_window() -> N
     rows = payload["scenarios"]
 
     # 344 to 346 with the two Confession Box scenarios for the round end's flat price.
-    assert len(rows) == 349
+    assert len(rows) == 352
     assert any(row["reachable_committed_step_scan"]["states_examined"] > 1 for row in rows)
     observed = {
         row["scenario"]: row["reachable_committed_step_scan"]["additional_target_hire_windows"]
@@ -92,8 +95,8 @@ def test_manifest_records_capture_coverage_and_limitations() -> None:
         if row["scenario"] == "scenarios/playtest/movement_2p.json"
     )
 
-    assert payload["corpus_scenario_count"] == 349
-    assert payload["capture_scenario_counts"] == {"legal_actions": 349, "turn_steps": 349}
+    assert payload["corpus_scenario_count"] == 352
+    assert payload["capture_scenario_counts"] == {"legal_actions": 352, "turn_steps": 352}
     assert movement["capture_files"] == {
         "legal_actions": "movement_2p.txt",
         "turn_steps": "movement_2p.txt",

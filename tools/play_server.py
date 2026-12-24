@@ -70,6 +70,7 @@ from pilgrim.model.actions import (  # noqa: E402
     BuildingConversionStep,
     BuildingRelocationStep,
     EndTurnAction,
+    AlmsThresholdStep,
     FullTurnAction,
     OblateAction,
     SetupSowAction,
@@ -281,6 +282,27 @@ def turn_steps_payload(state: Any, config: Any) -> list[dict[str, Any]]:
     for step in turn_steps(state, config):
         result = apply_engine_turn_step(state, config, step)
         after_step = result.player_state(player)
+        # THE ALMS ROW IS NOT A BUILDING, so it carries none of what follows -- no source, no
+        # hire, no ability. It is the Alms table asking whether to take a reward it is holding,
+        # and every field below this is about a building being used, hired or moved.
+        if isinstance(step, AlmsThresholdStep):
+            payload.append(
+                {
+                    "step_id": turn_step_id(step),
+                    "kind": "alms_threshold",
+                    "threshold": step.threshold,
+                    "take": step.take,
+                    "prompt": (
+                        "Alms row %d: move 1 acolyte from Abbey to City."
+                        % step.threshold
+                        if step.take
+                        else "Alms row %d: leave the acolyte in the Abbey."
+                        % step.threshold
+                    ),
+                    "answers": [],
+                }
+            )
+            continue
         source = building_ability_source(
             state,
             config,
@@ -1599,10 +1621,17 @@ def _turn_action_preview_effects(
         )
         if progress_event is not None:
             effects["alms_progress"] = dict(progress_event.details)
+        # THE ROWS THIS PAYMENT WOULD CROSS, IN ORDER, AND WHAT EACH WOULD DO. A row the player
+        # may decline is in this list too, marked `pending`, because the preview's job is to show
+        # what the turn leads to -- and "this one will ask you" is as much a part of that as "this
+        # one moves a serf". Left out, a seat choosing a payment would see row 2's reward and
+        # nothing at all for row 4, which reads as row 4 doing nothing.
         threshold_rewards = [
             dict(event.details)
+            | {"pending": event.event_type is EventType.ALMS_THRESHOLD_PENDING}
             for event in result.events
-            if event.event_type is EventType.ALMS_THRESHOLD_REWARD
+            if event.event_type
+            in (EventType.ALMS_THRESHOLD_REWARD, EventType.ALMS_THRESHOLD_PENDING)
         ]
         if threshold_rewards:
             effects["alms_threshold_reward"] = threshold_rewards

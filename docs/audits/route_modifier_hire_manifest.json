@@ -1,9 +1,9 @@
 {
   "capture_scenario_counts": {
-    "legal_actions": 349,
-    "turn_steps": 349
+    "legal_actions": 352,
+    "turn_steps": 352
   },
-  "corpus_scenario_count": 349,
+  "corpus_scenario_count": 352,
   "generated_by": "python3 tools/audits/route_modifier_hire_manifest.py",
   "limitations": [
     "The legal-action and turn-step captures write each scenario's initial position only; their output does not include later states.",
@@ -3184,6 +3184,72 @@
         "states_examined": 1
       },
       "scenario": "scenarios/give_alms_paid_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "give_alms_row_four_abbey_empty_001.txt",
+        "turn_steps": "give_alms_row_four_abbey_empty_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 6,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/give_alms_row_four_abbey_empty_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "give_alms_row_four_abbey_stocked_001.txt",
+        "turn_steps": "give_alms_row_four_abbey_stocked_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 6,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/give_alms_row_four_abbey_stocked_001.json"
+    },
+    {
+      "capture_file_groups": {
+        "legal_actions": [],
+        "turn_steps": []
+      },
+      "capture_files": {
+        "legal_actions": "give_alms_row_four_and_six_001.txt",
+        "turn_steps": "give_alms_row_four_and_six_001.txt"
+      },
+      "capture_snapshot": {
+        "legal_actions_count": 8,
+        "offers_target_hire_step": false,
+        "target_hire_step_building_ids": [],
+        "target_hire_step_count": 0,
+        "turn_steps_count": 0
+      },
+      "reachable_committed_step_scan": {
+        "additional_target_hire_windows": [],
+        "states_examined": 1
+      },
+      "scenario": "scenarios/give_alms_row_four_and_six_001.json"
     },
     {
       "capture_file_groups": {

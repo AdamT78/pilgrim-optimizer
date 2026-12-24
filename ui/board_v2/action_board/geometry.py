@@ -1759,6 +1759,21 @@ LINES = {
     # status bar ever carries. A sow declines on the confirm; a card has no confirm while
     # its question is open, and the mark that opened it is a corner the player has to find.
     "cancelOpenQuestion": "Cancel",
+    # AND THE ONE ALMS ROW THAT IS THE PLAYER'S TO DECLINE, asked the moment their disc lands on
+    # it. The rulebook's three threshold rewards are not forced; two are always worth taking, so
+    # only the row that takes an Acolyte OUT of the Abbey is ever worth refusing -- and the engine
+    # decides which row that is, from configs/alms.json, so the number is substituted rather than
+    # written here.
+    #
+    # IT IS A YES OR NO AND NOT A PLACEMENT, which is why it is answered in the bar rather than on
+    # the board. The Library and the Inquisition ask WHICH TILE and are answered by pressing the
+    # destination; this has one source and one destination and the player chooses neither, so a
+    # board press would have to be on the Abbey -- the place the Acolyte LEAVES -- and would
+    # invert the gesture those two teach. The Confession Box already asks a yes or no from the
+    # status bar, and this joins it.
+    "almsRowAsk": "Alms row %s reached — move an Acolyte to the City?",
+    "almsRowTake": "Move",
+    "almsRowLeave": "Leave them",
     "endTurn": "Confirm End of Turn",
     "endTurnUse": "Confirm End of Turn, or use a building",
     "endTurnHire": "Confirm End of Turn, or hire a building",
