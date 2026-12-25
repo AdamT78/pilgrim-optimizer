@@ -25767,14 +25767,31 @@ def test_the_switch_moves_every_plate_or_none(tmpl, gen):
         "  var p = el('div', 'iplate'); p.dataset = {duty: duty}; return p; }",
         "var PLATES = [plate('clerical'), plate('produce')];",
         "var document = {querySelectorAll: function(){ return PLATES; }};",
+        # AND THE LINE THE SWEEP NOW SPEAKS ON when a drawing it was asked for is not there.
+        "var SAID = [];",
+        "function note(t){ SAID.push(t); }",
         _function(tmpl, "markDutyNames"),
-        "markDutyNames();",
+        "markDutyNames(); markDutyNames();",
     ])
-    got = _node(pre, "PLATES.map(function(p){ return p.marks; })")
-    drawn, lettered = got
+    got = _node(pre, "({marks: PLATES.map(function(p){ return p.marks; }),"
+                     "  pics: PLATES.map(function(p){"
+                     "    return p.kids.filter(function(k){"
+                     "      return k.className === 'dutydrawn'; }).length; }),"
+                     "  said: SAID})")
+    drawn, lettered = got["marks"]
     assert drawn["gilded"] is True, (
         "the duty with a drawing filed did not take it: %r" % got)
     assert lettered["gilded"] is False, (
         "a duty with no drawing was switched to one anyway, which draws nothing at all: %r"
         % got)
     assert drawn["naming"] is True and lettered["naming"] is True, got
+    # AND THE SWEEP IS RUN TWICE, because the drawing is asked for on every sweep now and a
+    # second one must find the first one's picture rather than hang another beside it.
+    assert got["pics"] == [1, 0], (
+        "the drawing is built again on every sweep, so they stack: %r" % got)
+    # AND THE SWITCH SAYS WHEN IT CANNOT DO ANYTHING, which is the whole reason it is not
+    # silent: `gilded` swaps one name for another, so a missing drawing leaves the lettered
+    # name where it was and the board looks like it ignored the press. Reported as exactly
+    # that.
+    assert got["said"] and "produce" in got["said"][0], (
+        "the switch was asked for a drawing it has not got and said nothing: %r" % got)

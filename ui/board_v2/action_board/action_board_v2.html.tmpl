@@ -10084,7 +10084,7 @@ function namingThisDuty(slug){
 // THE LABEL IS BUILT ONCE AND KEPT. Both states are on the plate and one of them is faded --
 // a sweep that added and removed the text would have nothing to animate between.
 function markDutyNames(){
-  var names = {}, i;
+  var names = {}, i, absent = [];
   for (i = 0; i < GEO.duties.length; i++) names[GEO.duties[i].slug] = GEO.duties[i].name;
   [].forEach.call(document.querySelectorAll("#board .iplate[data-duty]"), function(plate){
     // THE TITHE FRAME CARRIES A DUTY TOO and is not the action plate. It is the resource's
@@ -10103,12 +10103,6 @@ function markDutyNames(){
       // AND A DUTY WITH NO DRAWING KEEPS THE LETTERED NAME. The build refuses a part-drawn set
       // -- see duty_name_drawings -- so this cannot happen in a built page; it can in a hand
       // edited one, and the honest answer there is the word rather than a gap.
-      var drawn = IMAGES["name:" + plate.dataset.duty];
-      if (drawn){
-        var pic = el("img", "dutydrawn", null, plate);
-        pic.src = drawn;
-        pic.alt = names[plate.dataset.duty] || "";
-      }
       // AND IT LOOKS RATHER THAN LIFTS, which is the same answer the tithe counter and the
       // action marks get. The tile's own press is pickDuty, and pickDuty offers the SOW its
       // step before it looks -- so a name routed through it would mean that pressing a word
@@ -10120,12 +10114,43 @@ function markDutyNames(){
     }
     // A TILE AT A TIME, because the answer differs between them now: during Action Selection
     // the icons belong to the tiles this seat is standing on and the rest keep their names.
+    // THE DRAWING IS ASKED FOR ON EVERY SWEEP AND NOT ONLY WHERE THE LABEL IS BUILT.
+    //
+    // IT USED TO HANG OFF `if (!label)`, which is one assumption too many: it said the drawing
+    // can only be missing on a plate that has no label either. Every path that builds a plate
+    // goes through here, so that is true today -- and the day something builds a label by
+    // another route, the drawing is absent, the class below is withheld, and the switch does
+    // NOTHING AT ALL with nothing on screen saying why. Reported as exactly that, and although
+    // the cause turned out to lie elsewhere, a setting whose failure is silence is the part
+    // worth removing. Asked here, it is rebuilt by whichever sweep notices it is gone.
+    var pic = plate.querySelector(".dutydrawn");
+    if (!pic){
+      var drawn = IMAGES["name:" + plate.dataset.duty];
+      if (drawn){
+        pic = el("img", "dutydrawn", null, plate);
+        pic.src = drawn;
+        pic.alt = names[plate.dataset.duty] || "";
+      } else {
+        absent.push(plate.dataset.duty);
+      }
+    }
     plate.classList.toggle("naming", namingThisDuty(plate.dataset.duty));
     // AND WHICH OF THE TWO NAMES IS SHOWING, which is a question about the whole board rather
     // than about this tile: the switch is one setting and a board writing two of its names one
     // way and six the other would read as six tiles being wrong.
-    plate.classList.toggle("gilded", DUTY_NAMES_DRAWN && !!plate.querySelector(".dutydrawn"));
+    plate.classList.toggle("gilded", DUTY_NAMES_DRAWN && !!pic);
   });
+  // AND A SWITCH THAT COULD DO NOTHING SAYS SO INSTEAD OF DOING NOTHING QUIETLY.
+  //
+  // `gilded` IS THE ONE CONTROL ON THIS BOARD WHOSE FAILURE LOOKS LIKE ITS RESTING STATE. Every
+  // other switch changes something visible or greys the thing it cannot change; this one swaps
+  // one name for another, so a missing drawing leaves the lettered name exactly where it was
+  // and the board looks like it ignored the press. Asked for only when the switch is actually
+  // on, because a drawing nobody is asking for is not a fault.
+  if (DUTY_NAMES_DRAWN && absent.length){
+    note("the drawn names are not in this page: " + absent.sort().join(", ")
+         + " -- rebuild it and hard-reload");
+  }
 }
 
 function markOffers(){
