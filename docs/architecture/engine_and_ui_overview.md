@@ -1822,6 +1822,86 @@ and asserts the sentence is withheld. The other was a standing count that read 1
 sweep reached, so a hard-wired 1 passed unseen; that sweep now walks every distinct sow rather than
 the first offer.
 
+### And then the press disagreed with the picture
+
+Everything above is about the CARD. The press was left as it was, and that is the whole of the
+next fault: **a charcoal card could still be pressed.** The seal lit, the slot was written, the
+confirm stayed dark, and the board said two things at once about the same box -- refused in the
+picture, accepted by the gesture.
+
+There are two questions here and they are not the same size.
+
+`takeable` asks about the TILE: are this seat's Acolytes here, and is it the phase in which
+actions are chosen. `actionIsOffered` asks about the BOX: is the engine offering this tile with
+this resolution. **Only the card was asking both.** The press asked the tile question alone, which
+was the whole answer back when standing was the only way an action could close, and nothing made
+it ask again once that stopped being true.
+
+| asked by | what it asked | what it should ask |
+| --- | --- | --- |
+| the card's charcoal | the tile **and** the box | both -- it was right |
+| the press (`pickAction`, `select`) | the tile | both |
+| the cell and frame sweeps in `markChosen` | the tile | **the tile, and only the tile** |
+
+The third row is not an oversight and must not be tidied into the others. Those sweeps grey the
+ring tile and the frame under it, and they answer *are your people here* -- which is a fact about
+the tile and is true or false for both of its actions at once. The two large pictures are the
+per-box drawing. Greying a whole tile because one of its two actions is unoffered would say
+something false about the other one.
+
+`ordCanTake` had already written the rule this breaks, in its own comment, one fault earlier: **a
+box that refuses and a box that looks refused can never be two different sets.** The ordination
+work obeyed it for steps and left the sentence sitting over a board that did not obey it for
+actions.
+
+**`boxTakeable(duty, slot)` is the two questions asked once**, and the card and the press both
+ask it by name rather than composing it. Standing is still asked first and is still the whole answer outside
+Action Selection, where the engine offers no action anywhere and a rule that asked the offers
+alone would charcoal every card the moment Acolytes were lifted.
+
+#### The cache, which is the risk the change carries
+
+`offeredActionKeys` walks every reachable turn. Measured across eight hunted positions the walk
+reaches 34 turns out of 174 live offers and costs between 0.36 ms and 1.84 ms; at the blocked
+position used for the UI checks it is 10 turns and 0.015 ms. Two cards ask the rule per frame, so
+uncached that is up to about 4 ms of walking on a frame -- and `drawGrid` rebuilds every plate on
+every slider event, so a drag pays it again on each one.
+
+That is the smaller half of the reason. The first version of this passed the offers map in as an
+argument, which is a caller remembering to hand the right thing to the right function -- **the
+shape of fault the whole change exists to remove.** Keeping the walk in `offeredNow` is what let
+the argument go, and it leaves the rule cheap enough that a future sweep can ask it without
+anyone having to think about where the map comes from.
+
+It is dropped whenever its answer could have moved: when the position is replaced, and when the
+sow steps. The second is the one worth stating, because **stepping the sow changes which turns are
+reachable while `LIVE_TURN` stays the very same array** -- a cache keyed on the position alone
+would be stale and look fresh.
+
+#### A refusal that says nothing is worse than one that selects
+
+Three of the reasons already had words, and they reached the screen only because the press was
+allowed through and the line then described what had been chosen. "Donate Building — you have no
+buildings to donate" is a sentence about a slot that had been set. Refusing the press without
+carrying the reason across would have traded a false selection for a **silent** one, and a control
+that does nothing and says nothing is indistinguishable from a dead one.
+
+So `boxRefusal` answers the second half in the same one place: the outnumbered reading first,
+then the box's own words where they are true, then `%s is not something this turn can do`, which
+names the action when nothing more specific is known. A refused press frames the tile, writes
+nothing, lights nothing, and says why.
+
+#### What it cost
+
+Three existing guards pinned the old split spelling and were **rewritten to pin the shared rule
+rather than loosened** -- the one that had asserted the card asks the offers now asserts that the
+card does NOT reach past `boxTakeable` into one of its parts, which is the behaviour that came
+apart. Two new guards: one for the cache, one for the wordings. Nine mutants, all dead.
+
+Driven by clicking on the generated page, at a measured blocked position and across ten hunted
+ones: every blocked box pressed, nothing selected anywhere, an ordinary tile still selects and
+advances its line, and the donate wording intact where it was true. Read in the pixels.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
@@ -2152,6 +2232,13 @@ runs from a start-of-turn relocation through origin, route, any omission, the se
 end-of-turn relocation. A building effect that appears to be performed by the board — the Dormitory
 return, for instance — is a node in that tree, which is why "the board performs no building
 effects" is false and was asserted anyway.
+
+**A predicate composed at the call site has already forked.** `takeable(d) && actionIsOffered(
+keys, d, slot)` written out in the card is not the same thing as a named rule the card asks: the
+day a second caller needs the answer, it writes the half it remembers. That is how a charcoal
+picture came to be pressable, and how the ordination press came to overrule both the grey and the
+refusal with a third opinion on a line nobody reads. If a fact decides what is drawn AND what a
+press does, give it one name before the second caller exists.
 
 **A lit set is meaningful only over its own position.** This is why a recording cannot be shown
 over a board it was not made against, and why the sow page next door refuses in the same words.
