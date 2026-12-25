@@ -12,9 +12,31 @@
   showing, whether pictures can be replaced, and save.
 -->
 <style>
-/* NO @font-face HERE ANY MORE. The parchments and the face that lettered them have gone off this
-   board; the files are still in the tree under duty_actions/banners/ and fonts/, still recorded,
-   and still guarded, because they may come back. Nothing on this page loads them. */
+/* THE PARCHMENT BANNERS AND PIRATA ONE ARE STILL GONE. The files stay in the tree under
+   duty_actions/banners/ and fonts/, recorded and guarded, because they may come back; nothing on
+   this page loads them and no rule here names that face.
+   ONE FACE IS LOADED, AND IT IS NOT THAT ONE. The duty names are set in Cormorant Garamond Bold,
+   subset to the nineteen glyphs the eight names use -- 2,560 bytes against 666 KB whole, which is
+   what makes a face something this page can carry at all. It letters the eight names and can
+   letter nothing else, because the glyphs for anything else are not in the file.
+   SIL Open Font License 1.1; the licence travels with the file in ui/board_v2/fonts/OFL.txt.
+   AND ITS PROVENANCE IS HERE BECAUSE attribution.json CANNOT HOLD IT. A face is not in that
+   record's ASSET_SUFFIXES, and test_the_font_is_not_recorded_as_an_asset says why in full: an
+   entry for one reads as naming a file the walk cannot see, and a recorded entry is also opened
+   as an image. Pirata One has sat in fonts/ unrecorded since the day it was vendored for the
+   same reason. So, written down where it can be:
+     Cormorant Garamond Bold, subset with
+       python3 -m fontTools.subset <CormorantGaramond-Bold.ttf> --text=' ABCDEGILMNOPRSTUVX'
+         --flavor=woff2 --layout-features= --no-hinting --desubroutinize
+     The bytes were taken from the face embedded in the duty-name comparison page supplied for
+     this project, NOT from an upstream Cormorant release -- so the exact upstream version is
+     not known and this is not reproducible from a URL. Re-subsetting from upstream would
+     replace it cleanly. */
+@font-face{
+  font-family:"Duty Names";
+  src:url("__NAMEFACE__") format("woff2");
+  font-weight:700; font-style:normal; font-display:block;
+}
 :root{
   --ink:#e2d7bc; --dim:#968e7c; --line:#c9b27a; --faint:#2c2924;
   /* HOW FAR A ROW'S FIRST COLUMN IS INSET FROM ITS BOX'S OWN EDGE. A swatch on the content edge
@@ -868,11 +890,32 @@ body.measuring #canvaskeys{display:block}
    BOTH STATES ARE DRAWN AND ONE IS FADED, rather than the text being built and unbuilt. A
    sweep that added and removed the element would have nothing to animate between, and the
    label's width is what centres it -- measured once, when the plate is built. */
+/* AND THE FACE IT IS SET IN, WHICH IS NOT THE SYSTEM SERIF IT WAS. Georgia at 13px was what
+   the page had while nothing had been chosen; Cormorant Garamond Bold at 17px with .7px of
+   tracking is what was chosen, out of a comparison of four faces and two drawn sets. The size
+   is not a conversion of the old one -- Cormorant's cap height is smaller at the same pixel
+   size, so 17 is where it reads as the same weight of word on the plate.
+   `nowrap` BECAUSE THE WIDEST NAME IS NOW CLOSER TO THE FRAME. Build Roads drew 101 of the 117
+   available in Georgia; the serif that replaced it is wider still, and a second line inside a
+   62px plate is a name no longer centred on anything. */
 .iplate > .dutyname{position:absolute;inset:0;display:flex;align-items:center;
-  justify-content:center;pointer-events:none;font-family:Georgia,serif;font-size:13px;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--line);text-align:center;
-  line-height:1.2;padding:0 6px;opacity:0;transition:opacity .18s ease}
-.iplate.naming > .dutyname{opacity:1}
+  justify-content:center;pointer-events:none;font-family:"Duty Names",Georgia,serif;
+  font-size:17px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;
+  color:var(--line);text-align:center;line-height:1;white-space:nowrap;padding:0 6px;
+  opacity:0;transition:opacity .18s ease}
+/* AND THE OTHER WAY OF WRITING THE SAME WORD. The drawing fills the box the text is centred in
+   and is letterboxed rather than cropped, so a drawing filed at the wrong shape reads as wrong
+   instead of quietly losing an edge. It carries its own gold -- a gradient down each stroke
+   that no single colour could stand in for -- which is why it is a picture and not a mask.
+   BOTH ARE BUILT AND ONE IS FADED, as the name and the seals already are: a sweep that added
+   and removed the element would have nothing to animate between. */
+.iplate > .dutydrawn{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  padding:0 6px;box-sizing:border-box;pointer-events:none;opacity:0;
+  transition:opacity .18s ease}
+/* AND WHICHEVER OF THE TWO IS NOT IN USE STAYS DOWN. `.gilded` is the switch's whole effect on
+   a named plate; on an unnamed one neither is up and the class says nothing. */
+.iplate.naming:not(.gilded) > .dutyname{opacity:1}
+.iplate.naming.gilded > .dutydrawn{opacity:1}
 .iplate.naming > .seal{opacity:0}
 /* AND A NAMED PLATE TAKES THE POINTER, WHICH NOTHING HERE DID BEFORE.
    A PLATE IS NOT INSIDE ITS TILE. It hangs five pixels BELOW the rectangle the acolytes stand
@@ -890,7 +933,7 @@ body.measuring #canvaskeys{display:block}
 /* THE INFORMATION IS IN WHICH ONE IS SHOWN AND NOT IN THE FADE, so it survives the motion
    being off -- the same bargain every other animation on this board makes. */
 @media (prefers-reduced-motion:reduce){
-  .iplate > .dutyname, .iplate > .seal{transition:none}}
+  .iplate > .dutyname, .iplate > .dutydrawn, .iplate > .seal{transition:none}}
 /* A BUILDING CARD IS A PLATE AND DOES NOT CARRY THE CLASS, which is a concession and worth
    saying why. drawGrid() sweeps `.dcell, .iplate, .tmark, .mmark` off #board on every rebuild,
    because anything hanging below a rectangle is a child of the board and is swept by the board
@@ -1820,6 +1863,7 @@ __FIGURE_VARS__
          two land within fifty pixels of each other either way; what differs is which section
          the next person looks in. -->
     <label class=chk><input type=checkbox id=cNames title="the duty tiles show their names instead of their action icons, except in the window where a duty action is being chosen -- that is, from the sow until the action is picked, and again once it has been"> duty names</label>
+    <label class=chk><input type=checkbox id=cGilded title="the duty names are drawn lettering rather than text set in Cormorant Garamond -- gilded, with a gradient down each stroke; only visible while `duty names` is on"> gilded</label>
   </details>
   <details open><summary>the session</summary>
     <div class=btns><button id=bSound aria-pressed="true" title="interface sounds">sound</button>
@@ -9996,6 +10040,12 @@ function markStanding(){
 //: here is written to storage. Said once, here, rather than discovered.
 var DUTY_NAMES = false;
 
+// AND WHICH OF THE TWO WAYS OF WRITING ONE. Set in the face a name is live text -- it takes the
+// board's gold from `--line`, it scales with everything else, and it is read aloud. Drawn, it is
+// gilded lettering with a gradient down each stroke that no single colour stands in for, and it
+// is a picture: it does none of those three things. A matter of taste, so a switch.
+var DUTY_NAMES_DRAWN = false;
+
 // WHEN A TILE WEARS ITS NAME RATHER THAN ITS ICONS.
 //
 // NAMED EVERYWHERE EXCEPT WHERE THE CHOICE IS LIVE -- AND THAT IS A TILE AT A TIME. While
@@ -10045,6 +10095,20 @@ function markDutyNames(){
     if (!label){
       label = el("div", "dutyname", null, plate);
       label.textContent = names[plate.dataset.duty] || "";
+      // AND THE DRAWN NAME BESIDE IT, BUILT ONCE WHETHER OR NOT IT IS IN USE. The switch is a
+      // class on the plate and not a rebuild, for the reason the two states are both drawn:
+      // a sweep that built the picture when the switch went on would have the first frame of
+      // every change be a plate with neither name on it.
+      //
+      // AND A DUTY WITH NO DRAWING KEEPS THE LETTERED NAME. The build refuses a part-drawn set
+      // -- see duty_name_drawings -- so this cannot happen in a built page; it can in a hand
+      // edited one, and the honest answer there is the word rather than a gap.
+      var drawn = IMAGES["name:" + plate.dataset.duty];
+      if (drawn){
+        var pic = el("img", "dutydrawn", null, plate);
+        pic.src = drawn;
+        pic.alt = names[plate.dataset.duty] || "";
+      }
       // AND IT LOOKS RATHER THAN LIFTS, which is the same answer the tithe counter and the
       // action marks get. The tile's own press is pickDuty, and pickDuty offers the SOW its
       // step before it looks -- so a name routed through it would mean that pressing a word
@@ -10057,6 +10121,10 @@ function markDutyNames(){
     // A TILE AT A TIME, because the answer differs between them now: during Action Selection
     // the icons belong to the tiles this seat is standing on and the rest keep their names.
     plate.classList.toggle("naming", namingThisDuty(plate.dataset.duty));
+    // AND WHICH OF THE TWO NAMES IS SHOWING, which is a question about the whole board rather
+    // than about this tile: the switch is one setting and a board writing two of its names one
+    // way and six the other would read as six tiles being wrong.
+    plate.classList.toggle("gilded", DUTY_NAMES_DRAWN && !!plate.querySelector(".dutydrawn"));
   });
 }
 
@@ -15958,6 +16026,11 @@ document.getElementById("buildTag").textContent = "build " + BUILD.version;
 // rebuilding to answer this. The sweep is idempotent and the fade is the stylesheet's.
 document.getElementById("cNames").addEventListener("change", function(){
   DUTY_NAMES = this.checked;
+  markDutyNames();
+});
+
+document.getElementById("cGilded").addEventListener("change", function(){
+  DUTY_NAMES_DRAWN = this.checked;
   markDutyNames();
 });
 

@@ -59,6 +59,102 @@
     }
   },
   "files": {
+    "duty_names/allocation.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Allocation, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "48decb1bab2d4798f4e4690bb816214a14ce7ac5b31a6758f2f2e5b92cd0fe42"
+    },
+    "duty_names/build_roads.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Build Roads, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "a9e014a722faec6980f0381472e13e1c19d4fb29e9d6f900c62fdd5449d23fd9"
+    },
+    "duty_names/clerical.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Clerical, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "3d00031de1a5fbb193fb21deea598b99548eaa3631ebcab5010266552bf534b5"
+    },
+    "duty_names/construct.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Construct, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "df674a648b60ffb608883fabafc0ad356593f27305ae6bb2481533b46849b2ea"
+    },
+    "duty_names/give_alms.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Give Alms, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "ed97e8a7f5d7a2420aa765425d266bd1a193f5e1265f388dad41b6232c372930"
+    },
+    "duty_names/ordination.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Ordination, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "dcee50c7a2df956393ddb53223d65049108b81004dfa131f3c4eff81cd78a1a2"
+    },
+    "duty_names/produce.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Produce, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "7e23d8cb6de563fa1c7cf9b0330f20a503f1af897892fcec533d165310b14ccd"
+    },
+    "duty_names/taxation.svg": {
+      "state": "present",
+      "creator": "Generated with ChatGPT (OpenAI)",
+      "source": "generated in ChatGPT sessions for this project and supplied as a folder of eight, Gilded and Illuminated, each drawing already on the 117.5 x 60 box the duty plate leaves its label. Gilded was the set chosen. Taken in without redrawing: the XML declaration is stripped at build time and nothing else is touched.",
+      "licence": "openai-generated",
+      "collection": "Pilgrim board_v2 duty names",
+      "title": "Taxation, drawn",
+      "role": "the duty tile's NAME, drawn rather than set in a face, when the lab's `gilded` switch is on. It fills the same box the lettered name is centred in and is letterboxed rather than cropped, so a drawing filed at another shape reads as wrong instead of losing an edge.",
+      "modifications": "none to the drawing. Inlined as its own data URI rather than as markup, because all eight name their gradient `gold` and eight copies of one id in a single document is one gradient and seven broken references.",
+      "placeholder": "NO. This is the set as supplied.",
+      "sha256": "77a3e1f053a8882ff946906d1a213301b50c8f25114715f503c9ce38752d0a0c"
+    },
     "logo/pilgrim_logo_v01.webp": {
       "state": "present",
       "creator": "Generated with ChatGPT (OpenAI)",

@@ -46,6 +46,8 @@ ROOT = BOARD.parents[1]
 TEXT_FILE = BOARD / "duty_text.json"
 ATTRIB_FILE = BOARD / "attribution.json"
 ART_DIR = BOARD / "duty_actions"
+NAME_DIR = BOARD / "duty_names"
+FONT_DIR = BOARD / "fonts"
 SFX_DIR = BOARD / "sfx"
 BACKDROP_DIR = BOARD / "backdrop"
 CONTROL_DIR = BOARD / "controls" / "icons"
@@ -1356,6 +1358,64 @@ def record(dest: pathlib.Path, img: dict) -> None:
         "addedBy": "ui/board_v2/action_board %s" % BUILD_VERSION,
     }
     ATTRIB_FILE.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+
+# =================================================================================================
+# A DUTY'S NAME, SET IN A FACE OR DRAWN BY HAND.
+#
+# THE BOARD HAS TWO WAYS TO WRITE THE SAME EIGHT WORDS and the choice between them is a matter of
+# taste, which is why it is a switch rather than a decision taken here. Set in the face the name
+# is live text: it scales, it takes the board's own gold from `--line`, and a screen reader reads
+# it. Drawn, it is lettering nothing else on the board can produce -- gilded, with a gradient down
+# each stroke -- and it is a picture, so it does none of those three things.
+
+#: THE FACE, SUBSET TO THE NINETEEN GLYPHS THE EIGHT NAMES USE. Cormorant Garamond Bold is 666 KB
+#: whole and 2,560 bytes once the letters nobody writes are dropped, which is the difference
+#: between a face this page can carry and one it cannot. Subset with fontTools; the full file is
+#: not in the tree, so the names below are the only thing it can ever set.
+NAMES_FACE = "CormorantGaramond-Bold.names.woff2"
+
+
+def names_face() -> str:
+    """The face as a data URI, ready for an `@font-face`.
+
+    REFUSED RATHER THAN SKIPPED when the file is missing. A page that quietly fell back to a
+    system serif would letter the eight names in whatever the machine happened to have, and the
+    only way to notice would be to know what Cormorant looks like.
+    """
+    here = FONT_DIR / NAMES_FACE
+    if not here.is_file():
+        raise SystemExit("the duty-name face is not at %s, so the names would be set in "
+                         "whatever this machine happens to have" % here)
+    return "data:font/woff2;base64," + base64.b64encode(here.read_bytes()).decode("ascii")
+
+
+def duty_name_drawings(slugs) -> dict:
+    """One drawing per duty, as a data URI, keyed the way every other picture on the page is.
+
+    EVERY SLUG OR NONE. A set with seven drawings in it would put seven gilded names on the
+    board and leave the eighth tile wearing the face, which reads as the one tile being special
+    rather than as a drawing that was never filed.
+
+    EACH IS ITS OWN DOCUMENT, which is why these go in as `<img>` sources rather than as markup
+    inlined into the plates. The drawings share the id `gold` for their gradient, and eight
+    copies of one id in a single page is one gradient and seven broken references -- a fault that
+    draws as black lettering on a dark plate and is unreadable rather than wrong-looking.
+    """
+    out = {}
+    missing = []
+    for slug in slugs:
+        here = NAME_DIR / ("%s.svg" % slug)
+        if not here.is_file():
+            missing.append(slug)
+            continue
+        raw = re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", here.read_text(encoding="utf-8")).strip()
+        out["name:%s" % slug] = ("data:image/svg+xml;base64,"
+                                 + base64.b64encode(raw.encode("utf-8")).decode("ascii"))
+    if missing:
+        raise SystemExit("duty_names/ has no drawing for %s, and a part-drawn set reads as one "
+                         "tile being special" % ", ".join(sorted(missing)))
+    return out
+
 
 # =================================================================================================
 # THE WHEEL, WHICH OUTLIVED THE PAGE IT WAS DRAWN FOR.
