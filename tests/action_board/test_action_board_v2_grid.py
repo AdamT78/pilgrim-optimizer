@@ -2565,6 +2565,11 @@ def test_a_mark_is_part_of_the_tile_it_sits_on(tmpl, geo):
         _function(tmpl, "pickDuty"),
         "function dutyOf(){ return {}; }",
         _the_press(tmpl),
+        # AND THE SHARED RULE THE PRESS NOW ASKS, with its words. Neither has anything to
+        # decide in a harness with no offers: true is "the engine is offering this",
+        # which is what every one of these preludes is standing in for. See boxTakeable.
+        "function boxTakeable(){ return true; }",
+        "function boxRefusal(){ return \"\"; }",
         _function(tmpl, "pickAction"),
         # AND TAXATION'S OWN QUESTION IS NOT WHAT IS BEING ASKED HERE. The press asks the server
         # for a duty value when it lands on one, which this harness has no server for.
@@ -8759,8 +8764,19 @@ def test_everything_a_tile_offers_asks_one_rule(tmpl):
         assert "takeable(%s)" % asked in body, (
             "%s no longer asks the one rule, so an action can be taken where a tithe cannot:\n%s"
             % (name, body))
-    assert "takeable(S.duty)" in _code(_function(tmpl, "render")), (
-        "the cards are drawn from a different question than the one that gates the press")
+    # AND THE CARDS AND THE PRESS ASK THE SAME ONE, which is what this clause is for and is no
+    # longer spelled `takeable`. A duty action has a box-level question as well as a tile-level
+    # one -- is the ENGINE offering this tile with this resolution -- and for a while the card
+    # asked both while the press asked only the first, so a charcoal picture could still be
+    # selected. `boxTakeable` is the pair of them answered once; both ask it by that name.
+    for name in ("render", "pickAction", "select"):
+        body = _code(_function(tmpl, name))
+        assert "boxTakeable(" in body, (
+            "%s does not ask the one rule, so the cards can say one thing while the press does "
+            "another:\n%s" % (name, body[:400]))
+    gate = _code(_function(tmpl, "boxTakeable"))
+    assert "takeable(duty)" in gate and "actionIsOffered(" in gate, (
+        "the one rule no longer joins standing to the offers:\n%s" % gate)
     assert "takeable(slug) ? onlySlot(slug)" in _code(_function(tmpl, "lookAtDuty")), (
         "a duty with one action still chooses it where it cannot be taken, which puts the "
         "commit mark up for a choice the board refuses")
@@ -8955,7 +8971,7 @@ def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
     assert 'a.art.replace("art:", "ineligible:")' in body, (
         "the third picture is not found the way the second one is, by its key's prefix")
     rend = _code(_function(tmpl, "render"))
-    assert '!takeable(S.duty)' in rend.split('classList.toggle("locked"')[1][:120], (
+    assert '!boxTakeable(S.duty, slot)' in rend.split('classList.toggle("locked"')[1][:120], (
         "the lock is not lifted off the one rule, so the cards can say one thing while the "
         "press does another: %s" % rend)
     # AND A PREVIEW CLAIMS NEITHER STATE. With no duty chosen the frames show the tile on north,
@@ -19974,6 +19990,10 @@ def test_a_one_action_duty_simply_does_not_draw_its_second_frame(tmpl):
         _function(tmpl, "slotSpare"),
         "var BUILDING_SEL = null;",
         "function takeable(){ return true; }",
+        # AND THE SHARED RULE THE PRESS ASKS, true because this harness has no offers to
+        # narrow: it is standing in for "the engine is offering this". See boxTakeable.
+        "function boxTakeable(){ return true; }",
+        "function boxRefusal(){ return \"\"; }",
         "function sfx(){} function sfxWake(){} function render(){}",
         "function putResourcesDown(){} function dutyActionChosen(){}",
         _function(tmpl, "stepPressOf"),
@@ -25467,18 +25487,31 @@ def test_the_card_asks_the_engine_and_not_only_where_you_stand():
     engine offers no action anywhere; a lock that asked the offers alone would charcoal both
     cards the moment acolytes were lifted and report the sow as a refusal.
 
-    Falsify: drop actionIsOffered; drop takeable; drop the phase.
+    AND THE THREE ARE ONE FUNCTION NOW. The card composed them itself for as long as it was
+    the only caller, and that is exactly how the press came to disagree with it: standing,
+    the phase and the offers are the pieces of a single question, so they are joined once in
+    `boxTakeable` and the card, the press and the refusal all ask that.
+
+    Falsify: drop actionIsOffered; drop takeable; drop the phase; let the card compose its own
+    answer again instead of asking the shared one.
     """
-    body = _code(_function(_tmpl_text(), "render"))
-    lock = [ln for ln in body.splitlines() if 'toggle("locked"' in ln or "actionIsOffered" in ln]
+    text = _tmpl_text()
+    body = _code(_function(text, "render"))
+    lock = [ln for ln in body.splitlines() if 'toggle("locked"' in ln]
     joined = "\n".join(lock)
-    assert "actionIsOffered(OFFERED, S.duty, slot)" in joined, (
-        "the card never asks whether the engine is offering this action:\n%s" % joined)
-    assert "takeable(S.duty)" in joined, (
+    assert "boxTakeable(S.duty, slot)" in joined, (
+        "the card is not drawn from the shared rule:\n%s" % joined)
+    assert "actionIsOffered(" not in body, (
+        "render reaches past the shared rule into one of its parts, which is how the press and "
+        "the picture came apart in the first place:\n%s" % body[:400])
+    gate = _code(_function(text, "boxTakeable"))
+    assert "actionIsOffered(offeredNow(), duty, slot)" in gate, (
+        "the rule never asks whether the engine is offering this action:\n%s" % gate)
+    assert "takeable(duty)" in gate, (
         "standing stopped being asked, so every card charcoals outside Action Selection:\n%s"
-        % joined)
-    assert "actionPhase()" in joined, (
-        "the offers are asked in phases where the engine offers nothing at all:\n%s" % joined)
+        % gate)
+    assert "actionPhase()" in gate, (
+        "the offers are asked in phases where the engine offers nothing at all:\n%s" % gate)
 
 
 def test_a_picture_with_nothing_behind_it_is_not_a_refusal():
@@ -25787,14 +25820,138 @@ def test_the_switch_moves_every_plate_or_none(tmpl, gen):
         "  var p = el('div', 'iplate'); p.dataset = {duty: duty}; return p; }",
         "var PLATES = [plate('clerical'), plate('produce')];",
         "var document = {querySelectorAll: function(){ return PLATES; }};",
+        # AND THE LINE THE SWEEP NOW SPEAKS ON when a drawing it was asked for is not there.
+        "var SAID = [];",
+        "function note(t){ SAID.push(t); }",
         _function(tmpl, "markDutyNames"),
-        "markDutyNames();",
+        "markDutyNames(); markDutyNames();",
     ])
-    got = _node(pre, "PLATES.map(function(p){ return p.marks; })")
-    drawn, lettered = got
+    got = _node(pre, "({marks: PLATES.map(function(p){ return p.marks; }),"
+                     "  pics: PLATES.map(function(p){"
+                     "    return p.kids.filter(function(k){"
+                     "      return k.className === 'dutydrawn'; }).length; }),"
+                     "  said: SAID})")
+    drawn, lettered = got["marks"]
     assert drawn["gilded"] is True, (
         "the duty with a drawing filed did not take it: %r" % got)
     assert lettered["gilded"] is False, (
         "a duty with no drawing was switched to one anyway, which draws nothing at all: %r"
         % got)
     assert drawn["naming"] is True and lettered["naming"] is True, got
+    # AND THE SWEEP IS RUN TWICE, because the drawing is asked for on every sweep now and a
+    # second one must find the first one's picture rather than hang another beside it.
+    assert got["pics"] == [1, 0], (
+        "the drawing is built again on every sweep, so they stack: %r" % got)
+    # AND THE SWITCH SAYS WHEN IT CANNOT DO ANYTHING, which is the whole reason it is not
+    # silent: `gilded` swaps one name for another, so a missing drawing leaves the lettered
+    # name where it was and the board looks like it ignored the press. Reported as exactly
+    # that.
+    assert got["said"] and "produce" in got["said"][0], (
+        "the switch was asked for a drawing it has not got and said nothing: %r" % got)
+
+
+# ---------------------------------------------------------------------------------------------
+# ONE QUESTION FOR THE PRESS, THE GREY AND THE REFUSAL
+# ---------------------------------------------------------------------------------------------
+
+
+def test_the_offered_set_is_dropped_when_the_sow_moves():
+    """Falsified by a cache keyed on the position alone, which is what a sow does not change.
+
+    THE CACHE IS NEW AND IT IS THE RISK THE CHANGE CARRIES. boxTakeable is asked by the press,
+    by both grey sweeps and by the cards -- sixteen seals, nine cells, nine plates and two
+    pictures in one frame -- and offeredActionKeys walks every reachable turn, which at a
+    measured position is ten thousand offers. So the walk is kept. A kept answer is a wrong
+    answer the moment the thing it was measured from moves, and the thing it is measured from
+    is not only the position: STEPPING THE SOW CHANGES WHICH TURNS ARE REACHABLE while
+    LIVE_TURN stays the very same array.
+
+    Falsify: key the cache on LIVE_TURN alone; drop WALK.leaf; never invalidate at all.
+    """
+    tmpl = _tmpl_text()
+    answers = _node(
+        "\n".join([
+            "var OFFERED_KEYS = null;",
+            "var OFFERED_FOR = null;",
+            "var WALK = {at: 0, leaf: null};",
+            "var LIVE_TURN = [{id: 1}];",
+            # THE WALK ITSELF, STUBBED TO A COUNTER, so a second answer with no second walk is
+            # visible as a number rather than inferred from two equal results.
+            "var WALKS = 0;",
+            "function offeredActionKeys(){ WALKS += 1; return {mark: WALKS}; }",
+            _function(tmpl, "offeredNow"),
+        ]),
+        "({"
+        " first: offeredNow().mark,"
+        " again: offeredNow().mark,"
+        " afterTheSowStepped: (WALK.leaf = 4, offeredNow().mark),"
+        " afterTheWalkMoved: (WALK.leaf = null, WALK.at = 2, offeredNow().mark),"
+        " afterANewPosition: (LIVE_TURN = [{id: 1}, {id: 2}], offeredNow().mark),"
+        " andNoPositionAtAll: (LIVE_TURN = null, offeredNow().mark)})",
+    )
+    assert answers["first"] == 1 and answers["again"] == 1, (
+        "the walk is run again for an answer nothing has changed, which is the cost this cache "
+        "exists to avoid: %s" % answers)
+    assert answers["afterTheSowStepped"] == 2, (
+        "a step of the sow left the old offers in place, so the board draws and gates the "
+        "previous half of the turn: %s" % answers)
+    assert answers["afterTheWalkMoved"] == 3, (
+        "walking the tree did not drop the offers: %s" % answers)
+    assert answers["afterANewPosition"] == 4, (
+        "a new position did not drop the offers: %s" % answers)
+    assert answers["andNoPositionAtAll"] == 5, (
+        "the offers outlived the position they were read from: %s" % answers)
+
+
+def test_a_refused_press_says_why_in_the_words_the_box_already_had(geo):
+    """Falsified by a silent refusal, which is the fault this change could have introduced.
+
+    THE PRESS USED TO GO THROUGH AND THE LINE EXPLAINED AFTERWARDS. "Donate Building -- you
+    have no buildings to donate" reached a player only because the slot had been set and the
+    name question then spoke about what was chosen. Refusing the press without carrying the
+    reason across would have traded a false selection for a silent one, which is the worse of
+    the two: a control that does nothing and says nothing is indistinguishable from a dead one.
+
+    Falsify: return the bare fallback for every box; drop the outnumbered reading; let the
+    sentence name no action.
+    """
+    tmpl = _tmpl_text()
+    said = _node(
+        "\n".join([
+            "var DUTIES = {give_alms: {actionA: {name: \"Give Alms\","
+            " engineAction: \"give_alms\"},"
+            " actionB: {name: \"Donate Building\","
+            " engineAction: \"give_alms_donate_building\"}, actions: 2},"
+            " construct: {actionA: {name: \"Construct Building\","
+            " engineAction: \"construct_building\"}, actions: 1}};",
+            "function dutyOf(slug){ return DUTIES[slug]; }",
+            "var NAMED = {};",
+            "function namedOnOffer(kind){ return NAMED[kind] || {}; }",
+            "var OUTNUMBERED = null;",
+            "function outnumberedLine(){ return OUTNUMBERED; }",
+            "var GEO = %s;" % json.dumps({"lines": geo.as_dict()["lines"]}),
+            _function(tmpl, "boxRefusal"),
+        ]),
+        "({"
+        " nothingToDonate: boxRefusal(\"give_alms\", \"actionB\"),"
+        " nothingToBuild: boxRefusal(\"construct\", \"actionA\"),"
+        " withABuildingToDonate: (NAMED = {donated_building: {7: \"Mill\"}},"
+        "                         boxRefusal(\"give_alms\", \"actionB\")),"
+        " outnumberedBeatsTheRest: (OUTNUMBERED = \"no Silver to pay the cost\","
+        "                           boxRefusal(\"give_alms\", \"actionA\"))})",
+    )
+    assert said["nothingToDonate"] == "Donate Building \u2014 " + geo.as_dict()["lines"]["nothingToDonate"], (
+        "the words a donate with nothing behind it already had did not survive the change:\n%s"
+        % said)
+    assert said["nothingToBuild"] == "Construct Building \u2014 " + geo.as_dict()["lines"]["nothingToBuild"], (
+        "the words a construct with nothing to put up already had did not survive:\n%s" % said)
+    # AND WHERE THE NAMED REASON IS NOT TRUE, THE SENTENCE STILL NAMES THE ACTION. A box can be
+    # closed for a reason this board cannot see -- the duty value is spent, the resolution costs
+    # more than the purse holds -- and the one honest thing left to say is which action it was.
+    assert said["withABuildingToDonate"] == geo.as_dict()["lines"]["ordainNotNow"].replace(
+        "%s", "Donate Building"), (
+        "a refusal with no named cause stopped naming the action, so the player is told that "
+        "something cannot be done and not what:\n%s" % said)
+    assert said["outnumberedBeatsTheRest"] == "no Silver to pay the cost", (
+        "the outnumbered reading stopped coming first, so the one reason a player can act on "
+        "is hidden behind a general sentence:\n%s" % said)
