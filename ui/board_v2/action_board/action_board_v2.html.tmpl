@@ -6988,6 +6988,62 @@ var ROUND_END_SAID = __ROUND_END__;
 var MOVED_SAID = null;
 var ROUND_END = roundEndFrom(ROUND_END_SAID);
 
+// THE LAST SEAT'S SOW IS SHOWN LANDING BEFORE THE PANEL MOVES ON.
+//
+// THE COUNT NEVER REACHED ITS OWN TOTAL. It climbs 0 of 2, 1 of 2 -- and the press that would
+// have made it 2 of 2 is the press that ends the setup, so the position that comes back is the
+// first round and the panel is already drawing something else. At a two-player table the line
+// a player watches goes from "1 of 2" to a round panel, which reads as the second sow not
+// having counted.
+//
+// SO THE PANEL HOLDS FOR A BEAT, with the count finished and nobody left to wait on. Not an
+// animation and not a pause in the game: the decision is sent at once and the board behind the
+// panel updates with it. Only the panel waits, and only for as long as it takes to read one
+// line.
+var SETUP_LAST_MS = 1000;
+//: when the held panel may be replaced by the position that has already arrived. 0 when nothing
+//: is being held, which is every moment but one per game.
+var SETUP_LAST_HELD = 0;
+
+// THE SETUP SOW'S OWN PART, out of whichever step carries it.
+function setupSowPart(said){
+  var steps = (said && said.steps) || [], i, k, parts;
+  for (i = 0; i < steps.length; i++){
+    parts = steps[i].parts || [];
+    for (k = 0; k < parts.length; k++) if (parts[k].key === "setup_sow") return parts[k];
+  }
+  return null;
+}
+
+// AND WHETHER THE PRESS ABOUT TO BE SENT IS THE ONE THAT ENDS THE SETUP.
+//
+// ASKED OF THE COUNT THE ENGINE PUBLISHED and not of the seat table: how many seats have sown
+// and how many there are is the reading's own arithmetic, and a page counting chairs instead
+// would be a second answer to a question already answered.
+function thisSowEndsTheSetup(){
+  var part = setupSowPart(ROUND_END);
+  return !!(part && part.of && part.done + 1 >= part.of);
+}
+
+// SHOWING IT FINISHED, by moving the reading the panel is already drawing rather than by
+// building a second one. The same block, the same line, one number further on -- and nobody
+// waiting underneath it, because there is no seat left to sow.
+function holdTheFinishedSetup(){
+  var part = setupSowPart(ROUND_END);
+  if (!part) return;
+  part.done = part.of;
+  part.who = null;
+  SETUP_LAST_HELD = Date.now() + SETUP_LAST_MS;
+  drawRoundPanel();
+  setTimeout(function(){
+    SETUP_LAST_HELD = 0;
+    // THE POSITION IS ALREADY HERE, so this is the panel catching up with it and not a fetch.
+    ROUND_END = roundEndFrom(ROUND_END_SAID);
+    if (!ROUND_END && !SETUP_LAST_HELD) forgetTheTelling();
+    drawRoundPanel();
+  }, SETUP_LAST_MS);
+}
+
 // AND WHAT COUNTS AS NOTHING RUNNING. The reading always answers -- the panel is on the board
 // either way -- so the page, not the server, is where "no round end" becomes the dormant state.
 function roundEndFrom(block){
@@ -7346,6 +7402,26 @@ function roundEndStandsTold(){
 }
 
 function narrateRoundEnd(){
+  // AND NOT WHILE THE FINISHED SETUP IS BEING HELD. The hold keeps the opening's reading on
+  // the panel for a beat; telling it would start that reading from its first block, and an
+  // untold block is `visibility:hidden` -- so the count this hold exists to show would be in
+  // the DOM, correct, and invisible. It was: the panel read "2 of 2 seats sown" and the
+  // screenshot showed an empty box under Start Player. Nothing to narrate here anyway -- the
+  // opening is not a round end and the position behind it has already landed.
+  if (SETUP_LAST_HELD && Date.now() < SETUP_LAST_HELD) return;
+  // AND THE OPENING IS NOT TOLD AT ALL, IT IS SHOWN.
+  //
+  // A ROUND END IS A SEQUENCE THAT HAPPENED AND THE PANEL RETELLS IT, a block at a time, each
+  // one hidden until its beat. The opening is not that: it is two standing facts -- who begins,
+  // and how many seats have sown -- and the second of them changes once per seat. Narrating it
+  // blanked BOTH blocks and brought them back in sequence after every single setup sow, so
+  // "Player 1 begins the first round" disappeared and returned on a press that had nothing to
+  // do with it. Reported as the text under the first heading being re-drawn for the next
+  // player when the only thing that should change is the count under the second.
+  //
+  // STANDS TOLD INSTEAD, which is the same state the retelling ends in: every block visible,
+  // nothing waiting on a beat. The count under Setup Sow changes and nothing else moves.
+  if (ROUND_END && ROUND_END.kind === "setup"){ roundEndStandsTold(); return; }
   stopTelling();
   // AND WHATEVER WAS BEING READ IS PUT DOWN. The record is about to take this panel and a press
   // cannot open a card over it, so a selection left set here would spring back the moment the
@@ -8395,7 +8471,14 @@ function advancePhase(){
     // one is waiting on it, and the only thing that moves either is the decision arriving.
     // The board is redrawn from what comes back rather than from what was pressed.
     var made = SETUP_SOW && setupSowMade();
-    if (made){ sendDecision("action", made.id); return true; }
+    if (made){
+      // AND THE LAST OF THEM IS SHOWN LANDING. Asked BEFORE the decision goes, because the
+      // reading this counts off is the one for the position being left -- a beat later it is
+      // the first round's and has no setup sow in it to finish.
+      if (thisSowEndsTheSetup()) holdTheFinishedSetup();
+      sendDecision("action", made.id);
+      return true;
+    }
     // THE ONLY REASON THE MARK IS THERE IN SOWING: a question that may be refused is REFUSED,
     // rather than the walk being abandoned mid-question. Two shapes of question, and refusing
     // either is a move the engine offers -- a return nobody comes home from, a skip where the
@@ -16293,7 +16376,12 @@ function takeThePosition(got){
   // board that animated them again would be telling the same thing twice -- so only a game
   // being WATCHED reads this. See walkTheSow.
   MOVED_SAID = got[6];
-  ROUND_END = roundEndFrom(ROUND_END_SAID);
+  // AND THE FINISHED SETUP KEEPS THE PANEL FOR ITS BEAT. Everything else about this position
+  // lands now -- the seats, the wheel, the offers -- and the panel alone is a step behind, for
+  // as long as it takes to read "2 of 2 seats sown". See holdTheFinishedSetup, which puts the
+  // reading down again when the beat is over.
+  if (!SETUP_LAST_HELD || Date.now() >= SETUP_LAST_HELD)
+    ROUND_END = roundEndFrom(ROUND_END_SAID);
   // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:
   // the count has to go with the reading it counted, or everything that asks whether a telling
   // is running is asking about a round end that is no longer there.

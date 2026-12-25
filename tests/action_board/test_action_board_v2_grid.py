@@ -4148,6 +4148,10 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         "function roundEndWalks(){ return [{step: 3}]; }",
         _function(tmpl, "roundEndRound"),
         _function(tmpl, "roundEndStandsTold"),
+        # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
+        # it tells anything. 0 is "nothing is being held", which is every moment of a
+        # round end -- the hold belongs to the opening. See holdTheFinishedSetup.
+        "var SETUP_LAST_HELD = 0;",
         _function(tmpl, "narrateRoundEnd"),
         # AND WHATEVER WAS BEING READ, which a round end takes away: the card cannot be opened
         # over a record, so a selection left set would spring back when the record was answered.
@@ -6266,6 +6270,12 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         "var TITHE_SLOT = 'tithe';",
         "var MADE = null;",
         "function setupSowMade(){ return MADE; }",
+        # AND THE TWO THE LAST SETUP SOW GOES THROUGH. The press asks whether it is the
+        # one that ends the setup and, if it is, holds the finished count on the panel
+        # for a beat; neither has anything to say in a harness with no panel, and a
+        # prelude without them stops at a ReferenceError. See holdTheFinishedSetup.
+        "function thisSowEndsTheSetup(){ return false; }",
+        "function holdTheFinishedSetup(){ }",
         "var SENT = [];",
         "function sendDecision(kind, id){ SENT.push({kind: kind, id: id}); }",
         "function sowRefusable(){ return false; }",
@@ -18836,6 +18846,12 @@ def test_the_confirm_sounds_like_what_the_press_actually_does(tmpl, gen):
         # THE FOUR ANSWERS THE BRANCHES TURN ON, each a variable so one case can set it.
         "var MADE_SETUP = null, REFUSABLE = false, FINISHED = false, COMMITTABLE = false;",
         "function setupSowMade(){ return MADE_SETUP; }",
+        # AND THE TWO THE LAST SETUP SOW GOES THROUGH. The press asks whether it is the
+        # one that ends the setup and, if it is, holds the finished count on the panel
+        # for a beat; neither has anything to say in a harness with no panel, and a
+        # prelude without them stops at a ReferenceError. See holdTheFinishedSetup.
+        "function thisSowEndsTheSetup(){ return false; }",
+        "function holdTheFinishedSetup(){ }",
         "function liveTurnMade(){ return MADE; }",
         "function sowRefusable(){ return REFUSABLE; }",
         "function sowFinishedItself(){ return FINISHED; }",
@@ -24459,6 +24475,10 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
         "function lessMotion(){ return MOTION; }",
         "function tellNextStep(){ SAID.push('a step at a time'); }",
         "function skipTellingRoundEnd(){ SAID.push('at once'); }",
+        # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
+        # it tells anything. 0 is "nothing is being held": the hold belongs to the
+        # opening and a round end never sets it. See holdTheFinishedSetup.
+        "var SETUP_LAST_HELD = 0;",
         _function(tmpl, "narrateRoundEnd"),
         "function told(motion, round){ MOTION = motion; SAID = [];"
         "  BUILDINGS = {round: round}; ROUND_END_TOLD_FOR = null;"
