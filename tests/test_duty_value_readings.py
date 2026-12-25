@@ -7,7 +7,21 @@ import pytest
 from pilgrim.io.scenarios import load_scenario
 from pilgrim.model.actions import FullTurnAction
 from pilgrim.model.enums import EventType, TurnResolutionType
-from pilgrim.rules.transition import apply_action, duty_value_for_action, legal_actions
+from pilgrim.io.board.duty import capture_standing
+from pilgrim.io.board.refusal import CannotProject
+from pilgrim.model.actions import action_id
+from pilgrim.model.enums import DutyStrength
+from pilgrim.rules.duties import (
+    action_options_for_duty_category,
+    duty_value_and_silver_cost,
+)
+from pilgrim.rules.transition import (
+    _sown_reading_for_action,
+    apply_action,
+    duty_value_for_action,
+    legal_actions,
+    standing_after_sow,
+)
 
 _RESOLUTION_SCENARIOS = (
     "scenarios/allocation_all_special_occupied_001.json",
@@ -400,3 +414,142 @@ def test_the_duty_value_a_group_reads_is_one_answer_for_all_of_its_turns() -> No
             )
         }
         assert len(readings) == 1, f"{name} reads {readings} across one group of offers"
+
+
+# =================================================================================================
+# AND THE SAME READING FOR A TILE NOBODY IS OFFERING A TURN ON.
+#
+# `duty_value_for_action` answers for one offered turn, and a turn the engine withholds has no id
+# to ask it with -- which is exactly the case a player needs explained. A seat in MINORITY owes
+# one silver where it stands and a seat holding none is refused, so the board saw an absence and
+# could say nothing about it. Reported as duty actions that could not be selected.
+
+
+def test_standing_reports_only_the_tiles_the_sow_leaves_you_on():
+    """Falsified by a reading that answers for tiles the seat has nobody on.
+
+    A TILE YOU DO NOT STAND ON IS NOT A REFUSAL. It is not yours, which the board already draws
+    and already has words for; reporting it here would let a line meant for "you cannot afford
+    this" appear over a tile the seat was never standing on.
+
+    AND THE COUNT IS THE SOW'S, not the position's. The whole point of reading after the sow is
+    that the acolytes have moved, so a tile reported empty before the walk may be stood on after
+    it -- and the reverse.
+    """
+    scenario, offered = _offered_full_turns("scenarios/build_roads_minority_cost_001.json")
+    assert offered, "the scenario offers no whole turn to read a sow from"
+    action = offered[0]
+    standing = standing_after_sow(scenario.state, scenario.config, action)
+    assert standing, "no tile at all was reported for a sow that must land somewhere"
+
+    sown = _sown_reading_for_action(scenario.state, scenario.config, action)
+    for position, reading in standing.items():
+        assert sown.sowed_vector[position] > 0, (
+            "position %s was reported with nobody of the acting seat's on it" % position)
+        assert reading["standing"] == sown.sowed_vector[position], (
+            "the reported standing disagrees with the vector the sow left: %r" % reading)
+    for position in scenario.config.duty_positions():
+        if sown.sowed_vector[position] > 0:
+            assert position in standing, (
+                "the seat stands on position %s and it was not reported" % position)
+
+
+def test_the_standing_count_is_the_sows_and_is_not_assumed_to_be_one():
+    """Falsified by a count hard-wired to one, which most tiles happen to be.
+
+    A SOW LANDS MORE THAN ONE ACOLYTE SOMEWHERE, and the count is what a player reads to see
+    why they are outnumbered. Pinned across the sweep rather than on one scenario, because a
+    single position where every tile holds one would let an invented count pass unseen -- which
+    it did, until a mutant replaced the vector with a literal and nothing failed.
+    """
+    counts = set()
+    for path in _RESOLUTION_SCENARIOS:
+        scenario, offered = _offered_full_turns(path)
+        # EVERY DISTINCT SOW AND NOT THE FIRST ONE. A sow that drops one acolyte per tile is
+        # the common shape, so reading a single offer per scenario found nothing but ones --
+        # and a count hard-wired to 1 passed. The sows are what differ here, so they are what
+        # is walked.
+        seen_sows = set()
+        for action in offered:
+            key = (action.origin, action.route)
+            if key in seen_sows:
+                continue
+            seen_sows.add(key)
+            sown = _sown_reading_for_action(scenario.state, scenario.config, action)
+            for position, reading in standing_after_sow(
+                    scenario.state, scenario.config, action).items():
+                assert reading["standing"] == sown.sowed_vector[position], (
+                    "%s reported standing %s and the sow left %s"
+                    % (position, reading["standing"], sown.sowed_vector[position]))
+                counts.add(reading["standing"])
+    assert counts - {1}, (
+        "every tile in the sweep holds exactly one acolyte, so a count of 1 could be invented "
+        "and nothing here would see it: %r" % sorted(counts))
+
+
+def test_standing_prices_a_minority_and_leaves_the_rest_free():
+    """Falsified by a cost that does not match the rule the resolution charges.
+
+    ONE SILVER, AND ONLY WHERE OUTNUMBERED. `duty_value_and_silver_cost` is the whole rule:
+    majority is worth two and costs nothing, parity is worth one and costs nothing, minority is
+    worth one and costs one. This reading is what the board is about to say a refusal WITH, so
+    a cost of its own invention would be a sentence the engine never agreed to.
+
+    EVERY RESOLUTION THE TILE CARRIES, because Taxation reads its strength through the Customs
+    House helper while every other duty compares acolytes directly -- so one resolution standing
+    in for the rest would be a guess on the one tile where it differs.
+    """
+    seen = set()
+    for path in _RESOLUTION_SCENARIOS:
+        scenario, offered = _offered_full_turns(path)
+        if not offered:
+            continue
+        standing = standing_after_sow(scenario.state, scenario.config, offered[0])
+        for position, reading in standing.items():
+            category = scenario.config.duty_category_for_position(position)
+            carried = action_options_for_duty_category(category)
+            assert set(reading["resolutions"]) == {one.value for one in carried}, (
+                "position %s reported %r, and the tile carries %r"
+                % (position, sorted(reading["resolutions"]), sorted(o.value for o in carried)))
+            for name, priced in reading["resolutions"].items():
+                strength = DutyStrength(priced["strength"])
+                value, cost = duty_value_and_silver_cost(strength)
+                assert (priced["duty_value"], priced["silver_cost"]) == (value, cost), (
+                    "%s/%s priced at %r and the rule says %r"
+                    % (position, name, priced, (value, cost)))
+                seen.add(priced["strength"])
+    assert "minority" in seen, (
+        "no scenario in the sweep reached a minority, so the priced case is unguarded")
+
+
+def test_the_board_is_handed_the_silver_beside_the_cost():
+    """Falsified by a payload that makes the board find the silver for itself.
+
+    "CAN THIS BE PAID" IS ONE COMPARISON AND BELONGS IN ONE PLACE. The board could read the
+    seat's silver off the seat table and compare it here, and then two readings taken a beat
+    apart could disagree about a refusal the player is looking at. The cost and the purse are
+    published together so the comparison has one pair of numbers to make.
+    """
+    scenario, offered = _offered_full_turns("scenarios/build_roads_minority_cost_001.json")
+    action = offered[0]
+    said = capture_standing(
+        scenario.state, scenario.config, decision_id=action_id(action))
+    assert said["decision_id"] == action_id(action)
+    assert said["silver"] == (
+        scenario.state.player_state(scenario.state.active_player).resources.silver), (
+        "the published silver is not the acting seat's: %r" % said["silver"])
+    assert said["tiles"], "no tile was published for a sow that must land somewhere"
+    assert all(key == str(int(key)) for key in said["tiles"]), (
+        "the tiles are not keyed by board position as strings: %r" % sorted(said["tiles"]))
+
+
+def test_a_reading_is_refused_for_a_turn_this_position_does_not_offer():
+    """Falsified by a reading taken from whichever turn happens to sit in an unknown id's place.
+
+    THE ID IS MATCHED AND NOT TRUSTED, which is capture_duty's rule beside it and is here for
+    the same reason: a board that has moved on asks with an id naming no turn, and answering
+    from a different sow would explain a refusal the player is not looking at.
+    """
+    scenario, _ = _offered_full_turns("scenarios/build_roads_minority_cost_001.json")
+    with pytest.raises(CannotProject):
+        capture_standing(scenario.state, scenario.config, decision_id="no:such:turn")

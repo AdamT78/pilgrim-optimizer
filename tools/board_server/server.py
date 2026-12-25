@@ -18,6 +18,7 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /sow.json       the offer tree for this turn: every route, and every reach
     GET  /actions.json   everything that may be decided here, each with an id, and a token
     GET  /duty.json      the duty strength and value one offered turn would settle on
+    GET  /standing.json  why each tile this sow leaves you on is open to you, or is not
     POST /decide         {kind, decision_id, token?}               -- take one
     POST /record         {kind, ...}   what the board did, into this game's recording
     GET  /recordings.json  the games on disk, newest last, each with what is in it
@@ -57,6 +58,7 @@ from pilgrim.io.board import (
     CannotProject,
     capture_buildings,
     capture_duty,
+    capture_standing,
     alms_rows_that_paid,
     capture_offers,
     oblate_in_progress,
@@ -346,6 +348,18 @@ class BoardServer(ThreadingHTTPServer):
         if not decision_id:
             raise Refused("decision_id names the offered turn to read")
         return capture_duty(session.state, session.config, decision_id=decision_id)
+
+    def standing(self, decision_id: str) -> dict:
+        """Why each tile this sow leaves the seat standing on is open to it, or is not.
+
+        THE SAME SHAPE AS `/duty.json` AND FOR THE SAME REASON. A reading is derived and most
+        callers never want it, so it is asked for when a player has reached the question rather
+        than hung on every offer. The id names the sow; see capture_standing.
+        """
+        session = self.game()
+        if not decision_id:
+            raise Refused("decision_id names an offered turn whose sow to read")
+        return capture_standing(session.state, session.config, decision_id=decision_id)
 
     # ---------------------------------------------------------------- deciding
 
@@ -641,6 +655,13 @@ class BoardHandler(BaseHTTPRequestHandler):
             asked = urllib.parse.parse_qs(self.path.partition("?")[2])
             wanted = asked.get("decision_id", [""])[-1]
             self._answer(lambda: server.duty(wanted))
+        elif route == "/standing.json":
+            # WHY A TILE IS CLOSED, WHICH ONLY THE SOW CAN SAY. Read once a sow is walked, on
+            # the same terms as /duty.json above: derived, wanted by one caller at one moment,
+            # and never worth hanging on the offers themselves.
+            asked = urllib.parse.parse_qs(self.path.partition("?")[2])
+            wanted = asked.get("decision_id", [""])[-1]
+            self._answer(lambda: server.standing(wanted))
         elif route == "/transcript.json":
             self._answer(lambda: server.game().transcript.to_json())
         else:

@@ -7,7 +7,7 @@ ui/board_v2/ as long as a command-line recorder was the only caller; a served ga
 """
 
 from pilgrim.io.board.buildings import capture_buildings
-from pilgrim.io.board.duty import capture_duty
+from pilgrim.io.board.duty import capture_duty, capture_standing
 from pilgrim.io.board.seats import capture_seats
 from pilgrim.io.board.offers import (
     alms_rows_that_paid,
@@ -24,6 +24,7 @@ __all__ = [
     "CannotProject",
     "capture_buildings",
     "capture_duty",
+    "capture_standing",
     "capture_answers",
     "alms_rows_that_paid",
     "capture_offers",
