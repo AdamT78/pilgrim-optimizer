@@ -12093,6 +12093,58 @@ function liveStillOffered(ignoreWholeAnswer, skip){
   return out;
 }
 
+// WHICH TURNS THE SOW HAS REACHED, AND NOTHING NARROWER.
+//
+// "MAY I ACT HERE" IS ASKED OF EVERY TILE AT ONCE, so it cannot be asked of the turns standing
+// after a tile has been chosen: those name one tile by construction, and every other tile on the
+// board would come back unoffered the moment one was framed. The sow is the only answer that
+// cannot be taken back once Action opens -- a tile, an action, a step are all presses the player
+// may undo -- so it is the only one this narrows by.
+function sowReachedTurns(){
+  var out = [], row = null, said, i, k;
+  if (!LIVE_TURN) return out;
+  for (k = 0; k < ASKS.length; k++) if (ASKS[k].q === "walk") row = ASKS[k];
+  if (!row) return LIVE_TURN.slice();
+  said = row.read();
+  if (said === null || said === undefined) return LIVE_TURN.slice();
+  for (i = 0; i < LIVE_TURN.length; i++)
+    if (row.same((LIVE_TURN[i].answers || {}).walk, said, LIVE_TURN[i])) out.push(LIVE_TURN[i]);
+  return out;
+}
+
+// EVERY TILE-AND-ACTION PAIR THE ENGINE IS STILL OFFERING, read once.
+//
+// ONE PASS AND NOT ONE PER PICTURE, for the reason liveStillOffered gives about questions: there
+// are sixteen pictures on the board and there have been ten thousand offers at a measured
+// position, and asking each picture to walk the list would be the same read sixteen times.
+function offeredActionKeys(){
+  var out = {}, reached = sowReachedTurns(), i, a;
+  for (i = 0; i < reached.length; i++){
+    a = reached[i].answers || {};
+    if (a.tile === null || a.tile === undefined) continue;
+    out[a.tile + ":" + a.resolution] = true;
+  }
+  return out;
+}
+
+// AND WHETHER THIS ONE PICTURE IS AMONG THEM.
+//
+// ASKED OF THE ENGINE'S LIST AND NOT OF A RULE WRITTEN HERE, which is the whole point. A duty
+// action can be closed for more reasons than this board could enumerate -- nobody of yours
+// standing there, a minority silver cost the seat cannot pay, a resolution the duty does not
+// carry -- and every one of them shows up in the offers the same way: no turn names this tile
+// with this resolution. So the board asks that single question and draws the absence, rather
+// than keeping a second copy of the rules that decide it and getting one of them wrong.
+//
+// TRUE WHERE NOTHING IS BUILT BEHIND THE BOX. A picture with no engine action is not a refusal,
+// it is a control this board has not finished; greying it would say the engine turned down
+// something it was never asked.
+function actionIsOffered(keys, duty, slot){
+  var box = (dutyOf(duty) || {})[slot];
+  if (!box || !box.engineAction) return true;
+  return !!keys[sowPos(duty) + ":" + box.engineAction];
+}
+
 // AND THE ONE TURN LEFT, or null while the board is still asking.
 //
 // AND A TURN THAT MAY STOP SHORT IS MADE WHEN WHAT HAS BEEN PRESSED IS ONE OF THE TURNS ON
@@ -15333,6 +15385,8 @@ function render(){
   drawExpansion();
   markStanding();
   var info = dutyOf(framedDuty());
+  // AND WHAT THE ENGINE IS STILL OFFERING, read once for both cards rather than once per card.
+  var OFFERED = offeredActionKeys();
   ["actionA","actionB"].forEach(function(slot){
     var art = document.getElementById("art-" + slot);
     var a = info && info[slot];
@@ -15374,7 +15428,25 @@ function render(){
     // AND A PREVIEW CLAIMS NEITHER STATE. Charcoal means your people are not on the tile you
     // chose; over a tile nobody has chosen it would be answering a question that was not asked.
     art.classList.toggle("preview", !S.duty);
-    art.classList.toggle("locked", !!S.duty && !takeable(S.duty) && !!grey);
+    // AND A CARD THE ENGINE IS NOT OFFERING WEARS IT TOO, WHICH IS THE SAME SENTENCE.
+    //
+    // CHARCOAL MEANS "YOU CANNOT TAKE THIS", and standing was only ever one of the ways that
+    // becomes true. A seat OUTNUMBERED on a tile it does stand on pays one silver to act there
+    // -- duty_value_and_silver_cost, minority -- and a seat holding none cannot pay it, so the
+    // engine offers those actions to somebody else and not to them. The card went on glowing in
+    // full colour over an action no press could reach, because it was answering "are your
+    // people there" when the question it looks like it answers is "may you take this".
+    //
+    // PER CARD AND NOT PER TILE, because the two are different actions and nothing says they
+    // must be refused together. The minority cost closes both at once; the next reason need
+    // not. See actionIsOffered, which asks the engine's own list and names no rule of its own.
+    //
+    // AND STANDING IS STILL ASKED FIRST, because it is the answer in every phase where nothing
+    // is offered at all. During a sow the engine offers no action anywhere, and a board that
+    // charcoaled both cards the moment acolytes were lifted would be reporting the sow as a
+    // refusal.
+    art.classList.toggle("locked", !!S.duty && !!grey
+      && (!takeable(S.duty) || (actionPhase() && !actionIsOffered(OFFERED, S.duty, slot))));
     // AND A FRAME WITH NO ACTION OF ITS OWN IS NOT DRAWN AT ALL.
     //
     // Taxation and Allocation have one action each, so the second frame is hidden. It used to be
