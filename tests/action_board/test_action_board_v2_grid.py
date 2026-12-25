@@ -13398,16 +13398,43 @@ def test_no_rectangle_carries_a_name_any_more(tmpl):
     recorded and guarded by tests/action_board/test_action_board_v2_banners.py, because they may
     come back and a resource deleted and re-fetched comes back as a different file.
 
-    Falsify: put the `.dn` rule, the `banner()` function or the `__BANNERS__` token back.
+    THE PAGE DOES LOAD ONE FACE, and it is not that one: the duty names are set in Cormorant
+    Garamond Bold, subset to the glyphs the eight names use. That is a different fact about a
+    different part of the board, and this guard names Pirata rather than forbidding faces.
+
+    Falsify: put the `.dn` rule, the `banner()` function or the `__BANNERS__` token back; load
+    Pirata One again.
     """
     # EVERY ONE OF THESE IS A CODE FORM, not a word. The template EXPLAINS the removal in a
-    # comment that says "no @font-face here any more", and a guard asking for the bare word would
-    # fail on the sentence describing the thing it is checking for. That has happened five times
-    # on this board; `{` and `(` are what tell a rule or a function from a mention of one.
-    for gone in ("__BANNERS__", "__BANNERMETA__", "__BANNERFONT__", "@font-face{",
+    # comment, and a guard asking for the bare word would fail on the sentence describing the
+    # thing it is checking for. That has happened five times on this board; `{` and `(` are what
+    # tell a rule or a function from a mention of one.
+    for gone in ("__BANNERS__", "__BANNERMETA__", "__BANNERFONT__",
                  "function banner(", ".ban{", ".dcell .dn{"):
         assert gone not in tmpl, (
             "the page still carries %r, so a rectangle can still end up wearing a name" % gone)
+    # AND THE FACE THAT LETTERED THEM, BY NAME, WHICH IS WHAT `@font-face{` USED TO STAND IN FOR.
+    #
+    # THE PROXY OUTLIVED ITS MEANING. "No @font-face at all" was a true description of the page
+    # for as long as the banners were the only thing that had ever wanted one, and it was never
+    # the rule -- the rule is that no rectangle wears a drawn-on name in Pirata One. The duty
+    # names are set in Cormorant Garamond now, which the blanket test refused for no reason it
+    # could state, so it asks the real question instead: the banner face is not loaded.
+    #
+    # NOT LOOSENED. A page that brought the parchments back would still fail here, and it would
+    # fail on the thing that is actually wrong with it rather than on a rule it happened to trip.
+    # AND AS A CODE FORM, WHICH THIS GUARD GOT WRONG ON ITS FIRST WRITING. The paragraph above
+    # says in as many words that a bare word fails on the prose describing the thing it checks
+    # for -- and then the template gained a comment explaining where the Cormorant subset came
+    # from and why Pirata One is unrecorded, and `"Pirata" not in tmpl` went red on a sentence.
+    # Six times now. A face is LOADED by `src:url(...)` and USED by `font-family`, so those are
+    # the two places asked.
+    import re as _re
+    for decl in _re.findall(r"font-family\s*:[^;}]*", tmpl) + _re.findall(r"src\s*:[^;}]*", tmpl):
+        assert "Pirata" not in decl, (
+            "the page uses the banner face again, so a rectangle can wear a parchment "
+            "name: %r" % decl)
+    assert "__BANNERFONT__" not in tmpl
     assert BANNERS_DIR.is_dir(), (
         "the banner art has been deleted from the tree; it is meant to stay, unused and recorded")
     assert any(BANNERS_DIR.glob("*.webp")), "duty_actions/banners/ has no art left in it"
@@ -25048,13 +25075,23 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
     own map of slug to name produces exactly the right answer and this passes while the fact
     has moved home -- which it did, the first time this was run as a mutant.
 
+    AND A NAME IS WRITTEN TWO WAYS NOW, so the sweep builds two things and the same rule has
+    to hold for both: one of each per plate however often it runs, neither on the tithe frame,
+    and the drawing looked up by the duty's own slug rather than by position in a list.
+
     Falsify: write the names out here; drop the tframe guard; build the label on every sweep,
-    which stacks them and leaves the fade with two things to fade.
+    which stacks them and leaves the fade with two things to fade; key the drawing by anything
+    but the slug.
     """
     pre = "\n".join([
         "var GEO = {duties: [{slug: 'clerical', name: 'Vestry Work'},",
         "                    {slug: 'produce', name: 'Harvest'}]};",
+        # THE DRAWINGS ARE FED UNDER THE SAME TWO SLUGS AND NOTHING ELSE, so a sweep reaching
+        # for one by any other key gets nothing and the plate stays lettered.
+        "var IMAGES = {'name:clerical': 'drawn-clerical',",
+        "              'name:produce': 'drawn-produce'};",
         "var DUTY_NAMES = true;",
+        "var DUTY_NAMES_DRAWN = true;",
         "function namingThisDuty(){ return DUTY_NAMES; }",
         "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
@@ -25063,7 +25100,11 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
         "                       toggle: function(c, on){ e.on = on; }},",
-        "           querySelector: function(){ return e.kids[0] || null; }};",
+        "           querySelector: function(want){",
+        "             var hit = null;",
+        "             e.kids.forEach(function(k){",
+        "               if (('.' + k.className) === want) hit = k; });",
+        "             return hit; }};",
         "  if (parent) parent.kids.push(e);",
         "  return e; }",
         "function plate(duty, cls){",
@@ -25077,14 +25118,19 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
     ])
     got = _node(pre, "PLATES.map(function(p){"
         " return {cls: p.className, labels: p.kids.length,"
-        "         text: p.kids.map(function(k){ return k.textContent; }),"
+        "         text: p.kids.filter(function(k){ return k.className === 'dutyname'; })"
+        "                 .map(function(k){ return k.textContent; }),"
+        "         drawn: p.kids.filter(function(k){ return k.className === 'dutydrawn'; })"
+        "                 .map(function(k){ return k.src; }),"
         "         named: p.on === undefined ? null : p.on}; })")
     action, produce, frame = got
     assert action["text"] == ["Vestry Work"] and produce["text"] == ["Harvest"], (
         "the names are not the ones geometry publishes -- a page that answered 'Clerical' here "
         "is reading a table of its own: %r" % got)
-    assert action["labels"] == 1 and produce["labels"] == 1, (
-        "a label is built on every sweep, so they stack: %r" % got)
+    assert action["labels"] == 2 and produce["labels"] == 2, (
+        "a name is built on every sweep, so they stack: %r" % got)
+    assert action["drawn"] == ["drawn-clerical"] and produce["drawn"] == ["drawn-produce"], (
+        "the drawing is not the one filed under this duty's own slug: %r" % got)
     assert frame["labels"] == 0 and frame["named"] is None, (
         "the tithe frame was named, which puts a duty's name where its resource goes: %r" % got)
     assert action["named"] is True and produce["named"] is True, got
@@ -25348,3 +25394,112 @@ def test_a_press_that_was_turned_away_says_so_where_the_player_is_reading():
         "the status line never says that a press was turned away:\n%s" % line[:400])
     assert line.index("almsAskLine()") < line.index("PRESS_REFUSED"), (
         "a refusal is announced above the Alms question, which blocks the whole board")
+
+
+# =================================================================================================
+# THE SWITCH BETWEEN A LETTERED NAME AND A DRAWN ONE.
+
+
+def test_the_face_the_names_are_set_in_is_the_boards_own_and_not_the_machines():
+    """Falsified by a page that letters the duty names in whatever serif is installed.
+
+    THE FACE WAS CHOSEN OUT OF A COMPARISON and it has to be the one that arrives. A stack
+    reading `Georgia, serif` alone would draw something on every machine and the right thing on
+    none -- and the failure looks like a slightly different serif, which nobody reports.
+
+    THE FALLBACK STAYS BEHIND IT. A name in Georgia is worse than a name in Cormorant and far
+    better than no name at all, which is what a bare custom family gives you while the face is
+    loading or if it ever fails to decode.
+
+    AND THE SIZE IS NOT THE OLD ONE. Cormorant's cap height is smaller than Georgia's at the
+    same pixel size, so keeping 13px would have drawn a visibly smaller word on the same plate.
+    """
+    text = _tmpl_text()
+    assert '@font-face{' in text.replace("\n", "").replace(" ", "") or "@font-face" in text, (
+        "the page declares no face, so the names are set in whatever the machine has")
+    assert '__NAMEFACE__' in text, (
+        "the face is not filled in by the build, so it is either absent or hard-coded")
+    rule = _rule(text, ".iplate > .dutyname")
+    assert '"Duty Names"' in rule.get("font-family", ""), (
+        "the label does not ask for the board's own face: %r" % rule.get("font-family"))
+    assert "Georgia" in rule.get("font-family", ""), (
+        "the fallback is gone, so a failed decode leaves the plate blank: %r"
+        % rule.get("font-family"))
+    assert rule.get("font-size") == "17px", (
+        "the size is not the one the face was chosen at: %r" % rule.get("font-size"))
+    assert rule.get("letter-spacing") == ".7px", rule
+    assert rule.get("white-space") == "nowrap", (
+        "the longest name may wrap to a second line inside a 62px plate: %r" % rule)
+
+
+def test_exactly_one_of_the_two_names_is_ever_up():
+    """Falsified by a plate wearing both its names at once, or neither while it is naming.
+
+    THE TWO ARE BOTH BUILT AND ONE IS FADED, which is how every other pair on this board is
+    drawn -- a sweep that added and removed the element would have nothing to animate between.
+    That is also what makes "both at once" possible, so it is what this is for: the drawn name
+    sits exactly on top of the lettered one, and two gold words in one 131px box is illegible
+    rather than merely wrong.
+
+    AND NEITHER IS UP ON A PLATE THAT IS NOT NAMING, because the icons are showing there.
+    """
+    text = _tmpl_text()
+    lettered = _rule(text, ".iplate.naming:not(.gilded) > .dutyname")
+    drawn = _rule(text, ".iplate.naming.gilded > .dutydrawn")
+    assert lettered.get("opacity") == "1" and drawn.get("opacity") == "1", (
+        "one of the two names never comes up: %r / %r" % (lettered, drawn))
+    for rule in (_rule(text, ".iplate > .dutyname"), _rule(text, ".iplate > .dutydrawn")):
+        assert rule.get("opacity") == "0", (
+            "a name is up before anything has said this plate is naming: %r" % rule)
+    assert ".iplate.naming > .dutyname{opacity:1}" not in text.replace("\n", ""), (
+        "the blanket rule is still there, so the lettered name comes up under the drawn one")
+
+
+@needs_node
+def test_the_switch_moves_every_plate_or_none(tmpl, gen):
+    """Falsified by a board writing two of its names one way and six the other.
+
+    ONE SETTING, ONE BOARD. Which way a name is written is a matter of taste about the whole
+    board, not a fact about a tile -- so a sweep keying it off anything per-tile would read as
+    six tiles being wrong rather than as a setting half-applied.
+
+    AND A PLATE WITH NO DRAWING STAYS LETTERED, which the build makes unreachable and a hand
+    edited page does not. The honest answer there is the word, not a gap.
+    """
+    pre = "\n".join([
+        "var GEO = {duties: [{slug: 'clerical', name: 'Vestry Work'},",
+        "                    {slug: 'produce', name: 'Harvest'}]};",
+        "var IMAGES = {'name:clerical': 'drawn-clerical'};",
+        "var DUTY_NAMES = true;",
+        "var DUTY_NAMES_DRAWN = true;",
+        "function namingThisDuty(){ return DUTY_NAMES; }",
+        "function lookAtDuty(){ }",
+        "function el(tag, cls, css, parent){",
+        "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           addEventListener: function(){ },",
+        "           classList: {add: function(c){ e.className += ' ' + c; },",
+        "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
+        "                       toggle: function(c, on){ e.marks = e.marks || {};",
+        "                                                e.marks[c] = on; }},",
+        "           querySelector: function(want){",
+        "             var hit = null;",
+        "             e.kids.forEach(function(k){",
+        "               if (('.' + k.className) === want) hit = k; });",
+        "             return hit; }};",
+        "  if (parent) parent.kids.push(e);",
+        "  return e; }",
+        "function plate(duty){",
+        "  var p = el('div', 'iplate'); p.dataset = {duty: duty}; return p; }",
+        "var PLATES = [plate('clerical'), plate('produce')];",
+        "var document = {querySelectorAll: function(){ return PLATES; }};",
+        _function(tmpl, "markDutyNames"),
+        "markDutyNames();",
+    ])
+    got = _node(pre, "PLATES.map(function(p){ return p.marks; })")
+    drawn, lettered = got
+    assert drawn["gilded"] is True, (
+        "the duty with a drawing filed did not take it: %r" % got)
+    assert lettered["gilded"] is False, (
+        "a duty with no drawing was switched to one anyway, which draws nothing at all: %r"
+        % got)
+    assert drawn["naming"] is True and lettered["naming"] is True, got

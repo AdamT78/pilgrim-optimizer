@@ -1803,13 +1803,20 @@ def build() -> tuple[str, list]:
                            "sealGround": w[2] if w else None}
         duties[slug] = entry
 
+    # THE EIGHT DRAWN NAMES, one per duty and keyed `name:<slug>`. Read from the duties the
+    # geometry deals rather than from whatever is on disk, so a drawing filed under a slug this
+    # board does not have is an error here instead of a file nobody ever loads.
+    drawn_names = assets.duty_name_drawings(slug for slug, _name, _deg in G.DUTIES)
     page = TMPL.read_text(encoding="utf-8")
     fill = {
         "__GEOMETRY__": json.dumps(G.as_dict()),
         "__DUTIES__": json.dumps(duties),
         "__CONTROLS__": json.dumps(assets.control_text()),
         "__IMAGES__": json.dumps({**art, **cold, **charcoal, **seals, **controls, **tithe,
-                                  **engravings, **wordmark, **seasons}),
+                                  **engravings, **wordmark, **seasons, **drawn_names}),
+        # AND THE FACE THE OTHER HALF OF THAT SWITCH SETS THEM IN. Not an image, so not in the
+        # table above: it is a font, and the page declares it once in an @font-face.
+        "__NAMEFACE__": assets.names_face(),
         "__SFX__": json.dumps(sfx),
         "__BEDS__": json.dumps(beds),
         # NO __WHEEL_SVG__. The drawing is not inlined and geometry.WHEEL_ASSET is not read, so
