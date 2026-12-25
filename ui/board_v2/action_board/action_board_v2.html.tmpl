@@ -12220,6 +12220,73 @@ function sowReachedTurns(){
 // ONE PASS AND NOT ONE PER PICTURE, for the reason liveStillOffered gives about questions: there
 // are sixteen pictures on the board and there have been ten thousand offers at a measured
 // position, and asking each picture to walk the list would be the same read sixteen times.
+// THE OFFERED SET, KEPT UNTIL THE OFFERS OR THE SOW MOVE.
+//
+// ONE PREDICATE IS ONLY WORTH HAVING IF IT IS CHEAP TO ASK. boxTakeable below is asked by the
+// press, by both grey sweeps and by the card -- that is sixteen seals, nine cells, nine plates
+// and two cards in a single frame -- and walking ten thousand offers for each of them is the
+// reason the first version of this handed the map in as an argument instead. An argument is a
+// caller remembering to pass the right thing, which is the shape of fault this whole change is
+// about, so the map is cached here rather than passed around.
+//
+// INVALIDATED BY IDENTITY AND BY THE WALK, which is every way the answer can change: a new
+// position replaces LIVE_TURN wholesale, and a step of the sow moves which turns are reachable
+// without replacing anything.
+var OFFERED_KEYS = null;
+var OFFERED_FOR = null;
+
+function offeredNow(){
+  var at = WALK.leaf !== null ? WALK.leaf : WALK.at;
+  var mark = (LIVE_TURN ? LIVE_TURN.length : -1) + ":" + at + ":" + (LIVE_TURN ? "y" : "n");
+  if (OFFERED_KEYS && OFFERED_FOR === mark) return OFFERED_KEYS;
+  OFFERED_FOR = mark;
+  OFFERED_KEYS = offeredActionKeys();
+  return OFFERED_KEYS;
+}
+
+// WHETHER THIS BOX MAY BE PRESSED, WHICH IS ONE QUESTION AND USED TO BE THREE.
+//
+// THE PRESS, THE GREY AND THE REFUSAL ASKED IT SEPARATELY AND COMPOSED IT THEMSELVES. The card
+// asked standing AND the offers; the press asked standing alone; the seal's own sweep asked
+// standing alone. So a picture went charcoal over an action the press then happily selected --
+// the seal lit, the confirm stayed dark, and the board said two things at once. The ordination
+// work states the rule this breaks, in its own comment: a box that refuses and a box that looks
+// refused can never be two different sets.
+//
+// STANDING IS STILL ASKED FIRST and is still the answer in every phase where the engine offers
+// no action at all; the offers are asked only where the question is live.
+// AND WHY IT MAY NOT, IN THE SAME ONE PLACE.
+//
+// A REFUSED PRESS THAT SAYS NOTHING IS THE FAULT THIS WHOLE AREA KEEPS PRODUCING. Three of the
+// reasons already have words and reached the screen only because the press was allowed through
+// and the LINE explained afterwards -- "you have no buildings to donate" is nameLine's, and it
+// appeared because the slot had been set. Refusing the press without carrying the reason would
+// have traded a false selection for a silent one.
+//
+// THE DUTY'S OWN REASON FIRST, then the box's, then the sentence that is true of every refusal
+// and names no cause. `ordainNotNow` is reused rather than reworded: it already says the one
+// thing left to say when nothing more specific is known.
+function boxRefusal(duty, slot){
+  var box = (dutyOf(duty) || {})[slot] || {};
+  var said = outnumberedLine();
+  if (said) return said;
+  // THE TWO THE NAME QUESTION ALREADY WORDS, asked of the box rather than of what is chosen,
+  // because nothing is chosen now and that is the point.
+  if (box.engineAction === "give_alms_donate_building"
+      && !Object.keys(namedOnOffer("donated_building")).length)
+    return (box.name || "") + " \u2014 " + GEO.lines.nothingToDonate;
+  if (box.engineAction === "construct_building"
+      && !Object.keys(namedOnOffer("built")).length)
+    return (box.name || "") + " \u2014 " + GEO.lines.nothingToBuild;
+  return GEO.lines.ordainNotNow.replace("%s", box.name || "That action");
+}
+
+function boxTakeable(duty, slot){
+  if (!takeable(duty)) return false;
+  if (!actionPhase()) return true;
+  return actionIsOffered(offeredNow(), duty, slot);
+}
+
 function offeredActionKeys(){
   var out = {}, reached = sowReachedTurns(), i, a;
   for (i = 0; i < reached.length; i++){
@@ -14776,6 +14843,13 @@ function select(slot){
   // around the card can arrive here -- and it must not name a slot this duty does not have,
   // which would leave S.slot set over a turn chosenResolution() cannot read.
   if (slotSpare(slot)) return;
+  // AND THE PICTURE REFUSES WHAT ITS OWN CHARCOAL SAYS IT REFUSES. The card and the mark are
+  // two routes to one fact and this is the gate they now share; see boxTakeable.
+  if (!boxTakeable(S.duty, slot)){
+    PRESS_REFUSED = boxRefusal(S.duty, slot);
+    render();
+    return;
+  }
   // AND WHATEVER IS BEING READ STAYS BEING READ.
   //
   // IT USED TO BE TAKEN AWAY HERE AND THAT WAS A WORKAROUND FOR WHERE THE WORDS STOOD. A card
@@ -15105,6 +15179,15 @@ function pickAction(duty, slot){
   // picked your Acolytes up. The icon sits on a plate under the tile rather than in it; lifting
   // belongs to the box above the line and to nothing else.
   if (!takeable(duty)) return lookAtDuty(duty);
+  // AND AN ACTION THE ENGINE IS NOT OFFERING IS NOT CHOSEN EITHER, however firmly this seat is
+  // standing on its tile. The picture has been charcoal for this case since the cards learned
+  // to ask the offers; the press went on selecting it, lighting the seal over a turn that could
+  // never be sent. See boxTakeable, which both of them ask now.
+  if (!boxTakeable(duty, slot)){
+    PRESS_REFUSED = boxRefusal(duty, slot);
+    lookAtDuty(duty);
+    return;
+  }
   sfxWake(); sfx("select");
   // AND THE RESOURCE GOES DOWN WITH IT, for the reason select() states. This was missed when
   // select() was given the line and pickAction was not: choosing an action by its MARK left the
@@ -15567,8 +15650,6 @@ function render(){
   drawExpansion();
   markStanding();
   var info = dutyOf(framedDuty());
-  // AND WHAT THE ENGINE IS STILL OFFERING, read once for both cards rather than once per card.
-  var OFFERED = offeredActionKeys();
   ["actionA","actionB"].forEach(function(slot){
     var art = document.getElementById("art-" + slot);
     var a = info && info[slot];
@@ -15627,8 +15708,7 @@ function render(){
     // is offered at all. During a sow the engine offers no action anywhere, and a board that
     // charcoaled both cards the moment acolytes were lifted would be reporting the sow as a
     // refusal.
-    art.classList.toggle("locked", !!S.duty && !!grey
-      && (!takeable(S.duty) || (actionPhase() && !actionIsOffered(OFFERED, S.duty, slot))));
+    art.classList.toggle("locked", !!S.duty && !!grey && !boxTakeable(S.duty, slot));
     // AND A FRAME WITH NO ACTION OF ITS OWN IS NOT DRAWN AT ALL.
     //
     // Taxation and Allocation have one action each, so the second frame is hidden. It used to be
