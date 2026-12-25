@@ -11333,7 +11333,8 @@ def test_the_panel_is_told_where_the_round_end_stands(tmpl):
     # WHETHER THE READING CARRIES A SEQUENCE AT ALL, which is what the
     # question below is built on, and its own door to the steps.
     _function(tmpl, "roundEndHasSteps"),
-    panel = _code(_function(tmpl, "drawRoundPanel"))
+    # THE RECORD IS ITS OWN DRAWING NOW, so the claim is asked of the function that holds it.
+    panel = _code(_function(tmpl, "drawTheRecord"))
     assert "roundEndSteps().forEach" in panel, (
         "the panel does not draw one thing per step the reading carries:\n%s" % panel)
     assert "drawRoundBlock(" in panel, (
@@ -23747,13 +23748,18 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     Falsify: title from the phase; print the round at the opening; title the round end as setup.
     """
     text = _tmpl_text()
-    panel = _code(_function(text, "drawRoundPanel"))
+    # THE HEAD IS ITS OWN DRAWING NOW -- the title, the corner and the way past the telling.
+    panel = _code(_function(text, "drawPanelHead"))
     title = _code(_function(text, "panelTitle"))
     showing = _code(_function(text, "panelShowing"))
     assert 'ROUND_END.kind !== "setup"' in showing, (
         "what the panel is showing is not taken from the reading:\n%s" % showing)
-    assert "panelShowing()" in panel and "PANEL_OPENING" in panel, (
-        "the panel does not ask what it is showing before titling itself:\n%s" % panel)
+    # ASKED ONCE BY drawRoundPanel AND HANDED DOWN, which is why the head reads PANEL_OPENING
+    # off its argument rather than calling panelShowing a second time.
+    assert "var showing = panelShowing();" in _code(_function(text, "drawRoundPanel")), (
+        "the panel does not ask what it is showing:\n%s" % panel)
+    assert "PANEL_OPENING" in panel and "panelShowing()" not in panel, (
+        "the head asks what the panel is showing instead of being told:\n%s" % panel)
     assert '"Setup phase"' in title, (
         "the panel has no title for a game that has not started a round:\n%s" % title)
     # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
@@ -24166,7 +24172,7 @@ def test_a_step_not_yet_told_is_hidden_and_not_left_out(tmpl):
     text = _tmpl_text()
     block = _code(_function(text, "drawRoundBlock"))
     assert '" untold"' in block, "a step not yet told is not marked:\n%s" % block
-    panel = _code(_function(text, "drawRoundPanel"))
+    panel = _code(_function(text, "drawTheRecord"))
     assert "roundEndSteps().forEach" in panel, (
         "the panel no longer draws every step it was given")
     assert "slice(" not in panel, (
@@ -24897,8 +24903,11 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
     Falsify: draw the head and the card together; leave the panel's ground showing through;
     build the card anywhere but the panel's own box.
     """
+    # THE HEAD IS A CALL AND NO LONGER A RUN OF MARKUP, so the claim is about the order of the
+    # calls -- which is what it always meant. The card's branch must come first AND end the
+    # drawing, or the head is built underneath it.
     drawn = _code(_function(tmpl, "drawRoundPanel"))
-    head = drawn.index('el("span", "rptitle"')
+    head = drawn.index("drawPanelHead(box, showing);")
     branch = drawn.index("if (showing === PANEL_CARD){")
     assert branch < head, (
         "the panel builds its own head before asking whether a card is what it is showing, so "
@@ -24906,6 +24915,10 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
     assert "return;" in drawn[branch:head], (
         "the card branch does not end the drawing, so the head is built underneath it:\n%s"
         % drawn[branch:head])
+    # AND THE HEAD ITSELF STILL BUILDS THE TITLE, which is what makes the order above mean
+    # anything: a drawPanelHead that had stopped titling would pass this and say nothing.
+    assert 'el("span", "rptitle"' in _code(_function(tmpl, "drawPanelHead")), (
+        "the head no longer carries the title, so the order asserted above says nothing")
     # ---- AND IT IS HANDED THE PANEL'S OWN BOX. That box places the card's presses and is what
     # the word-size check measures every building against; a second answer here would put the
     # hire press somewhere the fit check never looked.
@@ -26057,7 +26070,7 @@ def test_a_finished_record_has_nothing_left_to_skip(tmpl):
     for name in ("skipTellingRoundEnd",):
         assert "if (!stillTelling()) return;" in _code(_function(text, name)), (
             "%s can run with nothing left to skip" % name)
-    assert "if (stillTelling()){" in _code(_function(text, "drawRoundPanel")), (
+    assert "if (stillTelling()){" in _code(_function(text, "drawPanelHead")), (
         "the Skip control is drawn by a question other than whether there is anything to skip")
     assert 'e.key === "Escape" && stillTelling()' in text, (
         "Escape asks something other than whether a telling is running, which is how it came "
@@ -26103,5 +26116,73 @@ def test_the_steps_of_a_reading_are_reached_through_one_door(tmpl):
     drawn = _code(_function(text, "drawRoundPanel"))
     assert "var showing = panelShowing();" in drawn, (
         "the panel does not ask what it is showing:\n%s" % drawn[:300])
-    assert "roundEndHasSteps()" not in drawn, (
-        "the panel re-derives what it is showing beside the answer it was given:\n%s" % drawn)
+    # AND THE FOUR DRAWINGS BELOW IT ARE TOLD, NOT ASKING. One answer, handed down.
+    for name in ("drawRoundPanel", "drawPanelHead", "drawTheRecord"):
+        body = _code(_function(text, name))
+        assert "roundEndHasSteps()" not in body, (
+            "%s re-derives what the panel is showing beside the answer it was given:\n%s"
+            % (name, body))
+    for name in ("drawPanelHead", "drawTheRecord"):
+        assert "panelShowing()" not in _code(_function(text, name)), (
+            "%s asks what the panel is showing instead of being told by the one caller that "
+            "already knows" % name)
+
+
+def test_the_panel_picks_a_drawing_and_draws_nothing_itself(tmpl):
+    """Falsified by a drawRoundPanel that goes back to doing the drawing.
+
+    IT WAS FOUR DRAWINGS BEHIND ONE NAME. A card, a record, the opening and the round's
+    standing facts, dispatched by early returns, with the first third of the function applying
+    to three of its four jobs -- so the ORDER of the code was the dispatch, and a reader had to
+    hold that to see either the card's case or the facts'.
+
+    THE SPLIT IS NOT COSMETIC, IT IS WHAT MAKES THE ORDER SAYABLE. "The card is the one state
+    drawn without a head" is now a line of this function rather than a fact about where a
+    `return` happens to sit between two runs of markup.
+
+    Falsify: build the head inside the dispatcher; draw the blocks here; ask panelShowing twice.
+    """
+    text = _tmpl_text()
+    body = _code(_function(text, "drawRoundPanel"))
+    for name in ("thePanelBox()", "panelShowing()", "drawBuildingCard(", "drawPanelHead(",
+                 "drawStandingFacts(", "drawTheRecord("):
+        assert body.count(name) == 1, (
+            "%s is reached %d times from the dispatcher, which should name each drawing once:"
+            "\n%s" % (name, body.count(name), body))
+    # AND IT BUILDS NOTHING BUT THE ONE WRAPPER THE FACTS ARE DRAWN INTO. Everything else is a
+    # call; markup here would be a fifth drawing nobody named.
+    built = [ln.strip() for ln in body.split("\n")
+             if 'el("' in ln and not ln.strip().startswith("//")]
+    assert built == ['drawStandingFacts(el("div", "rprest", null, box));'], (
+        "the dispatcher builds markup of its own:\n%s" % "\n".join(built))
+
+
+def test_a_column_too_narrow_for_the_panel_gets_no_panel(tmpl):
+    """Falsified by a box built at a width the board cannot show it at.
+
+    THE FREE COLUMN IS A BUILD INPUT AND MOVES WITH THE SLIDERS, so the panel's own box is
+    asked for on every draw rather than measured once. Null rather than an unplaced box: a
+    caller handed one would draw a whole panel nobody can see, and the record's five blocks
+    would split their columns against a negative width.
+    """
+    said = _node("\n".join([
+        "var GEO = {column: {inset: 12}, panel: {y: 40, height: 247}};",
+        "var FREE = 0;",
+        "function freeColumnWidth(){ return FREE; }",
+        "function px(n){ return n + 'px'; }",
+        "var MADE = null;",
+        "function el(tag, cls, style){ MADE = {tag: tag, cls: cls, style: style,"
+        "  setAttribute: function(){}}; return MADE; }",
+        _function(tmpl, "thePanelBox"),
+        "function at(free){ FREE = free; MADE = null; var box = thePanelBox();"
+        "  return {gotABox: box !== null, width: MADE && MADE.style.width}; }",
+    ]), "({"
+        " none: at(0), exactlyTheInsets: at(24), oneOver: at(25), roomy: at(600)})")
+    assert said["none"]["gotABox"] is False, (
+        "a panel is built into a column with no room at all: %s" % said)
+    assert said["exactlyTheInsets"]["gotABox"] is False, (
+        "a panel is built at exactly its own two insets, which leaves it no width: %s" % said)
+    assert said["oneOver"] == {"gotABox": True, "width": "1px"}, (
+        "the first width that fits does not produce a box one pixel wide: %s" % said)
+    assert said["roomy"] == {"gotABox": True, "width": "576px"}, (
+        "the box does not take the free column less both insets: %s" % said)

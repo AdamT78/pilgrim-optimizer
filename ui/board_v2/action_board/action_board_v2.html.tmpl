@@ -7679,10 +7679,14 @@ function seasonGround(){
 // RUNNING IT CARRIES THE RULEBOOK'S FIVE STEPS and whatever they have to ask. The engine does
 // not publish a round end to this page yet, so ROUND_END is null and the panel is dormant; the
 // shape below is what it fills when it does.
-function drawRoundPanel(){
-  unbuild("#roundpanel");
+// THE PANEL'S OWN BOX, OR NOTHING WHERE THE COLUMN IS TOO NARROW TO HOLD ONE.
+//
+// THE FREE COLUMN IS A BUILD INPUT AND MOVES WITH THE SLIDERS, so this is asked on every draw
+// rather than measured once. Null rather than an unplaced box: a caller that drew into one
+// would be drawing a panel nobody can see.
+function thePanelBox(){
   var free = freeColumnWidth();
-  if (free <= 2 * GEO.column.inset) return;
+  if (free <= 2 * GEO.column.inset) return null;
   var P = GEO.panel;
   var box = el("div", "rpanel", {left: px(GEO.column.inset - free),
                                  width: px(free - 2 * GEO.column.inset),
@@ -7690,33 +7694,28 @@ function drawRoundPanel(){
   box.id = "roundpanel";
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "End of round");
+  return box;
+}
 
-  // WHICH OF THE TWO THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
-  // at, so the reading says which it is rather than the page guessing from a phase that cannot
-  // tell them apart. Dormant is a round being played, and the title is the round end's.
-  var showing = panelShowing();
-  // A CARD FILLS THE WHOLE PANEL, HEAD AND ALL. The building's name stands where the round's
-  // does and the x stands where Skip does, because what is on screen is one object: a panel
-  // carrying a round's title over a building's words would be two titles in a box 247 tall.
-  if (showing === PANEL_CARD){
-    drawBuildingCard(box, panelBox());
-    return;
-  }
-  var opening = showing === PANEL_OPENING;
-
-  // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
-  // state instead -- "End of round" over the record, nothing over the standing facts -- and the
-  // round went in the corner opposite. Naming the round here is what let the board stop drawing
-  // a round counter of its own: one fact, one home, and the state is what the panel is DOING
-  // with that round, which is what the corner says now.
+// THE GROUND, THE TITLE, THE CORNER AND THE WAY PAST THE TELLING.
+//
+// GIVEN WHAT THE PANEL IS SHOWING RATHER THAN ASKING AGAIN. panelShowing is the one answer and
+// this is one of its readers; a second call here would be a second chance to disagree with the
+// caller about which of four things is on the panel.
+function drawPanelHead(box, showing){
   // THE SEASON'S OWN GROUND, WHEN THERE IS ONE. Four pictures, one per season, and not one of
   // them is required: a season with nothing filed leaves the panel the dark ground it has
   // always had. See bundled_seasons in board_assets.py, which says the same from the other end.
   var ground = seasonGround();
   if (ground) el("div", "rpground", {backgroundImage: "url(" + ground + ")"}, box);
 
+  // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
+  // state instead -- "End of round" over the record, nothing over the standing facts -- and the
+  // round went in the corner opposite. Naming the round here is what let the board stop drawing
+  // a round counter of its own: one fact, one home, and the state is what the panel is DOING
+  // with that round, which is what the corner says now.
   var head = el("div", "rphead", null, box);
-  el("span", "rptitle", null, head).textContent = panelTitle(opening);
+  el("span", "rptitle", null, head).textContent = panelTitle(showing === PANEL_OPENING);
   // AND THE CORNER CARRIES THE SEASON'S CLOCK WHILE THE ROUND IS PLAYED AND THE STATE WHILE IT
   // IS TOLD. The two never want the line at once: a round end being recounted has no use for
   // how many rounds the season has left, and a round being played is not an end of round.
@@ -7732,15 +7731,49 @@ function drawRoundPanel(){
     skip.textContent = "Skip";
     skip.onclick = skipTellingRoundEnd;
   }
+}
 
+// THE RECORD ITSELF: ONE BLOCK PER STEP, ALL OF THEM, LAID OUT AT ONCE.
+//
+// AND THE UNTOLD ONES HIDDEN RATHER THAN LEFT OUT -- see drawRoundBlock. Five blocks split into
+// two columns, so building them as they are told would re-split the columns on every beat and
+// the eye would read the panel rearranging itself rather than a round end being told.
+function drawTheRecord(box){
+  var rec = el("div", "rprec", null, box);
+  rec.id = "roundrec";
+  roundEndSteps().forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+}
+
+// WHICH OF THE FOUR THINGS THIS PANEL HOLDS, AND NOTHING ELSE.
+//
+// IT WAS FOUR DRAWINGS BEHIND ONE NAME, dispatched by early returns, with the first third of
+// the function applying to three of its four jobs. The card's branch had to come before the
+// head was built and the facts' branch after it, so the order of the drawing WAS the dispatch
+// and a reader had to hold that in their head to see either.
+//
+// A CARD FILLS THE WHOLE PANEL, HEAD AND ALL. The building's name stands where the round's does
+// and the x stands where Skip does, because what is on screen is one object: a panel carrying a
+// round's title over a building's words would be two titles in a box 247 tall. So the card is
+// the one state that is drawn WITHOUT drawPanelHead, which is now something this function says
+// rather than something the reader works out from where the return is.
+function drawRoundPanel(){
+  unbuild("#roundpanel");
+  var box = thePanelBox();
+  if (!box) return;
+  // WHICH OF THE FOUR THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
+  // at, so the reading says which it is rather than the page guessing from a phase that cannot
+  // tell them apart. Asked once, here, and handed to whichever drawing needs it.
+  var showing = panelShowing();
+  if (showing === PANEL_CARD){
+    drawBuildingCard(box, panelBox());
+    return;
+  }
+  drawPanelHead(box, showing);
   if (showing === PANEL_FACTS){
     drawStandingFacts(el("div", "rprest", null, box));
     return;
   }
-
-  var rec = el("div", "rprec", null, box);
-  rec.id = "roundrec";
-  roundEndSteps().forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+  drawTheRecord(box);
 }
 
 // WHAT THE PANEL IS ABOUT, WHICH IS A ROUND AND NOT A STATE.
