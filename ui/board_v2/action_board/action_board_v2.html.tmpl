@@ -6313,7 +6313,7 @@ function almsDiscSize(R, seats){
 // NULL IS THE ORDINARY ANSWER -- no telling running, no season this round, or the step already
 // told -- and the table draws what the position says.
 function almsNotYetTold(){
-  if (!aTellingHasBegun() || ROUND_END_PLACED) return null;
+  if (!aTellingHasBegun() || TELLING.placed) return null;
   var steps = roundEndSteps(), i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
@@ -6333,7 +6333,7 @@ function almsNotYetTold(){
 //
 // NULL IS THE ORDINARY ANSWER: nothing being told, no season this round, or the clearing done.
 function almsDiscsHeld(){
-  if (!aTellingHasBegun() || ROUND_END_CLEARED) return null;
+  if (!aTellingHasBegun() || TELLING.cleared) return null;
   var steps = roundEndSteps(), i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
@@ -7231,35 +7231,67 @@ var ALMS_PLACE_MS = 500;
 // end looks like, and one of them can be retuned without the other.
 var ALMS_CLEAR_MS = 500;
 
-// HOW MANY OF THE BOOK'S STEPS HAVE BEEN TOLD. Null is not telling: the whole reading is drawn at
-// once, which is what a board arriving at a position already past a round end should show.
-var ROUND_END_TOLD = null;
-var ROUND_END_TIMER = null;
-// AND WHETHER THE ALMS FIGURE HAS BEEN PUT DOWN, which is not "has its step been told".
+// A TELLING, WHICH IS ONE THING AND WAS SEVEN VARIABLES.
 //
-// IT WAS THE STEP, AND THE FIGURE APPEARED WITH THE LINE. Half a beat later was asked for, and a
-// count of told steps cannot say "told, but not yet placed" -- so the putting down is its own
-// fact with its own timer, and the table asks for that rather than for the count.
-var ROUND_END_PLACED = false;
-var ALMS_TIMER = null;
-// AND WHETHER THE TRACK HAS BEEN CLEARED, which is a season end's other movement.
+// NULL IS NOT TELLING -- the whole reading is drawn at once, which is what a board arriving at a
+// position already past a round end should show. That sentence used to be true of a count, and
+// the other six facts about the same telling were kept beside it: a flag and a timer for the
+// figure, a flag and a timer for the track, a timer for the beat, and the round it all belonged
+// to. Seven names, each advanced by a different line and put back in a different place, and
+// adding a fifth thing that moves during a round end meant another flag, another timer, another
+// line in stopTelling, and another chance to forget one.
 //
-// IT CLEARS EVERY SEASON AND PLACES A FIGURE ONLY SOMETIMES, so the two are not one flag: a season
-// end with an empty abbey clears the track and puts nothing down.
-var ROUND_END_CLEARED = false;
-var CLEAR_TIMER = null;
-// AND WHICH ROUND'S END HAS BEEN TOLD, so that answering a question inside one does not start it
-// over from the cap.
+// WHAT IT HOLDS:
 //
-// A ROUND END IS SEVERAL DECISIONS AND ONE TELLING. The Confession Box is asked of every seat that
-// can reach one, each answer is a press, and each press comes back with the same round end one
-// step further on. Told again each time, the record wound back to the first block and the groups
-// walked a second time over a board where they had already arrived.
-//
-// THE ROUND IS WHAT NAMES IT. The Ship advances once, inside the sequence, so every pause of one
-// round end reads the same round and the next round end reads another. Null while none has been
-// told, and for the opening, which has no round and is told once by construction.
-var ROUND_END_TOLD_FOR = null;
+//   told      how many of the book's steps have been told
+//   placed    whether the Alms figure has been put down, which is NOT "has its step been told":
+//             the figure arrives half a beat after the line, and a count of told steps cannot
+//             say "told, but not yet placed"
+//   cleared   whether the track has been cleared, which is a season end's OTHER movement -- it
+//             clears every season and places a figure only sometimes, so the two are not one
+//             flag
+//   forRound  which round's end this is, so that answering a question inside one does not start
+//             it over. A round end is several decisions and one telling: the Confession Box is
+//             asked of every seat that can reach one, each answer is a press, and each press
+//             comes back with the same round end one step further on. The Ship advances once,
+//             inside the sequence, so every pause of one round end reads the same round.
+//   beat      the pending next-step timer, OR NULL. It nulls itself when it fires -- which is
+//             the whole reason it is named rather than pooled: the old ROUND_END_TIMER kept the
+//             id of a timer that had fired long ago, so the variable whose name meant "a beat is
+//             pending" answered yes over a telling that had finished. Measured.
+//   later     the one-shot timers a step sets going -- the figure, the track -- cleared wholesale
+//             rather than one named line each. A new thing that moves during a round end is
+//             pushed onto this and stopTelling needs no new line.
+var TELLING = null;
+
+// AND THE PROGRESS, READ SAFELY FROM WHEREVER. Zero rather than null where nothing is being told,
+// because every reader of it is a comparison and each was writing its own floor.
+function toldSoFar(){
+  return TELLING ? TELLING.told : 0;
+}
+
+// A TELLING STARTED, WHICH IS THE ONLY PLACE ONE COMES INTO BEING.
+function beginTelling(forRound){
+  stopTelling();
+  TELLING = {told: 0, placed: false, cleared: false, forRound: forRound,
+             beat: null, later: []};
+  return TELLING;
+}
+
+// THE NEXT BEAT, WHICH FORGETS ITSELF WHEN IT ARRIVES. See TELLING.beat.
+function afterTheBeat(ms, then){
+  if (!TELLING) return;
+  TELLING.beat = setTimeout(function(){
+    if (TELLING) TELLING.beat = null;
+    then();
+  }, ms);
+}
+
+// AND SOMETHING A STEP SET GOING, which the telling will put a stop to if it ends first.
+function laterInTheTelling(ms, then){
+  if (!TELLING) return;
+  TELLING.later.push(setTimeout(then, ms));
+}
 
 // HOW LONG A SEAT HAS TO ANSWER THE CONFESSION BOX, and what happens when it runs out.
 //
@@ -7323,11 +7355,11 @@ function roundEndHasSteps(){
 //
 // SO THEY ARE TWO NAMES NOW, each true on its own and neither needing a clause at the call site.
 function aTellingHasBegun(){
-  return ROUND_END_TOLD !== null;
+  return TELLING !== null;
 }
 
 function stillTelling(){
-  return ROUND_END_TOLD !== null && ROUND_END_TOLD < roundEndSteps().length;
+  return TELLING !== null && TELLING.told < roundEndSteps().length;
 }
 
 // AND A TELLING BELONGS TO THE READING IT WAS TOLD FROM.
@@ -7344,18 +7376,16 @@ function stillTelling(){
 // took the reading away. Reported from play twice, as two faults, and it is one.
 function forgetTheTelling(){
   stopTelling();
-  ROUND_END_TOLD = null;
-  ROUND_END_TOLD_FOR = null;
-  ROUND_END_PLACED = false;
-  ROUND_END_CLEARED = false;
+  TELLING = null;
 }
 
 function stopTelling(){
-  if (ROUND_END_TIMER !== null){ clearTimeout(ROUND_END_TIMER); ROUND_END_TIMER = null; }
-  // AND THE FIGURE'S OWN WAIT, which is not the beat's. A telling stopped between the line and
-  // the figure would otherwise put one down on a board that had moved on.
-  if (ALMS_TIMER !== null){ clearTimeout(ALMS_TIMER); ALMS_TIMER = null; }
-  if (CLEAR_TIMER !== null){ clearTimeout(CLEAR_TIMER); CLEAR_TIMER = null; }
+  if (!TELLING) return;
+  if (TELLING.beat !== null){ clearTimeout(TELLING.beat); TELLING.beat = null; }
+  // AND EVERYTHING A STEP SET GOING, which is not the beat. A telling stopped between the line
+  // and the figure would otherwise put one down on a board that had moved on -- and this is a
+  // list rather than two named lines so that the next such thing needs nothing here at all.
+  while (TELLING.later.length) clearTimeout(TELLING.later.pop());
 }
 
 // THE WHOLE OF IT, AT ONCE, WITH EVERY FIGURE WHERE THE ENGINE PUT IT.
@@ -7365,7 +7395,7 @@ function stopTelling(){
 // are there and the telling was only catching the board up.
 function skipTellingRoundEnd(){
   if (!stillTelling()) return;
-  report("pressed", {control: "skip", told: ROUND_END_TOLD,
+  report("pressed", {control: "skip", told: toldSoFar(),
                      of: roundEndSteps().length});
   // THE MOVEMENT IS STOPPED AND FINISHED, which is the half of a skip that is its own. A walk
   // left mid-stride is a figure between two tiles, which is not a position the rules have, and a
@@ -7428,10 +7458,11 @@ function roundEndRound(){
 // THE WHOLE OF IT TOLD, WITHOUT TELLING IT AGAIN -- every block shown, the figure down, the track
 // clear, and nothing on the board moved, because the board is already where the position put it.
 function roundEndStandsTold(){
+  var it = TELLING || beginTelling(roundEndRound());
   stopTelling();
-  ROUND_END_TOLD = roundEndSteps().length;
-  ROUND_END_PLACED = true;
-  ROUND_END_CLEARED = true;
+  it.told = roundEndSteps().length;
+  it.placed = true;
+  it.cleared = true;
   drawRoundPanel();
   drawGrid();
 }
@@ -7466,20 +7497,21 @@ function narrateRoundEnd(){
   // THE SAME ROUND END, ONE ANSWER FURTHER ON. Only the question in the last block has changed;
   // everything above it was told when the sequence arrived and is still true.
   var round = roundEndRound();
-  if (steps.length && round !== null && round === ROUND_END_TOLD_FOR){
+  if (steps.length && round !== null && TELLING && round === TELLING.forRound){
     roundEndStandsTold();
     return;
   }
-  ROUND_END_TOLD_FOR = round;
   if (!steps.length){
     // NOTHING TO TELL AND SOMETHING MAY STILL HAVE MOVED. A round end the board is handed after
     // the fact carries its movements and no sequence to hang them on.
+    // AND THE TELLING STILL BEGINS, with nothing in it. It is how the round is remembered:
+    // the pause above asks whether THIS round end has been told, and a reading handed over
+    // after the fact must not be walked a second time when the next answer arrives.
+    beginTelling(round);
     walkTheFigures(roundEndWalks());
     return;
   }
-  ROUND_END_TOLD = 0;
-  ROUND_END_PLACED = false;
-  ROUND_END_CLEARED = false;
+  beginTelling(round);
   standTheMerchantBack();
   // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
   // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
@@ -7495,21 +7527,21 @@ function narrateRoundEnd(){
 
 function tellNextStep(){
   var steps = roundEndSteps();
-  if (ROUND_END_TOLD === null || ROUND_END_TOLD >= steps.length){
-    ROUND_END_TOLD = steps.length;
+  if (!TELLING || TELLING.told >= steps.length){
+    if (TELLING) TELLING.told = steps.length;
     drawRoundPanel();
     drawGrid();
     return;
   }
-  var step = steps[ROUND_END_TOLD];
-  ROUND_END_TOLD += 1;
+  var step = steps[TELLING.told];
+  TELLING.told += 1;
   drawRoundPanel();
   // AND THE BOARD, because a step can put something on it. Every beat rather than only the beat
   // that matters: a predicate here would be a second statement of which step places a figure, and
   // a telling is five frames.
   drawGrid();
   tellWhatMoved(step, function(){
-    ROUND_END_TIMER = setTimeout(tellNextStep, ROUND_END_BEAT);
+    afterTheBeat(ROUND_END_BEAT, tellNextStep);
   });
 }
 
@@ -7528,7 +7560,7 @@ function tellWhatMoved(step, done){
     // tile the position had all along.
     if (part.key === "merchant_advance" && part.spoke && part.from && MERCHANT.src){
       if (departMerchant()){
-        ROUND_END_TIMER = setTimeout(done, ROUND_END_WAGON);
+        afterTheBeat(ROUND_END_WAGON, done);
         return;
       }
       landTheMerchant();
@@ -7536,20 +7568,20 @@ function tellWhatMoved(step, done){
   }
   // THE ALMS FIGURE, HALF A BEAT AFTER THE LINE THAT PUT IT THERE -- and not waited on, because
   // the groups walk from the same step and the figure is put down while they are still standing.
-  if (!ROUND_END_PLACED && _placesTheFigure(step)){
-    ALMS_TIMER = setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS);
+  if (!TELLING.placed && _placesTheFigure(step)){
+    laterInTheTelling(ALMS_PLACE_MS, putTheAlmsFigureDown);
   }
   // AND THE TRACK CLEARED AFTER IT. Timed from the figure rather than chained to it, because a
   // season end that places no figure still clears the track and would otherwise wait for ever.
-  if (!ROUND_END_CLEARED && _clearsTheDiscs(step)){
-    CLEAR_TIMER = setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS);
+  if (!TELLING.cleared && _clearsTheDiscs(step)){
+    laterInTheTelling(ALMS_PLACE_MS + ALMS_CLEAR_MS, clearTheAlmsDiscs);
   }
   // AND THE NEUTRAL GROUPS, after a beat -- long enough that the figure is down before the first
   // acolyte lifts, which is the order the rules resolve them in.
   if (roundEndWalks().length && _tellsTheWalks(step)){
-    ROUND_END_TIMER = setTimeout(function(){
+    afterTheBeat(ROUND_END_BEAT, function(){
       walkTheFigures(roundEndWalks(), done);
-    }, ROUND_END_BEAT);
+    });
     return;
   }
   done();
@@ -7560,9 +7592,8 @@ function tellWhatMoved(step, done){
 // THE SAME CUE AS THE WALK'S OWN LANDING, and the sow's: this IS one acolyte being put down on a
 // space, and a second voice for it would be the board claiming the three are different things.
 function putTheAlmsFigureDown(){
-  ALMS_TIMER = null;
-  if (ROUND_END_PLACED) return;
-  ROUND_END_PLACED = true;
+  if (!TELLING || TELLING.placed) return;
+  TELLING.placed = true;
   drawGrid();
   sfx("place");
 }
@@ -7573,9 +7604,8 @@ function putTheAlmsFigureDown(){
 // track going back to nothing is a board being wiped, and a second cue half a second after the
 // first would read as two acolytes rather than one.
 function clearTheAlmsDiscs(){
-  CLEAR_TIMER = null;
-  if (ROUND_END_CLEARED) return;
-  ROUND_END_CLEARED = true;
+  if (!TELLING || TELLING.cleared) return;
+  TELLING.cleared = true;
   drawGrid();
 }
 
@@ -7927,7 +7957,7 @@ function drawRoundBlock(rec, step, index){
 
   // A STEP THE TELLING HAS NOT REACHED IS LAID OUT AND NOT SHOWN, so the two columns are split
   // once and nothing moves as the round end is told. See .rpblock.untold.
-  var untold = aTellingHasBegun() && index >= ROUND_END_TOLD;
+  var untold = aTellingHasBegun() && index >= toldSoFar();
   var block = el("div", "rpblock"
                  + (untold ? " untold" : "")
                  + (step.state === "live" ? " live" : "")
