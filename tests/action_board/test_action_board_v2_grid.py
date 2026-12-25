@@ -4186,7 +4186,10 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
         # it tells anything. 0 is "nothing is being held", which is every moment of a
         # round end -- the hold belongs to the opening. See holdTheFinishedSetup.
-        "var SETUP_LAST_HELD = 0;",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
         _function(tmpl, "narrateRoundEnd"),
         # AND WHATEVER WAS BEING READ, which a round end takes away: the card cannot be opened
         # over a record, so a selection left set would spring back when the record was answered.
@@ -23450,6 +23453,9 @@ def _record_prelude(tmpl: str) -> str:
         # NOTHING BEING TOLD, which for these is the whole of the telling's state: they ask
         # what a block SAYS, and a telling is what decides when it is shown.
         "var TELLING = null;",
+        # AND NOTHING HELD. The opening's finished count is the one thing that reads a block
+        # differently from what the reading says; these guards are about the reading.
+        "function holdingTheFinishedSetup(){ return false; }",
         _function(tmpl, "roundEndSteps"),
         _function(tmpl, "toldSoFar"),
         _function(tmpl, "aTellingHasBegun"),
@@ -24565,7 +24571,10 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
         # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
         # it tells anything. 0 is "nothing is being held": the hold belongs to the
         # opening and a round end never sets it. See holdTheFinishedSetup.
-        "var SETUP_LAST_HELD = 0;",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
         # THE ONE DOOR TO THE READING'S STEPS, which the function below now goes
         # through. A harness lifting the caller and not this stops at a ReferenceError.
         _function(tmpl, "roundEndSteps"),
@@ -26368,7 +26377,10 @@ def test_a_round_end_with_no_steps_is_remembered_without_being_told(tmpl):
         "function roundEndWalks(){ return [{step: 1}]; }",
         "function skipTellingRoundEnd(){ SAID.push('skipped'); }",
         "function shownRound(){ return BUILDINGS.round; }",
-        "var SETUP_LAST_HELD = 0;",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
         _function(tmpl, "roundEndSteps"),
         _function(tmpl, "aTellingHasBegun"),
         _function(tmpl, "stillTelling"),
@@ -26401,3 +26413,97 @@ def test_a_round_end_with_no_steps_is_remembered_without_being_told(tmpl):
         % said["second"])
     assert said["second"]["forRound"] == 9, (
         "the round stopped being remembered across arrivals: %s" % said["second"])
+
+
+def test_the_finished_setup_is_shown_without_writing_on_the_reading(tmpl):
+    """Falsified by the page editing the count the engine published.
+
+    THE LAST PRESS OF A SETUP IS THE PRESS THAT ENDS IT. The position that press produces says
+    one of two seats have sown -- the count is true of the moment it was published -- and the
+    panel is taken away before the total it has been counting towards ever appears. A two
+    player game read "1 of 2 seats sown" and then changed to Round 1. The hold is one second
+    of the number nobody ever saw.
+
+    IT USED TO BE SHOWN BY MOVING THE READING: `part.done = part.of; part.who = null`, the page
+    writing on the engine's answer so the drawing would find what the board wished were there.
+    It worked, and it was the one place in this panel that wrote on data it does not own. The
+    reading is left alone now and the drawing asks whether the hold is on.
+
+    AND THE HOLD IS A TIME, NOT A FLAG. The redraw that lifts it is a timer and a timer can be
+    cancelled; a hold that outlived its own lifting would leave the panel on the opening for
+    the rest of the game. A deadline expires whether its timer arrives or not.
+
+    Falsify: write the count into the part; keep the waiting seat under a finished sow; hold
+    with a flag; leave the wait outside the telling where nothing can cancel it.
+    """
+    text = _tmpl_text()
+    held = _code(_function(text, "holdTheFinishedSetup"))
+    # ---- RUN, AND THE READING LOOKED AT AFTERWARDS. Reading the source for `part.done` pins a
+    # spelling: a mutation that reached the same part by another route survived that check and
+    # was caught only by this.
+    untouched = _node("\n".join([
+        "var SETUP_LAST_MS = 1000, TELLING = null, DREW = 0;",
+        "var ROUND_END = {kind: 'setup', steps: [{parts: ["
+        "   {key: 'setup_sow', done: 1, of: 2, who: 'player_two'}]}]};",
+        "function stopTelling(){} function drawRoundPanel(){ DREW += 1; }",
+        "function roundEndRound(){ return null; }",
+        "function setTimeout(){ return 1; }",
+        _function(tmpl, "setupSowPart"),
+        _function(tmpl, "beginTelling"),
+        _function(tmpl, "laterInTheTelling"),
+        _function(tmpl, "holdingTheFinishedSetup"),
+        _function(tmpl, "holdTheFinishedSetup"),
+        "function run(){ var before = JSON.stringify(ROUND_END);"
+        "  holdTheFinishedSetup();"
+        "  return {reading: JSON.parse(JSON.stringify(ROUND_END)),"
+        "          unchanged: JSON.stringify(ROUND_END) === before,"
+        "          holding: holdingTheFinishedSetup(), drew: DREW,"
+        "          waits: TELLING.later.length}; }",
+    ]), "run()")
+    assert untouched["unchanged"] is True, (
+        "the hold edited the reading the engine published: %s" % untouched["reading"])
+    assert untouched["reading"]["steps"][0]["parts"][0] == {
+        "key": "setup_sow", "done": 1, "of": 2, "who": "player_two"}, untouched["reading"]
+    assert untouched["holding"] is True, "the hold did not come on: %s" % untouched
+    assert untouched["drew"] == 1, "the hold did not draw the held beat: %s" % untouched
+    assert untouched["waits"] == 1, (
+        "the hold's own wait is not held by the telling: %s" % untouched)
+    assert "heldUntil = Date.now() + SETUP_LAST_MS" in held, (
+        "the hold is not a deadline, so a cancelled timer leaves it on for ever:\n%s" % held)
+    assert "laterInTheTelling(SETUP_LAST_MS" in held, (
+        "the hold's wait is not the telling's, so nothing can reach it:\n%s" % held)
+    assert "setTimeout" not in held, (
+        "the hold sets a timer of its own:\n%s" % held)
+    # AND THE OLD DEADLINE IS GONE FROM THE PAGE, with its three scattered comparisons.
+    body = "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
+    assert "SETUP_LAST_HELD" not in body, (
+        "the wall-clock deadline is back, read from wherever it is wanted")
+    asked = body.count("holdingTheFinishedSetup()") - body.count(
+        "function holdingTheFinishedSetup()")
+    assert asked == 4, (
+        "the hold is asked somewhere other than the four places that want it: the line, the "
+        "lead, the narrator and the arriving position -- found %d" % asked)
+
+    # ---- AND THE LINE AND THE LEAD, RUN BOTH WAYS -------------------------------------------
+    said = _node("\n".join([
+        "var HOLDING = false;",
+        "function holdingTheFinishedSetup(){ return HOLDING; }",
+        "function payeeSeat(who){ return who === 'player_two' ? 1 : null; }",
+        "var GEO = {players: [{label: 'Player 1'}, {label: 'Player 2'}]};",
+        _function(tmpl, "roundEndLine"),
+        "var PART = {done: 1, of: 2, who: 'player_two'};",
+        "var SAID = {count: true, line: 'seats sown', waits: 'to sow'};",
+        "function at(holding){ HOLDING = holding;"
+        "  return {line: roundEndLine(PART, SAID),"
+        "          part: {done: PART.done, of: PART.of, who: PART.who}}; }",
+    ]), "({sowing: at(false), held: at(true), andAfter: at(false)})")
+
+    assert said["sowing"]["line"] == "1 of 2 seats sown", said
+    assert said["held"]["line"] == "2 of 2 seats sown", (
+        "the held beat does not show the setup finished: %s" % said["held"])
+    # THE READING IS THE SAME OBJECT IT WAS, before, during and after.
+    for when in ("sowing", "held", "andAfter"):
+        assert said[when]["part"] == {"done": 1, "of": 2, "who": "player_two"}, (
+            "the reading was edited while %s: %s" % (when, said[when]["part"]))
+    assert said["andAfter"]["line"] == "1 of 2 seats sown", (
+        "the line does not go back to the reading once the hold is over: %s" % said["andAfter"])

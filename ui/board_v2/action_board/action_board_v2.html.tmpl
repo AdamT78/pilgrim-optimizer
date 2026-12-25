@@ -6996,7 +6996,16 @@ var ROUND_END = roundEndFrom(ROUND_END_SAID);
 var SETUP_LAST_MS = 1000;
 //: when the held panel may be replaced by the position that has already arrived. 0 when nothing
 //: is being held, which is every moment but one per game.
-var SETUP_LAST_HELD = 0;
+// AND IT IS KEPT ON THE TELLING -- see TELLING.heldUntil -- rather than in a wall-clock number
+// of its own that three unrelated places compared against Date.now().
+//
+// A TIME AND NOT A FLAG, WHICH IS DELIBERATE. The redraw at the end of the hold is a timer, and
+// a timer can be cancelled; a hold that lived only in a flag would then never be lifted and the
+// panel would sit on the opening for the rest of the game. The deadline expires whether its
+// timer arrives or not, so the worst a lost timer costs is a late redraw.
+function holdingTheFinishedSetup(){
+  return !!(TELLING && TELLING.heldUntil && Date.now() < TELLING.heldUntil);
+}
 
 // THE SETUP SOW'S OWN PART, out of whichever step carries it.
 function setupSowPart(said){
@@ -7018,23 +7027,28 @@ function thisSowEndsTheSetup(){
   return !!(part && part.of && part.done + 1 >= part.of);
 }
 
-// SHOWING IT FINISHED, by moving the reading the panel is already drawing rather than by
-// building a second one. The same block, the same line, one number further on -- and nobody
-// waiting underneath it, because there is no seat left to sow.
+// SHOWING IT FINISHED, WITHOUT WRITING ON THE ENGINE'S ANSWER.
+//
+// IT USED TO MOVE THE READING. `part.done = part.of; part.who = null` -- the page editing the
+// count the engine had published, so that the panel would draw a number nobody had sent it.
+// It worked, and it is the one thing in this panel that wrote on data it does not own: a
+// second reader of that part would have been handed the board's wish rather than the game's
+// fact. The reading is left alone now and the DRAWING asks whether the hold is on.
+//
+// AND THE WAIT IS THE TELLING'S, so it is cancelled with everything else a telling sets going
+// rather than running on alone with no way to reach it.
 function holdTheFinishedSetup(){
-  var part = setupSowPart(ROUND_END);
-  if (!part) return;
-  part.done = part.of;
-  part.who = null;
-  SETUP_LAST_HELD = Date.now() + SETUP_LAST_MS;
+  if (!setupSowPart(ROUND_END)) return;
+  var it = TELLING || beginTelling(roundEndRound());
+  it.heldUntil = Date.now() + SETUP_LAST_MS;
   drawRoundPanel();
-  setTimeout(function(){
-    SETUP_LAST_HELD = 0;
+  laterInTheTelling(SETUP_LAST_MS, function(){
+    if (TELLING) TELLING.heldUntil = 0;
     // THE POSITION IS ALREADY HERE, so this is the panel catching up with it and not a fetch.
     ROUND_END = roundEndFrom(ROUND_END_SAID);
-    if (!ROUND_END && !SETUP_LAST_HELD) forgetTheTelling();
+    if (!ROUND_END) forgetTheTelling();
     drawRoundPanel();
-  }, SETUP_LAST_MS);
+  });
 }
 
 // AND WHAT COUNTS AS NOTHING RUNNING. The reading always answers -- the panel is on the board
@@ -7198,7 +7212,13 @@ function roundEndAnswers(key){
 function roundEndLine(part, said){
   // THE SETUP SOW'S LINE IS A COUNT AND THE COUNT IS THE ENGINE'S. How many seats have sown is
   // the length of a list the position carries; the page does the English and not the arithmetic.
-  if (said.count) return part.done + " of " + part.of + " " + said.line;
+  // AND THE HELD BEAT SHOWS IT FINISHED. The last press of a setup IS the press that ends it,
+  // so the count the engine published with that position reads one short of its total and the
+  // panel is taken away before the number it has been counting towards ever appears. The hold
+  // is a second of that number, and this is where it is said -- the reading is not touched.
+  if (said.count)
+    return (holdingTheFinishedSetup() ? part.of : part.done) + " of " + part.of
+           + " " + said.line;
   if (!said.seat) return said.line;
   var at = payeeSeat(part.who), seat = at === null ? null : GEO.players[at];
   return seat ? seat.label + " " + said.line : said.line;
@@ -7259,6 +7279,12 @@ var ALMS_CLEAR_MS = 500;
 //             the whole reason it is named rather than pooled: the old ROUND_END_TIMER kept the
 //             id of a timer that had fired long ago, so the variable whose name meant "a beat is
 //             pending" answered yes over a telling that had finished. Measured.
+//   heldUntil when the opening's finished count stops being shown, or 0. A press that ends the
+//             setup is the press that takes the panel away, so the total it has been counting
+//             towards would never appear -- the hold is a second of it. A TIME rather than a
+//             flag: the redraw that lifts it is a timer and a timer can be cancelled, and a
+//             hold that outlived its own lifting would sit on the opening for the rest of the
+//             game. See holdingTheFinishedSetup.
 //   later     the one-shot timers a step sets going -- the figure, the track -- cleared wholesale
 //             rather than one named line each. A new thing that moves during a round end is
 //             pushed onto this and stopTelling needs no new line.
@@ -7274,7 +7300,7 @@ function toldSoFar(){
 function beginTelling(forRound){
   stopTelling();
   TELLING = {told: 0, placed: false, cleared: false, forRound: forRound,
-             beat: null, later: []};
+             heldUntil: 0, beat: null, later: []};
   return TELLING;
 }
 
@@ -7474,7 +7500,7 @@ function narrateRoundEnd(){
   // the DOM, correct, and invisible. It was: the panel read "2 of 2 seats sown" and the
   // screenshot showed an empty box under Start Player. Nothing to narrate here anyway -- the
   // opening is not a round end and the position behind it has already landed.
-  if (SETUP_LAST_HELD && Date.now() < SETUP_LAST_HELD) return;
+  if (holdingTheFinishedSetup()) return;
   // AND THE OPENING IS NOT TOLD AT ALL, IT IS SHOWN.
   //
   // A ROUND END IS A SEQUENCE THAT HAPPENED AND THE PANEL RETELLS IT, a block at a time, each
@@ -7940,7 +7966,11 @@ function drawRoundBlock(rec, step, index){
     else if (said.dim) lines.push({text: said.line, dim: true});
     // AND A PART CAN NAME A SEAT IT IS MERELY WAITING ON. A setup sow is taken on the wheel and
     // not answered here, so it asks nothing and still has somebody to point at.
-    if (said.waits && part.who !== null && part.who !== undefined)
+    // AND NOBODY IS WAITING ONCE THE LAST SEAT HAS SOWN, which the hold is showing: the reading
+    // still names the seat that was waiting when the position was published, and for that one
+    // second it is naming somebody who has just finished.
+    if (said.waits && part.who !== null && part.who !== undefined
+        && !(said.count && holdingTheFinishedSetup()))
       lead = {seat: payeeSeat(part.who), says: said.waits, key: part.key};
   });
 
@@ -16582,8 +16612,7 @@ function takeThePosition(got){
   // lands now -- the seats, the wheel, the offers -- and the panel alone is a step behind, for
   // as long as it takes to read "2 of 2 seats sown". See holdTheFinishedSetup, which puts the
   // reading down again when the beat is over.
-  if (!SETUP_LAST_HELD || Date.now() >= SETUP_LAST_HELD)
-    ROUND_END = roundEndFrom(ROUND_END_SAID);
+  if (!holdingTheFinishedSetup()) ROUND_END = roundEndFrom(ROUND_END_SAID);
   // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:
   // the count has to go with the reading it counted, or everything that asks whether a telling
   // is running is asking about a round end that is no longer there.
