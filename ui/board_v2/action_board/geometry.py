@@ -1468,6 +1468,14 @@ LINES = {
     # every one of those is answered, several of the engine's turns still match what has
     # been said and there is nothing to send. Without this the confirm simply sat dark and
     # the board gave no reason.
+    # AND THE ONE REFUSAL THE BOARD COULD SEE AND HAD NO WORDS FOR. A seat in MINORITY on a tile
+    # it is standing on owes one silver to act there -- duty_value_and_silver_cost -- and a seat
+    # holding none is refused by the engine, which simply stops offering those turns. The board
+    # drew the absence and said nothing, and it was reported as duty actions that could not be
+    # selected. The Tithe is named because it is what the tile still offers: the minority cost
+    # gates the duty's own actions and the tithe branch sits outside it.
+    "dutyOutnumbered": "Outnumbered where your Acolytes stand, and no Silver to pay the "
+                       "cost \u2014 take a Tithe",
     "turnStillOpen": "Something in this turn is still to be chosen",
     # AND WHICH SOMETHING, BY NAME. The line above was the whole answer while the board could not
     # say which question was holding it up; since step 5c it names them, with the server's own

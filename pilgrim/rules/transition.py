@@ -9237,6 +9237,66 @@ def _sown_reading_for_action(
     )
 
 
+def standing_after_sow(
+    state: GameState,
+    config: GameConfig,
+    action: FullTurnAction,
+) -> dict[int, dict[str, object]]:
+    """What the acting player would owe on every duty tile their sow leaves them standing on.
+
+    THE READ-ONLY ANSWER TO "WHY CAN I NOT ACT HERE".  `duty_value_for_action` answers for one
+    turn, and a turn that is not offered has no id to ask it with -- which is exactly the case
+    a player needs explained.  A seat in MINORITY owes one silver to act, and a seat holding
+    none is refused by `ensure_affordable_minority`; the engine simply stops offering those
+    turns, so the board sees an absence and cannot say what caused it.  This says what caused
+    it, from the same reading resolution uses.
+
+    THE SOW COMES FROM A REAL OFFERED TURN AND IS NOT SYNTHESISED HERE.  Strength is a property
+    of the sow rather than of the tile -- see `duty_value_for_action` -- and the pre-sowing
+    modifier walk is where the Wagon Yard, the Cloisters and the Kogge change the route that
+    settles it.  So the caller hands in a turn the engine IS offering, its sow is walked once by
+    the same helper resolution walks, and only the duty and the resolution vary from tile to
+    tile.  Nothing about the sow is invented to answer a question about a tile.
+
+    EVERY RESOLUTION THE TILE CARRIES, AND NOT ONE STANDING FOR THE REST.  Taxation reads its
+    strength through the Customs House helper while every other duty compares acolytes
+    directly, so a single resolution per tile would be a guess on the one tile where it differs.
+
+    Keyed by board position, carrying the strength, the duty value and the silver cost per
+    resolution.  Tiles the player's sow leaves empty are absent rather than present and zeroed:
+    a tile you do not stand on is not a refusal, and the board must not read one there.
+    """
+    sown = _sown_reading_for_action(state, config, action)
+    out: dict[int, dict[str, object]] = {}
+    for position in config.duty_positions():
+        if sown.sowed_vector[position] <= 0:
+            continue
+        category = config.duty_category_for_position(position)
+        readings: dict[str, dict[str, object]] = {}
+        for resolution in action_options_for_duty_category(category):
+            reading = _duty_value_reading(
+                sown.state_after_sow,
+                config,
+                player=sown.player,
+                selected_duty=position,
+                resolution=resolution,
+                sowed_vector=sown.sowed_vector,
+                relation_context=sown.relation_context,
+            )
+            readings[resolution.value] = {
+                "strength": reading.strength.value,
+                "duty_value": reading.duty_value,
+                "silver_cost": reading.silver_cost,
+            }
+        if readings:
+            out[position] = {
+                "duty_category": category,
+                "standing": sown.sowed_vector[position],
+                "resolutions": readings,
+            }
+    return out
+
+
 def _duty_value_reading(
     state: GameState,
     config: GameConfig,

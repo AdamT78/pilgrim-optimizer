@@ -21,6 +21,7 @@ from pilgrim.rules.transition import (
     apply_action,
     duty_value_for_action,
     legal_actions,
+    standing_after_sow,
     taxation_majority_unlocks_for_action,
 )
 
@@ -334,6 +335,33 @@ def _piety_moved(taken) -> int:
         if event.event_type is EventType.PIETY_DELTA:
             return int(dict(event.details).get("amount_gained", 0))
     return 0
+
+
+def capture_standing(state, config, *, decision_id: str) -> dict:
+    """Why the tiles a sow leaves you standing on are open or closed, projected from a position.
+
+    THE QUESTION THE OFFERS CANNOT ANSWER. A board draws what it is offered, so a duty action
+    the engine withholds arrives as an absence with no reason attached -- and the commonest
+    reason is one the player can do something about: a seat in MINORITY owes one silver to act
+    where it stands, and a seat holding none is refused. Reported as duty actions that could not
+    be selected, with nothing on screen saying why.
+
+    ASKED THROUGH A TURN THE ENGINE IS OFFERING, because strength is read after the sow and
+    there is no sow to read without one. The id names any offered turn the board has reached --
+    a tithe will do, and usually is what is left -- and it supplies the sow alone; which tiles
+    are reported and what each would cost is worked out per tile from there.
+
+    THE SILVER IS PUBLISHED BESIDE THE COST so the two are read from one answer. The board could
+    find the seat's silver on its own, and then "can this be paid" would be a comparison made in
+    two places that could disagree.
+    """
+    action = _offered_turn(state, config, decision_id)
+    tiles = standing_after_sow(state, config, action)
+    return {
+        "decision_id": decision_id,
+        "silver": state.player_state(state.active_player).resources.silver,
+        "tiles": {str(position): reading for position, reading in tiles.items()},
+    }
 
 
 def _offered_turn(state, config, decision_id: str) -> FullTurnAction:

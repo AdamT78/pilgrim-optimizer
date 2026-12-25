@@ -3345,6 +3345,16 @@ function phaseLine(){
   // describes the press you just made; an Alms row waiting describes a board you cannot touch
   // until it is answered, so the row goes first and this goes next.
   if (PRESS_REFUSED) return PRESS_REFUSED;
+  // AND A TILE THE SEAT IS STANDING ON BUT CANNOT AFFORD TO ACT ON, which is the one refusal
+  // the board could see and had no words for. Under the press's own refusal, because that
+  // describes the gesture just made and this describes the tile being read.
+  //
+  // THE FRAMED TILE AND NOT THE BOARD AT LARGE: the line follows whichever duty is being looked
+  // at, the way every other duty line on this board does. A tile with none of this seat's
+  // Acolytes on it is NOT this -- it is not a refusal at all, and /standing.json does not
+  // report it, so outnumberedHere is false there and the line below is left alone.
+  var closed = outnumberedLine();
+  if (closed) return closed;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -12321,6 +12331,85 @@ var READABLE_QUESTIONS = [taxQuestion, allocQuestion, almsQuestion, payQuestion,
 function askReadings(){
   var i;
   for (i = 0; i < READABLE_QUESTIONS.length; i++) askReading(READABLE_QUESTIONS[i]());
+  // AND WHY THE TILES THIS SOW LEFT YOU ON ARE OPEN OR CLOSED, asked beside the rest so a
+  // fifth reading is a line here rather than a fifth place that remembers to fetch.
+  askStanding();
+}
+
+// =================================================================================================
+// WHY A TILE YOU ARE STANDING ON IS CLOSED TO YOU.
+//
+// THE BOARD DRAWS WHAT IT IS OFFERED, SO A WITHHELD ACTION ARRIVES AS AN ABSENCE. actionIsOffered
+// is enough to GREY the picture -- an action nobody is offering cannot be taken, whatever the
+// reason -- but it cannot say a word about why, and the commonest reason is one the player can
+// act on: a seat in MINORITY owes one silver where it stands, and a seat holding none is refused.
+// Reported as duty actions that could not be selected, with nothing on screen saying why.
+//
+// AND THE REASON IS THE ENGINE'S, NOT THIS BOARD'S. Strength is a comparison of acolytes made
+// after the sow; working it out here would put duty_strength on both sides of the seam, where the
+// copy drifts and the board is the one that lies. /standing.json answers it from the same reading
+// resolution uses.
+//
+// KEYED BY THE SOW AND NOT BY THE TILE, because one reading answers for every tile at once and
+// the sow is what it depends on. A walk that moves is a new question; a tile that is framed is not.
+var STANDING = {};
+var STANDING_ASKING = {};
+
+function standingAt(){
+  return WALK.leaf !== null ? WALK.leaf : WALK.at;
+}
+
+// ASKED FROM THE PRESSES AND NEVER FROM render(), which is askReading's own rule and is here for
+// its reason: a render that fetched would fetch on every slider nudge and every redraw.
+function askStanding(){
+  var at = standingAt(), reached;
+  if (!SERVED || !actionPhase() || at === null || at === undefined) return;
+  if (STANDING[at] || STANDING_ASKING[at]) return;
+  reached = sowReachedTurns();
+  // ANY TURN THIS SOW REACHED WILL DO, AND A TITHE USUALLY IS WHAT IS LEFT. The id supplies the
+  // sow alone -- see capture_standing -- so which of them is sent cannot change the answer.
+  if (!reached.length) return;
+  STANDING_ASKING[at] = true;
+  askServer("/standing.json?decision_id=" + encodeURIComponent(reached[0].id)).then(function(said){
+    delete STANDING_ASKING[at];
+    STANDING[at] = said;
+    render();
+  }, function(){ delete STANDING_ASKING[at]; });
+}
+
+// AND WHETHER THIS TILE IS ONE THE SEAT CANNOT AFFORD TO ACT ON.
+//
+// EVERY RESOLUTION THE TILE CARRIES, OR THE SENTENCE IS NOT TRUE. A tile with one action priced
+// out of reach and another the seat could take is not closed, and saying so over a live picture
+// would be worse than the silence this replaces.
+//
+// FALSE UNTIL THE READING ARRIVES, because a board that has not been told is not a board that
+// has been told no. The line is the generic one for a beat and then becomes this.
+// AND THE SENTENCE, WHICH IS THE ONLY NAME phaseLine LEARNS.
+//
+// ONE FUNCTION AND NOT THREE CLAUSES IN THE LINE. The phase, the framed tile and the reading are
+// one question -- "is the duty being read closed to this seat for want of silver" -- and a line
+// that spelled all three would be a fourth place that has to agree with the other three.
+//
+// THE PHASE IS ASKED HERE because outside Action Selection nobody is choosing a duty action and
+// the board should not be refusing one; see eligible(), which opens with the same sentence.
+function outnumberedLine(){
+  if (!actionPhase()) return null;
+  return outnumberedHere(framedDuty()) ? GEO.lines.dutyOutnumbered : null;
+}
+
+function outnumberedHere(slug){
+  var said = STANDING[standingAt()], tile, names, k, any = false;
+  if (!said || !slug) return false;
+  tile = (said.tiles || {})[String(sowPos(slug))];
+  if (!tile) return false;
+  names = tile.resolutions || {};
+  for (k in names){
+    if (names[k].strength !== "minority") return false;
+    if (names[k].silver_cost <= said.silver) return false;
+    any = true;
+  }
+  return any;
 }
 
 function taxReading(){

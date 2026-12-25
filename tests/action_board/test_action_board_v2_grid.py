@@ -5300,6 +5300,10 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5821,6 +5825,10 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5914,6 +5922,10 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6286,6 +6298,10 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -7050,6 +7066,10 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -9085,6 +9105,10 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -18264,6 +18288,10 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
+        # without it stops at a ReferenceError; see outnumberedHere, which reads a
+        # server reading these harnesses have no server for and is false without one.
+        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -25475,3 +25503,123 @@ def test_the_offers_are_narrowed_by_the_sow_and_by_nothing_after_it(tmpl, gen):
         "the sow's own narrowing is wrong, or a later answer narrowed with it: %r" % got)
     assert "b" in got, (
         "a tile other than the framed one fell out of the offers, which charcoals the board")
+
+
+# =================================================================================================
+# AND SAYING WHY, WHICH THE GREY CANNOT.
+#
+# actionIsOffered is enough to charcoal a picture -- an action nobody is offering cannot be taken
+# -- and says nothing about the cause. The commonest cause is one the player can act on: a seat
+# in MINORITY owes one silver where it stands and a seat holding none is refused. Read off
+# /standing.json, because strength is a comparison of acolytes made after the sow and a copy of
+# that rule on this board would be the copy that drifts.
+
+
+def test_the_outnumbered_line_is_asked_as_one_question():
+    """Falsified by a status line that spells the phase, the tile and the reading itself.
+
+    ONE NAME AND NOT THREE CLAUSES. The phase, the framed tile and the reading are a single
+    question -- "is the duty being read closed to this seat for want of silver" -- and a line
+    that spelled all three would be a fourth place obliged to agree with the other three.
+
+    AND IT GOES UNDER THE PRESS'S OWN REFUSAL, which describes the gesture just made where this
+    describes the tile being read.
+    """
+    text = _tmpl_text()
+    line = _code(_function(text, "phaseLine"))
+    assert "outnumberedLine()" in line, (
+        "the status line never asks whether this tile is closed for want of silver")
+    assert "outnumberedHere(" not in line, (
+        "the line reaches past outnumberedLine into its parts:\n%s" % line[:400])
+    assert line.index("PRESS_REFUSED") < line.index("outnumberedLine"), (
+        "a tile's standing is announced above the refusal for the press just made")
+
+    said = _code(_function(text, "outnumberedLine"))
+    assert "actionPhase()" in said, (
+        "the sentence is said in phases where nobody is choosing a duty action:\n%s" % said)
+    assert "framedDuty()" in said, (
+        "the sentence does not follow the tile being looked at:\n%s" % said)
+    assert "GEO.lines.dutyOutnumbered" in said, said
+
+
+@needs_node
+def test_every_action_on_the_tile_must_be_priced_out_of_reach(tmpl, gen):
+    """Falsified by a sentence said over a tile with a live picture on it.
+
+    "YOU CANNOT ACT HERE" IS FALSE IF YOU CAN. A tile whose first action is priced beyond the
+    seat and whose second is not is a tile the seat may act on, and saying otherwise over a
+    picture still in colour would be worse than the silence this replaces.
+
+    AND A SEAT THAT CAN PAY IS NOT REFUSED. One silver held against a cost of one is a turn the
+    engine offers; the comparison is against the purse published beside the price.
+
+    AND NO READING MEANS NO SENTENCE, because a board that has not been told is not a board
+    that has been told no -- the fetch is at human speed and the line is the generic one until
+    it lands.
+    """
+    pre = "\n".join([
+        "var WALK = {leaf: null, at: 4};",
+        "var STANDING = {};",
+        "function sowPos(slug){ return {clerical: 7, produce: 2}[slug]; }",
+        _function(tmpl, "standingAt"),
+        _function(tmpl, "outnumberedHere"),
+        "function reading(silver, tiles){ return {silver: silver, tiles: tiles}; }",
+        "var BOTH = {'7': {resolutions: {",
+        "  a: {strength: 'minority', silver_cost: 1},",
+        "  b: {strength: 'minority', silver_cost: 1}}}};",
+        "var ONE = {'7': {resolutions: {",
+        "  a: {strength: 'minority', silver_cost: 1},",
+        "  b: {strength: 'parity', silver_cost: 0}}}};",
+        # AND A TILE PRICED BEYOND THE SEAT FOR SOME REASON THAT IS NOT BEING OUTNUMBERED.
+        # Today `duty_value_and_silver_cost` prices only a minority, so the strength test and
+        # the purse test agree on every position the game can reach and dropping either one
+        # changes nothing -- which is exactly how a redundant guard rots into a wrong sentence.
+        # The word on the line is "Outnumbered", and it is the STRENGTH that makes it true.
+        "var PRICED = {'7': {resolutions: {",
+        "  a: {strength: 'minority', silver_cost: 1},",
+        "  b: {strength: 'parity', silver_cost: 5}}}};",
+    ])
+    got = _node(pre, "(function(){"
+        " var out = {};"
+        " STANDING = {}; out.noReading = outnumberedHere('clerical');"
+        " STANDING = {4: reading(0, BOTH)}; out.broke = outnumberedHere('clerical');"
+        " STANDING = {4: reading(1, BOTH)}; out.canPay = outnumberedHere('clerical');"
+        " STANDING = {4: reading(0, ONE)}; out.mixed = outnumberedHere('clerical');"
+        " STANDING = {4: reading(0, PRICED)}; out.notOutnumbered = outnumberedHere('clerical');"
+        " STANDING = {4: reading(0, BOTH)}; out.elsewhere = outnumberedHere('produce');"
+        " return out; })()")
+    assert got["broke"] is True, (
+        "every action priced beyond the purse and the board said nothing: %r" % got)
+    assert got["noReading"] is False, "the sentence was said before the engine had answered"
+    assert got["canPay"] is False, "a seat holding the silver was told it could not pay"
+    assert got["mixed"] is False, (
+        "a tile with one action still open was called closed, over a picture in colour")
+    assert got["notOutnumbered"] is False, (
+        "a tile priced beyond the seat on a PARITY action was called Outnumbered, which is "
+        "the one word on the line and would be a lie: %r" % got)
+    assert got["elsewhere"] is False, (
+        "a tile the reading does not report was called closed")
+
+
+def test_the_reading_is_asked_for_once_per_sow_and_never_from_render():
+    """Falsified by a fetch on every redraw, or one that re-asks what it already holds.
+
+    askReading's OWN RULE, AND HERE FOR ITS REASON: a render that fetched would fetch on every
+    slider nudge and every redraw of a board nobody had touched.
+
+    AND KEYED BY THE SOW, because one reading answers for every tile at once and the sow is
+    what it depends on. A walk that moves is a new question; a tile that is framed is not.
+    """
+    text = _tmpl_text()
+    asking = _code(_function(text, "askStanding"))
+    assert "STANDING[at] || STANDING_ASKING[at]" in asking, (
+        "the board re-asks a reading it holds, or asks twice while one is in the air:\n%s"
+        % asking)
+    assert "standingAt()" in asking, "the reading is not keyed by the sow"
+    assert "actionPhase()" in asking, (
+        "the reading is fetched in phases where no duty action is being chosen")
+    render = _code(_function(text, "render"))
+    assert "askStanding()" not in render, (
+        "render fetches, so every slider nudge asks the server again")
+    assert "askStanding();" in _code(_function(text, "askReadings")), (
+        "nothing drives the fetch, so the line never gets its reason")
