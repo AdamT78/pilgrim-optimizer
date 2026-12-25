@@ -1734,6 +1734,94 @@ so a solved line stopped there and the Merchant never advanced -- the "none" tha
 partly an artefact of a game that could not continue. The claim was about the formatter, so it moved
 to a scenario at the same Merchant position where both seats can play.
 
+## An action that cannot be afforded: outnumbered with no silver
+
+> A duty is read against the other seats on it. The strongest is worth two; a tie is worth one; a
+> seat with fewer acolytes than the strongest is worth one AND pays a silver to act there.
+
+`duty_strength` settles which of the three a seat is in and `duty_value_and_silver_cost` prices
+it -- majority `(2, 0)`, parity `(1, 0)`, minority `(1, 1)`. `ensure_affordable_minority` refuses a
+turn the seat cannot pay for, so the engine simply stops offering that tile's actions. **The tithe
+branch sits outside that gate**, which matters for the wording: a seat priced out of a tile can
+still take the counter drawn on it.
+
+Reported from a game with a screenshot: a seat holding no silver, standing on tiles whose
+pictures looked perfectly available and whose actions could not be taken, under a status line
+that said only "Something in this turn is still to be chosen".
+
+### Charcoal meant the wrong thing
+
+The two large pictures under the wheel have a charcoal layer, and it meant *none of your Acolytes
+are there*. Standing is **necessary and has never been sufficient**. A seat outnumbered on a tile
+it is standing on owes a silver it may not hold; a resolution can also cost more than the seat
+has. In both cases the engine offers those actions to somebody else and the cards went on glowing
+in full colour over an action no press could reach -- the picture answering "are your people
+there" while looking like it answers "may you take this".
+
+**Every reason reaches the board the same way: no offered turn names this tile with this
+resolution.** So `actionIsOffered` asks that one question and the card draws the absence, rather
+than the board keeping a second copy of the rules that decide it. Per card and not per tile,
+because the two are different actions and nothing says they must be refused together -- the
+minority cost closes both at once, the next reason need not.
+
+Narrowed by the sow and nothing after it. "May I act here" is asked of every tile at once, so
+narrowing by the chosen tile would find every OTHER tile unoffered the moment one was framed.
+
+**Found a case nobody had reported**, on a served board at Give Alms: the seat stood on the tile,
+Alms was offered, Donate Building was not, and both cards glowed. That is the same bug from a
+cause that has nothing to do with silver, which is the argument for asking the offers rather than
+the rule.
+
+### Saying why needs a reading that did not exist
+
+The grey says *you cannot take this* and cannot say why, and the commonest why is one the player
+can act on. Working it out on the board was not an option: strength is a comparison of acolytes
+made after the sow, and a copy of `duty_strength` on the page is the copy that drifts.
+
+**`duty_value_for_action` answers for one OFFERED turn, and a withheld turn has no id to ask it
+with** -- which is exactly the case needing explanation. `capture_duty` refuses a tithe turn by
+design, so there was nothing to borrow either.
+
+`standing_after_sow` closes that. It takes a turn the engine **is** offering, walks that turn's
+sow once through the same helper resolution walks, and then varies only the duty and the
+resolution from tile to tile. Nothing about the sow is invented to answer a question about a
+tile. It reports every resolution the tile carries, because Taxation reads its strength through
+the Customs House helper where the others compare acolytes directly -- one resolution standing in
+for the rest would be a guess on the one tile where it differs. Tiles the sow leaves empty are
+absent rather than present and zeroed: a tile you do not stand on is not a refusal.
+
+`/standing.json` carries it on `/duty.json`'s terms -- derived, wanted by one caller at one
+moment, never worth hanging on the offers -- and the board asks once per sow rather than from
+`render`. **The seat's silver is published beside the price** so "can this be paid" is one
+comparison with one pair of numbers, instead of the board finding the purse itself and two
+readings a beat apart disagreeing about a refusal on screen.
+
+### What the line says
+
+> Outnumbered where your Acolytes stand, and no Silver to pay the cost — take a Tithe
+
+It names the Tithe because that is what the tile still offers. It goes **under the press's own
+refusal** -- that describes the gesture just made, this describes the tile being read -- and it
+follows the framed duty, the way every other duty line does. It is said only when EVERY
+resolution the tile carries is priced beyond the purse: a tile with one action still open is not
+closed, and saying so over a live picture would be worse than the silence it replaces.
+
+**A tile with none of this seat's Acolytes on it is not this.** It is not a refusal at all,
+`/standing.json` does not report it, and its line is untouched.
+
+### What it cost
+
+Seven guards on the board and five on the engine seam -- four for the charcoal, eight for the
+reason -- and twenty mutants against them across two probes, all dead.
+
+Two of those mutants survived their first run and **both were holes in the new guards rather than
+in the code**. One was a strength test no reachable position could tell apart from the purse test,
+since only a minority is ever priced: it matters because *Outnumbered* is the word on the line and
+only the strength makes it true, so the guard now feeds a parity resolution priced beyond the seat
+and asserts the sentence is withheld. The other was a standing count that read 1 on every tile the
+sweep reached, so a hard-wired 1 passed unseen; that sweep now walks every distinct sow rather than
+the first offer.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
