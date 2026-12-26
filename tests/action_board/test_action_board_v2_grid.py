@@ -19969,9 +19969,11 @@ def test_the_panel_arranges_only_on_the_seat_that_is_playing(tmpl, gen):
         assert reader in made, (
             "the cell does not use %s, so the arrangement is drawn or pressed some other "
             "way:\n%s" % (reader, made))
-    assert body.count("allocCell(") == 2, (
-        "the pools and the activities do not both go through the one cell: %d call(s)\n%s"
-        % (body.count("allocCell("), body))
+    whole = _player_board(tmpl)
+    # TWO CALLS AND ONE DEFINITION: the pools and the activities both go through the one cell.
+    assert whole.count("allocCell(") == 3, (
+        "the pools and the activities do not both go through the one cell: %d mention(s)"
+        % whole.count("allocCell("))
     # THE ARRANGEMENT IS READ OFF THE ACTING SEAT and never off the one being looked at.
     start = _code(_function(tmpl, "allocSeat"))
     assert ".acting" in start and "viewedSeat" not in start, (
@@ -20829,7 +20831,7 @@ def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
         "the hire mark")
 
     # ---- THE COUNTERS ASK IT, AND THEY ASK IT THE WAY THE ALMS PAYMENT DOES.
-    panel = _code(_function(src, "drawPlayerBoard"))
+    panel = _player_board(src)
     # THE TWO PAYMENTS ARE A LIST NOW, which is the strongest form of "they wear the same box":
     # there is one box in the source and both entries go through it. The old guard counted the
     # same two lines twice and called that agreement.
@@ -26770,6 +26772,22 @@ def test_the_box_clock_starts_with_the_beat_that_shows_its_block(tmpl):
 # ---------------------------------------------------------------------------------------------
 
 
+def _player_board(text):
+    """Everything that draws the player board, however many functions that is today.
+
+    THE COLUMN IS FOUR DRAWINGS -- a head, the pools, the stores and the activities, picked
+    between by drawPlayerBoard -- plus the one cell every allocation space goes through and
+    the list of payments a store can be asked for. A guard about "what the player board does"
+    meant all of them when it was one function too.
+    """
+    out = []
+    for name in ("drawPlayerBoard", "drawBoardHead", "drawBoardPools", "drawBoardStores",
+                 "drawBoardActivities", "allocCell"):
+        out.append(_code(_function(text, name)))
+    out.append(_decl(text, "PAYMENTS"))
+    return "\n".join(out)
+
+
 def test_the_rules_about_this_column_are_safe_asked_on_their_own(tmpl):
     """Falsified by a rule that is right only because its caller adds a clause.
 
@@ -26959,7 +26977,7 @@ def test_the_two_payments_are_one_gesture_and_one_box(tmpl):
     # THE MARK COMES FROM THE PAYMENT AND IS NOT TYPED IN THE LOOP. The harness below walks a
     # loop of its own -- the real one is buried in a hundred lines of markup -- so a mutant
     # that hard-wired one payment's key sailed past it. This is what catches that.
-    board = _code(_function(_tmpl_text(), "drawPlayerBoard"))
+    board = _player_board(_tmpl_text())
     assert "cell.dataset[pay.mark] = key;" in board, (
         "the store names the payment's mark itself:\n%s" % board)
     for typed in ("cell.dataset.alms", "cell.dataset.hirePay"):
@@ -27005,3 +27023,74 @@ def test_the_two_payments_are_one_gesture_and_one_box(tmpl):
         "a store answers two payments at once, so one press sends the wrong one: %s"
         % said["bothOpen"])
     assert said["bothOpen"]["pressed"] == "alms", said["bothOpen"]
+
+
+def test_the_column_picks_its_drawings_and_builds_none_of_them(tmpl):
+    """Falsified by drawPlayerBoard going back to doing the drawing.
+
+    IT WAS ONE FUNCTION OF TWO HUNDRED LINES building a head, two pools, the trade routes and
+    slots, the buildings no card stands for, four stores and six activities in one pass. Each
+    section is independent of the others and none is hard; the length was the only thing
+    making it difficult to read.
+
+    AND THE SPLIT IS WHAT MAKES THE SECTIONS NAMEABLE. A guard about the stores can read the
+    stores, and a guard about the head can read the head, rather than every one of them
+    slicing the file between two function names and hoping nothing moved.
+
+    Falsify: build markup in the dispatcher; drop a section; let a section find the seat for
+    itself rather than being handed it.
+    """
+    text = _tmpl_text()
+    body = _code(_function(text, "drawPlayerBoard"))
+    for name in ("drawBoardHead(box, seat, player)", "drawBoardPools(box, seat)",
+                 "drawBoardStores(box, seat, L)", "drawBoardActivities(box, seat, L)"):
+        assert name in body, ("the column does not draw its %s:\n%s" % (name, body))
+    # THE DISPATCHER BUILDS THE BOX AND NOTHING ELSE. Everything after it is a call.
+    built = [ln.strip() for ln in body.split("\n")
+             if 'el("' in ln and not ln.strip().startswith("//")]
+    assert built == ['var box = el("div", null, {left: px(GEO.column.inset - free),'], (
+        "the column builds markup of its own beyond its box:\n%s" % "\n".join(built))
+    # AND EVERY SECTION IS HANDED THE SEAT RATHER THAN FINDING ONE. Two answers to "whose
+    # column is this" is the fault this whole branch is about.
+    for name in ("drawBoardHead", "drawBoardPools", "drawBoardStores", "drawBoardActivities"):
+        inside = _code(_function(text, name))
+        assert "viewedSeat()" not in inside, (
+            "%s finds the seat for itself instead of being handed it:\n%s" % (name, inside))
+        assert "SEATS.seats[" not in inside, (
+            "%s reaches into the seat table rather than using what it was given" % name)
+
+
+@needs_node
+def test_the_whole_page_parses_and_not_only_the_functions_lifted_from_it():
+    """Falsified by a board that is green in every guard here and blank in a browser.
+
+    THIS FILE LIFTS FUNCTIONS OUT OF THE PAGE BY COUNTING BRACES, and a brace inside a comment
+    counts. So a closing brace that landed on a comment line -- `// having.}` -- lifted
+    perfectly, ran perfectly in node, and left the real page with a function that never closed
+    and a script the browser could not parse at all. Six hundred and sixty-four guards passed
+    and the board drew nothing.
+
+    MEASURED, ON THE DAY THIS WAS WRITTEN: `document.getElementById("mine")` was null and the
+    console carried one line, "Unexpected end of input". It was found by driving a browser,
+    which is the only thing that was looking at the page as a whole.
+
+    SO THE PAGE IS PARSED HERE, WHOLE, by the same engine the lifted functions are run with.
+    Cheap -- one parse of seven megabytes -- and it is the floor under every other guard in
+    this file.
+    """
+    # THE TEMPLATE WITH ITS FILLINGS STOOD IN FOR. The build drops data into 29 named holes;
+    # what is asked here is whether the CODE around them is a program, so each hole becomes
+    # `null` and nothing has to be generated. A hole left unreplaced would itself be a syntax
+    # error, which is the other thing worth catching.
+    page = _tmpl_text()
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", page, re.S)
+    assert scripts, "the template carries no script at all"
+    biggest = re.sub(r"__[A-Z_]+__", "null", max(scripts, key=len))
+    with tempfile.TemporaryDirectory(prefix="action-board-parse-") as where:
+        path = pathlib.Path(where) / "page.js"
+        path.write_text(biggest, encoding="utf-8")
+        done = subprocess.run(["node", "--check", str(path)],
+                              capture_output=True, text=True)
+    assert done.returncode == 0, (
+        "the page's own script does not parse, so the board draws nothing however many "
+        "functions lift out of it cleanly:\n%s" % (done.stderr or "")[:600])

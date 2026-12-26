@@ -5770,23 +5770,8 @@ function allocCell(parent, cls, space, resting, extra){
   return {cell: cell, count: count};
 }
 
-function drawPlayerBoard(){
-  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
-  var was = document.getElementById("mine");
-  if (was) was.remove();
-
-  var free = freeColumnWidth();
-  if (free <= 2 * GEO.column.inset) return;
-  var seat = SEATS.seats[viewedSeat()] || SEATS.seats[0];
-  var L = SEATS.limits;
-  var player = GEO.players[seat.seat];
-  var box = el("div", null, {left: px(GEO.column.inset - free),
-                             width: px(free - 2 * GEO.column.inset),
-                             top: px(playerBoardTop())});
-  box.id = "mine";
-  box.style.setProperty("--pm-seat", player ? colourOf(player.id) : "var(--line)");
-  box.setAttribute("role", "group");
-
+// WHOSE COLUMN THIS IS, AND WHETHER IT IS THE ONE BEING PLAYED.
+function drawBoardHead(box, seat, player){
   var head = el("div", "pm-h", null, box);
   // AND ONLY WHERE THIS BOARD IS THE ONE PLAYING -- see .pm-swatch.acting.
   el("span", "pm-swatch" + (seat.acting ? " pm-acting" : ""), null, head);
@@ -5808,7 +5793,11 @@ function drawPlayerBoard(){
                     + ((who && who.label) || "seat " + (SEATS.actingSeat + 1)) + " is playing";
   }
   if (seat.firstPlayer) el("span", "pm-first", null, head);
+}
 
+// THE TWO POOLS. Neither has a ceiling in the engine -- the recording publishes null for both
+// -- so the box is drawn to hold what geometry says it holds and the chip carries the rest.
+function drawBoardPools(box, seat){
   // THE TWO POOLS. Neither has a ceiling in the engine -- the recording publishes null for both
   // -- so the box is drawn to hold what geometry says it holds and the chip carries the rest.
   // THE VILLAGE HOLDS SERFS AND THE ABBEY HOLDS ACOLYTES, which is why they are not the same
@@ -5844,7 +5833,10 @@ function drawPlayerBoard(){
     lab.textContent = pool[0];
     poolFigures(el("div", "pm-figs", null, made.cell), made.count, pool[2], pool[3]);
   });
+}
 
+// THE TRADE ROUTES, THE SLOTS, THE BUILDINGS NO CARD STANDS FOR, AND THE FOUR STORES.
+function drawBoardStores(box, seat, L){
   // TRADE ROUTES OVER THE SLOTS, in the two columns the four resources do not use.
   var res = el("div", "pm-res", null, box);
   var side = el("div", "pm-side", null, res);
@@ -5950,7 +5942,10 @@ function drawPlayerBoard(){
       cap.textContent = store[3] === null ? "(\u221e)" : "(\u2264" + store[3] + ")";
     }
   });
+}
 
+// AND THE SIX SPECIAL ACTIVITIES, in the engine's order.
+function drawBoardActivities(box, seat, L){
   el("div", "pm-acth", null, box).textContent = "Special activities";
   var acts = el("div", "pm-acts", null, box);
   // IN THE ENGINE'S ORDER, WHICH THE RECORDING CARRIES AS A LIST. The six boxes are a row and the
@@ -5972,6 +5967,37 @@ function drawPlayerBoard(){
   // that says to put it down and in the same figures the sow's hand is drawn in -- see
   // handOnStatus. A panel that also drew it would be the second answer this board just stopped
   // having.
+}
+
+// THE COLUMN THAT SAYS WHAT THIS SEAT HAS.
+//
+// IT WAS ONE FUNCTION OF TWO HUNDRED LINES building a head, two pools, the trade routes and
+// slots, the buildings no card stands for, four stores and six activities in one pass. Each of
+// those is independent of the others and none of them is hard; the length was the only thing
+// making it difficult to read. This picks the seat and the box and calls the four.
+//
+// NOTHING ELSE CHANGED WITH THE SPLIT. The sections keep their order, their markup and their
+// comments; what moved is where the braces are.
+function drawPlayerBoard(){
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
+  var was = document.getElementById("mine");
+  if (was) was.remove();
+
+  var free = freeColumnWidth();
+  if (free <= 2 * GEO.column.inset) return;
+  var seat = SEATS.seats[viewedSeat()] || SEATS.seats[0];
+  var L = SEATS.limits;
+  var player = GEO.players[seat.seat];
+  var box = el("div", null, {left: px(GEO.column.inset - free),
+                             width: px(free - 2 * GEO.column.inset),
+                             top: px(playerBoardTop())});
+  box.id = "mine";
+  box.style.setProperty("--pm-seat", player ? colourOf(player.id) : "var(--line)");
+  box.setAttribute("role", "group");
+  drawBoardHead(box, seat, player);
+  drawBoardPools(box, seat);
+  drawBoardStores(box, seat, L);
+  drawBoardActivities(box, seat, L);
 }
 
 // ONE PRESS ON A SPACE IN THE PANEL, WHICH IS A LIFT OR A PLACE depending on the hand. Wired
