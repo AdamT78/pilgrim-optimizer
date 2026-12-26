@@ -103,6 +103,25 @@ def load_scenario(path: str | Path) -> LoadedScenario:
     )
 
 
+def scenario_with_setup_merged(path: str | Path) -> dict[str, Any]:
+    """A scenario's own JSON with its setup file merged in and `setup_file` dropped.
+
+    FOR CARRYING A SCENARIO SOMEWHERE A PATH MEANS NOTHING. A scenario names its setup by a
+    path resolved against the scenario's own location, which is fine while it is a file being
+    read and useless the moment it travels -- written into a save, posted to a server, handed
+    to a reader holding only the bytes. Resolving the path once and dropping it leaves a
+    self-contained scenario: the same thing, with nothing left to look up.
+
+    IT IS NOT A LOADED SCENARIO AND DOES NOT TRY TO BE. `load_scenario` turns this into typed
+    models and is what anybody wanting to play it should call. This returns the JSON, because
+    the callers that need it are passing it on rather than running it.
+    """
+    scenario_path = Path(path).resolve()
+    merged = _merge_setup_into_scenario(_read_json(scenario_path), scenario_path)
+    merged.pop("setup_file", None)
+    return merged
+
+
 def _merge_setup_into_scenario(
     scenario_raw: Mapping[str, Any],
     scenario_path: Path,

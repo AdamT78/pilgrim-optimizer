@@ -1102,3 +1102,191 @@ def test_a_test_run_writes_no_games_into_the_repository(call):
     assert list(where.glob("*.jsonl")), (
         "the game this test started was not recorded anywhere, so the redirect may be pointing "
         "at a folder nothing writes to and this guard would pass on a broken recorder")
+
+
+# --------------------------------------------------------- the positions worth opening at
+
+
+def _offered(call):
+    """Everything that may be pressed right now, whichever list the server files it under.
+
+    /actions.json KEEPS THE KINDS APART and a caller that wants "what can I press" wants them
+    together. Reading one key would quietly pass while the other held the offer that matters.
+    """
+    _, said = call("/actions.json")
+    out = []
+    for kind, listed in said.items():
+        if isinstance(listed, list):
+            for one in listed:
+                if isinstance(one, dict) and "decision_id" in one:
+                    out.append(dict(one, kind=one.get("kind", kind)))
+    return out
+
+
+def test_every_written_down_position_opens_and_is_a_save_with_nothing_left_to_look_up():
+    """Falsified by a position naming a file that is gone, and by one carrying a dangling path.
+
+    THE PATH IS THE WHOLE RISK. A scenario names its setup by a path resolved against the
+    scenario's own location, so a scenario written into a transcript as it stands is a save
+    that refers to a file the reader may not have -- and the failure arrives later, when
+    somebody replays a recording on another machine, not here. Resolving it once and dropping
+    it is what makes an opened position self-contained, and that is what this asks for.
+    """
+    from tools.board_server import positions
+
+    assert positions.THE_POSITIONS, "the list is empty, so this guard holds nothing"
+    for one in positions.THE_POSITIONS:
+        assert one.path.is_file(), "%s names %s, which is not there" % (one.key, one.path)
+        opened = positions.opened(one.key)
+        scenario = opened["setup"]["scenario"]
+        assert "setup_file" not in scenario, (
+            "%s carries a setup_file, so its save refers to a path a reader may not have"
+            % one.key)
+        assert scenario.get("initial_state"), "%s opened without a position in it" % one.key
+        assert opened["decisions"] == [], "%s opened part-played" % one.key
+
+
+def test_a_position_opens_the_board_and_lands_where_its_note_says(call):
+    """Falsified by a position whose presses no longer reach what it was written for.
+
+    THE PRESSES ARE A HUMAN JUDGEMENT AND THAT IS EXACTLY WHY THEY NEED HOLDING. Nothing
+    derives them; somebody counted them once, for a position that was interesting that day.
+    A rules change that moves the Confession Box one press further off would leave the entry
+    quietly opening somewhere else, and the list would still look right.
+    """
+    from tools.board_server import positions
+
+    for one in positions.THE_POSITIONS:
+        # NOTHING IS PRESSED HERE, AND THAT IS THE POINT. An earlier version of this guard took
+        # the presses itself and then asked where it had arrived, which is a guard testing its
+        # own loop: every position passed while the sheet opened each one at its scenario,
+        # because the server was taking no presses at all. Opening is the whole claim.
+        status, _ = call("/start", {"position": one.key})
+        assert status == 200, "%s did not open: %s" % (one.key, status)
+        offers = _offered(call)
+        reached = {offer["decision_id"].split(":")[0] for offer in offers}
+        if one.lands_on == positions.OVER:
+            assert not offers, (
+                "%s says the game is over after %d press(es) and it still offers %s"
+                % (one.key, one.presses, sorted(reached)))
+        elif one.lands_on is not None:
+            assert one.lands_on in reached, (
+                "%s says it lands on %s after %d press(es) and it reached %s"
+                % (one.key, one.lands_on, one.presses, sorted(reached) or ["nothing"]))
+        else:
+            assert one.presses == 0, (
+                "%s presses %d times and says nothing about where that lands"
+                % (one.key, one.presses))
+            assert offers, "%s opens where it stands and there is nothing to press" % one.key
+
+
+def test_an_opened_position_is_an_ordinary_game_that_is_recorded_and_can_be_taken_back(call):
+    """Falsified by opening a position being a look rather than a game.
+
+    HALF THE POINT IS WHAT HAPPENS AFTER. A position you can look at and not press is a
+    screenshot; the reason to open the Confession Box is to use it and watch what the board
+    does next -- and if that misbehaves, the recording is the thing that gets sent back.
+    """
+    call("/start", {"position": "confession_box"})
+    _, before = call("/transcript.json")
+    assert before["setup"]["scenario"]["initial_state"], "the save carries no position"
+    # THE PRESSES THE POSITION TOOK ARE IN THE SAVE, which is what makes resuming it land in
+    # the same place rather than two turns short of it.
+    was = len(before["decisions"])
+    assert was == 2, "the Confession Box position should arrive two presses in, not %d" % was
+
+    offers = _offered(call)
+    assert offers, "the position opened with nothing to press"
+    call("/decide", {"kind": offers[0]["kind"], "decision_id": offers[0]["decision_id"]})
+    _, after = call("/transcript.json")
+    assert len(after["decisions"]) == was + 1, "the press was not written down"
+
+    # AND THE SAVE IS A SAVE: resuming it is accepted, which a dangling setup path would not
+    # be, and it arrives where it was rather than at the scenario it was built from.
+    status, _ = call("/start", {"transcript": before})
+    assert status == 200, "the opened position could not be resumed from its own transcript"
+    _, resumed = call("/transcript.json")
+    assert len(resumed["decisions"]) == was, (
+        "resuming the save landed %d presses in rather than %d"
+        % (len(resumed["decisions"]), was))
+
+    # A TURN TAKEN IN A POSITION CAN STILL BE TAKEN BACK, asked of a position that opens inside
+    # a turn. It is NOT asked of the Confession Box above, because answering that question is
+    # not a turn in progress -- `turn_began_at` counts it as settled and there is nothing to
+    # put back. Asserting otherwise here would have been this guard inventing a rule.
+    call("/start", {"position": "scriptorium"})
+    offered = _offered(call)
+    assert offered, "the scriptorium position opened with nothing to press"
+    call("/decide", {"kind": offered[0]["kind"], "decision_id": offered[0]["decision_id"]})
+    assert len(call("/transcript.json")[1]["decisions"]) == 1, "the turn was not written down"
+    call("/restart", {})
+    assert call("/transcript.json")[1]["decisions"] == [], "the turn was not taken back"
+
+
+def test_a_position_nobody_wrote_down_is_refused_and_the_refusal_names_the_list(call):
+    """Falsified by an unknown position crashing, and by a refusal that does not help.
+
+    A TYPO IS THE COMMON CASE and the answer is the only place the keys are written down for
+    somebody holding the wrong one.
+    """
+    from tools.board_server import positions
+
+    status, said = call("/start", {"position": "no_such_position"})
+    assert status == 400, "an unknown position should be a refusal, not %s" % status
+    for key in positions.BY_KEY:
+        assert key in said["error"], (
+            "the refusal does not name %s, so it cannot be acted on" % key)
+
+
+def test_the_positions_payload_says_what_each_one_is_for(call):
+    """Falsified by a position with no note, and by the payload losing the press count.
+
+    THE NOTE IS THE FEATURE. A key like `alms_six` means nothing to somebody opening the sheet
+    for the first time, and the press count is the one surprise the list can spring: a row that
+    takes two turns on your behalf and does not say so is a row that lands you somewhere else.
+    """
+    _, said = call("/positions.json")
+    listed = said["positions"]
+    assert listed, "no positions were served"
+    for one in listed:
+        assert one["title"].strip(), "%s has no title" % one["key"]
+        assert len(one["note"].strip()) > 30, "%s has no note worth reading" % one["key"]
+        assert isinstance(one["presses"], int) and one["presses"] >= 0, (
+            "%s does not say how many presses it takes" % one["key"])
+
+
+def test_a_position_that_promises_a_building_or_an_alms_row_is_holding_that_promise():
+    """Falsified by a note that was true the day it was written.
+
+    THE NOTES ARE THE FEATURE AND PROSE DRIFTS. "Somebody owns a Bank and it is their turn"
+    is the only reason to pick that row, and nothing in a string holds a scenario to it: a
+    rules change, or a scenario edited for the engine's own reasons, and the row goes on
+    promising a Bank that is not there. `shows` and `alms_row` are the same claims in a form
+    that can be asked of the position.
+
+    AND THE PLAYER TO ACT IS THE ONE ASKED, not merely somebody at the table. A building on
+    the opponent's board, drawn in a column nobody is looking at, is not what the note offers.
+    """
+    from pilgrim.io import scenarios
+    from tools.board_server import positions
+
+    asked = 0
+    for one in positions.THE_POSITIONS:
+        if one.shows is None and one.alms_row is None:
+            continue
+        loaded = scenarios.load_scenario(one.path)
+        state = loaded.state
+        if one.shows is not None:
+            acting = state.players[int(state.active_player)]
+            held = tuple(acting.player_board_slots.active_buildings or ())
+            assert one.shows in held, (
+                "%s says it shows a %s on the board of the player to act, who holds %s"
+                % (one.key, one.shows, list(held) or "nothing"))
+            asked += 1
+        if one.alms_row is not None:
+            rows = [player.alms_position for player in state.players]
+            assert one.alms_row in rows, (
+                "%s says a disc rests on row %d and the discs are on %s"
+                % (one.key, one.alms_row, rows))
+            asked += 1
+    assert asked >= 5, "only %d promises were checked, so this guard holds almost nothing" % asked

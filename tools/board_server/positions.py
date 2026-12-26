@@ -1,0 +1,172 @@
+"""The positions the board can be opened at, written down one at a time.
+
+NOT THE SCENARIO FOLDER, AND THAT IS THE WHOLE POINT. scenarios/ holds hundreds of fixtures the
+engine is tested against, and nearly all of them are about a rule applied inside a turn -- "a
+free hire may sit beside a paid one" is a question for the rules and there is nothing to see.
+Offering all of them to somebody looking for something to LOOK AT is a great many doors to the
+wrong rooms, so this list is short, hand-written, and grows one entry at a time, each added
+because somebody wanted to see that thing drawn.
+
+A POSITION IS A STARTING PLACE AND A NUMBER OF PRESSES. The starting place is a scenario by name
+or a file of our own; the presses are how many offered turns to take before handing the board
+over, and they are written here rather than worked out, because what a position is FOR is a
+human judgement. Two of the entries below land on a question the board asks and the rest open
+where they stand: a position meant for looking at a building would be ruined by pressing past
+the turn that shows it.
+
+NOT `replays/` EITHER, WHICH IS A DIFFERENT THING WEARING A SIMILAR NAME. That folder is
+gitignored scratch -- saved transcripts somebody cut by hand to start from, read by no code
+here. These are committed, named, and listed on the setup sheet. A saved transcript is the
+obvious third source for an entry below, and nothing supports it yet because the eight written
+down did not need it: a position pinned from a real game would be the reason to add it.
+
+AND THE POSITION TRAVELS INSIDE THE SAVE. A scenario names its setup by path, which is why one
+cannot be written into a transcript as it stands -- the path means nothing to a reader holding
+only the file. `opened` resolves that path once, here, and hands back a scenario with the setup
+merged into it and the path dropped. What comes out is the shape a transcript already carries,
+so recording, resuming and taking a turn back need to know nothing about any of this, and a
+recording of a game opened this way still replays when the scenario on disk has moved on.
+"""
+
+from __future__ import annotations
+
+import pathlib
+from typing import Any
+
+from pilgrim.io import scenarios
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SCENARIOS = ROOT / "scenarios"
+POSITIONS = ROOT / "positions"
+
+
+# THE GAME BEING OVER IS SOMEWHERE TO LAND. Spelt once so a guard and an entry cannot disagree
+# about how it is written down.
+OVER = "the game is over"
+
+
+class Unknown(ValueError):
+    """Asked for a position that is not on the list."""
+
+
+class Position:
+    """One entry: where to start, how far to press, and what it is for."""
+
+    def __init__(self, key: str, title: str, note: str, *,
+                 scenario: str | None = None, file: str | None = None,
+                 presses: int = 0, lands_on: str | None = None,
+                 shows: str | None = None, alms_row: int | None = None) -> None:
+        if (scenario is None) == (file is None):
+            raise ValueError("a position starts from a scenario or from a file, not both")
+        self.key = key
+        self.title = title
+        self.note = note
+        self.scenario = scenario
+        self.file = file
+        self.presses = int(presses)
+        # WHAT IT SHOULD LAND ON, SO A GUARD CAN SAY SO. None means it opens where it stands
+        # and presses nothing; OVER means it presses until the game is over and there is
+        # nothing left to offer, which is a landing like any other and the one the end of game
+        # view will be built against.
+        self.lands_on = lands_on
+        # WHAT THE NOTE PROMISES, IN A FORM A GUARD CAN READ. The notes are the feature and
+        # they are also prose, which drifts: "somebody owns a Bank and it is their turn" was
+        # true the day it was written and nothing was holding it to the position. `shows` is
+        # the building the player to act must hold; `alms_row` is the row a disc must rest on.
+        self.shows = shows
+        self.alms_row = alms_row
+
+    @property
+    def path(self) -> pathlib.Path:
+        if self.scenario is not None:
+            return SCENARIOS / ("%s.json" % self.scenario)
+        return POSITIONS / str(self.file)
+
+    def described(self) -> dict:
+        return {"key": self.key, "title": self.title, "note": self.note,
+                "presses": self.presses, "lands_on": self.lands_on,
+                "from": self.scenario or self.file}
+
+
+# THE LIST. Add to it when you want to see something on the board that is hard to play to.
+THE_POSITIONS: tuple[Position, ...] = (
+    Position(
+        "confession_box", "The Confession Box is offered",
+        "A round end with the Box owned and active, so the question is asked and its clock "
+        "runs. For the Decline and Use buttons, the clock, and what the panel does after.",
+        scenario="confession_box_owned_start_player_001", presses=2,
+        lands_on="start_player_confession"),
+    Position(
+        "season_end", "A season ends",
+        "A round end that carries a Season End step, with the Alms leader already decided. "
+        "For the left panel telling a long round end out.",
+        scenario="alms_season_end_unique_leader_001", presses=2,
+        lands_on="start_player_confession"),
+    Position(
+        "last_round", "The last round of a game",
+        "The final pilgrimage round, two presses from the game being over. For the end of "
+        "game view, which is not built yet.",
+        scenario="game_end_nw_site_001", presses=2, lands_on=OVER),
+    Position(
+        "scriptorium", "A Scriptorium, active",
+        "Somebody owns a Scriptorium and it is their turn. For showing what the building does.",
+        scenario="scriptorium_active_majority_selected_duty_001",
+        shows="scriptorium"),
+    Position(
+        "customs_house", "A Customs House, active",
+        "Somebody owns a Customs House and it is their turn, with taxation in reach. For "
+        "showing what the building does.",
+        scenario="customs_house_active_taxation_majority_001",
+        shows="customs_house"),
+    Position(
+        "bank", "A Bank, active",
+        "Somebody owns a Bank and it is their turn. For showing what the building does.",
+        scenario="bank_active_one_transaction_fee_or_duty_cost_001", shows="bank"),
+    Position(
+        "alms_four", "The Alms track at row 4",
+        "A disc resting on row 4, the second of the three reward rows. For drawing the track "
+        "with somebody that far up it.",
+        scenario="alms_season_end_no_abbey_forfeit_001", alms_row=4),
+    Position(
+        "alms_six", "The Alms track at row 6",
+        "A disc resting on row 6, the top of the track and its last reward row. No scenario "
+        "reaches it, so this position is our own.",
+        file="alms_track_at_six.json", alms_row=6),
+)
+
+BY_KEY = {one.key: one for one in THE_POSITIONS}
+
+
+def listed() -> dict:
+    """Every position, in the order they are written above."""
+    return {"positions": [one.described() for one in THE_POSITIONS]}
+
+
+def the(key: str) -> Position:
+    """The position written down under this key, or a refusal naming the ones that are.
+
+    ONE PLACE ASKS WHETHER A KEY IS KNOWN. The server needs the entry (for its press count) and
+    the transcript (to start from), and when each looked the key up for itself the list of what
+    exists was written twice -- so a mutation that emptied one refusal left the other answering,
+    and both guards passed.
+    """
+    one = BY_KEY.get(str(key))
+    if one is None:
+        raise Unknown("no position is written down under %r; the list holds %s"
+                      % (key, ", ".join(sorted(BY_KEY))))
+    if not one.path.is_file():
+        raise Unknown("the position %r names %s, which is not there" % (one.key, one.path.name))
+    return one
+
+
+def opened(key: str) -> dict[str, Any]:
+    """A transcript that starts the board at one position, ready for POST /start.
+
+    THE SETUP IS MERGED IN AND THE PATH IS DROPPED, which is what makes the result a save
+    rather than a reference to one. See this file's own docstring.
+    """
+    one = the(key)
+    merged = scenarios.scenario_with_setup_merged(one.path)
+    return {"setup": {"player_count": int(merged.get("player_count", 2)),
+                      "seed": 1, "deterministic": True, "scenario": merged},
+            "decisions": []}

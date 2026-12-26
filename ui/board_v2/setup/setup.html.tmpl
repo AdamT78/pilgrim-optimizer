@@ -32,9 +32,11 @@ body{display:flex;align-items:center;justify-content:center}
   -webkit-mask-size:100% 100%;mask-size:100% 100%;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 
-/* TWO TABS, BECAUSE WATCHING AND PLAYING ARE NOT TWO FLAVOURS OF ONE PRESS. The server keeps
-   them apart -- `decide` is refused while a review is open -- and a link at the foot of the new
-   game form would read as a variation on starting one. Siblings here, siblings there. */
+/* TABS, BECAUSE THESE ARE NOT FLAVOURS OF ONE PRESS. The server keeps playing and watching
+   apart -- `decide` is refused while a review is open -- and a link at the foot of the new game
+   form would read as a variation on starting one. Siblings here, siblings there. Opening a
+   written-down position joined them later: it starts a real game, but it is not a game you
+   dealt, so it is not a setting on the new game form either. */
 .tabs{display:flex;margin:20px 0 24px}
 .tabs button{flex:1;background:none;border:0;border-bottom:1px solid var(--faint);
   color:var(--caption);font-family:inherit;font-size:11px;letter-spacing:.1em;
@@ -88,6 +90,11 @@ input::placeholder{color:var(--caption)}
 .rec .nm{flex:1 1 auto;font:12px/1.4 ui-monospace,monospace;color:var(--ink);
   overflow-wrap:anywhere}
 .rec .at{color:var(--caption);font-size:11px;white-space:nowrap}
+.pos .nm{font-family:inherit;font-size:13px}
+.pos .nm b{display:block;font-weight:normal;color:var(--ink)}
+.pos .nm i{display:block;font-style:normal;color:var(--caption);font-size:11px;
+  line-height:1.5;margin-top:3px}
+.pos .at{align-self:flex-start;padding-top:2px}
 
 #go{width:100%;margin-top:6px;background:#232019;color:#fff;border:1px solid var(--line);
   border-radius:3px;padding:12px;font-family:inherit;font-size:14px;letter-spacing:.08em;
@@ -104,6 +111,7 @@ input::placeholder{color:var(--caption)}
   <div class=tabs role=tablist>
     <button type=button id=tabnew role=tab aria-selected="true">New game</button>
     <button type=button id=tabwatch role=tab aria-selected="false">Watch a recording</button>
+    <button type=button id=tabopen role=tab aria-selected="false">Open a position</button>
   </div>
 
   <div id=panenew>
@@ -144,6 +152,16 @@ input::placeholder{color:var(--caption)}
     </fieldset>
   </div>
 
+  <div id=paneopen hidden>
+    <fieldset>
+      <legend>positions worth looking at</legend>
+      <div id=positions></div>
+      <p class=note>A position opens a real game part-way through, so it is recorded, it can be
+        taken back, and it can be resumed. The list is written by hand and grows when something
+        turns out to be worth seeing again.</p>
+    </fieldset>
+  </div>
+
   <button id=go type=button>Start new Game</button>
   <p id=said></p>
 </div>
@@ -160,23 +178,46 @@ var NO_BOTS = __NO_BOTS__;
 // answer arrives later. The roles are held for every seat the rules allow and not for the ones
 // on screen: choosing 2 after setting the fourth seat must not be how a setting is lost.
 var ROLE_HUMAN = "human", ROLE_BOT = "bot";
-var S = {players: COUNTS[0], deterministic: false, watching: null,
+var S = {players: COUNTS[0], deterministic: false, watching: null, position: null,
          roles: LABELS.map(function(){ return ROLE_HUMAN; })};
 
 // WHICH TAB IS OPEN, AND IT IS A FACT ABOUT THE SHEET RATHER THAN A CLASS ON A BUTTON. The
 // press at the foot does two different things and its wording is the only way to tell them
 // apart; both reading it off one name keeps them from disagreeing.
-var NEW = "new", WATCH = "watch";
+var NEW = "new", WATCH = "watch", OPEN = "open";
+
+// EVERY TAB IS A ROW HERE AND NOWHERE ELSE. This was two names compared pairwise, which reads
+// perfectly while there are two: `panewatch.hidden = TAB === NEW` is the watch pane's rule and
+// the new pane's rule at once, and a third tab makes it wrong -- the watch pane would be shown
+// whenever the third was open. A tab is now a row, and painting walks the rows.
+var TABS = [
+  {key: NEW,   tab: "tabnew",   pane: "panenew",   press: "Start new Game"},
+  {key: WATCH, tab: "tabwatch", pane: "panewatch", press: "Watch this game"},
+  {key: OPEN,  tab: "tabopen",  pane: "paneopen",  press: "Open this position"}
+];
 var TAB = NEW;
 
+function theTab(){
+  for (var i = 0; i < TABS.length; i++) if (TABS[i].key === TAB) return TABS[i];
+  return TABS[0];
+}
+
+// WHAT THE PRESS STILL NEEDS, asked of the open tab rather than of every tab in turn. A tab
+// with nothing to pick -- the new game form -- is never waiting on one.
+function stillWanting(){
+  if (TAB === WATCH && !S.watching) return "a game to watch";
+  if (TAB === OPEN && !S.position) return "a position to open";
+  return null;
+}
+
 function paintTabs(){
-  document.getElementById("tabnew").setAttribute("aria-selected", String(TAB === NEW));
-  document.getElementById("tabwatch").setAttribute("aria-selected", String(TAB === WATCH));
-  document.getElementById("panenew").hidden = TAB !== NEW;
-  document.getElementById("panewatch").hidden = TAB === NEW;
+  TABS.forEach(function(one){
+    document.getElementById(one.tab).setAttribute("aria-selected", String(one.key === TAB));
+    document.getElementById(one.pane).hidden = one.key !== TAB;
+  });
   var go = document.getElementById("go");
-  go.textContent = TAB === NEW ? "Start new Game" : "Watch this game";
-  go.disabled = TAB === WATCH && !S.watching;
+  go.textContent = theTab().press;
+  go.disabled = !!stillWanting();
 }
 
 // THE SEAT ROWS ARE BUILT FROM THE COUNT AND NOT HIDDEN BY IT, so a row on screen is a seat in
@@ -256,6 +297,9 @@ document.getElementById("tabnew").addEventListener("click", function(){
 document.getElementById("tabwatch").addEventListener("click", function(){
   TAB = WATCH; say(""); paintTabs(); loadRecordings();
 });
+document.getElementById("tabopen").addEventListener("click", function(){
+  TAB = OPEN; say(""); paintTabs(); loadPositions();
+});
 
 // ASKED EVERY TIME THE TAB IS OPENED, because a game played in another window while this sheet
 // sat here is a game that should be in the list. The sheet is cheap to ask and the server
@@ -294,6 +338,80 @@ function drawRecordings(list){
   list.slice().reverse().forEach(function(one){
     box.appendChild(recordingRow(one));
   });
+}
+
+// ASKED EVERY TIME THE TAB IS OPENED, for the same reason the recordings are: the list is the
+// server's to know and this sheet should not hold a stale copy of it.
+function loadPositions(){
+  var box = document.getElementById("positions");
+  box.textContent = "";
+  var waiting = document.createElement("p");
+  waiting.className = "note";
+  waiting.textContent = "looking…";
+  box.appendChild(waiting);
+  fetch("/positions.json")
+    .then(function(answer){ return answer.json(); })
+    .then(function(said){ drawPositions(said.positions || []); })
+    .catch(function(trouble){
+      box.textContent = "";
+      say(String(trouble.message || trouble), true);
+    });
+}
+
+// IN THE ORDER THE SERVER SENDS THEM, which is the order they are written down in. A recording
+// list is reversed here because the newest matters most; this one is a hand-made list whose
+// order somebody chose, so rearranging it would be this sheet overruling them.
+function drawPositions(list){
+  var box = document.getElementById("positions");
+  box.textContent = "";
+  if (!list.length) {
+    var none = document.createElement("p");
+    none.className = "note";
+    none.textContent = "No positions are written down.";
+    box.appendChild(none);
+    S.position = null;
+    paintTabs();
+    return;
+  }
+  list.forEach(function(one){ box.appendChild(positionRow(one)); });
+}
+
+function positionRow(one){
+  var row = document.createElement("div");
+  row.className = "rec pos";
+  row.setAttribute("role", "button");
+  row.dataset.position = one.key;
+  row.setAttribute("aria-pressed", String(S.position === one.key));
+
+  var text = document.createElement("span");
+  text.className = "nm";
+  var title = document.createElement("b");
+  title.textContent = one.title;
+  text.appendChild(title);
+  var note = document.createElement("i");
+  note.textContent = one.note;
+  text.appendChild(note);
+  row.appendChild(text);
+
+  // WHAT THE PRESS WILL DO BEFORE IT IS PRESSED. A position that takes turns on your behalf
+  // should say how many, because arriving somewhere other than the position named on the row
+  // is the one surprise this list can spring.
+  var at = document.createElement("span");
+  at.className = "at";
+  at.textContent = one.presses
+    ? (one.presses + (one.presses === 1 ? " press in" : " presses in"))
+    : "as it stands";
+  row.appendChild(at);
+
+  row.addEventListener("click", function(){
+    S.position = one.key;
+    [].forEach.call(document.querySelectorAll(".pos"), function(other){
+      other.setAttribute("aria-pressed", String(other.dataset.position === S.position));
+    });
+    say("");
+    paintTabs();
+  });
+  return row;
 }
 
 function recordingRow(one){
@@ -381,10 +499,18 @@ function send(route, body, done){
 // have to be asked of a copy of this code written in a test. A copy passes while the original
 // is broken. So the press has a name and the listener is one line.
 function takeThePress(){
+  // WHAT IS MISSING IS ASKED ONCE, of the same function the press's own enabled state is asked
+  // of. A tab that checked for itself here would be a second opinion about whether it is ready,
+  // and the two would drift the first time one of them learned something.
+  var wanting = stillWanting();
+  if (wanting) return say("Pick " + wanting + ".", true);
   if (TAB === WATCH) {
-    if (!S.watching) return say("Pick a game to watch.", true);
     say("opening…");
     return send("/review", {name: S.watching}, openTheBoard);
+  }
+  if (TAB === OPEN) {
+    say("opening…");
+    return send("/start", {position: S.position}, openTheBoard);
   }
   var seed = seedOrNull();
   if (seed === undefined) return say("A seed is a whole number, or leave it empty.", true);

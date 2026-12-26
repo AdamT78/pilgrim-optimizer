@@ -694,10 +694,15 @@ def _drive_press(page: str, watching) -> dict:
         "function say(text, bad){ SAID = text; BAD = !!bad; }",
         "function openTheBoard(){ WENT = '/'; }",
         "function seedOrNull(){ return null; }",
-        'var NEW = "new", WATCH = "watch";',
+        'var NEW = "new", WATCH = "watch", OPEN = "open";',
         "var TAB = WATCH;",
-        "var S = {players: 2, deterministic: false, watching: %s};" % json.dumps(watching),
+        "var S = {players: 2, deterministic: false, watching: %s, position: null};"
+        % json.dumps(watching),
         _slice(page, "send"),
+        # LIFTED BECAUSE takeThePress CALLS IT. The press asks one function what is still
+        # missing rather than testing each tab itself; a harness that lifts the press and not
+        # that function is testing a page that cannot run.
+        _slice(page, "stillWanting"),
         _slice(page, "takeThePress"),
         "takeThePress();",
         "process.stdout.write(JSON.stringify({",

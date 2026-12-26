@@ -6,7 +6,8 @@ by the time anybody read it again: a count restated in prose beside the list it 
 home for the same fact, and the list is the one that gets maintained. So the number is gone rather
 than corrected, and a guard now holds the list itself against the routes the handler answers.
 
-    POST /start          {player_count, seed?, deterministic?} or {transcript}  -- new or resumed
+    POST /start          {player_count, seed?, deterministic?}, {transcript} or {position}
+    GET  /positions.json the positions the board can be opened at, each with what it is for
     GET  /              the board itself, so its payloads are same-origin
     GET  /index.html    the same board, because that is the other name a browser asks for it by
     GET  /setup         the page a game is started from, and where / sends you without one
@@ -79,6 +80,7 @@ from pilgrim.io.transcript import (
 )
 from pilgrim.io.view import view_payload
 from pilgrim.setup.generator import SUPPORTED_PLAYER_COUNTS
+from tools.board_server import positions
 
 from . import recording
 from .recording import Recording
@@ -99,6 +101,19 @@ class NoGame(Exception):
 
 class Refused(Exception):
     """The submission was understood and is not allowed."""
+
+
+def _the_position(key: str):
+    """One of the written-down positions, or a refusal naming the list.
+
+    THE TRANSLATION IS HERE AND NOT IN positions.py, which has no business knowing what an
+    HTTP status is. Asking for a position nobody wrote down is understood-and-not-allowed,
+    the same as any other bad submission, and it answers with the keys that do exist.
+    """
+    try:
+        return positions.the(key)
+    except positions.Unknown as no:
+        raise Refused(str(no)) from no
 
 
 class BoardServer(ThreadingHTTPServer):
@@ -154,6 +169,39 @@ class BoardServer(ThreadingHTTPServer):
         for index, decision in enumerate(self.session.transcript.decisions):
             self.recording.decision(index, decision)
         return self.described()
+
+    def open_position(self, key: str) -> dict:
+        """The board opened at one of the written-down positions, presses and all.
+
+        THE PRESSES HAPPEN HERE AND NOT IN THE CLIENT, which is the whole difference between a
+        position that lands on the Confession Box question and one that lands two turns short
+        of it. The first build put the press count in the payload and left the taking of them
+        to whoever was reading: the guards took them, passed, and the sheet did not -- so every
+        position opened where its scenario stood and the three that are only interesting later
+        opened at nothing. A number that describes what somebody else is expected to do is not
+        a feature, it is a note.
+
+        AND THEY GO THROUGH `decide`, so they are decisions like any other: written into the
+        recording, counted by `turn_began_at`, and present in the save. A position opened and
+        then resumed from its own transcript arrives in the same place, because the presses
+        are IN the transcript rather than being replayed from this list a second time.
+        """
+        one = _the_position(key)
+        said = self.resume_game(positions.opened(one.key))
+        for taken in range(one.presses):
+            offered = [(kind, offer["decision_id"])
+                       for kind, listed in self.game().legal().items()
+                       for offer in listed]
+            if not offered:
+                # NOTHING LEFT TO PRESS IS NOT A CRASH AND IS NOT SILENCE EITHER. A position
+                # whose presses have stopped reaching what it was written for is a broken entry
+                # on the list, and the board is where somebody will notice.
+                raise Refused(
+                    "the position %r asks for %d press(es) and the game ran out after %d"
+                    % (one.key, one.presses, taken))
+            kind, decision_id = offered[0]
+            said = self.decide(kind=kind, decision_id=decision_id)
+        return said
 
     def restart_turn(self) -> dict:
         """The same game with the turn in progress taken back.
@@ -600,6 +648,8 @@ class BoardHandler(BaseHTTPRequestHandler):
                 self._page(PAGE, "the board")
         elif route == "/setup":
             self._page(SETUP_PAGE, "the setup page")
+        elif route == "/positions.json":
+            self._answer(lambda: positions.listed())
         elif route == "/recordings.json":
             self._answer(server.recordings)
         elif route == "/review.json":
@@ -733,6 +783,8 @@ class BoardHandler(BaseHTTPRequestHandler):
         elif route == "/start":
             if "transcript" in body:
                 self._answer(lambda: server.resume_game(body["transcript"]))
+            elif "position" in body:
+                self._answer(lambda: server.open_position(str(body["position"])))
             else:
                 self._answer(lambda: server.start_game(
                     player_count=int(body.get("player_count", 0)),
