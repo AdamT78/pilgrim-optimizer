@@ -4673,7 +4673,7 @@ function hirePayAsk(){
 // that question for a hire, and the two are read in the same place for the same reason.
 function hirePayWants(key){
   var q = hirePayAsk();
-  if (!q) return false;
+  if (!thisColumnIsPlaying() || !q) return false;
   for (var i = 0; i < q.want.length; i++) if (q.want[i] === key) return true;
   return false;
 }
@@ -5772,14 +5772,12 @@ function drawPlayerBoard(){
   // that is playing, and only while its Allocation is the question: an opponent's board must
   // never take a press, and a panel that drew the arrangement on somebody else's counts would
   // be moving acolytes that are not in the turn.
-  var arranging = !!(seat.acting && allocQuestion());
-  // AND WHETHER IT IS BEING ASKED FOR A PAYMENT, which is the same gate for the same reason: an
-  // opponent's board takes no press, and their stocks are not what this turn spends.
-  var paying = !!(seat.acting && almsQuestion());
-  // AND THE OTHER PAYMENT THESE COUNTERS ANSWER, which is a hire the Merchant will take any
-  // resource for. Two questions and one gesture: see hirePayAsk for why it is asked here and
-  // not in the corner of the card it is about.
-  var payingHire = !!(seat.acting && hirePayAsk());
+  var arranging = arrangingHere();
+  // AND THE TWO PAYMENTS ARE NOT ASKED HERE AT ALL ANY MORE. They were `seat.acting &&
+  // almsQuestion()` and `seat.acting && hirePayAsk()`, kept so the stores below could consult
+  // them -- but "an opponent's board takes no press" belongs to the rules, not to this
+  // drawing, and almsWantsMore and hirePayWants ask it themselves now. The store asks what it
+  // wants to know and gets a safe answer.
   // THE VILLAGE IS NOT ONE OF ALLOCATION'S SPACES. It holds serfs, and Ordination is what makes
   // one an acolyte; the engine's AllocationMove names the abbey and the six activities only.
   [["Village", seat.village, GEO.column.poolFigures.village, HOOD.dummy, null],
@@ -5796,7 +5794,7 @@ function drawPlayerBoard(){
     // THE ACTING SEAT'S OWN BOARD AND NO OTHER, which is `arranging`'s rule one line up: the seat
     // selector may be showing somebody else's column, and a space lit on a board whose turn it is
     // not would be an offer to a player who cannot take it.
-    var offered = !!(seat.acting && space === ABBEY && MOVE && S.offers[ABBEY]);
+    var offered = !!(thisColumnIsPlaying() && space === ABBEY && MOVE && S.offers[ABBEY]);
     var cell = el("div", "pm-pool" + (count ? "" : " pm-empty")
                          + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
                          + (st.from ? " pm-from" : "") + (offered ? " pm-offer" : ""), null, pools);
@@ -5890,12 +5888,12 @@ function drawPlayerBoard(){
     // ONE STATE AND NOT THREE: a stock something still wants has a box, and a stock nothing
     // wants has none. No greyed box, because there is no position in the corpus where one would
     // say anything the count does not -- measured, every refused press has the count full.
-    if (paying && almsWantsMore(key)){
+    if (almsWantsMore(key)){
       cell.classList.add("pm-pay");
       cell.dataset.alms = key;
       el("div", "pm-paybox", null, cell);
       cell.addEventListener("click", almsClick);
-    } else if (payingHire && hirePayWants(key)){
+    } else if (hirePayWants(key)){
       // THE SAME BOX AND THE SAME CLASS, because it is the same question. A second look for the
       // second payment would be the board asking "spend this" in two voices.
       cell.classList.add("pm-pay");
@@ -13432,7 +13430,9 @@ function allocWith(space){ return allocPlus(S.allocNet, space, 1); }
 // they were not giving, so it is gone rather than kept as a comforting spelling.
 function allocAllows(space){
   var q = allocQuestion(), want, i;
-  if (!q || !S.alloc) return false;
+  // AND NOT ON A COLUMN THAT IS NOT PLAYING, the same rule allocLiftable asks: the two halves
+  // of a press are refused by the one that refused to draw it.
+  if (!thisColumnIsPlaying() || !q || !S.alloc) return false;
   want = allocWith(space);
   // AND SO IS THE ARRANGEMENT THE TURN OPENED IN, WHICH IS THE WHOLE WAY BACK. No offer carries
   // it -- every turn the engine offers moves at least one acolyte -- so a board that asked only
@@ -13464,7 +13464,7 @@ function allocAllows(space){
 // There is no dead end to protect against: the press that puts it back is always offered, and
 // the spaces that will not take it are greyed before the player reaches for them.
 function allocLiftable(space){
-  return !!(allocQuestion() && !S.alloc && allocShows(space) > 0);
+  return !!(arrangingHere() && !S.alloc && allocShows(space) > 0);
 }
 
 // WHETHER ALLOCATION IS STILL ASKING SOMETHING, which is two states and not one: an acolyte in
@@ -13547,8 +13547,39 @@ function reconcileAllocation(){
 //
 // A FUNCTION AND NOT THREE TESTS INSIDE THE PANEL, for the reason taxMarkState gives: it can be
 // asked without a board in the room, and the builder sets classes from what it says.
+// WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED.
+//
+// THE SEAT SELECTOR MAKES THIS A REAL QUESTION. Looking at an opponent's column is a normal
+// thing to do, and their counters are not what this turn spends: a space lit on a board whose
+// turn it is not is an offer to a player who cannot take it, and a payment box on their stocks
+// is the board asking the wrong person for wheat.
+//
+// IT USED TO BE A CLAUSE AT FOUR CALL SITES. `seat.acting && allocQuestion()`, `seat.acting &&
+// almsQuestion()`, `seat.acting && hirePayAsk()`, and once more for the Abbey's offer -- so the
+// three rules below were WRONG ASKED ON THEIR OWN and right only because every caller
+// remembered to add a clause. Measured: with an allocation open on one seat and another seat's
+// column on screen, allocSpaceState("abbey") answered `press: true` while the board correctly
+// drew nothing. The drawing was right; the rule was not.
+//
+// SO IT LIVES IN THE RULES NOW, and a caller cannot get it wrong by forgetting.
+//
+// NOT IN allocQuestion AND ITS KIN, which is the other place it could have gone and would have
+// been wrong: those say what the TURN is asking, and the turn asks it whoever is looking. Nine
+// callers read allocQuestion for the confirm, the status line and the narrowing, and none of
+// them cares which column is on screen.
+function thisColumnIsPlaying(){
+  var seat = SEATS && SEATS.seats ? SEATS.seats[viewedSeat()] : null;
+  return !!(seat && seat.acting);
+}
+
+// AND WHETHER THIS COLUMN IS SHOWING AN ARRANGEMENT RATHER THAN WHAT THE SEAT HOLDS. Asked by
+// the counts and by the states, which were two spellings of the same condition.
+function arrangingHere(){
+  return thisColumnIsPlaying() && !!allocQuestion();
+}
+
 function allocSpaceState(space){
-  if (!allocQuestion()) return {press: false, from: false, dim: false};
+  if (!arrangingHere()) return {press: false, from: false, dim: false};
   var from = !!(S.alloc && S.alloc.from === space);
   var press = S.alloc ? allocAllows(space) : allocLiftable(space);
   return {press: press, from: from, dim: !press};
@@ -14008,7 +14039,10 @@ function almsCeiling(){
 // left wheat boxed because some OTHER offer took three of it with no silver at all.
 function almsWantsMore(key){
   var q = almsQuestion(), had = S.alms[key], i, one;
-  if (!q || had === undefined) return false;
+  // AND NOT ON A COLUMN THAT IS NOT PLAYING -- see thisColumnIsPlaying. Asked here rather than
+  // by the drawing, so that the press handler is covered by the same answer: almsPress asks
+  // this before it spends anything.
+  if (!thisColumnIsPlaying() || !q || had === undefined) return false;
   for (i = 0; i < q.live.length; i++){
     one = {silver: q.live[i].answers.alms[0], wheat: q.live[i].answers.alms[1]};
     if (one.silver >= S.alms.silver && one.wheat >= S.alms.wheat && one[key] > had) return true;

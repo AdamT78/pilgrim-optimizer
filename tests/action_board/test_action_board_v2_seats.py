@@ -1246,13 +1246,16 @@ def test_the_payment_box_is_drawn_off_the_offers_and_takes_no_room(page):
     start = page.index("function drawPlayerBoard(){")
     board = page[start:page.index("function slotKind(", start)]
 
-    assert "seat.acting && almsQuestion()" in board, (
-        "the payment box is not gated on the seat that is playing")
-    assert "paying && almsWantsMore(" in board, (
+    # THE GATE MOVED INTO THE RULE. almsWantsMore asks whether this column is playing for
+    # itself now, so the drawing asks one question instead of composing two -- and the rule is
+    # safe for the press handler as well, which the drawing's version never was.
+    assert "if (almsWantsMore(" in board, (
         "the box is not drawn from what the offers still want")
+    assert "seat.acting && almsQuestion()" not in board, (
+        "the payment box composes the acting-seat rule again instead of asking it")
     # AND THE FIGURES ARE NOT WHAT DECIDES IT. The condition may not consult the seat's stocks,
     # which is the one source that is wrong for this question.
-    condition = board[board.index("if (paying &&"):][:120]
+    condition = board[board.index("if (almsWantsMore("):][:120]
     assert "seat.resources" not in condition and "store[1]" not in condition, (
         "the box is decided from the panel's own figures: %s" % condition)
 

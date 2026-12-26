@@ -504,6 +504,10 @@ def _alms_quiet(tmpl) -> str:
         _function(tmpl, "almsQuestion"),
         _function(tmpl, "almsReading"),
         _function(tmpl, "almsCeiling"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "almsWantsMore"),
         _function(tmpl, "almsStillAsking"),
         _function(tmpl, "almsSpent"),
@@ -524,6 +528,10 @@ def _alms_absent(tmpl) -> str:
         _function(tmpl, "almsSame"),
         _function(tmpl, "almsPaid"),
         _function(tmpl, "almsPaidTotal"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "almsWantsMore"),
         _function(tmpl, "almsStillAsking"),
         _function(tmpl, "almsLine"),
@@ -4924,7 +4932,7 @@ def test_the_abbey_lights_on_the_acting_seats_board_and_no_other(tmpl):
     Falsify: light it for every seat; light it with no question open; take the press without the
     question.
     """
-    assert "seat.acting && space === ABBEY && MOVE && S.offers[ABBEY]" in tmpl, (
+    assert "thisColumnIsPlaying() && space === ABBEY && MOVE && S.offers[ABBEY]" in tmpl, (
         "the Abbey's offer is not gated on the acting seat, an open question and the offer")
     assert 'if (offered) cell.addEventListener("click", function(){ moveClick(ABBEY); });' in tmpl, (
         "the Abbey lights without taking the press, or takes it without being lit")
@@ -16572,6 +16580,10 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
         "the caption is written out here as well as published:\n%s" % chooser)
 
     # AND THE PANEL DRAWS NO HAND OF ITS OWN, which is the half of this that is a removal.
+    # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+    # below asks for itself now rather than trusting its caller to add it.
+    _function(tmpl, "thisColumnIsPlaying"),
+    _function(tmpl, "arrangingHere"),
     panel = _code(_function(tmpl, "drawPlayerBoard"))
     assert "pm-hand" not in panel, (
         "the player board still draws its own in-hand box, so the board has two answers to what "
@@ -19089,6 +19101,11 @@ def _alloc_prelude(tmpl, geo, offers=None):
         "function dutyOf(slug){ return DUTIES[slug]; }",
         "function canTitheAt(){ return true; }",
         "var SERVED = true, drawn = 0, panels = 0;",
+        # AND THE COLUMN ON SCREEN IS THE ONE PLAYING, which the payment rules ask for
+        # themselves now. A seat table rather than a stub, so the real rule is run.
+        "var SEATS = {seats: [{seat: 0, acting: true}], actingSeat: 0}, VIEWED_SEAT = null;",
+        _function(tmpl, "viewedSeat"),
+        _function(tmpl, "thisColumnIsPlaying"),
         "function render(){ drawn++; } function drawPlayerBoard(){ panels++; }",
         "var CUES = [];",
         "function sfx(c){ CUES.push(c); } function sfxWake(){}",
@@ -19136,13 +19153,37 @@ def _alloc_prelude(tmpl, geo, offers=None):
         _function(tmpl, "allocQuestion"),
         _function(tmpl, "allocReading"),
         _function(tmpl, "allocWith"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocAllows"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocLiftable"),
         _function(tmpl, "allocStillAsking"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocTake"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocPut"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocPress"),
         _function(tmpl, "allocDraw"),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "allocSpaceState"),
         _function(tmpl, "allocCost"),
         _alms_absent(tmpl),
@@ -19650,6 +19691,11 @@ def _alms_prelude(tmpl, geo, offers=None):
         "function dutyOf(slug){ return DUTIES[slug]; }",
         "function canTitheAt(){ return true; }",
         "var SERVED = true, drawn = 0, panels = 0;",
+        # AND THE COLUMN ON SCREEN IS THE ONE PLAYING, which the payment rules ask for
+        # themselves now. A seat table rather than a stub, so the real rule is run.
+        "var SEATS = {seats: [{seat: 0, acting: true}], actingSeat: 0}, VIEWED_SEAT = null;",
+        _function(tmpl, "viewedSeat"),
+        _function(tmpl, "thisColumnIsPlaying"),
         "function render(){ drawn++; } function drawPlayerBoard(){ panels++; }",
         "var CUES = [];",
         "function sfx(c){ CUES.push(c); } function sfxWake(){}",
@@ -19690,6 +19736,10 @@ def _alms_prelude(tmpl, geo, offers=None):
         _function(tmpl, "liveTurnMade"),
         _alms_quiet(tmpl),
         _cost_reading(tmpl),
+        # WHETHER THE COLUMN ON SCREEN IS THE ONE BEING PLAYED, which the rule
+        # below asks for itself now rather than trusting its caller to add it.
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
         _function(tmpl, "almsPress"),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
@@ -19892,9 +19942,12 @@ def test_the_panel_arranges_only_on_the_seat_that_is_playing(tmpl, gen):
     write an activity id into the page; read the arrangement from the seat being looked at.
     """
     body = _code(_function(tmpl, "drawPlayerBoard"))
-    assert "seat.acting && allocQuestion()" in body, (
-        "the panel does not ask whether this is the seat that is playing AND whether its "
-        "Allocation is the question:\n%s" % body)
+    # THE RULE MOVED AND THE DRAWING ASKS IT BY NAME. It used to be composed here --
+    # `seat.acting && allocQuestion()` -- which made allocSpaceState wrong asked on its own.
+    assert "arrangingHere()" in body, (
+        "the panel does not ask whether an arrangement belongs on this column:\n%s" % body)
+    assert "seat.acting &&" not in body, (
+        "the panel composes the acting-seat rule again instead of asking it:\n%s" % body)
     for reader in ("allocShows(", "allocSpaceState(", "allocClick"):
         assert reader in body, (
             "the panel does not use %s, so the arrangement is drawn or pressed some other "
@@ -20769,6 +20822,12 @@ def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
         'var PANEL_CARD = "card", PANEL_FACTS = "facts";',
         'var SHOWING = PANEL_CARD;',
         "function panelShowing(){ return SHOWING; }",
+        # AND THE COLUMN ON SCREEN IS THE ONE PLAYING, which hirePayWants asks for itself now.
+        # A seat table rather than a stub, so the real rule runs; the guard below for an
+        # opponent's column is the one that proves it matters.
+        "var SEATS = {seats: [{seat: 0, acting: true}], actingSeat: 0}, VIEWED_SEAT = null;",
+        _function(tmpl, "viewedSeat"),
+        _function(tmpl, "thisColumnIsPlaying"),
         'var BUILDING_SEL = "well";',
         'var ROWS = [{id: "well"}, {id: "mill"}];',
         "function buildingById(id){ for (var i = 0; i < ROWS.length; i++)"
@@ -26676,3 +26735,110 @@ def test_the_box_clock_starts_with_the_beat_that_shows_its_block(tmpl):
     # AND COMING BACK DOES NOT HANG A SECOND BAR.
     assert said["thirdCall"]["bars"] == 1, (
         "a second visit hung another clock under the first: %s" % said["thirdCall"])
+
+
+# ---------------------------------------------------------------------------------------------
+# AN OPPONENT'S BOARD TAKES NO PRESS
+# ---------------------------------------------------------------------------------------------
+
+
+def test_the_rules_about_this_column_are_safe_asked_on_their_own(tmpl):
+    """Falsified by a rule that is right only because its caller adds a clause.
+
+    THE SEAT SELECTOR MAKES THIS A REAL QUESTION. Looking at an opponent's column is a normal
+    thing to do, and their counters are not what this turn spends: a space lit on a board whose
+    turn it is not is an offer to a player who cannot take it, and a payment box on their
+    stocks is the board asking the wrong person for wheat.
+
+    IT USED TO BE A CLAUSE AT FOUR CALL SITES -- `seat.acting && allocQuestion()`, `seat.acting
+    && almsQuestion()`, `seat.acting && hirePayAsk()`, and once more for the Abbey. The three
+    rules were WRONG ASKED ON THEIR OWN and right only because every caller remembered.
+    Measured on a real board before this: with an allocation open on one seat and another
+    seat's column on screen, `allocSpaceState("abbey")` answered `press: true` while the
+    drawing correctly showed nothing. The drawing was right; the rule was not.
+
+    AND THE PRESS PATHS ARE COVERED BY THE SAME ANSWER, which the drawing's version never was:
+    allocTake asks allocLiftable, allocPut asks allocAllows, almsPress asks almsWantsMore.
+
+    Falsify: take the test out of any of the five; put it back at the call site; ask
+    allocQuestion itself, which would break the confirm and the status line for everyone.
+    """
+    said = _node("\n".join([
+        "var VIEWED_SEAT = null;",
+        "var SEATS = {actingSeat: 0, seats: [{seat: 0, acting: true},"
+        "                                    {seat: 1, acting: false}]};",
+        "var S = {alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};",
+        # THE QUESTIONS ARE ALL OPEN. What is being asked is whether the COLUMN changes the
+        # answer, so everything else says yes.
+        "var ASKING = true;",
+        "function allocQuestion(){ return ASKING ? {live: [1]} : null; }",
+        "function almsQuestion(){ return {live: [{answers: {alms: [1, 1]}}]}; }",
+        "function hirePayAsk(){ return {want: ['wheat', 'stone'], id: 'well'}; }",
+        "function allocStart(){ return 1; }",
+        "function allocWith(){ return {}; }",
+        "function allocAny(){ return false; }",
+        "function sowKey(){ return 'k'; }",
+        _function(tmpl, "viewedSeat"),
+        _function(tmpl, "thisColumnIsPlaying"),
+        _function(tmpl, "arrangingHere"),
+        _function(tmpl, "allocShows"),
+        _function(tmpl, "allocLiftable"),
+        _function(tmpl, "allocSpaceState"),
+        _function(tmpl, "almsWantsMore"),
+        _function(tmpl, "hirePayWants"),
+        "function at(seat){ VIEWED_SEAT = seat;"
+        "  return {playing: thisColumnIsPlaying(), arranging: arrangingHere(),"
+        "          abbey: allocSpaceState('abbey'), liftable: allocLiftable('abbey'),"
+        "          wheat: almsWantsMore('wheat'), hireWheat: hirePayWants('wheat')}; }",
+        "function quiet(seat){ ASKING = false; var out = at(seat); ASKING = true;"
+        "  return out; }",
+    ]), "({acting: at(0), opponent: at(1), unset: at(null), gone: at(7),"
+        "  nothingAsked: quiet(0)})")
+
+    # THE SEAT THAT IS PLAYING GETS EVERY ANSWER IT SHOULD.
+    assert said["acting"]["playing"] is True, said["acting"]
+    assert said["acting"]["arranging"] is True, said["acting"]
+    assert said["acting"]["abbey"]["press"] is True, (
+        "the acting seat's own Abbey is not offered: %s" % said["acting"])
+    assert said["acting"]["wheat"] is True and said["acting"]["hireWheat"] is True, said["acting"]
+
+    # AND AN OPPONENT'S COLUMN GETS NONE OF THEM, ASKED DIRECTLY AND WITH NO CALLER HELPING.
+    other = said["opponent"]
+    assert other["playing"] is False, other
+    assert other["arranging"] is False, (
+        "an arrangement is shown on a column that is not playing: %s" % other)
+    assert other["abbey"] == {"press": False, "from": False, "dim": False}, (
+        "THE WHOLE POINT: an opponent's Abbey answers that it may be pressed, which is an "
+        "offer to a player who cannot take it: %s" % other)
+    assert other["liftable"] is False, (
+        "an acolyte may be lifted off a column that is not playing: %s" % other)
+    assert other["wheat"] is False, (
+        "the board asks the wrong person for wheat: %s" % other)
+    assert other["hireWheat"] is False, (
+        "the board asks the wrong person to pay for a hire: %s" % other)
+
+    # AND THE COLUMN BEING THE RIGHT ONE IS NOT ENOUGH ON ITS OWN. With nothing asked, the
+    # seat that is playing shows what it HOLDS -- the arrangement is a state of the question,
+    # not of the column, and a rule that answered yes to the column alone would draw an
+    # arrangement over every ordinary turn.
+    assert said["nothingAsked"]["playing"] is True, said["nothingAsked"]
+    assert said["nothingAsked"]["arranging"] is False, (
+        "a column that is playing shows an arrangement with nothing being asked: %s"
+        % said["nothingAsked"])
+    assert said["nothingAsked"]["abbey"] == {"press": False, "from": False, "dim": False}, (
+        "spaces are offered with no allocation open: %s" % said["nothingAsked"])
+
+    # AND NO CHOICE AT ALL FALLS BACK TO THE SEAT THAT IS PLAYING, which is what the board
+    # opens on; a selection naming no seat does the same rather than refusing everything.
+    assert said["unset"]["playing"] is True, said["unset"]
+    assert said["gone"]["playing"] is True, (
+        "a stale seat choice leaves the board unable to play: %s" % said["gone"])
+
+    # ---- AND THE DRAWING NO LONGER COMPOSES IT ----------------------------------------------
+    board = _code(_function(tmpl, "drawPlayerBoard"))
+    assert "seat.acting &&" not in board, (
+        "the acting-seat rule is composed in the drawing again:\n%s" % board)
+    for rule in ("allocLiftable", "allocAllows", "almsWantsMore", "hirePayWants"):
+        assert "thisColumnIsPlaying()" in _code(_function(tmpl, rule)) \
+            or "arrangingHere()" in _code(_function(tmpl, rule)), (
+            "%s can still be answered unsafely on a column that is not playing" % rule)
