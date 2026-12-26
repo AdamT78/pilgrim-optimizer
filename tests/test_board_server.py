@@ -1440,3 +1440,45 @@ def test_a_real_server_asked_to_relaunch_comes_back_on_the_same_port(tmp_path):
             started.wait(timeout=5)
         except Exception:                                  # noqa: BLE001 -- already gone
             pass
+
+
+def test_the_season_end_position_stops_before_the_season_ends_and_then_ends_one(call):
+    """Falsified by a position that opens past the thing it is named for.
+
+    IT WAS WRITTEN AT TWO PRESSES AND AROUND THE WRONG SIDE OF ITS OWN SUBJECT. The board
+    opened with the round end already resolved -- every step done, the season already turned --
+    so the one thing the entry exists to show had happened before you got there. Reported as
+    "this is not suitable to check if season end works", which it was not.
+
+    SO THE CLAIM IS THE SEQUENCE AND NOT THE POSITION. It stands with the last turn of the
+    season taken and End Turn still to press; pressing it has to produce a round end that
+    carries a Season End step and leaves the game in the next season. All three are asked
+    here, because any one of them going quietly false puts the entry back where it was.
+    """
+    call("/start", {"position": "season_end"})
+
+    _, before = call("/state.json")
+    season_before = before["state"]["timing"]["season_number"]
+    _, standing = call("/round_end.json")
+    assert not standing.get("live"), (
+        "the position opens with the round end already running, so there is nothing left to "
+        "watch happen: %s" % standing.get("asking"))
+
+    offered = _offered(call)
+    assert [one["decision_id"] for one in offered] == ["end_turn"], (
+        "the position should stand on the last press of the season and nothing else, and it "
+        "offers %s" % [one["decision_id"] for one in offered])
+
+    call("/decide", {"kind": offered[0]["kind"], "decision_id": offered[0]["decision_id"]})
+
+    _, ended = call("/round_end.json")
+    assert ended.get("live"), "ending the turn did not start a round end: %s" % ended
+    named = [step.get("name") for step in ended.get("steps") or []]
+    assert "Season End" in named, (
+        "the round end this position runs carries no Season End step, so it cannot show one: "
+        "%s" % named)
+
+    _, after = call("/state.json")
+    assert after["state"]["timing"]["season_number"] == season_before + 1, (
+        "the season did not turn: %s to %s"
+        % (season_before, after["state"]["timing"]["season_number"]))
