@@ -7551,17 +7551,62 @@ function narrateRoundEnd(){
   tellNextStep();
 }
 
+// A BEAT SHOWS THE BLOCK IT JUST TOLD AND TOUCHES NOTHING ELSE.
+//
+// IT USED TO REDRAW THE WHOLE PANEL. drawRoundPanel begins by unbuilding every node it owns, so
+// a five step telling tore down and rebuilt thirty nodes seven times to change which blocks were
+// visible -- and the blocks it rebuilt were identical, because a reading does not change while
+// it is being told.
+//
+// IT COST A PLAYER THE SKIP BUTTON. Put keyboard focus on Skip and wait one beat and the focus
+// is gone: the button it was on no longer exists. Tab to Skip, read a line, press Enter, and
+// nothing happens. Measured -- document.activeElement goes from `rpskip` to the body.
+//
+// AND IT IS WHY THE BOX CLOCK HUNTS FOR ITS OWN BAR on every animation frame: the element it is
+// painting can be replaced underneath it at any beat.
+//
+// NOTHING HERE BUILDS. If the record is not laid out yet -- the first beat of a telling, or a
+// panel that has been rebuilt for another reason -- the drawing is asked for in full, which is
+// the one honest answer to "show a block that does not exist".
+function showWhatHasBeenTold(){
+  var rec = document.getElementById("roundrec");
+  if (!rec) return drawRoundPanel();
+  var blocks = rec.querySelectorAll(".rpblock"), i;
+  for (i = 0; i < blocks.length; i++)
+    blocks[i].classList.toggle("untold", aTellingHasBegun() && i >= toldSoFar());
+  // AND THE WAY PAST THE TELLING GOES WHEN THERE IS NOTHING LEFT TO BE PAST, which is the one
+  // thing in the head a beat can change. It is removed rather than hidden: a button nobody can
+  // use should not be reachable by the keyboard either.
+  var skip = document.querySelector(".rpskip");
+  if (skip && !stillTelling() && skip.parentNode) skip.parentNode.removeChild(skip);
+  // AND THE CONFESSION BOX'S CLOCK STARTS WITH THE BLOCK THAT CARRIES IT.
+  //
+  // THIS USED TO HAPPEN BY ACCIDENT, and dropping it is the one way this change could have
+  // taken something away. The clock is deliberately not started when the record is laid out --
+  // all five blocks exist from the first frame of a telling that runs thirteen seconds, and a
+  // clock started there would have run out before the question appeared -- so it was started
+  // by the REBUILD that each beat used to do, which asked the drawing again with a fresh
+  // answer to "has this block been told". No rebuild, no second asking, and the clock would
+  // never have started at all.
+  //
+  // IT COULD NOT BE REACHED TO BE SEEN. Across ninety-six round ends in eight three-player
+  // games the Confession Box is a part of every reading and asks a question in none of them,
+  // so this is kept by construction rather than because a browser showed it going wrong.
+  var box = rec.querySelector("[data-box]");
+  if (box) drawBoxClock(box, "confession_boxes", !box.classList.contains("untold"));
+}
+
 function tellNextStep(){
   var steps = roundEndSteps();
   if (!TELLING || TELLING.told >= steps.length){
     if (TELLING) TELLING.told = steps.length;
-    drawRoundPanel();
+    showWhatHasBeenTold();
     drawGrid();
     return;
   }
   var step = steps[TELLING.told];
   TELLING.told += 1;
-  drawRoundPanel();
+  showWhatHasBeenTold();
   // AND THE BOARD, because a step can put something on it. Every beat rather than only the beat
   // that matters: a predicate here would be a second statement of which step places a figure, and
   // a telling is five frames.
@@ -8109,6 +8154,10 @@ function drawRoundAnswers(block, key, told){
       sendDecision("action", answer.id);
     };
   });
+  // AND THE BLOCK IS FINDABLE AFTERWARDS, because the clock is not only started at the moment
+  // the record is laid out. The beat that SHOWS this block is what starts it, and a beat does
+  // not rebuild anything any more -- see showWhatHasBeenTold, which comes back for this.
+  if (key === "confession_boxes") block.dataset.box = "1";
   drawBoxClock(block, key, told);
 }
 
@@ -8121,6 +8170,10 @@ function drawBoxClock(block, key, told){
   if (key !== "confession_boxes" || !told || !boxDecline()) return stopTheBoxClock();
   var seat = roundEndAsked();
   startTheBoxClock(seat);
+  // AND ONE BAR, HOWEVER OFTEN THIS IS ASKED. It used to be asked once per drawing and the
+  // drawing began by unbuilding the block; a beat comes back to it now without rebuilding
+  // anything, so a second call would hang a second bar under the first.
+  if (block.querySelector(".rpboxclock")) return;
   var bar = el("div", "rpboxclock", null, block);
   el("i", null, {width: (boxClockLeft() * 100).toFixed(2) + "%"}, bar);
 }

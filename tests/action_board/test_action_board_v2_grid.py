@@ -4291,7 +4291,13 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
         _function(tmpl, "boxClockLeft"),
         _function(tmpl, "runTheBoxClock"),
         _function(tmpl, "drawBoxClock"),
-        "function draw(key, told){ var block = {cls: 'rpblock', kids: []};"
+        # A BLOCK THAT CAN BE SEARCHED, because drawBoxClock asks whether a bar is already
+        # hanging there: a beat comes back to this block without rebuilding it, and a second
+        # call must not hang a second bar.
+        "function draw(key, told){ var block = {cls: 'rpblock', kids: [],"
+        "   querySelector: function(want){ var hit = null;"
+        "     block.kids.forEach(function(k){ if ('.' + k.cls === want) hit = k; });"
+        "     return hit; }};"
         "  drawBoxClock(block, key, told);"
         "  return block.kids.filter(function(k){ return k.cls === 'rpboxclock'; }).length; }",
         "function tick(ms){ CLOCK += ms; var due = FRAMES; FRAMES = [];"
@@ -23464,7 +23470,8 @@ def _record_prelude(tmpl: str) -> str:
         # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
         # with which class, which is exactly what a DOM would make harder to read back.
         "function el(tag, cls, css, parent){"
-        " var node = {tag: tag, cls: cls || '', kids: [], text: ''};"
+        " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
+        " node.querySelector = function(){ return null; };"
         " node.appendChild = function(k){ node.kids.push(k); return k; };"
         " Object.defineProperty(node, 'textContent',"
         "   {set: function(v){ node.text = String(v); }, get: function(){ return node.text; }});"
@@ -23911,7 +23918,9 @@ def test_a_question_with_no_answer_on_offer_is_reported_rather_than_drawn_dead(t
     pre = _record_prelude(tmpl)
     got = _node(pre, "(function(){"
         " asked(1, [], null);"
-        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " var block = {kids: [], dataset: {},"
+        "   querySelector: function(){ return null; },"
+        "   appendChild: function(k){ this.kids.push(k); return k; }};"
         " drawRoundAnswers(block, 'confession_boxes');"
         " return {rows: block.kids.length, notes: DRESS_NOTES.slice()}; })()")
 
@@ -23932,7 +23941,9 @@ def test_pressing_an_answer_sends_the_offers_own_id_and_sounds_like_a_choice(tmp
     pre = _record_prelude(tmpl)
     got = _node(pre, "(function(){"
         " asked(1, %s, %s);"
-        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " var block = {kids: [], dataset: {},"
+        "   querySelector: function(){ return null; },"
+        "   appendChild: function(k){ this.kids.push(k); return k; }};"
         " drawRoundAnswers(block, 'confession_boxes');"
         " var row = block.kids[0];"
         " row.kids[1].onclick();"
@@ -25271,6 +25282,7 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
         "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
         "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           dataset: {},",
         "           addEventListener: function(){ },",
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
@@ -25911,6 +25923,7 @@ def test_the_switch_moves_every_plate_or_none(tmpl, gen):
         "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
         "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           dataset: {},",
         "           addEventListener: function(){ },",
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
@@ -26507,3 +26520,159 @@ def test_the_finished_setup_is_shown_without_writing_on_the_reading(tmpl):
             "the reading was edited while %s: %s" % (when, said[when]["part"]))
     assert said["andAfter"]["line"] == "1 of 2 seats sown", (
         "the line does not go back to the reading once the hold is over: %s" % said["andAfter"])
+
+
+def test_a_beat_shows_a_block_rather_than_rebuilding_the_panel(tmpl):
+    """Falsified by a telling that tears the panel down to change what is visible.
+
+    drawRoundPanel BEGINS BY UNBUILDING EVERY NODE IT OWNS. A five step telling called it seven
+    times, rebuilding thirty nodes each time to change which blocks were shown -- and the
+    blocks it rebuilt were identical, because a reading does not change while it is told.
+
+    IT COST A PLAYER THE SKIP BUTTON. Keyboard focus on Skip was gone one beat later, because
+    the button it was on no longer existed: tab to Skip, read a line, press Enter, and nothing
+    happens. Measured in a browser -- document.activeElement went from `rpskip` to the body,
+    and goes nowhere now.
+
+    AND IT IS WHY THE BOX CLOCK LOOKS UP ITS OWN BAR every animation frame: the element it
+    paints could be replaced under it at any beat.
+
+    Falsify: redraw the panel on a beat; build a block here; leave Skip up with nothing to
+    skip; hide the untold blocks by a rule other than how far the telling has got.
+    """
+    text = _tmpl_text()
+    beat = _code(_function(text, "tellNextStep"))
+    assert "drawRoundPanel()" not in beat, (
+        "a beat rebuilds the whole panel:\n%s" % beat)
+    assert beat.count("showWhatHasBeenTold()") == 2, (
+        "a beat does not show what it told, on both of its ways out:\n%s" % beat)
+    show = _code(_function(text, "showWhatHasBeenTold"))
+    assert 'el("' not in show, "showing a block builds markup:\n%s" % show
+    assert 'getElementById("roundrec")' in show and "return drawRoundPanel();" in show, (
+        "there is no record laid out and nothing asks for one:\n%s" % show)
+
+    # ---- RUN, AGAINST A STANDING IN FOR THE PANEL ------------------------------------------
+    said = _node("\n".join([
+        "var TELLING = null;",
+        "var ROUND_END = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
+        "var BUILT = 0, SKIP = {parentNode: null};",
+        "function drawRoundPanel(){ BUILT += 1; }",
+        # A RECORD OF FIVE BLOCKS, each remembering what it was last told to be.
+        "var BLOCKS = [0, 1, 2, 3, 4].map(function(){ var on = false;"
+        "  return {classList: {toggle: function(_, want){ on = want; }}, shown: function(){"
+        "    return on; }}; });",
+        "SKIP.parentNode = {removeChild: function(){ SKIP.gone = true; }};",
+        "var REC = {querySelectorAll: function(){ return BLOCKS; },"
+        "  querySelector: function(){ return null; }};",
+        "var document = {getElementById: function(){ return REC; },"
+        "  querySelector: function(){ return SKIP.gone ? null : SKIP; }};",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "showWhatHasBeenTold"),
+        "function at(told){ TELLING = told === null ? null :"
+        "   {told: told, placed: false, cleared: false, forRound: 1, beat: null, later: []};"
+        "  showWhatHasBeenTold();"
+        "  return {untold: BLOCKS.map(function(b){ return b.shown(); }),"
+        "          skipGone: !!SKIP.gone, built: BUILT}; }",
+    ]), "({first: at(1), third: at(3), last: at(5), none: at(null)})")
+
+    assert said["first"]["untold"] == [False, True, True, True, True], (
+        "the first beat does not show exactly one block: %s" % said["first"])
+    assert said["third"]["untold"] == [False, False, False, True, True], said["third"]
+    assert said["last"]["untold"] == [False] * 5, (
+        "the last beat leaves something hidden: %s" % said["last"])
+    # AND NOTHING WAS REBUILT ALONG THE WAY, which is the whole of it.
+    assert said["last"]["built"] == 0, (
+        "the panel was rebuilt %d times by beats that only had to show a block"
+        % said["last"]["built"])
+    # AND THE WAY PAST THE TELLING GOES WHEN THERE IS NOTHING LEFT TO BE PAST.
+    assert said["first"]["skipGone"] is False, (
+        "Skip was taken away mid-telling: %s" % said["first"])
+    assert said["last"]["skipGone"] is True, (
+        "Skip stands over a record with nothing left to skip: %s" % said["last"])
+    # AND WITH NO TELLING AT ALL, EVERY BLOCK IS SHOWN -- a board arriving at a position already
+    # past a round end draws the whole record.
+    assert said["none"]["untold"] == [False] * 5, (
+        "a record nobody is telling has hidden blocks: %s" % said["none"])
+
+
+def test_the_box_clock_starts_with_the_beat_that_shows_its_block(tmpl):
+    """Falsified by a clock that never starts, which is what stopping the rebuild nearly did.
+
+    THE CLOCK IS DELIBERATELY NOT STARTED WHEN THE RECORD IS LAID OUT. All five blocks exist
+    from the first frame of a telling that runs thirteen seconds, so a clock started there
+    would have emptied before the question it belongs to appeared. drawBoxClock is given
+    whether its block has been told, and does nothing while the answer is no.
+
+    SO IT WAS STARTED BY THE REBUILD, AND NOBODY HAD WRITTEN THAT DOWN. Each beat tore the
+    panel down and built it again, which asked the drawing afresh with a new answer to "has
+    this block been told" -- and on the beat that reached the Box, the clock began. Stopping
+    the rebuild took that away: no second asking, no clock, ever.
+
+    IT COULD NOT BE REACHED TO BE SEEN. Across ninety-six round ends in eight three-player
+    games, `confession_boxes` is a part of every reading and asks a question in none of them.
+    So this is kept by construction and pinned here, rather than because a browser showed it
+    going wrong.
+
+    Falsify: drop the beat's call; start the clock while the block is untold; hang a second
+    bar on the second visit; stop marking the block so the beat cannot find it.
+    """
+    text = _tmpl_text()
+    # THE MARK GOES ON WHERE THE ANSWERS DO, which is the only place that knows the block
+    # carries the Box.
+    block = _code(_function(text, "drawRoundAnswers"))
+    assert 'block.dataset.box = "1"' in block, (
+        "the Box's block is not marked, so a beat cannot come back to it:\n%s" % block[-400:])
+    show = _code(_function(text, "showWhatHasBeenTold"))
+    assert 'rec.querySelector("[data-box]")' in show and "drawBoxClock(" in show, (
+        "the beat does not start the Box's clock, so it never starts at all:\n%s" % show)
+    assert '!box.classList.contains("untold")' in show, (
+        "the beat starts the clock without asking whether the block is shown:\n%s" % show)
+
+    # ---- RUN IT: HIDDEN, THEN SHOWN, THEN SHOWN AGAIN ---------------------------------------
+    said = _node("\n".join([
+        "var TELLING = null, BOX = null, STARTED = [], BARS = 0;",
+        "var ROUND_END = {kind: 'round_end', steps: [1, 2]};",
+        "function drawRoundPanel(){}",
+        "function boxDecline(){ return {id: 'box:decline'}; }",
+        "function roundEndAsked(){ return 2; }",
+        "function stopTheBoxClock(){ STARTED.push('stopped'); }",
+        "function startTheBoxClock(seat){ STARTED.push('started ' + seat); }",
+        "function boxClockLeft(){ return 1; }",
+        "function el(tag, cls){ if (cls === 'rpboxclock'){ BARS += 1; BOX.bar = true; }"
+        "  return {}; }",
+        # THE BOX'S BLOCK, WHICH REMEMBERS WHETHER A BAR IS HANGING ON IT.
+        "BOX = {dataset: {box: '1'}, bar: false,"
+        "  classList: {contains: function(){ return BOX.untold; },"
+        "              toggle: function(_, on){ BOX.untold = on; }},"
+        "  querySelector: function(){ return BOX.bar ? {} : null; }};",
+        "var BLOCKS = [{classList: {toggle: function(){}}}, BOX];",
+        "var REC = {querySelectorAll: function(){ return BLOCKS; },"
+        "  querySelector: function(){ return BOX; }};",
+        "var document = {getElementById: function(){ return REC; },"
+        "  querySelector: function(){ return null; }};",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "drawBoxClock"),
+        _function(tmpl, "showWhatHasBeenTold"),
+        "function at(told){ TELLING = {told: told, placed: false, cleared: false,"
+        "   forRound: 1, heldUntil: 0, beat: null, later: []};"
+        "  STARTED = []; showWhatHasBeenTold();"
+        "  return {started: STARTED.slice(), bars: BARS, untold: !!BOX.untold}; }",
+    ]), "({firstBeat: at(1), secondBeat: at(2), thirdCall: at(2)})")
+
+    assert said["firstBeat"]["untold"] is True, said["firstBeat"]
+    assert said["firstBeat"]["started"] == ["stopped"], (
+        "the clock started while the Box's block was still hidden: %s" % said["firstBeat"])
+    assert said["firstBeat"]["bars"] == 0, "a bar was hung under a hidden question"
+    # THE BEAT THAT SHOWS THE BLOCK IS WHAT STARTS IT.
+    assert said["secondBeat"]["started"] == ["started 2"], (
+        "the beat that showed the Box's block did not start its clock: %s" % said["secondBeat"])
+    assert said["secondBeat"]["bars"] == 1, said["secondBeat"]
+    # AND COMING BACK DOES NOT HANG A SECOND BAR.
+    assert said["thirdCall"]["bars"] == 1, (
+        "a second visit hung another clock under the first: %s" % said["thirdCall"])
