@@ -7355,9 +7355,26 @@ function toldSoFar(){
 // A TELLING STARTED, WHICH IS THE ONLY PLACE ONE COMES INTO BEING.
 function beginTelling(forRound){
   stopTelling();
-  TELLING = {told: 0, placed: false, cleared: false, forRound: forRound,
-             heldUntil: 0, beat: null, later: []};
+  // AND HOW MANY STEPS THE READING IT BELONGS TO HAD. `forRound` already says a telling belongs
+  // to one reading; `of` is the rest of that same sentence, and leaving it out cost a frozen
+  // panel.
+  //
+  // THE COUNT WAS RE-READ LIVE AT EVERY BEAT while the blocks on screen were laid out once,
+  // from the reading the telling began with. Two homes for one fact: `stillTelling` asked
+  // `told < roundEndSteps().length` of whatever ROUND_END held NOW, and `showWhatHasBeenTold`
+  // hid block i when `i >= told` among blocks drawn THEN. Let the reading lose a step while a
+  // telling is running and the two disagree -- told reaches the new shorter length, the
+  // telling calls itself finished, the Skip is removed, and the blocks past that point stay
+  // `untold` with nothing left that would ever reveal them. Reported from a real board: a
+  // round end showing four steps of five, no Skip, no question, nothing to press.
+  TELLING = {told: 0, of: roundEndSteps().length, placed: false, cleared: false,
+             forRound: forRound, heldUntil: 0, beat: null, later: []};
   return TELLING;
+}
+
+// WHETHER THE READING MOVED UNDER THE TELLING, which is the thing that must never pass quietly.
+function theReadingMoved(){
+  return TELLING !== null && roundEndSteps().length !== TELLING.of;
 }
 
 // THE NEXT BEAT, WHICH FORGETS ITSELF WHEN IT ARRIVES. See TELLING.beat.
@@ -7441,7 +7458,7 @@ function aTellingHasBegun(){
 }
 
 function stillTelling(){
-  return TELLING !== null && TELLING.told < roundEndSteps().length;
+  return TELLING !== null && TELLING.told < TELLING.of;
 }
 
 // AND A TELLING BELONGS TO THE READING IT WAS TOLD FROM.
@@ -7654,8 +7671,18 @@ function showWhatHasBeenTold(){
 
 function tellNextStep(){
   var steps = roundEndSteps();
-  if (!TELLING || TELLING.told >= steps.length){
-    if (TELLING) TELLING.told = steps.length;
+  // THE READING MOVED, SO THE RECORD ON SCREEN IS NOT THIS ONE. Standing it told shows the
+  // whole of what is there now rather than leaving the blocks past the beat hidden for good;
+  // it is said out loud because a panel that quietly stops halfway is the fault this guards.
+  if (theReadingMoved()){
+    report("round_end_moved_mid_telling", {told: TELLING.told, was: TELLING.of,
+                                           now: steps.length});
+    note(GEO.lines.tellingStalled);
+    skipTellingRoundEnd();
+    return;
+  }
+  if (!TELLING || TELLING.told >= TELLING.of){
+    if (TELLING) TELLING.told = TELLING.of;
     showWhatHasBeenTold();
     drawGrid();
     return;

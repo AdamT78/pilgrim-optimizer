@@ -1543,6 +1543,7 @@ LINES = {
     # in flight; this is what it says when it stops waiting, so a game that would have
     # frozen in silence says what happened instead. See stillSending.
     "answerNeverCame": "That went to the server and nothing came back \u2014 try it again",
+    "tellingStalled": "The round end stopped partway — here it is in full",
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be
