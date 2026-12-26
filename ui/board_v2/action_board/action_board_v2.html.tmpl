@@ -16212,6 +16212,28 @@ function sawTrouble(what){
   // if writing the line throws too, the board is left with no report AND a listener that can be
   // asked to report that, which is a loop rather than a message.
   try { sayTheNotes(); } catch (ignored) { /* nothing left to say it with */ }
+  // AND THE BOARD IS LET GO OF, WHICH IS THE DIFFERENCE BETWEEN A FAULT AND A DEAD GAME.
+  //
+  // REPORTED IS NOT RECOVERED. The paragraph above this function has understood the mechanism
+  // for a while -- a throw inside the draw findTheGame runs becomes an unhandled rejection, so
+  // the `done()` that would have settled sendDecision's promise is skipped -- and it drew the
+  // right conclusion about REPORTING and stopped there. SENDING was left true. Every press
+  // after it returns at `if (SENDING) return;` without a sound, so the game is over: no
+  // message, no cursor change, nothing to try. Reported from play as "the game froze", with a
+  // recording that ends mid-move and says nothing about why.
+  //
+  // MEASURED: one throw while a position was being taken, then a second, perfectly good press
+  // -- and the second press produced no `sent` at all.
+  //
+  // STILL WATCHED AND NOT CAUGHT, which is the design above and is not changed here. The error
+  // goes on being an error, reaches the console and reaches anything driving the page. What
+  // changes is only that the board is not left holding a flag nobody will ever clear.
+  //
+  // AND A FLAG CLEARED HERE CANNOT STRAND A REQUEST THAT IS STILL COMING. The worst it allows
+  // is a second decision sent while a first is in flight, which the server settles by token:
+  // the stale one is refused and said out loud. That is a far better failure than a board
+  // that will not take another press for the rest of the evening.
+  SENDING = false;
 }
 
 // MARKING A MOMENT, WHICH IS HOW A GAME BECOMES A REPORT.

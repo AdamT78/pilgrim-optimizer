@@ -27094,3 +27094,79 @@ def test_the_whole_page_parses_and_not_only_the_functions_lifted_from_it():
     assert done.returncode == 0, (
         "the page's own script does not parse, so the board draws nothing however many "
         "functions lift out of it cleanly:\n%s" % (done.stderr or "")[:600])
+
+
+def test_a_board_that_breaks_reports_it_and_then_lets_go(tmpl):
+    """Falsified by a fault that leaves the board unable to take another press. Ever.
+
+    REPORTED FROM PLAY AS "the game froze". Two seats answered a Confession Box, and after the
+    second answer the board stopped: no message, no cursor change, nothing to try. The game's
+    own recording ends mid-move -- a `sent` line and then nothing at all.
+
+    THE MECHANISM WAS ALREADY UNDERSTOOD AND ONLY HALF ANSWERED. findTheGame ends in
+    `.then(function(got){ takeThePosition(got); then(true); }, ...)` and nobody holds what that
+    returns, so a throw inside the draw becomes an unhandled REJECTION: the `done()` that would
+    settle sendDecision's promise is skipped, its catch never runs, and SENDING is left true.
+    Every later press returns at `if (SENDING) return;` in silence. The comment above
+    sawTrouble says all of this; what it did about it was report, and stop there.
+
+    WATCHED AND NOT CAUGHT IS STILL THE DESIGN. The error goes on being an error -- it reaches
+    the console and anything driving the page, which is what keeps the guards that play a game
+    by pressing honest. The only thing that changes is that the board is not left holding a
+    flag nobody will ever clear.
+
+    MEASURED BOTH WAYS in a browser: one throw while a position was being taken, then a second
+    perfectly good press. Before, the second press produced no `sent` at all. After, it did.
+
+    Falsify: stop clearing the flag; catch the error instead of watching it, which would make
+    every press-driven guard permanently green and blind; clear the flag before the report, so
+    a fault that throws again while reporting leaves it set.
+    """
+    text = _tmpl_text()
+    saw = _code(_function(text, "sawTrouble"))
+    assert "SENDING = false;" in saw, (
+        "a reported fault still leaves the board unable to send anything:\n%s" % saw)
+    # AFTER THE REPORT AND NOT BEFORE: the report is what makes the fault findable, and
+    # sayTheNotes is wrapped precisely because it may throw too.
+    assert saw.index("report(") < saw.index("SENDING = false;"), (
+        "the board is let go of before the fault is written down:\n%s" % saw)
+    assert "sayTheNotes()" in saw and saw.index("sayTheNotes()") < saw.index("SENDING = false;")
+    # AND IT IS STILL A WATCHER. A try/catch round the draw would hide the error from the
+    # console and from every guard that drives this page by pressing.
+    assert "addEventListener(\"unhandledrejection\"" in text and "sawTrouble(event.reason)" in text, (
+        "nothing watches for the rejection a failed draw becomes")
+    draw = _code(_function(text, "findTheGame"))
+    assert "try" not in draw, (
+        "the draw catches its own error, so nothing driving this page can see it:\n%s" % draw)
+
+    # ---- RUN IT: a flag taken, a fault, and a press afterwards --------------------------
+    said = _node("\n".join([
+        "var SENDING = false, TROUBLE = [], REPORTED = [], NOTES = [];",
+        "function report(kind){ REPORTED.push(kind); }",
+        "function sayTheNotes(){ NOTES.push('said'); }",
+        _function(tmpl, "whereItFellOver"),
+        _function(tmpl, "sawTrouble"),
+        "function press(){ if (SENDING) return 'ignored'; SENDING = true; return 'sent'; }",
+    ]), "(function(){"
+        " var out = {};"
+        " out.firstPress = press();"
+        " sawTrouble(new Error('a fault while taking the position'));"
+        " out.afterTheFault = {sending: SENDING, reported: REPORTED.slice(),"
+        "                      notes: NOTES.length};"
+        " out.secondPress = press();"
+        " sawTrouble(new Error('a fault while taking the position'));"
+        " out.reportedTwice = REPORTED.slice();"
+        " return out; })()")
+
+    assert said["firstPress"] == "sent", said
+    assert said["afterTheFault"]["sending"] is False, (
+        "THE WHOLE POINT: the board still holds the flag after a fault, so it will not take "
+        "another press for the rest of the game: %s" % said["afterTheFault"])
+    assert said["afterTheFault"]["reported"] == ["draw_fell_over"], said["afterTheFault"]
+    assert said["afterTheFault"]["notes"] == 1, said["afterTheFault"]
+    assert said["secondPress"] == "sent", (
+        "a perfectly good press after a fault does nothing at all: %s" % said)
+    # AND THE SAME FAULT IS WRITTEN DOWN ONCE, because a draw that throws usually throws again
+    # and the line has to stay readable -- but the flag is cleared every time regardless.
+    assert said["reportedTwice"] == ["draw_fell_over"], (
+        "the same fault is reported on every repeat: %s" % said["reportedTwice"])
