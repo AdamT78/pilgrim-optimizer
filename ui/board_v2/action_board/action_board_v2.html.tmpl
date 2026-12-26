@@ -11339,16 +11339,16 @@ function restartTurn(){
 // NOT WHILE ONE IS IN FLIGHT. A press arriving between a decision being sent and the board being
 // redrawn would read the position the decision has already moved.
 function restartFromTheGame(){
-  if (SENDING) return false;
+  if (stillSending()) return false;
   sowStopRun();
   // AND IT HOLDS THE DOOR WHILE IT RUNS, for the reason a decision does. Taking a turn back
   // replays the game from a shorter transcript, and a press that landed in the middle of that
   // would have been chosen from a position being rebuilt underneath it.
-  SENDING = true;
+  holdTheBoard();
   tellTheGame("/restart", {}).then(function(){
     return new Promise(function(done){
       findTheGame(function(found){
-        SENDING = false;
+        letTheBoardGo();
         if (!found){ note("the game is no longer there"); return done(); }
         becomeTheGame();
         // THE SAME THREE THE PAGE OPENS WITH, in the same order and for the same reasons.
@@ -11359,7 +11359,7 @@ function restartFromTheGame(){
       });
     });
   }).catch(function(trouble){
-    SENDING = false;
+    letTheBoardGo();
     // A REFUSAL IS SHOWN AND NOT SWALLOWED, for the reason a decision's is: a board that quietly
     // did nothing looks exactly like a board that never registered the press -- which is what
     // this control looked like for every turn that had reached its end.
@@ -16233,7 +16233,7 @@ function sawTrouble(what){
   // is a second decision sent while a first is in flight, which the server settles by token:
   // the stale one is refused and said out loud. That is a far better failure than a board
   // that will not take another press for the rest of the evening.
-  SENDING = false;
+  letTheBoardGo();
 }
 
 // MARKING A MOMENT, WHICH IS HOW A GAME BECOMES A REPORT.
@@ -16920,6 +16920,53 @@ var KEEPING_THE_TURN = false;
 // again rather than guessing.
 var SENDING = false;
 
+// AND WHEN IT WAS TAKEN, BECAUSE A REQUEST THAT NEVER ANSWERS MUST NOT END THE GAME.
+//
+// `fetch` HAS NO TIMEOUT AND THIS BOARD NEVER GAVE IT ONE. A server that stops answering --
+// one that died, a laptop that slept, a connection dropped between the decision and the
+// readings after it -- leaves the promise pending for ever. SENDING stays true, every later
+// press returns at the top of sendDecision, and NOTHING IS REPORTED: nothing threw, so the
+// watcher has nothing to see. The board is simply over, in silence.
+//
+// THAT IS THE ONE SHAPE OF FREEZE THAT MATCHES A RECORDING ENDING IN A BARE `sent` LINE, which
+// is what came back from play. It is not proof of what happened in that game -- the position
+// itself replays perfectly, pressed on the same build -- but it is the only mechanism found
+// that leaves no trace at all, and it costs little to close.
+//
+// CHECKED WHEN SOMEBODY PRESSES RATHER THAN ON A TIMER, because that is the moment it matters
+// and a timer would be a second thing to keep wound. A player whose board has stopped presses
+// again; that press is what asks whether the last one is ever coming back.
+var SENDING_SINCE = 0;
+
+// LONG ENOUGH TO BE A FAULT AND NOT A SLOW ANSWER. A decision is a position replayed from the
+// transcript, which is the slowest thing this server does, and the longest measured is well
+// under a second.
+var SENDING_PATIENCE = 20000;
+
+function holdTheBoard(){
+  SENDING = true;
+  SENDING_SINCE = Date.now();
+}
+
+function letTheBoardGo(){
+  SENDING = false;
+  SENDING_SINCE = 0;
+}
+
+// WHETHER SOMETHING IS GENUINELY STILL IN FLIGHT, which is not the same as the flag being set.
+//
+// AND IT SAYS SO WHEN IT GIVES UP. A board that quietly started working again would leave the
+// player with no account of the move that vanished, which is the half a silent recovery would
+// get wrong.
+function stillSending(){
+  if (!SENDING) return false;
+  if (!SENDING_SINCE || Date.now() - SENDING_SINCE < SENDING_PATIENCE) return true;
+  letTheBoardGo();
+  report("gave_up_waiting", {waited: SENDING_PATIENCE});
+  note(GEO.lines.answerNeverCame);
+  return false;
+}
+
 // AND SAYING SOMETHING TO THE GAME, which is the half of a send that is not about decisions.
 // Written once because there are two things to say now: take this decision, and take this turn
 // back. A refusal arrives as the server's own words in the body rather than as a status nobody
@@ -17024,17 +17071,17 @@ function stopPlaying(){
 // then takes the position the way it takes any other, which is what makes a replayed round end
 // tell itself exactly as the played one did.
 function seekReview(said, then){
-  if (!watching() || SENDING) return;
+  if (!watching() || stillSending()) return;
   // ONE DECISION FORWARD IS THE ONLY JOURNEY WITH A SOW TO TELL, and it is read off what was
   // ASKED rather than off where the cursor ended -- `by` and `to` are the two spellings of a
   // journey and only one of them can be compared against the position afterwards.
   var stepped = said && said.by === 1;
-  SENDING = true;
+  holdTheBoard();
   tellTheGame("/seek", said).then(function(answer){
     REVIEW = (answer && answer.watching) || REVIEW;
     return new Promise(function(done){
       findTheGame(function(found){
-        SENDING = false;
+        letTheBoardGo();
         if (!found){ note("the recording is no longer there"); return done(); }
         drawTheNewPosition();
         narrateRoundEnd();
@@ -17049,7 +17096,7 @@ function seekReview(said, then){
       });
     });
   }).catch(function(trouble){
-    SENDING = false;
+    letTheBoardGo();
     stopPlaying();
     note(String(trouble.message || trouble));
   });
@@ -17081,7 +17128,7 @@ function watchTheTransport(){
     seekReview({by: 1});
     REVIEW_TIMER = setInterval(function(){
       if (!watching() || REVIEW.at >= REVIEW.of){ stopPlaying(); return; }
-      if (SENDING) return;                      // a step still landing; the next beat will do
+      if (stillSending()) return;               // a step still landing; the next beat will do
       seekReview({by: 1});
     }, REVIEW_BEAT);
     drawPlayBar();
@@ -17108,8 +17155,8 @@ function drawTheNewPosition(){
 }
 
 function sendDecision(kind, decisionId){
-  if (SENDING) return;
-  SENDING = true;
+  if (stillSending()) return;
+  holdTheBoard();
   // WHAT THE BOARD IS SHOWING, BESIDE WHAT IT IS SENDING. This is the one line that can catch
   // the board lying: a card lit in a seat's colour and a price on the line, against a decision
   // that hires nothing. Neither half means much alone and the pair is the whole diagnosis, so
@@ -17126,7 +17173,7 @@ function sendDecision(kind, decisionId){
                           token: LEGAL && LEGAL.token}).then(function(){
     return new Promise(function(done){
       findTheGame(function(found){
-        SENDING = false;
+        letTheBoardGo();
         if (!found) return note("the game is no longer there");
         drawTheNewPosition();
         // AND THE ROUND END IS TOLD, which is why this is here and not beside the other two
@@ -17146,7 +17193,7 @@ function sendDecision(kind, decisionId){
       });
     });
   }).catch(function(trouble){
-    SENDING = false;
+    letTheBoardGo();
     // A REFUSAL IS SHOWN AND NOT SWALLOWED. The commonest one is the stale token, and a board
     // that quietly did nothing would look exactly like a board that had not registered the click.
     note(String(trouble.message || trouble));

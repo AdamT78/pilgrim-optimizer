@@ -357,7 +357,11 @@ def test_a_press_carries_the_token_and_redraws_from_what_comes_back():
         "a refusal is swallowed, so a stale press looks like a click that never registered")
     # AND ONE PRESS AT A TIME. Two clicks before the first answer would send the same decision
     # twice, and the second would be refused on a token the board had already replaced.
-    assert "if (SENDING) return;" in body, (
+    # ASKED THROUGH ONE DOOR, because the flag can also be stale: a request that never
+    # answered used to hold it for ever and leave the board unable to take another press at
+    # all. stillSending is "is something genuinely in flight", which is the question this
+    # clause always meant.
+    assert "if (stillSending()) return;" in body, (
         "nothing stops a second press while the first is in flight")
 
 
