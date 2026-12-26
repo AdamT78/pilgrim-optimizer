@@ -390,7 +390,12 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # Merchant's named resource and nothing else: four turns of their own, no change in kind.
     # 7186 to 7201 with the same three scenarios, which bring fifteen turns of their own.
     # 7201 to 7221 with the three row-four scenarios, which bring twenty.
-    assert offers == 7221, offers
+    # AND 7221 TO 7217, AND EACH READING BELOW BY FOUR, WHEN THE SCRIPTORIUM AND THE CUSTOMS
+    # HOUSE BECAME PASSIVE. Four duplicate turns left the corpus and they were the declines:
+    # the same turn as the offer beside it, one effective acolyte or one Taxation majority
+    # short. They were an ambiguous group under every reading that did not already ask about
+    # the building, which is why the figures move together, exactly as the Guild's three did.
+    assert offers == 7217, offers
 
 
 @needs_node
@@ -632,8 +637,13 @@ def test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity() -> None:
     # fee that is still owed there.
     # 414/416/81 to 420/422/87 with the three Ordination scenarios for the Bank-before-Mill
     # order: six more ordinations, each of which the hire and its payment still separate.
-    assert counts == [420, 422, 87], (
-        "the ambiguity the two answers were carried for has moved: %s against [420, 422, 87]"
+    # AND 7221 TO 7217, AND EACH READING BELOW BY FOUR, WHEN THE SCRIPTORIUM AND THE CUSTOMS
+    # HOUSE BECAME PASSIVE. Four duplicate turns left the corpus and they were the declines:
+    # the same turn as the offer beside it, one effective acolyte or one Taxation majority
+    # short. They were an ambiguous group under every reading that did not already ask about
+    # the building, which is why the figures move together, exactly as the Guild's three did.
+    assert counts == [416, 418, 83], (
+        "the ambiguity the two answers were carried for has moved: %s against [416, 418, 83]"
         % counts
     )
 
@@ -685,8 +695,13 @@ def test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not() -> N
     # fee that is still owed there.
     # 81 to 87 with the same three scenarios, and the other three figures do not move: what
     # the new turns add is ordinations, which is the first column alone.
-    assert counts == [87, 69, 75, 45], (
-        "what the ordination's steps settle has moved: %s against [87, 69, 75, 45]" % counts
+    # AND 7221 TO 7217, AND EACH READING BELOW BY FOUR, WHEN THE SCRIPTORIUM AND THE CUSTOMS
+    # HOUSE BECAME PASSIVE. Four duplicate turns left the corpus and they were the declines:
+    # the same turn as the offer beside it, one effective acolyte or one Taxation majority
+    # short. They were an ambiguous group under every reading that did not already ask about
+    # the building, which is why the figures move together, exactly as the Guild's three did.
+    assert counts == [83, 65, 75, 45], (
+        "what the ordination's steps settle has moved: %s against [83, 65, 75, 45]" % counts
     )
 
 
@@ -732,9 +747,14 @@ def test_the_three_smaller_answers_settle_what_step_seven_said_they_would() -> N
     # root; the hire is one press earlier now and the twin is behind it. A few came back with
     # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
     # fee that is still owed there.
-    assert rows == [69, 28, 57, 66, 8, 45, 40, 5, 45, 0], (
+    # AND 7221 TO 7217, AND EACH READING BELOW BY FOUR, WHEN THE SCRIPTORIUM AND THE CUSTOMS
+    # HOUSE BECAME PASSIVE. Four duplicate turns left the corpus and they were the declines:
+    # the same turn as the offer beside it, one effective acolyte or one Taxation majority
+    # short. They were an ambiguous group under every reading that did not already ask about
+    # the building, which is why the figures move together, exactly as the Guild's three did.
+    assert rows == [65, 24, 53, 62, 4, 45, 40, 5, 45, 0], (
         "what the three smaller answers settle has moved: %s against "
-        "[105, 64, 92, 102, 43, 45, 40, 5, 45, 0]" % rows
+        "[65, 24, 53, 62, 4, 45, 40, 5, 45, 0]" % rows
     )
 
 
@@ -785,9 +805,15 @@ def test_the_four_buildings_close_the_last_of_the_ambiguity() -> None:
     # root; the hire is one press earlier now and the twin is behind it. A few came back with
     # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
     # fee that is still owed there.
-    assert rows == [8, 4, 4, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
+    # AND THE SCRIPTORIUM NOW SETTLES NOTHING, which is the passive change read from the other
+    # end. The four sets it used to be the last difference in were its own declined twins, so
+    # taking the twins away took the thing it separated: the base falls from eight to four and
+    # the Bank closes the rest on its own. Both passive buildings are carried here for the same
+    # reason the Customs House always was -- every answer must stay askable, whether or not this
+    # corpus happens to need it.
+    assert rows == [4, 0, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0], (
         "what the four buildings settle has moved: %s against "
-        "[8, 4, 4, 8, 8, 0, 0] twice" % rows
+        "[4, 0, 4, 4, 4, 0, 0] then seven zeroes" % rows
     )
 
 

@@ -446,8 +446,11 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # scoring_resources_001, scoring_donated_buildings_001 and
     # scriptorium_no_occupied_duty_no_modifier_001; each is a seat whose abbey and village are
     # empty too, so all three are the skipped-turn outcome.
-    assert sum(legacy_counts.values()) == 7708, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7708"
+    # AND FOUR FEWER WHEN THE SCRIPTORIUM AND THE CUSTOMS HOUSE BECAME PASSIVE: the four
+    # declined twins left the corpus, each the same turn as the one beside it with one
+    # effective acolyte or one Taxation majority missing.
+    assert sum(legacy_counts.values()) == 7704, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7704"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
@@ -457,8 +460,9 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # count above records: three seats that could not sow and were offered nothing now have the
     # turn the rules always gave them.
     # 7010 to 7030 for the row-four question, by the three scenarios written for it.
-    assert sum(current_counts.values()) == 7030, (
-        "the corpus offers a different number of turns: %d against 7030"
+    # AND FOUR FEWER WITH THE TWO PASSIVE BUILDINGS, for the reason given above.
+    assert sum(current_counts.values()) == 7026, (
+        "the corpus offers a different number of turns: %d against 7026"
         % sum(current_counts.values())
     )
 

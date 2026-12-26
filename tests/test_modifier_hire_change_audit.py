@@ -101,9 +101,14 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                 # with it, so each is a standalone step of its own here.
                 "standalone_step_scenarios": 12,
                 "after_commit": {
-                    "full_turn_action_count": 70,
+                    # AND 70 TO 46 WHEN THE SCRIPTORIUM BECAME PASSIVE, all of it out of the
+                    # turns that do not use the effect: 43 to 19. Twenty-four of them were the
+                    # declined twin of a turn beside them and the engine no longer writes a
+                    # twin. What USES the effect does not move, which is the point -- the
+                    # building does exactly what it did, to exactly as many turns.
+                    "full_turn_action_count": 46,
                     "uses_effect_count": 27,
-                    "does_not_use_effect_count": 43,
+                    "does_not_use_effect_count": 19,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,

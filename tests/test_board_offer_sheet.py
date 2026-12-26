@@ -355,7 +355,13 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # AND 7201 TO 7221 WITH THE THREE ROW-FOUR SCENARIOS, which are the three row-four scenarios (6 + 6 + 8): a stocked Abbey, an empty one, and rows 4 and 6 in one move. Twenty more offers and the
     # SAME number giving a placement up: the Cloisters recovery does not care which Alms rows a
     # turn crosses, and that the number did not move is the point of reading both.
-    assert (checked, gave_something_up) == (7221, 3732), (
+    #
+    # AND 7221 TO 7217 WHEN THE SCRIPTORIUM AND THE CUSTOMS HOUSE BECAME PASSIVE. Four offers
+    # left the root and they are the four declines: each was the same turn as the offer beside
+    # it, one effective acolyte or one Taxation majority short, and a player would never have
+    # taken it. The number giving a placement up does not move, for the reason the figures above
+    # did not move either -- the Cloisters recovery does not care what a duty tile counted.
+    assert (checked, gave_something_up) == (7217, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )

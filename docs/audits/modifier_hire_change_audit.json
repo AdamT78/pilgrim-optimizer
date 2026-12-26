@@ -1003,8 +1003,8 @@
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 43,
-        "full_turn_action_count": 70,
+        "does_not_use_effect_count": 19,
+        "full_turn_action_count": 46,
         "uses_effect_count": 27
       },
       "building_id": "scriptorium",
@@ -1033,14 +1033,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
-              "does_not_use_effect_count": 2,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 3,
+              "full_turn_action_count": 2,
               "uses_effect_action_ids": [
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain:effective_acolyte_building:scriptorium:from:unknown"
               ],
@@ -1055,8 +1054,9 @@
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 5,
+              "only_without_step_action_count": 6,
               "only_without_step_action_ids": [
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain",
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
@@ -1064,14 +1064,12 @@
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1"
               ],
               "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 2,
+              "shared_action_count": 1,
               "shared_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
-              "through_step_action_count": 3,
+              "through_step_action_count": 2,
               "through_step_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain",
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
@@ -1182,19 +1180,15 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:produce_stone",
-                "turn:sow:0:1:duty:1:action:produce_wheat",
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 7,
+              "does_not_use_effect_count": 3,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 13,
+              "full_turn_action_count": 9,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:1:duty:1:action:produce_wheat:effective_acolyte_building:scriptorium:from:unknown",
@@ -1224,30 +1218,27 @@
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:2:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 7,
-              "shared_action_ids": [
+              "only_without_step_action_count": 4,
+              "only_without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_wheat",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 3,
+              "shared_action_ids": [
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 13,
+              "through_step_action_count": 9,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:0:1:duty:1:action:produce_wheat",
                 "turn:sow:0:1:duty:1:action:produce_wheat:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:1:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:2:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown",
@@ -1288,18 +1279,15 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:produce_stone",
-                "turn:sow:0:1:duty:1:action:produce_wheat",
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 6,
+              "does_not_use_effect_count": 3,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 10,
+              "full_turn_action_count": 7,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:produce_stone:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:1:duty:1:action:produce_wheat:effective_acolyte_building:scriptorium:from:unknown",
@@ -1323,29 +1311,26 @@
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:2:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 1,
+              "only_without_step_action_count": 4,
               "only_without_step_action_ids": [
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1"
+                "turn:sow:0:1:duty:1:action:produce_stone",
+                "turn:sow:0:1:duty:1:action:produce_wheat",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0"
               ],
               "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 6,
+              "shared_action_count": 3,
               "shared_action_ids": [
-                "turn:sow:0:1:duty:1:action:produce_stone",
-                "turn:sow:0:1:duty:1:action:produce_wheat",
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 10,
+              "through_step_action_count": 7,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:produce_stone",
                 "turn:sow:0:1:duty:1:action:produce_stone:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:0:1:duty:1:action:produce_wheat",
                 "turn:sow:0:1:duty:1:action:produce_wheat:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:1:duty:1:action:tithe:gain:wheat",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:bank",
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:2:pay_wheat:0:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat"
@@ -1385,15 +1370,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1411,20 +1394,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1455,15 +1437,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1481,20 +1461,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1525,15 +1504,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1551,20 +1528,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1595,15 +1571,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1621,20 +1595,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1665,15 +1638,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1691,20 +1662,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1735,15 +1705,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1761,20 +1729,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1805,15 +1772,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1831,20 +1796,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1875,15 +1839,13 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "does_not_use_effect_count": 3,
+              "does_not_use_effect_count": 1,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 5,
+              "full_turn_action_count": 3,
               "uses_effect_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
@@ -1901,20 +1863,19 @@
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 3,
-              "shared_action_ids": [
+              "only_without_step_action_count": 2,
+              "only_without_step_action_ids": [
                 "turn:sow:1:2:duty:2:action:clerical_devotion",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
+                "turn:sow:1:2:duty:2:action:clerical_silversmith"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 1,
+              "shared_action_ids": [
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
-              "through_step_action_count": 5,
+              "through_step_action_count": 3,
               "through_step_action_ids": [
-                "turn:sow:1:2:duty:2:action:clerical_devotion",
                 "turn:sow:1:2:duty:2:action:clerical_devotion:effective_acolyte_building:scriptorium:from:unknown",
-                "turn:sow:1:2:duty:2:action:clerical_silversmith",
                 "turn:sow:1:2:duty:2:action:clerical_silversmith:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:1:2:duty:2:action:tithe:gain:silver"
               ],
@@ -1951,7 +1912,7 @@
         "only_through_step_action_count": 27,
         "only_through_step_effect_action_count": 27,
         "only_through_step_unused_action_count": 0,
-        "only_without_step_action_count": 9,
+        "only_without_step_action_count": 33,
         "safe_without_first_adding_inline_actions": false,
         "scenarios_with_only_through_step_actions": [
           "scenarios/bank_active_one_transaction_fee_or_duty_cost_001.json",
@@ -1964,8 +1925,8 @@
           "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
           "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
         ],
-        "shared_action_count": 43,
-        "through_step_action_count": 70,
+        "shared_action_count": 19,
+        "through_step_action_count": 46,
         "without_step_action_count": 52
       }
     },
