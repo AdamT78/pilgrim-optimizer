@@ -1249,13 +1249,15 @@ def test_the_payment_box_is_drawn_off_the_offers_and_takes_no_room(page):
     # THE GATE MOVED INTO THE RULE. almsWantsMore asks whether this column is playing for
     # itself now, so the drawing asks one question instead of composing two -- and the rule is
     # safe for the press handler as well, which the drawing's version never was.
-    assert "if (almsWantsMore(" in board, (
+    # WALKED RATHER THAN BRANCHED ON: the alms payment and the hire are one gesture and are
+    # listed together, so the box they share is built once.
+    assert "PAYMENTS.forEach" in board and "pay.wants(key)" in board, (
         "the box is not drawn from what the offers still want")
     assert "seat.acting && almsQuestion()" not in board, (
         "the payment box composes the acting-seat rule again instead of asking it")
     # AND THE FIGURES ARE NOT WHAT DECIDES IT. The condition may not consult the seat's stocks,
     # which is the one source that is wrong for this question.
-    condition = board[board.index("if (almsWantsMore("):][:120]
+    condition = board[board.index("if (asked || !pay.wants(key))"):][:120]
     assert "seat.resources" not in condition and "store[1]" not in condition, (
         "the box is decided from the panel's own figures: %s" % condition)
 

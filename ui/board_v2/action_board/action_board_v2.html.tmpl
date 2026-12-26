@@ -5721,6 +5721,55 @@ function playerBoardTop(){
   return GEO.column.tableY + table.offsetHeight + GEO.column.stackGap;
 }
 
+// THE PAYMENTS A STORE CAN BE ASKED FOR, WHICH ARE TWO AND WERE WRITTEN TWICE.
+//
+// AN ALMS PAYMENT AND A HIRE ARE ONE GESTURE: a box round the column, pressed to spend one of
+// what it holds. They wore the same class and the same box already -- the comment beside the
+// second branch said so in as many words -- and were still four lines each with two words
+// changed. A third payment would have been a third copy.
+//
+// ORDER IS THE PRECEDENCE AND THE FIRST ONE WINS, which is what the if/else said. Both are
+// never open at once -- a turn pays alms or takes a hire -- but the list keeps the answer
+// written down rather than resting on that.
+//
+// EACH ASKS ITS OWN RULE AND THE RULE IS SAFE ON ITS OWN. See thisColumnIsPlaying: these are
+// asked of whichever column is on screen, and answer no on one that is not playing.
+var PAYMENTS = [
+  {mark: "alms", wants: function(key){ return almsWantsMore(key); },
+   press: function(ev){ almsClick(ev); }},
+  {mark: "hirePay", wants: function(key){ return hirePayWants(key); },
+   press: function(ev){ hirePayClick(ev); }}
+];
+
+// ONE OF ALLOCATION'S SPACES, DRAWN.
+//
+// IT WAS WRITTEN TWICE -- once for the Abbey among the pools and once for each of the six
+// activities -- the same five lines differing in a class prefix, where the resting count comes
+// from, and one extra state the Abbey alone can be in. So a sixth thing allocSpaceState can say
+// had to be taught to two places, and the resting state was typed out by hand in both.
+//
+// THE RESTING STATE IS NOT TYPED HERE AT ALL. allocSpaceState answers it itself -- a space
+// nobody is arranging is at rest -- so the literal that used to stand beside each call was two
+// copies of that function's own first line.
+//
+// `space` IS NULL FOR THE VILLAGE, which is not one of Allocation's spaces: it holds serfs, and
+// Ordination is what makes one an acolyte. A cell with no space takes no press and shows what
+// the seat holds, which is what every cell did before any of this.
+function allocCell(parent, cls, space, resting, extra){
+  var arranging = space && arrangingHere();
+  var count = arranging ? allocShows(space) : resting;
+  var st = space ? allocSpaceState(space) : {press: false, from: false, dim: false};
+  var cell = el("div", cls + (count ? "" : " pm-empty")
+                      + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
+                      + (st.from ? " pm-from" : "")
+                      + (extra && extra.offered ? " pm-offer" : ""), null, parent);
+  if (space) cell.dataset.space = space;
+  if (st.press) cell.addEventListener("click", allocClick);
+  if (extra && extra.offered)
+    cell.addEventListener("click", function(){ moveClick(ABBEY); });
+  return {cell: cell, count: count};
+}
+
 function drawPlayerBoard(){
   if (!SEATS || !SEATS.seats || !SEATS.seats.length) return;
   var was = document.getElementById("mine");
@@ -5768,12 +5817,14 @@ function drawPlayerBoard(){
   // three. HOOD.dummy is the board's own neutral figure and is reused rather than a fifth
   // colour being invented; the two never share a frame, the dummies being on the wheel.
   var pools = el("div", "pm-pools", null, box);
-  // AND WHETHER THIS PANEL IS ARRANGING ACOLYTES RATHER THAN REPORTING THEM. Only on the seat
-  // that is playing, and only while its Allocation is the question: an opponent's board must
-  // never take a press, and a panel that drew the arrangement on somebody else's counts would
-  // be moving acolytes that are not in the turn.
-  var arranging = arrangingHere();
-  // AND THE TWO PAYMENTS ARE NOT ASKED HERE AT ALL ANY MORE. They were `seat.acting &&
+  // AND NEITHER THE ARRANGEMENT NOR THE PAYMENTS ARE ASKED HERE ANY MORE.
+  //
+  // THEY WERE THREE LOCALS -- `arranging`, `paying`, `payingHire` -- each the acting-seat rule
+  // joined by hand to a question, worked out once here and handed down to the loops below.
+  // "An opponent's board takes no press" belongs to the rules rather than to this drawing;
+  // allocCell asks arrangingHere per space, and almsWantsMore and hirePayWants ask
+  // thisColumnIsPlaying for themselves. Each drawing below asks what it wants to know and
+  // gets an answer that is safe whoever is looking. They were `seat.acting &&
   // almsQuestion()` and `seat.acting && hirePayAsk()`, kept so the stores below could consult
   // them -- but "an opponent's board takes no press" belongs to the rules, not to this
   // drawing, and almsWantsMore and hirePayWants ask it themselves now. The store asks what it
@@ -5784,26 +5835,14 @@ function drawPlayerBoard(){
    ["Abbey", seat.abbey, GEO.column.poolFigures.abbey, HOOD.order[seat.seat], ABBEY]]
   .forEach(function(pool){
     var space = pool[4];
-    var count = arranging && space ? allocShows(space) : pool[1];
-    var st = arranging && space ? allocSpaceState(space)
-                                : {press: false, from: false, dim: false};
     // AND THE ONE PLACE A CARD'S QUESTION IS ANSWERED OFF THE WHEEL. A Library sends an acolyte
     // to a Duty tile or to the Abbey, and the Abbey is here rather than out there -- so this
     // space lights from the same list the tiles light from, and takes the same press.
-    //
-    // THE ACTING SEAT'S OWN BOARD AND NO OTHER, which is `arranging`'s rule one line up: the seat
-    // selector may be showing somebody else's column, and a space lit on a board whose turn it is
-    // not would be an offer to a player who cannot take it.
     var offered = !!(thisColumnIsPlaying() && space === ABBEY && MOVE && S.offers[ABBEY]);
-    var cell = el("div", "pm-pool" + (count ? "" : " pm-empty")
-                         + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
-                         + (st.from ? " pm-from" : "") + (offered ? " pm-offer" : ""), null, pools);
-    if (space) cell.dataset.space = space;
-    if (st.press) cell.addEventListener("click", allocClick);
-    if (offered) cell.addEventListener("click", function(){ moveClick(ABBEY); });
-    var lab = el("div", "pm-lab", null, cell);
+    var made = allocCell(pools, "pm-pool", space, pool[1], {offered: offered});
+    var lab = el("div", "pm-lab", null, made.cell);
     lab.textContent = pool[0];
-    poolFigures(el("div", "pm-figs", null, cell), count, pool[2], pool[3]);
+    poolFigures(el("div", "pm-figs", null, made.cell), made.count, pool[2], pool[3]);
   });
 
   // TRADE ROUTES OVER THE SLOTS, in the two columns the four resources do not use.
@@ -5884,23 +5923,22 @@ function drawPlayerBoard(){
     // AND IT IS OUT OF FLOW, so the panel is the height it was whether a payment is open or not:
     // absolutely positioned inside the cell, which contributes nothing to the row. The one thing
     // this board must never do while a question opens is move.
-    var key = store[0].toLowerCase();
+    var key = store[0].toLowerCase(), asked = false;
     // ONE STATE AND NOT THREE: a stock something still wants has a box, and a stock nothing
     // wants has none. No greyed box, because there is no position in the corpus where one would
     // say anything the count does not -- measured, every refused press has the count full.
-    if (almsWantsMore(key)){
+    // THE SAME BOX AND THE SAME CLASS, because it is the same question. A second look for the
+    // second payment would be the board asking "spend this" in two voices -- so the two are a
+    // list rather than two branches, which is what the comment here used to assert and the
+    // code underneath it used to contradict by saying the same four lines twice.
+    PAYMENTS.forEach(function(pay){
+      if (asked || !pay.wants(key)) return;
+      asked = true;
       cell.classList.add("pm-pay");
-      cell.dataset.alms = key;
+      cell.dataset[pay.mark] = key;
       el("div", "pm-paybox", null, cell);
-      cell.addEventListener("click", almsClick);
-    } else if (hirePayWants(key)){
-      // THE SAME BOX AND THE SAME CLASS, because it is the same question. A second look for the
-      // second payment would be the board asking "spend this" in two voices.
-      cell.classList.add("pm-pay");
-      cell.dataset.hirePay = key;
-      el("div", "pm-paybox", null, cell);
-      cell.addEventListener("click", hirePayClick);
-    }
+      cell.addEventListener("click", pay.press);
+    });
     var lab = el("div", "pm-lab", null, cell);
     lab.textContent = store[0] + " ";
     // NO FOURTH ENTRY MEANS NO CEILING IS CLAIMED, which is not the same as a ceiling of
@@ -5918,14 +5956,8 @@ function drawPlayerBoard(){
   // IN THE ENGINE'S ORDER, WHICH THE RECORDING CARRIES AS A LIST. The six boxes are a row and the
   // row is the order; the names come from duty_text.json through the build.
   seat.activities.forEach(function(act){
-    var count = arranging ? allocShows(act.id) : act.acolytes;
-    var st = arranging ? allocSpaceState(act.id)
-                       : {press: false, from: false, dim: false};
-    var cell = el("div", "pm-act" + (count ? "" : " pm-empty")
-                         + (st.press ? " pm-press" : "") + (st.dim ? " pm-dim" : "")
-                         + (st.from ? " pm-from" : ""), null, acts);
-    cell.dataset.space = act.id;
-    if (st.press) cell.addEventListener("click", allocClick);
+    var made = allocCell(acts, "pm-act", act.id, act.acolytes, null);
+    var cell = made.cell, count = made.count;
     var k = el("span", "pm-k", null, cell);
     k.textContent = act.name;
     if (act.shortLabel) cell.title = act.shortLabel;

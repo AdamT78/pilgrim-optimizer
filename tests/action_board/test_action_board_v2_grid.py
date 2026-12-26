@@ -4934,8 +4934,16 @@ def test_the_abbey_lights_on_the_acting_seats_board_and_no_other(tmpl):
     """
     assert "thisColumnIsPlaying() && space === ABBEY && MOVE && S.offers[ABBEY]" in tmpl, (
         "the Abbey's offer is not gated on the acting seat, an open question and the offer")
-    assert 'if (offered) cell.addEventListener("click", function(){ moveClick(ABBEY); });' in tmpl, (
-        "the Abbey lights without taking the press, or takes it without being lit")
+    # DRAWN BY THE SHARED CELL NOW, which is where every one of Allocation's spaces is built:
+    # the lighting and the press are two lines of one function rather than two lines of one of
+    # two copies, so they cannot come apart for the Abbey alone.
+    made = _code(_function(tmpl, "allocCell"))
+    assert 'extra && extra.offered ? " pm-offer" : ""' in made, (
+        "the lit state is not drawn by the shared cell:\n%s" % made)
+    assert 'cell.addEventListener("click", function(){ moveClick(ABBEY); });' in made, (
+        "the Abbey lights without taking the press, or takes it without being lit:\n%s" % made)
+    assert made.index("pm-offer") < made.index("moveClick"), (
+        "the press is wired before the cell it belongs to is built:\n%s" % made)
     assert "#mine .pm-offer .pm-figs" in tmpl, "the Abbey's lit state has no drawing"
     assert "animation:abbeyoffer var(--offer-beat)" in tmpl, (
         "the Abbey does not breathe on the wheel's own beat")
@@ -19944,14 +19952,26 @@ def test_the_panel_arranges_only_on_the_seat_that_is_playing(tmpl, gen):
     body = _code(_function(tmpl, "drawPlayerBoard"))
     # THE RULE MOVED AND THE DRAWING ASKS IT BY NAME. It used to be composed here --
     # `seat.acting && allocQuestion()` -- which made allocSpaceState wrong asked on its own.
-    assert "arrangingHere()" in body, (
-        "the panel does not ask whether an arrangement belongs on this column:\n%s" % body)
+    assert "arrangingHere()" in _code(_function(tmpl, "allocCell")), (
+        "the cell does not ask whether an arrangement belongs on this column")
     assert "seat.acting &&" not in body, (
         "the panel composes the acting-seat rule again instead of asking it:\n%s" % body)
+    # AND THE PANEL DOES NOT ASK IT A SECOND TIME. One answer per space, in the one place a
+    # space is drawn -- the panel used to work it out once and hand it to two loops.
+    assert "arrangingHere()" not in body, (
+        "the panel asks the arrangement question beside the cell that already asks it:\n%s"
+        % body)
+    # THE THREE READERS LIVE IN THE CELL NOW, which is the whole of the change: one function
+    # builds every one of Allocation's spaces, so the count, the state and the press are
+    # joined in one place instead of in two copies that had to agree.
+    made = _code(_function(tmpl, "allocCell"))
     for reader in ("allocShows(", "allocSpaceState(", "allocClick"):
-        assert reader in body, (
-            "the panel does not use %s, so the arrangement is drawn or pressed some other "
-            "way:\n%s" % (reader, body))
+        assert reader in made, (
+            "the cell does not use %s, so the arrangement is drawn or pressed some other "
+            "way:\n%s" % (reader, made))
+    assert body.count("allocCell(") == 2, (
+        "the pools and the activities do not both go through the one cell: %d call(s)\n%s"
+        % (body.count("allocCell("), body))
     # THE ARRANGEMENT IS READ OFF THE ACTING SEAT and never off the one being looked at.
     start = _code(_function(tmpl, "allocSeat"))
     assert ".acting" in start and "viewedSeat" not in start, (
@@ -20810,12 +20830,20 @@ def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
 
     # ---- THE COUNTERS ASK IT, AND THEY ASK IT THE WAY THE ALMS PAYMENT DOES.
     panel = _code(_function(src, "drawPlayerBoard"))
-    assert "hirePayWants(key)" in panel and "hirePayClick" in panel, (
-        "the stocks do not carry the hire's payment question:\n%s" % panel)
+    # THE TWO PAYMENTS ARE A LIST NOW, which is the strongest form of "they wear the same box":
+    # there is one box in the source and both entries go through it. The old guard counted the
+    # same two lines twice and called that agreement.
+    paylist = _decl(src, "PAYMENTS")
+    assert "hirePayWants(key)" in paylist and "hirePayClick" in paylist, (
+        "the stocks do not carry the hire's payment question:\n%s" % paylist)
+    assert "almsWantsMore(key)" in paylist and "almsClick" in paylist, (
+        "the stocks no longer carry the alms payment:\n%s" % paylist)
     for shared in ('cell.classList.add("pm-pay")', 'el("div", "pm-paybox", null, cell)'):
-        assert panel.count(shared) == 2, (
-            "the two payments do not wear the same box, so the board asks `spend this` in two "
-            "voices: %r appears %d times" % (shared, panel.count(shared)))
+        assert panel.count(shared) == 1, (
+            "the box is built more than once, so the two payments can come apart: %r appears "
+            "%d times" % (shared, panel.count(shared)))
+    assert "PAYMENTS.forEach" in panel, (
+        "the stores do not walk the payments, so a third would be a third copy:\n%s" % panel)
 
     # ---- AND WHAT THEY ASK IS THE PAGE'S OWN QUESTION, RUN.
     said = _node("\n".join([
@@ -26842,3 +26870,138 @@ def test_the_rules_about_this_column_are_safe_asked_on_their_own(tmpl):
         assert "thisColumnIsPlaying()" in _code(_function(tmpl, rule)) \
             or "arrangingHere()" in _code(_function(tmpl, rule)), (
             "%s can still be answered unsafely on a column that is not playing" % rule)
+
+
+def test_one_allocation_space_is_drawn_in_one_place(tmpl):
+    """Falsified by the Abbey and an activity being built by two copies of five lines.
+
+    THEY WERE WRITTEN TWICE -- once among the pools and once per activity -- the same five
+    lines differing in a class prefix, where the resting count comes from, and one extra state
+    the Abbey alone can be in. A sixth thing allocSpaceState can say had to be taught to two
+    places, and the resting state was typed out by hand in both, which made it two copies of
+    that function's own first line.
+
+    Falsify: build a space anywhere but here; type the resting state again; let the Village
+    take a press; draw the Abbey's lit state without its press, or its press without the
+    lit state.
+    """
+    text = _tmpl_text()
+    # THE RESTING STATE IS NOT TYPED IN THE DRAWING. allocSpaceState answers it itself.
+    board = _code(_function(text, "drawPlayerBoard"))
+    assert "{press: false, from: false, dim: false}" not in board, (
+        "the resting state is typed out in the drawing again:\n%s" % board)
+
+    said = _node("\n".join([
+        "var MADE = [], CLICKS = {};",
+        "var ABBEY = 'abbey', MOVE = null, S = {offers: {}};",
+        "var STATE = {press: false, from: false, dim: false}, SHOWS = 4, ARRANGING = true;",
+        "function arrangingHere(){ return ARRANGING; }",
+        "function allocShows(){ return SHOWS; }",
+        "function allocSpaceState(){ return STATE; }",
+        "function allocClick(){} function moveClick(){}",
+        "function el(tag, cls, css, parent){ var n = {tag: tag, cls: cls, dataset: {},"
+        "  listeners: [], addEventListener: function(k, f){ n.listeners.push(k); }};"
+        "  MADE.push(n); return n; }",
+        _function(tmpl, "allocCell"),
+        "function draw(space, resting, extra, state, arranging){ STATE = state;"
+        "  ARRANGING = arranging; MADE = [];"
+        "  var out = allocCell(null, 'pm-pool', space, resting, extra);"
+        "  return {cls: out.cell.cls, count: out.count, data: out.cell.dataset,"
+        "          presses: out.cell.listeners.length}; }",
+        "var REST = {press: false, from: false, dim: false};",
+        "var LIFTABLE = {press: true, from: false, dim: false};",
+        "var LIFTED = {press: false, from: true, dim: true};",
+    ]), "({"
+        " villageAtRest: draw(null, 3, null, REST, true),"
+        " villageEmpty: draw(null, 0, null, REST, true),"
+        " abbeyResting: draw('abbey', 2, null, REST, false),"
+        " abbeyArranging: draw('abbey', 2, null, LIFTABLE, true),"
+        " abbeyLifted: draw('abbey', 2, null, LIFTED, true),"
+        " abbeyOffered: draw('abbey', 2, {offered: true}, REST, false)})")
+
+    # THE VILLAGE IS NOT ONE OF ALLOCATION'S SPACES: no mark, no press, its own count.
+    assert said["villageAtRest"]["count"] == 3, said["villageAtRest"]
+    assert said["villageAtRest"]["data"] == {}, (
+        "the Village is marked as an allocation space: %s" % said["villageAtRest"])
+    assert said["villageAtRest"]["presses"] == 0, said["villageAtRest"]
+    assert "pm-empty" not in said["villageAtRest"]["cls"], said["villageAtRest"]
+    assert "pm-empty" in said["villageEmpty"]["cls"], (
+        "an empty pool is not drawn empty: %s" % said["villageEmpty"])
+
+    # A SPACE NOBODY IS ARRANGING SHOWS WHAT THE SEAT HOLDS.
+    assert said["abbeyResting"]["count"] == 2, said["abbeyResting"]
+    assert said["abbeyResting"]["data"] == {"space": "abbey"}, said["abbeyResting"]
+    # AND ONE BEING ARRANGED SHOWS THE ARRANGEMENT, and takes the press.
+    assert said["abbeyArranging"]["count"] == 4, (
+        "an arrangement is not what is shown while one is open: %s" % said["abbeyArranging"])
+    assert "pm-press" in said["abbeyArranging"]["cls"], said["abbeyArranging"]
+    assert said["abbeyArranging"]["presses"] == 1, said["abbeyArranging"]
+    assert "pm-from" in said["abbeyLifted"]["cls"] and "pm-dim" in said["abbeyLifted"]["cls"], (
+        "the space an acolyte was lifted from is not marked: %s" % said["abbeyLifted"])
+    assert said["abbeyLifted"]["presses"] == 0, (
+        "a dimmed space still takes a press: %s" % said["abbeyLifted"])
+    # AND THE ABBEY'S OWN EXTRA STATE, which no activity has.
+    assert "pm-offer" in said["abbeyOffered"]["cls"], said["abbeyOffered"]
+    assert said["abbeyOffered"]["presses"] == 1, (
+        "the Abbey lights without taking the press: %s" % said["abbeyOffered"])
+
+
+def test_the_two_payments_are_one_gesture_and_one_box(tmpl):
+    """Falsified by the alms payment and the hire being written out twice.
+
+    THEY WORE THE SAME CLASS AND THE SAME BOX ALREADY -- the comment beside the second branch
+    said so in as many words -- and were still four lines each with two words changed. A third
+    payment would have been a third copy, and the comment would still have claimed they were
+    one thing.
+
+    Falsify: branch on them again; let both answer one store; take the order away.
+    """
+    # THE MARK COMES FROM THE PAYMENT AND IS NOT TYPED IN THE LOOP. The harness below walks a
+    # loop of its own -- the real one is buried in a hundred lines of markup -- so a mutant
+    # that hard-wired one payment's key sailed past it. This is what catches that.
+    board = _code(_function(_tmpl_text(), "drawPlayerBoard"))
+    assert "cell.dataset[pay.mark] = key;" in board, (
+        "the store names the payment's mark itself:\n%s" % board)
+    for typed in ("cell.dataset.alms", "cell.dataset.hirePay"):
+        assert typed not in board, (
+            "%s is typed into the loop, so both payments write one key" % typed)
+
+    said = _node("\n".join([
+        "var WANT = {alms: [], hire: []}, PRESSED = null;",
+        "function almsWantsMore(key){ return WANT.alms.indexOf(key) >= 0; }",
+        "function hirePayWants(key){ return WANT.hire.indexOf(key) >= 0; }",
+        "function almsClick(){ PRESSED = 'alms'; }",
+        "function hirePayClick(){ PRESSED = 'hire'; }",
+        "var PAYMENTS = %s;" % _decl(_tmpl_text(), "PAYMENTS"),
+        # THE STORE'S OWN LOOP, lifted out of the drawing so what is asked is the rule and not
+        # the hundred lines of markup around it.
+        "function store(key){ var cell = {cls: '', dataset: {}, on: null};"
+        "  var asked = false;"
+        "  PAYMENTS.forEach(function(pay){"
+        "    if (asked || !pay.wants(key)) return;"
+        "    asked = true; cell.cls = 'pm-pay'; cell.dataset[pay.mark] = key;"
+        "    cell.on = pay.press; });"
+        "  if (cell.on) cell.on();"
+        "  var was = PRESSED; PRESSED = null;"
+        "  return {cls: cell.cls, data: cell.dataset, pressed: was}; }",
+    ]), "({"
+        " nothingOpen: (WANT = {alms: [], hire: []}, store('wheat')),"
+        " almsOpen: (WANT = {alms: ['wheat'], hire: []}, store('wheat')),"
+        " almsElsewhere: (WANT = {alms: ['silver'], hire: []}, store('wheat')),"
+        " hireOpen: (WANT = {alms: [], hire: ['wheat']}, store('wheat')),"
+        " bothOpen: (WANT = {alms: ['wheat'], hire: ['wheat']}, store('wheat'))})")
+
+    assert said["nothingOpen"] == {"cls": "", "data": {}, "pressed": None}, (
+        "a store is boxed with nothing asking for it: %s" % said["nothingOpen"])
+    assert said["almsOpen"] == {"cls": "pm-pay", "data": {"alms": "wheat"},
+                                "pressed": "alms"}, said["almsOpen"]
+    assert said["almsElsewhere"]["cls"] == "", (
+        "a store the payment does not want is boxed: %s" % said["almsElsewhere"])
+    assert said["hireOpen"] == {"cls": "pm-pay", "data": {"hirePay": "wheat"},
+                                "pressed": "hire"}, said["hireOpen"]
+    # AND ONE BOX, NOT TWO, WHERE BOTH COULD ANSWER. The list's order is the precedence the
+    # if/else used to be, written down rather than rested on.
+    assert said["bothOpen"]["data"] == {"alms": "wheat"}, (
+        "a store answers two payments at once, so one press sends the wrong one: %s"
+        % said["bothOpen"])
+    assert said["bothOpen"]["pressed"] == "alms", said["bothOpen"]
