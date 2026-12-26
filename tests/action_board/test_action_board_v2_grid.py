@@ -27392,3 +27392,71 @@ def test_a_beat_that_finds_the_reading_moved_says_so_and_shows_the_whole_record(
         % arm)
     assert "skipTellingRoundEnd()" in arm, (
         "the reading moved and the record is left half shown:\n%s" % arm)
+
+
+def test_a_round_end_the_board_arrived_at_is_not_narrated_again_when_it_is_answered(tmpl):
+    """Falsified by the reported freeze: Decline, and the record replays from its first block.
+
+    THE BOARD ARRIVES AT A ROUND END WITHOUT TELLING IT, on purpose -- a sequence nobody just
+    caused must not be replayed, which the restart path says in its own comment. The half that
+    was missing is that it did not REMEMBER arriving, and `narrateRoundEnd` decides whether to
+    retell by asking whether a telling already belongs to this round. After an arrival there
+    is no telling at all, so the first answer given to a question in that record narrated the
+    whole of it -- ten seconds of blocks coming back one at a time with the NEXT question
+    hidden until the last of them lands.
+
+    MEASURED IN A BROWSER, BEFORE AND AFTER. Opening the Confession Box position and pressing
+    Decline: before, the panel sat at four blocks of five with the question hidden; after, the
+    whole record and the question stand there at once.
+    """
+    pre = "\n".join([
+        "var ROUND_END = null, TELLING = null, DREW = [];",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "roundEndHasSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        "function stopTelling(){}",
+        "function drawRoundPanel(){ DREW.push('panel'); }",
+        "function drawGrid(){ DREW.push('grid'); }",
+        "function roundEndRound(){ return ROUND_END ? ROUND_END.round : null; }",
+        _function(tmpl, "beginTelling"),
+        _function(tmpl, "roundEndStandsTold"),
+        _function(tmpl, "rememberTheRoundEndWeArrivedAt"),
+        "function reading(n, round){ var s = [], i;",
+        "  for (i = 0; i < n; i++) s.push({n: i + 1, parts: []});",
+        "  return {kind: 'round_end', round: round, steps: s}; }",
+    ])
+    got = _node(pre, """(function(){
+        var out = {};
+        // ARRIVING AT A GAME SITTING ON A ROUND END, which is what opening a position is.
+        ROUND_END = reading(5, 2);
+        rememberTheRoundEndWeArrivedAt();
+        out.arrived = {begun: aTellingHasBegun(), told: toldSoFar(),
+                       forRound: TELLING && TELLING.forRound, of: TELLING && TELLING.of};
+        // ARRIVING AT A GAME WITH NO ROUND END ON THE PANEL must remember nothing: a telling
+        // invented here would stop the NEXT round end being told at all.
+        ROUND_END = null; TELLING = null;
+        rememberTheRoundEndWeArrivedAt();
+        out.plainTurn = {begun: aTellingHasBegun()};
+        return out;
+    })()""")
+
+    assert got["arrived"]["begun"] is True, (
+        "the board arrived at a round end and remembered nothing, so answering its question "
+        "narrates the whole record again -- the reported freeze")
+    assert got["arrived"]["told"] == 5, (
+        "the arrived-at record is not remembered as fully told: %s" % got["arrived"])
+    assert got["arrived"]["forRound"] == 2, (
+        "the telling does not belong to the round on the panel, so narrateRoundEnd's own "
+        "check cannot match it: %s" % got["arrived"])
+
+    assert got["plainTurn"]["begun"] is False, (
+        "arriving at an ordinary turn invented a telling, which would swallow the next round "
+        "end entirely")
+
+    # AND THE LOAD PATH ACTUALLY CALLS IT, which is the half a lifted function cannot show.
+    page = _tmpl_text()
+    first = page.index("firstDraw();", page.index("findTheGame(function(served){"))
+    after = page[first:first + 400]
+    assert "rememberTheRoundEndWeArrivedAt()" in after, (
+        "the first draw does not remember the round end it arrived at:\n%s" % after)
