@@ -1482,3 +1482,37 @@ def test_the_season_end_position_stops_before_the_season_ends_and_then_ends_one(
     assert after["state"]["timing"]["season_number"] == season_before + 1, (
         "the season did not turn: %s to %s"
         % (season_before, after["state"]["timing"]["season_number"]))
+
+
+def test_every_position_hands_the_board_a_market_a_real_game_could_have(call):
+    """Falsified by opening the board on an engine rule fixture dressed as a position.
+
+    A RULE FIXTURE IS NOT A BOARD. The scenarios named for a building put that building on a
+    player's board and then empty the market -- `building_market: []` -- so the rule under
+    test stands alone. Right for the engine, impossible on a board: a real game always has
+    twelve buildings in the market, less any that have been taken.
+
+    AND IT READ AS THREE FAULTS RATHER THAN ONE MISSING THING. No building stack at all, the
+    map and turn controls sitting where the stack should have started because that is what
+    they are placed against, and the player board saying "Also held" because that line is for
+    a building owned and not in the stack. Reported as "how is it possible that this scenario
+    results in all these fundamental bugs" -- it was one scenario fact, three times over.
+
+    ELEVEN AND NOT TWELVE IS FINE, because a building on somebody's board is not in the market
+    and the engine refuses to have it in both. What is not fine is a board with no market.
+    """
+    from tools.board_server import positions
+
+    for one in positions.THE_POSITIONS:
+        call("/start", {"position": one.key})
+        _, said = call("/state.json")
+        market = said["state"].get("building_market") or []
+        held = {building
+                for seat in said["state"]["players"]
+                for building in ((seat.get("player_board_slots") or {})
+                                 .get("active_buildings") or ())}
+        assert len(market) + len(held) >= 11, (
+            "%s opens with %d buildings in the market and %d on boards; a game cannot be in "
+            "that position, and the board draws no stack, puts the turn controls where the "
+            "stack would have been, and reports every owned building as merely 'also held'"
+            % (one.key, len(market), len(held)))

@@ -22,6 +22,18 @@ human judgement. Two of the entries below land on a question the board asks and 
 where they stand: a position meant for looking at a building would be ruined by pressing past
 the turn that shows it.
 
+AND A RULE FIXTURE IS NOT A BOARD, WHICH COST THREE ENTRIES. The scenarios named for a
+building put that building on a player's board and then EMPTY THE MARKET -- `building_market:
+[]` -- so the rule under test stands alone with nothing else in the way. Perfectly right for
+the engine, and a position no game can reach: a real board always has twelve buildings in the
+market. Opened on the board it read as three separate faults at once -- no building stack at
+all, the map and turn controls sitting where the stack should have started because that is
+what they are placed against, and the player board saying "Also held: Scriptorium" because
+that line is for a building owned and NOT in the stack. One missing market, three symptoms,
+and the board honestly drawing a position that cannot happen. The three entries carry their
+own files now: the same fixture with the market put back, less the building the player holds
+-- which the engine refuses to have in both places at once, and rightly.
+
 NOT `replays/` EITHER, WHICH IS A DIFFERENT THING WEARING A SIMILAR NAME. That folder is
 gitignored scratch -- saved transcripts somebody cut by hand to start from, read by no code
 here. These are committed, named, and listed on the setup sheet. A saved transcript is the
@@ -102,7 +114,7 @@ THE_POSITIONS: tuple[Position, ...] = (
         "confession_box", "The Confession Box is offered",
         "A round end with the Box owned and active, so the question is asked and its clock "
         "runs. For the Decline and Use buttons, the clock, and what the panel does after.",
-        scenario="confession_box_owned_start_player_001", presses=2,
+        file="confession_box_on_a_full_board.json", presses=2,
         lands_on="start_player_confession"),
     Position(
         "season_end", "A season is about to end",
@@ -118,18 +130,16 @@ THE_POSITIONS: tuple[Position, ...] = (
     Position(
         "scriptorium", "A Scriptorium, active",
         "Somebody owns a Scriptorium and it is their turn. For showing what the building does.",
-        scenario="scriptorium_active_majority_selected_duty_001",
-        shows="scriptorium"),
+        file="scriptorium_on_a_full_board.json", shows="scriptorium"),
     Position(
         "customs_house", "A Customs House, active",
         "Somebody owns a Customs House and it is their turn, with taxation in reach. For "
         "showing what the building does.",
-        scenario="customs_house_active_taxation_majority_001",
-        shows="customs_house"),
+        file="customs_house_on_a_full_board.json", shows="customs_house"),
     Position(
         "bank", "A Bank, active",
         "Somebody owns a Bank and it is their turn. For showing what the building does.",
-        scenario="bank_active_one_transaction_fee_or_duty_cost_001", shows="bank"),
+        file="bank_on_a_full_board.json", shows="bank"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "
