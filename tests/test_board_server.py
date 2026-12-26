@@ -1293,15 +1293,18 @@ def test_a_position_that_promises_a_building_or_an_alms_row_is_holding_that_prom
 
 
 # ------------------------------------------------------- replacing the server from the board
-def test_relaunch_answers_first_then_lets_the_port_go_and_execs_the_right_command(monkeypatch):
-    """Falsified by exec'ing inside the handler, and by coming back on a different port.
+def test_relaunch_answers_first_and_leaves_the_exec_to_the_thread_that_will_live(monkeypatch):
+    """Falsified by exec'ing inside the handler, and by exec'ing from the thread at all.
 
-    THE ORDER IS THE WHOLE FEATURE. Replacing the process image closes the socket the reply is
+    THE ORDER IS HALF THE FEATURE. Replacing the process image closes the socket the reply is
     travelling on, so a relaunch that execs before answering is indistinguishable, from the
     page's side, from the server falling over -- and the page would have nothing to wait on.
 
-    AND THE PORT IS PASSED ON. The browser is already pointed at one; a fresh process on the
-    default would leave it knocking at an address nothing will ever answer.
+    WHO EXECS IS THE OTHER HALF. This thread is a daemon and the interpreter does not wait for
+    it. If it carries the exec, then shutdown() frees the main thread to run out of main() and
+    kill it mid-flight, and the board exits 0 instead of coming back. So the thread ends
+    serve_forever and writes nothing else down but the port, and `finish_the_relaunch` below
+    does the rest from the main thread.
 
     DRIVEN AGAINST A STAND-IN SERVER, because the real one here is this pytest process: an exec
     would replace the test run with a board server and report nothing to anybody. That the real
@@ -1329,21 +1332,107 @@ def test_relaunch_answers_first_then_lets_the_port_go_and_execs_the_right_comman
 
     said = mod.relaunch(stub, 8841, after=0.01)
     assert said == {"relaunching": True, "port": 8841}, said
-    assert stub.did == [], "the port was let go before the answer was away: %s" % stub.did
+    assert stub.did == [], "serve_forever was ended before the answer was away: %s" % stub.did
+    assert stub.relaunch_onto == 8841, (
+        "the port the board is waiting on was not written down where the main thread looks")
 
     for _ in range(100):
-        if ran:
+        if stub.did:
             break
         clock.sleep(0.02)
 
-    assert stub.did == ["shutdown", "closed"], (
-        "the listening socket was not let go in order before the exec: %s" % stub.did)
-    assert ran and ran[0][0] == "chdir", "the exec did not happen from the repository root"
+    assert stub.did == ["shutdown"], (
+        "the thread did more than end serve_forever: %s" % stub.did)
+    clock.sleep(0.1)
+    assert ran == [], (
+        "the exec happened on the daemon thread, which the interpreter will not wait for: %s"
+        % ran)
+
+
+def test_the_main_thread_finishes_the_relaunch_from_the_root_with_the_right_command(monkeypatch):
+    """Falsified by coming back on a different port, and by exec'ing from the wrong directory.
+
+    THE PORT IS PASSED ON. The browser is already pointed at one; a fresh process on the
+    default would leave it knocking at an address nothing will ever answer.
+
+    THE COMMAND IS SPELLED OUT RATHER THAN TAKEN FROM argv, because `sys.argv[0]` under -m is
+    a path to __main__.py, which re-running directly would import differently.
+    """
+    from tools.board_server import server as mod
+
+    class Stopped:
+        relaunch_onto = 8841
+
+    ran: list = []
+    monkeypatch.setattr(mod.os, "chdir", lambda where: ran.append(("chdir", str(where))))
+    monkeypatch.setattr(mod.os, "execv", lambda exe, argv: ran.append((exe, list(argv))))
+
+    mod.finish_the_relaunch(Stopped())
+
+    assert ran and ran[0] == ("chdir", str(mod.ROOT)), (
+        "the exec did not happen from the repository root: %s" % ran)
     exe, argv = ran[-1]
     assert argv[:3] == [exe, "-m", "tools.board_server"], (
         "the command is not how this server is started: %s" % argv)
     assert argv[-2:] == ["--port", "8841"], (
         "the fresh process is not told which port to come back on: %s" % argv)
+
+
+def test_a_server_that_was_never_asked_to_relaunch_just_stops(monkeypatch):
+    """Falsified by Ctrl-C restarting the board instead of ending it.
+
+    serve_forever returns for two reasons and only one of them is a relaunch. The written-down
+    port is how the two are told apart, so a server nobody asked must exec nothing at all.
+    """
+    from tools.board_server import server as mod
+
+    ran: list = []
+    monkeypatch.setattr(mod.os, "chdir", lambda where: ran.append(("chdir", str(where))))
+    monkeypatch.setattr(mod.os, "execv", lambda exe, argv: ran.append((exe, list(argv))))
+
+    class NeverAsked:
+        pass
+
+    mod.finish_the_relaunch(NeverAsked())
+    assert ran == [], "a server nobody asked to relaunch replaced itself anyway: %s" % ran
+
+
+def test_the_server_shuts_its_socket_before_it_execs_and_execs_before_it_returns(monkeypatch):
+    """Falsified by exec'ing while the listening socket is still open, and by never exec'ing.
+
+    THE ORDER IS WHY THE FRESH PROCESS CAN HAVE THE PORT. Exec first and the address is still
+    held by the image being replaced, so the board comes back to a port it has to fight for.
+
+    AND THE EXEC HAS TO BE REACHED AT ALL. This is the whole of the bug it was written for: the
+    exec used to sit on a daemon thread, main() ran past it, and the process that was supposed
+    to come back exited 0 instead. Driven through main() because main() is where the order now
+    lives, with a stand-in server so that nothing really replaces this test run.
+    """
+    import sys as system
+
+    from tools.board_server import __main__ as entry
+    from tools.board_server import server as mod
+
+    order: list = []
+
+    class Stub:
+        server_address = ("127.0.0.1", 8841)
+        relaunch_onto = 8841
+
+        def serve_forever(self):
+            order.append("served")
+
+        def server_close(self):
+            order.append("closed")
+
+    monkeypatch.setattr(entry, "serve", lambda port: Stub())
+    monkeypatch.setattr(mod.os, "chdir", lambda where: None)
+    monkeypatch.setattr(mod.os, "execv", lambda exe, argv: order.append("exec"))
+    monkeypatch.setattr(system, "argv", ["board", "--port", "8841"])
+
+    assert entry.main() == 0
+    assert order == ["served", "closed", "exec"], (
+        "the socket and the exec did not happen in the one order that works: %s" % order)
 
 
 def test_the_board_can_ask_for_a_relaunch_and_is_told_which_port_to_wait_for(call, monkeypatch):
