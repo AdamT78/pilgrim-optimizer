@@ -18655,6 +18655,12 @@ def test_a_served_restart_asks_the_game_rather_than_its_own_snapshot(tmpl):
         "var FOUND = true;",
         "function findTheGame(then){ did.push('asked'); then(FOUND); }",
         _function(tmpl, "restartTurn"),
+        # THE ONE DOOR THE IN-FLIGHT FLAG IS TAKEN AND GIVEN BACK THROUGH. A request
+        # that never answers would otherwise hold it for ever; see stillSending.
+        "var SENDING_SINCE = 0, SENDING_PATIENCE = 20000;",
+        _function(tmpl, "holdTheBoard"),
+        _function(tmpl, "letTheBoardGo"),
+        _function(tmpl, "stillSending"),
         _function(tmpl, "restartFromTheGame"),
     ])
 
@@ -24432,6 +24438,12 @@ def test_a_draw_that_falls_over_is_watched_and_not_caught(tmpl):
         "function note(t){ SAID = t; }",
         _function(tmpl, "sayTheNotes"),
         _function(tmpl, "whereItFellOver"),
+        # THE ONE DOOR THE IN-FLIGHT FLAG IS TAKEN AND GIVEN BACK THROUGH. A request
+        # that never answers would otherwise hold it for ever; see stillSending.
+        "var SENDING_SINCE = 0, SENDING_PATIENCE = 20000;",
+        _function(tmpl, "holdTheBoard"),
+        _function(tmpl, "letTheBoardGo"),
+        _function(tmpl, "stillSending"),
         _function(tmpl, "sawTrouble"),
         "function fell(message, stack){ var e = new TypeError(message);"
         "  if (stack) e.stack = stack; sawTrouble(e); return SAID; }",
@@ -24752,6 +24764,12 @@ def test_turning_the_animations_off_lands_whatever_is_being_told(tmpl):
         "var document = {getElementById: function(id){ return {",
         "  addEventListener: function(_, fn){ HANDLERS[id] = fn; },",
         "  setAttribute: function(name, value){ if (id === 'pMotion') PRESSED = value; }};}};",
+        # THE ONE DOOR THE IN-FLIGHT FLAG IS TAKEN AND GIVEN BACK THROUGH. A request
+        # that never answers would otherwise hold it for ever; see stillSending.
+        "var SENDING_SINCE = 0, SENDING_PATIENCE = 20000;",
+        _function(tmpl, "holdTheBoard"),
+        _function(tmpl, "letTheBoardGo"),
+        _function(tmpl, "stillSending"),
         _function(tmpl, "watchTheTransport"),
         "watchTheTransport();",
         "function press(){ HANDLERS.pMotion.call({setAttribute:"
@@ -27094,3 +27112,177 @@ def test_the_whole_page_parses_and_not_only_the_functions_lifted_from_it():
     assert done.returncode == 0, (
         "the page's own script does not parse, so the board draws nothing however many "
         "functions lift out of it cleanly:\n%s" % (done.stderr or "")[:600])
+
+
+def test_a_board_that_breaks_reports_it_and_then_lets_go(tmpl):
+    """Falsified by a fault that leaves the board unable to take another press. Ever.
+
+    REPORTED FROM PLAY AS "the game froze". Two seats answered a Confession Box, and after the
+    second answer the board stopped: no message, no cursor change, nothing to try. The game's
+    own recording ends mid-move -- a `sent` line and then nothing at all.
+
+    THE MECHANISM WAS ALREADY UNDERSTOOD AND ONLY HALF ANSWERED. findTheGame ends in
+    `.then(function(got){ takeThePosition(got); then(true); }, ...)` and nobody holds what that
+    returns, so a throw inside the draw becomes an unhandled REJECTION: the `done()` that would
+    settle sendDecision's promise is skipped, its catch never runs, and SENDING is left true.
+    Every later press returns at `if (SENDING) return;` in silence. The comment above
+    sawTrouble says all of this; what it did about it was report, and stop there.
+
+    WATCHED AND NOT CAUGHT IS STILL THE DESIGN. The error goes on being an error -- it reaches
+    the console and anything driving the page, which is what keeps the guards that play a game
+    by pressing honest. The only thing that changes is that the board is not left holding a
+    flag nobody will ever clear.
+
+    MEASURED BOTH WAYS in a browser: one throw while a position was being taken, then a second
+    perfectly good press. Before, the second press produced no `sent` at all. After, it did.
+
+    Falsify: stop clearing the flag; catch the error instead of watching it, which would make
+    every press-driven guard permanently green and blind; clear the flag before the report, so
+    a fault that throws again while reporting leaves it set.
+    """
+    text = _tmpl_text()
+    saw = _code(_function(text, "sawTrouble"))
+    assert "letTheBoardGo();" in saw, (
+        "a reported fault still leaves the board unable to send anything:\n%s" % saw)
+    # AFTER THE REPORT AND NOT BEFORE: the report is what makes the fault findable, and
+    # sayTheNotes is wrapped precisely because it may throw too.
+    assert saw.index("report(") < saw.index("letTheBoardGo();"), (
+        "the board is let go of before the fault is written down:\n%s" % saw)
+    assert "sayTheNotes()" in saw and saw.index("sayTheNotes()") < saw.index("letTheBoardGo();")
+    # AND IT IS STILL A WATCHER. A try/catch round the draw would hide the error from the
+    # console and from every guard that drives this page by pressing.
+    assert "addEventListener(\"unhandledrejection\"" in text and "sawTrouble(event.reason)" in text, (
+        "nothing watches for the rejection a failed draw becomes")
+    draw = _code(_function(text, "findTheGame"))
+    assert "try" not in draw, (
+        "the draw catches its own error, so nothing driving this page can see it:\n%s" % draw)
+
+    # ---- RUN IT: a flag taken, a fault, and a press afterwards --------------------------
+    said = _node("\n".join([
+        "var SENDING = false, SENDING_SINCE = 0, TROUBLE = [], REPORTED = [], NOTES = [];",
+        "function report(kind){ REPORTED.push(kind); }",
+        "function sayTheNotes(){ NOTES.push('said'); }",
+        _function(tmpl, "letTheBoardGo"),
+        _function(tmpl, "whereItFellOver"),
+        _function(tmpl, "sawTrouble"),
+        "function press(){ if (SENDING) return 'ignored'; SENDING = true; return 'sent'; }",
+    ]), "(function(){"
+        " var out = {};"
+        " out.firstPress = press();"
+        " sawTrouble(new Error('a fault while taking the position'));"
+        " out.afterTheFault = {sending: SENDING, reported: REPORTED.slice(),"
+        "                      notes: NOTES.length};"
+        " out.secondPress = press();"
+        " sawTrouble(new Error('a fault while taking the position'));"
+        " out.reportedTwice = REPORTED.slice();"
+        " return out; })()")
+
+    assert said["firstPress"] == "sent", said
+    assert said["afterTheFault"]["sending"] is False, (
+        "THE WHOLE POINT: the board still holds the flag after a fault, so it will not take "
+        "another press for the rest of the game: %s" % said["afterTheFault"])
+    assert said["afterTheFault"]["reported"] == ["draw_fell_over"], said["afterTheFault"]
+    assert said["afterTheFault"]["notes"] == 1, said["afterTheFault"]
+    assert said["secondPress"] == "sent", (
+        "a perfectly good press after a fault does nothing at all: %s" % said)
+    # AND THE SAME FAULT IS WRITTEN DOWN ONCE, because a draw that throws usually throws again
+    # and the line has to stay readable -- but the flag is cleared every time regardless.
+    assert said["reportedTwice"] == ["draw_fell_over"], (
+        "the same fault is reported on every repeat: %s" % said["reportedTwice"])
+
+
+def test_a_request_that_never_answers_does_not_end_the_game(tmpl, geo):
+    """Falsified by a board held for ever by a decision nobody will ever answer.
+
+    `fetch` HAS NO TIMEOUT AND THIS BOARD NEVER GAVE IT ONE. A server that stops answering --
+    one that died, a laptop that slept, a connection dropped between the decision and the
+    readings after it -- leaves the promise pending for ever. SENDING stays true, every later
+    press returns at the top of sendDecision, and NOTHING IS REPORTED: nothing threw, so the
+    watcher has nothing to see.
+
+    THAT IS THE ONE SHAPE OF FREEZE THAT LEAVES NO TRACE, and the one that matches a recording
+    ending in a bare `sent` line, which is what came back from play. It is not proof of what
+    happened in that game -- the position replays perfectly, pressed on the same build -- but
+    nothing else found leaves a recording looking like that.
+
+    ASKED ON A PRESS AND NOT ON A TIMER. A player whose board has stopped presses again; that
+    press is what asks whether the last one is ever coming back. A timer would be a second
+    thing to keep wound, and it would have to be cancelled on every road out.
+
+    Falsify: hold the flag for ever; give up at once, which refuses nothing and sends twice
+    over a slow answer; give up in silence; take the flag without noting when.
+    """
+    said = _node("\n".join([
+        "var NOW = 1000;",
+        "var Date = {now: function(){ return NOW; }};",
+        "var SENDING = false, SENDING_SINCE = 0;",
+        "var SENDING_PATIENCE = %s;" % _decl(tmpl, "SENDING_PATIENCE"),
+        "var REPORTED = [], NOTED = [];",
+        "function report(kind, body){ REPORTED.push([kind, body]); }",
+        "function note(text){ NOTED.push(text); }",
+        "var GEO = {lines: %s};" % json.dumps({"answerNeverCame":
+                                               geo.as_dict()["lines"]["answerNeverCame"]}),
+        _function(tmpl, "holdTheBoard"),
+        _function(tmpl, "letTheBoardGo"),
+        _function(tmpl, "stillSending"),
+        "function press(){ if (stillSending()) return 'ignored';"
+        "  holdTheBoard(); return 'sent'; }",
+        "function at(ms){ NOW = ms; return press(); }",
+    ]), "(function(){"
+        " var out = {};"
+        " out.first = at(1000);"
+        " out.again = at(1200);"
+        " out.halfWay = at(1000 + SENDING_PATIENCE / 2);"
+        " out.justBefore = at(1000 + SENDING_PATIENCE - 1);"
+        " out.said = NOTED.length;"
+        " out.afterThePatience = at(1000 + SENDING_PATIENCE + 1);"
+        " out.reported = REPORTED.slice();"
+        " out.noted = NOTED.slice();"
+        " out.andHeldAgain = {sending: SENDING, since: SENDING_SINCE};"
+        " letTheBoardGo();"
+        " out.letGo = {sending: SENDING, since: SENDING_SINCE};"
+        " return out; })()")
+
+    assert said["first"] == "sent", said
+    # A SECOND PRESS WHILE ONE IS GENUINELY IN FLIGHT IS STILL REFUSED, which is what the flag
+    # is for and must not be lost in making it releasable.
+    for when in ("again", "halfWay", "justBefore"):
+        assert said[when] == "ignored", (
+            "a second press got through while the first was still in flight (%s): %s"
+            % (when, said))
+    assert said["said"] == 0, (
+        "the board gave up on an answer that was still within its patience: %s" % said)
+    # AND PAST THE PATIENCE IT LETS GO, SAYS SO, AND TAKES THE PRESS.
+    assert said["afterThePatience"] == "sent", (
+        "THE WHOLE POINT: the board is still refusing presses long after the answer it is "
+        "waiting for stopped coming: %s" % said)
+    assert [kind for kind, _ in said["reported"]] == ["gave_up_waiting"], said["reported"]
+    assert said["reported"][0][1] == {"waited": geo.as_dict()["lines"] and
+                                      int(_decl(tmpl, "SENDING_PATIENCE"))}, said["reported"]
+    assert said["noted"] == [geo.as_dict()["lines"]["answerNeverCame"]], (
+        "the board started working again without saying what happened to the move that "
+        "vanished: %s" % said["noted"])
+    # AND THE PRESS THAT GOT THROUGH TOOK THE FLAG FRESHLY, rather than inheriting a stale
+    # moment that would let the next press through at once.
+    assert said["andHeldAgain"]["sending"] is True, said["andHeldAgain"]
+    assert said["andHeldAgain"]["since"] == 1000 + int(_decl(tmpl, "SENDING_PATIENCE")) + 1, (
+        "the flag was taken without noting when, so it can never be judged stale again: %s"
+        % said["andHeldAgain"])
+
+    # AND LETTING GO TAKES THE MOMENT WITH IT. Nothing reads it while the flag is down, so no
+    # behaviour can tell -- which is exactly why it is asserted here rather than hoped for. A
+    # timestamp left lying about is the shape that lied this morning: ROUND_END_TIMER kept the
+    # id of a timer that had fired, and the name went on claiming a beat was pending.
+    assert said["letGo"] == {"sending": False, "since": 0}, (
+        "letting go leaves a stale moment behind: %s" % said["letGo"])
+
+    # ---- AND EVERY TAKE AND RELEASE GOES THROUGH THE ONE DOOR --------------------------
+    text = _tmpl_text()
+    body = "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
+    for stray in ("SENDING = true;", "if (SENDING) return"):
+        assert body.count(stray) <= 1, (
+            "%r is written outside the door that takes and gives back the flag" % stray)
+    for name in ("sendDecision", "seekReview", "restartFromTheGame"):
+        asked = _code(_function(text, name))
+        assert "stillSending()" in asked and "holdTheBoard()" in asked, (
+            "%s takes the flag without going through the door:\n%s" % (name, asked[:300]))

@@ -1539,6 +1539,10 @@ LINES = {
     # duty value already spent is the second of those: the engine refused nothing, the turns
     # left simply do not take another step, and that is the whole of what the board may say.
     "ordainNotNow": "%s is not something this turn can do",
+    # AND WHEN A DECISION WENT AND NOTHING CAME BACK. The board holds the door while one is
+    # in flight; this is what it says when it stops waiting, so a game that would have
+    # frozen in silence says what happened instead. See stillSending.
+    "answerNeverCame": "That went to the server and nothing came back \u2014 try it again",
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be
