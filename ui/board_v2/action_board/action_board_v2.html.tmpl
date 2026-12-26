@@ -7355,9 +7355,26 @@ function toldSoFar(){
 // A TELLING STARTED, WHICH IS THE ONLY PLACE ONE COMES INTO BEING.
 function beginTelling(forRound){
   stopTelling();
-  TELLING = {told: 0, placed: false, cleared: false, forRound: forRound,
-             heldUntil: 0, beat: null, later: []};
+  // AND HOW MANY STEPS THE READING IT BELONGS TO HAD. `forRound` already says a telling belongs
+  // to one reading; `of` is the rest of that same sentence, and leaving it out cost a frozen
+  // panel.
+  //
+  // THE COUNT WAS RE-READ LIVE AT EVERY BEAT while the blocks on screen were laid out once,
+  // from the reading the telling began with. Two homes for one fact: `stillTelling` asked
+  // `told < roundEndSteps().length` of whatever ROUND_END held NOW, and `showWhatHasBeenTold`
+  // hid block i when `i >= told` among blocks drawn THEN. Let the reading lose a step while a
+  // telling is running and the two disagree -- told reaches the new shorter length, the
+  // telling calls itself finished, the Skip is removed, and the blocks past that point stay
+  // `untold` with nothing left that would ever reveal them. Reported from a real board: a
+  // round end showing four steps of five, no Skip, no question, nothing to press.
+  TELLING = {told: 0, of: roundEndSteps().length, placed: false, cleared: false,
+             forRound: forRound, heldUntil: 0, beat: null, later: []};
   return TELLING;
+}
+
+// WHETHER THE READING MOVED UNDER THE TELLING, which is the thing that must never pass quietly.
+function theReadingMoved(){
+  return TELLING !== null && roundEndSteps().length !== TELLING.of;
 }
 
 // THE NEXT BEAT, WHICH FORGETS ITSELF WHEN IT ARRIVES. See TELLING.beat.
@@ -7441,7 +7458,7 @@ function aTellingHasBegun(){
 }
 
 function stillTelling(){
-  return TELLING !== null && TELLING.told < roundEndSteps().length;
+  return TELLING !== null && TELLING.told < TELLING.of;
 }
 
 // AND A TELLING BELONGS TO THE READING IT WAS TOLD FROM.
@@ -7549,6 +7566,28 @@ function roundEndStandsTold(){
   drawGrid();
 }
 
+// A ROUND END THE BOARD ARRIVED AT IS REMEMBERED AS ALREADY TOLD.
+//
+// THE FIRST DRAW DELIBERATELY DOES NOT NARRATE -- arriving at a game in progress must not
+// replay a sequence nobody just caused, which is the rule the restart path states in its own
+// comment. What was missing is the other half: it did not REMEMBER arriving. `narrateRoundEnd`
+// skips the retelling when a telling already belongs to this round -- "the same round end, one
+// answer further on" -- and after an arrival there is no telling at all, so the FIRST answer
+// given to a question in that record narrated the whole thing from its first block.
+//
+// WHICH IS A PANEL THAT FREEZES, FROM WHERE A PLAYER SITS. Open the board at a round end,
+// answer the Confession Box, and the record you were just reading blanks and crawls back a
+// block at a time for ten seconds with the next question hidden until the last of them lands.
+// Reported as the game freezing after Decline; the recordings show the decline taken and
+// written and nothing after it, and the screenshot was four blocks of five.
+//
+// IT COST NOTHING BEFORE POSITIONS EXISTED, which is why it went unseen. A board only arrived
+// mid-round-end after a restart or a reload, and the retelling that followed looked like the
+// board catching up. Opening the board AT a round end made it the ordinary way in.
+function rememberTheRoundEndWeArrivedAt(){
+  if (roundEndHasSteps()) roundEndStandsTold();
+}
+
 function narrateRoundEnd(){
   // AND NOT WHILE THE FINISHED SETUP IS BEING HELD. The hold keeps the opening's reading on
   // the panel for a beat; telling it would start that reading from its first block, and an
@@ -7654,8 +7693,18 @@ function showWhatHasBeenTold(){
 
 function tellNextStep(){
   var steps = roundEndSteps();
-  if (!TELLING || TELLING.told >= steps.length){
-    if (TELLING) TELLING.told = steps.length;
+  // THE READING MOVED, SO THE RECORD ON SCREEN IS NOT THIS ONE. Standing it told shows the
+  // whole of what is there now rather than leaving the blocks past the beat hidden for good;
+  // it is said out loud because a panel that quietly stops halfway is the fault this guards.
+  if (theReadingMoved()){
+    report("round_end_moved_mid_telling", {told: TELLING.told, was: TELLING.of,
+                                           now: steps.length});
+    note(GEO.lines.tellingStalled);
+    skipTellingRoundEnd();
+    return;
+  }
+  if (!TELLING || TELLING.told >= TELLING.of){
+    if (TELLING) TELLING.told = TELLING.of;
     showWhatHasBeenTold();
     drawGrid();
     return;
@@ -17239,6 +17288,7 @@ findTheGame(function(served){
   SERVED = served;
   becomeTheGame();
   firstDraw();
+  rememberTheRoundEndWeArrivedAt();
   // AND WHETHER THIS IS A GAME OR A RECORDING OF ONE, asked after the board is drawn because
   // the answer only adds a bar: a board watching a recording is the same board, and a page that
   // waited for this before drawing would be slower for every game that is not one.

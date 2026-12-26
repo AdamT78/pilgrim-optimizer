@@ -4029,7 +4029,8 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
         _function(tmpl, "almsNotYetTold"),
         _function(tmpl, "_placesTheFigure"),
         "function at(told, down){ TELLING = told === null ? null :"
-        "   {told: told, placed: down, cleared: false, forRound: 1, beat: null, later: []};"
+        "   {told: told, of: roundEndSteps().length, placed: down, cleared: false,"
+        "    forRound: 1, beat: null, later: []};"
         " return almsNotYetTold(); }",
     ])
     got = _node(pre, "(function(){ ROUND_END = %s;"
@@ -4075,7 +4076,8 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     pre = "\n".join([
         "var ROUND_END = null, TELLING = null;",
         "function telling(told, cleared){ TELLING = told === null ? null :"
-        "   {told: told, placed: false, cleared: cleared, forRound: 1,"
+        "   {told: told, of: roundEndSteps().length, placed: false, cleared: cleared,"
+        "    forRound: 1,"
         "    beat: null, later: []}; }",
         "var SEATS = {seats: %s};" % json.dumps(seats),
         _function(tmpl, "roundEndSteps"),
@@ -24964,7 +24966,8 @@ def test_a_skip_is_the_record_standing_told_with_the_movement_finished_first(tmp
         _function(tmpl, "toldSoFar"),
         _function(tmpl, "skipTellingRoundEnd"),
         "function after(told, run){ TELLING = told === null ? null :"
-        "   {told: told, placed: false, cleared: false, forRound: 1, beat: null, later: []};"
+        "   {told: told, of: roundEndSteps().length, placed: false, cleared: false,"
+        "    forRound: 1, beat: null, later: []};"
         "  DID = []; run();"
         "  return {told: TELLING && TELLING.told, placed: TELLING && TELLING.placed,"
         "          cleared: TELLING && TELLING.cleared, did: DID.slice()}; }",
@@ -26212,7 +26215,8 @@ def test_a_finished_record_has_nothing_left_to_skip(tmpl):
         _function(tmpl, "aTellingHasBegun"),
         _function(tmpl, "stillTelling"),
         "function at(reading, told){ ROUND_END = reading;"
-        "  TELLING = told === null ? null : {told: told, placed: false, cleared: false,"
+        "  TELLING = told === null ? null : {told: told, of: roundEndSteps().length,"
+        "                                   placed: false, cleared: false,"
         "    forRound: 1, beat: null, later: []};"
         "  return {begun: aTellingHasBegun(), running: stillTelling()}; }",
         "var FIVE = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
@@ -26379,7 +26383,12 @@ def test_a_telling_is_one_object_and_the_beat_forgets_itself(tmpl):
     """
     said = _node("\n".join([
         # A CLOCK THIS TEST OWNS, so "pending" and "fired" are facts rather than waits.
-        "var TELLING = null;",
+        # THE READING, BECAUSE beginTelling COUNTS IT. A telling records how many steps the
+        # reading it belongs to had, so the one function that makes a telling now goes through
+        # roundEndSteps -- and a harness lifting the maker and not the reading stops at a
+        # ReferenceError.
+        "var TELLING = null, ROUND_END = {steps: [{parts: []}, {parts: []}]};",
+        _function(tmpl, "roundEndSteps"),
         "var NEXT = 1, PENDING = {};"
         "function setTimeout(fn){ var id = NEXT++; PENDING[id] = fn; return id; }",
         "function clearTimeout(id){ delete PENDING[id]; }",
@@ -26569,6 +26578,8 @@ def test_the_finished_setup_is_shown_without_writing_on_the_reading(tmpl):
         "function roundEndRound(){ return null; }",
         "function setTimeout(){ return 1; }",
         _function(tmpl, "setupSowPart"),
+        # LIFTED BECAUSE beginTelling COUNTS THE READING'S STEPS.
+        _function(tmpl, "roundEndSteps"),
         _function(tmpl, "beginTelling"),
         _function(tmpl, "laterInTheTelling"),
         _function(tmpl, "holdingTheFinishedSetup"),
@@ -26679,7 +26690,8 @@ def test_a_beat_shows_a_block_rather_than_rebuilding_the_panel(tmpl):
         _function(tmpl, "stillTelling"),
         _function(tmpl, "showWhatHasBeenTold"),
         "function at(told){ TELLING = told === null ? null :"
-        "   {told: told, placed: false, cleared: false, forRound: 1, beat: null, later: []};"
+        "   {told: told, of: roundEndSteps().length, placed: false, cleared: false,"
+        "    forRound: 1, beat: null, later: []};"
         "  showWhatHasBeenTold();"
         "  return {untold: BLOCKS.map(function(b){ return b.shown(); }),"
         "          skipGone: !!SKIP.gone, built: BUILT}; }",
@@ -26766,7 +26778,8 @@ def test_the_box_clock_starts_with_the_beat_that_shows_its_block(tmpl):
         _function(tmpl, "stillTelling"),
         _function(tmpl, "drawBoxClock"),
         _function(tmpl, "showWhatHasBeenTold"),
-        "function at(told){ TELLING = {told: told, placed: false, cleared: false,"
+        "function at(told){ TELLING = {told: told, of: roundEndSteps().length,"
+        "                              placed: false, cleared: false,"
         "   forRound: 1, heldUntil: 0, beat: null, later: []};"
         "  STARTED = []; showWhatHasBeenTold();"
         "  return {started: STARTED.slice(), bars: BARS, untold: !!BOX.untold}; }",
@@ -27286,3 +27299,164 @@ def test_a_request_that_never_answers_does_not_end_the_game(tmpl, geo):
         asked = _code(_function(text, name))
         assert "stillSending()" in asked and "holdTheBoard()" in asked, (
             "%s takes the flag without going through the door:\n%s" % (name, asked[:300]))
+
+
+def test_a_telling_belongs_to_the_reading_it_began_with_and_cannot_be_ended_by_a_shorter_one(
+        tmpl):
+    """Falsified by `stillTelling` re-reading the step count it compares against.
+
+    THIS IS A REPORTED FREEZE, DRAWN EXACTLY. A round end showing four steps of five, no Skip
+    in the head, no question, nothing to press. The blocks are laid out once from the reading
+    a telling began with, and `showWhatHasBeenTold` hides block i while `i >= told`; the count
+    `told` was raced against was re-read live from whatever ROUND_END held at that instant. Let
+    the reading lose a step mid-telling and the two part company: told reaches the new, shorter
+    length, the telling calls itself over, the Skip is REMOVED rather than hidden -- so there
+    is no way back -- and every block past that point stays `untold` for good.
+
+    SO THE COUNT IS THE TELLING'S OWN. `forRound` already said a telling belongs to one
+    reading; `of` is the rest of that sentence.
+    """
+    pre = "\n".join([
+        "var ROUND_END = null, TELLING = null;",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "theReadingMoved"),
+        # THE ONE PLACE A TELLING IS MADE, so the count it records is asked of the maker and
+        # not of a literal written here. A guard that builds its own telling is holding its
+        # own shape: `of` could stop being read from the reading entirely and nothing would
+        # notice.
+        "function stopTelling(){}",
+        _function(tmpl, "beginTelling"),
+        "function reading(n){ var steps = [], i;",
+        "  for (i = 0; i < n; i++) steps.push({n: i + 1, name: 'step ' + (i + 1), parts: []});",
+        "  return {live: true, steps: steps}; }",
+        # THE BLOCKS AS THE PANEL HIDES THEM, which is the half of the fault that is drawn.
+        "function hidden(blocks){ var out = [], i;",
+        "  for (i = 0; i < blocks; i++) out.push(aTellingHasBegun() && i >= TELLING.told);",
+        "  return out; }",
+    ])
+    got = _node(pre, """(function(){
+        ROUND_END = reading(5);
+        // MADE BY THE PAGE'S OWN MAKER, which is what ties `of` to the reading.
+        beginTelling(2);
+        var recorded = TELLING.of;
+        TELLING.told = 4;
+        var whole = {still: stillTelling(), moved: theReadingMoved(),
+                     hidden: hidden(5)};
+        // THE READING LOSES A STEP WHILE THE FIVE BLOCKS ARE STILL ON SCREEN.
+        ROUND_END = reading(4);
+        var shorter = {still: stillTelling(), moved: theReadingMoved(),
+                       hidden: hidden(5)};
+        return {whole: whole, shorter: shorter, recorded: recorded};
+    })()""")
+
+    assert got["recorded"] == 5, (
+        "beginTelling did not record how many steps the reading it belongs to had, so the "
+        "count a telling walks is not tied to the record on screen after all")
+
+    assert got["whole"]["still"] is True, "a telling four steps into five is still telling"
+    assert got["whole"]["moved"] is False, "nothing had moved yet"
+    assert got["whole"]["hidden"] == [False, False, False, False, True], got["whole"]
+
+    # THE FAULT, IN ONE LINE. Before the fix `still` went False here while the fifth block
+    # stayed hidden -- the Skip removed, the question never drawn, nothing left to press.
+    assert got["shorter"]["still"] is True, (
+        "the reading lost a step and the telling called itself finished, which is the frozen "
+        "panel: the Skip is removed and the blocks past the count stay hidden for good")
+    assert got["shorter"]["moved"] is True, (
+        "the reading moved under the telling and nothing noticed, so nothing can say so")
+    assert got["shorter"]["hidden"][4] is True, got["shorter"]
+
+
+def test_a_beat_that_finds_the_reading_moved_says_so_and_shows_the_whole_record(tmpl):
+    """Falsified by a beat that walks on over a reading that is no longer the one it began with.
+
+    THE COUNT IS THE TELLING'S NOW, so a shorter reading can no longer end a telling early --
+    but the blocks on screen still came from the longer one, and walking on would index past
+    them. Standing the record told shows the whole of what is there, which is where the
+    telling was going; it is said out loud because a panel that rearranges itself without a
+    word is how this was missed in the first place.
+    """
+    stepped = _code(_function(tmpl, "tellNextStep"))
+    assert "theReadingMoved()" in stepped, (
+        "a beat does not ask whether the reading moved under it:\n%s" % stepped)
+    moved = stepped.index("theReadingMoved()")
+    walked = stepped.index("var step = steps[TELLING.told]")
+    assert moved < walked, (
+        "the beat reads a step out of the reading before asking whether it is the right "
+        "reading:\n%s" % stepped)
+    arm = stepped[moved:walked]
+    assert "report(" in arm and "note(" in arm, (
+        "the reading moved and the board says nothing, in the recording or on screen:\n%s"
+        % arm)
+    assert "skipTellingRoundEnd()" in arm, (
+        "the reading moved and the record is left half shown:\n%s" % arm)
+
+
+def test_a_round_end_the_board_arrived_at_is_not_narrated_again_when_it_is_answered(tmpl):
+    """Falsified by the reported freeze: Decline, and the record replays from its first block.
+
+    THE BOARD ARRIVES AT A ROUND END WITHOUT TELLING IT, on purpose -- a sequence nobody just
+    caused must not be replayed, which the restart path says in its own comment. The half that
+    was missing is that it did not REMEMBER arriving, and `narrateRoundEnd` decides whether to
+    retell by asking whether a telling already belongs to this round. After an arrival there
+    is no telling at all, so the first answer given to a question in that record narrated the
+    whole of it -- ten seconds of blocks coming back one at a time with the NEXT question
+    hidden until the last of them lands.
+
+    MEASURED IN A BROWSER, BEFORE AND AFTER. Opening the Confession Box position and pressing
+    Decline: before, the panel sat at four blocks of five with the question hidden; after, the
+    whole record and the question stand there at once.
+    """
+    pre = "\n".join([
+        "var ROUND_END = null, TELLING = null, DREW = [];",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "roundEndHasSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        "function stopTelling(){}",
+        "function drawRoundPanel(){ DREW.push('panel'); }",
+        "function drawGrid(){ DREW.push('grid'); }",
+        "function roundEndRound(){ return ROUND_END ? ROUND_END.round : null; }",
+        _function(tmpl, "beginTelling"),
+        _function(tmpl, "roundEndStandsTold"),
+        _function(tmpl, "rememberTheRoundEndWeArrivedAt"),
+        "function reading(n, round){ var s = [], i;",
+        "  for (i = 0; i < n; i++) s.push({n: i + 1, parts: []});",
+        "  return {kind: 'round_end', round: round, steps: s}; }",
+    ])
+    got = _node(pre, """(function(){
+        var out = {};
+        // ARRIVING AT A GAME SITTING ON A ROUND END, which is what opening a position is.
+        ROUND_END = reading(5, 2);
+        rememberTheRoundEndWeArrivedAt();
+        out.arrived = {begun: aTellingHasBegun(), told: toldSoFar(),
+                       forRound: TELLING && TELLING.forRound, of: TELLING && TELLING.of};
+        // ARRIVING AT A GAME WITH NO ROUND END ON THE PANEL must remember nothing: a telling
+        // invented here would stop the NEXT round end being told at all.
+        ROUND_END = null; TELLING = null;
+        rememberTheRoundEndWeArrivedAt();
+        out.plainTurn = {begun: aTellingHasBegun()};
+        return out;
+    })()""")
+
+    assert got["arrived"]["begun"] is True, (
+        "the board arrived at a round end and remembered nothing, so answering its question "
+        "narrates the whole record again -- the reported freeze")
+    assert got["arrived"]["told"] == 5, (
+        "the arrived-at record is not remembered as fully told: %s" % got["arrived"])
+    assert got["arrived"]["forRound"] == 2, (
+        "the telling does not belong to the round on the panel, so narrateRoundEnd's own "
+        "check cannot match it: %s" % got["arrived"])
+
+    assert got["plainTurn"]["begun"] is False, (
+        "arriving at an ordinary turn invented a telling, which would swallow the next round "
+        "end entirely")
+
+    # AND THE LOAD PATH ACTUALLY CALLS IT, which is the half a lifted function cannot show.
+    page = _tmpl_text()
+    first = page.index("firstDraw();", page.index("findTheGame(function(served){"))
+    after = page[first:first + 400]
+    assert "rememberTheRoundEndWeArrivedAt()" in after, (
+        "the first draw does not remember the round end it arrived at:\n%s" % after)
