@@ -7,12 +7,32 @@ Offering all of them to somebody looking for something to LOOK AT is a great man
 wrong rooms, so this list is short, hand-written, and grows one entry at a time, each added
 because somebody wanted to see that thing drawn.
 
+AND THE PRESS COUNT IS A JUDGEMENT ABOUT WHAT THE POSITION IS FOR, WHICH IS EASY TO GET
+BACKWARDS. "A season ends" was written at two presses, which put the board past the round end
+with every step already resolved -- the one thing the entry exists to show had happened before
+you arrived. It stands one press in instead: the last turn of the season taken, End Turn
+waiting, so pressing it runs the sequence in front of you. A position meant for watching
+something happen must stop BEFORE it happens, and a position meant for looking at something
+drawn must stop after.
+
 A POSITION IS A STARTING PLACE AND A NUMBER OF PRESSES. The starting place is a scenario by name
 or a file of our own; the presses are how many offered turns to take before handing the board
 over, and they are written here rather than worked out, because what a position is FOR is a
 human judgement. Two of the entries below land on a question the board asks and the rest open
 where they stand: a position meant for looking at a building would be ruined by pressing past
 the turn that shows it.
+
+AND A RULE FIXTURE IS NOT A BOARD, WHICH COST THREE ENTRIES. The scenarios named for a
+building put that building on a player's board and then EMPTY THE MARKET -- `building_market:
+[]` -- so the rule under test stands alone with nothing else in the way. Perfectly right for
+the engine, and a position no game can reach: a real board always has twelve buildings in the
+market. Opened on the board it read as three separate faults at once -- no building stack at
+all, the map and turn controls sitting where the stack should have started because that is
+what they are placed against, and the player board saying "Also held: Scriptorium" because
+that line is for a building owned and NOT in the stack. One missing market, three symptoms,
+and the board honestly drawing a position that cannot happen. The three entries carry their
+own files now: the same fixture with the market put back, less the building the player holds
+-- which the engine refuses to have in both places at once, and rightly.
 
 NOT `replays/` EITHER, WHICH IS A DIFFERENT THING WEARING A SIMILAR NAME. That folder is
 gitignored scratch -- saved transcripts somebody cut by hand to start from, read by no code
@@ -94,14 +114,14 @@ THE_POSITIONS: tuple[Position, ...] = (
         "confession_box", "The Confession Box is offered",
         "A round end with the Box owned and active, so the question is asked and its clock "
         "runs. For the Decline and Use buttons, the clock, and what the panel does after.",
-        scenario="confession_box_owned_start_player_001", presses=2,
+        file="confession_box_on_a_full_board.json", presses=2,
         lands_on="start_player_confession"),
     Position(
-        "season_end", "A season ends",
-        "A round end that carries a Season End step, with the Alms leader already decided. "
-        "For the left panel telling a long round end out.",
-        scenario="alms_season_end_unique_leader_001", presses=2,
-        lands_on="start_player_confession"),
+        "season_end", "A season is about to end",
+        "The last turn of the last round of a season, taken, with End Turn still to press. "
+        "Press it and the whole round end runs in front of you, Season End included.",
+        scenario="alms_season_end_unique_leader_001", presses=1,
+        lands_on="end_turn"),
     Position(
         "last_round", "The last round of a game",
         "The final pilgrimage round, two presses from the game being over. For the end of "
@@ -110,18 +130,16 @@ THE_POSITIONS: tuple[Position, ...] = (
     Position(
         "scriptorium", "A Scriptorium, active",
         "Somebody owns a Scriptorium and it is their turn. For showing what the building does.",
-        scenario="scriptorium_active_majority_selected_duty_001",
-        shows="scriptorium"),
+        file="scriptorium_on_a_full_board.json", shows="scriptorium"),
     Position(
         "customs_house", "A Customs House, active",
         "Somebody owns a Customs House and it is their turn, with taxation in reach. For "
         "showing what the building does.",
-        scenario="customs_house_active_taxation_majority_001",
-        shows="customs_house"),
+        file="customs_house_on_a_full_board.json", shows="customs_house"),
     Position(
         "bank", "A Bank, active",
         "Somebody owns a Bank and it is their turn. For showing what the building does.",
-        scenario="bank_active_one_transaction_fee_or_duty_cost_001", shows="bank"),
+        file="bank_on_a_full_board.json", shows="bank"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "

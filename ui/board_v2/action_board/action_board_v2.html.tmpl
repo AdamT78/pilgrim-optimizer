@@ -7570,6 +7570,47 @@ function standTheMerchantBack(){
   drawGrid();
 }
 
+// AND THE NEUTRAL GROUPS STAND BACK TOO, FOR THE SAME REASON AND BY THE SAME MEANS.
+//
+// THE MERCHANT HAD THIS AND THEY DID NOT. A round end arrives with the position the engine
+// settled on, so the neutral acolytes are already standing on the tiles they moved TO before a
+// single block has been told. Three seconds later the Season End step says "Neutral acolytes
+// move" and a figure walks from a tile that is already empty to a tile that already has one --
+// which the destination hides for the length of the walk, so the eye sees the figure jump
+// ahead, then be put back, then make the journey it already made. Reported from a played
+// game, in those words.
+//
+// THE STATE GOES BACK, NOT THE DRAWING. `S.dummies` is counts keyed by board position and the
+// walk is a from and a to, so standing them back is the move run backwards -- one line each
+// way, and every drawing downstream is told the truth rather than being corrected. This is
+// what standTheMerchantBack does with `S.merchant`, and the two now read as one idea.
+//
+// ONLY THE NEUTRAL ONES. A player's acolyte moving at a round end is the same payload shape,
+// and that figure is NOT in `S.dummies` -- shifting a count that is not there would invent a
+// neutral group on the tile it walked from.
+function standTheAcolytesBack(){
+  var moves = roundEndWalks(), i, stood = false;
+  if (!moves.length || !LIVE_DUMMIES) return;
+  for (i = 0; i < moves.length; i++) stood = moveOneNeutral(moves[i], true) || stood;
+  if (stood) drawGrid();
+}
+
+// ONE NEUTRAL GROUP SHIFTED BY ONE TILE, forwards as it lands or backwards as it stands back.
+//
+// BY FACE AND NOT BY POSITION, which is where the first attempt at this went wrong. A move
+// names positions -- 1 to 4 -- and `LIVE_DUMMIES` is keyed by the FACE a tile sits on, which
+// is what dummiesAt reads and what survives a deal moving the duties around the ring. The two
+// are the same ring read two ways and `faceAt` is the only thing that knows both.
+function moveOneNeutral(m, back){
+  if (!m || m.what !== "neutral" || !LIVE_DUMMIES) return false;
+  var leaves = faceAt(back ? m.to : m.from), arrives = faceAt(back ? m.from : m.to);
+  if (!leaves || !arrives) return false;
+  LIVE_DUMMIES[leaves] = (LIVE_DUMMIES[leaves] || 0) - 1;
+  if (LIVE_DUMMIES[leaves] <= 0) delete LIVE_DUMMIES[leaves];
+  LIVE_DUMMIES[arrives] = (LIVE_DUMMIES[arrives] || 0) + 1;
+  return true;
+}
+
 // THE ONE PART THAT TRAVELS, or null on a round end where he did not.
 function merchantsPart(){
   var steps = roundEndSteps(), i, j, parts;
@@ -7668,6 +7709,7 @@ function narrateRoundEnd(){
   }
   beginTelling(round);
   standTheMerchantBack();
+  standTheAcolytesBack();
   // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
   // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
   // still has to come off the table.
@@ -15938,6 +15980,11 @@ function walkTheFigures(moves, then){
     drawFigures();
     var began = 0;
     function land(){
+      // AND THE GROUP ARRIVES IN THE STATE, not only on the screen. standTheAcolytesBack put
+      // this one back where it set out from so that nothing moved ahead of the step that moved
+      // it; this is the other half of that, and without it the figure would walk across and
+      // then be drawn at its old tile by the next render.
+      moveOneNeutral(m, false);
       WALKING[face] = Math.max(0, (WALKING[face] || 0) - 1);
       if (fig.parentNode) fig.parentNode.removeChild(fig);
       i = WALK_FIGS.indexOf(fig);
