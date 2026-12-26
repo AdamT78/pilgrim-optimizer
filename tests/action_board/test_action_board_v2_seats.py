@@ -590,8 +590,31 @@ def test_every_class_the_seat_table_adds_is_prefixed(page):
 
 
 def _draw_player_board(page):
-    start = page.index("function drawPlayerBoard(){")
-    return page[start:page.index("function slotKind(", start)]
+    """Everything that draws the player board, however many functions that is today.
+
+    IT USED TO BE ONE FUNCTION AND A SLICE OF THE FILE BETWEEN TWO NAMES. The column is four
+    drawings now -- a head, the pools, the stores and the activities, picked between by
+    drawPlayerBoard -- and a guard that cared about "what the player board draws" cared about
+    all of them before the split as well. Named rather than sliced, so the next section to
+    move out is one line here instead of eleven guards reading an index.
+    """
+    out = []
+    for name in ("drawPlayerBoard", "drawBoardHead", "drawBoardPools", "drawBoardStores",
+                 "drawBoardActivities", "allocCell"):
+        at = page.index("function %s(" % name)
+        depth, end = 0, at
+        for end in range(page.index("{", at), len(page)):
+            if page[end] == "{":
+                depth += 1
+            elif page[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+        out.append(page[at:end + 1])
+    # AND THE PAYMENTS, which are a list beside the drawings rather than lines inside one.
+    at = page.index("var PAYMENTS = [")
+    out.append(page[at:page.index("];", at) + 2])
+    return "\n".join(out)
 
 
 def _pool_figures(page):
@@ -1243,16 +1266,20 @@ def test_the_payment_box_is_drawn_off_the_offers_and_takes_no_room(page):
     into the flow; drop either rule from the stylesheet.
     """
     import re
-    start = page.index("function drawPlayerBoard(){")
-    board = page[start:page.index("function slotKind(", start)]
+    board = _draw_player_board(page)
 
-    assert "seat.acting && almsQuestion()" in board, (
-        "the payment box is not gated on the seat that is playing")
-    assert "paying && almsWantsMore(" in board, (
+    # THE GATE MOVED INTO THE RULE. almsWantsMore asks whether this column is playing for
+    # itself now, so the drawing asks one question instead of composing two -- and the rule is
+    # safe for the press handler as well, which the drawing's version never was.
+    # WALKED RATHER THAN BRANCHED ON: the alms payment and the hire are one gesture and are
+    # listed together, so the box they share is built once.
+    assert "PAYMENTS.forEach" in board and "pay.wants(key)" in board, (
         "the box is not drawn from what the offers still want")
+    assert "seat.acting && almsQuestion()" not in board, (
+        "the payment box composes the acting-seat rule again instead of asking it")
     # AND THE FIGURES ARE NOT WHAT DECIDES IT. The condition may not consult the seat's stocks,
     # which is the one source that is wrong for this question.
-    condition = board[board.index("if (paying &&"):][:120]
+    condition = board[board.index("if (asked || !pay.wants(key))"):][:120]
     assert "seat.resources" not in condition and "store[1]" not in condition, (
         "the box is decided from the panel's own figures: %s" % condition)
 
@@ -1302,8 +1329,7 @@ def test_the_cube_of_whoever_is_playing_carries_the_mark(page):
         "the cube's mark is decided by which board is being looked at, which is the thing it "
         "exists to survive")
 
-    start = page.index("function drawPlayerBoard(){")
-    board = page[start:page.index("function slotKind(", start)]
+    board = _draw_player_board(page)
     assert 'seat.acting ? " pm-acting" : ""' in board, (
         "the player board's cube does not carry the mark, or carries it for the wrong seat")
 
