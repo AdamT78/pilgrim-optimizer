@@ -27,6 +27,7 @@ than corrected, and a guard now holds the list itself against the routes the han
     GET  /review.json    where the watching stands, and what was marked in it
     POST /seek           {by} or {to}  move the watching to another decision
     POST /restart        {}                                        -- this turn, taken back
+    POST /relaunch       {}             this process, replaced by a fresh one on the same port
     GET  /transcript.json the whole game as a setup and a list: the save file
 
 AND EVERY SERVED GAME IS WRITTEN DOWN AS IT IS PLAYED, into recordings/played/ -- one JSON Lines
@@ -49,8 +50,12 @@ player pressing buttons on one page does not need protecting from themselves.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import random
+import sys
+import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -101,6 +106,47 @@ class NoGame(Exception):
 
 class Refused(Exception):
     """The submission was understood and is not allowed."""
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def relaunch(server, port: int, *, after: float = 0.4) -> dict:
+    """Replace this process with a fresh one on the same port, once the answer is away.
+
+    WHY A BOARD CAN ASK FOR THIS AT ALL. The page can be rebuilt and reloaded from the board;
+    the SERVER cannot -- a change to this file needs the process restarting, which meant leaving
+    the board, finding the terminal it was started in, stopping it and typing the command again.
+    The board knows how it was started better than a person remembers.
+
+    THE ANSWER GOES FIRST AND THE EXEC WAITS FOR IT. Replacing the process image closes the
+    socket the reply is travelling on, so exec'ing inside the handler hands the browser a dropped
+    connection and no way to tell "restarting" from "fell over". The handler returns, the reply
+    is flushed, and a moment later this happens on a thread of its own.
+
+    AND IT IS AN EXEC AND NOT A FORK. The new process IS this one -- same pid, same terminal,
+    same place the output goes -- so whoever started it still has it in the foreground and
+    Ctrl-C still stops it. A child would have orphaned itself from the only window that can
+    stop it.
+
+    THE COMMAND IS SPELLED OUT RATHER THAN TAKEN FROM argv. `python -m tools.board_server` is
+    how this is started and `sys.argv[0]` under -m is a path to __main__.py, which re-running
+    directly would import differently. The port is passed on so the board comes back where the
+    browser is already looking.
+    """
+    def go():
+        time.sleep(after)
+        # THE PORT IS LET GO BEFORE ANYTHING WANTS IT AGAIN. shutdown() ends serve_forever on
+        # the main thread; server_close() drops the listening socket. Without both, the fresh
+        # process races this one for the address.
+        server.shutdown()
+        server.server_close()
+        os.chdir(str(ROOT))
+        os.execv(sys.executable,
+                 [sys.executable, "-m", "tools.board_server", "--port", str(port)])
+
+    threading.Thread(target=go, daemon=True).start()
+    return {"relaunching": True, "port": int(port)}
 
 
 def _the_position(key: str):
@@ -755,13 +801,20 @@ class BoardHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:                   # noqa: N802
         route = self.path.split("?", 1)[0]
         server = self.server
-        if route not in ("/start", "/decide", "/restart", "/record", "/review", "/seek"):
+        if route not in ("/start", "/decide", "/restart", "/relaunch", "/record", "/review",
+                         "/seek"):
             self._send(404, {"error": "no route %s" % route})
             return
         try:
             body = _body(self)
         except Refused as no:
             self._send(400, {"error": str(no)})
+            return
+        if route == "/relaunch":
+            # THE PORT THIS IS ANSWERING ON, asked of the socket rather than remembered, so a
+            # board started on a port other than the default comes back on the one its browser
+            # is already pointed at.
+            self._answer(lambda: relaunch(self.server, self.server.server_address[1]))
             return
         if route == "/record":
             self._answer(lambda: server.record(body))
