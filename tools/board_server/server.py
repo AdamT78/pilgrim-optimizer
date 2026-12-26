@@ -124,6 +124,14 @@ def relaunch(server, port: int, *, after: float = 0.4) -> dict:
     connection and no way to tell "restarting" from "fell over". The handler returns, the reply
     is flushed, and a moment later this happens on a thread of its own.
 
+    THE EXEC IS NOT THE THREAD'S TO DO. A thread here may end serve_forever and nothing more.
+    The exec belongs to the main thread, because the interpreter waits for that one and kills
+    daemon threads on its way out: shutdown() releases the main thread, and if it reaches the
+    end of main() before this thread reaches execv, the process exits 0 and the board never
+    comes back. Measured: the guard below that drives a real relaunch, failing one run in three
+    with the replaced process gone and its return code 0 -- a restart button that stops the
+    board instead of restarting it.
+
     AND IT IS AN EXEC AND NOT A FORK. The new process IS this one -- same pid, same terminal,
     same place the output goes -- so whoever started it still has it in the foreground and
     Ctrl-C still stops it. A child would have orphaned itself from the only window that can
@@ -134,19 +142,38 @@ def relaunch(server, port: int, *, after: float = 0.4) -> dict:
     directly would import differently. The port is passed on so the board comes back where the
     browser is already looking.
     """
+    server.relaunch_onto = int(port)
+
     def go():
         time.sleep(after)
-        # THE PORT IS LET GO BEFORE ANYTHING WANTS IT AGAIN. shutdown() ends serve_forever on
-        # the main thread; server_close() drops the listening socket. Without both, the fresh
-        # process races this one for the address.
+        # ENDING serve_forever IS THE WHOLE OF IT. The main thread picks the rest up from the
+        # port written down above, so there is nothing here left to lose when this thread dies.
         server.shutdown()
-        server.server_close()
-        os.chdir(str(ROOT))
-        os.execv(sys.executable,
-                 [sys.executable, "-m", "tools.board_server", "--port", str(port)])
 
     threading.Thread(target=go, daemon=True).start()
     return {"relaunching": True, "port": int(port)}
+
+
+def finish_the_relaunch(server) -> None:
+    """Replace this process, if `/relaunch` asked for it, now that serve_forever has returned.
+
+    THIS RUNS ON THE MAIN THREAD AND THAT IS THE POINT. The process image is replaced by
+    whichever thread the interpreter will still be running when the moment comes, and the only
+    one it waits for is this one.
+
+    THE LISTENING SOCKET IS ALREADY SHUT BY NOW. main() closes it before calling this, so the
+    port is the kernel's to hand back rather than this process's to hold, and the fresh one is
+    not racing a socket its predecessor still owns.
+
+    A SERVER THAT WAS NOT ASKED IS LEFT ALONE. Ctrl-C ends serve_forever too, and the written
+    down port is how this tells the two apart: no port, no relaunch, the process just stops.
+    """
+    port = getattr(server, "relaunch_onto", None)
+    if port is None:
+        return
+    os.chdir(str(ROOT))
+    os.execv(sys.executable,
+             [sys.executable, "-m", "tools.board_server", "--port", str(port)])
 
 
 def _the_position(key: str):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from tools.board_server.server import serve
+from tools.board_server.server import finish_the_relaunch, serve
 
 
 def main() -> int:
@@ -20,6 +20,10 @@ def main() -> int:
         print("\nstopped")
     finally:
         server.server_close()
+    # THE EXEC IS THE LAST THING AND IT IS HERE. A relaunch asked serve_forever to return and
+    # the listening socket is shut; this is the thread the interpreter is still waiting for,
+    # so it is the only one that can be sure of reaching an exec at all.
+    finish_the_relaunch(server)
     return 0
 
 
