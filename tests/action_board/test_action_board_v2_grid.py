@@ -4173,6 +4173,9 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         "var SAID = [];",
         "function stopTelling(){}",
         "function standTheMerchantBack(){ SAID.push('stood back'); }",
+        # LIFTED BECAUSE narrateRoundEnd CALLS IT. The neutral groups are put back where
+        # they set out from before the first block is told, the same as the merchant.
+        "function standTheAcolytesBack(){ SAID.push('groups back'); }",
         "function drawGrid(){}",
         "function drawRoundPanel(){}",
         "function tellNextStep(){ SAID.push('told from ' + TELLING.told); }",
@@ -4217,7 +4220,10 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
                      "   againSame: arrive(14, 'round_end'),"
                      "   next: arrive(15, 'round_end') })")
 
-    assert got["first"]["said"] == ["stood back", "told from 0"], (
+    # AND THE NEUTRAL GROUPS GO BACK BESIDE THE MERCHANT, which is part of the order now: both
+    # are put back where they set out from before the first block, so nothing on the board has
+    # moved ahead of the step that moves it.
+    assert got["first"]["said"] == ["stood back", "groups back", "told from 0"], (
         "a round end arriving is not told from the first block: %s" % got["first"]["said"])
     assert got["first"]["forRound"] == 14
 
@@ -4229,7 +4235,7 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
             "the record stands at %r after an answer rather than wholly told" % got[key]["told"])
 
     # ---- AND THE NEXT ROUND'S END IS TOLD LIKE ANY OTHER.
-    assert got["next"]["said"] == ["stood back", "told from 0"], (
+    assert got["next"]["said"] == ["stood back", "groups back", "told from 0"], (
         "the next round end was not told: %s" % got["next"]["said"])
     assert got["next"]["forRound"] == 15
 
@@ -24675,6 +24681,7 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
         "var ROUND_END = null, TELLING = null;",
         "var BUILDINGS = {round: 14}, SAID = [], MOTION = false;",
         "function stopTelling(){} function standTheMerchantBack(){}",
+        "function standTheAcolytesBack(){}",
         "function drawGrid(){} function drawRoundPanel(){}",
         "function walkTheFigures(){} function roundEndWalks(){ return []; }",
         "function roundEndRound(){ return BUILDINGS.round; }",
@@ -26500,6 +26507,9 @@ def test_a_round_end_with_no_steps_is_remembered_without_being_told(tmpl):
         "var BUILDINGS = {round: 9};",
         "function stopTelling(){}",
         "function standTheMerchantBack(){ SAID.push('stood back'); }",
+        # LIFTED BECAUSE narrateRoundEnd CALLS IT. The neutral groups are put back where
+        # they set out from before the first block is told, the same as the merchant.
+        "function standTheAcolytesBack(){ SAID.push('groups back'); }",
         "function drawGrid(){} function drawRoundPanel(){} function tellNextStep(){}",
         "function lessMotion(){ return false; }",
         "function walkTheFigures(){ SAID.push('walked'); }",
@@ -27460,3 +27470,96 @@ def test_a_round_end_the_board_arrived_at_is_not_narrated_again_when_it_is_answe
     after = page[first:first + 400]
     assert "rememberTheRoundEndWeArrivedAt()" in after, (
         "the first draw does not remember the round end it arrived at:\n%s" % after)
+
+
+def test_the_neutral_groups_stand_back_before_the_round_end_is_told(tmpl):
+    """Falsified by the reported fault: the figures jump, then are put back, then walk.
+
+    A ROUND END ARRIVES WITH THE POSITION ALREADY SETTLED, so the neutral acolytes are standing
+    on the tiles they moved TO before a block has been told. Three seconds later the Season End
+    step says "Neutral acolytes move" and a figure walks from a tile that is already empty to a
+    tile that already has one -- hidden for the length of the walk, so the eye sees it jump
+    ahead, be put back, and make the journey a second time. Reported from a played game.
+
+    THE MERCHANT ALWAYS HAD THIS and the groups did not: `standTheMerchantBack` writes
+    `S.merchant` back to where he set out from before the first block. This is the same idea
+    over `LIVE_DUMMIES`, and the pair now read as one.
+
+    BY FACE AND NOT BY POSITION, which is where the first attempt went wrong and why that is
+    asked for here. A move names positions; the counts are keyed by the face a tile sits on.
+    """
+    pre = "\n".join([
+        "var LIVE_DUMMIES = null, ROUND_END_SAID = null, DREW = 0;",
+        "var RING = ['north','north_east','east','south_east','south','south_west','west',"
+        "            'north_west'];",
+        "function faceAt(n){ return RING[(n - 1) % 8] || null; }",
+        "function drawGrid(){ DREW += 1; }",
+        _function(tmpl, "roundEndWalks"),
+        _function(tmpl, "moveOneNeutral"),
+        _function(tmpl, "standTheAcolytesBack"),
+    ])
+    got = _node(pre, """(function(){
+        var out = {};
+        ROUND_END_SAID = {moves: [{what: 'neutral', from: 1, to: 4},
+                                  {what: 'neutral', from: 5, to: 8}]};
+        // THE POSITION AS IT ARRIVES: both groups already on the tiles they moved to.
+        LIVE_DUMMIES = {south_east: 1, north_west: 1, east: 1};
+        standTheAcolytesBack();
+        out.stoodBack = JSON.parse(JSON.stringify(LIVE_DUMMIES));
+        out.drew = DREW;
+        // AND EACH ONE ARRIVES AS ITS OWN WALK LANDS, not all at once.
+        moveOneNeutral(ROUND_END_SAID.moves[0], false);
+        out.afterFirstLands = JSON.parse(JSON.stringify(LIVE_DUMMIES));
+        moveOneNeutral(ROUND_END_SAID.moves[1], false);
+        out.afterBothLand = JSON.parse(JSON.stringify(LIVE_DUMMIES));
+
+        // A PLAYER'S ACOLYTE IS NOT A NEUTRAL GROUP and must not shift one.
+        LIVE_DUMMIES = {north: 1};
+        moveOneNeutral({what: 'acolyte', seat: 0, from: 1, to: 4}, true);
+        out.anAcolyteChangesNothing = JSON.parse(JSON.stringify(LIVE_DUMMIES));
+
+        // AND WITH NOTHING TO MOVE, NOTHING IS REDRAWN.
+        ROUND_END_SAID = {moves: []};
+        DREW = 0;
+        LIVE_DUMMIES = {north: 1};
+        standTheAcolytesBack();
+        out.quietRound = {dummies: JSON.parse(JSON.stringify(LIVE_DUMMIES)), drew: DREW};
+        return out;
+    })()""")
+
+    assert got["stoodBack"] == {"north": 1, "south": 1, "east": 1}, (
+        "the groups were not put back on the tiles they set out from: %s" % got["stoodBack"])
+    assert got["drew"] == 1, "standing them back did not redraw the board once: %s" % got["drew"]
+    assert got["afterFirstLands"] == {"south_east": 1, "south": 1, "east": 1}, (
+        "the first walk landing moved the wrong group, or more than one: %s"
+        % got["afterFirstLands"])
+    assert got["afterBothLand"] == {"south_east": 1, "north_west": 1, "east": 1}, (
+        "the groups did not end where the position says they are: %s" % got["afterBothLand"])
+    assert got["anAcolyteChangesNothing"] == {"north": 1}, (
+        "a player's acolyte moved a neutral count, which invents a group: %s"
+        % got["anAcolyteChangesNothing"])
+    assert got["quietRound"] == {"dummies": {"north": 1}, "drew": 0}, (
+        "a round end that moves nobody still touched the board: %s" % got["quietRound"])
+
+
+def test_the_telling_stands_the_groups_back_and_the_walk_lands_them(tmpl):
+    """Falsified by wiring either half of it to nothing.
+
+    TWO HALVES AND BOTH ARE NEEDED. Standing them back without landing them leaves the figures
+    on their old tiles after the walk has crossed; landing them without standing them back is
+    the fault as reported. A lifted function cannot show either is called, so the calls are
+    read off the two places that make them.
+    """
+    narrate = _code(_function(tmpl, "narrateRoundEnd"))
+    assert "standTheAcolytesBack()" in narrate, (
+        "the telling does not put the groups back before it begins:\n%s" % narrate)
+    assert narrate.index("standTheAcolytesBack()") < narrate.index("tellNextStep()"), (
+        "the groups are put back after the first block is told, which is too late:\n%s"
+        % narrate)
+    assert "standTheMerchantBack()" in narrate, (
+        "the merchant's own stand-back went missing:\n%s" % narrate)
+
+    walk = _code(_function(tmpl, "walkTheFigures"))
+    assert "moveOneNeutral(m, false)" in walk, (
+        "a walk lands without the group arriving in the state, so the next redraw puts it "
+        "back on the tile it left:\n%s" % walk)
