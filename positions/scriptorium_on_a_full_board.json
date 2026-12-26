@@ -94,13 +94,20 @@
       "chapel": 3,
       "chapter_house": 4,
       "cloisters": 7,
-      "confession_box": 2,
+      "confession_box": 13,
       "dormitory": 8,
       "grain_store": 9,
       "guild": 5,
       "inquisition": 12,
       "customs_house": 11,
-      "scriptorium": 13
+      "scriptorium": 2
+    },
+    "completed_rounds": 2,
+    "timing": {
+      "absolute_turn": 5,
+      "round_number": 3,
+      "season_number": 1,
+      "turn_in_round": 1
     }
   }
 }

@@ -1516,3 +1516,44 @@ def test_every_position_hands_the_board_a_market_a_real_game_could_have(call):
             "that position, and the board draws no stack, puts the turn controls where the "
             "stack would have been, and reports every owned building as merely 'also held'"
             % (one.key, len(market), len(held)))
+
+
+def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
+    """Falsified by a board whose named building has not been dealt yet.
+
+    OWNED IS NOT ACTIVE, AND THE WHOLE POINT OF THESE THREE ENTRIES IS ACTIVE. A building has
+    a round it comes in on; until that round the stack draws it as still to come, and a player
+    holding one that has not arrived is a position no game can be in. Reported in exactly
+    those terms -- the board opened at round 1 with the Scriptorium arriving at round 13 --
+    after a previous fix had restored the market and stopped there.
+
+    THE FIXTURES CANNOT HELP WITH THIS. They put the building on a board at round 1 and empty
+    the market, so there is no arrival round to be before or after. Giving them a market means
+    giving them an arrival, and an arrival has to be in the past.
+
+    AND NOTHING MAY ARRIVE BEFORE ROUND 2, which is the engine's own rule and the reason these
+    positions stand at round 3 rather than at the round their fixture was written for.
+    """
+    from tools.board_server import positions
+
+    asked = 0
+    for one in positions.THE_POSITIONS:
+        if one.shows is None:
+            continue
+        call("/start", {"position": one.key})
+        _, state = call("/state.json")
+        _, built = call("/buildings.json")
+        standing = state["state"]["timing"]["round_number"]
+        card = [one_card for one_card in built["buildings"]
+                if one_card["id"] == one.shows]
+        assert card, "%s shows %s and the stack has no card for it" % (one.key, one.shows)
+        came = card[0].get("live_round")
+        assert came is not None, (
+            "%s shows %s and the stack does not say when it arrives, so it can never be "
+            "drawn as built" % (one.key, one.shows))
+        assert came <= standing, (
+            "%s stands in round %d and its %s arrives in round %d -- the board draws it as a "
+            "card still to come while a player already owns it, which is not a game"
+            % (one.key, standing, one.shows, came))
+        asked += 1
+    assert asked >= 3, "only %d positions promise a building, so this holds almost nothing" % asked
