@@ -1544,6 +1544,10 @@ LINES = {
     # frozen in silence says what happened instead. See stillSending.
     "answerNeverCame": "That went to the server and nothing came back \u2014 try it again",
     "tellingStalled": "The round end stopped partway — here it is in full",
+    # AND WHILE THE SERVER IS BEING REPLACED, because the gap is a second of nothing answering
+    # and a board that said nothing through it would read as a board that had broken.
+    "serverRestarting": "Restarting the server\u2026",
+    "serverNeverCameBack": "The server did not come back \u2014 start it again from the terminal",
     # AND WHAT IT SAYS WHEN THERE IS NOTHING TO NAME. One sentence per question and not one for
     # both: a player with no buildings of their own and a player with nothing left worth putting
     # up are different facts about different piles, and a sentence written for the two would be

@@ -1290,3 +1290,153 @@ def test_a_position_that_promises_a_building_or_an_alms_row_is_holding_that_prom
                 % (one.key, one.alms_row, rows))
             asked += 1
     assert asked >= 5, "only %d promises were checked, so this guard holds almost nothing" % asked
+
+
+# ------------------------------------------------------- replacing the server from the board
+def test_relaunch_answers_first_then_lets_the_port_go_and_execs_the_right_command(monkeypatch):
+    """Falsified by exec'ing inside the handler, and by coming back on a different port.
+
+    THE ORDER IS THE WHOLE FEATURE. Replacing the process image closes the socket the reply is
+    travelling on, so a relaunch that execs before answering is indistinguishable, from the
+    page's side, from the server falling over -- and the page would have nothing to wait on.
+
+    AND THE PORT IS PASSED ON. The browser is already pointed at one; a fresh process on the
+    default would leave it knocking at an address nothing will ever answer.
+
+    DRIVEN AGAINST A STAND-IN SERVER, because the real one here is this pytest process: an exec
+    would replace the test run with a board server and report nothing to anybody. That the real
+    thing comes back is driven against a subprocess below, which is the only place it means
+    anything.
+    """
+    import time as clock
+
+    from tools.board_server import server as mod
+
+    class Stub:
+        def __init__(self):
+            self.did = []
+
+        def shutdown(self):
+            self.did.append("shutdown")
+
+        def server_close(self):
+            self.did.append("closed")
+
+    stub = Stub()
+    ran: list = []
+    monkeypatch.setattr(mod.os, "chdir", lambda where: ran.append(("chdir", str(where))))
+    monkeypatch.setattr(mod.os, "execv", lambda exe, argv: ran.append((exe, list(argv))))
+
+    said = mod.relaunch(stub, 8841, after=0.01)
+    assert said == {"relaunching": True, "port": 8841}, said
+    assert stub.did == [], "the port was let go before the answer was away: %s" % stub.did
+
+    for _ in range(100):
+        if ran:
+            break
+        clock.sleep(0.02)
+
+    assert stub.did == ["shutdown", "closed"], (
+        "the listening socket was not let go in order before the exec: %s" % stub.did)
+    assert ran and ran[0][0] == "chdir", "the exec did not happen from the repository root"
+    exe, argv = ran[-1]
+    assert argv[:3] == [exe, "-m", "tools.board_server"], (
+        "the command is not how this server is started: %s" % argv)
+    assert argv[-2:] == ["--port", "8841"], (
+        "the fresh process is not told which port to come back on: %s" % argv)
+
+
+def test_the_board_can_ask_for_a_relaunch_and_is_told_which_port_to_wait_for(call, monkeypatch):
+    """Falsified by the route not reaching the relaunch, and by it answering nothing useful."""
+    from tools.board_server import server as mod
+
+    asked: list = []
+    monkeypatch.setattr(mod, "relaunch",
+                        lambda server, port, **rest: asked.append(port)
+                        or {"relaunching": True, "port": port})
+    code, said = call("/relaunch", {})
+    assert code == 200, "a relaunch was refused: %s" % said
+    assert said.get("relaunching") is True, said
+    assert asked and asked[0] == said["port"], (
+        "the route answered a port it did not ask to come back on: %s" % said)
+
+
+def test_the_relaunch_route_is_posted_and_not_got(call):
+    """Falsified by a server that replaces itself because something followed a link.
+
+    A GET IS WHAT A BROWSER DOES ON ITS OWN -- a prefetch, a history entry, somebody opening
+    the address bar -- and none of those is a person asking for the process to go away.
+    """
+    code, said = call("/relaunch")
+    assert code == 404, "a GET of /relaunch was answered with %s: %s" % (code, said)
+
+
+def test_a_real_server_asked_to_relaunch_comes_back_on_the_same_port(tmp_path):
+    """Falsified by the only thing that matters: a board that presses this and never comes back.
+
+    A SUBPROCESS, BECAUSE THE EXEC IS THE FEATURE. Everything above drives the shape of the
+    call; none of it would notice an exec that lands on a port nothing can bind, or a command
+    that fails to import, or a socket this process never let go of. This starts the server the
+    way a person starts it, presses the route the board presses, and waits.
+
+    AND THE SAME PID, WHICH IS THE POINT OF AN EXEC OVER A FORK. The new process IS the old one,
+    so whoever started it still has it in their terminal and Ctrl-C still stops it.
+    """
+    import os
+    import signal
+    import socket
+    import subprocess
+    import sys
+    import time as clock
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    started = subprocess.Popen(
+        [sys.executable, "-m", "tools.board_server", "--port", str(port)],
+        cwd=str(root), env={**os.environ, "PYTHONPATH": str(root)},
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def answering(within=15.0):
+        end = clock.time() + within
+        while clock.time() < end:
+            if started.poll() is not None:
+                return False
+            try:
+                urllib.request.urlopen("http://127.0.0.1:%d/recordings.json" % port, timeout=1)
+                return True
+            except Exception:                              # noqa: BLE001 -- not up yet
+                clock.sleep(0.15)
+        return False
+
+    try:
+        assert answering(), "the server never came up, so this guard holds nothing"
+        was = started.pid
+        urllib.request.urlopen(urllib.request.Request(
+            "http://127.0.0.1:%d/start" % port,
+            data=json.dumps({"player_count": 2, "seed": 5}).encode(),
+            headers={"Content-Type": "application/json"}))
+        urllib.request.urlopen("http://127.0.0.1:%d/transcript.json" % port)
+
+        answer = json.loads(urllib.request.urlopen(urllib.request.Request(
+            "http://127.0.0.1:%d/relaunch" % port, data=b"{}",
+            headers={"Content-Type": "application/json"})).read())
+        assert answer["port"] == port, answer
+
+        clock.sleep(0.8)
+        assert answering(), "the server was replaced and never came back on %d" % port
+        assert started.poll() is None and started.pid == was, (
+            "the relaunch forked instead of exec'ing, so the terminal that started this no "
+            "longer holds it")
+        with pytest.raises(urllib.error.HTTPError) as gone:
+            urllib.request.urlopen("http://127.0.0.1:%d/transcript.json" % port)
+        assert gone.value.code == 409, (
+            "the game in memory survived a relaunch, so the process was not replaced")
+    finally:
+        try:
+            os.kill(started.pid, signal.SIGTERM)
+            started.wait(timeout=5)
+        except Exception:                                  # noqa: BLE001 -- already gone
+            pass

@@ -1900,7 +1900,14 @@ __FIGURE_VARS__
          address, which is a hole in the setup page rather than a missing feature of the board.
          HIDDEN WITHOUT A SERVER, because a file opened off disk has nothing at that address and
          a control that goes nowhere is worse than one that is not there. -->
-    <div class=btns id=rowNew hidden><button id=bNew title="leave this game and set up another">new game</button></div>
+    <div class=btns id=rowNew hidden><button id=bNew title="leave this game and set up another">new game</button>
+      <!-- AND THE WAY TO PICK UP A CHANGED SERVER. The page can be rebuilt and reloaded from
+           here; the server behind it cannot, so a change to its Python meant leaving the
+           board, finding the terminal it was started in, stopping it and typing the command
+           again. This asks the server to replace itself, waits for the new one to answer, and
+           lands on the page a game is started from. The game in memory goes -- it is written
+           down as it is played, so what is lost is a position, not a record. -->
+      <button id=bAgain title="replace the server process with a fresh one on the same port, then start again -- the game in memory is dropped, its recording is not">restart server</button></div>
   </details>
 </aside>
 <div id=wrap><div id=fit><div id=stage><div id=free><b></b><span></span></div><div id=board></div></div></div></div>
@@ -16724,7 +16731,55 @@ window.addEventListener("resize", fit);
 (function(){
   var fresh = document.getElementById("bNew");
   if (fresh) fresh.addEventListener("click", function(){ window.location.href = "/setup"; });
+  var again = document.getElementById("bAgain");
+  if (again) again.addEventListener("click", restartTheServer);
 })();
+
+// THE SERVER REPLACED, AND THE PAGE WAITS FOR THE NEW ONE RATHER THAN GUESSING.
+//
+// A RELAUNCH IS A GAP AND NOT AN INSTANT. The process answers, flushes, and only then execs
+// itself, so for the better part of a second there is nothing on the port at all. A page that
+// navigated to /setup on the press would arrive in that gap and show the browser's own "cannot
+// connect", which reads as the board having broken rather than as it restarting.
+//
+// SO IT KNOCKS UNTIL SOMEBODY ANSWERS. Every quarter second, for ten seconds, and it says what
+// it is doing while it waits -- a button that appears to do nothing for a second is a button
+// people press twice.
+var RELAUNCH_PATIENCE = 10000, RELAUNCH_KNOCK = 250;
+
+function restartTheServer(){
+  var again = document.getElementById("bAgain");
+  if (again) again.disabled = true;
+  note(GEO.lines.serverRestarting);
+  report("relaunch_asked", {});
+  fetch("/relaunch", {method: "POST", headers: {"Content-Type": "application/json"},
+                      body: "{}"})
+    .then(function(){ waitForTheServer(Date.now()); },
+          function(){
+            // THE PRESS ITSELF FAILING IS NOT THE RELAUNCH FAILING. The answer travels on a
+            // socket this process is about to close; a browser that reports the send as having
+            // gone wrong may still have been heard, so the knocking starts either way.
+            waitForTheServer(Date.now());
+          });
+}
+
+function waitForTheServer(began){
+  fetch("/recordings.json", {cache: "no-store"})
+    .then(function(answer){
+      if (!answer.ok) throw new Error("not yet");
+      window.location.href = "/setup";
+    })
+    .catch(function(){
+      if (Date.now() - began > RELAUNCH_PATIENCE){
+        var again = document.getElementById("bAgain");
+        if (again) again.disabled = false;
+        note(GEO.lines.serverNeverCameBack);
+        report("relaunch_never_came_back", {waited: RELAUNCH_PATIENCE});
+        return;
+      }
+      setTimeout(function(){ waitForTheServer(began); }, RELAUNCH_KNOCK);
+    });
+}
 
 // ============ IS THERE A GAME BEHIND THIS PAGE? ================================================
 //
