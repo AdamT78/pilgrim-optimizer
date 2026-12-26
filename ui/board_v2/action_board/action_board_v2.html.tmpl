@@ -3596,18 +3596,11 @@ function panelBox(){
 }
 
 function panelShowing(){
-  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
-  if (steps && ROUND_END.kind !== "setup") return PANEL_RECORD;
+  if (roundEndHasSteps() && ROUND_END.kind !== "setup") return PANEL_RECORD;
   if (BUILDING_SEL !== null) return PANEL_CARD;
-  return steps ? PANEL_OPENING : PANEL_FACTS;
+  return roundEndHasSteps() ? PANEL_OPENING : PANEL_FACTS;
 }
 
-// NOT `tellingRoundEnd()`, WHICH IS A DIFFERENT QUESTION. That one counts how much of the
-// sequence has been told and goes false the moment the last step lands; the record stands on the
-// panel after that, with its question still open, until the next position arrives.
-function roundEndIsUp(){
-  return !!(ROUND_END && ROUND_END.steps && ROUND_END.steps.length);
-}
 // WHAT A CONTROL IS CALLED, from the same wording the tooltip and the icon lab read.
 // AND THE CONFIRM SAYS WHICH BOUNDARY IT CROSSES. The other two marks are one thing each and
 // their name is the whole of it; this one does a different job in every phase, and "Confirm" on
@@ -6104,7 +6097,7 @@ function viewedSeat(){
 // two is pilgrim/rules/round_end.py's own constant rather than a 2 written here.
 function pietyBoost(seat){
   if (!ROUND_END || ROUND_END.kind !== "round_end") return 0;
-  var steps = ROUND_END.steps || [], i, j;
+  var steps = roundEndSteps(), i, j;
   for (i = 0; i < steps.length; i++){
     var parts = steps[i].parts || [];
     for (j = 0; j < parts.length; j++){
@@ -6320,8 +6313,8 @@ function almsDiscSize(R, seats){
 // NULL IS THE ORDINARY ANSWER -- no telling running, no season this round, or the step already
 // told -- and the table draws what the position says.
 function almsNotYetTold(){
-  if (!tellingRoundEnd() || ROUND_END_PLACED || !ROUND_END || !ROUND_END.steps) return null;
-  var steps = ROUND_END.steps, i, j, parts;
+  if (!aTellingHasBegun() || TELLING.placed) return null;
+  var steps = roundEndSteps(), i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
     for (j = 0; j < parts.length; j++){
@@ -6340,8 +6333,8 @@ function almsNotYetTold(){
 //
 // NULL IS THE ORDINARY ANSWER: nothing being told, no season this round, or the clearing done.
 function almsDiscsHeld(){
-  if (!tellingRoundEnd() || ROUND_END_CLEARED || !ROUND_END || !ROUND_END.steps) return null;
-  var steps = ROUND_END.steps, i, j, parts;
+  if (!aTellingHasBegun() || TELLING.cleared) return null;
+  var steps = roundEndSteps(), i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
     for (j = 0; j < parts.length; j++){
@@ -7003,7 +6996,16 @@ var ROUND_END = roundEndFrom(ROUND_END_SAID);
 var SETUP_LAST_MS = 1000;
 //: when the held panel may be replaced by the position that has already arrived. 0 when nothing
 //: is being held, which is every moment but one per game.
-var SETUP_LAST_HELD = 0;
+// AND IT IS KEPT ON THE TELLING -- see TELLING.heldUntil -- rather than in a wall-clock number
+// of its own that three unrelated places compared against Date.now().
+//
+// A TIME AND NOT A FLAG, WHICH IS DELIBERATE. The redraw at the end of the hold is a timer, and
+// a timer can be cancelled; a hold that lived only in a flag would then never be lifted and the
+// panel would sit on the opening for the rest of the game. The deadline expires whether its
+// timer arrives or not, so the worst a lost timer costs is a late redraw.
+function holdingTheFinishedSetup(){
+  return !!(TELLING && TELLING.heldUntil && Date.now() < TELLING.heldUntil);
+}
 
 // THE SETUP SOW'S OWN PART, out of whichever step carries it.
 function setupSowPart(said){
@@ -7025,23 +7027,28 @@ function thisSowEndsTheSetup(){
   return !!(part && part.of && part.done + 1 >= part.of);
 }
 
-// SHOWING IT FINISHED, by moving the reading the panel is already drawing rather than by
-// building a second one. The same block, the same line, one number further on -- and nobody
-// waiting underneath it, because there is no seat left to sow.
+// SHOWING IT FINISHED, WITHOUT WRITING ON THE ENGINE'S ANSWER.
+//
+// IT USED TO MOVE THE READING. `part.done = part.of; part.who = null` -- the page editing the
+// count the engine had published, so that the panel would draw a number nobody had sent it.
+// It worked, and it is the one thing in this panel that wrote on data it does not own: a
+// second reader of that part would have been handed the board's wish rather than the game's
+// fact. The reading is left alone now and the DRAWING asks whether the hold is on.
+//
+// AND THE WAIT IS THE TELLING'S, so it is cancelled with everything else a telling sets going
+// rather than running on alone with no way to reach it.
 function holdTheFinishedSetup(){
-  var part = setupSowPart(ROUND_END);
-  if (!part) return;
-  part.done = part.of;
-  part.who = null;
-  SETUP_LAST_HELD = Date.now() + SETUP_LAST_MS;
+  if (!setupSowPart(ROUND_END)) return;
+  var it = TELLING || beginTelling(roundEndRound());
+  it.heldUntil = Date.now() + SETUP_LAST_MS;
   drawRoundPanel();
-  setTimeout(function(){
-    SETUP_LAST_HELD = 0;
+  laterInTheTelling(SETUP_LAST_MS, function(){
+    if (TELLING) TELLING.heldUntil = 0;
     // THE POSITION IS ALREADY HERE, so this is the panel catching up with it and not a fetch.
     ROUND_END = roundEndFrom(ROUND_END_SAID);
-    if (!ROUND_END && !SETUP_LAST_HELD) forgetTheTelling();
+    if (!ROUND_END) forgetTheTelling();
     drawRoundPanel();
-  }, SETUP_LAST_MS);
+  });
 }
 
 // AND WHAT COUNTS AS NOTHING RUNNING. The reading always answers -- the panel is on the board
@@ -7205,7 +7212,13 @@ function roundEndAnswers(key){
 function roundEndLine(part, said){
   // THE SETUP SOW'S LINE IS A COUNT AND THE COUNT IS THE ENGINE'S. How many seats have sown is
   // the length of a list the position carries; the page does the English and not the arithmetic.
-  if (said.count) return part.done + " of " + part.of + " " + said.line;
+  // AND THE HELD BEAT SHOWS IT FINISHED. The last press of a setup IS the press that ends it,
+  // so the count the engine published with that position reads one short of its total and the
+  // panel is taken away before the number it has been counting towards ever appears. The hold
+  // is a second of that number, and this is where it is said -- the reading is not touched.
+  if (said.count)
+    return (holdingTheFinishedSetup() ? part.of : part.done) + " of " + part.of
+           + " " + said.line;
   if (!said.seat) return said.line;
   var at = payeeSeat(part.who), seat = at === null ? null : GEO.players[at];
   return seat ? seat.label + " " + said.line : said.line;
@@ -7238,35 +7251,73 @@ var ALMS_PLACE_MS = 500;
 // end looks like, and one of them can be retuned without the other.
 var ALMS_CLEAR_MS = 500;
 
-// HOW MANY OF THE BOOK'S STEPS HAVE BEEN TOLD. Null is not telling: the whole reading is drawn at
-// once, which is what a board arriving at a position already past a round end should show.
-var ROUND_END_TOLD = null;
-var ROUND_END_TIMER = null;
-// AND WHETHER THE ALMS FIGURE HAS BEEN PUT DOWN, which is not "has its step been told".
+// A TELLING, WHICH IS ONE THING AND WAS SEVEN VARIABLES.
 //
-// IT WAS THE STEP, AND THE FIGURE APPEARED WITH THE LINE. Half a beat later was asked for, and a
-// count of told steps cannot say "told, but not yet placed" -- so the putting down is its own
-// fact with its own timer, and the table asks for that rather than for the count.
-var ROUND_END_PLACED = false;
-var ALMS_TIMER = null;
-// AND WHETHER THE TRACK HAS BEEN CLEARED, which is a season end's other movement.
+// NULL IS NOT TELLING -- the whole reading is drawn at once, which is what a board arriving at a
+// position already past a round end should show. That sentence used to be true of a count, and
+// the other six facts about the same telling were kept beside it: a flag and a timer for the
+// figure, a flag and a timer for the track, a timer for the beat, and the round it all belonged
+// to. Seven names, each advanced by a different line and put back in a different place, and
+// adding a fifth thing that moves during a round end meant another flag, another timer, another
+// line in stopTelling, and another chance to forget one.
 //
-// IT CLEARS EVERY SEASON AND PLACES A FIGURE ONLY SOMETIMES, so the two are not one flag: a season
-// end with an empty abbey clears the track and puts nothing down.
-var ROUND_END_CLEARED = false;
-var CLEAR_TIMER = null;
-// AND WHICH ROUND'S END HAS BEEN TOLD, so that answering a question inside one does not start it
-// over from the cap.
+// WHAT IT HOLDS:
 //
-// A ROUND END IS SEVERAL DECISIONS AND ONE TELLING. The Confession Box is asked of every seat that
-// can reach one, each answer is a press, and each press comes back with the same round end one
-// step further on. Told again each time, the record wound back to the first block and the groups
-// walked a second time over a board where they had already arrived.
-//
-// THE ROUND IS WHAT NAMES IT. The Ship advances once, inside the sequence, so every pause of one
-// round end reads the same round and the next round end reads another. Null while none has been
-// told, and for the opening, which has no round and is told once by construction.
-var ROUND_END_TOLD_FOR = null;
+//   told      how many of the book's steps have been told
+//   placed    whether the Alms figure has been put down, which is NOT "has its step been told":
+//             the figure arrives half a beat after the line, and a count of told steps cannot
+//             say "told, but not yet placed"
+//   cleared   whether the track has been cleared, which is a season end's OTHER movement -- it
+//             clears every season and places a figure only sometimes, so the two are not one
+//             flag
+//   forRound  which round's end this is, so that answering a question inside one does not start
+//             it over. A round end is several decisions and one telling: the Confession Box is
+//             asked of every seat that can reach one, each answer is a press, and each press
+//             comes back with the same round end one step further on. The Ship advances once,
+//             inside the sequence, so every pause of one round end reads the same round.
+//   beat      the pending next-step timer, OR NULL. It nulls itself when it fires -- which is
+//             the whole reason it is named rather than pooled: the old ROUND_END_TIMER kept the
+//             id of a timer that had fired long ago, so the variable whose name meant "a beat is
+//             pending" answered yes over a telling that had finished. Measured.
+//   heldUntil when the opening's finished count stops being shown, or 0. A press that ends the
+//             setup is the press that takes the panel away, so the total it has been counting
+//             towards would never appear -- the hold is a second of it. A TIME rather than a
+//             flag: the redraw that lifts it is a timer and a timer can be cancelled, and a
+//             hold that outlived its own lifting would sit on the opening for the rest of the
+//             game. See holdingTheFinishedSetup.
+//   later     the one-shot timers a step sets going -- the figure, the track -- cleared wholesale
+//             rather than one named line each. A new thing that moves during a round end is
+//             pushed onto this and stopTelling needs no new line.
+var TELLING = null;
+
+// AND THE PROGRESS, READ SAFELY FROM WHEREVER. Zero rather than null where nothing is being told,
+// because every reader of it is a comparison and each was writing its own floor.
+function toldSoFar(){
+  return TELLING ? TELLING.told : 0;
+}
+
+// A TELLING STARTED, WHICH IS THE ONLY PLACE ONE COMES INTO BEING.
+function beginTelling(forRound){
+  stopTelling();
+  TELLING = {told: 0, placed: false, cleared: false, forRound: forRound,
+             heldUntil: 0, beat: null, later: []};
+  return TELLING;
+}
+
+// THE NEXT BEAT, WHICH FORGETS ITSELF WHEN IT ARRIVES. See TELLING.beat.
+function afterTheBeat(ms, then){
+  if (!TELLING) return;
+  TELLING.beat = setTimeout(function(){
+    if (TELLING) TELLING.beat = null;
+    then();
+  }, ms);
+}
+
+// AND SOMETHING A STEP SET GOING, which the telling will put a stop to if it ends first.
+function laterInTheTelling(ms, then){
+  if (!TELLING) return;
+  TELLING.later.push(setTimeout(then, ms));
+}
 
 // HOW LONG A SEAT HAS TO ANSWER THE CONFESSION BOX, and what happens when it runs out.
 //
@@ -7293,13 +7344,55 @@ function boxNow(){
   return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
 }
 
-function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
+// THE READING'S STEPS, THROUGH ONE DOOR.
+//
+// EIGHT PLACES REACHED FOR THEM AND SPELLED THE REACH FOUR WAYS -- `(ROUND_END && ROUND_END.steps)
+// || []`, a ternary to null, a ternary to 0, and a bare `ROUND_END.steps` behind a guard three
+// lines up. Every one of them was correct. The cost is not a bug, it is that the next state this
+// panel learns about has to be taught to eight sites, and the day one of them is missed nothing
+// says so.
+//
+// NEVER NULL, because every caller wanted a length or a loop and each was writing its own floor.
+function roundEndSteps(){
+  return (ROUND_END && ROUND_END.steps) || [];
+}
+
+// AND WHETHER THERE IS A SEQUENCE TO DRAW AT ALL, which is the question panelShowing is built on.
+function roundEndHasSteps(){
+  return roundEndSteps().length > 0;
+}
+
+// WHETHER A TELLING HAS BEGUN, AND WHETHER ONE IS STILL RUNNING, WHICH ARE TWO QUESTIONS.
+//
+// THEY WERE ONE FUNCTION AND ITS NAME ANSWERED THE SECOND WHILE ITS BODY ANSWERED THE FIRST.
+// `tellingRoundEnd()` was `ROUND_END_TOLD !== null`, and the comment above roundEndIsUp said in
+// as many words that it "goes false the moment the last step lands". It does not: the count is
+// the step total when the telling finishes, and null only when the reading goes away. So it read
+// true over a finished record for as long as that record stood.
+//
+// FOUR CALLERS WANTED "STILL RUNNING" AND TWO OF THEM CORRECTED IT THEMSELVES, in longhand, at
+// the call site -- `tellingRoundEnd() && ROUND_END.steps && ROUND_END_TOLD < ROUND_END.steps
+// .length`. The two that did not are the Escape key and the motion switch, and both of them
+// called the skip path over a record with nothing left to skip: the walks were stopped, the
+// Merchant was landed where he already stood, the panel was redrawn, and a press was written
+// into the game's recording as `{control: "skip", told: 5, of: 5}`. Measured, twice, by pressing
+// Escape at a finished record. Anybody counting how often a player skips a round end was
+// counting idle keystrokes.
+//
+// SO THEY ARE TWO NAMES NOW, each true on its own and neither needing a clause at the call site.
+function aTellingHasBegun(){
+  return TELLING !== null;
+}
+
+function stillTelling(){
+  return TELLING !== null && TELLING.told < roundEndSteps().length;
+}
 
 // AND A TELLING BELONGS TO THE READING IT WAS TOLD FROM.
 //
 // THE COUNT OUTLIVED THE ROUND END. `ROUND_END_TOLD` is how many of the book's steps have been
 // told and null is "not telling" -- but nothing put it back when the board left the sequence, so
-// a page that had told one went on answering `tellingRoundEnd()` yes over a reading that was now
+// a page that had told one went on answering `aTellingHasBegun()` yes over a reading that was now
 // null. `drawRoundPanel` asks exactly that pair, and threw: the board stopped drawing halfway
 // through, with the two action frames emptied and never refilled and the control column left
 // wherever it last stood, which was its unplaced position at the left of the row.
@@ -7309,18 +7402,16 @@ function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }
 // took the reading away. Reported from play twice, as two faults, and it is one.
 function forgetTheTelling(){
   stopTelling();
-  ROUND_END_TOLD = null;
-  ROUND_END_TOLD_FOR = null;
-  ROUND_END_PLACED = false;
-  ROUND_END_CLEARED = false;
+  TELLING = null;
 }
 
 function stopTelling(){
-  if (ROUND_END_TIMER !== null){ clearTimeout(ROUND_END_TIMER); ROUND_END_TIMER = null; }
-  // AND THE FIGURE'S OWN WAIT, which is not the beat's. A telling stopped between the line and
-  // the figure would otherwise put one down on a board that had moved on.
-  if (ALMS_TIMER !== null){ clearTimeout(ALMS_TIMER); ALMS_TIMER = null; }
-  if (CLEAR_TIMER !== null){ clearTimeout(CLEAR_TIMER); CLEAR_TIMER = null; }
+  if (!TELLING) return;
+  if (TELLING.beat !== null){ clearTimeout(TELLING.beat); TELLING.beat = null; }
+  // AND EVERYTHING A STEP SET GOING, which is not the beat. A telling stopped between the line
+  // and the figure would otherwise put one down on a board that had moved on -- and this is a
+  // list rather than two named lines so that the next such thing needs nothing here at all.
+  while (TELLING.later.length) clearTimeout(TELLING.later.pop());
 }
 
 // THE WHOLE OF IT, AT ONCE, WITH EVERY FIGURE WHERE THE ENGINE PUT IT.
@@ -7329,9 +7420,9 @@ function stopTelling(){
 // already reached -- both of them finishing rather than stopping, because the position says they
 // are there and the telling was only catching the board up.
 function skipTellingRoundEnd(){
-  if (!tellingRoundEnd()) return;
-  report("pressed", {control: "skip", told: ROUND_END_TOLD,
-                     of: (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0)});
+  if (!stillTelling()) return;
+  report("pressed", {control: "skip", told: toldSoFar(),
+                     of: roundEndSteps().length});
   // THE MOVEMENT IS STOPPED AND FINISHED, which is the half of a skip that is its own. A walk
   // left mid-stride is a figure between two tiles, which is not a position the rules have, and a
   // wagon left mid-roll is a Merchant on a tile he has left: both finish rather than stop.
@@ -7374,7 +7465,7 @@ function standTheMerchantBack(){
 
 // THE ONE PART THAT TRAVELS, or null on a round end where he did not.
 function merchantsPart(){
-  var steps = (ROUND_END && ROUND_END.steps) || [], i, j, parts;
+  var steps = roundEndSteps(), i, j, parts;
   for (i = 0; i < steps.length; i++){
     parts = steps[i].parts || [];
     for (j = 0; j < parts.length; j++){
@@ -7393,10 +7484,11 @@ function roundEndRound(){
 // THE WHOLE OF IT TOLD, WITHOUT TELLING IT AGAIN -- every block shown, the figure down, the track
 // clear, and nothing on the board moved, because the board is already where the position put it.
 function roundEndStandsTold(){
+  var it = TELLING || beginTelling(roundEndRound());
   stopTelling();
-  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0);
-  ROUND_END_PLACED = true;
-  ROUND_END_CLEARED = true;
+  it.told = roundEndSteps().length;
+  it.placed = true;
+  it.cleared = true;
   drawRoundPanel();
   drawGrid();
 }
@@ -7408,7 +7500,7 @@ function narrateRoundEnd(){
   // the DOM, correct, and invisible. It was: the panel read "2 of 2 seats sown" and the
   // screenshot showed an empty box under Start Player. Nothing to narrate here anyway -- the
   // opening is not a round end and the position behind it has already landed.
-  if (SETUP_LAST_HELD && Date.now() < SETUP_LAST_HELD) return;
+  if (holdingTheFinishedSetup()) return;
   // AND THE OPENING IS NOT TOLD AT ALL, IT IS SHOWN.
   //
   // A ROUND END IS A SEQUENCE THAT HAPPENED AND THE PANEL RETELLS IT, a block at a time, each
@@ -7427,24 +7519,25 @@ function narrateRoundEnd(){
   // cannot open a card over it, so a selection left set here would spring back the moment the
   // round end was answered -- a card nobody asked for, over a round nobody was reading about.
   BUILDING_SEL = null;
-  var steps = (ROUND_END && ROUND_END.steps) || [];
+  var steps = roundEndSteps();
   // THE SAME ROUND END, ONE ANSWER FURTHER ON. Only the question in the last block has changed;
   // everything above it was told when the sequence arrived and is still true.
   var round = roundEndRound();
-  if (steps.length && round !== null && round === ROUND_END_TOLD_FOR){
+  if (steps.length && round !== null && TELLING && round === TELLING.forRound){
     roundEndStandsTold();
     return;
   }
-  ROUND_END_TOLD_FOR = round;
   if (!steps.length){
     // NOTHING TO TELL AND SOMETHING MAY STILL HAVE MOVED. A round end the board is handed after
     // the fact carries its movements and no sequence to hang them on.
+    // AND THE TELLING STILL BEGINS, with nothing in it. It is how the round is remembered:
+    // the pause above asks whether THIS round end has been told, and a reading handed over
+    // after the fact must not be walked a second time when the next answer arrives.
+    beginTelling(round);
     walkTheFigures(roundEndWalks());
     return;
   }
-  ROUND_END_TOLD = 0;
-  ROUND_END_PLACED = false;
-  ROUND_END_CLEARED = false;
+  beginTelling(round);
   standTheMerchantBack();
   // AND THE BOARD REDRAWN WITH BOTH THINGS HELD BACK, before the first block is told. A round end
   // that moved no Merchant leaves standTheMerchantBack with nothing to redraw, and the Alms figure
@@ -7458,23 +7551,68 @@ function narrateRoundEnd(){
   tellNextStep();
 }
 
+// A BEAT SHOWS THE BLOCK IT JUST TOLD AND TOUCHES NOTHING ELSE.
+//
+// IT USED TO REDRAW THE WHOLE PANEL. drawRoundPanel begins by unbuilding every node it owns, so
+// a five step telling tore down and rebuilt thirty nodes seven times to change which blocks were
+// visible -- and the blocks it rebuilt were identical, because a reading does not change while
+// it is being told.
+//
+// IT COST A PLAYER THE SKIP BUTTON. Put keyboard focus on Skip and wait one beat and the focus
+// is gone: the button it was on no longer exists. Tab to Skip, read a line, press Enter, and
+// nothing happens. Measured -- document.activeElement goes from `rpskip` to the body.
+//
+// AND IT IS WHY THE BOX CLOCK HUNTS FOR ITS OWN BAR on every animation frame: the element it is
+// painting can be replaced underneath it at any beat.
+//
+// NOTHING HERE BUILDS. If the record is not laid out yet -- the first beat of a telling, or a
+// panel that has been rebuilt for another reason -- the drawing is asked for in full, which is
+// the one honest answer to "show a block that does not exist".
+function showWhatHasBeenTold(){
+  var rec = document.getElementById("roundrec");
+  if (!rec) return drawRoundPanel();
+  var blocks = rec.querySelectorAll(".rpblock"), i;
+  for (i = 0; i < blocks.length; i++)
+    blocks[i].classList.toggle("untold", aTellingHasBegun() && i >= toldSoFar());
+  // AND THE WAY PAST THE TELLING GOES WHEN THERE IS NOTHING LEFT TO BE PAST, which is the one
+  // thing in the head a beat can change. It is removed rather than hidden: a button nobody can
+  // use should not be reachable by the keyboard either.
+  var skip = document.querySelector(".rpskip");
+  if (skip && !stillTelling() && skip.parentNode) skip.parentNode.removeChild(skip);
+  // AND THE CONFESSION BOX'S CLOCK STARTS WITH THE BLOCK THAT CARRIES IT.
+  //
+  // THIS USED TO HAPPEN BY ACCIDENT, and dropping it is the one way this change could have
+  // taken something away. The clock is deliberately not started when the record is laid out --
+  // all five blocks exist from the first frame of a telling that runs thirteen seconds, and a
+  // clock started there would have run out before the question appeared -- so it was started
+  // by the REBUILD that each beat used to do, which asked the drawing again with a fresh
+  // answer to "has this block been told". No rebuild, no second asking, and the clock would
+  // never have started at all.
+  //
+  // IT COULD NOT BE REACHED TO BE SEEN. Across ninety-six round ends in eight three-player
+  // games the Confession Box is a part of every reading and asks a question in none of them,
+  // so this is kept by construction rather than because a browser showed it going wrong.
+  var box = rec.querySelector("[data-box]");
+  if (box) drawBoxClock(box, "confession_boxes", !box.classList.contains("untold"));
+}
+
 function tellNextStep(){
-  var steps = (ROUND_END && ROUND_END.steps) || [];
-  if (ROUND_END_TOLD === null || ROUND_END_TOLD >= steps.length){
-    ROUND_END_TOLD = steps.length;
-    drawRoundPanel();
+  var steps = roundEndSteps();
+  if (!TELLING || TELLING.told >= steps.length){
+    if (TELLING) TELLING.told = steps.length;
+    showWhatHasBeenTold();
     drawGrid();
     return;
   }
-  var step = steps[ROUND_END_TOLD];
-  ROUND_END_TOLD += 1;
-  drawRoundPanel();
+  var step = steps[TELLING.told];
+  TELLING.told += 1;
+  showWhatHasBeenTold();
   // AND THE BOARD, because a step can put something on it. Every beat rather than only the beat
   // that matters: a predicate here would be a second statement of which step places a figure, and
   // a telling is five frames.
   drawGrid();
   tellWhatMoved(step, function(){
-    ROUND_END_TIMER = setTimeout(tellNextStep, ROUND_END_BEAT);
+    afterTheBeat(ROUND_END_BEAT, tellNextStep);
   });
 }
 
@@ -7493,7 +7631,7 @@ function tellWhatMoved(step, done){
     // tile the position had all along.
     if (part.key === "merchant_advance" && part.spoke && part.from && MERCHANT.src){
       if (departMerchant()){
-        ROUND_END_TIMER = setTimeout(done, ROUND_END_WAGON);
+        afterTheBeat(ROUND_END_WAGON, done);
         return;
       }
       landTheMerchant();
@@ -7501,20 +7639,20 @@ function tellWhatMoved(step, done){
   }
   // THE ALMS FIGURE, HALF A BEAT AFTER THE LINE THAT PUT IT THERE -- and not waited on, because
   // the groups walk from the same step and the figure is put down while they are still standing.
-  if (!ROUND_END_PLACED && _placesTheFigure(step)){
-    ALMS_TIMER = setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS);
+  if (!TELLING.placed && _placesTheFigure(step)){
+    laterInTheTelling(ALMS_PLACE_MS, putTheAlmsFigureDown);
   }
   // AND THE TRACK CLEARED AFTER IT. Timed from the figure rather than chained to it, because a
   // season end that places no figure still clears the track and would otherwise wait for ever.
-  if (!ROUND_END_CLEARED && _clearsTheDiscs(step)){
-    CLEAR_TIMER = setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS);
+  if (!TELLING.cleared && _clearsTheDiscs(step)){
+    laterInTheTelling(ALMS_PLACE_MS + ALMS_CLEAR_MS, clearTheAlmsDiscs);
   }
   // AND THE NEUTRAL GROUPS, after a beat -- long enough that the figure is down before the first
   // acolyte lifts, which is the order the rules resolve them in.
   if (roundEndWalks().length && _tellsTheWalks(step)){
-    ROUND_END_TIMER = setTimeout(function(){
+    afterTheBeat(ROUND_END_BEAT, function(){
       walkTheFigures(roundEndWalks(), done);
-    }, ROUND_END_BEAT);
+    });
     return;
   }
   done();
@@ -7525,9 +7663,8 @@ function tellWhatMoved(step, done){
 // THE SAME CUE AS THE WALK'S OWN LANDING, and the sow's: this IS one acolyte being put down on a
 // space, and a second voice for it would be the board claiming the three are different things.
 function putTheAlmsFigureDown(){
-  ALMS_TIMER = null;
-  if (ROUND_END_PLACED) return;
-  ROUND_END_PLACED = true;
+  if (!TELLING || TELLING.placed) return;
+  TELLING.placed = true;
   drawGrid();
   sfx("place");
 }
@@ -7538,9 +7675,8 @@ function putTheAlmsFigureDown(){
 // track going back to nothing is a board being wiped, and a second cue half a second after the
 // first would read as two acolytes rather than one.
 function clearTheAlmsDiscs(){
-  CLEAR_TIMER = null;
-  if (ROUND_END_CLEARED) return;
-  ROUND_END_CLEARED = true;
+  if (!TELLING || TELLING.cleared) return;
+  TELLING.cleared = true;
   drawGrid();
 }
 
@@ -7644,10 +7780,14 @@ function seasonGround(){
 // RUNNING IT CARRIES THE RULEBOOK'S FIVE STEPS and whatever they have to ask. The engine does
 // not publish a round end to this page yet, so ROUND_END is null and the panel is dormant; the
 // shape below is what it fills when it does.
-function drawRoundPanel(){
-  unbuild("#roundpanel");
+// THE PANEL'S OWN BOX, OR NOTHING WHERE THE COLUMN IS TOO NARROW TO HOLD ONE.
+//
+// THE FREE COLUMN IS A BUILD INPUT AND MOVES WITH THE SLIDERS, so this is asked on every draw
+// rather than measured once. Null rather than an unplaced box: a caller that drew into one
+// would be drawing a panel nobody can see.
+function thePanelBox(){
   var free = freeColumnWidth();
-  if (free <= 2 * GEO.column.inset) return;
+  if (free <= 2 * GEO.column.inset) return null;
   var P = GEO.panel;
   var box = el("div", "rpanel", {left: px(GEO.column.inset - free),
                                  width: px(free - 2 * GEO.column.inset),
@@ -7655,34 +7795,28 @@ function drawRoundPanel(){
   box.id = "roundpanel";
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "End of round");
+  return box;
+}
 
-  // WHICH OF THE TWO THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
-  // at, so the reading says which it is rather than the page guessing from a phase that cannot
-  // tell them apart. Dormant is a round being played, and the title is the round end's.
-  var showing = panelShowing();
-  // A CARD FILLS THE WHOLE PANEL, HEAD AND ALL. The building's name stands where the round's
-  // does and the x stands where Skip does, because what is on screen is one object: a panel
-  // carrying a round's title over a building's words would be two titles in a box 247 tall.
-  if (showing === PANEL_CARD){
-    drawBuildingCard(box, panelBox());
-    return;
-  }
-  var opening = showing === PANEL_OPENING;
-  var steps = ROUND_END && ROUND_END.steps && ROUND_END.steps.length ? ROUND_END.steps : null;
-
-  // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
-  // state instead -- "End of round" over the record, nothing over the standing facts -- and the
-  // round went in the corner opposite. Naming the round here is what let the board stop drawing
-  // a round counter of its own: one fact, one home, and the state is what the panel is DOING
-  // with that round, which is what the corner says now.
+// THE GROUND, THE TITLE, THE CORNER AND THE WAY PAST THE TELLING.
+//
+// GIVEN WHAT THE PANEL IS SHOWING RATHER THAN ASKING AGAIN. panelShowing is the one answer and
+// this is one of its readers; a second call here would be a second chance to disagree with the
+// caller about which of four things is on the panel.
+function drawPanelHead(box, showing){
   // THE SEASON'S OWN GROUND, WHEN THERE IS ONE. Four pictures, one per season, and not one of
   // them is required: a season with nothing filed leaves the panel the dark ground it has
   // always had. See bundled_seasons in board_assets.py, which says the same from the other end.
   var ground = seasonGround();
   if (ground) el("div", "rpground", {backgroundImage: "url(" + ground + ")"}, box);
 
+  // THE TITLE NAMES THE ROUND, WHICH IS TRUE IN BOTH OF THIS PANEL'S STATES. It used to name the
+  // state instead -- "End of round" over the record, nothing over the standing facts -- and the
+  // round went in the corner opposite. Naming the round here is what let the board stop drawing
+  // a round counter of its own: one fact, one home, and the state is what the panel is DOING
+  // with that round, which is what the corner says now.
   var head = el("div", "rphead", null, box);
-  el("span", "rptitle", null, head).textContent = panelTitle(opening);
+  el("span", "rptitle", null, head).textContent = panelTitle(showing === PANEL_OPENING);
   // AND THE CORNER CARRIES THE SEASON'S CLOCK WHILE THE ROUND IS PLAYED AND THE STATE WHILE IT
   // IS TOLD. The two never want the line at once: a round end being recounted has no use for
   // how many rounds the season has left, and a round being played is not an end of round.
@@ -7690,23 +7824,57 @@ function drawRoundPanel(){
   // THE OPENING IS NOT A ROUND END EITHER, though it is drawn from steps like one, so it keeps
   // the clock: how far the season has to run is true of a game from the moment it is dealt.
   var when = el("span", "rpwhen", null, head);
-  when.textContent = (steps && !opening) ? "End of round" : seasonSentence();
+  when.textContent = showing === PANEL_RECORD ? "End of round" : seasonSentence();
   // AND THE WAY PAST THE TELLING, BESIDE IT, while there is telling left to be past.
-  if (tellingRoundEnd() && ROUND_END.steps && ROUND_END_TOLD < ROUND_END.steps.length){
+  if (stillTelling()){
     var skip = el("button", "rpskip", null, head);
     skip.type = "button";
     skip.textContent = "Skip";
     skip.onclick = skipTellingRoundEnd;
   }
+}
 
-  if (!steps){
+// THE RECORD ITSELF: ONE BLOCK PER STEP, ALL OF THEM, LAID OUT AT ONCE.
+//
+// AND THE UNTOLD ONES HIDDEN RATHER THAN LEFT OUT -- see drawRoundBlock. Five blocks split into
+// two columns, so building them as they are told would re-split the columns on every beat and
+// the eye would read the panel rearranging itself rather than a round end being told.
+function drawTheRecord(box){
+  var rec = el("div", "rprec", null, box);
+  rec.id = "roundrec";
+  roundEndSteps().forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+}
+
+// WHICH OF THE FOUR THINGS THIS PANEL HOLDS, AND NOTHING ELSE.
+//
+// IT WAS FOUR DRAWINGS BEHIND ONE NAME, dispatched by early returns, with the first third of
+// the function applying to three of its four jobs. The card's branch had to come before the
+// head was built and the facts' branch after it, so the order of the drawing WAS the dispatch
+// and a reader had to hold that in their head to see either.
+//
+// A CARD FILLS THE WHOLE PANEL, HEAD AND ALL. The building's name stands where the round's does
+// and the x stands where Skip does, because what is on screen is one object: a panel carrying a
+// round's title over a building's words would be two titles in a box 247 tall. So the card is
+// the one state that is drawn WITHOUT drawPanelHead, which is now something this function says
+// rather than something the reader works out from where the return is.
+function drawRoundPanel(){
+  unbuild("#roundpanel");
+  var box = thePanelBox();
+  if (!box) return;
+  // WHICH OF THE FOUR THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends
+  // at, so the reading says which it is rather than the page guessing from a phase that cannot
+  // tell them apart. Asked once, here, and handed to whichever drawing needs it.
+  var showing = panelShowing();
+  if (showing === PANEL_CARD){
+    drawBuildingCard(box, panelBox());
+    return;
+  }
+  drawPanelHead(box, showing);
+  if (showing === PANEL_FACTS){
     drawStandingFacts(el("div", "rprest", null, box));
     return;
   }
-
-  var rec = el("div", "rprec", null, box);
-  rec.id = "roundrec";
-  steps.forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+  drawTheRecord(box);
 }
 
 // WHAT THE PANEL IS ABOUT, WHICH IS A ROUND AND NOT A STATE.
@@ -7843,7 +8011,11 @@ function drawRoundBlock(rec, step, index){
     else if (said.dim) lines.push({text: said.line, dim: true});
     // AND A PART CAN NAME A SEAT IT IS MERELY WAITING ON. A setup sow is taken on the wheel and
     // not answered here, so it asks nothing and still has somebody to point at.
-    if (said.waits && part.who !== null && part.who !== undefined)
+    // AND NOBODY IS WAITING ONCE THE LAST SEAT HAS SOWN, which the hold is showing: the reading
+    // still names the seat that was waiting when the position was published, and for that one
+    // second it is naming somebody who has just finished.
+    if (said.waits && part.who !== null && part.who !== undefined
+        && !(said.count && holdingTheFinishedSetup()))
       lead = {seat: payeeSeat(part.who), says: said.waits, key: part.key};
   });
 
@@ -7860,7 +8032,7 @@ function drawRoundBlock(rec, step, index){
 
   // A STEP THE TELLING HAS NOT REACHED IS LAID OUT AND NOT SHOWN, so the two columns are split
   // once and nothing moves as the round end is told. See .rpblock.untold.
-  var untold = tellingRoundEnd() && index >= ROUND_END_TOLD;
+  var untold = aTellingHasBegun() && index >= toldSoFar();
   var block = el("div", "rpblock"
                  + (untold ? " untold" : "")
                  + (step.state === "live" ? " live" : "")
@@ -7982,6 +8154,10 @@ function drawRoundAnswers(block, key, told){
       sendDecision("action", answer.id);
     };
   });
+  // AND THE BLOCK IS FINDABLE AFTERWARDS, because the clock is not only started at the moment
+  // the record is laid out. The beat that SHOWS this block is what starts it, and a beat does
+  // not rebuild anything any more -- see showWhatHasBeenTold, which comes back for this.
+  if (key === "confession_boxes") block.dataset.box = "1";
   drawBoxClock(block, key, told);
 }
 
@@ -7994,6 +8170,10 @@ function drawBoxClock(block, key, told){
   if (key !== "confession_boxes" || !told || !boxDecline()) return stopTheBoxClock();
   var seat = roundEndAsked();
   startTheBoxClock(seat);
+  // AND ONE BAR, HOWEVER OFTEN THIS IS ASKED. It used to be asked once per drawing and the
+  // drawing began by unbuilding the block; a beat comes back to it now without rebuilding
+  // anything, so a second call would hang a second bar under the first.
+  if (block.querySelector(".rpboxclock")) return;
   var bar = el("div", "rpboxclock", null, block);
   el("i", null, {width: (boxClockLeft() * 100).toFixed(2) + "%"}, bar);
 }
@@ -16284,7 +16464,7 @@ function toggleFull(){
 // AND A KEY FOR THE WAY PAST, because anybody watching their fifth season end wants one hand on
 // the table rather than a mouse. Escape and nothing else: it is the key for "I have seen this".
 document.addEventListener("keydown", function(e){
-  if (e.key === "Escape" && tellingRoundEnd()) skipTellingRoundEnd();
+  if (e.key === "Escape" && stillTelling()) skipTellingRoundEnd();
 });
 
 document.addEventListener("keydown", function(e){
@@ -16485,8 +16665,7 @@ function takeThePosition(got){
   // lands now -- the seats, the wheel, the offers -- and the panel alone is a step behind, for
   // as long as it takes to read "2 of 2 seats sown". See holdTheFinishedSetup, which puts the
   // reading down again when the beat is over.
-  if (!SETUP_LAST_HELD || Date.now() >= SETUP_LAST_HELD)
-    ROUND_END = roundEndFrom(ROUND_END_SAID);
+  if (!holdingTheFinishedSetup()) ROUND_END = roundEndFrom(ROUND_END_SAID);
   // AND A POSITION WITH NO READING IS A POSITION WITH NOTHING BEING TOLD. See forgetTheTelling:
   // the count has to go with the reading it counted, or everything that asks whether a telling
   // is running is asking about a round end that is no longer there.
@@ -16798,7 +16977,7 @@ function watchTheTransport(){
     this.setAttribute("aria-pressed", String(!MOTION_OFF));
     // AND WHATEVER IS BEING TOLD RIGHT NOW GOES TO ITS END, rather than the switch taking effect
     // at the next step and leaving a sequence half told under a bar that says animations are off.
-    if (MOTION_OFF && tellingRoundEnd()) skipTellingRoundEnd();
+    if (MOTION_OFF && stillTelling()) skipTellingRoundEnd();
   });
 }
 

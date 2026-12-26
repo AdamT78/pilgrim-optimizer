@@ -3982,6 +3982,12 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     nobody; hold the wrong seat's.
     """
     # ---- THE WAGON STANDS BACK BEFORE THE FIRST BLOCK, not at the step that rolls it.
+    # THE ONE DOOR TO THE READING'S STEPS, which the function below now goes
+    # through. A harness lifting the caller and not this stops at a ReferenceError.
+    _function(tmpl, "roundEndSteps"),
+    # THE ONLY PLACE A TELLING BEGINS, which the narrator calls for every reading it
+    # does tell -- including a record handed over with no steps in it.
+    _function(tmpl, "beginTelling"),
     telling = _code(_function(tmpl, "narrateRoundEnd"))
     assert telling.index("standTheMerchantBack()") < telling.index("tellNextStep()"), (
         "the telling begins before the wagon is stood back, so the arrival shows first:\n%s"
@@ -4004,12 +4010,18 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
                                                 "placed": False, "who": None}]}]}
     pre = "\n".join([
         "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
-        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_PLACED = false;",
+        # ONE RECORD RATHER THAN A COUNT AND A FLAG. A telling is one thing on the page now,
+        # so a harness that kept two variables would be holding a shape the page has not had
+        # since the day the figure and the track got their own timers.
+        "var ROUND_END = null, TELLING = null;",
         _function(tmpl, "payeeSeat"),
-        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
         _function(tmpl, "almsNotYetTold"),
         _function(tmpl, "_placesTheFigure"),
-        "function at(told, down){ ROUND_END_TOLD = told; ROUND_END_PLACED = down;"
+        "function at(told, down){ TELLING = told === null ? null :"
+        "   {told: told, placed: down, cleared: false, forRound: 1, beat: null, later: []};"
         " return almsNotYetTold(); }",
     ])
     got = _node(pre, "(function(){ ROUND_END = %s;"
@@ -4053,19 +4065,24 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     seats = [{"seat": 0, "almsPosition": 0}, {"seat": 1, "almsPosition": 0},
              {"seat": 2, "almsPosition": 0}]
     pre = "\n".join([
-        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_CLEARED = false;",
+        "var ROUND_END = null, TELLING = null;",
+        "function telling(told, cleared){ TELLING = told === null ? null :"
+        "   {told: told, placed: false, cleared: cleared, forRound: 1,"
+        "    beat: null, later: []}; }",
         "var SEATS = {seats: %s};" % json.dumps(seats),
-        _function(tmpl, "tellingRoundEnd"),
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
         _function(tmpl, "almsDiscsHeld"),
         _function(tmpl, "_clearsTheDiscs"),
         _function(tmpl, "seatsOnAlmsRow"),
         "function rowsNow(){ return [0, 1, 2, 3, 4].map(seatsOnAlmsRow); }",
     ])
-    got = _node(pre, "(function(){ ROUND_END = %s; ROUND_END_TOLD = 2;"
+    got = _node(pre, "(function(){ ROUND_END = %s; telling(2, false);"
                      "  var held = rowsNow();"
-                     "  ROUND_END_CLEARED = true;"
+                     "  telling(2, true);"
                      "  var cleared = rowsNow();"
-                     "  ROUND_END_TOLD = null; ROUND_END_CLEARED = false;"
+                     "  telling(null, false);"
                      "  var idle = rowsNow();"
                      "  return {held: held, cleared: cleared, idle: idle,"
                      "          clears: ROUND_END.steps.map(_clearsTheDiscs)}; })()"
@@ -4084,7 +4101,7 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
 
     # ---- AND IT IS SCHEDULED BY THAT STEP, HALF A BEAT ON, IN THE SOW'S OWN VOICE.
     moved = _code(_function(tmpl, "tellWhatMoved"))
-    assert "setTimeout(putTheAlmsFigureDown, ALMS_PLACE_MS)" in moved, (
+    assert "laterInTheTelling(ALMS_PLACE_MS, putTheAlmsFigureDown)" in moved, (
         "nothing puts the figure down half a beat after its line:\n%s" % moved)
     putting = _code(_function(tmpl, "putTheAlmsFigureDown"))
     assert 'sfx("place")' in putting, (
@@ -4094,12 +4111,17 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     assert 'sfx("place")' in walking, (
         "the walk's own landing no longer uses the cue this is held against")
     # AND A TELLING STOPPED BETWEEN THE LINE AND THE FIGURE PUTS NOTHING DOWN AFTERWARDS.
+    #
+    # THROUGH THE TELLING'S OWN LIST RATHER THAN A NAMED TIMER EACH. The figure and the track
+    # used to be two variables cleared by two lines here; they are scheduled onto the telling
+    # now, so the stop empties whatever a step set going and a fifth such thing needs no line.
     stopping = _code(_function(tmpl, "stopTelling"))
-    assert "ALMS_TIMER" in stopping, (
-        "the figure's own wait survives a stopped telling:\n%s" % stopping)
+    assert "while (TELLING.later.length) clearTimeout(TELLING.later.pop());" in stopping, (
+        "what a step set going does not survive being stopped:\n%s" % stopping)
+    assert "laterInTheTelling" in _code(_function(tmpl, "laterInTheTelling")), "no such helper"
 
     # ---- AND THE TRACK IS CLEARED AFTER THE FIGURE, NOT WITH IT OR BEFORE IT.
-    assert "setTimeout(clearTheAlmsDiscs, ALMS_PLACE_MS + ALMS_CLEAR_MS)" in moved, (
+    assert "laterInTheTelling(ALMS_PLACE_MS + ALMS_CLEAR_MS, clearTheAlmsDiscs)" in moved, (
         "the track is not cleared half a second after the figure lands:\n%s" % moved)
     # TIMED FROM THE STEP AND NOT CHAINED TO THE FIGURE, because a season end with an empty abbey
     # clears the track and places nothing -- a chained clear would wait for a figure never coming.
@@ -4111,8 +4133,9 @@ def test_nothing_a_step_moved_is_on_the_board_before_the_step_is_told(tmpl, gen)
     assert "sfx(" not in clearing, (
         "the track is wiped with a voice; a second cue half a second after the figure reads as "
         "two acolytes rather than one:\n%s" % clearing)
-    assert "CLEAR_TIMER" in stopping, (
-        "the clearing survives a stopped telling:\n%s" % stopping)
+    # AND BOTH GO THROUGH THAT ONE LIST, which is what the single line above is clearing.
+    assert moved.count("laterInTheTelling(") == 2, (
+        "the figure and the track are not both scheduled onto the telling:\n%s" % moved)
 
 
 @needs_node
@@ -4132,31 +4155,41 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
     round ends, which would tell the first and no other for the rest of the game.
     """
     pre = "\n".join([
-        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_TOLD_FOR = null;",
-        "var ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
-        "var ROUND_END_TIMER = null, ALMS_TIMER = null, CLEAR_TIMER = null;",
+        # ONE RECORD, WHICH IS WHAT THE PAGE HAS. Seven variables stood here and the harness
+        # had to keep all seven in step by hand; the lifecycle is one object now and begins in
+        # exactly one place, so this declares the null and lifts the beginning.
+        "var ROUND_END = null, TELLING = null;",
         "var BUILDINGS = {round: 14};",
         "var SAID = [];",
         "function stopTelling(){}",
         "function standTheMerchantBack(){ SAID.push('stood back'); }",
         "function drawGrid(){}",
         "function drawRoundPanel(){}",
-        "function tellNextStep(){ SAID.push('told from ' + ROUND_END_TOLD); }",
+        "function tellNextStep(){ SAID.push('told from ' + TELLING.told); }",
         # AND WHETHER ANYTHING SHOULD MOVE, WHICH THE TELLING NOW ASKS. Motion on is the case
         # these guards are about -- a sequence told a step at a time; the other branch has a
         # guard of its own below, which is why this answers one way and says so.
         "var MOTION = false;",
         "function lessMotion(){ return MOTION; }",
         "function skipTellingRoundEnd(){ SAID.push('told at once'); "
-        "  ROUND_END_TOLD = (ROUND_END && ROUND_END.steps ? ROUND_END.steps.length : 0); }",
+        "  if (TELLING) TELLING.told = roundEndSteps().length; }",
         "function walkTheFigures(){ SAID.push('walked'); }",
         "function roundEndWalks(){ return [{step: 3}]; }",
         _function(tmpl, "roundEndRound"),
+        # THE ONE DOOR TO THE READING'S STEPS, which the function below now goes
+        # through. A harness lifting the caller and not this stops at a ReferenceError.
+        _function(tmpl, "roundEndSteps"),
+        # AND THE ONLY PLACE A TELLING COMES INTO BEING, lifted rather than imitated: the shape
+        # of the record is the page's business and a harness guessing at it would drift.
+        _function(tmpl, "beginTelling"),
         _function(tmpl, "roundEndStandsTold"),
         # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
         # it tells anything. 0 is "nothing is being held", which is every moment of a
         # round end -- the hold belongs to the opening. See holdTheFinishedSetup.
-        "var SETUP_LAST_HELD = 0;",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
         _function(tmpl, "narrateRoundEnd"),
         # AND WHATEVER WAS BEING READ, which a round end takes away: the card cannot be opened
         # over a record, so a selection left set would spring back when the record was answered.
@@ -4166,8 +4199,8 @@ def test_a_round_end_is_told_once_however_many_answers_it_takes(tmpl, gen):
         "                                   {n: 3, parts: []}, {n: 4, parts: []},"
         "                                   {n: 5, parts: []}]};"
         "  SAID = []; narrateRoundEnd();"
-        "  return {said: SAID.slice(), told: ROUND_END_TOLD, forRound: ROUND_END_TOLD_FOR,"
-        "          reading: BUILDING_SEL}; }",
+        "  return {said: SAID.slice(), told: TELLING && TELLING.told,"
+        "          forRound: TELLING && TELLING.forRound, reading: BUILDING_SEL}; }",
     ])
     got = _node(pre, "({ first: arrive(14, 'round_end'),"
                      "   answered: arrive(14, 'round_end'),"
@@ -4258,7 +4291,13 @@ def test_the_box_clock_runs_out_into_the_decline_the_engine_offered(tmpl, gen):
         _function(tmpl, "boxClockLeft"),
         _function(tmpl, "runTheBoxClock"),
         _function(tmpl, "drawBoxClock"),
-        "function draw(key, told){ var block = {cls: 'rpblock', kids: []};"
+        # A BLOCK THAT CAN BE SEARCHED, because drawBoxClock asks whether a bar is already
+        # hanging there: a beat comes back to this block without rebuilding it, and a second
+        # call must not hang a second bar.
+        "function draw(key, told){ var block = {cls: 'rpblock', kids: [],"
+        "   querySelector: function(want){ var hit = null;"
+        "     block.kids.forEach(function(k){ if ('.' + k.cls === want) hit = k; });"
+        "     return hit; }};"
         "  drawBoxClock(block, key, told);"
         "  return block.kids.filter(function(k){ return k.cls === 'rpboxclock'; }).length; }",
         "function tick(ms){ CLOCK += ms; var due = FRAMES; FRAMES = [];"
@@ -5940,7 +5979,6 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
         # both have to be here or statusLine throws rather than answering.
         "var ROUND_END = null;",
-        _function(tmpl, "roundEndIsUp"),
         _function(tmpl, "panelIsAsking"),
         # A CARD'S OWN RELOCATION IS A STATE THE BOARD CAN BE IN, and the functions below
         # ask whether it is. Lifted from the page so the harness cannot drift from its value.
@@ -9141,7 +9179,6 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # AND WHAT THE LINE SAID LAST TIME, because setStatus only reports a change. A lifted
         # function reading a global nobody declared throws rather than answering undefined.
         "var SAID_LAST = null;",
-        _function(tmpl, "roundEndIsUp"),
         # AND WHETHER THE PANEL IS ASKING, which is the one thing that silences this line. Null
         # here is a board with no question on the panel, which is what every sweep below is
         # about: what the POINTER can do to the line while the player is being asked nothing.
@@ -11319,11 +11356,20 @@ def test_the_panel_is_told_where_the_round_end_stands(tmpl):
     # state word on the end could carry; a step resolves more than one thing -- the Merchant
     # moves AND the Trade Routes pay -- so it is a block with its results under its own heading
     # now, and this pins the spelling it actually has.
-    panel = _code(_function(tmpl, "drawRoundPanel"))
-    assert "steps.forEach" in panel, (
+    # THE ONE DOOR TO THE READING'S STEPS, which the function below now goes
+    # through. A harness lifting the caller and not this stops at a ReferenceError.
+    _function(tmpl, "roundEndSteps"),
+    # WHETHER THE READING CARRIES A SEQUENCE AT ALL, which is what the
+    # question below is built on, and its own door to the steps.
+    _function(tmpl, "roundEndHasSteps"),
+    # THE RECORD IS ITS OWN DRAWING NOW, so the claim is asked of the function that holds it.
+    panel = _code(_function(tmpl, "drawTheRecord"))
+    assert "roundEndSteps().forEach" in panel, (
         "the panel does not draw one thing per step the reading carries:\n%s" % panel)
     assert "drawRoundBlock(" in panel, (
         "the panel's steps are not blocks:\n%s" % panel)
+    # HOW FAR THE TELLING HAS GOT, read safely wherever a telling may not exist.
+    _function(tmpl, "toldSoFar"),
     block = _code(_function(tmpl, "drawRoundBlock"))
     assert 'el("div", "rpblock"' in block, "a step is not drawn as a block:\n%s" % block
     assert '" live"' in block and '" ahead"' in block and '" quiet"' in block, (
@@ -12351,7 +12397,7 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
     # card is one of four things the round panel can show, and "nothing is being read" is simply
     # not that one -- so the drawing is never reached rather than reached and refused.
     showing = _code(_function(tmpl, "panelShowing"))
-    assert "return steps ? PANEL_OPENING : PANEL_FACTS;" in showing, (
+    assert "return roundEndHasSteps() ? PANEL_OPENING : PANEL_FACTS;" in showing, (
         "a board with nothing selected does not fall to the opening or the round's standing "
         "facts:\n%s" % showing)
     drawn = _code(_function(tmpl, "drawRoundPanel"))
@@ -12376,6 +12422,10 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         # AND NO TURN ASKING FOR A BUILDING, which is this harness's subject: what a press does
         # when the board wants nothing from it. The naming case has guards of its own.
         "function openNameAsk(){ return null; }",
+        # AND THE TWO THE PANEL'S ANSWER IS BUILT ON, lifted rather than stubbed for the same
+        # reason the answer itself is.
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "roundEndHasSteps"),
         _function(tmpl, "panelShowing"),
         'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
         '    PANEL_FACTS = "facts";',
@@ -16741,6 +16791,10 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         'var ROUND_END = null, PANEL_CARD = "card", PANEL_RECORD = "record",'
         '    PANEL_OPENING = "opening", PANEL_FACTS = "facts";',
         "function openNameAsk(){ return null; }",
+        # WHETHER THE READING CARRIES A SEQUENCE AT ALL, which is what the
+        # question below is built on, and its own door to the steps.
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "roundEndHasSteps"),
         _function(tmpl, "panelShowing"),
         "function render(){} function drawPlayerBoard(){}",
         _function(tmpl, "pickBuilding"),
@@ -23402,13 +23456,22 @@ def _record_prelude(tmpl: str) -> str:
         # AND WHETHER IT IS BEING TOLD, because a block not yet reached is hidden rather than
         # left out. Null is not telling, which is how a block is drawn when the whole reading
         # arrives at once -- which is what every case in this harness is about.
-        "var ROUND_END_TOLD = null;",
-        _function(tmpl, "tellingRoundEnd"),
+        # NOTHING BEING TOLD, which for these is the whole of the telling's state: they ask
+        # what a block SAYS, and a telling is what decides when it is shown.
+        "var TELLING = null;",
+        # AND NOTHING HELD. The opening's finished count is the one thing that reads a block
+        # differently from what the reading says; these guards are about the reading.
+        "function holdingTheFinishedSetup(){ return false; }",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
         _function(tmpl, "roundEndLine"),
         # A STUB `el` THAT RECORDS RATHER THAN RENDERS: the question here is what gets drawn and
         # with which class, which is exactly what a DOM would make harder to read back.
         "function el(tag, cls, css, parent){"
-        " var node = {tag: tag, cls: cls || '', kids: [], text: ''};"
+        " var node = {tag: tag, cls: cls || '', kids: [], text: '', dataset: {}};"
+        " node.querySelector = function(){ return null; };"
         " node.appendChild = function(k){ node.kids.push(k); return k; };"
         " Object.defineProperty(node, 'textContent',"
         "   {set: function(v){ node.text = String(v); }, get: function(){ return node.text; }});"
@@ -23723,13 +23786,18 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     Falsify: title from the phase; print the round at the opening; title the round end as setup.
     """
     text = _tmpl_text()
-    panel = _code(_function(text, "drawRoundPanel"))
+    # THE HEAD IS ITS OWN DRAWING NOW -- the title, the corner and the way past the telling.
+    panel = _code(_function(text, "drawPanelHead"))
     title = _code(_function(text, "panelTitle"))
     showing = _code(_function(text, "panelShowing"))
     assert 'ROUND_END.kind !== "setup"' in showing, (
         "what the panel is showing is not taken from the reading:\n%s" % showing)
-    assert "panelShowing()" in panel and "PANEL_OPENING" in panel, (
-        "the panel does not ask what it is showing before titling itself:\n%s" % panel)
+    # ASKED ONCE BY drawRoundPanel AND HANDED DOWN, which is why the head reads PANEL_OPENING
+    # off its argument rather than calling panelShowing a second time.
+    assert "var showing = panelShowing();" in _code(_function(text, "drawRoundPanel")), (
+        "the panel does not ask what it is showing:\n%s" % panel)
+    assert "PANEL_OPENING" in panel and "panelShowing()" not in panel, (
+        "the head asks what the panel is showing instead of being told:\n%s" % panel)
     assert '"Setup phase"' in title, (
         "the panel has no title for a game that has not started a round:\n%s" % title)
     # AND THE ROUND READOUT IS HELD BACK AT THE OPENING, which is the half a title cannot say.
@@ -23739,7 +23807,11 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     # corner is what says what the panel is doing with it. The two states never want the line at
     # once: a round being played is not an end of round, and a round end being recounted has no
     # use for how many rounds the season has left.
-    assert 'when.textContent = (steps && !opening) ? "End of round" : seasonSentence()' in panel, (
+    # ASKED OF THE ONE ANSWER AND NOT OF A SECOND DERIVATION. The corner used to read
+    # `(steps && !opening)`, which is PANEL_RECORD spelled out of two locals the drawing had
+    # worked out for itself beside the answer it had already been given.
+    assert 'when.textContent = showing === PANEL_RECORD ? "End of round" : seasonSentence()' \
+        in panel, (
         "the corner does not swap between the season's clock and the state:\n%s" % panel)
 
 
@@ -23846,7 +23918,9 @@ def test_a_question_with_no_answer_on_offer_is_reported_rather_than_drawn_dead(t
     pre = _record_prelude(tmpl)
     got = _node(pre, "(function(){"
         " asked(1, [], null);"
-        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " var block = {kids: [], dataset: {},"
+        "   querySelector: function(){ return null; },"
+        "   appendChild: function(k){ this.kids.push(k); return k; }};"
         " drawRoundAnswers(block, 'confession_boxes');"
         " return {rows: block.kids.length, notes: DRESS_NOTES.slice()}; })()")
 
@@ -23867,7 +23941,9 @@ def test_pressing_an_answer_sends_the_offers_own_id_and_sounds_like_a_choice(tmp
     pre = _record_prelude(tmpl)
     got = _node(pre, "(function(){"
         " asked(1, %s, %s);"
-        " var block = {kids: [], appendChild: function(k){ this.kids.push(k); return k; }};"
+        " var block = {kids: [], dataset: {},"
+        "   querySelector: function(){ return null; },"
+        "   appendChild: function(k){ this.kids.push(k); return k; }};"
         " drawRoundAnswers(block, 'confession_boxes');"
         " var row = block.kids[0];"
         " row.kids[1].onclick();"
@@ -23958,6 +24034,7 @@ def test_a_confession_box_shows_beside_a_piety_only_while_the_marker_is_decided(
         "var SEAT_ORDINALS = %s;" % json.dumps(_seat_ordinals()),
         _function(tmpl, "payeeSeat"),
         "var ROUND_END = null;",
+        _function(tmpl, "roundEndSteps"),
         _function(tmpl, "pietyBoost"),
         "function at(block){ ROUND_END = block; return [0, 1, 2, 3].map(pietyBoost); }",
     ])
@@ -24116,8 +24193,13 @@ def test_a_round_end_is_told_a_step_at_a_time_and_a_beat_apart(tmpl):
     assert "setTimeout(done, ROUND_END_BEAT)" not in moved, (
         "a step with nothing to show waits a beat of its own, and the caller waits another")
     nextstep = _code(_function(text, "tellNextStep"))
-    assert "setTimeout(tellNextStep, ROUND_END_BEAT)" in nextstep, (
+    assert "afterTheBeat(ROUND_END_BEAT, tellNextStep)" in nextstep, (
         "nothing paces the steps:\n%s" % nextstep)
+    # AND IT GOES THROUGH THE BEAT RATHER THAN SETTING ITS OWN TIMER, which is what keeps
+    # "a beat is pending" answerable: afterTheBeat forgets the id when it fires.
+    assert "setTimeout(" not in nextstep, (
+        "the pacing sets a timer of its own, so the telling cannot say whether one is "
+        "pending:\n%s" % nextstep)
     # AND THE WAGON'S WAIT IS ITS OWN TWO NUMBERS, not a third beside them.
     wagon = _decl_tmpl("ROUND_END_WAGON")
     assert "MERCHANT_LEAVE_MS" in wagon and "MERCHANT_GAP_MS" in wagon, (
@@ -24135,10 +24217,13 @@ def test_a_step_not_yet_told_is_hidden_and_not_left_out(tmpl):
     of the flow and re-splits the columns exactly as omitting it would.
     """
     text = _tmpl_text()
+    # HOW FAR THE TELLING HAS GOT, read safely wherever a telling may not exist.
+    _function(tmpl, "toldSoFar"),
     block = _code(_function(text, "drawRoundBlock"))
     assert '" untold"' in block, "a step not yet told is not marked:\n%s" % block
-    panel = _code(_function(text, "drawRoundPanel"))
-    assert "steps.forEach" in panel, "the panel no longer draws every step it was given"
+    panel = _code(_function(text, "drawTheRecord"))
+    assert "roundEndSteps().forEach" in panel, (
+        "the panel no longer draws every step it was given")
     assert "slice(" not in panel, (
         "the panel draws a slice of the record, which re-splits the columns:\n%s" % panel)
     rule = _rule(text, ".rpblock.untold")
@@ -24484,8 +24569,7 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
     some other way than the Skip's.
     """
     said = _node("\n".join([
-        "var ROUND_END = null, ROUND_END_TOLD = null, ROUND_END_TOLD_FOR = null;",
-        "var ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
+        "var ROUND_END = null, TELLING = null;",
         "var BUILDINGS = {round: 14}, SAID = [], MOTION = false;",
         "function stopTelling(){} function standTheMerchantBack(){}",
         "function drawGrid(){} function drawRoundPanel(){}",
@@ -24498,7 +24582,16 @@ def test_asked_for_less_motion_the_round_end_is_told_at_once(tmpl):
         # AND THE BEAT THE FINISHED SETUP IS HELD FOR, which the narrator checks before
         # it tells anything. 0 is "nothing is being held": the hold belongs to the
         # opening and a round end never sets it. See holdTheFinishedSetup.
-        "var SETUP_LAST_HELD = 0;",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
+        # THE ONE DOOR TO THE READING'S STEPS, which the function below now goes
+        # through. A harness lifting the caller and not this stops at a ReferenceError.
+        _function(tmpl, "roundEndSteps"),
+        # THE ONLY PLACE A TELLING BEGINS, which the narrator calls for every reading it
+        # does tell -- including a record handed over with no steps in it.
+        _function(tmpl, "beginTelling"),
         _function(tmpl, "narrateRoundEnd"),
         "function told(motion, round){ MOTION = motion; SAID = [];"
         "  BUILDINGS = {round: round}; ROUND_END_TOLD_FOR = null;"
@@ -24563,7 +24656,9 @@ def test_turning_the_animations_off_lands_whatever_is_being_told(tmpl):
         "function seekReview(){} function nextMark(){ return null; }",
         "function note(){} function drawPlayBar(){} function watching(){ return true; }",
         "function setInterval(){ return 1; }",
-        "function tellingRoundEnd(){ return TELLING; }",
+        # IS THERE ANYTHING LEFT TO LAND, which is not "has a telling begun". The switch used
+        # to ask the second and so landed a record that had already finished -- see stillTelling.
+        "function stillTelling(){ return TELLING; }",
         "function skipTellingRoundEnd(){ LANDED += 1; }",
         "var document = {getElementById: function(id){ return {",
         "  addEventListener: function(_, fn){ HANDLERS[id] = fn; },",
@@ -24739,9 +24834,18 @@ def test_a_skip_is_the_record_standing_told_with_the_movement_finished_first(tmp
     said = _node("\n".join([
         _deal_prelude(),
         "var ROUND_END = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
-        "var ROUND_END_TOLD = 2, ROUND_END_PLACED = false, ROUND_END_CLEARED = false;",
+        "var TELLING = null;",
         "var DID = [];",
-        "function tellingRoundEnd(){ return ROUND_END_TOLD !== null; }",
+        # LIFTED, NOT RE-TYPED. This harness carried its own copy of the old predicate, so it
+        # went on answering "a telling has begun" after the page had split that into two
+        # questions -- and the one this function asks is the other one.
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "stillTelling"),
+        # AND THE ONLY PLACE A TELLING BEGINS, which roundEndStandsTold reaches for when it is
+        # asked to end one that never started -- the opening's case, and a board handed a
+        # record after the fact.
+        "function roundEndRound(){ return 1; }",
+        _function(tmpl, "beginTelling"),
         "function report(){ DID.push('report'); }",
         "function walkStop(){ DID.push('walkStop'); }",
         "function landTheMerchant(){ DID.push('landTheMerchant'); }",
@@ -24749,11 +24853,14 @@ def test_a_skip_is_the_record_standing_told_with_the_movement_finished_first(tmp
         "function drawRoundPanel(){ DID.push('drawRoundPanel'); }",
         "function drawGrid(){ DID.push('drawGrid'); }",
         _function(tmpl, "roundEndStandsTold"),
+        # HOW FAR THE TELLING HAS GOT, read safely wherever a telling may not exist.
+        _function(tmpl, "toldSoFar"),
         _function(tmpl, "skipTellingRoundEnd"),
-        "function after(told, run){ ROUND_END_TOLD = told; ROUND_END_PLACED = false;"
-        "  ROUND_END_CLEARED = false; DID = []; run();"
-        "  return {told: ROUND_END_TOLD, placed: ROUND_END_PLACED,"
-        "          cleared: ROUND_END_CLEARED, did: DID.slice()}; }",
+        "function after(told, run){ TELLING = told === null ? null :"
+        "   {told: told, placed: false, cleared: false, forRound: 1, beat: null, later: []};"
+        "  DID = []; run();"
+        "  return {told: TELLING && TELLING.told, placed: TELLING && TELLING.placed,"
+        "          cleared: TELLING && TELLING.cleared, did: DID.slice()}; }",
     ]), "({skipped: after(2, skipTellingRoundEnd), stood: after(2, roundEndStandsTold),"
         " nothingToSkip: after(null, skipTellingRoundEnd)})")
 
@@ -24820,6 +24927,10 @@ def test_what_the_round_panel_is_showing_is_one_question_with_four_answers(tmpl)
         'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
         '    PANEL_FACTS = "facts";',
         "var ROUND_END = null, BUILDING_SEL = null;",
+        # WHETHER THE READING CARRIES A SEQUENCE AT ALL, which is what the
+        # question below is built on, and its own door to the steps.
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "roundEndHasSteps"),
         _function(tmpl, "panelShowing"),
         "function showing(record, sel){ ROUND_END = record; BUILDING_SEL = sel;"
         "  return panelShowing(); }",
@@ -24854,8 +24965,11 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
     Falsify: draw the head and the card together; leave the panel's ground showing through;
     build the card anywhere but the panel's own box.
     """
+    # THE HEAD IS A CALL AND NO LONGER A RUN OF MARKUP, so the claim is about the order of the
+    # calls -- which is what it always meant. The card's branch must come first AND end the
+    # drawing, or the head is built underneath it.
     drawn = _code(_function(tmpl, "drawRoundPanel"))
-    head = drawn.index('el("span", "rptitle"')
+    head = drawn.index("drawPanelHead(box, showing);")
     branch = drawn.index("if (showing === PANEL_CARD){")
     assert branch < head, (
         "the panel builds its own head before asking whether a card is what it is showing, so "
@@ -24863,6 +24977,10 @@ def test_a_card_fills_the_panel_head_and_all(tmpl):
     assert "return;" in drawn[branch:head], (
         "the card branch does not end the drawing, so the head is built underneath it:\n%s"
         % drawn[branch:head])
+    # AND THE HEAD ITSELF STILL BUILDS THE TITLE, which is what makes the order above mean
+    # anything: a drawPanelHead that had stopped titling would pass this and say nothing.
+    assert 'el("span", "rptitle"' in _code(_function(tmpl, "drawPanelHead")), (
+        "the head no longer carries the title, so the order asserted above says nothing")
     # ---- AND IT IS HANDED THE PANEL'S OWN BOX. That box places the card's presses and is what
     # the word-size check measures every building against; a second answer here would put the
     # hire press somewhere the fit check never looked.
@@ -25164,6 +25282,7 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
         "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
         "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           dataset: {},",
         "           addEventListener: function(){ },",
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
@@ -25804,6 +25923,7 @@ def test_the_switch_moves_every_plate_or_none(tmpl, gen):
         "function lookAtDuty(){ }",
         "function el(tag, cls, css, parent){",
         "  var e = {tag: tag, className: cls || '', kids: [], textContent: '',",
+        "           dataset: {},",
         "           addEventListener: function(){ },",
         "           classList: {add: function(c){ e.className += ' ' + c; },",
         "                       contains: function(c){ return e.className.indexOf(c) >= 0; },",
@@ -25955,3 +26075,604 @@ def test_a_refused_press_says_why_in_the_words_the_box_already_had(geo):
     assert said["outnumberedBeatsTheRest"] == "no Silver to pay the cost", (
         "the outnumbered reading stopped coming first, so the one reason a player can act on "
         "is hidden behind a general sentence:\n%s" % said)
+
+
+# ---------------------------------------------------------------------------------------------
+# THE TELLING SAYS WHETHER IT IS TELLING
+# ---------------------------------------------------------------------------------------------
+
+
+def test_a_finished_record_has_nothing_left_to_skip(tmpl):
+    """Falsified by a skip over a record that has already been told to its end.
+
+    `tellingRoundEnd()` WAS `ROUND_END_TOLD !== null` AND ITS NAME SAID OTHERWISE. The count is
+    the step total when a telling finishes and null only when the reading goes away, so the
+    predicate read true over a finished record for as long as that record stood on the panel --
+    and the comment beside `roundEndIsUp` asserted, in as many words, that it did not.
+
+    FOUR CALLERS WANTED "STILL RUNNING". Two corrected it in longhand at the call site. The two
+    that did not were the Escape key and the motion switch, and both called the skip path over a
+    record with nothing left to skip: walks stopped, the Merchant landed where he already stood,
+    the panel redrawn, and `{control: "skip", told: 5, of: 5}` written into the game's
+    recording. Measured by pressing Escape twice at a finished record; two phantom presses.
+
+    Falsify: give stillTelling the old body; let the skip run with nothing left; point Escape or
+    the motion switch back at "has begun"; let the Skip button draw over a finished record.
+    """
+    said = _node("\n".join([
+        "var ROUND_END = null, TELLING = null;",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        "function at(reading, told){ ROUND_END = reading;"
+        "  TELLING = told === null ? null : {told: told, placed: false, cleared: false,"
+        "    forRound: 1, beat: null, later: []};"
+        "  return {begun: aTellingHasBegun(), running: stillTelling()}; }",
+        "var FIVE = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
+    ]), "({"
+        " nothingAtAll: at(null, null),"
+        " recordUntold: at(FIVE, null),"
+        " halfWay: at(FIVE, 2),"
+        " lastStepLanded: at(FIVE, 5),"
+        " readingTakenAway: at(null, 5),"
+        " emptyReading: at({kind: 'round_end', steps: []}, 0)})")
+
+    assert said["halfWay"] == {"begun": True, "running": True}, (
+        "a telling in progress is not reported as running: %s" % said)
+    assert said["lastStepLanded"] == {"begun": True, "running": False}, (
+        "THE WHOLE POINT: a record told to its end still reports itself as telling, which is "
+        "what put phantom skips in the recordings: %s" % said)
+    assert said["nothingAtAll"] == {"begun": False, "running": False}, said
+    assert said["recordUntold"] == {"begun": False, "running": False}, (
+        "a record nobody has started telling reads as a telling: %s" % said)
+    # AND A READING THAT WENT AWAY UNDER A COUNT THAT DID NOT. forgetTheTelling exists to stop
+    # this happening, and the predicate must not depend on it having run.
+    assert said["readingTakenAway"]["running"] is False, (
+        "the count outlived its reading and still claims a telling is running: %s" % said)
+    assert said["emptyReading"]["running"] is False, said
+
+    # ---- AND THE FOUR CALLERS ASK THE ONE THEY MEAN ------------------------------------------
+    text = _tmpl_text()
+    for name in ("skipTellingRoundEnd",):
+        assert "if (!stillTelling()) return;" in _code(_function(text, name)), (
+            "%s can run with nothing left to skip" % name)
+    assert "if (stillTelling()){" in _code(_function(text, "drawPanelHead")), (
+        "the Skip control is drawn by a question other than whether there is anything to skip")
+    assert 'e.key === "Escape" && stillTelling()' in text, (
+        "Escape asks something other than whether a telling is running, which is how it came "
+        "to record skips of records that had finished")
+    assert "MOTION_OFF && stillTelling()" in text, (
+        "the motion switch lands a telling that is not running")
+    # AND THE TWO THAT WANT THE OTHER QUESTION STILL ASK IT. A block already told is not hidden
+    # because the telling has ended, and the alms figure is held back only while one is running.
+    assert "aTellingHasBegun() && index >= toldSoFar()" in _code(
+        _function(text, "drawRoundBlock")), (
+        "a told block is hidden or an untold one shown once the telling ends")
+    for name in ("almsNotYetTold", "almsDiscsHeld"):
+        assert "aTellingHasBegun()" in _code(_function(text, name)), (
+            "%s asks whether a telling is still running, so a figure held back by a telling "
+            "that has ended is never put down" % name)
+
+
+def test_the_steps_of_a_reading_are_reached_through_one_door(tmpl):
+    """Falsified by a second way of getting at `ROUND_END.steps`.
+
+    EIGHT PLACES REACHED FOR THEM AND SPELLED THE REACH FOUR WAYS. Every one was correct, and
+    that is the point: the cost of a question asked eight ways is not a bug today, it is that
+    the next state this panel learns about has to be taught to eight sites and nothing says so
+    when one is missed. This is how `tellingRoundEnd` came to be corrected at some call sites
+    and not others.
+
+    Falsify: reach past roundEndSteps for the array, the length or the emptiness.
+    """
+    text = _tmpl_text()
+    inside = _code(_function(text, "roundEndSteps"))
+    assert "ROUND_END && ROUND_END.steps" in inside, (
+        "the one door does not go through the reading:\n%s" % inside)
+    # EVERY MENTION OUTSIDE IT, COMMENTS ASIDE. The door's own body is the only place allowed to
+    # know how a reading carries its steps.
+    body = "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
+    body = body.replace(inside, "")
+    stray = [ln.strip() for ln in body.split("\n") if "ROUND_END.steps" in ln]
+    assert stray == [], (
+        "the reading's steps are reached without going through roundEndSteps, which is the "
+        "shape of fault this change removed:\n%s" % "\n".join(stray))
+    # AND WHAT THE PANEL IS SHOWING IS ASKED, NOT RE-DERIVED. drawRoundPanel used to work out
+    # `steps` and `opening` beside the answer panelShowing had already given it.
+    drawn = _code(_function(text, "drawRoundPanel"))
+    assert "var showing = panelShowing();" in drawn, (
+        "the panel does not ask what it is showing:\n%s" % drawn[:300])
+    # AND THE FOUR DRAWINGS BELOW IT ARE TOLD, NOT ASKING. One answer, handed down.
+    for name in ("drawRoundPanel", "drawPanelHead", "drawTheRecord"):
+        body = _code(_function(text, name))
+        assert "roundEndHasSteps()" not in body, (
+            "%s re-derives what the panel is showing beside the answer it was given:\n%s"
+            % (name, body))
+    for name in ("drawPanelHead", "drawTheRecord"):
+        assert "panelShowing()" not in _code(_function(text, name)), (
+            "%s asks what the panel is showing instead of being told by the one caller that "
+            "already knows" % name)
+
+
+def test_the_panel_picks_a_drawing_and_draws_nothing_itself(tmpl):
+    """Falsified by a drawRoundPanel that goes back to doing the drawing.
+
+    IT WAS FOUR DRAWINGS BEHIND ONE NAME. A card, a record, the opening and the round's
+    standing facts, dispatched by early returns, with the first third of the function applying
+    to three of its four jobs -- so the ORDER of the code was the dispatch, and a reader had to
+    hold that to see either the card's case or the facts'.
+
+    THE SPLIT IS NOT COSMETIC, IT IS WHAT MAKES THE ORDER SAYABLE. "The card is the one state
+    drawn without a head" is now a line of this function rather than a fact about where a
+    `return` happens to sit between two runs of markup.
+
+    Falsify: build the head inside the dispatcher; draw the blocks here; ask panelShowing twice.
+    """
+    text = _tmpl_text()
+    body = _code(_function(text, "drawRoundPanel"))
+    for name in ("thePanelBox()", "panelShowing()", "drawBuildingCard(", "drawPanelHead(",
+                 "drawStandingFacts(", "drawTheRecord("):
+        assert body.count(name) == 1, (
+            "%s is reached %d times from the dispatcher, which should name each drawing once:"
+            "\n%s" % (name, body.count(name), body))
+    # AND IT BUILDS NOTHING BUT THE ONE WRAPPER THE FACTS ARE DRAWN INTO. Everything else is a
+    # call; markup here would be a fifth drawing nobody named.
+    built = [ln.strip() for ln in body.split("\n")
+             if 'el("' in ln and not ln.strip().startswith("//")]
+    assert built == ['drawStandingFacts(el("div", "rprest", null, box));'], (
+        "the dispatcher builds markup of its own:\n%s" % "\n".join(built))
+
+
+def test_a_column_too_narrow_for_the_panel_gets_no_panel(tmpl):
+    """Falsified by a box built at a width the board cannot show it at.
+
+    THE FREE COLUMN IS A BUILD INPUT AND MOVES WITH THE SLIDERS, so the panel's own box is
+    asked for on every draw rather than measured once. Null rather than an unplaced box: a
+    caller handed one would draw a whole panel nobody can see, and the record's five blocks
+    would split their columns against a negative width.
+    """
+    said = _node("\n".join([
+        "var GEO = {column: {inset: 12}, panel: {y: 40, height: 247}};",
+        "var FREE = 0;",
+        "function freeColumnWidth(){ return FREE; }",
+        "function px(n){ return n + 'px'; }",
+        "var MADE = null;",
+        "function el(tag, cls, style){ MADE = {tag: tag, cls: cls, style: style,"
+        "  setAttribute: function(){}}; return MADE; }",
+        _function(tmpl, "thePanelBox"),
+        "function at(free){ FREE = free; MADE = null; var box = thePanelBox();"
+        "  return {gotABox: box !== null, width: MADE && MADE.style.width}; }",
+    ]), "({"
+        " none: at(0), exactlyTheInsets: at(24), oneOver: at(25), roomy: at(600)})")
+    assert said["none"]["gotABox"] is False, (
+        "a panel is built into a column with no room at all: %s" % said)
+    assert said["exactlyTheInsets"]["gotABox"] is False, (
+        "a panel is built at exactly its own two insets, which leaves it no width: %s" % said)
+    assert said["oneOver"] == {"gotABox": True, "width": "1px"}, (
+        "the first width that fits does not produce a box one pixel wide: %s" % said)
+    assert said["roomy"] == {"gotABox": True, "width": "576px"}, (
+        "the box does not take the free column less both insets: %s" % said)
+
+
+def test_a_telling_is_one_object_and_the_beat_forgets_itself(tmpl):
+    """Falsified by a timer id that outlives the timer, which is what this replaced.
+
+    SEVEN VARIABLES HELD ONE TELLING. A count, two flags, three timers and the round it
+    belonged to -- each advanced by a different line and put back in a different place. Adding
+    a fifth thing that moves during a round end meant another flag, another timer, another line
+    in stopTelling, and another chance to forget one.
+
+    THE DEAD TIMER WAS THE PROOF. After a telling had been told to its end, `ROUND_END_TIMER`
+    still held the id of a timer that had fired long before, so the variable whose name meant
+    "a beat is pending" answered yes over a finished record. Nothing asked it that question,
+    which is exactly why it was free to drift. Measured on a real board.
+
+    Falsify: leave the beat set after it fires; schedule a one-shot outside the telling's list;
+    let a stopped telling keep what a step set going; put any of the seven back.
+    """
+    said = _node("\n".join([
+        # A CLOCK THIS TEST OWNS, so "pending" and "fired" are facts rather than waits.
+        "var TELLING = null;",
+        "var NEXT = 1, PENDING = {};"
+        "function setTimeout(fn){ var id = NEXT++; PENDING[id] = fn; return id; }",
+        "function clearTimeout(id){ delete PENDING[id]; }",
+        "function fire(id){ var fn = PENDING[id]; delete PENDING[id]; if (fn) fn(); }",
+        "function waiting(){ return Object.keys(PENDING).length; }",
+        "var RAN = [];",
+        _function(tmpl, "stopTelling"),
+        _function(tmpl, "beginTelling"),
+        "function drawGrid(){} function sfx(){}",
+        _function(tmpl, "putTheAlmsFigureDown"),
+        _function(tmpl, "afterTheBeat"),
+        _function(tmpl, "laterInTheTelling"),
+        _function(tmpl, "toldSoFar"),
+        "function run(){",
+        "  var out = {};",
+        "  beginTelling(3);",
+        "  out.fresh = {told: TELLING.told, placed: TELLING.placed, cleared: TELLING.cleared,"
+        "               forRound: TELLING.forRound, beat: TELLING.beat, later: TELLING.later.length};",
+        "  afterTheBeat(10, function(){ RAN.push('beat'); });",
+        "  var id = TELLING.beat;",
+        "  out.beatPending = TELLING.beat !== null;",
+        "  fire(id);",
+        "  out.afterTheBeatFired = {beat: TELLING.beat, ran: RAN.slice(), waiting: waiting()};",
+        "  laterInTheTelling(5, function(){ RAN.push('figure'); });",
+        "  laterInTheTelling(9, function(){ RAN.push('track'); });",
+        "  out.twoSetGoing = {later: TELLING.later.length, waiting: waiting()};",
+        "  stopTelling();",
+        "  out.stopped = {later: TELLING.later.length, waiting: waiting(), ran: RAN.slice()};",
+        "  TELLING = null;",
+        "  afterTheBeat(10, function(){ RAN.push('ghost'); });",
+        "  laterInTheTelling(10, function(){ RAN.push('ghost'); });",
+        "  out.withNoTelling = {waiting: waiting(), telling: TELLING,"
+        "                       told: toldSoFar()};",
+        # AND A BEAT STOPPED BEFORE IT ARRIVES, which is not the same as one that has already
+        # fired: the first run of this only stopped a telling whose beat had gone off, so
+        # dropping the clear from stopTelling changed nothing it could see.
+        "  beginTelling(4);",
+        "  afterTheBeat(10, function(){ RAN.push('never'); });",
+        "  out.beforeTheStop = {beat: TELLING.beat !== null, waiting: waiting()};",
+        "  stopTelling();",
+        "  out.beatStopped = {beat: TELLING.beat, waiting: waiting(), ran: RAN.slice()};",
+        # AND THE FIGURE PUT DOWN WITH NO TELLING TO PUT IT IN, which is reachable: a timer
+        # that somehow outlived its telling must find nothing to write on rather than throw.
+        "  TELLING = null;",
+        "  var threw = null;",
+        "  try { putTheAlmsFigureDown(); } catch (e){ threw = String(e); }",
+        "  out.figureWithNoTelling = {threw: threw, telling: TELLING};",
+        "  return out; }",
+    ]), "run()")
+
+    assert said["fresh"] == {"told": 0, "placed": False, "cleared": False, "forRound": 3,
+                             "beat": None, "later": 0}, (
+        "a telling does not begin empty: %s" % said["fresh"])
+    assert said["beatPending"] is True, "the beat was not recorded as pending"
+    # THE WHOLE POINT OF NAMING THE BEAT.
+    assert said["afterTheBeatFired"] == {"beat": None, "ran": ["beat"], "waiting": 0}, (
+        "the beat does not forget itself when it fires, so the telling cannot say whether one "
+        "is pending -- which is the fault the old ROUND_END_TIMER had: %s"
+        % said["afterTheBeatFired"])
+    assert said["twoSetGoing"] == {"later": 2, "waiting": 2}, (
+        "what a step sets going is not held by the telling: %s" % said["twoSetGoing"])
+    # AND A STOP EMPTIES WHATEVER WAS SET GOING, by the list and not by a line per timer.
+    assert said["stopped"] == {"later": 0, "waiting": 0, "ran": ["beat"]}, (
+        "a stopped telling leaves something running, or runs it: %s" % said["stopped"])
+    # AND NOTHING IS SCHEDULED ONTO A TELLING THAT IS NOT HAPPENING.
+    assert said["withNoTelling"] == {"waiting": 0, "telling": None, "told": 0}, (
+        "a timer was set with no telling to own it, or the progress reader does not floor at "
+        "nought where nothing is being told: %s" % said["withNoTelling"])
+    assert said["beforeTheStop"] == {"beat": True, "waiting": 1}, said["beforeTheStop"]
+    assert said["beatStopped"] == {"beat": None, "waiting": 0, "ran": ["beat"]}, (
+        "a beat that had not yet arrived survived the telling being stopped, so a record the "
+        "board has moved on from goes on telling itself: %s" % said["beatStopped"])
+    assert said["figureWithNoTelling"] == {"threw": None, "telling": None}, (
+        "putting the figure down with no telling to put it in throws or invents one: %s"
+        % said["figureWithNoTelling"])
+
+    # ---- AND THE SEVEN ARE GONE FROM THE PAGE -------------------------------------------
+    text = _tmpl_text()
+    body = "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
+    for name in ("ROUND_END_TOLD", "ROUND_END_TOLD_FOR", "ROUND_END_PLACED",
+                 "ROUND_END_CLEARED", "ROUND_END_TIMER", "ALMS_TIMER", "CLEAR_TIMER"):
+        assert name not in body, (
+            "%s is back, so a telling is kept in more than one place again" % name)
+    # AND forgetTheTelling IS THE WHOLE OF PUTTING ONE DOWN.
+    assert _code(_function(text, "forgetTheTelling")).count("TELLING = null") == 1, (
+        "putting a telling down is more than stopping it and dropping it")
+
+
+def test_a_round_end_with_no_steps_is_remembered_without_being_told(tmpl):
+    """A reading handed over after the fact: nothing to narrate, something that moved.
+
+    THIS IS THE ONE BEHAVIOUR THIS REFACTOR CHANGED ON PURPOSE, AND IT CHANGED BY A HAIR. The
+    old code set `ROUND_END_TOLD_FOR` for such a reading while leaving `ROUND_END_TOLD` null,
+    so the round was remembered and no telling existed. One object cannot hold "remembered but
+    not begun" without reintroducing the null the whole change removes -- so an empty telling
+    begins instead.
+
+    IT IS THE SAME BOARD EITHER WAY, which is what this pins. With no steps there is nothing to
+    hide, nothing to skip, no Alms figure to hold back and no block to draw -- every reader of
+    "has a telling begun" answers the same over a reading with nothing in it. What the round
+    being remembered DOES buy is the thing it always bought: the next answer to the same round
+    end does not walk the figures a second time.
+
+    Falsify: forget the round; walk the figures again on the second arrival; report a telling
+    that can be skipped.
+    """
+    said = _node("\n".join([
+        "var ROUND_END = null, TELLING = null, BUILDING_SEL = null, SAID = [];",
+        "var BUILDINGS = {round: 9};",
+        "function stopTelling(){}",
+        "function standTheMerchantBack(){ SAID.push('stood back'); }",
+        "function drawGrid(){} function drawRoundPanel(){} function tellNextStep(){}",
+        "function lessMotion(){ return false; }",
+        "function walkTheFigures(){ SAID.push('walked'); }",
+        "function roundEndWalks(){ return [{step: 1}]; }",
+        "function skipTellingRoundEnd(){ SAID.push('skipped'); }",
+        "function shownRound(){ return BUILDINGS.round; }",
+        # NOTHING BEING HELD, which is every moment but one per game. The opening's
+# finished count is a second of a number the engine never published; see
+# holdTheFinishedSetup. A round end never holds.
+"function holdingTheFinishedSetup(){ return false; }",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "roundEndRound"),
+        _function(tmpl, "beginTelling"),
+        _function(tmpl, "roundEndStandsTold"),
+        _function(tmpl, "narrateRoundEnd"),
+        "function arrive(){ SAID = [];"
+        "  ROUND_END = {kind: 'round_end', steps: []}; narrateRoundEnd();"
+        "  return {said: SAID.slice(), begun: aTellingHasBegun(), running: stillTelling(),"
+        "          forRound: TELLING && TELLING.forRound}; }",
+    ]), "({first: arrive(), second: arrive()})")
+
+    assert said["first"]["said"] == ["walked"], (
+        "a reading with nothing to tell did not walk what it says moved: %s" % said["first"])
+    assert said["first"]["forRound"] == 9, (
+        "the round was not remembered, so the next answer tells it again: %s" % said["first"])
+    # AND NOTHING ON SCREEN TREATS IT AS A TELLING THAT CAN BE SKIPPED.
+    assert said["first"]["running"] is False, (
+        "a record with no steps reports itself as a telling in progress, which would draw a "
+        "Skip over nothing: %s" % said["first"])
+    # AND THE SECOND ARRIVAL WALKS AGAIN, WHICH IS UNCHANGED AND IS WRITTEN DOWN HERE BECAUSE
+    # IT SURPRISED ME. The pause above requires `steps.length`, so a reading with none falls
+    # past it on every arrival -- true before this refactor and after it, and asserted here so
+    # that a later change to the pause has to decide about this case on purpose rather than by
+    # accident. Whether it SHOULD walk twice is a question for the feed, not for this file: a
+    # board handed the same movements twice has no way to know it has already drawn them.
+    assert said["second"]["said"] == ["walked"], (
+        "the behaviour of a second arrival at a stepless round end has changed: %s"
+        % said["second"])
+    assert said["second"]["forRound"] == 9, (
+        "the round stopped being remembered across arrivals: %s" % said["second"])
+
+
+def test_the_finished_setup_is_shown_without_writing_on_the_reading(tmpl):
+    """Falsified by the page editing the count the engine published.
+
+    THE LAST PRESS OF A SETUP IS THE PRESS THAT ENDS IT. The position that press produces says
+    one of two seats have sown -- the count is true of the moment it was published -- and the
+    panel is taken away before the total it has been counting towards ever appears. A two
+    player game read "1 of 2 seats sown" and then changed to Round 1. The hold is one second
+    of the number nobody ever saw.
+
+    IT USED TO BE SHOWN BY MOVING THE READING: `part.done = part.of; part.who = null`, the page
+    writing on the engine's answer so the drawing would find what the board wished were there.
+    It worked, and it was the one place in this panel that wrote on data it does not own. The
+    reading is left alone now and the drawing asks whether the hold is on.
+
+    AND THE HOLD IS A TIME, NOT A FLAG. The redraw that lifts it is a timer and a timer can be
+    cancelled; a hold that outlived its own lifting would leave the panel on the opening for
+    the rest of the game. A deadline expires whether its timer arrives or not.
+
+    Falsify: write the count into the part; keep the waiting seat under a finished sow; hold
+    with a flag; leave the wait outside the telling where nothing can cancel it.
+    """
+    text = _tmpl_text()
+    held = _code(_function(text, "holdTheFinishedSetup"))
+    # ---- RUN, AND THE READING LOOKED AT AFTERWARDS. Reading the source for `part.done` pins a
+    # spelling: a mutation that reached the same part by another route survived that check and
+    # was caught only by this.
+    untouched = _node("\n".join([
+        "var SETUP_LAST_MS = 1000, TELLING = null, DREW = 0;",
+        "var ROUND_END = {kind: 'setup', steps: [{parts: ["
+        "   {key: 'setup_sow', done: 1, of: 2, who: 'player_two'}]}]};",
+        "function stopTelling(){} function drawRoundPanel(){ DREW += 1; }",
+        "function roundEndRound(){ return null; }",
+        "function setTimeout(){ return 1; }",
+        _function(tmpl, "setupSowPart"),
+        _function(tmpl, "beginTelling"),
+        _function(tmpl, "laterInTheTelling"),
+        _function(tmpl, "holdingTheFinishedSetup"),
+        _function(tmpl, "holdTheFinishedSetup"),
+        "function run(){ var before = JSON.stringify(ROUND_END);"
+        "  holdTheFinishedSetup();"
+        "  return {reading: JSON.parse(JSON.stringify(ROUND_END)),"
+        "          unchanged: JSON.stringify(ROUND_END) === before,"
+        "          holding: holdingTheFinishedSetup(), drew: DREW,"
+        "          waits: TELLING.later.length}; }",
+    ]), "run()")
+    assert untouched["unchanged"] is True, (
+        "the hold edited the reading the engine published: %s" % untouched["reading"])
+    assert untouched["reading"]["steps"][0]["parts"][0] == {
+        "key": "setup_sow", "done": 1, "of": 2, "who": "player_two"}, untouched["reading"]
+    assert untouched["holding"] is True, "the hold did not come on: %s" % untouched
+    assert untouched["drew"] == 1, "the hold did not draw the held beat: %s" % untouched
+    assert untouched["waits"] == 1, (
+        "the hold's own wait is not held by the telling: %s" % untouched)
+    assert "heldUntil = Date.now() + SETUP_LAST_MS" in held, (
+        "the hold is not a deadline, so a cancelled timer leaves it on for ever:\n%s" % held)
+    assert "laterInTheTelling(SETUP_LAST_MS" in held, (
+        "the hold's wait is not the telling's, so nothing can reach it:\n%s" % held)
+    assert "setTimeout" not in held, (
+        "the hold sets a timer of its own:\n%s" % held)
+    # AND THE OLD DEADLINE IS GONE FROM THE PAGE, with its three scattered comparisons.
+    body = "\n".join(ln for ln in text.split("\n") if not ln.strip().startswith("//"))
+    assert "SETUP_LAST_HELD" not in body, (
+        "the wall-clock deadline is back, read from wherever it is wanted")
+    asked = body.count("holdingTheFinishedSetup()") - body.count(
+        "function holdingTheFinishedSetup()")
+    assert asked == 4, (
+        "the hold is asked somewhere other than the four places that want it: the line, the "
+        "lead, the narrator and the arriving position -- found %d" % asked)
+
+    # ---- AND THE LINE AND THE LEAD, RUN BOTH WAYS -------------------------------------------
+    said = _node("\n".join([
+        "var HOLDING = false;",
+        "function holdingTheFinishedSetup(){ return HOLDING; }",
+        "function payeeSeat(who){ return who === 'player_two' ? 1 : null; }",
+        "var GEO = {players: [{label: 'Player 1'}, {label: 'Player 2'}]};",
+        _function(tmpl, "roundEndLine"),
+        "var PART = {done: 1, of: 2, who: 'player_two'};",
+        "var SAID = {count: true, line: 'seats sown', waits: 'to sow'};",
+        "function at(holding){ HOLDING = holding;"
+        "  return {line: roundEndLine(PART, SAID),"
+        "          part: {done: PART.done, of: PART.of, who: PART.who}}; }",
+    ]), "({sowing: at(false), held: at(true), andAfter: at(false)})")
+
+    assert said["sowing"]["line"] == "1 of 2 seats sown", said
+    assert said["held"]["line"] == "2 of 2 seats sown", (
+        "the held beat does not show the setup finished: %s" % said["held"])
+    # THE READING IS THE SAME OBJECT IT WAS, before, during and after.
+    for when in ("sowing", "held", "andAfter"):
+        assert said[when]["part"] == {"done": 1, "of": 2, "who": "player_two"}, (
+            "the reading was edited while %s: %s" % (when, said[when]["part"]))
+    assert said["andAfter"]["line"] == "1 of 2 seats sown", (
+        "the line does not go back to the reading once the hold is over: %s" % said["andAfter"])
+
+
+def test_a_beat_shows_a_block_rather_than_rebuilding_the_panel(tmpl):
+    """Falsified by a telling that tears the panel down to change what is visible.
+
+    drawRoundPanel BEGINS BY UNBUILDING EVERY NODE IT OWNS. A five step telling called it seven
+    times, rebuilding thirty nodes each time to change which blocks were shown -- and the
+    blocks it rebuilt were identical, because a reading does not change while it is told.
+
+    IT COST A PLAYER THE SKIP BUTTON. Keyboard focus on Skip was gone one beat later, because
+    the button it was on no longer existed: tab to Skip, read a line, press Enter, and nothing
+    happens. Measured in a browser -- document.activeElement went from `rpskip` to the body,
+    and goes nowhere now.
+
+    AND IT IS WHY THE BOX CLOCK LOOKS UP ITS OWN BAR every animation frame: the element it
+    paints could be replaced under it at any beat.
+
+    Falsify: redraw the panel on a beat; build a block here; leave Skip up with nothing to
+    skip; hide the untold blocks by a rule other than how far the telling has got.
+    """
+    text = _tmpl_text()
+    beat = _code(_function(text, "tellNextStep"))
+    assert "drawRoundPanel()" not in beat, (
+        "a beat rebuilds the whole panel:\n%s" % beat)
+    assert beat.count("showWhatHasBeenTold()") == 2, (
+        "a beat does not show what it told, on both of its ways out:\n%s" % beat)
+    show = _code(_function(text, "showWhatHasBeenTold"))
+    assert 'el("' not in show, "showing a block builds markup:\n%s" % show
+    assert 'getElementById("roundrec")' in show and "return drawRoundPanel();" in show, (
+        "there is no record laid out and nothing asks for one:\n%s" % show)
+
+    # ---- RUN, AGAINST A STANDING IN FOR THE PANEL ------------------------------------------
+    said = _node("\n".join([
+        "var TELLING = null;",
+        "var ROUND_END = {kind: 'round_end', steps: [1, 2, 3, 4, 5]};",
+        "var BUILT = 0, SKIP = {parentNode: null};",
+        "function drawRoundPanel(){ BUILT += 1; }",
+        # A RECORD OF FIVE BLOCKS, each remembering what it was last told to be.
+        "var BLOCKS = [0, 1, 2, 3, 4].map(function(){ var on = false;"
+        "  return {classList: {toggle: function(_, want){ on = want; }}, shown: function(){"
+        "    return on; }}; });",
+        "SKIP.parentNode = {removeChild: function(){ SKIP.gone = true; }};",
+        "var REC = {querySelectorAll: function(){ return BLOCKS; },"
+        "  querySelector: function(){ return null; }};",
+        "var document = {getElementById: function(){ return REC; },"
+        "  querySelector: function(){ return SKIP.gone ? null : SKIP; }};",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "showWhatHasBeenTold"),
+        "function at(told){ TELLING = told === null ? null :"
+        "   {told: told, placed: false, cleared: false, forRound: 1, beat: null, later: []};"
+        "  showWhatHasBeenTold();"
+        "  return {untold: BLOCKS.map(function(b){ return b.shown(); }),"
+        "          skipGone: !!SKIP.gone, built: BUILT}; }",
+    ]), "({first: at(1), third: at(3), last: at(5), none: at(null)})")
+
+    assert said["first"]["untold"] == [False, True, True, True, True], (
+        "the first beat does not show exactly one block: %s" % said["first"])
+    assert said["third"]["untold"] == [False, False, False, True, True], said["third"]
+    assert said["last"]["untold"] == [False] * 5, (
+        "the last beat leaves something hidden: %s" % said["last"])
+    # AND NOTHING WAS REBUILT ALONG THE WAY, which is the whole of it.
+    assert said["last"]["built"] == 0, (
+        "the panel was rebuilt %d times by beats that only had to show a block"
+        % said["last"]["built"])
+    # AND THE WAY PAST THE TELLING GOES WHEN THERE IS NOTHING LEFT TO BE PAST.
+    assert said["first"]["skipGone"] is False, (
+        "Skip was taken away mid-telling: %s" % said["first"])
+    assert said["last"]["skipGone"] is True, (
+        "Skip stands over a record with nothing left to skip: %s" % said["last"])
+    # AND WITH NO TELLING AT ALL, EVERY BLOCK IS SHOWN -- a board arriving at a position already
+    # past a round end draws the whole record.
+    assert said["none"]["untold"] == [False] * 5, (
+        "a record nobody is telling has hidden blocks: %s" % said["none"])
+
+
+def test_the_box_clock_starts_with_the_beat_that_shows_its_block(tmpl):
+    """Falsified by a clock that never starts, which is what stopping the rebuild nearly did.
+
+    THE CLOCK IS DELIBERATELY NOT STARTED WHEN THE RECORD IS LAID OUT. All five blocks exist
+    from the first frame of a telling that runs thirteen seconds, so a clock started there
+    would have emptied before the question it belongs to appeared. drawBoxClock is given
+    whether its block has been told, and does nothing while the answer is no.
+
+    SO IT WAS STARTED BY THE REBUILD, AND NOBODY HAD WRITTEN THAT DOWN. Each beat tore the
+    panel down and built it again, which asked the drawing afresh with a new answer to "has
+    this block been told" -- and on the beat that reached the Box, the clock began. Stopping
+    the rebuild took that away: no second asking, no clock, ever.
+
+    IT COULD NOT BE REACHED TO BE SEEN. Across ninety-six round ends in eight three-player
+    games, `confession_boxes` is a part of every reading and asks a question in none of them.
+    So this is kept by construction and pinned here, rather than because a browser showed it
+    going wrong.
+
+    Falsify: drop the beat's call; start the clock while the block is untold; hang a second
+    bar on the second visit; stop marking the block so the beat cannot find it.
+    """
+    text = _tmpl_text()
+    # THE MARK GOES ON WHERE THE ANSWERS DO, which is the only place that knows the block
+    # carries the Box.
+    block = _code(_function(text, "drawRoundAnswers"))
+    assert 'block.dataset.box = "1"' in block, (
+        "the Box's block is not marked, so a beat cannot come back to it:\n%s" % block[-400:])
+    show = _code(_function(text, "showWhatHasBeenTold"))
+    assert 'rec.querySelector("[data-box]")' in show and "drawBoxClock(" in show, (
+        "the beat does not start the Box's clock, so it never starts at all:\n%s" % show)
+    assert '!box.classList.contains("untold")' in show, (
+        "the beat starts the clock without asking whether the block is shown:\n%s" % show)
+
+    # ---- RUN IT: HIDDEN, THEN SHOWN, THEN SHOWN AGAIN ---------------------------------------
+    said = _node("\n".join([
+        "var TELLING = null, BOX = null, STARTED = [], BARS = 0;",
+        "var ROUND_END = {kind: 'round_end', steps: [1, 2]};",
+        "function drawRoundPanel(){}",
+        "function boxDecline(){ return {id: 'box:decline'}; }",
+        "function roundEndAsked(){ return 2; }",
+        "function stopTheBoxClock(){ STARTED.push('stopped'); }",
+        "function startTheBoxClock(seat){ STARTED.push('started ' + seat); }",
+        "function boxClockLeft(){ return 1; }",
+        "function el(tag, cls){ if (cls === 'rpboxclock'){ BARS += 1; BOX.bar = true; }"
+        "  return {}; }",
+        # THE BOX'S BLOCK, WHICH REMEMBERS WHETHER A BAR IS HANGING ON IT.
+        "BOX = {dataset: {box: '1'}, bar: false,"
+        "  classList: {contains: function(){ return BOX.untold; },"
+        "              toggle: function(_, on){ BOX.untold = on; }},"
+        "  querySelector: function(){ return BOX.bar ? {} : null; }};",
+        "var BLOCKS = [{classList: {toggle: function(){}}}, BOX];",
+        "var REC = {querySelectorAll: function(){ return BLOCKS; },"
+        "  querySelector: function(){ return BOX; }};",
+        "var document = {getElementById: function(){ return REC; },"
+        "  querySelector: function(){ return null; }};",
+        _function(tmpl, "roundEndSteps"),
+        _function(tmpl, "toldSoFar"),
+        _function(tmpl, "aTellingHasBegun"),
+        _function(tmpl, "stillTelling"),
+        _function(tmpl, "drawBoxClock"),
+        _function(tmpl, "showWhatHasBeenTold"),
+        "function at(told){ TELLING = {told: told, placed: false, cleared: false,"
+        "   forRound: 1, heldUntil: 0, beat: null, later: []};"
+        "  STARTED = []; showWhatHasBeenTold();"
+        "  return {started: STARTED.slice(), bars: BARS, untold: !!BOX.untold}; }",
+    ]), "({firstBeat: at(1), secondBeat: at(2), thirdCall: at(2)})")
+
+    assert said["firstBeat"]["untold"] is True, said["firstBeat"]
+    assert said["firstBeat"]["started"] == ["stopped"], (
+        "the clock started while the Box's block was still hidden: %s" % said["firstBeat"])
+    assert said["firstBeat"]["bars"] == 0, "a bar was hung under a hidden question"
+    # THE BEAT THAT SHOWS THE BLOCK IS WHAT STARTS IT.
+    assert said["secondBeat"]["started"] == ["started 2"], (
+        "the beat that showed the Box's block did not start its clock: %s" % said["secondBeat"])
+    assert said["secondBeat"]["bars"] == 1, said["secondBeat"]
+    # AND COMING BACK DOES NOT HANG A SECOND BAR.
+    assert said["thirdCall"]["bars"] == 1, (
+        "a second visit hung another clock under the first: %s" % said["thirdCall"])

@@ -4144,7 +4144,10 @@ def test_the_season_stands_behind_the_panel_and_the_scrim_is_the_boards():
     words by leaving the panel's own children unlifted.
     """
     page = TMPL.read_text(encoding="utf-8")
-    at = page.index("function drawRoundPanel(")
+    # THE HEAD IS WHERE THE GROUND IS BUILT. drawRoundPanel used to draw the whole panel; it
+    # picks which of four drawings to use now, and the ground belongs to the one that also
+    # carries the title and the corner.
+    at = page.index("function drawPanelHead(")
     # THE WHOLE FUNCTION AND NOT A WINDOW OF IT. This read the first 2000 characters, which was
     # a measurement of where the line happened to sit rather than of whether it is there: a
     # paragraph added above it pushed the ground out of the window and failed this guard.
