@@ -1458,14 +1458,23 @@ __ORBIT_CSS__
    would read as a thing stuck on top of the board rather than as part of it. */
 .rpanel{position:absolute;display:flex;flex-direction:column;overflow:hidden;
   background:var(--table-ground);outline:1px solid var(--edge);outline-offset:0;
-  padding:12px 16px 11px;font-family:Georgia,serif;gap:12px}
+  padding:6px 16px 6px;font-family:Georgia,serif;gap:12px}
 /* THE RULE SITS UNDER THE TITLE AND NOT ON TOP OF THE RECORD. It carried 9px above it and
    nothing below -- the panel had no gap at all -- so the first two headings ran straight into
    the line and read as though they belonged above it. Reported from a screenshot. The 2 off the
    top and the 12 on the panel put the air where the eye needs it, which is under the rule. */
+/* THE TITLE SITS CLOSE TO ITS RULE, AND THAT IS WHERE THE RECORD'S SPACE CAME FROM.
+   The panel cannot grow -- it ends two pixels above the seat table -- so the room the record
+   needed had to come out of the head. None of it came out of the lettering: ROUND X and the
+   line beside it are the same 13px at the same letterspacing they always were. What went was
+   air. Seven pixels under the text before the rule became two; the panel's own 12 and 11 became
+   6 and 6; and the 13px type was sitting in an 18px line box, so four more were descender space
+   under a heading that has no descenders. Twenty pixels, no smaller type: measured on the
+   reporter's machine the record went from 186 to 206 against the 199 its fullest round needs. */
 .rphead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
-  padding-bottom:7px;border-bottom:1px solid var(--line)}
-.rptitle{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
+  padding-bottom:2px;border-bottom:1px solid var(--line)}
+.rptitle{font-size:13px;line-height:1.05;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--ink)}
 /* AND IT KEEPS THE RIGHT EDGE WHETHER OR NOT THERE IS A SKIP BESIDE IT. The row spreads what it
    holds across the panel's width, which is right for two things and wrong for three: the moment
    the Skip appeared it put this sentence in the MIDDLE of the panel, and when the telling ended
@@ -1525,10 +1534,14 @@ __ORBIT_CSS__
    before starting the right, so the steps stay in the book's order down and then across. The
    balanced default would reflow the split every time a line appeared, and the eye reads that as
    the panel rearranging itself mid-sequence.
-   AND IT CLIPS RATHER THAN SPILLS. The panel is cut to the Alms table's 247 and cannot grow; an
-   overflowing multicol opens a THIRD column off the right edge, which looks like a layout bug
-   rather than a full panel. The guard drives the fullest states a round end has. */
-.rprec{flex:1 1 auto;min-height:0;overflow:hidden;columns:2;column-gap:26px;column-fill:auto}
+   TWO BOXES AND NOT A MULTICOL, WHICH IS THE WHOLE POINT. `columns:2` on a box that cannot grow
+   does not stop at two: when the blocks will not fit it opens a THIRD column off the right edge
+   and `overflow:hidden` cuts it away, taking the fifth block -- and the question in it, and the
+   only thing there is to press -- with it, silently. Reported from a played game. Two built
+   boxes have nothing left to decide, and `drawTheRecord` puts steps 1 to 3 in the first and 4
+   and 5 in the second, every round, so the columns never re-split as a record fills out. */
+.rprec{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;gap:26px}
+.rpcol{flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
 /* TEN AND NOT THIRTEEN, WHICH IS THE WORST RECORD THIS PANEL CAN BE HANDED, MEASURED.
    A block draws one line per part that SPOKE, so the record's depth is a small countable set and
    the deepest of them is a season end with the cap, a Confession Box resolved, the marker
@@ -1539,8 +1552,16 @@ __ORBIT_CSS__
    10 holds the worst case with a pixel to spare.
    A FIXED NUMBER AND NOT A MEASUREMENT. The panel could measure itself and tighten only when it
    had to, which would leave the common record untouched -- and would also mean the board looked
-   different on the rounds that matter most. One gap, every round. */
-.rpblock{break-inside:avoid;padding:0 0 10px 10px;border-left:2px solid transparent}
+   different on the rounds that matter most. One gap, every round.
+   SEVEN AND NOT TEN, AND THE REASON THE OLD NUMBER WAS NOT ENOUGH IS THE LESSON. Ten was
+   measured to hold the worst record "with a pixel to spare", and a pixel is not a margin across
+   machines: the same page at the same window size, Georgia a shade taller on macOS than in the
+   browser it was measured in, and the fifth block went over the edge. The columns are built now
+   rather than flowed, so an overflow can no longer hide itself in a third column -- but it would
+   still clip. Measured at a FULL TABLE on the machine this was reported from, which is the worst
+   case and was never the one measured: at 7 the deepest column needs 193 of 203. Ten pixels of
+   margin, not one. */
+.rpblock{break-inside:avoid;padding:0 0 7px 10px;border-left:2px solid transparent}
 .rpbhead{display:block;font-size:11px;letter-spacing:.13em;text-transform:uppercase;
   color:var(--line);line-height:1.35}
 .rpbhead i{font-style:normal;color:var(--dim);margin-right:7px}
@@ -1579,9 +1600,15 @@ __ORBIT_CSS__
 /* ONE BUTTON PER LEGAL ANSWER, each saying what it does. A question that enumerated its own
    answers would have to be rewritten the day a Box can be hired two ways; a row of answers grows
    a button instead. */
-.rpasks{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px}
+/* FOUR SEATS FIT ON ONE LINE, WHICH IS WHY THESE ARE NARROWER THAN THEY LOOK LIKE THEY NEED
+   TO BE. "Who starts the next round" offers one press per seat, so this row is two buttons at a
+   two-player table and FOUR at a full one -- and at 9px of side padding the fourth wrapped to a
+   second line, which costs the column 27px it does not have. Measured at a full table on the
+   machine this was reported from: wrapped, the last block needs 226 of 203; on one line it
+   needs 199. The row still wraps if it ever has to; it no longer has to. */
+.rpasks{display:flex;flex-wrap:wrap;gap:5px;padding-top:5px}
 .rpasks button,.rpskip{font-family:Georgia,serif;font-size:12px;color:var(--dim);
-  background:#1b1915;border:1px solid var(--edge);border-radius:3px;padding:3px 9px;
+  background:#1b1915;border:1px solid var(--edge);border-radius:3px;padding:3px 6px;
   cursor:pointer}
 .rpasks button:hover{color:var(--ink);border-color:var(--line)}
 .rpasks button.yes{background:#2e2718;color:var(--ink);border-color:var(--line)}
@@ -7944,10 +7971,45 @@ function drawPanelHead(box, showing){
 // AND THE UNTOLD ONES HIDDEN RATHER THAN LEFT OUT -- see drawRoundBlock. Five blocks split into
 // two columns, so building them as they are told would re-split the columns on every beat and
 // the eye would read the panel rearranging itself rather than a round end being told.
+// TWO COLUMNS, BUILT, AND THERE CAN NEVER BE A THIRD.
+//
+// CSS MULTICOL WAS DECIDING THIS AND IT COULD DECIDE WRONG WITHOUT SAYING SO. `columns:2` on a
+// box that cannot grow does not stop at two: when the blocks will not fit it opens a third
+// column off the right edge, which `overflow:hidden` then cuts away. The block is drawn, told,
+// `visibility:visible`, and nowhere on screen -- and the last block is the one holding the
+// question, so the press goes with it. Reported from a played game as the board freezing after
+// Decline: four steps of five, no Skip, nothing to press, and every check the page could make
+// of itself said the panel was fine.
+//
+// WHY IT ONLY BIT NOW. The gap between blocks was measured so the worst record fits two
+// columns "with a pixel to spare". A pixel is not a margin across machines: the same page, the
+// same window size, Georgia a shade taller on macOS than in the Linux browser it was measured
+// in, and the fifth block goes over the edge. Measured on the reporter's own machine: the
+// right-hand column needed 199 where it had 186.
+//
+// SO THE SPLIT IS NOT A LAYOUT OUTCOME, IT IS A RULE. Steps 1 to 3 on the left, 4 and 5 on the
+// right, always, whatever the round holds. Two containers exist and a third cannot: the browser
+// has nothing left to decide. The left column keeps its empty space on the rounds where no
+// season ends, deliberately -- Season End's text grows when a season does end and that room has
+// to be standing there waiting for it, and a panel that re-split itself to use the gap would
+// move every line on the board from one round to the next.
+var RECORD_COLUMNS = [3, 2];
+
+function recordColumnFor(index){
+  return index < RECORD_COLUMNS[0] ? 0 : 1;
+}
+
 function drawTheRecord(box){
   var rec = el("div", "rprec", null, box);
   rec.id = "roundrec";
-  roundEndSteps().forEach(function(step, i){ drawRoundBlock(rec, step, i); });
+  var columns = RECORD_COLUMNS.map(function(_, n){
+    var side = el("div", "rpcol", null, rec);
+    side.dataset.column = String(n);
+    return side;
+  });
+  roundEndSteps().forEach(function(step, i){
+    drawRoundBlock(columns[recordColumnFor(i)] || columns[columns.length - 1], step, i);
+  });
 }
 
 // WHICH OF THE FOUR THINGS THIS PANEL HOLDS, AND NOTHING ELSE.
