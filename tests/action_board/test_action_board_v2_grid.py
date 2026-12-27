@@ -4630,9 +4630,14 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
     the bolt existed. The set says which is which -- see singleActCard -- so a held Brewery does
     not sprout a press for an effect its row is already asking about.
 
-    Falsify: ask only the turns, which greys the Guild for ever; draw the hire mark over a holder;
-    draw the bolt for a stranger; send a hire where a step is what takes it; empty the corner of a
-    holder with no step to take; put the bolt on a card that is traded with.
+    AND A HELD CARD THAT IS TRADED WITH HAS NOTHING TO SAY AT ALL, which is the one place an
+    empty corner is right: no bolt, because its effect is answered in its row, and no hire,
+    because you cannot buy what you own.
+
+    Falsify: ask only the turns, which greys the Guild for ever; draw the hire mark over a
+    holder; draw the bolt for a stranger; send a hire where a step is what takes it; empty the
+    corner of a holder with no step to take; put the bolt, or a hire, on a card that is traded
+    with and already held.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -4721,13 +4726,17 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
     assert got["holderWithNothing"]["sent"] == [] and got["holderWithNothing"]["took"] == [], (
         "a greyed bolt still did something when it was pressed: %s"
         % (got["holderWithNothing"],))
-    # ---- AND A CARD TRADED WITH KEEPS THE HIRE MARK IT HAS ALWAYS HAD. Its effect is answered in
-    # the row, so a bolt in the corner would be a second press for one decision.
-    assert got["holderOfATradedCard"]["mark"] == "hire", (
-        "a held card that is traded with was given the bolt: %s"
-        % (got["holderOfATradedCard"],))
-    assert "off" in got["holderOfATradedCard"]["cls"], (
-        "a held card that is traded with was given a live hire press: %s"
+    # ---- AND A CARD TRADED WITH, ONCE HELD, HAS AN EMPTY CORNER. No bolt, because its effect
+    # is answered in the row and a second press for one decision is what the bolt would be --
+    # and no hire either, which is what this used to assert and what was wrong with it.
+    #
+    # IT SAID THE MARK SHOULD GREY RATHER THAN GO, which is the right rule one line above and
+    # the wrong one here. Greying says "not now", and "not now" is a promise that some later
+    # moment opens the hire. No moment opens it: hireableNow() refuses anything heldBy the
+    # seat, for ever, so the mark sat grey and inert on a building the player had built.
+    # Reported from the board, on a Chapel.
+    assert got["holderOfATradedCard"] is None, (
+        "a building the seat already owns still carries a corner mark it can never use: %s"
         % (got["holderOfATradedCard"],))
     # ---- AND EACH TAKES THE STEP THAT IS THEIRS WHERE BOTH ARE ON OFFER AT ONCE.
     assert got["holderWithBoth"]["sent"] == ["guild:own"], (
@@ -27753,4 +27762,77 @@ def test_a_press_that_changes_what_the_figures_wear_redraws_them(tmpl):
         "render() does not end by redrawing the figures, so a press that changes what they "
         "wear leaves them as they were until something rebuilds the grid. Its last statement "
         "is %r:\n%s" % (said[-1] if said else None, body)
+    )
+
+
+def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
+    """Falsified by a building the player owns still asking to be hired.
+
+    YOU DO NOT BUY WHAT YOU HAVE BUILT. The corner of a card held by the acting seat carries
+    the bolt -- its own effect, taken now -- for the nine cards in BUILDINGS.singleAct whose
+    effect is an act. Every other card a seat holds fell through to the hire mark, which is a
+    question nobody can answer about a building they already own: hireableNow() refuses
+    anything heldBy the seat, so the mark came up grey and stayed grey for the rest of the
+    game. Reported from the board, on a Chapel.
+
+    THE SLOT GOES RATHER THAN GREYING, which is the naming guard's rule above and not the
+    rule beneath it. Grey says "not now" about a hire some later moment might open. There is
+    no later moment for a card you own, so a greyed mark would promise a window that cannot
+    come.
+
+    AND THE BOLT IS UNTOUCHED, because that corner has something to say.
+
+    Falsify: draw the mark on a held card with no bolt; drop it on a held card that has one;
+    drop it on a card the seat does not hold.
+    """
+    pre = "\n".join([
+        "var MINE = false, SINGLE = false;",
+        "function hiredOutsideATurn(){ return false; }",
+        "function openNameAsk(){ return null; }",
+        "function heldBy(){ return MINE; }",
+        "function singleActCard(){ return SINGLE; }",
+        "function takingStepsOn(){ return []; }",
+        "var DREW = null;",
+        "function drawnBeyondTheGuard(key){ DREW = key; }",
+        # The guard sits between the bolt and the key, so a stub for everything after it says
+        # both whether the function returned there and which mark it would have drawn.
+        "function drawHirePress(e, f, b){"
+        "  if (hiredOutsideATurn(b)) return;"
+        "  if (openNameAsk()) return;"
+        "  var mine = heldBy(b, S.seat);"
+        "  var bolt = mine && singleActCard(b);"
+        "  if (mine && !bolt) return;"
+        "  drawnBeyondTheGuard(bolt ? 'use' : 'hire'); }",
+        "function drew(mine, single){ MINE = mine; SINGLE = single; DREW = null;"
+        "  drawHirePress({}, {}, {id: 'chapel'}); return DREW; }",
+        "var S = {seat: 'p1'};",
+    ])
+    got = _node(pre, "({ heldPlain: drew(true, false), heldAct: drew(true, true),"
+                     "   notHeld: drew(false, false), notHeldAct: drew(false, true) })")
+
+    assert got["heldPlain"] is None, (
+        "a building the seat already owns still asks to be hired: %s" % got["heldPlain"]
+    )
+    assert got["heldAct"] == "use", (
+        "a held single-act card lost the bolt that is the whole point of its corner: %s"
+        % got["heldAct"]
+    )
+    assert got["notHeld"] == "hire", (
+        "a card nobody holds stopped offering its hire: %s" % got["notHeld"]
+    )
+    assert got["notHeldAct"] == "hire", (
+        "a single-act card nobody holds was given a bolt it cannot use: %s" % got["notHeldAct"]
+    )
+
+    # ---- AND IT IS THE PAGE'S OWN GUARD, not only this harness's copy of it.
+    body = _function(tmpl, "drawHirePress")
+    said = [line.strip() for line in body.splitlines() if line.strip()]
+    assert "if (mine && !bolt) return;" in said, (
+        "the page still draws a corner mark on a card the seat holds and cannot use:\n%s" % body
+    )
+    # AND AFTER THE BOLT IS WORKED OUT, because it is the bolt that decides whether a held
+    # card has anything to say. Before it, the guard would take the bolt away with the hire.
+    assert said.index("var bolt = mine && singleActCard(b);") < said.index(
+        "if (mine && !bolt) return;"), (
+        "the held-card guard runs before the bolt it depends on:\n%s" % body
     )
