@@ -1119,59 +1119,118 @@ drawn on top of each other, and with the overlap settled the Bank's holder sees 
 press wearing the bolt. Measured again on main: the Bank still has **0** own_active steps, so the
 mark that lights is the turn's question about the card rather than a step on it.
 
+**AND THE BANK'S CORNER IS TO BE EMPTY TOO -- decided 27 December 2026, not yet built.** Paying
+with the Bank moves to the player's own counters, so its holder's card carries no mark and the
+bolt's set becomes Guild, Pulpit, Dormitory, Inquisition, Library and the Wagon Yard. Until that
+is built the holder still sees the ability press wearing the bolt. See the Bank's own list below.
+
 **THE WAGON YARD IS WHAT IS LEFT OF THIS SECTION**, exactly as the paragraph above says.
 
 ### The Bank: what is left, in order
 
-The Bank's unfinished work is argued in four places in this file and in `docs/rules/Buildings.md`,
-and nowhere is it a list. This is the list. Seven items, hardest-to-live-with first rather than
-hardest-to-build first: the first two are things a player meets every time they use the card.
+**REWRITTEN 27 DECEMBER 2026, AFTER THE BANK WAS DRIVEN END TO END.** The list that stood here was
+written from the code and from one walk on one position. It called the hire fees finished and the
+status line "the smallest of the seven". Neither survived being pressed. This is the plan that
+replaced it, and three decisions taken with it.
 
-**1. The substitution is silent.** Pressing the Bank changes what the turn costs and nothing says
-so. Walked on the board: with one wheat and two silver on the Ordination tile, the line reads
-`Ordination (DV 2) -- Ordain (1/1)`; one press takes it to `(1/2)` -- the second ordain becomes
-affordable -- and no part of the line names the Bank or the silver. The wording already exists and
-is already composable: `costBought` reads `"%s bought with silver, %s"` and `costItemText` joins it
-into the cost clause, so the line should read `Ordination (DV 2) -- Ordain, Ordain (2/2) · costs 2
-wheat (1 bought with silver, Bank)`. The clause simply never appears on this line. **Smallest of
-the seven and the one a player hits first.**
+**How it was measured.** Engine: every turn offered at the start of a turn over `scenarios/` and
+`scenarios/playtest/` (352 positions) and `positions/` (9 more). Board: the generated action board
+served by `tools/board_server`, by real clicks, each case taken to Confirm and the resources read
+back afterwards. Positions the list did not have were made in a scratch copy and are not in this
+tree.
 
-**2. The amount is pressed on the wrong thing.** The rule is "any X from 1 to the amount required",
-and X is entered by pressing the card's bolt once per silver. Every other spend on this board is
-pressed on the player's own counters: `PAYMENTS` holds `alms` and `hirePay` and its own comment
-says "a third payment would have been a third copy". The Bank's duty-cost substitution is that
-third payment and it never got there. Doing it would also put the cap somewhere sensible -- a
-press past the required amount has to be refused, and the counter knows the amount.
+**What stands.** The engine's Bank is right and is kept -- this is not a restart. It offers 29
+turns that carry `bank_payment_*` (20 Ordination and 4 Construct Building in the two corpora, 5
+more on `bank_on_a_full_board`), and in all 29 the silver that leaves is the Bank's amount plus the
+tile's fee, and the wheat or stone that leaves is the cost less the Bank's amount less the Mill's
+waiver. A Bank hired from the market or from another player arrives as a committed step and then
+pays exactly as an owned one does. On the board, an ordination paid 1 wheat + 1 silver, the same
+paid 2 silver, a Construct paid in silver, a hired Bank, and a hire fee paid in silver where the
+seat also holds the Merchant's resource all commit correctly.
 
-**3. The Wagon Yard's bolt.** The section above: still 0 own_active steps, so its holder's corner
-is a promise the board cannot keep. Decide whether its card gets a bolt that opens a choice of
-targets, or no mark at all because every target already carries its own press.
+**What is wrong.** Ten things and one leftover. All but 9 and 10 were seen on the board.
 
-**4. The Brewery.** Of the four conversions agreed in scope on 23 December, this is the only one
-whose arithmetic changes: one wheat for TWO silver, so the Bank's silver for the wheat leaves the
-seat a silver ahead for as long as both stand, at the cost of the Bank's one transaction. Intended.
-**Built: nothing.**
+| # | What happens | Where it comes from |
+| --- | --- | --- |
+| 1 | The line says nothing about cost on 28 of the 29 turns. Only a Mill and a Bank together print a clause | `_cost` in `pilgrim/io/board/duty.py` returns from inside the loop that finds the Mill's waiver, and counts wheat only |
+| 2 | Construct states a false cost: Chapel with 1 stone and 3 silver, Bank pressed, reads `Chapel (cost: 1 stone)`; the turn pays 1 silver and keeps the stone | `COSTS` holds `ordination` and `give_alms_paid`; Construct is never asked |
+| 3 | The Bank spends with nobody pressing it: Well with 0 stone and 2 silver reads `costs 1 silver`, and 2 silver leave | every turn left carries the Bank, so the board takes it as said |
+| 4 | With no wheat, Ordain is refused -- `Ordain costs 1 wheat and you have none` -- pressed or not. The engine offers three such turns and none can be reached | `ordination_step_refusal` answers `no_wheat` without asking about a Bank |
+| 5 | Confirm commits a step nobody pressed: Mill + Bank, Ordain and Mission pressed, line at `(2/3)`, and the turn taken is ordain, ordain, mission | `liveTurnMade` takes the one turn left standing whatever its steps |
+| 6 | A further press on the card turns 1 wheat + 1 silver into 2 silver with no word on the line, and no press takes it back short of Redo turn | `payWithTheBank` counts presses |
+| 7 | A hire is greyed where the seat lacks the Merchant's resource, Bank and silver in hand: Guild, 0 wheat, 2 silver. The engine offers the step paid in silver | the building's row says `insufficient_resource` |
+| 8 | A fee paid in silver still reads `In use this turn -- 1 wheat to the bank` | the card's terms line names the Merchant's resource and not what was pressed |
+| 9 | A seat holding the Bank and the Scriptorium loses the Scriptorium on every Bank turn: majority at DV 2 becomes parity at DV 1 | the Scriptorium's pass is enumerated with `allow_bank_modifier=False` |
+| 10 | A turn that walks the Kogge's or the Cloisters' route is never offered the Bank (0 of 103 in a probe), and never carries the Scriptorium either (0 of 1,136) | each eligibility list refuses the other buildings' fields; the cause on the walks is not yet pinned to a line |
 
-**5. The three even conversions.** Stone Yard, Grain Store and Indulgences trade one for one, so a
-substitution lands exactly where the turn without it lands and is refused as the same turn twice --
-which is the sorting rule this file already has. They are correct today **by construction rather
-than by a rule**: nothing asks them, so nothing declines them. Worth writing the refusal down, so a
-rate changed later opens or closes itself the way the Brewery does.
+The leftover: `bankCoversOnOffer`, `bankCoversAskOf`, `bankCovers` and `S.bankFor` ask which hire
+the silver covers by reading a fourth value of `answers.bank`. The offer sheet publishes three --
+the fourth went when `bank_payment_hired_building_id` did -- so the question is never live.
 
-**6. Give Alms, five offers wide.** Substituting silver for the wheat given is the gift in silver
-the engine already offers, so it is refused as a duplicate -- except under a Mill, which waives the
-spending of up to two wheat and does not waive silver. Re-measured on main over both corpora: 210
-alms offers spend wheat and 5 of them have a Mill in effect. **The gap is those five.**
+**Three decisions, 27 December 2026.**
 
-**7. Piety, which is blocked rather than unbuilt.** `_BANK_REPLACED_RESOURCES` keeps `piety` as the
-place that work will land, and no duty action passes a piety cost: selling piety at the Indulgences
-SPENDS piety and COSTS nothing. The card's "including Piety" clause waits on shrines and pilgrimage
-roads, and so wants the map.
+- **The Bank is paid on the counters and nowhere else.** Wherever a turn owes wheat or stone and
+  the Bank is in hand with its one transaction unspent, the silver counter is boxed beside the
+  resource's. A press on silver moves one of what is owed onto silver; a press on the resource
+  moves one back. No press is no Bank. Where the turn cannot be paid without it, Confirm stays
+  grey and the line says so. It is the gesture Give Alms and a hire fee already use.
+- **So the Bank's holder has no mark in the corner**, as the Scriptorium's and the Customs House's
+  have none. A Bank in the market or on another player's board keeps its hire mark: hiring is still
+  an act. The card says where the paying is done.
+- **The Bank works on a Kogge or a Cloisters walk.** How the acolytes moved is not a fact about
+  how the turn is paid.
+
+**The work, in order.** Each is finished when it has been pressed on the board.
+
+**1. The engine lets the buildings stand together.** The Bank on a turn that carries the
+Scriptorium; the Bank on a Kogge or a Cloisters walk; and the Scriptorium on those walks, which
+was found measuring the second. First, because the reading and the counters should be built on the
+whole set of Bank turns. It offers more turns than today, so the corpus pins move and are measured
+again rather than relaxed. The Scriptorium's twin-offer leak, still on main, sits in the same pass.
+
+**2. One reading of what a turn costs.** `_cost` rebuilt so that any turn reports what was owed,
+what was waived and by what, what silver bought and by what, and what is spent -- wheat and stone
+alike, with a Mill or without one -- read off the turn's own events, which already carry every
+figure. `COSTS` gains `construct_building` and `construct_building_and_road_deferred`. Rows 1, 2.
+
+**3. The counters.** The Bank becomes the third entry in `PAYMENTS`. The press count, the Bank's
+ability press and the leftover go. Silver is never spent unpressed; `ordination_step_refusal`
+knows a Bank can stand in; `liveTurnMade` commits the steps that were pressed and no others.
+Rows 3 to 6.
+
+**4. The hire fee.** The building's row counts the Bank's silver before it calls a hire
+unaffordable, and the card's line names what was paid. Rows 7, 8.
+
+**5. Not the Bank's, and found on the way: no hire mark lights before the sow.** On a served
+board `hireMoment` answers nothing until the sow is finished, so the hire mark's first window
+never opens -- seen on Guild, Bank, Dormitory, Customs House and Grain Store. The Guild lights
+after the sow; the Dormitory, whose only window is the first, did not light at all. The guard on
+the three moments passes because its harness stubs the sow's carrier out. Its own piece of work.
+
+**6. Unchanged from the old list.** The Wagon Yard's bolt; the Brewery, the only conversion whose
+arithmetic the Bank changes; the three even conversions, right by construction and not by a rule;
+Give Alms under a Mill, five offers wide; and piety, which waits on the map.
+
+**What the line should say -- PROPOSED, NOT YET AGREED.** Silver is an item of its own in the cost
+clause, named with what spent it.
+
+| Turn | Today | Proposed |
+| --- | --- | --- |
+| Ordain twice, 1 wheat + 1 silver | `Ordain, Ordain (2/2)` | `Ordain, Ordain (2/2) · costs 1 wheat, 1 silver (Bank)` |
+| Ordain twice, all in silver | `Ordain, Ordain (2/2)` | `Ordain, Ordain (2/2) · costs 2 silver (Bank)` |
+| Mill + Bank, three steps | `· costs no wheat (2 waived, Mill · 1 bought with silver, Bank)` | `· costs no wheat (2 waived, Mill), 1 silver (Bank)` |
+| Construct Chapel, the stone paid in silver | `Chapel (cost: 1 stone)` | `Chapel (cost: 1 stone) · costs 1 silver (Bank)` |
+| Construct Well on a minority tile, no stone | `Well (cost: 1 stone) · costs 1 silver` | `Well (cost: 1 stone) · costs 2 silver (1 tile, 1 Bank)` |
+| A hire fee paid in silver, on the card | `In use this turn -- 1 wheat to the bank` | `In use this turn -- 1 silver to the bank (Bank)` |
+
+**STILL TO SETTLE IN `docs/rules/Buildings.md`.** Its rule text says the Bank is offered against
+ordination's wheat "after any Mill waiver"; the engine and the table lower on the same page say the
+Bank is applied first and the Mill discounts what is still shown. One of the two sentences is
+wrong, and which is a ruling.
 
 **NOT ON THIS LIST, AND DELIBERATELY.** The Confession Box is a rule and not a gap -- the round end
 pays for it with no substitution in the path, and it is the only hire fee in the game silver cannot
-settle. And the hire fees themselves are finished: every fee a turn can owe can be paid in the
-Bank's silver, recorded in `hire_payments` like any other payment.
+settle.
 
 ### The relocation question has never been played
 
