@@ -561,7 +561,15 @@ class Session:
         # `round_end_events`. Asked of the phase the decision landed in rather than of the events
         # it emitted: "is the game still inside the sequence" is what the question means, and a
         # decision in the middle of one emits nothing a test of the events could recognise.
-        if self.state.phase in _SEQUENCE_PHASES:
+        #
+        # AND A FINISHED GAME IS STILL STANDING IN THE LAST ONE. The fourth season end is the
+        # ship coming back to the site it was set up on after the final round, and nothing
+        # follows it: no next round to advance to, no merchant to move, no start player to
+        # name. So the game stops in whatever phase it was already in rather than pausing in
+        # either of the two above, and asked by phase alone this threw the sequence away at
+        # the moment it finished -- the board narrated the first three season ends and went
+        # silent on the one that ends the game, with every event emitted and nothing kept.
+        if self.state.phase in _SEQUENCE_PHASES or self.state.game_over:
             self._round_end_events = self._round_end_events + self._last_events
         else:
             self._round_end_events = ()

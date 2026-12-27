@@ -1789,6 +1789,11 @@ __ORBIT_CSS__
    the pale seat and darkening converges it on the dummies' grey: at 45% they are five
    units apart, which is one colour to the eye, and a seat's own figures reading as
    nobody's is worse than the signal is worth. Measured, not guessed. */
+/* THE SCORING STANDS WHERE THE RECORD DID, in the same frame and on the same ground, so
+   the change a player sees at the end of a game is the heading and what is under it
+   rather than a panel arriving. */
+.rpscore{display:flex;align-items:center;justify-content:center;min-height:0}
+.rpsoon{font-size:12px;letter-spacing:.06em;opacity:.72;text-align:center}
 .fig.carried > .robe,.fig.carried > .shade{filter:brightness(.66)}
 .fig.ghost > .robe,.fig.ghost > .shade{opacity:.42}
 .fig.ghost > .over{opacity:.34}
@@ -3688,7 +3693,21 @@ function statusLine(){
 // of every game do nothing -- driven on a real board, which is how this was found -- and the
 // opening is exactly when somebody wants to read what the buildings do.
 var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",
-    PANEL_FACTS = "facts";
+    PANEL_FACTS = "facts", PANEL_SCORING = "scoring";
+
+// AND WHETHER THE GAME'S LAST SEQUENCE HAS FINISHED BEING TOLD.
+//
+// THE RECORD GIVES WAY TO THE SCORING, AND NOT AT ONCE. "4. Game End" is the last thing the
+// sequence says and it is worth a beat on its own -- swapping the panel the instant it lit
+// would show the player a heading they never read. One beat later the panel stops being a
+// record of the round and becomes the scoring of the game.
+//
+// A FLAG AND NOT A PHASE, because the game is over in both halves of this: the position
+// cannot tell the second before the swap from the second after it, and only the board knows
+// which, having been the thing that waited.
+var SCORING_SHOWN = false;
+var SCORING_DUE = null;
+var SCORING_BEAT = 1000;
 
 // AND THE BOX THAT PANEL FILLS, asked rather than stored because the free column is a build
 // input and moves with the sliders. The card is drawn into this and measured against it, which
@@ -3704,6 +3723,7 @@ function panelBox(){
 }
 
 function panelShowing(){
+  if (SCORING_SHOWN) return PANEL_SCORING;
   if (roundEndHasSteps() && ROUND_END.kind !== "setup") return PANEL_RECORD;
   if (BUILDING_SEL !== null) return PANEL_CARD;
   return roundEndHasSteps() ? PANEL_OPENING : PANEL_FACTS;
@@ -7705,12 +7725,66 @@ function roundEndRound(){
 
 // THE WHOLE OF IT TOLD, WITHOUT TELLING IT AGAIN -- every block shown, the figure down, the track
 // clear, and nothing on the board moved, because the board is already where the position put it.
+// WHETHER THE RECORD ON THE PANEL IS THE ONE A GAME ENDS WITH, which is the engine's own word
+// for it rather than a phase the board matched: a finished game sits in whatever phase it was
+// in, and the reading is the only thing that says the sequence was the last one.
+function theGameEnded(){
+  return !!(ROUND_END && ROUND_END.kind === "game_end");
+}
+
+// THE PANEL BECOMES THE SCORING, which is a redraw and not a new panel: the box, the ground and
+// the frame are the ones that were already there, so the change a player sees is the heading
+// and what stands under it.
+function showTheScoring(){
+  SCORING_DUE = null;
+  SCORING_SHOWN = true;
+  // AND THE TELLING IS FINISHED RATHER THAN LEFT RUNNING UNDER IT. The record it belonged to
+  // is off the panel, so there is nothing left to tell -- and a Skip offering to hurry a
+  // sequence that is not on screen was exactly what stood in the corner before this line.
+  // Said here rather than drawn around in the head: the control asks one question, "is there
+  // anything to skip", and the honest answer at the scoring is no.
+  if (TELLING) TELLING.told = TELLING.of;
+  stopTelling();
+  drawRoundPanel();
+}
+
+// AND THE BEAT IS SET FROM THE DRAW RATHER THAN FROM THE LAST BEAT OF THE TELLING.
+//
+// IT WAS SET WHERE THE TELLING RUNS OUT, which is one of the places a telling ends and not the
+// only one -- a press that ends the game finished down another, and the panel sat on "4. Game
+// End" for good. Asked at the draw it cannot be missed: every path that finishes a telling
+// draws the panel afterwards, which is the whole point of drawing it.
+//
+// ONCE, AND NOT ONCE PER DRAW. The board redraws for reasons of its own while the beat runs,
+// and a timer restarted by each of them would wait a second after the LAST redraw rather than
+// after the block was shown.
+function theScoringIsDue(){
+  if (!theGameEnded() || SCORING_SHOWN || SCORING_DUE !== null) return;
+  // NOT BEFORE THE SEQUENCE HAS BEEN TOLD, AND "NOT YET STARTED" IS NOT "FINISHED".
+  //
+  // THIS WAS WRONG AND A PLAYER CAUGHT IT. The test was `stillTelling()` alone, which is
+  // false in two opposite situations: a telling that has run out, and one that has not begun.
+  // The draw that lays the record out happens BEFORE the first beat, so the clock started
+  // there -- and a second later, with block 1 the only one on screen, the scoring replaced
+  // the record. Reported as "I only see 1. flash by", which is exactly what it does.
+  //
+  // SO BOTH HALVES ARE ASKED. A telling has to have begun and to have finished, and the gap
+  // between those is the six seconds the sequence takes to tell itself.
+  if (!aTellingHasBegun() || stillTelling()) return;
+  SCORING_DUE = setTimeout(showTheScoring, SCORING_BEAT);
+}
+
 function roundEndStandsTold(){
   var it = TELLING || beginTelling(roundEndRound());
   stopTelling();
   it.told = roundEndSteps().length;
   it.placed = true;
   it.cleared = true;
+  // AND A GAME THAT ENDED IS NOT SCORED FROM HERE, THOUGH IT WAS TRIED. Setting the scoring
+  // up at once looked right for a board reopened on a finished game and was wrong for the
+  // press that ends one: this is the path BOTH take, so the record went by unseen and "4.
+  // Game End" was never on screen at all. The beat set from the draw covers both, and the
+  // cost is that a reopened game shows the last record for a second first.
   drawRoundPanel();
   drawGrid();
 }
@@ -7857,6 +7931,11 @@ function tellNextStep(){
     if (TELLING) TELLING.told = TELLING.of;
     showWhatHasBeenTold();
     drawGrid();
+    // AND ASKED HERE AS WELL AS AT THE DRAW, BECAUSE THE TELLING ENDS WITHOUT ONE. The last
+    // beat reveals the block it has just told by toggling a class -- there is no redraw to
+    // notice that the sequence has run out, so the draw alone never asks again and the panel
+    // sat on "4. Game End" for good. Both ask; `SCORING_DUE` is what keeps it to one clock.
+    theScoringIsDue();
     return;
   }
   var step = steps[TELLING.told];
@@ -8071,7 +8150,8 @@ function drawPanelHead(box, showing){
   // a round counter of its own: one fact, one home, and the state is what the panel is DOING
   // with that round, which is what the corner says now.
   var head = el("div", "rphead", null, box);
-  el("span", "rptitle", null, head).textContent = panelTitle(showing === PANEL_OPENING);
+  el("span", "rptitle", null, head).textContent =
+    showing === PANEL_SCORING ? "End Game Scoring" : panelTitle(showing === PANEL_OPENING);
   // AND THE CORNER CARRIES THE SEASON'S CLOCK WHILE THE ROUND IS PLAYED AND THE STATE WHILE IT
   // IS TOLD. The two never want the line at once: a round end being recounted has no use for
   // how many rounds the season has left, and a round being played is not an end of round.
@@ -8079,7 +8159,11 @@ function drawPanelHead(box, showing){
   // THE OPENING IS NOT A ROUND END EITHER, though it is drawn from steps like one, so it keeps
   // the clock: how far the season has to run is true of a game from the moment it is dealt.
   var when = el("span", "rpwhen", null, head);
-  when.textContent = showing === PANEL_RECORD ? "End of round" : seasonSentence();
+  // AND THE CORNER SAYS NOTHING OVER THE SCORING. It carries the season's clock while a round
+  // is played and the state while one is told; a finished game has no rounds left to count
+  // and is not a round being ended, so both of its sentences are about a game that is over.
+  when.textContent = showing === PANEL_SCORING ? ""
+                   : showing === PANEL_RECORD ? "End of round" : seasonSentence();
   // AND THE WAY PAST THE TELLING, BESIDE IT, while there is telling left to be past.
   if (stillTelling()){
     var skip = el("button", "rpskip", null, head);
@@ -8164,7 +8248,27 @@ function drawRoundPanel(){
     drawStandingFacts(el("div", "rprest", null, box));
     return;
   }
+  if (showing === PANEL_SCORING){
+    drawTheScoring(box);
+    return;
+  }
   drawTheRecord(box);
+  // AND WHETHER THIS RECORD IS THE LAST ONE A GAME DRAWS, asked after it is drawn so the block
+  // the beat is for is on screen before the clock starts.
+  theScoringIsDue();
+}
+
+// WHAT THE SCORING SHOWS, WHICH IS NOTHING YET AND SAYS SO.
+//
+// THE FRAME COMES FIRST AND THE FIGURES AFTER IT. What a game is scored on -- the Alms table,
+// the pilgrimage, what each seat built -- is a design question still open, and a panel that
+// guessed at rows would have to be unpicked to put the real ones in. So this is the heading,
+// the space under it, and one line admitting that the rest is not built: the same thing the
+// board does everywhere else it can draw the question but not yet the answer.
+function drawTheScoring(box){
+  var into = el("div", "rprest rpscore", null, box);
+  var line = el("div", "rpsoon", null, into);
+  line.textContent = GEO.lines.scoringToCome;
 }
 
 // WHAT THE PANEL IS ABOUT, WHICH IS A ROUND AND NOT A STATE.

@@ -116,17 +116,41 @@ THE_POSITIONS: tuple[Position, ...] = (
         "runs. For the Decline and Use buttons, the clock, and what the panel does after.",
         file="confession_box_on_a_full_board.json", presses=2,
         lands_on="start_player_confession"),
+    # THE FOUR SEASON ENDS, AND THERE ARE EXACTLY FOUR. A season ends when a round moves the
+    # ship onto a Pilgrimage Site, and the fourth is the ship arriving back at the site the
+    # game was set up on after the last round -- so the fourth season end IS the end of the
+    # game, and the position that used to be called "the last round of a game" was this one
+    # wearing another name. See the game-end branch in `transition` for the rule.
+    #
+    # ONE GAME, PLAYED FORWARD. All four are the same table at rounds 9, 14, 22 and 26, the
+    # later three reached by playing the first one on rather than by editing a round number
+    # into a state -- an alms track, a ship and a set of holdings that agree with each other
+    # is the point of them, and hand-set timing agrees with nothing.
     Position(
-        "season_end", "A season is about to end",
-        "The last turn of the last round of a season, taken, with End Turn still to press. "
-        "Press it and the whole round end runs in front of you, Season End included.",
+        "season_end", "Season 1 is about to end",
+        "The last turn of the last round of the first season, taken, with End Turn still to "
+        "press. Press it and the whole round end runs in front of you, Season End included.",
         scenario="alms_season_end_unique_leader_001", presses=1,
         lands_on="end_turn"),
     Position(
-        "last_round", "The last round of a game",
-        "The final pilgrimage round, two presses from the game being over. For the end of "
-        "game view, which is not built yet.",
-        scenario="game_end_nw_site_001", presses=2, lands_on=OVER),
+        "season_two_end", "Season 2 is about to end",
+        "The same game five rounds on, at the last turn of the second season with End Turn "
+        "still to press. For a season end that is not the first one.",
+        file="season_two_about_to_end.json", presses=1,
+        lands_on="end_turn"),
+    Position(
+        "season_three_end", "Season 3 is about to end",
+        "The same game again at the third season's last turn. The season after this one is "
+        "the last, so this is the end that sets up the end of the game.",
+        file="season_three_about_to_end.json", presses=1,
+        lands_on="end_turn"),
+    Position(
+        "season_four_end", "Season 4 is about to end",
+        "The last turn of the last round there is. Press End Turn and the ship comes back to "
+        "the site it started on: the fourth season end and the end of the game in one "
+        "sequence. For the end of game view, which is not built yet.",
+        file="season_four_about_to_end.json", presses=1,
+        lands_on="end_turn"),
     Position(
         "scriptorium", "A Scriptorium, active",
         "Somebody owns a Scriptorium and it is their turn. For showing what the building does.",

@@ -1,0 +1,236 @@
+{
+  "initial_state": {
+    "acolytes": [
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "active_player": "player_two",
+    "building_availability": {
+      "bank": 11,
+      "brewery": 6,
+      "chapel": 3,
+      "chapter_house": 4,
+      "cloisters": 7,
+      "confession_box": 2,
+      "customs_house": 12,
+      "dormitory": 8,
+      "grain_store": 9,
+      "guild": 5,
+      "inquisition": 13,
+      "kogge": 14
+    },
+    "building_market": [
+      "confession_box",
+      "chapel",
+      "chapter_house",
+      "guild",
+      "brewery",
+      "cloisters",
+      "dormitory",
+      "grain_store",
+      "bank",
+      "customs_house",
+      "inquisition",
+      "kogge"
+    ],
+    "completed_rounds": 13,
+    "dummy_acolytes": {
+      "north_group": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "south_group": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1
+      ],
+      "total": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    "first_player_marker": "player_one",
+    "game_over": false,
+    "merchant_board_position": 5,
+    "phase": "sow",
+    "players": {
+      "player_one": {
+        "alms_position": 0,
+        "piety": 1,
+        "player_board_slots": {
+          "active_buildings": [],
+          "cardinal_favor_tiles": 0,
+          "donated_buildings": []
+        },
+        "resources": {
+          "silver": 1,
+          "stone": 0,
+          "wheat": 5
+        },
+        "special_activities": {
+          "alms_house": 0,
+          "engraver": 0,
+          "fields": 0,
+          "road_engineer": 0,
+          "stone_mason": 0,
+          "vestry": 0
+        },
+        "trade_routes_count": 0,
+        "victory_points": 0,
+        "workforce": {
+          "abbey": 0,
+          "committed": {
+            "alms_table": 1,
+            "market_ports": 0,
+            "pilgrimage_sites": 0,
+            "roads": 0,
+            "shrines": 0
+          },
+          "mancala": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "village": 0
+        }
+      },
+      "player_two": {
+        "alms_position": 0,
+        "piety": 4,
+        "player_board_slots": {
+          "active_buildings": [],
+          "cardinal_favor_tiles": 0,
+          "donated_buildings": []
+        },
+        "resources": {
+          "silver": 0,
+          "stone": 0,
+          "wheat": 6
+        },
+        "special_activities": {
+          "alms_house": 0,
+          "engraver": 0,
+          "fields": 0,
+          "road_engineer": 0,
+          "stone_mason": 0,
+          "vestry": 0
+        },
+        "trade_routes_count": 0,
+        "victory_points": 0,
+        "workforce": {
+          "abbey": 0,
+          "committed": {
+            "alms_table": 0,
+            "market_ports": 0,
+            "pilgrimage_sites": 0,
+            "roads": 0,
+            "shrines": 0
+          },
+          "mancala": [
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "village": 0
+        }
+      }
+    },
+    "setup": {
+      "setup_sow_complete": true,
+      "setup_sow_completed_by": [],
+      "setup_sow_required": false
+    },
+    "ship_position": 13,
+    "start_player_confession": {
+      "pending": [],
+      "used": []
+    },
+    "start_player_id": "player_one",
+    "table_player_count": 2,
+    "timing": {
+      "absolute_turn": 27,
+      "round_number": 14,
+      "season_number": 2,
+      "turn_in_round": 1
+    },
+    "turn": 27,
+    "turn_progress": {
+      "events": [],
+      "resolution_committed": false,
+      "used_buildings": []
+    }
+  },
+  "opponent_model": {
+    "type": "sandbox_active_player_max"
+  },
+  "player_count": 2,
+  "root_player_id": 0,
+  "scenario_id": "season_two_about_to_end_001",
+  "setup_file": "configs/setups/basic_mancala_sandbox.json",
+  "setup_metadata": {
+    "generated": true,
+    "player_count": 2,
+    "seed": 501,
+    "setup_sow_required": false,
+    "setup_timeline": {
+      "pilgrimage_rounds": {
+        "site_1": 1,
+        "site_2": 10,
+        "site_3": 15,
+        "site_4": 23
+      }
+    }
+  }
+}

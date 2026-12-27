@@ -12450,6 +12450,7 @@ def test_nothing_is_read_until_a_building_is_pressed_and_a_press_holds(tmpl):
         # reason the answer itself is.
         _function(tmpl, "roundEndSteps"),
         _function(tmpl, "roundEndHasSteps"),
+        "var SCORING_SHOWN = false, PANEL_SCORING = \"scoring\";",
         _function(tmpl, "panelShowing"),
         'var PANEL_CARD = "card", PANEL_RECORD = "record", PANEL_OPENING = "opening",'
         '    PANEL_FACTS = "facts";',
@@ -16823,6 +16824,7 @@ def test_pressing_the_site_already_being_read_restarts_nothing(tmpl):
         # question below is built on, and its own door to the steps.
         _function(tmpl, "roundEndSteps"),
         _function(tmpl, "roundEndHasSteps"),
+        "var SCORING_SHOWN = false, PANEL_SCORING = \"scoring\";",
         _function(tmpl, "panelShowing"),
         "function render(){} function drawPlayerBoard(){}",
         _function(tmpl, "pickBuilding"),
@@ -23913,8 +23915,12 @@ def test_the_panel_titles_itself_from_the_reading_and_not_from_a_phase(tmpl):
     # ASKED OF THE ONE ANSWER AND NOT OF A SECOND DERIVATION. The corner used to read
     # `(steps && !opening)`, which is PANEL_RECORD spelled out of two locals the drawing had
     # worked out for itself beside the answer it had already been given.
-    assert 'when.textContent = showing === PANEL_RECORD ? "End of round" : seasonSentence()' \
-        in panel, (
+    # AND THERE IS A THIRD STATE NOW, WHICH IS A GAME WITH NO ROUNDS LEFT. The clock counts
+    # rounds to the season's end and the state names an end of round; a finished game has
+    # neither, so the corner says nothing rather than choosing the less wrong of two.
+    assert 'when.textContent = showing === PANEL_SCORING ? ""' in panel, (
+        "the corner still carries a sentence over a finished game:\n%s" % panel)
+    assert 'showing === PANEL_RECORD ? "End of round" : seasonSentence()' in panel, (
         "the corner does not swap between the season's clock and the state:\n%s" % panel)
 
 
@@ -25048,6 +25054,7 @@ def test_what_the_round_panel_is_showing_is_one_question_with_four_answers(tmpl)
         # question below is built on, and its own door to the steps.
         _function(tmpl, "roundEndSteps"),
         _function(tmpl, "roundEndHasSteps"),
+        "var SCORING_SHOWN = false, PANEL_SCORING = \"scoring\";",
         _function(tmpl, "panelShowing"),
         "function showing(record, sel){ ROUND_END = record; BUILDING_SEL = sel;"
         "  return panelShowing(); }",
@@ -27640,4 +27647,69 @@ def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, 
     )
     assert silent["customsHouse"] is False, (
         "a position that said nothing about the building claimed one"
+    )
+
+
+def test_the_panel_becomes_the_scoring_a_beat_after_the_game_ends(tmpl):
+    """Falsified by the record standing over a finished game, and by it vanishing unread.
+
+    TWO THINGS HAVE TO BE TRUE AT ONCE and they pull against each other. "4. Game End" is the
+    last thing the sequence says, so it has to be on screen long enough to read -- and once it
+    has been, a record of a round is the wrong thing to be looking at, because the game is
+    over and what a player wants is the score. So the panel holds the block for a beat and
+    then becomes the scoring.
+
+    THE BEAT IS SET FROM THE DRAW AND NOT FROM THE END OF THE TELLING, which was the first
+    attempt and was wrong: a telling finishes down more than one path, the press that ends a
+    game finished down another, and the panel sat on the last block for good. Every path that
+    finishes one draws the panel afterwards.
+
+    AND ONCE, NOT ONCE PER DRAW. The board redraws for its own reasons while the beat runs; a
+    timer restarted by each of them would wait a second after the last redraw instead.
+    """
+    drawn = _function(tmpl, "drawRoundPanel")
+    due = _function(tmpl, "theScoringIsDue")
+
+    told = _code(_function(tmpl, "tellNextStep"))
+    assert "theScoringIsDue()" in drawn and "theScoringIsDue()" in told, (
+        "the beat is set at one end of the telling only. Both are needed and each caught a "
+        "real fault: the draw alone never fires for a sequence that is narrated, because the "
+        "last beat reveals its block with a class and redraws nothing; the telling alone "
+        "never fires for a game arrived at already over, which narrates nothing."
+    )
+    assert re.search(r"SCORING_DUE !== null\) return", due), (
+        "the beat can be set twice, so a redraw mid-beat restarts the clock"
+    )
+    # AND "NOT STARTED" IS NOT "FINISHED", WHICH A PLAYER CAUGHT AND THIS DID NOT.
+    #
+    # The test was `stillTelling()` alone, false in two opposite situations. The draw that
+    # lays the record out happens before the first beat, so the clock started there and the
+    # scoring replaced the record a second later with block 1 the only one on screen.
+    # Reported as "I only see 1. flash by". Both halves are asked now.
+    assert re.search(r"!aTellingHasBegun\(\) \|\| stillTelling\(\)\) return", due), (
+        "the scoring can arrive before the sequence has begun, which shows the player the "
+        "first block and then takes the record away"
+    )
+    assert re.search(r"setTimeout\(showTheScoring, SCORING_BEAT\)", due), (
+        "the scoring does not wait a beat, so the last block is never read"
+    )
+
+    ended = _function(tmpl, "theGameEnded")
+    assert 'ROUND_END.kind === "game_end"' in ended, (
+        "whether the game ended is not read from the engine's own reading"
+    )
+
+    head = _function(tmpl, "drawPanelHead")
+    assert '"End Game Scoring"' in head, "the scoring panel is not titled"
+    assert re.search(r"showing === PANEL_SCORING \? \"\"", head), (
+        "the corner still carries a season clock or an end-of-round over a finished game"
+    )
+    # AND SKIP GOES BECAUSE THERE IS NOTHING LEFT TO SKIP, which is the one question that
+    # control asks. Drawing around it in the head was the first attempt and it made the
+    # control ask a second question -- which panel is up -- for an answer the telling already
+    # had. The scoring finishes the telling instead, and the corner empties by itself.
+    scoring = _function(tmpl, "showTheScoring")
+    assert "TELLING.told = TELLING.of" in scoring and "stopTelling()" in scoring, (
+        "the telling runs on under the scoring, so Skip offers to hurry a sequence that is "
+        "no longer on screen:\n%s" % scoring
     )

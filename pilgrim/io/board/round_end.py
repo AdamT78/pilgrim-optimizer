@@ -42,12 +42,18 @@ RESOLVED, LIVE, AHEAD = "done", "live", "ahead"
 
 # WHICH OF THE TWO THINGS THIS PANEL IS DRAWING, because they share a phase and do not share a
 # meaning. ROUND_END is a round that has just finished; OPENING is a game that has not started.
-ROUND_END, OPENING = "round_end", "setup"
+ROUND_END, OPENING, ENDING = "round_end", "setup", "game_end"
 
 # THE OPENING'S OWN TWO STEPS. The rulebook numbers the round end's five and numbers nothing here,
 # so these carry no numerals -- the panel's own title says which phase it is drawing and a "1"
 # over the only step there is would be a count of nothing.
 SETUP_STEPS = ("Start Player", "Setup Sow")
+
+# AND THE LAST SEQUENCE OF ALL IS FOUR, NOT FIVE. The fourth season end is the ship coming
+# home after the final round, so the two blocks a round boundary ends on have nothing to
+# do: no merchant travels to a round that will not be played, and no start player is named
+# for it. What follows the season end is the game ending, which is a block of its own.
+GAME_END_STEPS = ("Excess", "Ship", "Season End", "Game End")
 
 # AND THE PARTS UNDER THEM, named rather than spelled inline, so the one guard that holds the
 # engine's parts against the board's wording can see the opening's two as well as the round end's
@@ -499,7 +505,39 @@ def _setup_reading(state) -> dict:
     }
 
 
-def _round_that_ended(events) -> int | None:
+def _ending_reading(state, events, moves, spoken) -> dict:
+    """The last sequence a game runs, which ends with the game rather than with a next round.
+
+    FOUR BLOCKS AND NOT FIVE. The Merchant travels to a round that will not be played and the
+    start player is named for the same one, so neither has anything to do here. What follows
+    the season end is the game ending, and that is the block the panel counts to.
+
+    AND IT PAUSES NOWHERE. Both of a round boundary's pauses live under Start Player, which is
+    not here, so nothing is being asked and nobody is being waited on -- which is what lets the
+    page tell a record from a question without being told which this is.
+
+    THE ROUND AND THE SEASON ARE THE POSITION'S OWN, for the one reason that holds all through
+    this sequence: the engine stopped where it stands rather than advancing past it. Every
+    other record is about the value the engine has already left behind.
+    """
+    live_at = len(GAME_END_STEPS) - 1
+    return {
+        "live": True,
+        "kind": ENDING,
+        "waiting": None,
+        "asking": None,
+        "round": int(state.timing.round_number),
+        "season": int(state.timing.season_number),
+        "steps": [
+            _step(i, name, live_at,
+                  _parts_under(name, spoken, state, None, events or ()))
+            for i, name in enumerate(GAME_END_STEPS)
+        ],
+        "moves": moves,
+    }
+
+
+def _round_that_ended(state, events) -> int | None:
     """Which round this record is about, in the engine's own words.
 
     NOT THE ROUND THE BOARD STANDS IN, which is the next one. A round end is asked about after
@@ -512,6 +550,13 @@ def _round_that_ended(events) -> int | None:
     that closed is a thing the engine says; working it out as "the position's round, less one"
     would be the board holding an opinion about what a round number means.
     """
+    # AND THE LAST ROUND OF ALL ADVANCES INTO NOTHING, so there is no ROUND_ADVANCE to read.
+    # The ship returning ends the round and the game together and the engine stops where it
+    # stands -- so on that one record the position's own round IS the round that ended, which
+    # is the opposite of every other record and for the same reason: what the engine did not
+    # do. Read before the loop, because the loop would find nothing and answer None.
+    if state.game_over:
+        return int(state.timing.round_number)
     for event in events or ():
         if event.event_type is EventType.ROUND_ADVANCE:
             said = dict(event.details or ()).get("from_round")
@@ -533,6 +578,13 @@ def _season_of_the_closing_round(state, events) -> int:
     records those are is not guessed: the engine's season-end events say so.
     """
     now = int(state.timing.season_number)
+    # AND THE FOURTH SEASON IS NOT ADVANCED PAST, which is written into the engine's own
+    # game-end branch: there is no fifth season to move into, so it stops at four. The record
+    # of that season end therefore belongs to the season the position is already in, and
+    # taking one off it -- right on every other record -- would title the end of the game
+    # "Season 3".
+    if state.game_over:
+        return now
     closed = any(event.event_type in SEASON_END_EVENTS for event in events or ())
     return now - 1 if closed and now > 1 else now
 
@@ -556,6 +608,16 @@ def capture_round_end(state, config, events=()) -> dict:
     # answers differently -- which is the point: a part speaks when the engine says it did.
     spoken = frozenset(event.event_type for event in events or ())
     asking = PAUSES.get(state.phase)
+    # AND THE LAST SEQUENCE OF ALL PAUSES NOWHERE, WHICH IS NOT THE SAME AS NOT HAPPENING. The
+    # fourth season end is the ship returning to the site it started on after the final round;
+    # nothing follows it, so there is no next round to advance to and nobody to ask about a
+    # start player. Read by the pause table alone, the one season end that decides the game
+    # was the only one the panel never drew -- it ran, in full, and the board said nothing.
+    #
+    # SO A FINISHED GAME WITH A SEQUENCE BEHIND IT IS LIVE AND ASKS NOTHING. `asking` stays
+    # None, which is what the page already reads to tell a question from a record.
+    if state.game_over and events:
+        return _ending_reading(state, events, moves, spoken)
     if asking is None:
         # A ROUND END CAN BE OVER AND STILL HAVE MOVED SOMETHING. The engine runs the whole
         # sequence inside one action unless it has to ask, so the position the board is handed
@@ -567,10 +629,12 @@ def capture_round_end(state, config, events=()) -> dict:
         "kind": ROUND_END,
         # THE ONE THING THE PANEL HAS TO KNOW ABOUT A LIVE STEP: whether it is resolving or
         # waiting on somebody. Both pauses wait on a player; nothing else pauses at all.
-        "waiting": "player",
+        # NOBODY IS WAITED ON ONCE THE GAME IS OVER. Both pauses wait on a player; the last
+        # sequence waits on no one, because there is no decision left to take.
+        "waiting": None if asking is None else "player",
         "asking": asking,
         # WHICH ROUND AND SEASON THE RECORD IS ABOUT, which is not where the position stands.
-        "round": _round_that_ended(events or ()),
+        "round": _round_that_ended(state, events or ()),
         "season": _season_of_the_closing_round(state, events or ()),
         "steps": [_step(i, name, live_at,
                         _parts_under(name, spoken, state, ASKED_BY.get(state.phase),

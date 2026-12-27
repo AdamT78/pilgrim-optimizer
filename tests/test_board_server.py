@@ -1646,3 +1646,92 @@ def test_a_position_that_shows_a_building_has_that_building_already_arrived(call
             % (one.key, standing, one.shows, came))
         asked += 1
     assert asked >= 3, "only %d positions promise a building, so this holds almost nothing" % asked
+
+
+SEASON_POSITIONS = (
+    ("season_end", 1),
+    ("season_two_end", 2),
+    ("season_three_end", 3),
+    ("season_four_end", 4),
+)
+
+
+@pytest.mark.parametrize("key,season", SEASON_POSITIONS)
+def test_a_season_position_ends_the_season_it_is_named_after(call, key, season) -> None:
+    """Falsified by a position that opens at the wrong season, or at none.
+
+    THE NAME IS A CLAIM AND THIS IS WHERE IT IS KEPT. "Season 2 is about to end" is a promise
+    about what one press does, and the guard above it only holds that the press is OFFERED --
+    a position sitting at the wrong round lands on End Turn exactly as convincingly as one
+    sitting at the right round. So this reads the season the board is in before the press.
+
+    FOUR AND NOT THREE, WHICH IS THE RULE AND NOT A ROUND COUNT. A season ends when a round
+    moves the ship onto a Pilgrimage Site, and the fourth is the ship arriving back at the
+    site the game was set up on after the last round -- so the fourth season end is the end of
+    the game, and these four are every season end a game has.
+    """
+    status, _ = call("/start", {"position": key})
+    assert status == 200, "%s did not open: %s" % (key, status)
+    _, state = call("/state.json")
+    timing = state["state"]["timing"]
+    assert timing["season_number"] == season, (
+        "%s is named for season %d and the board opens in season %s"
+        % (key, season, timing["season_number"])
+    )
+    assert timing["turn_in_round"] >= 1, (
+        "%s opens before anybody has played this round, so End Turn is not the next press"
+        % key
+    )
+
+
+def test_every_season_end_a_game_has_is_a_position_and_no_more_than_that() -> None:
+    """Falsified by a fifth season position, and by one of the four quietly going away.
+
+    THE GAME HAS FOUR SEASONS and the list says so exactly once. A fifth would be a position
+    nobody can reach; a missing one is a season end with nowhere to look at it.
+    """
+    from tools.board_server import positions
+
+    named = [one for one in positions.THE_POSITIONS if "is about to end" in one.title]
+    assert [one.key for one in named] == [key for key, _ in SEASON_POSITIONS], (
+        "the season positions are not the four this file knows about: %s"
+        % [one.key for one in named]
+    )
+    assert [one.title for one in named] == [
+        "Season %d is about to end" % season for _, season in SEASON_POSITIONS
+    ], "a season position is not named for the season it opens in: %s" % [
+        one.title for one in named
+    ]
+
+
+def test_the_board_is_handed_the_last_sequence_after_the_press_that_ends_the_game(call) -> None:
+    """Falsified by the fourth season end running and the board being told nothing about it.
+
+    THE SEQUENCE IS KEPT WHILE THE GAME IS STANDING IN ONE, and a finished game is standing in
+    the last one. The keeping was asked by phase -- the two a round boundary pauses in -- and
+    the ship coming home pauses in neither: nothing follows it, so the game stops in whatever
+    phase it was already in. Every event of that season end was emitted and every one of them
+    was dropped on the way to the panel.
+
+    DRIVEN THROUGH THE SERVER BECAUSE THAT IS WHERE THE TWO HALVES MEET. The transcript keeps
+    the events and the reading turns them into a panel; each half can be right while the pair
+    hands the board an empty sequence, which is exactly what happened.
+    """
+    status, _ = call("/start", {"position": "season_four_end"})
+    assert status == 200
+
+    offered = [one["decision_id"] for one in _offered(call)]
+    ending = [one for one in offered if one.startswith("end_turn")]
+    assert ending, "the position does not offer the press that ends the game: %s" % offered
+    call("/decide", {"kind": "action", "decision_id": ending[0]})
+
+    _, reading = call("/round_end.json")
+    assert reading["live"] is True, (
+        "the game ended and the panel was told there was nothing to draw: %s" % reading
+    )
+    assert reading["kind"] == "game_end", reading["kind"]
+    assert [step["name"] for step in reading["steps"]][-1] == "Game End", (
+        "the last block of the game is not the game ending: %s"
+        % [step["name"] for step in reading["steps"]]
+    )
+    assert reading["asking"] is None, "the end of a game is asking somebody something"

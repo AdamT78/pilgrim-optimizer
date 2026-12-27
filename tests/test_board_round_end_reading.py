@@ -14,6 +14,7 @@ import re
 import random
 
 from pilgrim.io.board.round_end import (
+    GAME_END_STEPS,
     ASKED_BY, BONUS_PLAYERS, DORMANT, OPENING, PARTS, PAUSES, ROUND_END, SEASON_END_EVENTS,
     SETUP_PARTS, SETUP_STEPS, STEPS, capture_round_end)
 from pilgrim.rules.round_end import CONFESSION_BOX_PIETY_BONUS
@@ -63,8 +64,14 @@ class _AtPhase:
 
     def __init__(self, phase, neutrals: int = 6, *, opening: bool = False,
                  sown: tuple = (), seats: int = 2, start_player=None, active=None,
-                 boxes_used: tuple = (), timing=None):
+                 boxes_used: tuple = (), timing=None, over: bool = False):
         self.phase = phase
+        # AND WHETHER THE GAME IS OVER, WHICH IS THE SIXTH THING THIS READING ASKS. The last
+        # sequence a game runs pauses nowhere -- the ship comes home after the final round, so
+        # there is no start player to name -- and the phase alone cannot tell that from an
+        # ordinary turn. False here because every guard in this file but one is about a game
+        # still being played.
+        self.game_over = over
         self.timing = _Timing() if timing is None else timing
         self.dummy_acolytes = _Groups(neutrals)
         # WHO HAS BOUGHT THE BOX'S PIETY SO FAR, which the position knows only while the boxes
@@ -81,6 +88,10 @@ class _AtPhase:
 def test_the_five_steps_are_the_rulebooks_own():
     """Falsified by publishing the engine's nine, or by renumbering the book's five."""
     assert STEPS == ("Excess", "Ship", "Season End", "Merchant", "Start Player")
+    # AND THE LAST SEQUENCE OF ALL IS THE SAME BOOK MINUS WHAT A NEXT ROUND NEEDS. The merchant
+    # travels to a round that will not be played and the start player is named for it, so the
+    # game ending takes their place rather than standing after them.
+    assert GAME_END_STEPS == ("Excess", "Ship", "Season End", "Game End")
 
 
 def test_a_round_being_played_is_told_there_is_no_round_end():
@@ -1147,3 +1158,51 @@ def test_what_says_a_season_closed_is_the_steps_own_events():
     assert SEASON_END_EVENTS < whole, (
         "every event in the round end counts as a season closing, so every record would step its "
         "season back")
+
+
+def test_the_last_sequence_a_game_runs_ends_on_the_game_and_not_on_a_next_round() -> None:
+    """Falsified by the panel going dark at the end of a game, and by it drawing a next round.
+
+    THE ONE SEQUENCE THAT PAUSES NOWHERE. Both of a round boundary's pauses live under Start
+    Player; the fourth season end is the ship coming home after the final round, so there is
+    no start player to name and no pause to read the reading from. Keyed on the pause table
+    alone -- which is what this did -- the season end that decides the game was the only one
+    the panel never drew: it ran, in full, and the board said nothing.
+
+    AND FOUR BLOCKS AND NOT FIVE. A merchant does not travel to a round nobody will play, so
+    what follows the season end is the game ending.
+
+    THE ROUND AND THE SEASON ARE THE POSITION'S OWN HERE, which is the opposite of every other
+    record and for one reason: the engine stops where it stands rather than advancing past it.
+    Taken as read from the other records, this one would be titled round nothing, season 3.
+    """
+    from pilgrim.io.board.round_end import ENDING, capture_round_end
+    from pilgrim.io.scenarios import load_scenario
+    from pilgrim.rules.transition import apply_action, legal_actions
+
+    loaded = load_scenario("positions/season_four_about_to_end.json")
+    state, config = loaded.state, loaded.config
+    events: list = []
+    while not state.game_over:
+        actions = legal_actions(state, config)
+        assert actions, "the game stopped before it ended"
+        outcome = apply_action(state, actions[0], config)
+        state, events = outcome.state, list(outcome.events)
+
+    reading = capture_round_end(state, config, tuple(events))
+    assert reading["live"] is True, "the panel went dark at the end of the game"
+    assert reading["kind"] == ENDING, reading["kind"]
+    assert [step["name"] for step in reading["steps"]] == [
+        "Excess", "Ship", "Season End", "Game End",
+    ], "the last sequence is not the four blocks it has: %s" % [
+        step["name"] for step in reading["steps"]
+    ]
+    assert reading["steps"][-1]["state"] == "live", (
+        "the game ending is not the block the sequence counts to"
+    )
+    assert reading["asking"] is None and reading["waiting"] is None, (
+        "the end of a game is waiting on somebody: %s" % reading
+    )
+    assert (reading["round"], reading["season"]) == (
+        state.timing.round_number, state.timing.season_number
+    ), "the record is titled with a round or season the engine already left: %s" % reading
