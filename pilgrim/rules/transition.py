@@ -9125,6 +9125,51 @@ def _effective_player_acolytes_for_duty_position(
     return base_count + 1
 
 
+def effective_acolytes(
+    state: GameState,
+    config: GameConfig,
+) -> tuple[tuple[int, ...], ...]:
+    """What each seat's tiles COUNT AS, in the shape of `state.acolytes`, which says what stands.
+
+    THE SCRIPTORIUM'S ACOLYTE IS NOT A PIECE.  Its owner's occupied duty tiles count one higher
+    and nothing is put down, so a board drawing the pieces cannot show the thing the building
+    does -- and drawing it from a rule of the board's own would be a second home for a rule
+    that lives here.  This answers in the same shape as the acolytes themselves, so the board
+    compares two vectors rather than knowing anything.
+
+    ONLY THE SEAT WHOSE TURN IT IS.  The comparison the building changes is made on its owner's
+    turn and nowhere else, so every other seat counts as it stands.  A board that ghosted an
+    idle seat's tiles would be drawing a strength nobody is about to read.
+
+    AND IT FOLLOWS THE SOW, because it is read off whatever stands now: an acolyte in hand has
+    not raised anything yet, and the tile it lands on starts counting one higher as it lands.
+    """
+    rows = [list(vector) for vector in state.acolytes]
+    source = _modifier_building_source_available_this_turn(
+        state,
+        config,
+        building_id=_BUILDING_SCRIPTORIUM,
+    )
+    if source is not None:
+        context = _DutyRelationModifierContext(
+            acting_player=state.active_player,
+            uses_scriptorium=True,
+        )
+        seat = int(state.active_player)
+        # EVERY POSITION, AND THE HELPER SAYS WHICH ONES COUNT. Which tiles the building raises
+        # -- occupied ones, and only duty positions -- is a rule, and it already has a home one
+        # call down. Filtering here as well would be the same rule in two places, agreeing until
+        # the day one of them is changed.
+        for position in range(len(rows[seat])):
+            rows[seat][position] = _effective_player_acolytes_for_duty_position(
+                base_count=rows[seat][position],
+                duty_position=position,
+                relation_context=context,
+                config=config,
+            )
+    return tuple(tuple(row) for row in rows)
+
+
 def _duty_strength_for_position(
     state: GameState,
     config: GameConfig,

@@ -269,3 +269,76 @@ def test_a_pile_zigzags_evenly_from_the_ground_up(gen, tmpl):
         "a figure is nudged %g from its column against a lean of %g. The jog is meant to break a "
         "stack up, not to carry it sideways -- past one lean the pile stops standing over the "
         "feet it is built on." % (worst, fig["lean"]))
+
+
+def test_the_ghost_stands_above_the_pile_and_is_drawn_from_what_the_engine_counted(tmpl):
+    """Falsified by the board deciding for itself which tiles are raised, and by how many.
+
+    THE SUBTRACTION IS THE BOARD'S WHOLE PART. `S.ghosts` is what the dressing worked out from
+    the two vectors the engine published; drawing from anything else -- a building the board
+    looked up, a count it assumed was one -- would be a rule about the Scriptorium living here
+    as well as in the engine, and the two would drift the day a second building raises a tile.
+
+    AND IT STANDS WHERE THE NEXT PIECE WOULD. Depth is what a pile says, so the ghost has to
+    join the pile rather than sit beside it: it starts at `shown` and steps by the same `step`
+    and the same one-sided jog as the figures below it.
+
+    AND NOT ON A PILE THAT IS BEING COUNTED INSTEAD OF DRAWN. Above `fits` a tag has taken the
+    top figure's place; a ghost there would stand on the number standing in for the pieces, and
+    the tag counts pieces, which the ghost is not.
+    """
+    body = _function(tmpl, "drawFigures")
+
+    assert "S.ghosts[slug]" in body, (
+        "the ghosts are not read from the dressing, so the board is deciding them itself:\n%s"
+        % body
+    )
+    drawn = re.search(r'el\("div", "fig ghost"', body)
+    assert drawn, "no ghost figure is drawn at all"
+    assert re.search(r"var gu = shown \+ g;", body), (
+        "the ghost does not start where the drawn pieces stop, so it is not in the pile"
+    )
+    assert re.search(r"top: px\(foot - fh - gu \* step\)", body), (
+        "the ghost does not step up the pile the way the pieces do"
+    )
+    assert re.search(r"\(gu % 2\) \? lean : 0", body), (
+        "the ghost does not take the same one-sided jog as the pieces, so the column bends"
+    )
+    assert re.search(r"ghostly > 0 && !tag", body), (
+        "a counted pile is ghosted anyway, so the ghost stands on the tag"
+    )
+    assert re.search(r"Math\.min\(ghostly, fits - shown\)", body), (
+        "the ghost is drawn past what the rectangle holds"
+    )
+
+    # AND IT IS PAINTED BEFORE THE PIECES, WHICH IS WHAT THE EYE ACTUALLY READS.
+    #
+    # THIS WAS WRONG ONCE AND NOTHING ABOVE CAUGHT IT. The ghost was appended after the loop,
+    # so it was painted over everybody: a figure standing at the BACK of the pile drawn on top
+    # of the piece in front of it, which no pile does. Every other assertion in this test
+    # passed -- the class, the slot, the step, the jog were all right -- because where a figure
+    # is and what covers it are different questions, and only the second one is about depth.
+    #
+    # ORDER IN THE SOURCE IS THE ORDER ON SCREEN. The figures are absolutely positioned
+    # siblings with no stacking context between them, so the later one wins; the pieces walk
+    # DOWN from the top for that reason, and the ghost stands above them all, so it goes first.
+    ghost_at = body.index('el("div", "fig ghost"')
+    pieces_at = body.index("for (var i = 0; i < shown; i++)")
+    assert ghost_at < pieces_at, (
+        "the ghost is drawn after the pieces, so a figure at the back of the pile is painted "
+        "over the one standing in front of it"
+    )
+    assert re.search(r"for \(var g = ghosted - 1; g >= 0; g--\)", body), (
+        "the ghosts are not drawn highest first, so a nearer ghost is painted behind a "
+        "further one"
+    )
+
+    # AND THE RIM IS THE DRAWING AND NOT A FLOURISH ON IT. Without one the figure is a dull
+    # green shape that reads as an acolyte standing in shadow -- reported as exactly that, and
+    # the thing the rim was added to answer. Dropping it leaves every assertion above true.
+    assert re.search(r"\.fig\.ghost\{filter:drop-shadow\(", tmpl), (
+        "the ghost has lost its rim, so it reads as an acolyte in shadow again"
+    )
+    assert re.search(r"\.fig\.ghost > \.robe,\.fig\.ghost > \.shade\{opacity:", tmpl), (
+        "the ghost's robe is at full strength, so it is drawn as a piece"
+    )
