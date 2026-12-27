@@ -1001,3 +1001,49 @@ def test_a_buildings_yield_is_one_and_an_activitys_scales_with_its_acolytes() ->
     assert scaled, (
         "no activity in the corpus pays for a second acolyte, so the claim that one scales is "
         "not exercised at all")
+
+
+def test_an_offer_says_what_stood_on_its_tile_and_what_the_building_counted_it_as() -> None:
+    """Falsified by handing the board a strength it has no way to explain.
+
+    THE BOARD DRAWS PIECES AND THE SCRIPTORIUM PUTS NONE DOWN. On the position below the acting
+    seat has one acolyte on the Clerical tile and so does the opposition, and the turn settles a
+    MAJORITY. Drawn from the pieces alone that reads as a bug -- one against one, and a majority
+    -- so the payload says what the engine counted: one standing, two counted, one against it.
+
+    AND THE SAME THREE KEYS ON A BOARD WITHOUT THE BUILDING, where they agree. They are on every
+    offer and not only on raised ones, because a key that appeared when a building was in play
+    would have the board reading the building out of the key's own absence -- and "they are the
+    same" is a different answer from "nobody said".
+    """
+    raised = load_scenario("scenarios/scriptorium_active_majority_selected_duty_001.json")
+    wanted = _offer_id(raised, resolution=TurnResolutionType.CLERICAL_DEVOTION)
+    payload = capture_duty(raised.state, raised.config, decision_id=wanted)
+    assert (
+        payload["player_acolytes"],
+        payload["effective_player_acolytes"],
+        payload["competing_acolytes"],
+        payload["strength"],
+    ) == (1, 2, 1, "majority"), payload
+
+    plain = load_scenario("scenarios/clerical_devotion_chapel_001.json")
+    unraised = _offer_id(plain, resolution=TurnResolutionType.CLERICAL_DEVOTION)
+    said = capture_duty(plain.state, plain.config, decision_id=unraised)
+    assert said["player_acolytes"] == said["effective_player_acolytes"], (
+        "a board with no Scriptorium counted a tile higher than it stands: %s" % said
+    )
+
+    for scenario in (raised, plain):
+        for action in legal_actions(scenario.state, scenario.config):
+            if not isinstance(action, FullTurnAction):
+                continue
+            if action.resolution is TurnResolutionType.TITHE:
+                continue
+            every = capture_duty(
+                scenario.state, scenario.config, decision_id=action_id(action)
+            )
+            assert {
+                "player_acolytes",
+                "effective_player_acolytes",
+                "competing_acolytes",
+            } <= set(every), "an offer was handed no counts at all: %s" % every

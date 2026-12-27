@@ -13,6 +13,7 @@ from pilgrim.model.actions import action_id
 from pilgrim.model.enums import DutyStrength
 from pilgrim.rules.duties import (
     action_options_for_duty_category,
+    duty_strength,
     duty_value_and_silver_cost,
 )
 from pilgrim.rules.transition import (
@@ -553,3 +554,57 @@ def test_a_reading_is_refused_for_a_turn_this_position_does_not_offer():
     scenario, _ = _offered_full_turns("scenarios/build_roads_minority_cost_001.json")
     with pytest.raises(CannotProject):
         capture_standing(scenario.state, scenario.config, decision_id="no:such:turn")
+
+
+def test_the_reading_says_what_stood_on_the_tile_and_what_it_counted_as() -> None:
+    """Falsified by publishing the acolytes on the tile as the number the comparison used.
+
+    THE SCRIPTORIUM'S ACOLYTE IS NOT A PIECE. The engine adds one to a count and puts nothing
+    down, so a board drawing the pieces draws a tile of one beside a tile of one and the
+    building's whole effect is invisible. The reading carries both numbers so the board can
+    show the difference rather than infer it.
+
+    AND THE PAIR IS TIED TO THE STRENGTH IT WAS READ FROM, which is what keeps this from being
+    a restatement of the line above it: the raised count against the best of the others has to
+    reach the strength the engine settled on. Publish the wrong tile's acolytes, or the
+    unraised count, and that comparison stops agreeing.
+
+    TAXATION IS LEFT OUT OF THAT LAST CHECK ON PURPOSE. It asks the Customs House first and a
+    majority there can be the building's with the counts untouched, so the comparison is
+    deliberately NOT the strength -- which is the reason the reading publishes the strength
+    separately instead of leaving the board to work it out from these three numbers.
+    """
+    raised = 0
+    for path in (*_RESOLUTION_SCENARIOS, "scenarios/scriptorium_active_majority_selected_duty_001.json"):
+        loaded = load_scenario(path)
+        for action in legal_actions(loaded.state, loaded.config):
+            if not isinstance(action, FullTurnAction):
+                continue
+            if action.resolution is TurnResolutionType.TITHE:
+                continue
+            reading = duty_value_for_action(loaded.state, loaded.config, action)
+            sown = _sown_reading_for_action(loaded.state, loaded.config, action)
+            assert reading.player_acolytes == sown.sowed_vector[action.selected_duty], (
+                "the real count is not what the sow left on the tile in %s" % path
+            )
+            if action.effective_acolyte_building_id is None:
+                assert reading.effective_player_acolytes == reading.player_acolytes, (
+                    "a turn with no Scriptorium counted a tile higher than it stands in %s" % path
+                )
+            else:
+                raised += 1
+                assert reading.player_acolytes > 0, (
+                    "the Scriptorium raised an empty tile in %s" % path
+                )
+                assert reading.effective_player_acolytes == reading.player_acolytes + 1, (
+                    "the Scriptorium's tile did not count exactly one higher in %s" % path
+                )
+            if action.resolution is not TurnResolutionType.TAXATION:
+                assert duty_strength(
+                    reading.effective_player_acolytes, (reading.competing_acolytes,)
+                ) is reading.strength, (
+                    "the counts published do not reach the strength settled in %s" % path
+                )
+    assert raised, (
+        "no turn in these scenarios used the Scriptorium, so the raised half checked nothing"
+    )
