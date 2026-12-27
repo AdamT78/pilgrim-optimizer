@@ -450,6 +450,51 @@ Event semantics before sowing:
 - own active source: `BUILDING_BONUS` -> `SOWING`
 - `BUILDING_BONUS`: `bank replaced X <resource> with X silver for this transaction`
 
+### Where the Bank's silver reaches
+
+Measured on main at #649 over `scenarios/` and `scenarios/playtest/` -- 352 positions, every
+turn each one offers. "Offers" counts the turns on offer for that action; "with Bank" counts
+how many of them carry the `bank_payment_*` fields. One substitution per turn, counted across
+a duty cost and a hire fee together.
+
+**What a duty action requires**
+
+| Duty action | Requires | Reached | Offers | With Bank | How it stands |
+|---|---|---|---:|---:|---|
+| Construct Building | stone | yes | 103 | 4 | every offer spends stone; four carry the substitution |
+| Construct Building + Road | stone | yes | 68 | 0 | admitted by the same rule, and no position in either corpus affords the Bank alongside it |
+| Ordination | wheat, 1 a step | yes | 202 | 20 | 297 steps spend wheat across those offers; the Bank is applied before the Mill |
+| Give Alms (paid) | wheat given | no | 458 | 0 | 210 offers spend wheat, and each one the Bank could pay lands where another split already lands -- refused as the same turn twice |
+| Taxation, Tithe, Allocation | nothing | -- | 2232, 1903, 561 | 0 | no resource of their own |
+| Produce, Clerical, Build Roads | nothing | -- | 626, 423, 445 | 0 | roads turn out to cost no stone at all |
+
+The gate is `_resolved_bank_payment_for_action`, which admits `ORDINATION`,
+`CONSTRUCT_BUILDING` and `CONSTRUCT_BUILDING_AND_ROAD_DEFERRED` and refuses the rest.
+`_BANK_REPLACED_RESOURCES` is `("wheat", "stone", "piety")`.
+
+**What a hire costs**
+
+| Building | Fee | Reached | How it stands |
+|---|---|---|---|
+| all twenty hireable buildings | 1, the Merchant's resource | yes | every fee a turn can owe, in all three windows, recorded in `hire_payments` rather than in `bank_payment_*` |
+| the Bank itself | 1 | no | a market Bank bought with the very coin it would replace is refused by name |
+| Reliquary | -- | -- | no turn and no step reaches it, whoever pays |
+| Wagon Yard | -- | -- | paying a fee to borrow the building that removes fees is dominated |
+| Confession Box | 1 | no | hired outside anybody's turn; the round end takes the named resource and no building changes that |
+
+**What is out of scope**
+
+| Thing | Why | Status |
+|---|---|---|
+| Stone Yard, Grain Store, Indulgences, Brewery | a conversion is a swap, not a payment | agreed in scope 23 December 2026 and not built; correct today by construction rather than by a rule |
+| piety | no cost in the game is owed in piety | the card's "including Piety" clause waits on shrines and pilgrimage roads |
+| the minority fee | already silver | the Bank never replaces silver with silver |
+
+ONE GAP LEFT, AND IT IS A SENTENCE RATHER THAN A BEHAVIOUR. Everything the card promises is
+reached except Give Alms, refused because it would be a second spelling of a turn that already
+exists, and the Confession Box, refused by the round-end rule. The conversions are right for the
+wrong reason: nothing asks them, so nothing declines them.
+
 ## Guild merchant advance (v5.3)
 
 Guild now applies as an optional pre-sow Merchant-position modifier attached to a normal full-turn action.
