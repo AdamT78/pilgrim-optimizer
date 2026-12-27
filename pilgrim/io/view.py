@@ -23,7 +23,10 @@ from pilgrim.model.config import GameConfig
 from pilgrim.model.duties import duty_category_at_position
 from pilgrim.model.enums import CANONICAL_POSITION_NAMES
 from pilgrim.model.state import GameState
-from pilgrim.rules.transition import effective_acolytes
+from pilgrim.rules.transition import (
+    effective_acolytes,
+    a_customs_house_is_in_play,
+)
 
 CITY_POSITION = 0
 
@@ -69,4 +72,10 @@ def view_payload(state: GameState, config: GameConfig) -> dict[str, Any]:
         # them -- the rule about which tiles are raised stays in the engine, and the board's
         # part is a subtraction.
         "effective_acolytes": [list(row) for row in effective_acolytes(state, config)],
+        # AND WHETHER THE ACTING SEAT HAS A CUSTOMS HOUSE TO USE. Whether and not where: the
+        # building acts on where the SOW leaves the acolytes, which is a moment later
+        # than this, and the board is the thing that knows where it has drawn them.
+        # Published either way rather than only when true, so the board reads a fact
+        # instead of inferring one from a missing key.
+        "customs_house_in_play": a_customs_house_is_in_play(state, config),
     }

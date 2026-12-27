@@ -462,3 +462,39 @@ def test_action_summary_includes_customs_house_modifier_and_hire_suffix() -> Non
     assert "| selected duty: north (taxation) | action: taxation" in hired_summary
     assert "|action: taxation" not in hired_summary
     assert "hire building: customs_house" not in hired_summary
+
+
+def test_whether_the_seat_has_a_customs_house_is_published_and_where_is_not() -> None:
+    """Falsified by a board having to work out whether the building is the seat's to use.
+
+    WHETHER, AND DELIBERATELY NOT WHERE. The first version of this answered which tiles the
+    building would carry and was wrong in a way only the board showed: it read the acolytes
+    from the state, which is where they stand BEFORE the sow, while the building acts on where
+    the sow leaves them. No written position even starts with the seat on the Taxation tile --
+    every one of them has to walk there -- so a list of tiles from here is a list from one
+    moment too early. Where the figures are is the board's, because the board put them there.
+
+    AND IT IS NOT CONDITIONED ON TAXATION EITHER. The building acts on Taxation alone, but the
+    press that chooses Taxation is a half-made turn the engine has not been told about. The
+    engine says what is true of the position; the board says what is true of the press.
+    """
+    from pilgrim.io.view import view_payload
+    from pilgrim.rules.transition import a_customs_house_is_in_play
+
+    held = load_scenario("scenarios/customs_house_active_taxation_majority_001.json")
+    assert a_customs_house_is_in_play(held.state, held.config) is True, (
+        "a seat with a live Customs House was told it had none"
+    )
+    assert view_payload(held.state, held.config)["customs_house_in_play"] is True, (
+        "the view does not hand the board the one fact it cannot work out"
+    )
+
+    without = load_scenario("scenarios/clerical_devotion_chapel_001.json")
+    assert a_customs_house_is_in_play(without.state, without.config) is False
+    payload = view_payload(without.state, without.config)
+    assert payload["customs_house_in_play"] is False, (
+        "a board with no Customs House was told one was in play: %s" % payload
+    )
+    # PUBLISHED EITHER WAY AND NOT ONLY WHEN TRUE, so the board reads a fact rather than
+    # inferring one from a key that comes and goes.
+    assert "customs_house_in_play" in payload
