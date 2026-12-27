@@ -200,3 +200,54 @@ def test_no_scenario_offers_a_start_of_turn_step_after_its_turn_resolved() -> No
             if getattr(step, "building_id", None) in EFFECT_AT_START_OF_TURN_BUILDING_IDS:
                 offending.append((path.name, step.building_id))
     assert not offending, f"start-of-turn steps offered after the resolution: {offending}"
+
+
+def test_a_passive_building_has_no_act_of_its_own_anywhere_in_the_corpus() -> None:
+    """Falsified by a passive building offering its owner something to press.
+
+    PASSIVE MEANS IT HAPPENS TO YOU. The Scriptorium counts an extra acolyte on the duty tiles
+    its owner occupies and the Customs House carries the Taxation majority. Neither is taken,
+    neither may be declined -- the enumerator withdraws the turn that goes without them -- so
+    the owner has nothing to press and the card's corner is empty.
+
+    THE HIRE IS STILL AN ACT, which is why these two stay in SINGLE_ACT_BUILDING_IDS and why
+    this set is written beside it rather than subtracted from it. A player who does not hold
+    one may hire it, and that hire is taken whole in one press like any other.
+
+    SO THE CLAIM WORTH GUARDING IS ABOUT THE SOURCE. Every step the corpus offers for these two
+    is sourced from the market or from another player's board; not one is own_active. That is
+    what makes the owner's empty corner right rather than merely tidy, and it is measured here
+    instead of asserted, because a new ability on either card would quietly make it false.
+
+    Falsify: give one of them an own_active step; name a card here that is not passive.
+    """
+    from pilgrim.rules.buildings import PASSIVE_EFFECT_BUILDING_IDS
+
+    assert PASSIVE_EFFECT_BUILDING_IDS == frozenset({"scriptorium", "customs_house"})
+    assert PASSIVE_EFFECT_BUILDING_IDS <= SINGLE_ACT_BUILDING_IDS, (
+        "a passive building left the single-act set, which is where its HIRE lives"
+    )
+
+    sources: dict[str, set[str]] = {one: set() for one in PASSIVE_EFFECT_BUILDING_IDS}
+    seen = 0
+    read = 0
+    for path in sorted(pathlib.Path("scenarios").glob("*.json")):
+        try:
+            scenario = load_scenario(str(path))
+            offered = tuple(turn_steps(scenario.state, scenario.config))
+        except Exception:                                                 # pragma: no cover
+            continue
+        read += 1
+        for step in offered:
+            if step.building_id in sources:
+                sources[step.building_id].add(str(getattr(step, "source", None)))
+                seen += 1
+
+    assert read > 100, f"only {read} scenarios were read, so this guard proves little"
+    assert seen, "the corpus offered no step at all for either passive building"
+    for one, found in sources.items():
+        assert found, "%s is named passive and the corpus never offers it" % one
+        assert "own_active" not in found, (
+            "%s offers its owner a step to take, so its corner is not empty after all: %s"
+            % (one, sorted(found))
+        )

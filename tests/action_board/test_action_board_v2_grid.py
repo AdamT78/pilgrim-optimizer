@@ -4655,6 +4655,10 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "function takeHireOf(id){ TOOK.push(id); }",
         "function takeStepOf(id, mine){ SENT.push(id + (mine ? ':own' : ':market')); }",
         _function(tmpl, "singleActCard"),
+        # drawHirePress asks whether the card is passive now, so a harness that lifts it has to
+        # answer. The Guild is not passive and none of these cases is about that.
+        "var BUILDINGS_PASSIVE = [];",
+        "function passiveCard(b){ return !!b && BUILDINGS_PASSIVE.indexOf(b.id) >= 0; }",
         "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
         "var LIVE_STEPS = [];",
         "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
@@ -6617,6 +6621,35 @@ def test_the_cards_taken_whole_are_the_engines_own(tmpl):
         "the page does not read the cards taken whole out of the payload any more")
     assert "BUILDINGS.singleAct" in tmpl, (
         "nothing on the page asks which cards are taken whole")
+
+    # ---- AND WHICH OF THEM THE OWNER CANNOT PRESS, carried the same way and for the same
+    # reason. A page reading a key the projection stopped publishing gets an empty list, which
+    # reads as "nothing is passive" -- and the bolt comes back on the Scriptorium and the
+    # Customs House with no error and no failing draw. Reported from the board.
+    from pilgrim.rules.buildings import PASSIVE_EFFECT_BUILDING_IDS
+
+    assert recorded["passive_buildings"] == sorted(PASSIVE_EFFECT_BUILDING_IDS), (
+        "the recording the page is handed does not carry the passive set: %r against %r"
+        % (recorded.get("passive_buildings"), sorted(PASSIVE_EFFECT_BUILDING_IDS)))
+    assert "passive: rec.passive_buildings" in tmpl, (
+        "the page does not read the passive buildings out of the payload any more")
+    assert "BUILDINGS.passive" in tmpl, (
+        "nothing on the page asks which buildings are passive")
+
+    # ---- AND THE PROJECTION ITSELF, not only the committed copy of it. The recording is a
+    # file: a projection that stopped publishing the key would leave it untouched and nothing
+    # here would fail until somebody regenerated it, which is one regeneration too late.
+    # Measured: dropping the key from the projection passes every assertion above.
+    from pilgrim.io.board.buildings import capture_buildings
+    from pilgrim.io.scenarios import load_scenario as _load
+
+    live = capture_buildings(*(lambda one: (one.state, one.config))(
+        _load("positions/scriptorium_on_a_full_board.json")))
+    assert live["passive_buildings"] == sorted(PASSIVE_EFFECT_BUILDING_IDS), (
+        "the projection does not publish the passive set: %r" % live.get("passive_buildings"))
+    assert live["single_act_buildings"] == sorted(SINGLE_ACT_BUILDING_IDS), (
+        "the projection does not publish the single-act set: %r"
+        % live.get("single_act_buildings"))
 
 
 def test_the_players_question_about_a_waiting_sow_is_the_boards_own(tmpl, geo):
@@ -27791,6 +27824,7 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
         "function openNameAsk(){ return null; }",
         "function heldBy(){ return MINE; }",
         "function singleActCard(){ return SINGLE; }",
+        "function passiveCard(){ return false; }",
         "function takingStepsOn(){ return []; }",
         "var DREW = null;",
         "function drawnBeyondTheGuard(key){ DREW = key; }",
@@ -27800,7 +27834,7 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
         "  if (hiredOutsideATurn(b)) return;"
         "  if (openNameAsk()) return;"
         "  var mine = heldBy(b, S.seat);"
-        "  var bolt = mine && singleActCard(b);"
+        "  var bolt = mine && singleActCard(b) && !passiveCard(b);"
         "  if (mine && !bolt) return;"
         "  drawnBeyondTheGuard(bolt ? 'use' : 'hire'); }",
         "function drew(mine, single){ MINE = mine; SINGLE = single; DREW = null;"
@@ -27832,7 +27866,53 @@ def test_no_hire_mark_on_a_card_the_seat_already_holds(tmpl) -> None:
     )
     # AND AFTER THE BOLT IS WORKED OUT, because it is the bolt that decides whether a held
     # card has anything to say. Before it, the guard would take the bolt away with the hire.
-    assert said.index("var bolt = mine && singleActCard(b);") < said.index(
+    assert said.index("var bolt = mine && singleActCard(b) && !passiveCard(b);") < said.index(
         "if (mine && !bolt) return;"), (
         "the held-card guard runs before the bolt it depends on:\n%s" % body
+    )
+
+
+def test_a_passive_building_the_seat_owns_has_an_empty_corner(tmpl) -> None:
+    """Falsified by either press in that corner surviving on a card nobody can activate.
+
+    TWO MARKS STAND ON ONE PLATE and that is the whole difficulty. The bolt is the card's own
+    act, taken now; the ability press is the question "does this turn use the building". A
+    passive building answers neither: its effect arrives by itself, the enumerator withdraws
+    the turn that goes without it, and the owner has nothing to press.
+
+    TAKING ONE AWAY LEFT THE OTHER DRAWN IN THE SAME PLACE WITH THE SAME PICTURE -- the ability
+    press is drawn with IMAGES["control:hire"] -- so the card looked unchanged and the DOM
+    looked fixed. It was found by looking at the card, not at the node.
+
+    AND THE HIRE IS UNTOUCHED, because a stranger may still buy one: passive says what the
+    OWNER can do with it, and the mark a stranger sees is the hire mark as before.
+
+    Falsify: drop either guard; apply either to a card that is not passive.
+    """
+    hire = _function(tmpl, "drawHirePress")
+    assert "var bolt = mine && singleActCard(b) && !passiveCard(b);" in hire, (
+        "the bolt is still offered on a building whose effect is not taken:\n%s" % hire
+    )
+
+    ability = _function(tmpl, "drawAbilityPress")
+    said = [line.strip() for line in ability.splitlines()
+            if line.strip() and not line.strip().startswith("//")]
+    assert "if (passiveCard(b)) return;" in said, (
+        "the ability press still asks about a passive building:\n%s" % ability
+    )
+    # AND FIRST, before either question is read. Asked after them it would still draw the
+    # plate and the mark on a card that has nothing to say.
+    assert said.index("if (passiveCard(b)) return;") < said.index(
+        "var q = b ? abilityAskOf(b.id) : null;"), (
+        "the passive test runs after the question it is meant to withhold:\n%s" % ability
+    )
+
+    # ---- AND THE PAGE READS THE SET FROM THE SERVER rather than naming the two cards here.
+    reader = _function(tmpl, "passiveCard")
+    assert "BUILDINGS.passive" in reader, (
+        "the board decides for itself which buildings are passive:\n%s" % reader
+    )
+    assert "passive: rec.passive_buildings || []" in tmpl, (
+        "the payload's passive set never reaches the page, so the board falls back to drawing "
+        "the bolt it drew before"
     )

@@ -2097,6 +2097,12 @@ function dressBuildings(rec){
     // that predates the field, which reads as "every card is traded with": the corner then carries
     // the hire mark alone, which is the board as it was before the bolt existed.
     singleAct: rec.single_act_buildings || [],
+    // AND WHICH OF THOSE THE OWNER CANNOT PRESS. A passive building's effect is not taken, it
+    // happens -- so its owner has nothing to press and its corner is empty. It is in the set
+    // above as well, because its HIRE is one act like any other, and a card in both is a card
+    // a stranger may buy and an owner may only watch. Empty on a payload that predates the
+    // field, which reads as "nothing is passive": the board then draws the bolt it drew before.
+    passive: rec.passive_buildings || [],
     // AND THE HIRE'S OWN WINDOWS, WHICH ARE A DIFFERENT QUESTION FROM THE THREE ABOVE. Those say
     // when an ability may be TAKEN; these say when a building may be HIRED, and the two come
     // apart on exactly the buildings that make the distinction worth drawing: Kogge and Cloisters
@@ -4436,7 +4442,7 @@ function drawHirePress(e, f, b){
   // WHICH MARK IS A QUESTION ABOUT THE CARD, AND LIVE OR GREY IS A QUESTION ABOUT THE POSITION.
   // The first is the set: a card taken whole carries the bolt for whoever holds it, whether or
   // not this moment offers the step. The second is the offer, as it is for a hire.
-  var bolt = mine && singleActCard(b);
+  var bolt = mine && singleActCard(b) && !passiveCard(b);
   // AND A CARD ALREADY YOURS IS NOT A CARD TO BUY, so when it has no bolt to offer either the
   // corner has nothing at all to say and stands empty.
   //
@@ -4922,6 +4928,19 @@ function bankCoversAskOf(id){
 // AND DRAWING THE PRESS THAT TAKES EITHER, which is the name press's twin again: one mark on one
 // plate, in the corner every press in this panel stands in.
 function drawAbilityPress(e, f, b){
+  // AND A PASSIVE BUILDING IS NEVER ASKED ABOUT, which is the other half of the empty corner.
+  //
+  // THE BOLT WAS NOT THE ONLY MARK IN THERE. Two presses stand on the same plate -- the card's
+  // own act, and this, the question "does this turn use the building" -- and taking the first
+  // away left the second drawn in the same corner with the same picture, which is why the
+  // board looked unchanged. Found by looking at the card rather than at the DOM.
+  //
+  // IT HAD NO ANSWER TO TAKE EITHER. The question is read off the turns still standing, and
+  // they do not disagree about a passive building: every turn it can touch carries it, and the
+  // ones it cannot -- a tithe -- are not a second opinion about the Scriptorium, they are turns
+  // with nothing to say about it. A press that offers one answer is a control that can only
+  // repeat what is already true.
+  if (passiveCard(b)) return;
   var q = b ? abilityAskOf(b.id) : null;
   var covers = b ? bankCoversAskOf(b.id) : false;
   if (!q && !covers) return;
@@ -5170,6 +5189,20 @@ function hireWindowsOf(b){
 // would go empty in the one case where it has something to say.
 function singleActCard(b){
   return !!b && ((BUILDINGS && BUILDINGS.singleAct) || []).indexOf(b.id) >= 0;
+}
+
+// AND WHETHER ITS EFFECT HAPPENS RATHER THAN BEING TAKEN.
+//
+// THE OWNER OF A PASSIVE BUILDING PRESSES NOTHING. The Scriptorium counts an extra acolyte on
+// the duty tiles its owner occupies and the Customs House carries the Taxation majority; both
+// arrive by themselves, and the engine withdraws the turn that goes without them, so there is
+// no choice left to put in a corner.
+//
+// IT IS A SINGLE ACT ALL THE SAME, which is why this is asked beside that one rather than
+// folded into it: the HIRE of a passive building is taken whole in one press, so a stranger's
+// corner carries the hire mark exactly as it did. Only the owner's corner changes.
+function passiveCard(b){
+  return !!b && ((BUILDINGS && BUILDINGS.passive) || []).indexOf(b.id) >= 0;
 }
 
 // IS ONE OF THEM NOW.

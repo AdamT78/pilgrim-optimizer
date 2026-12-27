@@ -31,6 +31,10 @@
     "scriptorium",
     "wagon_yard"
   ],
+  "passive_buildings": [
+    "customs_house",
+    "scriptorium"
+  ],
   "hire_window_names": [
     "before_sow",
     "before_action",

@@ -70,6 +70,29 @@ HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
 EFFECT_AT_START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
 EFFECT_AT_END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
 
+# WHOSE EFFECT IS NOT TAKEN AT ALL, BECAUSE IT HAPPENS TO YOU.
+#
+# A PASSIVE BUILDING HAS NO ACT AND SO NO PRESS. The Scriptorium counts an extra acolyte on the
+# duty tiles its owner occupies and the Customs House carries the Taxation majority; neither is
+# a thing the owner does, and neither is a thing they may decline -- see the passive swap in
+# `_legal_full_turn_actions_for_state`, which withdraws the turn that goes without them.
+#
+# THE HIRE IS STILL AN ACT, which is why these two stay in the set below. A player who does not
+# hold one may hire it, and that hire is taken whole in one press like any other -- so the
+# enumeration offers a step for them and the corpus guard over that set is satisfied by it. What
+# does NOT exist anywhere in the corpus is an own_active step for either: measured, every step
+# the corpus offers for these two is sourced from the market or from another player's board.
+#
+# SO THE OWNER'S CORNER IS EMPTY. The bolt means "your building, pressed now", and there is
+# nothing to press. It wore one anyway, greyed and permanent, because the set below is what the
+# corner reads and the hire put them in it. Reported from the board, twice.
+PASSIVE_EFFECT_BUILDING_IDS: frozenset[str] = frozenset(
+    {
+        BUILDING_SCRIPTORIUM,
+        BUILDING_CUSTOMS_HOUSE,
+    }
+)
+
 # WHOSE EFFECT IS ONE ACT RATHER THAN A TRADE.
 #
 # A SINGLE ACT IS TAKEN WHOLE AND ASKS NOTHING FURTHER ABOUT ITSELF. The Merchant moves on a

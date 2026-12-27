@@ -23,6 +23,7 @@ from pilgrim.rules.buildings import (
     HIRE_WINDOW_NAMES,
     HIRED_OUTSIDE_A_TURN,
     ROUTE_BUILDING_IDS,
+    PASSIVE_EFFECT_BUILDING_IDS,
     SINGLE_ACT_BUILDING_IDS,
     EFFECT_AT_START_OF_TURN_BUILDING_IDS,
     building_ability_in_turn,
@@ -39,7 +40,7 @@ class Engine:
     """The handful of engine names this recorder uses, so one import feeds every call."""
 
     __slots__ = ("load", "source", "start_of_turn_effect", "end_of_turn_effect",
-                 "route", "single_act",
+                 "route", "single_act", "passive_effect",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
                  "not_hired_at_all",
                  "season_site_index")
@@ -58,6 +59,7 @@ def _engine() -> Engine:
         end_of_turn_effect=frozenset(EFFECT_AT_END_OF_TURN_BUILDING_IDS),
         route=frozenset(ROUTE_BUILDING_IDS),
         single_act=frozenset(SINGLE_ACT_BUILDING_IDS),
+        passive_effect=frozenset(PASSIVE_EFFECT_BUILDING_IDS),
         hire_window_names=tuple(HIRE_WINDOW_NAMES),
         hire_windows={name: frozenset(ids) for name, ids in HIRE_WINDOW_BUILDING_IDS.items()},
         hired_outside_a_turn=frozenset(HIRED_OUTSIDE_A_TURN),
@@ -299,6 +301,11 @@ def capture(state, config, eng: Engine) -> dict:
         # now" rather than going empty -- which it cannot say from an enumeration that is empty
         # for both reasons at once. See SINGLE_ACT_BUILDING_IDS.
         "single_act_buildings": sorted(eng.single_act),
+        # AND WHICH OF THEM THE OWNER CANNOT PRESS, because the effect is not taken: it
+        # happens. The set above holds a card whose step is one act, and a passive building's
+        # HIRE is exactly that -- so the two sets overlap, and the corner needs both to tell
+        # "yours to take, not now" from "yours, and there is nothing to take".
+        "passive_buildings": sorted(eng.passive_effect),
         # AND WHEN A HIRE IS STILL WORTH MAKING, which is the same kind of fact as the three
         # above and travels for the same reason: the moments it names are the board's -- before
         # the acolytes are up, after the sow and before the action, after the action is confirmed
