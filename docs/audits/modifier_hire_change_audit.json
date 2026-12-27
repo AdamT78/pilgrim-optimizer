@@ -1932,8 +1932,8 @@
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 129,
-        "full_turn_action_count": 165,
+        "does_not_use_effect_count": 117,
+        "full_turn_action_count": 153,
         "uses_effect_count": 36
       },
       "building_id": "customs_house",
@@ -2309,9 +2309,6 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
@@ -2324,11 +2321,11 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 14,
+              "does_not_use_effect_count": 11,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 23,
+              "full_turn_action_count": 20,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
@@ -2367,16 +2364,16 @@
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 1,
+              "only_without_step_action_count": 4,
               "only_without_step_action_ids": [
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1"
-              ],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 14,
-              "shared_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:0:pay_wheat:1"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 11,
+              "shared_action_ids": [
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
@@ -2389,17 +2386,14 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 23,
+              "through_step_action_count": 20,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
@@ -2466,9 +2460,6 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
@@ -2481,11 +2472,11 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 14,
+              "does_not_use_effect_count": 11,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 23,
+              "full_turn_action_count": 20,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
@@ -2524,16 +2515,16 @@
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 1,
+              "only_without_step_action_count": 4,
               "only_without_step_action_ids": [
-                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0"
-              ],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 14,
-              "shared_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
+                "turn:sow:0:5:duty:5:action:give_alms_paid:pay_silver:1:pay_wheat:0"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 11,
+              "shared_action_ids": [
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:tithe:gain:wheat",
@@ -2546,17 +2537,14 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 23,
+              "through_step_action_count": 20,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
@@ -3155,9 +3143,6 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:wagon_yard",
@@ -3171,11 +3156,11 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 15,
+              "does_not_use_effect_count": 12,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 24,
+              "full_turn_action_count": 21,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
@@ -3214,14 +3199,15 @@
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 15,
-              "shared_action_ids": [
+              "only_without_step_action_count": 3,
+              "only_without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
+                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 12,
+              "shared_action_ids": [
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:wagon_yard",
@@ -3235,17 +3221,14 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 24,
+              "through_step_action_count": 21,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
@@ -3313,9 +3296,6 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:wagon_yard",
@@ -3329,11 +3309,11 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "does_not_use_effect_count": 15,
+              "does_not_use_effect_count": 12,
               "effect_source_values": [
                 null
               ],
-              "full_turn_action_count": 24,
+              "full_turn_action_count": 21,
               "uses_effect_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
@@ -3372,14 +3352,15 @@
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown"
               ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 0,
-              "only_without_step_action_ids": [],
-              "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 15,
-              "shared_action_ids": [
+              "only_without_step_action_count": 3,
+              "only_without_step_action_ids": [
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
+                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none"
+              ],
+              "outcome_identity": "FullTurnAction action_id",
+              "shared_action_count": 12,
+              "shared_action_ids": [
                 "turn:sow:0:1:duty:6:action:tithe:gain:silver",
                 "turn:sow:0:1:duty:7:action:tithe:gain:stone",
                 "turn:sow:0:5:duty:5:action:give_alms_donate_building:building:wagon_yard",
@@ -3393,17 +3374,14 @@
                 "turn:sow:7:8:duty:8:action:produce_wheat",
                 "turn:sow:7:8:duty:8:action:tithe:gain:wheat"
               ],
-              "through_step_action_count": 24,
+              "through_step_action_count": 21,
               "through_step_action_ids": [
-                "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:silver:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:stone:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
-                "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:none",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:silver,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,silver:taxation_majority_building:customs_house:from:unknown",
                 "turn:sow:0:1:duty:1:action:taxation:take:wheat:bonus:stone,stone:taxation_majority_building:customs_house:from:unknown",
@@ -3477,7 +3455,7 @@
         "only_through_step_action_count": 36,
         "only_through_step_effect_action_count": 36,
         "only_through_step_unused_action_count": 0,
-        "only_without_step_action_count": 49,
+        "only_without_step_action_count": 61,
         "safe_without_first_adding_inline_actions": false,
         "scenarios_with_only_through_step_actions": [
           "scenarios/customs_house_hire_market_taxation_majority_001.json",
@@ -3485,8 +3463,8 @@
           "scenarios/wagon_yard_active_free_hire_market_customs_house_001.json",
           "scenarios/wagon_yard_active_free_hire_opponent_customs_house_001.json"
         ],
-        "shared_action_count": 129,
-        "through_step_action_count": 165,
+        "shared_action_count": 117,
+        "through_step_action_count": 153,
         "without_step_action_count": 178
       }
     }

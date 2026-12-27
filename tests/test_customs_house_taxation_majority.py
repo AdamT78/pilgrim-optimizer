@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import inspect
+
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
+from pilgrim.rules import transition
 from pilgrim.model.actions import action_summary
 from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
 from pilgrim.rules.transition import (
@@ -18,6 +21,22 @@ from pilgrim.rules.transition import (
 
 def _events_of_type(events, event_type: EventType):
     return [event for event in events if event.event_type is event_type]
+
+
+def _the_same_turn_without_the_building(action):
+    """The turn a player would take on that tile with no Customs House.
+
+    BUILT RATHER THAN FOUND, BECAUSE IT IS NOT OFFERED. The building is passive, so the
+    weaker twin is no longer in the legal set -- that is the thing being guarded. It is
+    still the right thing to apply, because what these comparisons are for is showing what
+    the building changes, and a turn nobody is offered is still a turn the engine can read.
+    """
+    return replace(
+        action,
+        taxation_majority_building_id=None,
+        taxation_majority_building_source=None,
+        taxation_step2_resources=(),
+    )
 
 
 def _customs_house_actions(path: str):
@@ -171,7 +190,20 @@ def test_customs_house_prunes_non_taxation_variants() -> None:
     )
 
 
-def test_non_customs_house_taxation_actions_remain_legal() -> None:
+def test_the_turn_without_the_customs_house_is_not_offered_beside_it() -> None:
+    """Falsified by a seat with a live Customs House being asked whether to use it.
+
+    THE BUILDING IS PASSIVE AND THIS GUARD USED TO SAY THE OPPOSITE. It asserted that the
+    plain Taxation turns stayed legal next to the carried ones, which is the question the
+    rules do not ask -- and it passed, because the swap that was meant to remove them could
+    not reach them. A passive modifier replaces its twin by discarding an EQUAL action, and
+    the majority makes the duty value two, which gives Taxation a second step, which makes
+    the carried turn a different object from the one it was replacing. Nine carried turns
+    were added and three weaker ones stayed.
+
+    IT WAS REPORTED FROM THE BOARD, not from here: a seat that walked onto Taxation holding
+    the building chose it and nothing happened -- DV 1, no majority, no change in the robes.
+    """
     _scenario, actions, customs_house_actions = _customs_house_actions(
         "scenarios/customs_house_active_taxation_majority_001.json"
     )
@@ -182,22 +214,42 @@ def test_non_customs_house_taxation_actions_remain_legal() -> None:
         if action.taxation_majority_building_id is None
         and action.resolution is TurnResolutionType.TAXATION
     ]
-    assert plain_taxation_actions
-    assert customs_house_actions
+    assert not plain_taxation_actions, (
+        "a seat holding a live Customs House is still offered the Taxation turn without it, "
+        "which is a question the rules do not ask: %d of them"
+        % len(plain_taxation_actions)
+    )
+    assert customs_house_actions, "and the carried turns are not there either"
+
+    # AND NOTHING ELSE WAS SWEPT UP WITH THEM. The twins are found by being the same turn --
+    # same origin, route, duty and resolution -- so a turn the building cannot carry keeps
+    # its place, which is every other resolution on the board.
+    others = [
+        action
+        for action in actions
+        if action.resolution is not TurnResolutionType.TAXATION
+    ]
+    assert others, "every turn that was not Taxation went with them"
+
+    # AND WHAT "THE SAME TURN" MEANS IS PINNED HERE RATHER THAN WITNESSED, which is worth
+    # saying plainly. Dropping `selected_duty` or `resolution` from the key passes every
+    # assertion above -- measured, by mutating each in turn -- because no written position can
+    # tell them apart: a route determines the tile it ends on, so the duty is already implied
+    # by the route, and the Taxation tile offers one resolution, so nothing else shares a key
+    # with a Taxation turn. They are in the key because they are what makes two offers the
+    # same turn, not because the corpus would notice their absence, and a guard that let them
+    # go quietly would be guarding nothing.
+    key = inspect.getsource(transition._passive_building_turn_key)
+    for part in ("action.origin", "action.route", "action.selected_duty", "action.resolution"):
+        assert part in key, (
+            "the key for the same turn no longer reads %s, and no position in the corpus "
+            "would have told you: %s" % (part, key)
+        )
 
 
 def test_customs_house_taxation_claims_majority_and_unlocks_bonus_tiles() -> None:
     scenario, actions, customs_house_actions = _customs_house_actions(
         "scenarios/customs_house_active_taxation_majority_001.json"
-    )
-    plain_action = _first_action(
-        actions,
-        lambda candidate: (
-            candidate.taxation_majority_building_id is None
-            and candidate.resolution is TurnResolutionType.TAXATION
-            and candidate.taxation_step1_resource == "wheat"
-            and candidate.taxation_step2_resources == ()
-        ),
     )
     boosted_action = _first_action(
         customs_house_actions,
@@ -207,6 +259,7 @@ def test_customs_house_taxation_claims_majority_and_unlocks_bonus_tiles() -> Non
             and candidate.taxation_step2_resources == ("stone", "silver")
         ),
     )
+    plain_action = _the_same_turn_without_the_building(boosted_action)
 
     plain_result = apply_action(scenario.state, plain_action, scenario.config)
     boosted_result = apply_action(scenario.state, boosted_action, scenario.config)
@@ -246,15 +299,6 @@ def test_customs_house_selected_taxation_beats_larger_opponent_stack() -> None:
     scenario, actions, customs_house_actions = _customs_house_actions(
         "scenarios/customs_house_active_taxation_beats_larger_stack_001.json"
     )
-    plain_action = _first_action(
-        actions,
-        lambda candidate: (
-            candidate.taxation_majority_building_id is None
-            and candidate.resolution is TurnResolutionType.TAXATION
-            and candidate.taxation_step1_resource == "wheat"
-            and candidate.taxation_step2_resources == ()
-        ),
-    )
     boosted_action = _first_action(
         customs_house_actions,
         lambda candidate: (
@@ -263,6 +307,7 @@ def test_customs_house_selected_taxation_beats_larger_opponent_stack() -> None:
             and candidate.taxation_step2_resources == ("stone", "silver")
         ),
     )
+    plain_action = _the_same_turn_without_the_building(boosted_action)
 
     plain_result = apply_action(scenario.state, plain_action, scenario.config)
     boosted_result = apply_action(scenario.state, boosted_action, scenario.config)
@@ -379,12 +424,14 @@ def test_apply_rejects_unavailable_customs_house_source() -> None:
 def test_apply_rejects_invalid_customs_house_field_values() -> None:
     scenario = load_scenario("scenarios/customs_house_active_taxation_majority_001.json")
     actions = legal_actions(scenario.state, scenario.config)
-    base_action = _first_action(
-        actions,
-        lambda candidate: (
-            candidate.resolution is TurnResolutionType.TAXATION
-            and candidate.taxation_majority_building_id is None
-        ),
+    base_action = _the_same_turn_without_the_building(
+        _first_action(
+            actions,
+            lambda candidate: (
+                candidate.resolution is TurnResolutionType.TAXATION
+                and candidate.taxation_majority_building_id == "customs_house"
+            ),
+        )
     )
     invalid_building = replace(
         base_action,

@@ -27717,3 +27717,40 @@ def test_the_panel_becomes_the_scoring_a_beat_after_the_game_ends(tmpl):
         "the telling runs on under the scoring, so Skip offers to hurry a sequence that is "
         "no longer on screen:\n%s" % scoring
     )
+
+
+def test_a_press_that_changes_what_the_figures_wear_redraws_them(tmpl):
+    """Falsified by render() marking the board and leaving the people as they were.
+
+    THE FIGURES USED TO BE DRAWN BY THE LAYOUT AND BY THE WALK AND BY NOTHING ELSE, which was
+    right for as long as a figure's look depended only on where it stood: a rectangle moves,
+    or an acolyte crosses the board, and nothing else can change a robe.
+
+    A BUILDING CHANGED THAT. The Customs House darkens the acting seat's robes once Taxation
+    is answered, and answering is a press -- so the board worked the darkening out correctly
+    and then never asked for the drawing it had worked out. Choosing Taxation did nothing
+    visible at all: the robes came right at the next rebuild, which on a real turn is after
+    the moment the change was about. Reported from the board, and the condition was never the
+    bug -- calling drawFigures() by hand in the live page produced the three dark figures the
+    press should have.
+
+    SO IT IS PART OF THE SWEEP NOW. render() is where the board puts back whatever a press
+    made untrue, and what the people are wearing is in that set.
+    """
+    body = _function(tmpl, "render")
+
+    # READ AS THE LAST STATEMENT AND NOT AS A SUBSTRING. Looking for the call anywhere in the
+    # body is a guard that guards nothing: a mutation that wrapped it in `if (false)` left the
+    # text in place and passed, measured. What is wanted is the bare call, and last -- last for
+    # the reason drawGrid runs it last, that it measures plates this function has just finished
+    # marking, so a call made earlier would measure the pass before.
+    said = [
+        line.strip()
+        for line in body.splitlines()
+        if line.strip() and not line.strip().startswith("//") and line.strip() != "}"
+    ]
+    assert said and said[-1] == "drawFigures();", (
+        "render() does not end by redrawing the figures, so a press that changes what they "
+        "wear leaves them as they were until something rebuilds the grid. Its last statement "
+        "is %r:\n%s" % (said[-1] if said else None, body)
+    )

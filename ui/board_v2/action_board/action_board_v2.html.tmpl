@@ -16524,6 +16524,19 @@ function render(){
   document.getElementById("mark-" + COMMIT).classList.toggle("off", !confirmable());
   setStatus();
   bedsFollow();
+  // AND THE PEOPLE, BECAUSE WHAT THEY ARE WEARING IS NOW ONE OF THE THINGS A PRESS CHANGES.
+  //
+  // THE FIGURES WERE DRAWN BY THE LAYOUT AND BY THE WALK AND BY NOTHING ELSE, which was true
+  // for as long as a figure's look depended only on where it stood. A Customs House darkens
+  // the acting seat's robes once Taxation is ANSWERED, and answering is a press -- so the
+  // board worked out the darkening correctly, on a drawing it then never asked for. Choosing
+  // Taxation did nothing visible at all; the robes changed at the next rebuild, which on a
+  // normal turn is after the moment the change was about. Reported from the board.
+  //
+  // SO IT GOES WITH THE REST OF THE SWEEP. render() is where the board puts back whatever a
+  // press made untrue, and the robes are now in that set. It is last for the same reason
+  // drawGrid runs it last: it measures plates this function has just finished marking.
+  drawFigures();
 }
 
 function note(t){

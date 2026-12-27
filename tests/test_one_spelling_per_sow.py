@@ -363,7 +363,12 @@ def _offers(scenario):
     # AND 5567/4937 TO 5563/4933 when the Scriptorium and the Customs House became passive: the
     # four declined twins left the corpus, and the playtest corpus holds neither building so its
     # pair does not move.
-    [("scenarios/*.json", 5563, 4933), ("scenarios/playtest/*.json", 2616, 2284)],
+    # AND 5563/4933 TO 5557/4927 when the Customs House finished becoming passive: the six
+    # Taxation turns without the majority, three in each of the two Customs House positions,
+    # which the passive swap could not reach because the majority gives the turn a second step
+    # and so the carried turn was never equal to the one it replaced. Both figures move by the
+    # same six -- every one of them was a distinct spelling already.
+    [("scenarios/*.json", 5557, 4927), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

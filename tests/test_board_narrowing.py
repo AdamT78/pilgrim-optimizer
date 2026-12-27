@@ -395,7 +395,15 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # the same turn as the offer beside it, one effective acolyte or one Taxation majority
     # short. They were an ambiguous group under every reading that did not already ask about
     # the building, which is why the figures move together, exactly as the Guild's three did.
-    assert offers == 7217, offers
+    #
+    # AND 7217 TO 7211 WHEN THE CUSTOMS HOUSE FINISHED BECOMING PASSIVE. The swap above only
+    # removed a twin it could find by equality, and the Taxation majority makes the duty value
+    # two, which gives the turn a second step -- so the carried turn was a different object and
+    # the three weaker turns in each of the two Customs House positions stayed on offer beside
+    # it. Six, measured one position at a time: both now read nine carried and none plain.
+    # Reported from the board, where choosing Taxation on a tile the building covers did
+    # nothing at all.
+    assert offers == 7211, offers
 
 
 @needs_node

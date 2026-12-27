@@ -361,7 +361,12 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # it, one effective acolyte or one Taxation majority short, and a player would never have
     # taken it. The number giving a placement up does not move, for the reason the figures above
     # did not move either -- the Cloisters recovery does not care what a duty tile counted.
-    assert (checked, gave_something_up) == (7217, 3732), (
+    # AND 7217 TO 7211 WHEN THE CUSTOMS HOUSE FINISHED BECOMING PASSIVE. Six offers left the
+    # root, three from each of the two Customs House positions: the Taxation turns without the
+    # majority, which survived the passive swap because the majority gives the turn a second
+    # step and so the carried turn was never equal to the one it replaced. The number giving a
+    # placement up does not move -- the Cloisters recovery does not care who carried a duty.
+    assert (checked, gave_something_up) == (7211, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )
