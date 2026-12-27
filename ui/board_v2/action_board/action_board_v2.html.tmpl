@@ -4457,6 +4457,21 @@ function drawHirePress(e, f, b){
   // There is no later moment for this one: you own it. A greyed mark would be promising a
   // window that cannot come.
   if (mine && !bolt) return;
+  // AND ONE MARK IN THAT CORNER, NOT TWO ON TOP OF EACH OTHER.
+  //
+  // THREE PRESSES ARE DRAWN AT THE SAME COORDINATES. This one, the ability press and the name
+  // press each lay a plate at the card's bottom-right corner, on the understanding that only
+  // one of them is ever live. Two of the three keep that bargain -- a naming sends this one
+  // home above -- and the ability press never did: on a Bank the player owns, this drew the
+  // bolt and the ability press then drew its own plate over it, pixel for pixel, wearing the
+  // HIRE picture. What the player saw was a hire mark on a building they already own, with the
+  // bolt showing faintly round its edges, and the thing under the pointer was the one on top.
+  //
+  // THE ABILITY PRESS WINS ON A CARD YOU HOLD, because it is the one with something to take:
+  // it is live exactly when the turn still has that question open, while this one greys
+  // whenever no own_active step is on offer -- which on the Bank is most of the time. It wears
+  // the bolt there, so the corner still says "your building, pressed now" and never says buy.
+  if (mine && (abilityAskOf(b.id) || bankCoversAskOf(b.id))) return;
   var can = bolt ? !!taking.length
                  : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
   var key = bolt ? "use" : "hire";
@@ -4954,7 +4969,12 @@ function drawAbilityPress(e, f, b){
   press.dataset.mark = covers ? "bankcovers" : "ability";
   press.dataset.abilityAsk = covers ? "bank_covers" : q;
   press.title = covers ? GEO.lines.bankCovers : GEO.lines.useThis;
-  var src = IMAGES["control:hire"];
+  // AND THE BOLT ON A CARD YOU HOLD, because that is what this press means there and the words
+  // have said so all along: its title is `useThis`. The picture was the hire control's, on the
+  // grounds that there is one mark for "press this card" -- which is true of a card you are
+  // choosing and false of one you own. Nobody hires a building they have built, so a hire
+  // picture in an owner's corner is the board offering something that cannot be bought.
+  var src = IMAGES[heldBy(b, S.seat) ? "control:use" : "control:hire"];
   if (src){
     var im = document.createElement("img");
     im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
