@@ -2390,6 +2390,7 @@ def _legal_full_turn_actions_for_state(
         customs_house_options = _legal_customs_house_taxation_options(state, config)
         if customs_house_options:
             customs_house_option = customs_house_options[0]
+            carried_by_the_customs_house: set[tuple[object, ...]] = set()
             for action in _legal_full_turn_actions_for_state(
                 customs_house_option.state,
                 config,
@@ -2413,7 +2414,60 @@ def _legal_full_turn_actions_for_state(
                 # the Taxation majority, and a player is not asked whether to be carried.
                 actions.discard(action)
                 actions.add_if_new(customs_house_action)
+                carried_by_the_customs_house.add(
+                    _passive_building_turn_key(customs_house_action)
+                )
+            # AND THE TWINS discard COULD NOT REACH. The majority makes the duty value two,
+            # which gives Taxation a second step, which makes the modified turn a different
+            # object from the one it was meant to replace -- so the weaker turn survived the
+            # swap above and the building looked like it did nothing.
+            _drop_the_turns_the_building_carries(
+                actions,
+                carried_by_the_customs_house,
+                marker="taxation_majority_building_id",
+            )
     return actions.as_tuple()
+
+
+def _passive_building_turn_key(action: FullTurnAction) -> tuple[object, ...]:
+    """What makes two offers THE SAME TURN for a building that is not a choice.
+
+    EVERYTHING CHOSEN BEFORE THE DUTY VALUE IS KNOWN. Where you lifted from, where you walked,
+    which duty you took and what you are doing there are all settled before anything reads the
+    tile; the duty value follows from them, and what the duty value buys follows from it.
+    """
+    return (action.origin, action.route, action.selected_duty, action.resolution)
+
+
+def _drop_the_turns_the_building_carries(
+    actions: _ActionAccumulator,
+    carried: set[tuple[object, ...]],
+    *,
+    marker: str,
+) -> None:
+    """Remove the unmodified twins of turns a passive building has taken over.
+
+    `discard` ALONE WAS NOT ENOUGH, AND THE CUSTOMS HOUSE SHOWED IT. A passive modifier
+    replaces its twin by discarding an EQUAL action, which works only while the modifier
+    leaves the turn's shape alone -- the Scriptorium adds an acolyte to a count and the turn
+    is otherwise the same object. The Customs House carries the Taxation majority, so the duty
+    value goes from one to two, so the turn grows a second step with resources named in it:
+    the modified action is not equal to anything in the set, discard finds nothing, and the
+    weaker turn stays on offer beside it. The board then shows DV 1 on a tile the building was
+    supposed to carry, and choosing Taxation does nothing a player can see. Reported from the
+    board, against the position written for exactly this.
+
+    SO THE TWIN IS FOUND BY WHAT IT IS AND NOT BY EQUALITY. Same origin, same route, same duty,
+    same resolution, and no modifier of its own: that is the same turn without the building,
+    which is the thing a passive building means nobody is offered.
+    """
+    for action in actions.as_tuple():
+        if not isinstance(action, FullTurnAction):
+            continue
+        if getattr(action, marker) is not None:
+            continue
+        if _passive_building_turn_key(action) in carried:
+            actions.discard(action)
 
 
 def _confession_box_source_label_for_ability_source(source: BuildingAbilitySource) -> str:

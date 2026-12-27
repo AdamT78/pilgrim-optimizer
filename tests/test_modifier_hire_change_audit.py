@@ -132,9 +132,18 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                     # AND 143 TO 152, 107 TO 116, with the 36 still unchanged: the three new
                     # positions reach the Customs House's hire for free and none of their turns
                     # uses its effect.
-                    "full_turn_action_count": 165,
+                    #
+                    # AND 165 TO 153, 129 TO 117, WITH THE 36 STILL UNCHANGED, when the Customs
+                    # House finished becoming passive. The twelve that went are the Taxation
+                    # turns without the majority -- three in each of the two positions, counted
+                    # once for the building owned and once for it hired -- which survived the
+                    # passive swap because the majority gives the turn a second step and so the
+                    # carried turn was never equal to the one it replaced. Every one of them
+                    # was a turn that did NOT use the effect, which is why the 36 that do is
+                    # the one figure here that could not have moved.
+                    "full_turn_action_count": 153,
                     "uses_effect_count": 36,
-                    "does_not_use_effect_count": 129,
+                    "does_not_use_effect_count": 117,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,

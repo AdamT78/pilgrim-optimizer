@@ -2399,7 +2399,7 @@
         "turn_steps": "customs_house_active_taxation_beats_larger_stack_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 25,
+        "legal_actions_count": 22,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -2421,7 +2421,7 @@
         "turn_steps": "customs_house_active_taxation_majority_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 24,
+        "legal_actions_count": 21,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,

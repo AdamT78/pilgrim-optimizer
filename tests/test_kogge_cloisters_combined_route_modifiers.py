@@ -449,8 +449,11 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # AND FOUR FEWER WHEN THE SCRIPTORIUM AND THE CUSTOMS HOUSE BECAME PASSIVE: the four
     # declined twins left the corpus, each the same turn as the one beside it with one
     # effective acolyte or one Taxation majority missing.
-    assert sum(legacy_counts.values()) == 7704, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7704"
+    # 7704 TO 7698 WHEN THE CUSTOMS HOUSE FINISHED BECOMING PASSIVE: the six Taxation turns
+    # without the majority, three in each of the two Customs House positions. The legacy
+    # reading counts turns and those six are not turns any more.
+    assert sum(legacy_counts.values()) == 7698, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7698"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
@@ -461,8 +464,12 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # turn the rules always gave them.
     # 7010 to 7030 for the row-four question, by the three scenarios written for it.
     # AND FOUR FEWER WITH THE TWO PASSIVE BUILDINGS, for the reason given above.
-    assert sum(current_counts.values()) == 7026, (
-        "the corpus offers a different number of turns: %d against 7026"
+    # 7026 TO 7020 FOR THE SAME SIX, under the reading the engine actually uses: the Taxation
+    # turns the Customs House carries, which were on offer twice until it finished becoming
+    # passive. Both readings move by six because neither has anything to say about which
+    # building carried a duty.
+    assert sum(current_counts.values()) == 7020, (
+        "the corpus offers a different number of turns: %d against 7020"
         % sum(current_counts.values())
     )
 

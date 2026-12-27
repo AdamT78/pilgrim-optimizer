@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
@@ -190,8 +192,16 @@ def test_the_customs_house_lifts_the_taxation_reading_to_a_majority() -> None:
     with_house = next(
         action for action in taxation if action.taxation_majority_building_id == "customs_house"
     )
-    without_house = next(
-        action for action in taxation if action.taxation_majority_building_id is None
+    # BUILT RATHER THAN FOUND, BECAUSE IT IS NOT OFFERED ANY MORE. The building is passive, so
+    # the turn without it left the legal set -- a seat holding a live Customs House is not
+    # asked whether to be carried. It is still the right thing to READ: what this guard is for
+    # is showing that the reading asks the Customs House question, and the only way to show
+    # that is to read the same turn both ways.
+    without_house = replace(
+        with_house,
+        taxation_majority_building_id=None,
+        taxation_majority_building_source=None,
+        taxation_step2_resources=(),
     )
 
     assert _read(scenario, with_house) == (1, "taxation", "majority", 2, 0)
@@ -350,7 +360,13 @@ def test_step_one_offers_every_resource_in_every_group() -> None:
         for _name, question in groups
     }
 
-    assert len(groups) == 51
+    # 51 TO 49 WHEN THE CUSTOMS HOUSE FINISHED BECOMING PASSIVE. Two questions left, one from
+    # each of the two Customs House positions: the Taxation turn without the majority, which
+    # had survived the passive swap because the majority gives the turn a second step and so
+    # the carried turn was never equal to the one it was replacing. Step I is unchanged in
+    # what it offers -- the same three resources to anybody who takes the duty -- and that is
+    # what the set below reads.
+    assert len(groups) == 49
     assert offered == {("silver", "stone", "wheat")}
 
 
@@ -386,7 +402,11 @@ def test_step_two_takes_the_duty_value_and_only_from_the_tiles_that_pay() -> Non
             f"{name} offers step II combinations that are not the duty value: {combinations}"
         )
 
-    assert (empty, paying) == (38, 13)
+    # 38 TO 36 EMPTY, AND PAYING UNMOVED AT 13, when the Customs House finished becoming
+    # passive. The two that went were the unlifted Taxation turns in the two Customs House
+    # positions, and an unlifted turn is a duty value of one with no step II at all -- so they
+    # could only ever have been empty, and the tiles that pay are the same tiles.
+    assert (empty, paying) == (36, 13)
     # AND A SINGLE COMBINATION IS NO CHOICE, which is what the board takes for the player rather
     # than asking. Pinned because it is the measurement that rule was written from.
     assert forced == 6

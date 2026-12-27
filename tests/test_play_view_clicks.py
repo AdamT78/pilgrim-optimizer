@@ -4997,9 +4997,15 @@ def test_minority_fee_keeps_tithe_live_and_explains_an_unaffordable_action(page,
 
 
 def test_taxation_minority_fee_uses_the_same_server_sentence(page, serve) -> None:
-    base_url, server = serve(
-        SCENARIOS / "customs_house_active_taxation_beats_larger_stack_001.json"
-    )
+    """The minority sentence on a Taxation, read from the server rather than written here.
+
+    IT USED TO STAND ON A CUSTOMS HOUSE POSITION, which stopped having a minority Taxation to
+    show the day that building finished becoming passive. A seat holding a live Customs House
+    takes the Taxation majority and is not asked whether to, so the turn that pays the
+    minority fee is no longer among its offers -- the position the walk needs is one where
+    nothing carries the seat.
+    """
+    base_url, server = serve(SCENARIOS / "taxation_minor_cost_001.json")
     candidate = next(
         candidate
         for candidate in server.payload["turn_candidates"]
