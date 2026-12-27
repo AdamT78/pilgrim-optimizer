@@ -9210,6 +9210,32 @@ def _has_customs_house_taxation_majority(
     return sowed_vector[duty_position] > 0
 
 
+def a_customs_house_is_in_play(state: GameState, config: GameConfig) -> bool:
+    """Whether the acting seat has a Customs House to use on this turn.
+
+    WHETHER, AND NOT WHERE. The first version of this answered which tiles the building would
+    carry, and it was wrong in a way only the board showed: it read the seat's acolytes from
+    the state, which is where they stand BEFORE the sow, while the building acts on where the
+    sow leaves them. By the time a player has chosen Taxation they have already walked, and in
+    both written Customs House positions the seat is not even standing on the Taxation tile
+    until it does. A list of tiles computed here is a list from one moment earlier.
+
+    WHERE IS THE BOARD'S, AND IT IS NOT A RULE. The board is drawing those figures; it knows
+    which tiles they are on because it put them there, and the City is a place rather than a
+    duty in its own layout. What it cannot know is whether this seat holds a live building --
+    owned, or hired by a step already taken -- which is a rule and is this.
+
+    AND IT IS NOT CONDITIONED ON TAXATION, because the choice has not been made when this is
+    asked. The building acts on Taxation alone, and the press that settles that is the board's
+    own half-made turn.
+    """
+    return _modifier_building_source_available_this_turn(
+        state,
+        config,
+        building_id=_BUILDING_CUSTOMS_HOUSE,
+    ) is not None
+
+
 def _taxation_duty_strength_for_position(
     state: GameState,
     config: GameConfig,

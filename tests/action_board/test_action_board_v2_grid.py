@@ -27591,6 +27591,7 @@ def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, 
         payload = {"board_positions": at, "duty_tiles": tiles, "state": state}
         if counted is not None:
             payload["effective_acolytes"] = counted
+            payload["customs_house_in_play"] = False
         pre = "\n".join([
             "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
                                                       for i in gen.G.as_dict()["players"]]}),
@@ -27628,4 +27629,15 @@ def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, 
     silent = dressed(standing, None)
     assert silent["ghosts"] == {} and silent["occupancy"], (
         "a position that said nothing about counts did not draw its pieces: %s" % silent
+    )
+
+    # AND THE CUSTOMS HOUSE IS CARRIED THROUGH AS THE ONE FACT THE BOARD CANNOT WORK OUT.
+    # Whether the seat holds a live one is a rule; where it applies is not carried at all,
+    # because the building acts on where the SOW leaves the figures and this dressing is from
+    # before it. A position that says nothing leaves the board as it was.
+    assert raised["customsHouse"] is False, (
+        "a position with no Customs House dressed one anyway: %s" % raised["customsHouse"]
+    )
+    assert silent["customsHouse"] is False, (
+        "a position that said nothing about the building claimed one"
     )

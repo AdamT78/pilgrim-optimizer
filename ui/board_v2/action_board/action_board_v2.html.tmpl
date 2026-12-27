@@ -1776,6 +1776,20 @@ __ORBIT_CSS__
    there at all. They are the first thing the eye lands on, so they are the thing that
    has to be faint. The ink is dimmed FURTHER here than that first hollow try, because
    the rim below now does the work of saying where the figure is. */
+/* THE ROBES OF A SEAT A CUSTOMS HOUSE IS CARRYING, while Taxation is the answer. Darker
+   and nothing else: the building adds no acolyte, so adding a mark would be drawing a
+   thing that is not there -- what it changes is the comparison, and what says so is
+   that the figures are not the ones they were a press ago.
+
+   THE ROBE AND ITS SHADOW, NOT THE FACE AND HANDS. Those are the drawing's own ink and
+   nobody's colour; taking them down too reads as bad light rather than as a different
+   robe.
+
+   66% AND NOT LOWER, AND THE FLOOR IS THE NEUTRALS RATHER THAN THE OTHER SEATS. Bone is
+   the pale seat and darkening converges it on the dummies' grey: at 45% they are five
+   units apart, which is one colour to the eye, and a seat's own figures reading as
+   nobody's is worse than the signal is worth. Measured, not guessed. */
+.fig.carried > .robe,.fig.carried > .shade{filter:brightness(.66)}
 .fig.ghost > .robe,.fig.ghost > .shade{opacity:.42}
 .fig.ghost > .over{opacity:.34}
 .fig.ghost svg path{fill-opacity:.42;stroke-opacity:.34}
@@ -2184,6 +2198,12 @@ function dressState(payload){
   // in the same shape; the board subtracts them and knows nothing about which tiles are raised
   // or why -- see `effective_acolytes` for the rule and for why only the acting seat has one.
   var counted = payload.effective_acolytes || [], ghosts = {};
+  // AND WHETHER A CUSTOMS HOUSE IS THE ACTING SEAT'S TO USE, which is a rule and so is asked
+  // of the engine. WHERE it applies is not asked and must not be: the building acts on the
+  // tiles the SOW leaves the seat standing on, and this board is the thing that walks those
+  // figures, so it knows where they are and the engine would be answering from one moment
+  // earlier. Held until something asks, which is drawFigures once Taxation is answered.
+  var customsHouse = !!payload.customs_house_in_play;
   var i, n, seat, who, here, slug;
   for (seat = 0; seat < rows.length; seat++){
     who = GEO.players[seat] && GEO.players[seat].id;
@@ -2243,6 +2263,7 @@ function dressState(payload){
     asked: asked,
     occupancy: occupancy,
     ghosts: ghosts,
+    customsHouse: customsHouse,
     dummies: dummies,
     // AND WHERE THE MERCHANT STANDS, WHICH THIS BOARD HAD NEVER ASKED FOR. The state record has
     // carried his ring position since there was a record; nothing read it, so every served
@@ -3186,6 +3207,7 @@ var S = {
   // whether the acolytes crowd.
   occupancy: {},
   ghosts: {},
+  customsHouse: false,
   // AND WHERE THE SOW MAY GO NEXT, which is demo state in v2 exactly as the occupancy above
   // it is: a slug is in here while its tile is on offer. The engine owns this set the day it
   // is connected, and until then the control beside the stand buttons fills it by hand.
@@ -10979,6 +11001,25 @@ function drawFigures(){
       // NOT WHEN THE PILE IS ALREADY COUNTED RATHER THAN DRAWN. Above `fits` the tag has taken
       // the top figure's place and a ghost would be standing on the number standing in for it.
       // The tag counts pieces, and the ghost is not one, so there is nothing to add it to.
+      // AND WHETHER A CUSTOMS HOUSE IS CARRYING THIS SEAT HERE, which darkens the robes rather
+      // than adding anything. The building hands its owner the Taxation majority on the duty
+      // tiles they stand on, and hands it over whether or not they would have won without it,
+      // so there is nothing to count and nothing to add -- what changed is the comparison, and
+      // what says so is that these are not the acolytes they were a press ago.
+      //
+      // ONLY ONCE TAXATION IS ANSWERED, because that is the only duty the building touches, and
+      // the press that settles it is the board's own half-made turn rather than anything the
+      // engine has been told.
+      //
+      // AND NOT IN THE CITY, which is not a duty and which the building therefore does not
+      // reach. That the City is a place and not a duty is this board's own layout -- it is
+      // what CITY_SLOT is -- so asking it here is reading the drawing, not restating a rule.
+      //
+      // AND ONLY THIS SEAT'S. It is their building; an opponent's figures and the neutrals are
+      // drawn as they always are.
+      var answered = answeredResolution();
+      var inPlay = !!(S.customsHouse && answered && answered.resolution === "taxation"
+                      && slug !== CITY_SLOT && col.who === S.seat);
       var ghostly = (S.ghosts[slug] || {})[col.who] || 0;
       var ghosted = (ghostly > 0 && !tag) ? Math.min(ghostly, fits - shown) : 0;
       for (var g = ghosted - 1; g >= 0; g--){
@@ -11007,8 +11048,9 @@ function drawFigures(){
         // move -- and the amplitude is unchanged because each figure's `lean` was doubled to
         // match: what used to be a swing of two leans is now a swing of one.
         var side = (up % 2) ? lean : 0;
-        var f = el("div", "fig", {left: px(x + side), top: px(foot - fh - up * step),
-                                  width: px(fw), height: px(fh)});
+        var f = el("div", "fig" + (inPlay ? " carried" : ""),
+                   {left: px(x + side), top: px(foot - fh - up * step),
+                    width: px(fw), height: px(fh)});
         f.innerHTML = hoodSvg(seat, fw);
       }
     });
@@ -11285,6 +11327,7 @@ function startRecordedSow(){
   TURN_OPENED = null;
   S.occupancy = {};
   S.ghosts = {};
+  S.customsHouse = false;
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
     if (!who) return;
@@ -17113,6 +17156,7 @@ function takeThePosition(got){
   // a pile, and a board holding one from this position and one from the last would ghost
   // a tile nobody is standing on.
   S.ghosts = here.ghosts;
+  S.customsHouse = here.customsHouse;
   LIVE_DUMMIES = here.dummies;
   // AND THE TABLE THE MOVEMENTS ARE NAMED AGAINST, taken from the same payload the groups are
   // keyed from so the two cannot come from different games.

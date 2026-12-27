@@ -342,3 +342,45 @@ def test_the_ghost_stands_above_the_pile_and_is_drawn_from_what_the_engine_count
     assert re.search(r"\.fig\.ghost > \.robe,\.fig\.ghost > \.shade\{opacity:", tmpl), (
         "the ghost's robe is at full strength, so it is drawn as a piece"
     )
+
+
+def test_a_customs_house_darkens_this_seat_only_once_taxation_is_the_answer(tmpl):
+    """Falsified by darkening before the press, in the City, or on somebody else's figures.
+
+    FOUR TERMS AND EVERY ONE OF THEM EARNS ITS PLACE. The building has to be the seat's to use,
+    which is the engine's to say; Taxation has to be the answer, because it is the only duty
+    the building touches and the press is the board's own half-made turn; the City is not a
+    duty and the building does not reach it; and it is this seat's building, so an opponent's
+    figures and the neutrals are drawn as they always are.
+
+    DROP ANY ONE AND THE DRAWING TELLS A LIE a player would believe: that the building is doing
+    something before it is, somewhere it cannot, or for somebody it is not.
+    """
+    body = _function(tmpl, "drawFigures")
+
+    assert "S.customsHouse" in body, (
+        "whether the seat holds the building is not read from the dressing, so the board is "
+        "deciding a rule for itself:\n%s" % body
+    )
+    assert re.search(r'answered\.resolution === "taxation"', body), (
+        "the robes change whatever duty is chosen, and the building only touches Taxation"
+    )
+    assert re.search(r"slug !== CITY_SLOT", body), (
+        "the City is darkened, and the building does not reach it"
+    )
+    assert re.search(r"col\.who === S\.seat", body), (
+        "somebody else's figures are darkened by this seat's building"
+    )
+    assert re.search(r'el\("div", "fig" \+ \(inPlay \? " carried" : ""\)', body), (
+        "the pieces do not carry the mark the stylesheet dresses"
+    )
+
+    # AND THE ROBE IS WHAT MOVES, NOT THE WHOLE FIGURE. The face and hands are the drawing's
+    # own ink and nobody's colour; taking those down too reads as bad light rather than as a
+    # robe that has changed.
+    assert re.search(r"\.fig\.carried > \.robe,\.fig\.carried > \.shade\{filter:brightness\(", tmpl), (
+        "the carried robes are not darkened, so a Customs House turn looks like any other"
+    )
+    assert not re.search(r"\.fig\.carried\{filter:brightness\(", tmpl), (
+        "the whole figure is darkened, face and hands included, which reads as bad lighting"
+    )
