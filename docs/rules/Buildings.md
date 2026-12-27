@@ -465,7 +465,7 @@ a duty cost and a hire fee together.
 | Construct Building + Road | stone | yes | 68 | 0 | admitted by the same rule, and no position in either corpus affords the Bank alongside it |
 | Ordination | wheat, 1 a step | yes | 202 | 20 | 297 steps spend wheat across those offers; the Bank is applied before the Mill |
 | Give Alms (paid) | wheat given | no | 458 | 0 | 210 offers spend wheat, and each one the Bank could pay lands where another split already lands -- refused as the same turn twice |
-| Taxation, Tithe, Allocation | nothing | -- | 2232, 1903, 561 | 0 | no resource of their own |
+| Taxation, Tithe, Allocation | nothing | -- | 561, 1903, 2232 | 0 | no resource of their own |
 | Produce, Clerical, Build Roads | nothing | -- | 626, 423, 445 | 0 | roads turn out to cost no stone at all |
 
 The gate is `_resolved_bank_payment_for_action`, which admits `ORDINATION`,
