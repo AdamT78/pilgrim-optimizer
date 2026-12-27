@@ -206,6 +206,20 @@ class DutyValueReading:
     Duty value follows from strength alone -- 2 on a majority, 1 on a parity, 1 and a silver on a
     minority -- and strength is read after the sow.  The screen may name these numbers, but must
     not re-derive them from acolyte counts: the engine owns the comparison.
+
+    AND THE COUNTS THE COMPARISON WAS MADE FROM, BECAUSE ONE OF THEM IS NOT ON THE BOARD.  A
+    Scriptorium owner's occupied tile counts one higher than the acolytes standing on it, and
+    that acolyte is not a piece -- the engine adds it to a number and puts nothing down.  A
+    screen reading the pieces therefore cannot tell a tile the building raised from one it did
+    not, and a player with the building cannot see what it is doing for them.  So the settled
+    counts are published beside the strength: what is standing there, what it counted as, and
+    what the best of the others counted as.  The names are the ones
+    `TaxationMajorityUnlock` already uses for the same three facts about a different tile.
+
+    THEY ARE FOR DRAWING AND NOT FOR DECIDING.  `effective_player_acolytes` against
+    `competing_acolytes` is NOT the strength: Taxation asks the Customs House first and a
+    majority can be the building's with the counts unchanged.  The strength is the strength,
+    and these are what it was read from.
     """
 
     duty_position: int
@@ -213,6 +227,9 @@ class DutyValueReading:
     strength: DutyStrength
     duty_value: int
     silver_cost: int
+    player_acolytes: int
+    effective_player_acolytes: int
+    competing_acolytes: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -9360,11 +9377,26 @@ def _duty_value_reading(
             relation_context=relation_context,
         )
     duty_value, silver_cost = duty_value_and_silver_cost(strength)
+    # AND THE COUNTS THE STRENGTH WAS READ FROM, through the same helper the comparison used.
+    # Asking it again rather than adding one here keeps the rule about which tiles the
+    # Scriptorium raises -- occupied ones, and only duty positions -- in its one home.
+    player_acolytes = sowed_vector[selected_duty]
+    effective_player_acolytes = _effective_player_acolytes_for_duty_position(
+        base_count=player_acolytes,
+        duty_position=selected_duty,
+        relation_context=relation_context,
+        config=config,
+    )
     return DutyValueReading(
         duty_position=selected_duty,
         duty_category=config.duty_category_for_position(selected_duty),
         strength=strength,
         duty_value=duty_value,
+        player_acolytes=player_acolytes,
+        effective_player_acolytes=effective_player_acolytes,
+        competing_acolytes=max(
+            _competing_counts(state, player=player, duty_position=selected_duty)
+        ),
         silver_cost=silver_cost,
     )
 

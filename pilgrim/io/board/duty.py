@@ -47,6 +47,15 @@ def capture_duty(state, config, *, decision_id: str) -> dict:
         "strength": reading.strength.value,
         "duty_value": reading.duty_value,
         "silver_cost": reading.silver_cost,
+        # AND THE COUNTS THE STRENGTH WAS READ FROM, WHICH THE BOARD CANNOT SEE FOR ITSELF. The
+        # Scriptorium's extra acolyte is a number and not a piece, so a board drawing the pieces
+        # draws a tile of one beside a tile of one and the building's work is invisible. These
+        # are published on every turn rather than only where they differ: "they are the same"
+        # and "nobody said" are different answers, and a key that came and went would have the
+        # board inferring the building from the key's own absence.
+        "player_acolytes": reading.player_acolytes,
+        "effective_player_acolytes": reading.effective_player_acolytes,
+        "competing_acolytes": reading.competing_acolytes,
     }
     # ONE PROJECTION, AND EVERY READING THAT NEEDS THE TURN TAKEN READS OFF IT. Taking the turn
     # is the expensive part of this module at 2.4ms; the effective duty value and what the turn
