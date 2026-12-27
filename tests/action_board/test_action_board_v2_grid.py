@@ -4659,6 +4659,11 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         # answer. The Guild is not passive and none of these cases is about that.
         "var BUILDINGS_PASSIVE = [];",
         "function passiveCard(b){ return !!b && BUILDINGS_PASSIVE.indexOf(b.id) >= 0; }",
+        # drawHirePress now stands down where the ability press would draw over it, so a
+        # harness that lifts it has to answer that too. None of these cases is about the
+        # Bank's silver or an ability question: the Guild has neither.
+        "function abilityAskOf(){ return null; }",
+        "function bankCoversAskOf(){ return false; }",
         "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
         "var LIVE_STEPS = [];",
         "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
@@ -27916,3 +27921,48 @@ def test_a_passive_building_the_seat_owns_has_an_empty_corner(tmpl) -> None:
         "the payload's passive set never reaches the page, so the board falls back to drawing "
         "the bolt it drew before"
     )
+
+
+def test_the_owners_corner_holds_one_mark_and_it_wears_the_bolt(tmpl) -> None:
+    """Falsified by two plates in that corner, or by a hire picture on a card you own.
+
+    THREE PRESSES ARE DRAWN AT THE SAME COORDINATES -- the hire-or-use mark, the ability press
+    and the name press -- on the understanding that only one of them is ever live. Two of the
+    three keep that bargain: a naming sends the hire press home. The ability press never did,
+    so on a Bank the player owns the bolt was drawn and then covered, pixel for pixel, by a
+    second plate wearing the HIRE picture. The player saw a hire mark on a building they had
+    built, with the bolt showing faintly round its edges.
+
+    NOBODY HIRES WHAT THEY OWN, which is the rule underneath both halves of this. A hire
+    picture in an owner's corner offers something that cannot be bought, and two marks in one
+    corner means the thing under the pointer is not the thing being read.
+
+    THE ABILITY PRESS WINS ON A HELD CARD, because it is the one with something to take: it is
+    live exactly while the turn has that question open, where the bolt greys whenever no
+    own_active step is on offer -- which on the Bank is most of the time.
+
+    Falsify: let both draw on a held card; give the held card's press the hire cut; take the
+    bolt off a card nobody holds.
+    """
+    hire = _function(tmpl, "drawHirePress")
+    assert "if (mine && (abilityAskOf(b.id) || bankCoversAskOf(b.id))) return;" in hire, (
+        "the hire press still lays a plate under the ability press on a card you own:\n%s"
+        % hire
+    )
+    # AND AFTER THE BOLT IS SETTLED, so a held card with no ability question keeps its bolt.
+    said = [line.strip() for line in hire.splitlines() if line.strip()]
+    assert said.index("if (mine && !bolt) return;") < said.index(
+        "if (mine && (abilityAskOf(b.id) || bankCoversAskOf(b.id))) return;"), (
+        "the corner is emptied before it is decided whether there is a bolt to draw:\n%s"
+        % hire
+    )
+
+    ability = _function(tmpl, "drawAbilityPress")
+    assert 'var src = IMAGES[heldBy(b, S.seat) ? "control:use" : "control:hire"];' in ability, (
+        "the ability press wears one picture whoever is reading it, so a card you own offers "
+        "a hire:\n%s" % ability
+    )
+    # ---- AND THE CARD NOBODY HOLDS IS UNTOUCHED, which is the other half of the rule: in the
+    # market the effect comes with the hire, so a stranger's corner is a hire mark as before.
+    assert '"control:hire"' in ability, (
+        "a stranger's ability press lost the hire cut")
