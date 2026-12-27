@@ -23,6 +23,7 @@ from pilgrim.model.config import GameConfig
 from pilgrim.model.duties import duty_category_at_position
 from pilgrim.model.enums import CANONICAL_POSITION_NAMES
 from pilgrim.model.state import GameState
+from pilgrim.rules.transition import effective_acolytes
 
 CITY_POSITION = 0
 
@@ -61,4 +62,11 @@ def view_payload(state: GameState, config: GameConfig) -> dict[str, Any]:
         "state": state_to_record(state),
         "duty_tiles": duty_tiles_record(config),
         "board_positions": list(CANONICAL_POSITION_NAMES),
+        # AND WHAT THE TILES COUNT AS, WHICH IS NOT ALWAYS WHAT STANDS ON THEM. A Scriptorium
+        # raises its owner's occupied duty tiles by one and puts no acolyte down, so this is
+        # the one fact on a drawn board that reading the pieces cannot reach. Published in the
+        # same shape as the acolytes so the board holds the two side by side and compares
+        # them -- the rule about which tiles are raised stays in the engine, and the board's
+        # part is a subtraction.
+        "effective_acolytes": [list(row) for row in effective_acolytes(state, config)],
     }

@@ -1753,6 +1753,44 @@ __ORBIT_CSS__
 /* NO TITLE RULES. A rectangle carries no name at all now -- not a parchment and not a word -- so
    the only thing inside it is its people, and the only thing beside it is its icons. */
 .fig{position:absolute;pointer-events:none}
+/* THE ACOLYTE A BUILDING COUNTS AND NOBODY PUT DOWN.
+
+   THE INK STAYS AND THE ROBE GOES. Fading the whole figure was the first try and it read
+   as a lighter acolyte -- which on a board where colour IS the seat is a figure you have
+   to look twice at, and the second look says 'whose?'. Taking the colour out instead and
+   leaving the drawing's own ink gives a hollow one: the silhouette still says acolyte,
+   nothing says it is a piece, and it cannot be read as another seat.
+
+   NOR AS A NEUTRAL, WHICH IS WHY IT IS NOT GREY EITHER. The dummies wear a solid grey
+   robe; a grey ghost would be one of them standing in the acting seat's own column.
+   A WASH OF THE SEAT'S COLOUR IS LEFT so whose count it is raising is still readable in
+   the figure itself and not only in which column it stands over.
+
+   BOTH FIGURE KINDS. One is a stack of masked layers over an ink image, the other an
+   inked path with a fill; the robe is the colour in the first and the fill is the colour
+   in the second, so there is a rule for each.
+
+   AND THE INK IS DIMMED TOO, WHICH THE FIRST HOLLOW TRY DID NOT DO. The face and the
+   hands are in the ink and nobody's colour, so leaving them at full strength made a
+   figure in deep shadow with a bright face -- present, and badly lit, rather than not
+   there at all. They are the first thing the eye lands on, so they are the thing that
+   has to be faint. The ink is dimmed FURTHER here than that first hollow try, because
+   the rim below now does the work of saying where the figure is. */
+.fig.ghost > .robe,.fig.ghost > .shade{opacity:.42}
+.fig.ghost > .over{opacity:.34}
+.fig.ghost svg path{fill-opacity:.42;stroke-opacity:.34}
+/* AND THE RIM IS WHAT CARRIES IT. Without one the figure was a dull green shape that
+   read as an acolyte in shadow, and the whole point is that it is not one. The glow
+   is on the wrapper so it traces whatever the layers below add up to, which is the
+   silhouette, and it is the same pale the board letters its glyphs in rather than a
+   colour of its own -- nothing here should look like a fifth seat.
+
+   IN PIXELS AND NOT IN FIGURE WIDTHS, which is a choice and not an oversight. A ring
+   thickens with its figure if it is measured off one, and these figures are sized by
+   the rectangle they stand in -- so the City's would wear a heavier rim than a duty
+   tile's, for no reason a player could name. Checked at both ends of the size band. */
+.fig.ghost{filter:drop-shadow(0 0 1.4px rgba(250,246,235,.95))
+                 drop-shadow(0 0 3px rgba(250,246,235,.4))}
 /* AND THE ONE THAT IS NOT STANDING ANYWHERE. A neutral acolyte on its way from one duty tile to
    the next is drawn by walkTheFigures rather than by drawFigures, and wears its own class for
    the reason `.handfig` does: the sweep at the top of drawFigures clears `.fig` whole, and a
@@ -2140,6 +2178,12 @@ function dressState(payload){
   // carry the recording's duty, which is a board that looks entirely plausible and is wrong.
   var s = (payload || {}).state || {}, at = payload.board_positions || [];
   var occupancy = {}, dummies = {}, rows = s.acolytes || [], neutral = {};
+  // WHAT THE TILES COUNT AS, WHICH IS NOT WHAT STANDS ON THEM. A Scriptorium raises its owner's
+  // occupied duty tiles by one and puts no acolyte down, so the pile and the count come apart
+  // and no amount of reading the pile finds the difference. The engine publishes both vectors
+  // in the same shape; the board subtracts them and knows nothing about which tiles are raised
+  // or why -- see `effective_acolytes` for the rule and for why only the acting seat has one.
+  var counted = payload.effective_acolytes || [], ghosts = {};
   var i, n, seat, who, here, slug;
   for (seat = 0; seat < rows.length; seat++){
     who = GEO.players[seat] && GEO.players[seat].id;
@@ -2151,6 +2195,12 @@ function dressState(payload){
       if (!slug) continue;
       here = occupancy[slug] || (occupancy[slug] = []);
       while (n-- > 0) here.push(who);
+      if ((counted[seat] || [])[i] > rows[seat][i]){
+        // KEYED BY TILE AND SEAT AND HOLDING A COUNT, rather than a flag. One is all the
+        // Scriptorium gives and all anything gives today, and a flag here would be the board
+        // quietly deciding that -- so the difference is carried as it was published.
+        (ghosts[slug] || (ghosts[slug] = {}))[who] = counted[seat][i] - rows[seat][i];
+      }
     }
   }
   // THE TOTAL AND NOT THE TWO GROUPS. The engine keeps a north group and a south group because
@@ -2192,6 +2242,7 @@ function dressState(payload){
     setup: !!opening.setup_sow_required && !opening.setup_sow_complete,
     asked: asked,
     occupancy: occupancy,
+    ghosts: ghosts,
     dummies: dummies,
     // AND WHERE THE MERCHANT STANDS, WHICH THIS BOARD HAD NEVER ASKED FOR. The state record has
     // carried his ring position since there was a record; nothing read it, so every served
@@ -3134,6 +3185,7 @@ var S = {
   // opens on, which is the one worth looking at -- an empty wheel tells you nothing about
   // whether the acolytes crowd.
   occupancy: {},
+  ghosts: {},
   // AND WHERE THE SOW MAY GO NEXT, which is demo state in v2 exactly as the occupancy above
   // it is: a slug is in here while its tile is on offer. The engine owns this set the day it
   // is connected, and until then the control beside the stand buttons fills it by hand.
@@ -10911,6 +10963,31 @@ function drawFigures(){
                      fontSize: px(Math.max(8, fh * HOOD.step * 0.62))});
         tg.textContent = "+" + tag;
       }
+      // AND THE ONES THE BUILDING ADDS, STANDING WHERE THE NEXT PIECES WOULD. A Scriptorium's
+      // extra acolyte is a number and nobody put it down, so it is drawn as the same figure
+      // hollowed rather than as a figure of its own: the shape says which seat it counts for
+      // and the hollowing says it is not there to be lifted. It takes the next place up the
+      // pile because depth is what a pile says, and depth is the thing it changes.
+      //
+      // DRAWN BEFORE THE PIECES, AND HIGHEST FIRST, WHICH IS THE PILE'S OWN ORDER. A pile is
+      // painted back to front -- the loop below starts at the top and walks DOWN, so each
+      // figure is laid over the one behind it and the one standing on the line is painted
+      // last and covers them all. A ghost appended after that loop is painted over everybody,
+      // and a figure standing further back that occludes the one in front of it is the one
+      // thing a pile must never do. It stands behind the pieces, so it is drawn before them.
+      //
+      // NOT WHEN THE PILE IS ALREADY COUNTED RATHER THAN DRAWN. Above `fits` the tag has taken
+      // the top figure's place and a ghost would be standing on the number standing in for it.
+      // The tag counts pieces, and the ghost is not one, so there is nothing to add it to.
+      var ghostly = (S.ghosts[slug] || {})[col.who] || 0;
+      var ghosted = (ghostly > 0 && !tag) ? Math.min(ghostly, fits - shown) : 0;
+      for (var g = ghosted - 1; g >= 0; g--){
+        var gu = shown + g;
+        var gf = el("div", "fig ghost", {left: px(x + ((gu % 2) ? lean : 0)),
+                                         top: px(foot - fh - gu * step),
+                                         width: px(fw), height: px(fh)});
+        gf.innerHTML = hoodSvg(seat, fw);
+      }
       for (var i = 0; i < shown; i++){
         var up = shown - 1 - i;             // 0 is the one standing on the line
         // EVERY OTHER ONE IS NUDGED, AND THE ONE ON THE LINE IS NOT. The jog exists so a pile
@@ -11207,6 +11284,7 @@ function startRecordedSow(){
   // recording has just replaced.
   TURN_OPENED = null;
   S.occupancy = {};
+  S.ghosts = {};
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
     if (!who) return;
@@ -17030,6 +17108,11 @@ function takeThePosition(got){
   // the kind of wrong that reads as the board being broken.
   if (here.asked !== null && GEO.players[here.asked]) S.seat = GEO.players[here.asked].id;
   S.occupancy = here.occupancy;
+  // AND THE TILES THAT COUNT HIGHER THAN THEY STAND, taken from the same dressing and in
+  // the same breath as the occupancy: the two are read together by everything that draws
+  // a pile, and a board holding one from this position and one from the last would ghost
+  // a tile nobody is standing on.
+  S.ghosts = here.ghosts;
   LIVE_DUMMIES = here.dummies;
   // AND THE TABLE THE MOVEMENTS ARE NAMED AGAINST, taken from the same payload the groups are
   // keyed from so the two cannot come from different games.

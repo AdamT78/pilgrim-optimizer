@@ -27563,3 +27563,69 @@ def test_the_telling_stands_the_groups_back_and_the_walk_lands_them(tmpl):
     assert "moveOneNeutral(m, false)" in walk, (
         "a walk lands without the group arriving in the state, so the next redraw puts it "
         "back on the tile it left:\n%s" % walk)
+
+
+def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, gen):
+    """Falsified by the board inventing the raised tiles, and by it ignoring them.
+
+    THE SCRIPTORIUM'S ACOLYTE IS NOT A PIECE, so the pile and the count come apart and reading
+    the pile cannot find the difference. The engine publishes what the tiles COUNT AS in the
+    same shape as what stands on them, and the board's whole part is a subtraction: the
+    dressing keys the difference by the duty standing on the tile, exactly as it keys the
+    acolytes, so a deal that has moved a duty cannot send the ghost to the wrong tile.
+
+    AND A SERVER THAT SAYS NOTHING LEAVES THE BOARD AS IT WAS. The vector is read with a
+    fallback rather than assumed: a position answered by anything that has not learnt to send
+    it draws the pieces and no ghosts, which is the board it drew before any of this.
+    """
+    at = ["city", "north", "north_east", "east", "south_east", "south", "south_west", "west",
+          "north_west"]
+    tiles = [{"position": i + 1, "position_name": at[i + 1], "duty": slug, "tithe": None}
+             for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
+                                       "allocation", "give_alms", "construct", "build_roads"])]
+
+    def dressed(acolytes, counted):
+        state = {"table_player_count": 2, "active_player": "player_one", "phase": "sow",
+                 "acolytes": acolytes,
+                 "dummy_acolytes": {"total": [0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        payload = {"board_positions": at, "duty_tiles": tiles, "state": state}
+        if counted is not None:
+            payload["effective_acolytes"] = counted
+        pre = "\n".join([
+            "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
+                                                      for i in gen.G.as_dict()["players"]]}),
+            "var CITY_SLOT = \"city\";",
+            "var SEAT_ORDINALS = %s;" % json.dumps(list(gen._SEAT_ORDINALS)),
+            "var DEAL = null;",
+            _function(tmpl, "dealFrom"),
+            _function(tmpl, "dutyAtFace"),
+            _function(tmpl, "payeeSeat"),
+            tmpl[tmpl.index("var BOARD_PHASE = {"):tmpl.index("function dressState(")],
+            _function(tmpl, "dressState"),
+        ])
+        return _node(pre, "(function(){ DEAL = dealFrom(%s); return dressState(%s); })()"
+                     % (json.dumps(payload), json.dumps(payload)))
+
+    standing = [[0, 2, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]]
+
+    # THE TILE IS `clerical` AND THE FACE IS `north`, which is the whole reason this is keyed
+    # the way it is: a ghost filed under the face would land on whatever duty the deal has put
+    # there instead.
+    raised = dressed(standing, [[0, 3, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]])
+    assert raised["ghosts"] == {"clerical": {"p1": 1}}, (
+        "the raised tile was not dressed where the figures that draw it will look: %s"
+        % raised["ghosts"]
+    )
+    assert raised["occupancy"] == {"clerical": ["p1", "p1"], "produce": ["p2"]}, (
+        "dressing the ghost moved the pieces: %s" % raised["occupancy"]
+    )
+
+    same = dressed(standing, [list(row) for row in standing])
+    assert same["ghosts"] == {}, (
+        "a board nothing raised was ghosted anyway: %s" % same["ghosts"]
+    )
+
+    silent = dressed(standing, None)
+    assert silent["ghosts"] == {} and silent["occupancy"], (
+        "a position that said nothing about counts did not draw its pieces: %s" % silent
+    )

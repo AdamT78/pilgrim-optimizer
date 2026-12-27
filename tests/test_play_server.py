@@ -67,6 +67,7 @@ from pilgrim.rules.transition import (
     TaxationMajorityUnlock,
     apply_action,
     apply_turn_step,
+    effective_acolytes,
     legal_actions,
     turn_steps,
 )
@@ -237,10 +238,27 @@ def test_taxation_is_the_one_space_with_no_counter_on_it(scenario) -> None:
 
 
 def test_the_payload_is_the_record_and_the_join_and_nothing_invented(scenario) -> None:
+    """THE RECORD, THE JOIN, AND ONE READING THE RECORD CANNOT BE READ FOR.
+
+    `effective_acolytes` is the exception and it is a narrow one. A Scriptorium raises its
+    owner's occupied duty tiles and puts no acolyte down, so what the tiles COUNT AS is not in
+    the record and cannot be got out of it -- and the alternative to publishing it is a board
+    that works it out, which is the rules being implemented a second time in a page.
+
+    IT IS STILL NOT INVENTED HERE, which is what this guard is for: the view asks the engine
+    and passes the answer on, so this holds the published value against the engine's own
+    rather than against a number of its own. A view that computed it would be the second home
+    this exception exists to avoid.
+    """
     payload = view_payload(scenario.state, scenario.config)
-    assert sorted(payload) == ["board_positions", "duty_tiles", "state"]
+    assert sorted(payload) == [
+        "board_positions", "duty_tiles", "effective_acolytes", "state",
+    ]
     assert payload["state"] == state_to_record(scenario.state)
     assert payload["board_positions"] == list(CANONICAL_POSITION_NAMES)
+    assert payload["effective_acolytes"] == [
+        list(row) for row in effective_acolytes(scenario.state, scenario.config)
+    ], "the view worked the counts out for itself instead of asking the engine"
 
 
 def test_the_payload_says_nothing_about_whose_turn_is_next_or_what_is_legal(scenario) -> None:
