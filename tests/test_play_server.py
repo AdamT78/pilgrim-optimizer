@@ -68,7 +68,7 @@ from pilgrim.rules.transition import (
     apply_action,
     apply_turn_step,
     a_customs_house_is_in_play,
-    effective_acolytes,
+    a_scriptorium_is_in_play,
     legal_actions,
     turn_steps,
 )
@@ -241,10 +241,10 @@ def test_taxation_is_the_one_space_with_no_counter_on_it(scenario) -> None:
 def test_the_payload_is_the_record_and_the_join_and_nothing_invented(scenario) -> None:
     """THE RECORD, THE JOIN, AND ONE READING THE RECORD CANNOT BE READ FOR.
 
-    `effective_acolytes` and `customs_house_in_play` are the exceptions and both are narrow. A Scriptorium raises its
-    owner's occupied duty tiles and puts no acolyte down, so what the tiles COUNT AS is not in
-    the record and cannot be got out of it -- and the alternative to publishing it is a board
-    that works it out, which is the rules being implemented a second time in a page.
+    `scriptorium_in_play` and `customs_house_in_play` are the exceptions and both are narrow.
+    Each says WHETHER the acting seat has a live building, which is a rule and is not in the
+    record; neither says WHERE it applies, because where the figures stand is settled by a sow
+    the board is walking and the record is one moment behind it.
 
     IT IS STILL NOT INVENTED HERE, which is what this guard is for: the view asks the engine
     and passes the answer on, so this holds the published value against the engine's own
@@ -253,13 +253,14 @@ def test_the_payload_is_the_record_and_the_join_and_nothing_invented(scenario) -
     """
     payload = view_payload(scenario.state, scenario.config)
     assert sorted(payload) == [
-        "board_positions", "customs_house_in_play", "duty_tiles", "effective_acolytes", "state",
+        "board_positions", "customs_house_in_play", "duty_tiles", "scriptorium_in_play",
+        "state",
     ]
     assert payload["state"] == state_to_record(scenario.state)
     assert payload["board_positions"] == list(CANONICAL_POSITION_NAMES)
-    assert payload["effective_acolytes"] == [
-        list(row) for row in effective_acolytes(scenario.state, scenario.config)
-    ], "the view worked the counts out for itself instead of asking the engine"
+    assert payload["scriptorium_in_play"] == a_scriptorium_is_in_play(
+        scenario.state, scenario.config
+    ), "the view decided for itself whether a Scriptorium is in play"
     assert payload["customs_house_in_play"] == a_customs_house_is_in_play(
         scenario.state, scenario.config
     ), "the view decided for itself whether a Customs House is in play"
