@@ -1702,3 +1702,36 @@ def test_every_season_end_a_game_has_is_a_position_and_no_more_than_that() -> No
     ], "a season position is not named for the season it opens in: %s" % [
         one.title for one in named
     ]
+
+
+def test_the_board_is_handed_the_last_sequence_after_the_press_that_ends_the_game(call) -> None:
+    """Falsified by the fourth season end running and the board being told nothing about it.
+
+    THE SEQUENCE IS KEPT WHILE THE GAME IS STANDING IN ONE, and a finished game is standing in
+    the last one. The keeping was asked by phase -- the two a round boundary pauses in -- and
+    the ship coming home pauses in neither: nothing follows it, so the game stops in whatever
+    phase it was already in. Every event of that season end was emitted and every one of them
+    was dropped on the way to the panel.
+
+    DRIVEN THROUGH THE SERVER BECAUSE THAT IS WHERE THE TWO HALVES MEET. The transcript keeps
+    the events and the reading turns them into a panel; each half can be right while the pair
+    hands the board an empty sequence, which is exactly what happened.
+    """
+    status, _ = call("/start", {"position": "season_four_end"})
+    assert status == 200
+
+    offered = [one["decision_id"] for one in _offered(call)]
+    ending = [one for one in offered if one.startswith("end_turn")]
+    assert ending, "the position does not offer the press that ends the game: %s" % offered
+    call("/decide", {"kind": "action", "decision_id": ending[0]})
+
+    _, reading = call("/round_end.json")
+    assert reading["live"] is True, (
+        "the game ended and the panel was told there was nothing to draw: %s" % reading
+    )
+    assert reading["kind"] == "game_end", reading["kind"]
+    assert [step["name"] for step in reading["steps"]][-1] == "Game End", (
+        "the last block of the game is not the game ending: %s"
+        % [step["name"] for step in reading["steps"]]
+    )
+    assert reading["asking"] is None, "the end of a game is asking somebody something"
