@@ -27572,16 +27572,20 @@ def test_the_telling_stands_the_groups_back_and_the_walk_lands_them(tmpl):
         "back on the tile it left:\n%s" % walk)
 
 
-def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, gen):
-    """Falsified by the board inventing the raised tiles, and by it ignoring them.
+def test_whether_a_scriptorium_is_in_play_is_carried_and_the_raised_tiles_are_not(tmpl, gen):
+    """Falsified by the dressing naming the tiles a Scriptorium raises.
 
-    THE SCRIPTORIUM'S ACOLYTE IS NOT A PIECE, so the pile and the count come apart and reading
-    the pile cannot find the difference. The engine publishes what the tiles COUNT AS in the
-    same shape as what stands on them, and the board's whole part is a subtraction: the
-    dressing keys the difference by the duty standing on the tile, exactly as it keys the
-    acolytes, so a deal that has moved a duty cannot send the ghost to the wrong tile.
+    IT CARRIES WHETHER AND NOT WHERE, and the difference is the bug this replaced. The
+    dressing used to receive a raised-tile vector and key the ghosts by duty from it. That
+    vector is read off the acolytes in the record, which is where the figures stood BEFORE
+    the sow -- so the moment a player sowed, the ghosts named the tiles that had just been
+    emptied, and a tile with no pieces on it draws nothing at all. The ghosts disappeared for
+    the whole of the turn in which the building actually counts.
 
-    AND A SERVER THAT SAYS NOTHING LEAVES THE BOARD AS IT WAS. The vector is read with a
+    WHICH TILES THE SEAT OCCUPIES IS THE DRAWING'S, because the drawing is inside a column
+    that already holds this seat's figures, and that stays true as the figures walk.
+
+    AND A SERVER THAT SAYS NOTHING LEAVES THE BOARD AS IT WAS. The flag is read with a
     fallback rather than assumed: a position answered by anything that has not learnt to send
     it draws the pieces and no ghosts, which is the board it drew before any of this.
     """
@@ -27591,13 +27595,13 @@ def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, 
              for i, slug in enumerate(["clerical", "produce", "ordination", "taxation",
                                        "allocation", "give_alms", "construct", "build_roads"])]
 
-    def dressed(acolytes, counted):
+    def dressed(acolytes, scriptorium):
         state = {"table_player_count": 2, "active_player": "player_one", "phase": "sow",
                  "acolytes": acolytes,
                  "dummy_acolytes": {"total": [0, 0, 0, 0, 0, 0, 0, 0, 0]}}
         payload = {"board_positions": at, "duty_tiles": tiles, "state": state}
-        if counted is not None:
-            payload["effective_acolytes"] = counted
+        if scriptorium is not None:
+            payload["scriptorium_in_play"] = scriptorium
             payload["customs_house_in_play"] = False
         pre = "\n".join([
             "var GEO = %s;" % json.dumps({"players": [{"id": i["id"]}
@@ -27616,32 +27620,32 @@ def test_a_tile_that_counts_higher_than_it_stands_is_dressed_with_a_ghost(tmpl, 
 
     standing = [[0, 2, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]]
 
-    # THE TILE IS `clerical` AND THE FACE IS `north`, which is the whole reason this is keyed
-    # the way it is: a ghost filed under the face would land on whatever duty the deal has put
-    # there instead.
-    raised = dressed(standing, [[0, 3, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0]])
-    assert raised["ghosts"] == {"clerical": {"p1": 1}}, (
-        "the raised tile was not dressed where the figures that draw it will look: %s"
-        % raised["ghosts"]
+    raised = dressed(standing, True)
+    assert raised["scriptorium"] is True, (
+        "a live Scriptorium did not reach the dressing: %s" % raised.get("scriptorium")
     )
     assert raised["occupancy"] == {"clerical": ["p1", "p1"], "produce": ["p2"]}, (
-        "dressing the ghost moved the pieces: %s" % raised["occupancy"]
+        "dressing the building moved the pieces: %s" % raised["occupancy"]
     )
 
-    same = dressed(standing, [list(row) for row in standing])
-    assert same["ghosts"] == {}, (
-        "a board nothing raised was ghosted anyway: %s" % same["ghosts"]
+    # AND THE RAISED TILES ARE NOT CARRIED, which is the correction itself. A dressing that
+    # names them again is naming them from before the sow.
+    assert "ghosts" not in raised, (
+        "the dressing is naming the raised tiles again: %s" % sorted(raised)
+    )
+
+    none = dressed(standing, False)
+    assert none["scriptorium"] is False, (
+        "a board with no Scriptorium was dressed with one: %s" % none["scriptorium"]
     )
 
     silent = dressed(standing, None)
-    assert silent["ghosts"] == {} and silent["occupancy"], (
-        "a position that said nothing about counts did not draw its pieces: %s" % silent
+    assert silent["scriptorium"] is False and silent["occupancy"], (
+        "a position that said nothing about buildings did not draw its pieces: %s" % silent
     )
 
-    # AND THE CUSTOMS HOUSE IS CARRIED THROUGH AS THE ONE FACT THE BOARD CANNOT WORK OUT.
-    # Whether the seat holds a live one is a rule; where it applies is not carried at all,
-    # because the building acts on where the SOW leaves the figures and this dressing is from
-    # before it. A position that says nothing leaves the board as it was.
+    # AND THE CUSTOMS HOUSE IS CARRIED THE SAME WAY, for the same reason, after the same
+    # mistake. A position that says nothing leaves the board as it was.
     assert raised["customsHouse"] is False, (
         "a position with no Customs House dressed one anyway: %s" % raised["customsHouse"]
     )

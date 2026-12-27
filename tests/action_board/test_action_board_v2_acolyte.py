@@ -271,13 +271,19 @@ def test_a_pile_zigzags_evenly_from_the_ground_up(gen, tmpl):
         "feet it is built on." % (worst, fig["lean"]))
 
 
-def test_the_ghost_stands_above_the_pile_and_is_drawn_from_what_the_engine_counted(tmpl):
-    """Falsified by the board deciding for itself which tiles are raised, and by how many.
+def test_the_ghost_stands_above_the_pile_and_follows_the_figures_that_draw_it(tmpl):
+    """Falsified by the ghost being placed from anywhere but the figures standing here.
 
-    THE SUBTRACTION IS THE BOARD'S WHOLE PART. `S.ghosts` is what the dressing worked out from
-    the two vectors the engine published; drawing from anything else -- a building the board
-    looked up, a count it assumed was one -- would be a rule about the Scriptorium living here
-    as well as in the engine, and the two would drift the day a second building raises a tile.
+    THE ENGINE SAYS WHETHER AND THE DRAWING SAYS WHERE. `S.scriptorium` is the one fact the
+    board cannot work out -- whether the acting seat has a live building to count with -- and
+    everything else about the ghost is settled right here, inside a column that already holds
+    this seat's figures. "The duty tiles the player occupies" is then answered by being in
+    this column at all, and it stays answered while the figures walk.
+
+    IT USED TO BE DRAWN FROM A RAISED-TILE VECTOR instead, and that vector was read off the
+    acolytes in the record, which is where they stood BEFORE the sow. The ghosts sat on the
+    tiles the player had just left -- and then drew nothing, because an emptied tile has no
+    column. They vanished for exactly the turn in which the building counts.
 
     AND IT STANDS WHERE THE NEXT PIECE WOULD. Depth is what a pile says, so the ghost has to
     join the pile rather than sit beside it: it starts at `shown` and steps by the same `step`
@@ -289,9 +295,29 @@ def test_the_ghost_stands_above_the_pile_and_is_drawn_from_what_the_engine_count
     """
     body = _function(tmpl, "drawFigures")
 
-    assert "S.ghosts[slug]" in body, (
-        "the ghosts are not read from the dressing, so the board is deciding them itself:\n%s"
-        % body
+    # READ OFF THE GHOST'S OWN DECISION AND NOT THE WHOLE FUNCTION. `slug !== CITY_SLOT` is
+    # also what keeps the Customs House out of the City a few lines above, so looking for it
+    # anywhere in the body found the other building's test and guarded nothing -- which a
+    # mutation that let the ghost into the City proved by passing.
+    decides = re.search(r"var ghostly = ([^;]*);", body)
+    assert decides, "nothing decides whether a column is ghosted at all:\n%s" % body
+    decides = decides.group(1)
+
+    assert "S.scriptorium" in decides, (
+        "the building is not read from the dressing, so the board is deciding for itself "
+        "whether the seat has one: %s" % decides
+    )
+    assert "col.who === S.seat" in decides, (
+        "the ghost is not tied to the acting seat's own figures, so another seat's pile is "
+        "raised by this seat's building: %s" % decides
+    )
+    assert "slug !== CITY_SLOT" in decides, (
+        "the City is ghosted, and the City is not a duty tile: %s" % decides
+    )
+    # AND NOT FROM A VECTOR AGAIN. A board reading raised tiles from the payload is reading
+    # them from before the sow, which is the bug this replaced.
+    assert "S.ghosts" not in body, (
+        "the ghost is placed from a raised-tile vector again:\n%s" % body
     )
     drawn = re.search(r'el\("div", "fig ghost"', body)
     assert drawn, "no ghost figure is drawn at all"

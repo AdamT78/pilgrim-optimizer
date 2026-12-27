@@ -459,83 +459,54 @@ def test_taxation_without_scriptorium_stays_parity_and_has_no_step2_bonus() -> N
     assert dict(tax_step2_event.details)["no_bonus"] is True
 
 
-def test_what_the_tiles_count_as_is_published_in_the_shape_of_what_stands_on_them() -> None:
-    """Falsified by a board having to work out for itself which tiles a Scriptorium raises.
+def test_whether_the_seat_has_a_scriptorium_is_published_and_where_is_not() -> None:
+    """Falsified by the view naming the tiles a Scriptorium raises.
 
-    THE READING IS FOR DRAWING AND THE SHAPE IS THE POINT. It answers in the same shape as
-    `state.acolytes`, so whatever holds the pieces can hold this beside it and subtract. A
-    different shape -- a list of raised positions, a flag per tile -- would have the reader
-    joining two things, and a reader that joins is a reader that can join them wrongly.
+    WHETHER, AND DELIBERATELY NOT WHERE, WHICH IS THE SECOND TIME THIS HAD TO BE LEARNT. The
+    first version answered in the shape of `state.acolytes` and named the raised tiles, and it
+    was wrong for the reason the Customs House was wrong before it: `state.acolytes` is where
+    the figures stand BEFORE the sow, and the rule is about the duty tiles the seat occupies
+    when the duty values are read, which is after it. On the board the ghosts sat on the tiles
+    the player had just left, and then vanished, because a tile nobody stands on draws nothing.
 
-    ONLY THE ACTING SEAT, because the comparison the building changes is made on its owner's
-    turn and nowhere else.
+    SO THE ENGINE ANSWERS THE RULE AND THE BOARD ANSWERS THE POSITION. Whether this seat has a
+    Scriptorium to count with is a rule, and nothing but the engine knows it. Which tiles the
+    seat occupies is a position, and nothing but the board knows it, because the board is what
+    walked the figures there.
 
-    AND ONLY OCCUPIED DUTY TILES, which is the rule itself: an empty tile is not raised, and
-    the City is not a duty.
+    WHERE THE RULE STILL DECIDES A NUMBER -- the duty value the engine itself works out -- it
+    keeps its own home in `_effective_player_acolytes_for_duty_position`, which the duty value
+    guards above exercise. This is only about what is handed to something that draws.
     """
     from pilgrim.io.view import view_payload
-    from pilgrim.rules.transition import effective_acolytes
+    from pilgrim.rules.transition import a_scriptorium_is_in_play
 
     raised = load_scenario("scenarios/scriptorium_active_majority_selected_duty_001.json")
-    standing = [list(row) for row in raised.state.acolytes]
-    counted = [list(row) for row in effective_acolytes(raised.state, raised.config)]
-
-    assert [len(row) for row in counted] == [len(row) for row in standing], (
-        "the counts do not come back in the shape of the acolytes, so nothing can line them up"
+    assert a_scriptorium_is_in_play(raised.state, raised.config) is True, (
+        "a seat with a live Scriptorium was told it had none"
     )
-    seat = int(raised.state.active_player)
-    duties = set(raised.config.duty_positions())
-    for other in range(len(standing)):
-        if other != seat:
-            assert counted[other] == standing[other], (
-                "a seat whose turn it is not had a tile raised: seat %d" % other
-            )
-    for position, (was, now) in enumerate(zip(standing[seat], counted[seat])):
-        if position in duties and was > 0:
-            assert now == was + 1, (
-                "an occupied duty tile was not raised by the Scriptorium at %d" % position
-            )
-        else:
-            assert now == was, (
-                "a tile that is empty or is not a duty was raised at %d" % position
-            )
-    assert counted[seat] != standing[seat], (
-        "this position raises nothing, so it witnesses nothing"
-    )
-
-    # AND IT REACHES THE BOARD, which is the only reason it exists. A reading no payload
-    # carries is a reading nothing can draw.
     payload = view_payload(raised.state, raised.config)
-    assert payload["effective_acolytes"] == counted, (
-        "the view does not hand the board what the tiles count as: %s"
-        % payload.get("effective_acolytes")
+    assert payload["scriptorium_in_play"] is True, (
+        "the view does not hand the board the one fact it cannot work out"
     )
-    assert payload["state"]["acolytes"] == standing, (
-        "publishing the counts changed what the state says is standing"
+    assert payload["state"]["acolytes"] == [list(row) for row in raised.state.acolytes], (
+        "publishing the building changed what the state says is standing"
     )
 
-    # AND THE CITY IS WITNESSED RATHER THAN ASSUMED. Every written position leaves the City
-    # empty while a Scriptorium is live, so "the City is not raised" passed above by costing
-    # nothing: an empty tile is not raised whatever rule is applied to it. One acolyte is put
-    # there so the two reasons come apart and only the right one can carry the assertion.
-    crowded = [list(row) for row in standing]
-    crowded[seat][0] = 1
-    seated = list(raised.state.players)
-    seated[seat] = replace(
-        seated[seat],
-        workforce=replace(seated[seat].workforce, mancala=tuple(crowded[seat])),
-    )
-    in_the_city = replace(raised.state, players=tuple(seated))
-    city = [list(row) for row in effective_acolytes(in_the_city, raised.config)]
-    assert city[seat][0] == 1, (
-        "an acolyte in the City was counted as two, and the City is not a duty tile: %s"
-        % city[seat]
-    )
-    assert city[seat][1] == crowded[seat][1] + 1, (
-        "putting somebody in the City stopped the duty tiles being raised: %s" % city[seat]
+    # AND THE TILES ARE NOT NAMED, which is the whole correction. A payload that carries a
+    # raised-tile vector again carries it from before the sow, and the ghosts go back to
+    # standing on tiles the player has left.
+    assert "effective_acolytes" not in payload, (
+        "the view is naming the raised tiles again, from one moment before the sow: %s"
+        % sorted(payload)
     )
 
     plain = load_scenario("scenarios/clerical_devotion_chapel_001.json")
-    assert [list(row) for row in effective_acolytes(plain.state, plain.config)] == [
-        list(row) for row in plain.state.acolytes
-    ], "a board with no Scriptorium counted a tile higher than it stands"
+    assert a_scriptorium_is_in_play(plain.state, plain.config) is False
+    quiet = view_payload(plain.state, plain.config)
+    assert quiet["scriptorium_in_play"] is False, (
+        "a board with no Scriptorium was told one was in play: %s" % quiet
+    )
+    # PUBLISHED EITHER WAY AND NOT ONLY WHEN TRUE, so the board reads a fact rather than
+    # inferring one from a key that comes and goes.
+    assert "scriptorium_in_play" in quiet

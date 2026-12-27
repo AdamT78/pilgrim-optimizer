@@ -2197,18 +2197,18 @@ function dressState(payload){
   // carry the recording's duty, which is a board that looks entirely plausible and is wrong.
   var s = (payload || {}).state || {}, at = payload.board_positions || [];
   var occupancy = {}, dummies = {}, rows = s.acolytes || [], neutral = {};
-  // WHAT THE TILES COUNT AS, WHICH IS NOT WHAT STANDS ON THEM. A Scriptorium raises its owner's
-  // occupied duty tiles by one and puts no acolyte down, so the pile and the count come apart
-  // and no amount of reading the pile finds the difference. The engine publishes both vectors
-  // in the same shape; the board subtracts them and knows nothing about which tiles are raised
-  // or why -- see `effective_acolytes` for the rule and for why only the acting seat has one.
-  var counted = payload.effective_acolytes || [], ghosts = {};
+  // WHETHER A SCRIPTORIUM IS THE ACTING SEAT'S TO COUNT WITH, which is a rule and so is asked
+  // of the engine. WHERE it applies is not asked and must not be: the building raises the duty
+  // tiles the seat OCCUPIES, and which tiles those are is settled by a sow this board is in
+  // the middle of walking. Asked of the engine, the answer named the tiles the figures had
+  // already left, and every ghost vanished the moment a player sowed.
   // AND WHETHER A CUSTOMS HOUSE IS THE ACTING SEAT'S TO USE, which is a rule and so is asked
   // of the engine. WHERE it applies is not asked and must not be: the building acts on the
   // tiles the SOW leaves the seat standing on, and this board is the thing that walks those
   // figures, so it knows where they are and the engine would be answering from one moment
   // earlier. Held until something asks, which is drawFigures once Taxation is answered.
   var customsHouse = !!payload.customs_house_in_play;
+  var scriptorium = !!payload.scriptorium_in_play;
   var i, n, seat, who, here, slug;
   for (seat = 0; seat < rows.length; seat++){
     who = GEO.players[seat] && GEO.players[seat].id;
@@ -2220,12 +2220,6 @@ function dressState(payload){
       if (!slug) continue;
       here = occupancy[slug] || (occupancy[slug] = []);
       while (n-- > 0) here.push(who);
-      if ((counted[seat] || [])[i] > rows[seat][i]){
-        // KEYED BY TILE AND SEAT AND HOLDING A COUNT, rather than a flag. One is all the
-        // Scriptorium gives and all anything gives today, and a flag here would be the board
-        // quietly deciding that -- so the difference is carried as it was published.
-        (ghosts[slug] || (ghosts[slug] = {}))[who] = counted[seat][i] - rows[seat][i];
-      }
     }
   }
   // THE TOTAL AND NOT THE TWO GROUPS. The engine keeps a north group and a south group because
@@ -2267,7 +2261,7 @@ function dressState(payload){
     setup: !!opening.setup_sow_required && !opening.setup_sow_complete,
     asked: asked,
     occupancy: occupancy,
-    ghosts: ghosts,
+    scriptorium: scriptorium,
     customsHouse: customsHouse,
     dummies: dummies,
     // AND WHERE THE MERCHANT STANDS, WHICH THIS BOARD HAD NEVER ASKED FOR. The state record has
@@ -3211,7 +3205,7 @@ var S = {
   // opens on, which is the one worth looking at -- an empty wheel tells you nothing about
   // whether the acolytes crowd.
   occupancy: {},
-  ghosts: {},
+  scriptorium: false,
   customsHouse: false,
   // AND WHERE THE SOW MAY GO NEXT, which is demo state in v2 exactly as the occupancy above
   // it is: a slug is in here while its tile is on offer. The engine owns this set the day it
@@ -11089,11 +11083,15 @@ function drawFigures(){
                      fontSize: px(Math.max(8, fh * HOOD.step * 0.62))});
         tg.textContent = "+" + tag;
       }
-      // AND THE ONES THE BUILDING ADDS, STANDING WHERE THE NEXT PIECES WOULD. A Scriptorium's
+      // AND THE ONE THE BUILDING ADDS, STANDING WHERE THE NEXT PIECE WOULD. A Scriptorium's
       // extra acolyte is a number and nobody put it down, so it is drawn as the same figure
       // hollowed rather than as a figure of its own: the shape says which seat it counts for
       // and the hollowing says it is not there to be lifted. It takes the next place up the
       // pile because depth is what a pile says, and depth is the thing it changes.
+      //
+      // AND IT FOLLOWS THE FIGURES THROUGH EVERY PHASE, which is the whole of the fix here.
+      // The count it stands for is read after the sow, so a ghost that is drawn from the
+      // position rather than from the pile is drawn on the tiles the seat has just left.
       //
       // DRAWN BEFORE THE PIECES, AND HIGHEST FIRST, WHICH IS THE PILE'S OWN ORDER. A pile is
       // painted back to front -- the loop below starts at the top and walks DOWN, so each
@@ -11124,7 +11122,15 @@ function drawFigures(){
       var answered = answeredResolution();
       var inPlay = !!(S.customsHouse && answered && answered.resolution === "taxation"
                       && slug !== CITY_SLOT && col.who === S.seat);
-      var ghostly = (S.ghosts[slug] || {})[col.who] || 0;
+      // ONE PER DUTY TILE THIS SEAT IS STANDING ON, WHICH IS THE RULE ITSELF: add one to the
+      // acolyte total on all Duty tiles the player occupies. Occupies NOW -- the loop is
+      // inside a cell that already has this seat's figures in it, so "occupies" is answered
+      // by being here at all, and it stays answered as the figures walk.
+      //
+      // AND THE CITY IS NOT A DUTY, so the building does not reach it. That is this board's
+      // own layout rather than a rule it is restating: CITY_SLOT is what the board calls the
+      // one cell that is not a duty tile.
+      var ghostly = (S.scriptorium && col.who === S.seat && slug !== CITY_SLOT) ? 1 : 0;
       var ghosted = (ghostly > 0 && !tag) ? Math.min(ghostly, fits - shown) : 0;
       for (var g = ghosted - 1; g >= 0; g--){
         var gu = shown + g;
@@ -11430,7 +11436,7 @@ function startRecordedSow(){
   // recording has just replaced.
   TURN_OPENED = null;
   S.occupancy = {};
-  S.ghosts = {};
+  S.scriptorium = false;
   S.customsHouse = false;
   SOW.acolytes.forEach(function(row, seat){
     var who = GEO.players[seat] && GEO.players[seat].id;
@@ -17259,7 +17265,7 @@ function takeThePosition(got){
   // the same breath as the occupancy: the two are read together by everything that draws
   // a pile, and a board holding one from this position and one from the last would ghost
   // a tile nobody is standing on.
-  S.ghosts = here.ghosts;
+  S.scriptorium = here.scriptorium;
   S.customsHouse = here.customsHouse;
   LIVE_DUMMIES = here.dummies;
   // AND THE TABLE THE MOVEMENTS ARE NAMED AGAINST, taken from the same payload the groups are
