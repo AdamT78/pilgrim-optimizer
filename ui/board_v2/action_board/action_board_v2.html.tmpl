@@ -4437,6 +4437,20 @@ function drawHirePress(e, f, b){
   // The first is the set: a card taken whole carries the bolt for whoever holds it, whether or
   // not this moment offers the step. The second is the offer, as it is for a hire.
   var bolt = mine && singleActCard(b);
+  // AND A CARD ALREADY YOURS IS NOT A CARD TO BUY, so when it has no bolt to offer either the
+  // corner has nothing at all to say and stands empty.
+  //
+  // IT WAS DRAWING A HIRE MARK ON A BUILDING THE PLAYER HAD BUILT. The bolt covers the cards
+  // whose effect is taken as an act -- the nine in BUILDINGS.singleAct -- and every other card
+  // a seat holds fell through to the hire, which is a question nobody can answer about a
+  // building they already own: hireableNow() says no to anything heldBy the seat, so the mark
+  // came up grey, inert, and permanent. Reported from the board, on a Chapel.
+  //
+  // AND THIS IS THE ONE PLACE THE SLOT GOES RATHER THAN GREYING, beside the naming above and
+  // for the same reason. Grey says "not now" about a hire that some later moment might open.
+  // There is no later moment for this one: you own it. A greyed mark would be promising a
+  // window that cannot come.
+  if (mine && !bolt) return;
   var can = bolt ? !!taking.length
                  : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
   var key = bolt ? "use" : "hire";

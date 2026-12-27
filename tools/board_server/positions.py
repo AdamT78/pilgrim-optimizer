@@ -152,6 +152,12 @@ THE_POSITIONS: tuple[Position, ...] = (
         file="season_four_about_to_end.json", presses=1,
         lands_on="end_turn"),
     Position(
+        "own_a_chapel", "A building you already own",
+        "The seat to act owns a Chapel. It is the same full board as the three above, with the "
+        "one difference that the building it holds is not one of the single-act cards -- so its "
+        "corner is the one place a hire could still be asked for on a card nobody can hire.",
+        file="chapel_on_a_full_board.json", shows="chapel"),
+    Position(
         "scriptorium", "A Scriptorium, active",
         "Somebody owns a Scriptorium and it is their turn. For showing what the building does.",
         file="scriptorium_on_a_full_board.json", shows="scriptorium"),
