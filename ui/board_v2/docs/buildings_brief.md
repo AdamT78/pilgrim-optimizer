@@ -1110,6 +1110,69 @@ from the engine rather than typed, the way `SINGLE_ACT_BUILDING_IDS` is guarded 
 whether the Wagon Yard's card gets a bolt that opens a choice of targets or stays grey because
 every target already has its own.
 
+**TWO OF THE FOUR ARE ANSWERED, AND NOT IN THE WAY THIS SECTION EXPECTED.** The Scriptorium and
+the Customs House are named passive in `PASSIVE_EFFECT_BUILDING_IDS`, published beside the
+single-act set, and their holder's corner is now empty rather than carrying a dead mark -- a
+permission is not an act, so there was nothing for a press to do and the corner says so by being
+blank. The Bank is answered too, but by a different control: the corner's two plates were being
+drawn on top of each other, and with the overlap settled the Bank's holder sees the live ability
+press wearing the bolt. Measured again on main: the Bank still has **0** own_active steps, so the
+mark that lights is the turn's question about the card rather than a step on it.
+
+**THE WAGON YARD IS WHAT IS LEFT OF THIS SECTION**, exactly as the paragraph above says.
+
+### The Bank: what is left, in order
+
+The Bank's unfinished work is argued in four places in this file and in `docs/rules/Buildings.md`,
+and nowhere is it a list. This is the list. Seven items, hardest-to-live-with first rather than
+hardest-to-build first: the first two are things a player meets every time they use the card.
+
+**1. The substitution is silent.** Pressing the Bank changes what the turn costs and nothing says
+so. Walked on the board: with one wheat and two silver on the Ordination tile, the line reads
+`Ordination (DV 2) -- Ordain (1/1)`; one press takes it to `(1/2)` -- the second ordain becomes
+affordable -- and no part of the line names the Bank or the silver. The wording already exists and
+is already composable: `costBought` reads `"%s bought with silver, %s"` and `costItemText` joins it
+into the cost clause, so the line should read `Ordination (DV 2) -- Ordain, Ordain (2/2) · costs 2
+wheat (1 bought with silver, Bank)`. The clause simply never appears on this line. **Smallest of
+the seven and the one a player hits first.**
+
+**2. The amount is pressed on the wrong thing.** The rule is "any X from 1 to the amount required",
+and X is entered by pressing the card's bolt once per silver. Every other spend on this board is
+pressed on the player's own counters: `PAYMENTS` holds `alms` and `hirePay` and its own comment
+says "a third payment would have been a third copy". The Bank's duty-cost substitution is that
+third payment and it never got there. Doing it would also put the cap somewhere sensible -- a
+press past the required amount has to be refused, and the counter knows the amount.
+
+**3. The Wagon Yard's bolt.** The section above: still 0 own_active steps, so its holder's corner
+is a promise the board cannot keep. Decide whether its card gets a bolt that opens a choice of
+targets, or no mark at all because every target already carries its own press.
+
+**4. The Brewery.** Of the four conversions agreed in scope on 23 December, this is the only one
+whose arithmetic changes: one wheat for TWO silver, so the Bank's silver for the wheat leaves the
+seat a silver ahead for as long as both stand, at the cost of the Bank's one transaction. Intended.
+**Built: nothing.**
+
+**5. The three even conversions.** Stone Yard, Grain Store and Indulgences trade one for one, so a
+substitution lands exactly where the turn without it lands and is refused as the same turn twice --
+which is the sorting rule this file already has. They are correct today **by construction rather
+than by a rule**: nothing asks them, so nothing declines them. Worth writing the refusal down, so a
+rate changed later opens or closes itself the way the Brewery does.
+
+**6. Give Alms, five offers wide.** Substituting silver for the wheat given is the gift in silver
+the engine already offers, so it is refused as a duplicate -- except under a Mill, which waives the
+spending of up to two wheat and does not waive silver. Re-measured on main over both corpora: 210
+alms offers spend wheat and 5 of them have a Mill in effect. **The gap is those five.**
+
+**7. Piety, which is blocked rather than unbuilt.** `_BANK_REPLACED_RESOURCES` keeps `piety` as the
+place that work will land, and no duty action passes a piety cost: selling piety at the Indulgences
+SPENDS piety and COSTS nothing. The card's "including Piety" clause waits on shrines and pilgrimage
+roads, and so wants the map.
+
+**NOT ON THIS LIST, AND DELIBERATELY.** The Confession Box is a rule and not a gap -- the round end
+pays for it with no substitution in the path, and it is the only hire fee in the game silver cannot
+settle. And the hire fees themselves are finished: every fee a turn can owe can be paid in the
+Bank's silver, recorded in `hire_payments` like any other payment.
+
 ### The relocation question has never been played
 
 Dormitory, Inquisition and Library ask *where* an acolyte goes. Until December 2026 the board
