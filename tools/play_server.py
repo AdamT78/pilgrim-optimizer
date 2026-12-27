@@ -2628,14 +2628,30 @@ def _optional_modifier_contexts(
     actions: list[Any],
     config: Any,
     *,
-    enabler_field: str,
+    fields: tuple[str, ...],
 ) -> set[tuple[Any, ...]]:
-    """Resolution prefixes where at least one action takes an optional modifier."""
-    return {
-        _resolution_context_key(action, config)
-        for action in actions
-        if isinstance(action, FullTurnAction) and getattr(action, enabler_field) is not None
-    }
+    """Resolution prefixes where this modifier is a question, because it has more than one answer.
+
+    OPTIONAL IS A COUNT AND NOT A FLAG. A modifier is a question where the engine enumerated more
+    than one way to take it in the same place: a decline beside a use, or two targets beside each
+    other. Where it enumerated one, there is nothing to choose. The Scriptorium and the Customs
+    House apply whether or not anybody presses them, and asking anyway puts a question with a
+    single answer in front of Confirm and holds the turn there until it is pressed -- which is
+    the opposite of passive, and worse than the question it replaced.
+
+    THE DECLINE IS ONE OF THE ANSWERS AND NOT A CASE APART. It is spelled as a bundle of Nones,
+    so counting bundles counts it without naming it. A building that stops being declinable
+    therefore stops being asked about on the same day it stops, with no second list here to keep
+    in step with the engine's.
+    """
+    answers: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
+    for action in actions:
+        if not isinstance(action, FullTurnAction):
+            continue
+        answers.setdefault(_resolution_context_key(action, config), set()).add(
+            tuple(getattr(action, field) for field in fields)
+        )
+    return {context for context, bundles in answers.items() if len(bundles) > 1}
 
 
 def _bank_payment_context_key(action: FullTurnAction) -> tuple[Any, ...]:
@@ -3744,12 +3760,12 @@ def _turn_candidates_and_auto_family_indexes(
     effective_acolyte_contexts = _optional_modifier_contexts(
         actions,
         config,
-        enabler_field="effective_acolyte_building_id",
+        fields=EFFECTIVE_ACOLYTE_FIELDS,
     )
     free_hire_contexts = _optional_modifier_contexts(
         actions,
         config,
-        enabler_field="free_hire_enabler_building_id",
+        fields=FREE_HIRE_FIELDS,
     )
     owned_bank_payment_resources_by_context: dict[tuple[Any, ...], str] = {}
     for action in actions:

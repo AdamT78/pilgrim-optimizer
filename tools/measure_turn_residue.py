@@ -68,6 +68,8 @@ from pilgrim.rules.transition import apply_action, legal_actions  # noqa: E402
 from pilgrim.setup.generator import generate_setup_scenario  # noqa: E402
 from tools.play_server import (  # noqa: E402
     DECIDED_FIELDS,
+    EFFECTIVE_ACOLYTE_FIELDS,
+    FREE_HIRE_FIELDS,
     _covered_fields,
     _hire_contexts,
     _optional_modifier_contexts,
@@ -271,12 +273,12 @@ def measure(scenario_path: str, turns: int = 1, policy: str = "first") -> dict:
         effective_acolyte_contexts = _optional_modifier_contexts(
             list(actions),
             config,
-            enabler_field="effective_acolyte_building_id",
+            fields=EFFECTIVE_ACOLYTE_FIELDS,
         )
         free_hire_contexts = _optional_modifier_contexts(
             list(actions),
             config,
-            enabler_field="free_hire_enabler_building_id",
+            fields=FREE_HIRE_FIELDS,
         )
         offer_hire_by_action_id = {
             action_id(action): (

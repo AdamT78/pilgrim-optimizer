@@ -360,7 +360,10 @@ def _offers(scenario):
     # dropped and the same twenty after, because which Alms rows a turn crosses is not a spelling
     # of a sow: the question those scenarios exist for is a committed step, taken after the turn
     # the sow belongs to has already been chosen.
-    [("scenarios/*.json", 5567, 4937), ("scenarios/playtest/*.json", 2616, 2284)],
+    # AND 5567/4937 TO 5563/4933 when the Scriptorium and the Customs House became passive: the
+    # four declined twins left the corpus, and the playtest corpus holds neither building so its
+    # pair does not move.
+    [("scenarios/*.json", 5563, 4933), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

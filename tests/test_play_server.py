@@ -2053,6 +2053,15 @@ def test_blocked_candidate_census_matches_the_current_affordance_backlog(
 
 
 def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
+    """THE SCRIPTORIUM WRITES NO OPTION AT ALL NOW, owned or hired, because it is passive: the
+    extra acolyte is counted whether or not anybody says so, and there is no second way to take
+    it for the player to be asked about. Both of its spellings are empty here on purpose, and an
+    option reappearing in either is the question coming back.
+
+    THE WAGON YARD STILL WRITES ITS TWO, because its free hire is a real choice -- the decline
+    costs the hire and the use spends the Yard -- and this is what keeps the empty lists above
+    from being the seam quietly going silent for everybody.
+    """
     own_scriptorium = load_scenario(
         str(SCENARIOS / "scriptorium_active_majority_selected_duty_001.json")
     )
@@ -2109,34 +2118,8 @@ def test_optional_modifier_steps_are_atomic_server_written_options() -> None:
         ),
         "wagon_yard": options_at(wagon_yard, "build_roads_deferred"),
     } == {
-        "own_scriptorium": [
-            {
-                "value": "effective_acolyte:decline",
-                "label": "Don't use the Scriptorium",
-                "prompt": "player_one: Choose whether to use the Scriptorium.",
-            },
-            {
-                "value": "effective_acolyte:scriptorium:own_active",
-                "label": (
-                    "Use the Scriptorium for +1 effective acolyte on occupied Duty tiles"
-                ),
-                "prompt": "player_one: Choose whether to use the Scriptorium.",
-            },
-        ],
-        "hired_scriptorium": [
-            {
-                "value": "effective_acolyte:decline",
-                "label": "Don't use the Scriptorium",
-                "prompt": "player_one: Choose whether to use the Scriptorium.",
-            },
-            {
-                "value": "effective_acolyte:scriptorium:committed",
-                "label": (
-                    "Use the Scriptorium for +1 effective acolyte on occupied Duty tiles"
-                ),
-                "prompt": "player_one: Choose whether to use the Scriptorium.",
-            },
-        ],
+        "own_scriptorium": [],
+        "hired_scriptorium": [],
         "wagon_yard": [
             {
                 "value": "free_hire:decline",
@@ -4173,7 +4156,7 @@ def _offer_flags_by_action_id(
     free_hire_contexts = play_server._optional_modifier_contexts(
         actions,
         config,
-        enabler_field="free_hire_enabler_building_id",
+        fields=play_server.FREE_HIRE_FIELDS,
     )
     player_id = play_server._speaking_player_id(state)
     offer_hire_by_action_id: dict[str, bool] = {}

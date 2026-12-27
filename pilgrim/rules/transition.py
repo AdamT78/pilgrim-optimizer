@@ -1564,6 +1564,22 @@ class _ActionAccumulator:
             return
         self.append(action)
 
+    def discard(self, action: GameAction) -> bool:
+        """Drop one equal action if it is here, and say whether there was one.
+
+        FOR A MODIFIER THAT IS NOT A CHOICE. A passive building changes the turn it touches,
+        so the turn without it is not a second option -- it is the same turn, worse, and
+        offering both asks the player a question the rules do not ask. The variant replaces
+        its twin rather than joining it, which is this.
+        """
+        if not self._counts[action]:
+            return False
+        self._actions.remove(action)
+        self._counts[action] -= 1
+        if not self._counts[action]:
+            del self._counts[action]
+        return True
+
     def as_tuple(self) -> tuple[GameAction, ...]:
         """The generated sequence, in generation order."""
         return tuple(self._actions)
@@ -2344,6 +2360,14 @@ def _legal_full_turn_actions_for_state(
                     action,
                     option=scriptorium_option,
                 )
+                # AND THE TURN WITHOUT IT IS NOT A SECOND OPTION. The Scriptorium is passive:
+                # a player who owns one, or who has hired one this turn, counts the extra
+                # acolyte and is not asked whether to. It was modelled as an optional
+                # modifier -- both turns offered, the player choosing -- which is a question
+                # the rules do not ask and which no player would ever answer the other way.
+                # Only actions the modifier CHANGES get this far, so the twin being dropped
+                # is always the same turn one acolyte short.
+                actions.discard(action)
                 actions.add_if_new(scriptorium_action)
     if allow_customs_house_modifier:
         customs_house_options = _legal_customs_house_taxation_options(state, config)
@@ -2368,6 +2392,9 @@ def _legal_full_turn_actions_for_state(
                     action,
                     option=customs_house_option,
                 )
+                # AND THE SAME FOR THE CUSTOMS HOUSE, for the same reason: owning one carries
+                # the Taxation majority, and a player is not asked whether to be carried.
+                actions.discard(action)
                 actions.add_if_new(customs_house_action)
     return actions.as_tuple()
 

@@ -6393,7 +6393,7 @@
         "turn_steps": "scriptorium_active_majority_selected_duty_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 5,
+        "legal_actions_count": 3,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,
@@ -6581,7 +6581,7 @@
         "turn_steps": "scriptorium_taxation_majority_other_tiles_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 26,
+        "legal_actions_count": 24,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,

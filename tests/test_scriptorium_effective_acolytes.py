@@ -64,7 +64,16 @@ def test_own_active_scriptorium_generates_effective_acolyte_variants() -> None:
         action.effective_acolyte_building_id == "scriptorium"
         for action in scriptorium_actions
     )
-    assert any(action.effective_acolyte_building_id is None for action in actions)
+    # AND THE TURNS IT CANNOT CHANGE STILL CARRY NOTHING. A passive modifier is not stamped on
+    # every turn -- only on the ones whose relation it moves -- so a tithe is still a plain
+    # turn. What no longer exists is a turn it COULD change, offered without it.
+    untouched = [action for action in actions if action.effective_acolyte_building_id is None]
+    assert untouched, "every turn carries the Scriptorium, including ones it cannot affect"
+    assert all(
+        action.resolution is TurnResolutionType.TITHE for action in untouched
+    ), "a turn the Scriptorium can change is still offered without it: %s" % [
+        action.resolution for action in untouched
+    ]
 
 
 def test_own_active_scriptorium_works_when_merchant_resource_is_none() -> None:
@@ -169,8 +178,20 @@ def test_scriptorium_turn_changes_selected_duty_relation_without_physical_acolyt
     scenario, actions, scriptorium_actions = _scriptorium_actions(
         "scenarios/scriptorium_active_majority_selected_duty_001.json"
     )
+    # THE BASELINE IS A BOARD WITHOUT THE BUILDING, not the same board declining to use it.
+    # The Scriptorium is passive: where it changes a turn, the turn without it is not offered,
+    # because no player would ever choose to count one acolyte fewer. So "what does owning one
+    # do" is asked the only way it can still be asked -- of a player who does not.
+    owner = scenario.state.player_state(PlayerId.PLAYER_ONE)
+    without_it = scenario.state.with_player_state(
+        PlayerId.PLAYER_ONE,
+        replace(
+            owner,
+            player_board_slots=replace(owner.player_board_slots, active_buildings=()),
+        ),
+    )
     base_action = _first_action(
-        actions,
+        legal_actions(without_it, scenario.config),
         lambda candidate: (
             candidate.effective_acolyte_building_id is None
             and candidate.resolution is TurnResolutionType.CLERICAL_DEVOTION
@@ -181,7 +202,15 @@ def test_scriptorium_turn_changes_selected_duty_relation_without_physical_acolyt
         lambda candidate: candidate.resolution is TurnResolutionType.CLERICAL_DEVOTION,
     )
 
-    base_result = apply_action(scenario.state, base_action, scenario.config)
+    # AND THE TURN WITHOUT IT IS NOT ON OFFER TO THE PLAYER WHO OWNS ONE.
+    assert not [
+        candidate
+        for candidate in actions
+        if candidate.effective_acolyte_building_id is None
+        and candidate.resolution is TurnResolutionType.CLERICAL_DEVOTION
+    ], "the owner is still being offered the same turn one acolyte short"
+
+    base_result = apply_action(without_it, base_action, scenario.config)
     boosted_result = apply_action(scenario.state, boosted_action, scenario.config)
     base_duty = _events_of_type(base_result.events, EventType.DUTY_RESOLUTION)[0]
     boosted_duty = _events_of_type(boosted_result.events, EventType.DUTY_RESOLUTION)[0]
@@ -194,6 +223,8 @@ def test_scriptorium_turn_changes_selected_duty_relation_without_physical_acolyt
     assert boosted_duty_details["duty_value"] == 2
     assert boosted_result.state.player_state(PlayerId.PLAYER_ONE).piety == 2
     assert base_result.state.player_state(PlayerId.PLAYER_ONE).piety == 1
+    # NO REAL ACOLYTE IS CREATED, which is what "effective" means and what the board will have
+    # to draw differently from a figure that is really standing there.
     assert boosted_result.state.player_vector(PlayerId.PLAYER_ONE) == base_result.state.player_vector(
         PlayerId.PLAYER_ONE
     )

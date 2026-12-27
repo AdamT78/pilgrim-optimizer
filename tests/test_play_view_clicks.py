@@ -977,56 +977,76 @@ def test_wagon_yard_optional_bundle_is_laid_out_and_commits_both_answers(page, s
     }
 
 
-def test_scriptorium_optional_bundle_is_laid_out_and_commits_both_answers(page, serve) -> None:
-    values = (
-        "effective_acolyte:decline",
-        "effective_acolyte:scriptorium:own_active",
-    )
-    outcomes = _exercise_optional_modifier_answers(
-        page,
-        serve,
-        scenario_path=SCENARIOS / "scriptorium_active_majority_selected_duty_001.json",
-        resolution="clerical_devotion",
-        values=values,
-        fields=("effective_acolyte_building_id", "effective_acolyte_building_source"),
-    )
-    expected_layout = [
-        {
-            "value": "effective_acolyte:decline",
-            "label": "Don't use the Scriptorium",
-            "laidOut": True,
-        },
-        {
-            "value": "effective_acolyte:scriptorium:own_active",
-            "label": "Use the Scriptorium for +1 effective acolyte on occupied Duty tiles",
-            "laidOut": True,
-        },
-    ]
-    expected_prompt = [
-        {
-            "text": "Red: Choose whether to use the Scriptorium.",
-            "laidOut": True,
-        }
-    ]
+def test_a_passive_scriptorium_is_not_asked_about_and_raises_the_duty_anyway(page, serve) -> None:
+    """THE BUNDLE USED TO STAND HERE, with a decline beside the use, and the Scriptorium is
+    passive now: owning it raises occupied Duty tiles whether or not anybody says so.
 
-    assert outcomes == {
-        values[0]: {
-            "option_layout": expected_layout,
-            "prompt_layout": expected_prompt,
-            "confirm_laid_out": True,
-            "confirm_enabled": True,
-            "chosen_fields": (None, None),
-            "committed_expected_action": True,
-        },
-        values[1]: {
-            "option_layout": expected_layout,
-            "prompt_layout": expected_prompt,
-            "confirm_laid_out": True,
-            "confirm_enabled": True,
-            "chosen_fields": ("scriptorium", "own_active"),
-            "committed_expected_action": True,
-        },
-    }
+    SO THE QUESTION HAS TO GO, not merely lose its second answer. A one-answer question is worse
+    than the choice it replaced -- it holds Confirm until the player presses the only thing on
+    offer, which is a press for a thing that was supposed to stop needing one.
+
+    AND THE EFFECT HAS TO STAY, which is the half a disappearance guard would miss. The turn the
+    board commits without a press is the one the engine enumerated with the Scriptorium applied,
+    so this walks to Confirm, presses nothing else, and asks the engine what that landed.
+    """
+    scenario_path = SCENARIOS / "scriptorium_active_majority_selected_duty_001.json"
+    base_url, server = serve(scenario_path)
+    opening_state = server.state
+    candidates = [
+        candidate
+        for candidate in server.payload["turn_candidates"]
+        if any(
+            step["kind"] == "resolution" and step["value"] == "clerical_devotion"
+            for step in candidate["steps"]
+        )
+    ]
+    assert len(candidates) == 1, (
+        "a passive Scriptorium left more than one clerical turn to choose between: %s"
+        % [candidate["action_id"] for candidate in candidates]
+    )
+    candidate = candidates[0]
+    assert [step["kind"] for step in candidate["steps"] if step["kind"] == "combination"] == [], (
+        "the board is still offered a Scriptorium question: %s" % candidate["steps"]
+    )
+
+    chosen_action = next(
+        action
+        for action in legal_actions(opening_state, server.config)
+        if action_id(action) == candidate["action_id"]
+    )
+    assert (
+        chosen_action.effective_acolyte_building_id,
+        chosen_action.effective_acolyte_building_source,
+    ) == ("scriptorium", "own_active"), (
+        "the only clerical turn on offer does not use the Scriptorium at all: %r"
+        % (chosen_action,)
+    )
+    expected_state = apply_action(opening_state, chosen_action, server.config).state
+
+    page.goto(base_url, wait_until="networkidle")
+    _click_candidate_prefix(page, candidate, before_kind="resolution")
+    resolution = next(step for step in candidate["steps"] if step["kind"] == "resolution")
+    _click_candidate_step(page, resolution)
+
+    assert page.locator('[data-combination-key][data-turn-offered="true"]').count() == 0, (
+        "a question about a passive building was drawn anyway"
+    )
+    assert page.locator('[data-turn-prompt][data-turn-offered="true"]').all_inner_texts() == [], (
+        "the player is still being asked to choose whether to use the Scriptorium"
+    )
+
+    confirm = page.locator('[data-turn-control="confirm"]')
+    assert confirm.get_attribute("data-turn-control-enabled") == "true", (
+        "Confirm is still held until something is pressed, so the building is not passive here"
+    )
+    token = server.payload["state_token"]
+    _click_handle_centre(page, confirm.element_handle(), require_hit=True)
+    page.wait_for_function(
+        "token => !document.documentElement.innerHTML.includes(token)", arg=token
+    )
+    assert server.state == expected_state, (
+        "the turn the board committed is not the one that applies the Scriptorium"
+    )
 
 
 def test_taxation_step_two_pills_filter_survivors_and_reach_all_six_multisets(page, serve) -> None:
