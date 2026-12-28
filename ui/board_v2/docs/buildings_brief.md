@@ -1241,8 +1241,8 @@ a committed step leaves, 2,734,596 turns on offer) and over the saved positions 
 | 8 | Accepted, never offered: a step that names no payment where no Wagon Yard is held. It is charged the fee and marks a Wagon Yard used | 7,498 | 1,381 |
 
 Rows 1 to 3 are in no saved position at all, which is why no test had met them. Rows 5 to 8
-could not be reached from the board, which plays only what is offered, **and are closed** -- see
-C below; the figures are kept as what was found. Beside these the audit counts
+could not be reached from the board, which plays only what is offered. **All eight are closed**
+-- rows 5 to 8 by C below and rows 1 to 4 by D -- and the figures are kept as what was found. Beside these the audit counts
 45,411 payments in the grids that are accepted and left out on purpose, because a turn on offer
 reaches the same result and costs no more of anything; that count is held too.
 
@@ -1292,13 +1292,48 @@ no row 5 to 8 left and reads rows 1 to 4 as before.
 `tests/test_what_is_never_offered_is_refused.py` holds each refusal and what it says. One guard
 spelled a step the old way and was respelled: `tests/test_grain_store_conversion.py`.
 
-**D. What is accepted is offered.** The six call sites move onto the first shape: the hires are
-settled first, against the position as it stands, and the one price is then asked how the duty
-can be paid from what is left. Rows 1 to 4, and the three named refusals become one test -- a
-payment is left out only where another in the same position reaches the same result and costs no
-more of anything. The Bank's refusal of its own coin goes with that: one for one it is never
-worth doing, which is a judgement about a turn and not a rule about a payment, and for more than
-its fee it is wrong. Pressed on the board before it is called done.
+**D. What is accepted is offered. DONE.** The six call sites are on the first shape. A hire
+that rides on the duty action is settled first, against the position as it stands --
+`_action_hire_states`, which is `_hire_payment_states` asked for an action -- and the duty is
+then priced out of what is left by `ways_to_pay`, the one price asked for a stock. An Ordination
+is walked from a hand, `_OrdinationHand`, which is the position its hire left. Rows 1 to 4.
+
+The three refusals written by name are one test. A price is left out only where another the
+same stock can pay spends no more of anything and less of something, which today is silver for
+a wheat the Mill was going to waive out of grain the seat holds, and nothing else. The Bank's
+refusal of its own coin is gone from fees and from duties alike: for more than its fee it was
+wrong, and one for one it is a judgement about a turn and not a rule about a payment -- section
+6 and 7 of `docs/architecture/search_and_pruning_model.md`.
+
+**What moved, measured over 4,347 positions against the engine as it was.** 6,356 turns are
+newly on offer and every one is a turn the old engine took, to the same result. 160 are no
+longer offered and every one is a turn it refused. The turns that were offered before and still
+are come in the order they came in and leave what they left. 392 steps are new, each a fee in
+the Bank's silver owed in the coin the Bank was hired in, which the old engine refused on both
+sides. **No saved position offers anything at the start of a turn that it did not offer
+before**: all of it there is behind a step that hires a Bank at the market, 3,957 turns and 392
+steps in the 361 saved positions. Most of those are not in the audit's table at all -- they are
+a Kogge's or a Cloisters' fee paid that way, and every turn that walks the route with it.
+
+The audit run whole, over the 211,349 made positions, finds none of the eight rows and nothing
+without a name, and the turns on offer there went from 2,734,596 to 2,793,740. What it still
+counts is what is left out on purpose, the Mill's wheat: 39,033 in the grids -- 32,903 that pay
+more for a result already on offer and 6,130 that come to one -- and 71 in the saved positions.
+
+**On the board.** Pressed on the generated action board served by `tools/board_server`, by real
+clicks, each taken to Confirm and the stock read back.
+
+| Position | Presses | The line | Confirm leaves |
+| --- | --- | --- | --- |
+| Wagon Yard and Bank held, Infirmary in the market, a tile at parity, 1 wheat and 2 silver | Wagon Yard's mark, Infirmary's hire mark, Bank's bolt once, Ordain, Ordain | `Ordination (DV 1 + 1 (Infirmary)) — Ordain, Ordain (2/2) · costs 1 wheat, 1 silver (Bank)` | no wheat, 1 silver; two ordained |
+| Bank held, Infirmary in the market at a wheat fee, 1 wheat and 3 silver | Infirmary's hire mark, Bank's bolt twice, Ordain, Ordain | `Ordination (DV 1 + 1 (Infirmary)) — Ordain, Ordain (2/2) · costs 2 silver (Bank)` | no wheat, 1 silver; two ordained |
+| Bank in the market at a wheat fee, 1 wheat and 2 silver | Bank's hire mark, the sow again, Ordain | Ordain does not take | **not reachable**: the wheat hired the Bank, and with none left the board refuses Ordain before it asks about a Bank. Row 4 of the first table, and step 3's |
+
+Nine sequences that worked before read the same and leave the same stock. **Two things the
+board does not do yet, both step 3's.** After the Infirmary's hire mark nothing is live until the
+Bank's bolt has been pressed the right number of times, and the board says nothing about why --
+the press count the counters replace. And the free hire is taken only if the Wagon Yard's mark
+is pressed before the Infirmary's.
 
 **3. The counters.** The Bank becomes the third entry in `PAYMENTS`. The press count, the Bank's
 ability press and the leftover go. Silver is never spent unpressed; `ordination_step_refusal`

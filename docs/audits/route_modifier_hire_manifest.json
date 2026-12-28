@@ -4352,7 +4352,7 @@
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 34
+        "states_examined": 44
       },
       "scenario": "scenarios/kogge_donated_no_extra_routes_001.json"
     },
@@ -4407,7 +4407,7 @@
       },
       "reachable_committed_step_scan": {
         "additional_target_hire_windows": [],
-        "states_examined": 34
+        "states_examined": 44
       },
       "scenario": "scenarios/kogge_hire_opponent_city_to_west_001.json"
     },

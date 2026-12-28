@@ -20,6 +20,10 @@ changed it would change that line and nothing else.
 
 IT KNOWS NOTHING OF HIRES. A fee is paid when a building is hired, before the action, against
 the position as it stands; what a duty costs is asked of what is left. Ruled 28 December 2026.
+
+AND IT IS ASKED BOTH WAYS ROUND. `price` answers for a payment somebody has named, which is a
+turn being read back; `ways_to_pay` answers for a stock, which is the list of turns a seat is
+offered. They are the same prices, so a turn that is offered is one that will be taken.
 """
 
 from __future__ import annotations
@@ -85,6 +89,19 @@ class Price:
         """The silver that leaves the seat: the tile's and the Bank's together."""
         return self.tile_silver + self.bank_silver
 
+    @property
+    def spent(self) -> tuple[int, int, int]:
+        """What leaves the seat: stone, silver, wheat."""
+        return (self.stone, self.silver, self.wheat)
+
+    def payable_from(self, held) -> bool:
+        """Whether a seat holding this stock can pay: what leaves it, and the wheat it must show."""
+        return (
+            held.stone >= self.stone
+            and held.silver >= self.silver
+            and held.wheat >= self.shown_wheat
+        )
+
     def with_mill(self, mill: bool) -> Price:
         """The same duty with a Mill in hand, or without one.
 
@@ -129,4 +146,55 @@ def price(
         bank_resource=bank_resource,
         bank_silver=bank_silver,
         mill=mill,
+    )
+
+
+def ways_to_pay(
+    held,
+    *,
+    stone: int = 0,
+    wheat: int = 0,
+    tile_silver: int = 0,
+    mill: bool = False,
+    bank: bool = False,
+) -> tuple[Price, ...]:
+    """Every price this duty can be paid at out of this stock, the plain one first.
+
+    WITHOUT THE BANK THAT IS ONE PRICE OR NONE. With a Bank in hand and its transaction unspent
+    it is also each amount of silver that may stand in for the stone or the wheat, in order.
+
+    ONE IS LEFT OUT, AND ONLY ONE KIND: a price another price here beats outright -- no more of
+    anything spent, and less of something. That is silver paid for a wheat the Mill was going to
+    waive out of grain the seat is holding, and nothing else in the game today. It used to be
+    refused by name, beside two refusals that were not this at all: a turn whose building the
+    Wagon Yard had hired free, and a Bank hired in the coin it was then asked to replace. The
+    first was never a rule. The second is a judgement about a turn -- the seat would have done
+    better not to hire it -- and not a fact about a payment, so it is the search's to make and
+    not the rules'. See section 7 of docs/architecture/search_and_pruning_model.md.
+    """
+    plain = price(stone=stone, wheat=wheat, tile_silver=tile_silver, mill=mill)
+    asked = [plain]
+    if bank:
+        for resource, owed in (("stone", plain.named_stone), ("wheat", plain.named_wheat)):
+            for silver in range(1, owed + 1):
+                asked.append(
+                    price(
+                        stone=stone,
+                        wheat=wheat,
+                        tile_silver=tile_silver,
+                        mill=mill,
+                        bank_resource=resource,
+                        bank_silver=silver,
+                    )
+                )
+    payable = [cost for cost in asked if cost.payable_from(held)]
+    return tuple(
+        cost for cost in payable if not any(_beats(other, cost) for other in payable)
+    )
+
+
+def _beats(one: Price, other: Price) -> bool:
+    """Whether `one` spends no more than `other` of anything, and less of something."""
+    return one.spent != other.spent and all(
+        a <= b for a, b in zip(one.spent, other.spent, strict=True)
     )

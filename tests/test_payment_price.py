@@ -5,22 +5,26 @@ Bank's silver, asked the Mill and checked what was held, in its own lines; the l
 seat is offered did the sums again in its own. `pilgrim/rules/payment.py` is the sum once, and
 this file holds two things about it: that it is the rule, and that reading a turn back asks it.
 
-IT CHANGED NOTHING, AND THAT IS HELD ELSEWHERE. Branch B of "Before step 3" in
-ui/board_v2/docs/buildings_brief.md moved the arithmetic and not the answers:
-`tests/test_offered_against_accepted.py` reads the same figures before and after, and so does
-every guard that pins what a turn spends. What is here is what would not have been caught there
--- the order of the two buildings said as a rule, and the sum being asked at all.
+IT CHANGED NOTHING WHEN IT WAS WRITTEN, AND THAT IS HELD ELSEWHERE. Branch B of "Before step 3"
+in ui/board_v2/docs/buildings_brief.md moved the arithmetic and not the answers. What is here is
+what would not have been caught there -- the order of the two buildings said as a rule, and the
+sum being asked at all.
+
+AND IT IS ASKED BOTH WAYS ROUND SINCE BRANCH D. `price` answers for a payment somebody named,
+which is a turn read back; `ways_to_pay` answers for a stock, which is the list of turns a seat
+is offered. Both are held here, and both are watched being asked.
 """
 
 from __future__ import annotations
 
 import itertools
+from types import SimpleNamespace
 
 import pytest
 
 from pilgrim.model.actions import FullTurnAction
 from pilgrim.rules import transition
-from pilgrim.rules.payment import BANK_REPLACED_RESOURCES, Price, price
+from pilgrim.rules.payment import BANK_REPLACED_RESOURCES, Price, price, ways_to_pay
 from pilgrim.rules.transition import apply_action, legal_actions
 from tools.audits import offered_against_accepted as audit
 
@@ -130,27 +134,90 @@ def test_the_bank_is_refused_what_it_cannot_do(named: dict, refusal: str) -> Non
     assert str(said.value) == refusal
 
 
-def test_the_sum_the_offers_read_is_the_same_sum() -> None:
-    """Falsified by `_costs_with_bank_substitution` doing arithmetic of its own again.
+def _every_stock():
+    for stone, silver, wheat in itertools.product(range(4), range(5), range(5)):
+        yield SimpleNamespace(stone=stone, silver=silver, wheat=wheat)
 
-    THE LIST OF OFFERS STILL ASKS BY ITS OLD NAME, and will until it is moved onto the price
-    whole. Until then the old name must be the new sum and nothing else.
+
+def _every_duty():
+    """A duty names stone or wheat and never both: a Construct, or an Ordination."""
+    for tile, mill, bank in itertools.product(range(2), (False, True), (False, True)):
+        for stone in range(1, 4):
+            yield dict(stone=stone, tile_silver=tile, mill=mill, bank=bank)
+        for wheat in range(1, 5):
+            yield dict(wheat=wheat, tile_silver=tile, mill=mill, bank=bank)
+
+
+def _prices_of(duty: dict) -> list[Price]:
+    """The plain price and, where a Bank is in hand, each amount of silver it may stand in for."""
+    named = {key: value for key, value in duty.items() if key != "bank"}
+    prices = [price(**named)]
+    if duty["bank"]:
+        for resource in ("stone", "wheat"):
+            for silver in range(1, duty.get(resource, 0) + 1):
+                prices.append(price(**named, bank_resource=resource, bank_silver=silver))
+    return prices
+
+
+def _can_pay(held, cost: Price) -> bool:
+    """Said here and not asked of the price: what leaves is held, and so is the wheat shown."""
+    must_show = cost.named_wheat - (cost.bank_silver if cost.bank_resource == "wheat" else 0)
+    return held.stone >= cost.stone and held.silver >= cost.silver and held.wheat >= must_show
+
+
+def _beaten(cost: Price, by: Price) -> bool:
+    return by.spent != cost.spent and all(a <= b for a, b in zip(by.spent, cost.spent, strict=True))
+
+
+def test_the_ways_to_pay_are_the_prices_a_stock_can_meet_and_none_another_beats() -> None:
+    """Falsified by a price offered that cannot be paid, and by one left out that could be.
+
+    EVERY STOCK AGAINST EVERY DUTY. What is offered can be paid; what can be paid and is not
+    offered is beaten outright by something that is; and nothing offered is beaten. The plain
+    price comes first where it can be paid, and the Bank's in order of silver after it.
     """
+    walked = 0
+    for duty, held in itertools.product(_every_duty(), _every_stock()):
+        walked += 1
+        ways = ways_to_pay(held, **duty)
+        payable = [cost for cost in _prices_of(duty) if _can_pay(held, cost)]
+        said = "%s from %s" % (duty, held)
+        assert [cost for cost in payable if cost in ways] == list(ways), said
+        for cost in payable:
+            beaten = any(_beaten(cost, by) for by in payable)
+            assert (cost in ways) is not beaten, "%s: %r" % (said, cost)
+        if not duty["bank"]:
+            assert all(cost.bank_resource is None for cost in ways), said
+    assert walked == 5600, "the pairs walked: measured %d, expected 5600" % walked
+
+
+def test_the_one_price_left_out_is_silver_for_wheat_a_mill_would_have_waived() -> None:
+    """Falsified by anything else being left out, and by that not being.
+
+    THREE REFUSALS WERE WRITTEN BY NAME AND THIS IS THE ONE THAT WAS A FACT ABOUT A PAYMENT. With
+    a Mill, silver is never worth paying for a wheat the seat holds and the Mill was going to
+    waive: it is the same turn for a coin more. Said as it used to be -- the wheat still shown is
+    less than both what the Mill would waive of the wheat named and what the seat holds -- it is
+    exactly what "beaten outright" leaves out, over every stock and every duty.
+    """
+    left_out = 0
+    for duty, held in itertools.product(_every_duty(), _every_stock()):
+        ways = ways_to_pay(held, **duty)
+        for cost in _prices_of(duty):
+            if not _can_pay(held, cost) or cost in ways:
+                continue
+            left_out += 1
+            assert cost.mill and cost.bank_resource == "wheat", "%r from %s" % (cost, held)
+            assert cost.shown_wheat < min(min(2, cost.named_wheat), held.wheat), repr(cost)
+        for cost in ways:
+            if cost.mill and cost.bank_resource == "wheat":
+                assert not cost.shown_wheat < min(min(2, cost.named_wheat), held.wheat), repr(cost)
+    assert left_out == 436, "left out: measured %d, expected 436" % left_out
+
+
+def test_the_bank_is_listed_once() -> None:
+    """Falsified by a second list of what the Bank's silver may stand in for."""
     assert transition._BANK_REPLACED_RESOURCES is BANK_REPLACED_RESOURCES
-    for cost in _every_price():
-        if cost.mill:
-            continue
-        assert transition._costs_with_bank_substitution(
-            required_stone=cost.named_stone,
-            required_silver=cost.tile_silver,
-            required_wheat=cost.named_wheat,
-            replaced_resource=cost.bank_resource,
-            silver_amount=cost.bank_silver,
-        ) == (cost.stone, cost.silver, cost.shown_wheat, 0), repr(cost)
-    for steps, mill in itertools.product(range(5), (False, True)):
-        assert transition._ordination_wheat_cost(steps, mill_active=mill) == (
-            price(wheat=steps, mill=mill).wheat
-        )
 
 
 def _stock(state) -> tuple[int, int, int]:
@@ -199,6 +266,37 @@ def folder(tmp_path_factory):
 
 
 @pytest.mark.parametrize("which", sorted(READ_BACK))
+def test_the_list_of_offers_asks_the_same_price(which: str, folder, monkeypatch) -> None:
+    """Falsified by a duty that works out for itself which turns a seat can pay for.
+
+    THE SAME THREE HANDS, FROM THE OTHER SIDE. The turn each is read back at must be among the
+    prices `ways_to_pay` handed the list of offers -- which is what makes a turn on offer one
+    that will be taken. Alms are the exception and are held to be: a gift is not a duty's cost,
+    the Bank has no part in it, and its payments are listed by the alms rules.
+    """
+    case, wanted, asked_at, mill = READ_BACK[which]
+    scenario = audit.position(folder, case)
+    handed: list[Price] = []
+
+    def watched(held, **duty):
+        ways = ways_to_pay(held, **duty)
+        handed.extend(ways)
+        return ways
+
+    monkeypatch.setattr(transition, "ways_to_pay", watched)
+    turns = [
+        turn
+        for turn in legal_actions(scenario.state, scenario.config)
+        if isinstance(turn, FullTurnAction) and wanted(turn)
+    ]
+    assert len(turns) == 1
+    if turns[0].resolution.value == "give_alms_paid":
+        assert not handed
+        return
+    assert asked_at.with_mill(mill) in handed, "%s: handed %s" % (which, handed)
+
+
+@pytest.mark.parametrize("which", sorted(READ_BACK))
 def test_a_turn_read_back_asks_the_one_price(which: str, folder, monkeypatch) -> None:
     """Falsified by a duty working out its own cost again, and by the price being asked wrongly.
 
@@ -229,9 +327,7 @@ def test_a_turn_read_back_asks_the_one_price(which: str, folder, monkeypatch) ->
 
     cost = asked_at.with_mill(mill)
     spent = tuple(was - now for was, now in zip(before, after, strict=True))
-    assert spent == (cost.stone, cost.silver, cost.wheat), (
-        "%s: spent %s, and the price says %s" % (which, spent, (cost.stone, cost.silver, cost.wheat))
-    )
+    assert spent == cost.spent, "%s: spent %s, and the price says %s" % (which, spent, cost.spent)
 
 
 def _stock_of_the_seat(state) -> tuple[int, int, int]:

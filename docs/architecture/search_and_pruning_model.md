@@ -213,21 +213,23 @@ Examples, of which there are three:
   instead of a rival for the same building", which is thin against the branching it costs, and
   what it cannot remove is the Wagon Yard's own effect, which an owner keeps in full.
 
-- **A Bank hired from the market in the round's own resource is not offered as a payer.** The
-  Bank's effect is silver instead of one resource for one transaction, and a hire fee is a
-  transaction — but every hire in a round costs the same resource, `_HIRE_COST` of 1 in whatever
-  the Merchant's counter shows. So a seat that pays 1 wheat to the market for a Bank and then
-  settles some building's 1 wheat fee in silver has handed over the wheat either way and handed
-  over a silver on top: strictly poorer than paying the fee. The substitution is withheld in that
-  one case rather than the hire, because the Bank bought that way is still worth having for a
-  duty's own costs, where the resource it replaces is not the one it cost.
+- **A Bank hired from the market in the round's own resource was withheld as a payer, and is
+  not any more.** The Bank's effect is silver instead of one resource for one transaction, and a
+  hire fee is a transaction — but every hire in a round costs the same resource, `_HIRE_COST` of
+  1 in whatever the Merchant's counter shows. So a seat that pays 1 wheat to the market for a
+  Bank and then settles some building's 1 wheat fee in silver has handed over the wheat either
+  way and handed over a silver on top: strictly poorer than paying the fee. That is still true,
+  and it was the reason the substitution was refused in that one case.
 
-  **It reverses on the two sources, as the Wagon Yard's does.** A market hire pays the supply; a
-  rival's pays the rival. A Bank hired from an opponent for 1 wheat, spent on another building's
-  1 wheat fee, costs the same wheat and a silver — and takes a wheat off a rival, which paying the
-  fee directly would not. So the refusal is scoped to market hires, and
-  `_the_banks_own_market_hire_resource` is the question it asks. An owned Bank and a Bank the
-  Wagon Yard freed are outside it entirely: they cost nothing, so there is nothing to compare.
+  **It was the wrong place for it, twice over.** The same refusal covered a duty's cost, where a
+  Bank hired for one wheat may buy two or three — a step the seat could not otherwise take, and
+  not dominated by anything. And where it was right about the arithmetic it was a judgement
+  about a whole turn, made after the turn had gone part of the way: once the Bank is hired, the
+  choice in front of the seat is silver or its last wheat, and neither beats the other. Ruled 28
+  December 2026 — the Bank is a substitution used once a turn, and how the seat came by it is not
+  a fact about what it may pay. It is category 7's case now: legal, offered, and the search's to
+  leave. What the rules still leave out is in `pilgrim.rules.payment.ways_to_pay`, and is one
+  thing: a price another price the same stock can pay beats outright.
 
 ### 7) Redundant-action pruning — a hire that returns exactly what it cost
 
