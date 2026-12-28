@@ -1149,6 +1149,8 @@ paid 2 silver, a Construct paid in silver, a hired Bank, and a hire fee paid in 
 seat also holds the Merchant's resource all commit correctly.
 
 **What is wrong.** Ten things and one leftover. All but 9 and 10 were seen on the board.
+**Rows 1, 2, 9 and 10 are closed** -- see steps 1 and 2 below -- and are kept here so the
+numbers the steps refer to still mean something.
 
 | # | What happens | Where it comes from |
 | --- | --- | --- |
@@ -1182,16 +1184,22 @@ the fourth went when `bank_payment_hired_building_id` did -- so the question is 
 
 **The work, in order.** Each is finished when it has been pressed on the board.
 
-**1. The engine lets the buildings stand together.** The Bank on a turn that carries the
-Scriptorium; the Bank on a Kogge or a Cloisters walk; and the Scriptorium on those walks, which
-was found measuring the second. First, because the reading and the counters should be built on the
-whole set of Bank turns. It offers more turns than today, so the corpus pins move and are measured
-again rather than relaxed. The Scriptorium's twin-offer leak, still on main, sits in the same pass.
+**1. The engine lets the buildings stand together. DONE, #653.** The Bank on a turn that
+carries the Scriptorium; the Bank on a Kogge or a Cloisters walk; and the Scriptorium and the
+Customs House on those walks. A passive building is asked about once and the turns are enumerated
+once with it counted, so the two extra passes and the hunt for the weaker twin are gone, and with
+them the Scriptorium's twin-offer leak. The standing reading takes the passive buildings from the
+position too: the board had been printing "Outnumbered ... take a Tithe" over a duty the engine
+offered. Rows 9, 10. **Not ruled and not changed:** a turn whose own action building -- a Mill, an
+Infirmary -- the Wagon Yard hired free is not offered the Bank.
 
-**2. One reading of what a turn costs.** `_cost` rebuilt so that any turn reports what was owed,
-what was waived and by what, what silver bought and by what, and what is spent -- wheat and stone
-alike, with a Mill or without one -- read off the turn's own events, which already carry every
-figure. `COSTS` gains `construct_building` and `construct_building_and_road_deferred`. Rows 1, 2.
+**2. One reading of what a turn costs. DONE.** `_cost` rebuilt so that any turn reports what
+was owed, what was waived and by what, what silver bought and by what, and what is spent -- wheat
+and stone alike, with a Mill or without one -- read off the turn's own events, which already
+carried every figure. `COSTS` gained `construct_building` and
+`construct_building_and_road_deferred`, the Bank's press asks for the new turn's reading, and the
+clause names the silver as an item of its own. Rows 1, 2. A turn nothing came between still
+carries no reading: an ordination paid in its own wheat says nothing about cost, as before.
 
 **3. The counters.** The Bank becomes the third entry in `PAYMENTS`. The press count, the Bank's
 ability press and the leftover go. Silver is never spent unpressed; `ordination_step_refusal`
@@ -1211,17 +1219,24 @@ the three moments passes because its harness stubs the sow's carrier out. Its ow
 arithmetic the Bank changes; the three even conversions, right by construction and not by a rule;
 Give Alms under a Mill, five offers wide; and piety, which waits on the map.
 
-**What the line should say -- PROPOSED, NOT YET AGREED.** Silver is an item of its own in the cost
-clause, named with what spent it.
+**What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
+item of its own in the cost clause, named with what spent it; the stock the duty names comes
+first and the coin after. The wording is five entries in `geometry.py` -- `costItem`,
+`costSilver`, `costSilverBy`, `costSilverSplit`, `costWaived` -- and changing one is a change to
+that table and to the guards that quote it.
 
-| Turn | Today | Proposed |
+| Turn | Before | Now |
 | --- | --- | --- |
 | Ordain twice, 1 wheat + 1 silver | `Ordain, Ordain (2/2)` | `Ordain, Ordain (2/2) · costs 1 wheat, 1 silver (Bank)` |
 | Ordain twice, all in silver | `Ordain, Ordain (2/2)` | `Ordain, Ordain (2/2) · costs 2 silver (Bank)` |
 | Mill + Bank, three steps | `· costs no wheat (2 waived, Mill · 1 bought with silver, Bank)` | `· costs no wheat (2 waived, Mill), 1 silver (Bank)` |
+| Mill on a minority tile | `· costs 1 silver, no wheat (1 waived, Mill)` | `· costs no wheat (1 waived, Mill), 1 silver` |
 | Construct Chapel, the stone paid in silver | `Chapel (cost: 1 stone)` | `Chapel (cost: 1 stone) · costs 1 silver (Bank)` |
-| Construct Well on a minority tile, no stone | `Well (cost: 1 stone) · costs 1 silver` | `Well (cost: 1 stone) · costs 2 silver (1 tile, 1 Bank)` |
-| A hire fee paid in silver, on the card | `In use this turn -- 1 wheat to the bank` | `In use this turn -- 1 silver to the bank (Bank)` |
+| Construct Cloisters, one of its two stone paid in silver | `Cloisters (cost: 2 stones)` | `Cloisters (cost: 2 stones) · costs 1 stone, 1 silver (Bank)` |
+| Construct on a minority tile, no stone | `Chapel (cost: 1 stone) · costs 1 silver` | `Chapel (cost: 1 stone) · costs 2 silver (1 tile, 1 Bank)` |
+
+**Step 4's line, not built yet:** a hire fee paid in silver still reads `In use this turn -- 1
+wheat to the bank` on the card, and is to read `In use this turn -- 1 silver to the bank (Bank)`.
 
 **STILL TO SETTLE IN `docs/rules/Buildings.md`.** Its rule text says the Bank is offered against
 ordination's wheat "after any Mill waiver"; the engine and the table lower on the same page say the

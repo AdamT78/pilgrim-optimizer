@@ -70,9 +70,10 @@ def capture_duty(state, config, *, decision_id: str) -> dict:
         payload["payout"] = payout
     cost = _cost(taken)
     if cost is not None:
-        # AND WHAT IT COSTS, ON THE ONE KIND OF TURN WHERE THAT IS NOT THE CHOICE THE PLAYER MADE.
-        # Published under the same rule: a turn nothing waived carries no key at all, because
-        # "nothing was waived" and "no waiver was asked about" are different answers.
+        # AND WHAT IT COSTS, WHERE THAT IS NOT SIMPLY WHAT THE TURN NAMES: a Mill waived some of
+        # it, or the Bank's silver bought some. Published under the same rule: a turn nothing
+        # came between carries no key at all, because "nothing was waived" and "no waiver was
+        # asked about" are different answers.
         payload["cost"] = cost
     if action.resolution is TurnResolutionType.TAXATION:
         # ONLY TAXATION ASKS WHICH OTHER TILES PAY, so only Taxation is answered. On every other
@@ -264,7 +265,7 @@ def _payout(taken, action: FullTurnAction, effective_duty_value: int) -> dict | 
 
 
 def _cost(taken) -> dict | None:
-    """What the turn spends where something waived part of the cost, and what waived it.
+    """What the turn's own duty spends, where that is not simply what it names.
 
     A WAIVER IS A THIRD SENTENCE AND NOT A YIELD WITH A MINUS SIGN. Of the sixteen entries in
     `duty_enhancements.py`, four raise a duty value -- "how many things you may do" -- and twelve
@@ -273,50 +274,50 @@ def _cost(taken) -> dict | None:
     waive the spending of up to two wheat, so the thing that changed is what the turn COSTS, and
     the line states that after the question rather than inside the DV.
 
-    AND IT IS READ OFF THE TURN AND NOT WORKED OUT HERE, for `_payout`'s reason. Applying the turn
-    emits the Mill's bonus event carrying what was named, what was waived and what was actually
-    spent, so all three figures are the engine's own and the board prints the arithmetic the
-    player can check against the card.
+    AND THE BANK IS THE OTHER THING THAT COMES BETWEEN THE PRICE AND THE PAYMENT. Its silver
+    stands in for wheat on an ordination and for stone on a Construct, so the turn names one
+    amount and something else leaves the seat. This used to answer only from inside the loop
+    that found the Mill's waiver, and to count the Bank's wheat alone: a turn the Bank paid for
+    with no Mill in it had no reading at all, and neither did any Construct. Measured before the
+    change, 28 of the 29 turns the corpora and positions pay with the Bank said nothing -- and
+    the board printed the building's stone price over a turn that paid in silver.
 
-    THE MILL IS THE ONLY WAIVER IN THE GAME AND IT WAIVES WHEAT, which is why the stock is named
-    here rather than looked up. A second waiver of another stock would publish its own key and
-    arrive as its own reading, exactly as a second payout stock does.
+    SO IT IS ONE READING, FOR EITHER BUILDING AND EITHER STOCK: what was named, what was waived
+    and by what, what silver bought and by what, and what is spent. The four always add up --
+    named, less what the Bank bought, less what the Mill waived, is the spend -- because the Bank
+    is applied first, its silver standing in for what the seat cannot show, and the Mill then
+    waives what is still shown.
+
+    AND IT IS READ OFF THE TURN AND NOT WORKED OUT HERE, for `_payout`'s reason. Applying the
+    turn emits every figure: the Mill's bonus event carries what was named, waived and spent; an
+    ordination's own steps each say the wheat and the Bank's silver they took; a Construct says
+    the stone its building is priced at; and the Bank's substitution says how much of which
+    stock it replaced.
+
+    A TURN NOTHING CAME BETWEEN CARRIES NO READING AT ALL, which is unchanged and is the rule
+    `majority_unlocks` and `payout` follow: "nothing was waived" and "no waiver was asked
+    about" are different answers, and what such a turn costs is what its own line already says.
     """
     if taken is None:                                                     # pragma: no cover
         # A TURN THAT WILL NOT APPLY HAS NOTHING TO REPORT, which `_effective_duty_value` guards
         # for the same reason: it cannot happen for a turn `legal_actions` just offered.
         return None
-    # AND THE BANK'S SHARE IS READ FROM ITS OWN EVENT, because a seat may own both buildings and
-    # the line has to add up. The Bank is applied FIRST -- its silver stands in for wheat the seat
-    # cannot show -- and the Mill then waives what is still shown, so the arithmetic the board
-    # prints is: named, less what the Bank bought, less what the Mill waived, is what was spent.
-    bought_with_silver = 0
-    bought_source = None
-    for event in taken.events:
-        if event.event_type is not EventType.BUILDING_BONUS:
-            continue
-        details = dict(event.details)
-        if details.get("action") != "payment_substitution":
-            continue
-        if details.get("replaced_resource") != "wheat":
-            continue
-        bought_with_silver += int(details.get("silver_amount", 0) or 0)
-        # AND WHAT BOUGHT IT, BY NAME, for the waiver's reason one field down: a saving a player
-        # cannot account for reads as a bug. Only the Bank can do this today and the board still
-        # does not hard-code it, because the roster of what can is the engine's to say.
-        bought_source = details.get("building")
+    bought = _bought_with_silver(taken)
     for event in taken.events:
         if event.event_type is not EventType.BUILDING_BONUS:
             continue
         details = dict(event.details)
         if "wheat_waived" not in details:
             continue
+        # THE MILL IS THE ONLY WAIVER IN THE GAME AND IT WAIVES WHEAT, which is why the stock is
+        # named here rather than looked up. A second waiver of another stock would publish its
+        # own key and arrive as its own reading, exactly as a second payout stock does.
         return {
             "resource": "wheat",
             # WHAT THE BANK'S SILVER BOUGHT, so the three savings and the spend add up to what was
             # named. Zero for the seat that holds no Bank, which is almost every seat.
-            "bought_with_silver": bought_with_silver,
-            "bought_source": bought_source,
+            "bought_with_silver": bought["amount"] if bought["resource"] == "wheat" else 0,
+            "bought_source": bought["source"] if bought["resource"] == "wheat" else None,
             # WHAT THE TURN NAMED, WHICH THE SEAT MUST HOLD. The card says a third wheat "must be
             # held and spent", so the waiver is of the spending and not of the holding -- the
             # figure is in the payload because it is the one the count beside the line is read
@@ -330,6 +331,67 @@ def _cost(taken) -> dict | None:
             # the one.
             "source": details.get("building"),
         }
+    if not bought["amount"]:
+        return None
+    # AND THE BANK WITH NO MILL IN THE TURN, which is most of what the Bank does. Nothing is
+    # waived, so what is spent is what was named less what the silver bought.
+    stated = _named_by_the_duty(taken, bought["resource"])
+    if stated is None:                                                    # pragma: no cover
+        # A SUBSTITUTION ON A TURN THAT NAMES NO AMOUNT OF THAT STOCK is not something the
+        # engine offers; the validator admits the Bank on an Ordination and a Construct alone.
+        return None
+    return {
+        "resource": bought["resource"],
+        "bought_with_silver": bought["amount"],
+        "bought_source": bought["source"],
+        "stated": stated,
+        "waived": 0,
+        "spent": stated - bought["amount"],
+        "source": None,
+    }
+
+
+def _bought_with_silver(taken) -> dict:
+    """How much of which stock the Bank's silver stood in for on this turn's own duty.
+
+    READ FROM THE BANK'S OWN EVENT, because a seat may hold a Mill as well and the line has to
+    add up. A hire fee paid in the Bank's silver is not this: it is recorded on the hire, and
+    one turn has one transaction, so the two are never both here.
+
+    AND WHAT BOUGHT IT IS CARRIED BY NAME. Only the Bank can do this today and the board still
+    does not hard-code it, because the roster of what can is the engine's to say.
+    """
+    for event in taken.events:
+        if event.event_type is not EventType.BUILDING_BONUS:
+            continue
+        details = dict(event.details)
+        if details.get("action") != "payment_substitution":
+            continue
+        return {
+            "resource": details.get("replaced_resource"),
+            "amount": int(details.get("silver_amount", 0) or 0),
+            "source": details.get("building"),
+        }
+    return {"resource": None, "amount": 0, "source": None}
+
+
+def _named_by_the_duty(taken, resource: str | None) -> int | None:
+    """What the duty names in this stock before anything stands in for it, off its own events.
+
+    AN ORDINATION NAMES ONE WHEAT A STEP, and each step is an event of its own, so the count of
+    them is the price. A CONSTRUCT NAMES ITS BUILDING'S STONE, and says so when it puts the
+    building up. Neither is looked up in a table here: a price read from the configuration would
+    be this module's opinion of what the turn charged rather than the turn's.
+    """
+    if resource == "wheat":
+        steps = [
+            event for event in taken.events if event.event_type is EventType.ORDINATION
+        ]
+        return len(steps) or None
+    if resource == "stone":
+        for event in taken.events:
+            if event.event_type is EventType.BUILDING_CONSTRUCTED:
+                return int(dict(event.details)["stone_cost"])
     return None
 
 

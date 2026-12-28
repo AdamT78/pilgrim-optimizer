@@ -555,6 +555,7 @@ def _cost_quiet(tmpl) -> str:
         _function(tmpl, "payQuestion"),
         _function(tmpl, "payReading"),
         _function(tmpl, "costItemText"),
+        _function(tmpl, "costSilverText"),
         _function(tmpl, "costClause"),
     ])
 
@@ -572,6 +573,7 @@ def _cost_said(tmpl) -> str:
     """
     return "\n".join([
         _function(tmpl, "costItemText"),
+        _function(tmpl, "costSilverText"),
         _function(tmpl, "costClause"),
     ])
 
@@ -5148,6 +5150,7 @@ def _the_line_table(tmpl, geo) -> str:
         _function(tmpl, "heldDutyValue"),
         _function(tmpl, "dvText"),
         _function(tmpl, "costItemText"),
+        _function(tmpl, "costSilverText"),
         _function(tmpl, "costClause"),
         _function(tmpl, "ordChoices"),
         _function(tmpl, "ordSpelled"),
@@ -5258,8 +5261,11 @@ def test_the_ordination_line_names_the_choice_before_a_step_is_pressed(tmpl, geo
         "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)",
         "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)"
         " \u00b7 costs no wheat (1 waived, Mill)",
+        # THE STOCK THE DUTY NAMES, AND THEN THE COIN. It was the other way round while the
+        # only silver in the clause was the tile's; the Bank's silver is an item of the same
+        # kind, and "1 wheat, 1 silver (Bank)" is the order a player pays in.
         "Ordination (DV 2) \u2014 choose Ordain or Mission (0/2)"
-        " \u00b7 costs 1 silver, no wheat (1 waived, Mill)",
+        " \u00b7 costs no wheat (1 waived, Mill), 1 silver",
     ], "the ordination line has changed:\n%s" % "\n".join(
         "  %-34s %s" % (case, got) for (case, _), got in zip(cases, said))
 
@@ -5334,7 +5340,7 @@ def test_a_price_is_said_once_and_at_one_end_of_the_line(tmpl, geo):
             "the tile's price is back in the head, which says what the tile is worth: %r" % one)
         assert one.count("costs") == 1, (
             "a price is said twice on one line, or not at all: %r" % one)
-    assert said[1].endswith("\u00b7 costs 1 silver, no wheat (1 waived, Mill)"), (
+    assert said[1].endswith("\u00b7 costs no wheat (1 waived, Mill), 1 silver"), (
         "two prices on one line are not said as one clause: %r" % said[1])
 
     # ---- AND EVERY ASKED LINE APPENDS IT, which is the half a harness cannot witness: a line
@@ -22138,6 +22144,10 @@ def _ability_prelude(tmpl, offers) -> str:
         "function render(){} function sfx(){} function sfxWake(){}",
         "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
         " function drawPlayerBoard(){}",
+        # AND THE READINGS ARE COUNTED RATHER THAN FETCHED. Pressing the Bank moves the board
+        # onto a turn with a different payment, so it asks what that turn costs; there is no
+        # server here, and what a guard wants to know is that it asked.
+        "var READINGS_ASKED = 0; function askReadings(){ READINGS_ASKED += 1; }",
         "function allocMoved(){ return false; } function almsPaid(){ return false; }",
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "forgetIdsUnder"),
@@ -22254,6 +22264,9 @@ def test_the_bank_pays_a_silver_at_a_time_and_names_the_hire_it_covers(tmpl):
       out.two = {silver: S.bankSilver, made: (liveTurnMade() || {}).id || null};
       payWithTheBank();
       out.three = {silver: S.bankSilver, made: (liveTurnMade() || {}).id || null};
+      // ---- AND EACH PRESS ASKED WHAT THE TURN NOW COSTS, counted before anything else here
+      // can ask.
+      out.asked = READINGS_ASKED;
       // ---- AND WHICH HIRE, where two are on offer and not before.
       LIVE_TURN = [
         {id: "covers the infirmary", answers: Object.assign({}, LIVE_TURN[1].answers,
@@ -22285,6 +22298,12 @@ def test_the_bank_pays_a_silver_at_a_time_and_names_the_hire_it_covers(tmpl):
     assert got["three"] == {"silver": 2, "made": "two silver"}, (
         "a third silver was paid over a substitution of two, so the board matches nothing: %s"
         % (got["three"],))
+    # AND THE LINE IS TOLD, WHICH IT WAS NOT. The press moves the board from one turn to
+    # another with a different payment, and the cost reading belongs to one turn; until the
+    # press asked for the new one the line said nothing about silver until some other press
+    # happened to ask. Seen on the board: the clause arrived a press late.
+    assert got["asked"] == 3, (
+        "three presses on the Bank asked what the turn costs %d times" % got["asked"])
     assert got["bothStand"] == 2, (
         "naming no hire already narrowed, so which hire is not what this measures: %s"
         % (got["bothStand"],))
@@ -22987,28 +23006,27 @@ def test_a_scaled_bonus_is_one_name_and_one_amount_on_the_line(tmpl, geo):
 
 @needs_node
 def test_an_ordinations_line_says_what_the_banks_silver_bought(tmpl, geo):
-    """RUN, NOT READ: the clause where a Bank bought part of the price and a Mill waived the rest.
+    """RUN, NOT READ: the clause where the Bank paid part of the price, with a Mill and without.
 
-    THE WAIVER WAS THE WHOLE CLAUSE UNTIL A SEAT COULD HOLD BOTH BUILDINGS. The Bank is applied
-    first -- its silver stands in for wheat the seat cannot show -- and the Mill then discounts
-    what is still shown, so a three-step ordination by a seat holding two wheat spends no wheat
-    at all and one silver. Printing the waiver alone said "costs no wheat (2 waived, Mill)" over
-    a turn that had just handed a coin across the table.
+    THE BANK'S SHARE IS SILVER SPENT, AND IT IS SAID AS A SPEND. It used to be a second saving
+    in the wheat's own parenthesis -- "costs no wheat (2 waived, Mill · 1 bought with silver,
+    Bank)" -- which is true and says the one thing a player wants last and sideways. Wheat
+    waived is wheat KEPT; wheat the Bank bought is a coin that really goes. So the silver is an
+    item of its own, named with what spent it, and the parenthesis keeps the one thing that
+    explains why the wheat's figure is not what the turn names.
 
-    THE TWO SAVINGS ARE NAMED APART BECAUSE THEY ARE NOT THE SAME THING. Wheat waived is wheat
-    KEPT; wheat bought is wheat SWAPPED for coin that really goes. A player checking the line
-    against the card cannot tell which happened unless the line says so.
+    AND A STOCK THE SILVER BOUGHT OUTRIGHT IS NOT AN ITEM. "costs no wheat, 3 silver (Bank)" is
+    two statements about one payment; where nothing of the stock is spent and nothing was
+    waived, the silver is the whole of what happened.
 
-    AND `bankAlone` IS THE PAGE AHEAD OF THE PAYLOAD, WHICH IS SAID HERE RATHER THAN IMPLIED.
-    `_cost` only reports a reading where something was WAIVED, so a turn the Bank paid for with
-    no Mill in it carries no cost reading at all and this clause is never reached through the
-    engine today -- the same as every other turn with nothing waived. What is asserted is that
-    the page would say the right thing if such a reading arrived, not that a player can see it.
-    Whether the clause should appear for turns with no waiver is a question about every duty and
-    not about the Bank, and it is not answered here.
+    THE ENGINE REACHES EVERY ONE OF THESE NOW. This guard used to say of `bankAlone` that it was
+    "the page ahead of the payload": the cost reading answered only where a Mill had waived
+    something, so a turn the Bank paid with no Mill in it carried no reading and the clause was
+    never seen. That is what `_cost` was rebuilt for -- see tests/test_board_duty_payload.py.
 
-    Falsify: print the waiver and swallow the Bank's share; print the Bank's share as though it
-    were waived; drop the name of what bought it; join the two savings so they read as one pair.
+    Falsify: fold the Bank's share back into the parenthesis; print "no wheat" beside silver
+    that bought all of it; drop the name of what spent the silver; print the silver and swallow
+    the wheat still spent; lose the waiver when the Bank is there too.
     """
     got = _node(_ord_prelude(tmpl, [
         _ord_offer("three", ["ordain", "ordain", "ordain"]),
@@ -23023,6 +23041,9 @@ def test_an_ordinations_line_says_what_the_banks_silver_bought(tmpl, geo):
       pricing({resource: "wheat", stated: 3, bought_with_silver: 3, bought_source: "bank",
                waived: 0, spent: 0, source: null});
       out.bankAlone = ordLine();
+      pricing({resource: "wheat", stated: 3, bought_with_silver: 1, bought_source: "bank",
+               waived: 0, spent: 2, source: null});
+      out.bankInPart = ordLine();
       pricing({resource: "wheat", stated: 3, bought_with_silver: 1, bought_source: "not_a_card",
                waived: 2, spent: 0, source: "mill"});
       out.unnamed = ordLine();
@@ -23032,24 +23053,82 @@ def test_an_ordinations_line_says_what_the_banks_silver_bought(tmpl, geo):
       return out;
     })()""")
 
-    assert got["both"] == (
-        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
-        "(2 waived, Mill \u00b7 1 bought with silver, Bank)"
-    ), "a turn the Mill and the Bank both paid into reads %r" % got["both"]
-    assert got["bankAlone"] == (
-        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
-        "(3 bought with silver, Bank)"
-    ), "a turn the Bank paid for entirely reads %r" % got["bankAlone"]
-    assert got["unnamed"] == (
-        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs no wheat "
-        "(2 waived, Mill \u00b7 1 bought with silver)"
-    ), "a buyer this board has no wording for reads %r; the figures are still true" % (
-        got["unnamed"],
-    )
-    assert got["millAlone"] == (
-        "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs 1 wheat (2 waived, Mill)"
-    ), "a turn with no Bank in it stopped reading as it did: %r" % got["millAlone"]
+    head = "Ordination \u2014 Ordain, Ordain, Ordain (3/3) \u00b7 costs "
+    assert got["both"] == head + "no wheat (2 waived, Mill), 1 silver (Bank)", (
+        "a turn the Mill and the Bank both paid into reads %r" % got["both"])
+    assert got["bankAlone"] == head + "3 silver (Bank)", (
+        "a turn the Bank paid for entirely reads %r" % got["bankAlone"])
+    assert got["bankInPart"] == head + "2 wheat, 1 silver (Bank)", (
+        "a turn paid in wheat and the Bank's silver reads %r" % got["bankInPart"])
+    assert got["unnamed"] == head + "no wheat (2 waived, Mill), 1 silver", (
+        "a buyer this board has no wording for reads %r; the figures are still true"
+        % got["unnamed"])
+    assert got["millAlone"] == head + "1 wheat (2 waived, Mill)", (
+        "a turn with no Bank in it stopped reading as it did: %r" % got["millAlone"])
 
+
+@needs_node
+def test_the_silver_a_turn_costs_is_one_figure_whatever_spent_it(tmpl, geo):
+    """RUN, NOT READ: the tile's price and the Bank's share, said as one sum with its causes.
+
+    TWO THINGS TAKE SILVER ON A DUTY. A seat in minority owes one to act where it stands, and
+    the Bank's silver stands in for wheat or stone. Printed apart they read "costs 1 silver, 1
+    silver (Bank)" -- a sum left for the player to do. One figure is what leaves the stock, and
+    where it has two causes they are said after it.
+
+    THE TILE'S PRICE ALONE GOES UNLABELLED, as it always has: a minority's silver is the one
+    every seat expects. The Bank's is named wherever it is there.
+
+    AND STONE IS THE SAME SENTENCE. A Construct's cost reading is new -- the board printed the
+    card's price over a turn that paid in silver -- and it is read by the same two functions.
+
+    Falsify: print two silver items; label the tile's price when it stands alone; drop the split
+    when both are there; say the stone the silver bought.
+    """
+    got = _node(_ord_prelude(tmpl, [_ord_offer("one", ["ordain"])], geo), """(function(){
+      var bank = {resource: "wheat", stated: 1, bought_with_silver: 1, bought_source: "bank",
+                  waived: 0, spent: 0, source: null};
+      var stone = {resource: "stone", stated: 3, bought_with_silver: 2, bought_source: "bank",
+                   waived: 0, spent: 1, source: null};
+      var stranger = {resource: "wheat", stated: 1, bought_with_silver: 1,
+                      bought_source: "not_a_card", waived: 0, spent: 0, source: null};
+      return {
+        tileAlone: costSilverText(1, null),
+        bankAlone: costSilverText(0, bank),
+        both: costSilverText(1, bank),
+        bothUnnamed: costSilverText(1, stranger),
+        nothing: costSilverText(0, null),
+        stoneItem: costItemText(stone),
+        stoneSilver: costSilverText(0, stone),
+        boughtOutright: costItemText(bank)
+      };
+    })()""")
+
+    assert got == {
+        "tileAlone": "1 silver",
+        "bankAlone": "1 silver (Bank)",
+        "both": "2 silver (1 tile, 1 Bank)",
+        "bothUnnamed": "2 silver (1 tile, 1 more)",
+        "nothing": None,
+        "stoneItem": "1 stone",
+        "stoneSilver": "2 silver (Bank)",
+        "boughtOutright": None,
+    }, "the silver a turn costs reads %s" % (got,)
+
+
+def test_a_construct_is_asked_what_it_costs(tmpl):
+    """Falsified by a Construct whose line prints the card's price over a turn paid in silver.
+
+    THE BOARD ASKS WHAT A TURN COSTS ONLY FOR THE RESOLUTIONS IT LISTS, and the list held the
+    two the Mill reaches. The Bank reaches two more: a building's stone may be paid in silver.
+    Seen on the board before this: "Chapel (cost: 1 stone)" over a turn that kept the stone and
+    spent a coin, and "costs 1 silver" over one that spent two.
+    """
+    listed = _decl(tmpl, "COSTS")
+    for resolution in ("ordination", "give_alms_paid", "construct_building",
+                       "construct_building_and_road_deferred"):
+        assert resolution + ": true" in listed, (
+            "%s is not asked what it costs, so its line cannot say: %s" % (resolution, listed))
 
 
 @needs_node
