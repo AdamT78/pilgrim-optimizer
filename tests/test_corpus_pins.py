@@ -36,7 +36,7 @@ TESTS = pathlib.Path(__file__).resolve().parent
 MARKED = {
     "test_board_duty_payload.py::test_what_a_produce_turn_pays_is_the_turn_s_own_and_adds_up",
     "test_board_duty_payload.py::test_what_a_clerical_turn_pays_is_the_turn_s_own",
-    "test_board_duty_payload.py::test_what_a_mill_turn_costs_is_the_turn_s_own_and_leaves_the_store",
+    "test_board_duty_payload.py::test_what_a_turn_costs_is_the_turn_s_own_and_leaves_the_store",
     "test_board_narrowing.py::test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer",
     "test_board_narrowing.py::test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer",
     "test_board_narrowing.py::test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity",

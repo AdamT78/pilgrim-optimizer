@@ -12667,6 +12667,10 @@ function payWithTheBank(){
   if (bankWantsMore()) S.bankSilver += 1;
   paintBuildingSites();
   drawRoundPanel();
+  // AND WHAT THE TURN NOW COSTS, for the reason the alms press asks it: the press moved the
+  // board onto a different turn, with a different payment, and the reading belongs to one turn.
+  // Without this the line went on stating nothing until some other press happened to ask.
+  askReadings();
   setStatus();
   return true;
 }
@@ -13640,7 +13644,12 @@ var PAYS = {produce_wheat: true, produce_stone: true,
 // different sentence. The Mill waives the spending of up to two wheat on Give Alms and on
 // ordination, and those two pay no stock at all -- so no turn is in both tables, and the reading
 // carries at most one of the two answers.
-var COSTS = {ordination: true, give_alms_paid: true};
+//
+// AND THE TWO CONSTRUCTS, WHICH THE BANK REACHES AND THE MILL DOES NOT. A building's stone may be
+// paid in silver, and until these were asked the line printed the card's price -- "Chapel (cost:
+// 1 stone)" -- over a turn that kept the stone and spent a coin.
+var COSTS = {ordination: true, give_alms_paid: true,
+             construct_building: true, construct_building_and_road_deferred: true};
 
 function payQuestion(){
   // THE NARROWED TURN IS THE KEY AND NOT THE SOW, because hiring the Well is a different turn
@@ -13685,65 +13694,83 @@ function payText(pays){
   return parts.length ? said + " (" + parts.join(", ") + ")" : said;
 }
 
-// WHAT THE COST READS AS: "costs 1 wheat (2 waived, Mill)".
+// WHAT THE COST READS AS: "costs 1 wheat (2 waived, Mill)", "costs 1 wheat, 1 silver (Bank)".
 //
-// THE PAYMENT IS NOT THE PRICE ON ONE BUILDING. The Mill waives the spending of up to two wheat,
+// THE PAYMENT IS NOT THE PRICE ON TWO BUILDINGS. The Mill waives the spending of up to two wheat,
 // so a seat that gives three wheat of alms spends one and a seat that ordains twice spends
-// nothing -- and the line said neither. It is a clause rather than a line of its own because the
-// question it follows already states what the turn NAMES, and the seat must hold all of that:
-// the card's own "a 3rd wheat must be held and spent".
+// nothing; and the Bank's silver stands in for wheat or stone, so a seat that names two wheat
+// may hand over one and a coin. The line said neither. It is a clause rather than a line of its
+// own because the question it follows already states what the turn NAMES, and the seat must
+// hold all of that: the card's own "a 3rd wheat must be held and spent".
 //
 // AND WHAT WAIVED IT IS NAMED, for payText's reason: a saving a player cannot account for reads
 // as a bug.
-// ONE SPEND, WITH WHAT WAS WAIVED OFF IT. An item of the clause rather than the whole of it,
-// since the tile's own price is an item too.
+// ONE STOCK'S SPEND, WITH WHAT WAS WAIVED OFF IT. An item of the clause rather than the whole of
+// it, since the silver is an item too.
+//
+// THE WAIVER IS THE ONLY SAVING SAID HERE, AND IT USED TO BE TWO. The Bank's share was a second
+// entry in the same parenthesis -- "costs no wheat (2 waived, Mill · 1 bought with silver, Bank)"
+// -- which is true and says the one thing a player wants last and sideways: that a coin leaves.
+// Wheat waived is wheat KEPT; wheat the Bank bought is silver SPENT, and a spend belongs in the
+// list of spends. So the silver is an item of its own beside this one -- see costSilverText --
+// and what is left in the parenthesis is the thing that explains why this stock's figure is not
+// what the turn names.
+//
+// AND A STOCK THE SILVER BOUGHT OUTRIGHT IS NOT AN ITEM AT ALL. "costs no stone, 1 silver (Bank)"
+// is two statements about one payment. Where nothing of the stock is spent and nothing was
+// waived, the silver's item is the whole of what happened and this answers nothing. Where a Mill
+// waived it, "no wheat" stays: that IS the news, and without it the waiver has no figure to
+// explain.
 function costItemText(cost){
+  var named = dvSourceName(cost.source), waived = null;
+  if (cost.waived) {
+    waived = (named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
+               .replace("%s", String(cost.waived))
+               .replace("%s", named || "");
+  }
+  if (!cost.spent && !waived) return null;
   var said = cost.spent
     ? GEO.lines.costItem
         .replace("%s", String(cost.spent))
         .replace("%s", String(cost.resource))
     : GEO.lines.costItemNone.replace("%s", String(cost.resource));
-  // EVERY SAVING BETWEEN THE PRICE AND THE PAYMENT, IN THE ORDER THE ENGINE APPLIES THEM.
-  //
-  // IT USED TO BE THE WAIVER ALONE, which was the whole story until a seat could hold a Mill and
-  // a Bank at once. The Bank goes first -- its silver stands in for wheat the seat cannot show --
-  // and the Mill then discounts what is still shown. Printing only the waiver told a seat that
-  // had just handed over a silver that its turn cost no wheat and nothing else, which is true
-  // about the grain and a lie about the turn.
-  //
-  // THE SAVINGS ARE NAMED SEPARATELY BECAUSE THEY ARE NOT THE SAME KIND. Wheat waived is wheat
-  // kept; wheat bought is wheat swapped for coin that really leaves. A player checking the line
-  // against the card has to be able to tell which happened, and the clause is the only place
-  // either is said.
-  var savings = [];
-  var named = dvSourceName(cost.source);
-  if (cost.waived) {
-    savings.push((named ? GEO.lines.costWaived : GEO.lines.costWaivedUnnamed)
-                   .replace("%s", String(cost.waived))
-                   .replace("%s", named || ""));
-  }
-  var boughtBy = dvSourceName(cost.bought_source);
-  if (cost.bought_with_silver) {
-    savings.push((boughtBy ? GEO.lines.costBought : GEO.lines.costBoughtUnnamed)
-                   .replace("%s", String(cost.bought_with_silver))
-                   .replace("%s", boughtBy || ""));
-  }
-  // AND A READING WITH NEITHER KEEPS ITS PARENTHESIS EMPTY OF NOTHING, rather than printing "()".
-  // `_cost` only reports where something was waived, so this cannot happen today -- which is
-  // exactly why it is written down rather than assumed.
-  if (!savings.length) return said;
-  // JOINED THE WAY THIS PAGE ALREADY JOINS A LINE TO ITS CLAUSE, and written here rather
-  // than published as a status line: a separator is punctuation, and the lines table is
-  // wording -- which is why every entry in it is checked for stray padding.
-  return said + " (" + savings.join(" \u00b7 ") + ")";
+  return waived ? said + " (" + waived + ")" : said;
 }
 
-// AND IT IS APPENDED BY THE TWO LINES THAT ASK THE QUESTION, rather than being a line of its own.
+// AND THE SILVER, WHICH IS ONE ITEM WHATEVER SPENT IT: "2 silver (1 tile, 1 Bank)".
+//
+// TWO THINGS CAN TAKE SILVER ON A DUTY AND THEY WERE GOING TO BE TWO ITEMS. The tile's own
+// price -- a seat in minority owes one to act where it stands -- and the Bank's, standing in for
+// wheat or stone. Printed apart they read "costs 1 silver, 1 silver (Bank)": a sum left for the
+// player to do. One figure is what leaves the stock, and where it has more than one cause the
+// causes are said after it.
+//
+// WHAT SPENT IT IS NAMED WHEREVER THE BANK DID, for the waiver's reason: a saving -- or a spend
+// -- a player cannot account for reads as a bug. The tile's price alone goes unlabelled, as it
+// always has; a minority's silver is the one silver every seat already expects.
+//
+// THE AMOUNTS ARE THE ENGINE'S. The tile's price arrives in the duty value's reading and the
+// Bank's share in the cost reading; this adds two published figures and decides nothing.
+function costSilverText(tile, cost){
+  var bought = cost ? (cost.bought_with_silver || 0) : 0;
+  if (!(tile + bought)) return null;
+  var said = GEO.lines.costSilver.replace("%s", String(tile + bought));
+  if (!bought) return said;
+  var by = dvSourceName(cost.bought_source);
+  if (!tile) return by ? GEO.lines.costSilverBy.replace("%s", said).replace("%s", by) : said;
+  return (by ? GEO.lines.costSilverSplit : GEO.lines.costSilverSplitUnnamed)
+           .replace("%s", said)
+           .replace("%s", String(tile))
+           .replace("%s", String(bought))
+           .replace("%s", by || "");
+}
+
+// AND IT IS APPENDED BY THE LINES THAT ASK THE QUESTION, rather than being a line of its own.
 //
 // ORDINATION AND GIVE ALMS KEEP THEIR LINE AFTER IT IS ANSWERED -- "(3/3)" is what says the
 // question is answered and the press waiting is the confirm -- so a separate cost line would
-// never be reached. This says nothing at all where the reading carries no cost, which is every
-// turn but the Mill's.
+// never be reached. This says nothing at all where the reading carries no cost and the tile
+// asks no silver, which is most turns.
 // AND EVERYTHING A TURN TAKES, IN ONE CLAUSE AT ONE END OF THE LINE.
 //
 // IT WAS TWO PLACES AND THEY BOTH MEANT MONEY. The tile's own price was printed in the head --
@@ -13755,14 +13782,19 @@ function costItemText(cost){
 // SO THE HEAD KEEPS THE VALUE AND THIS TAKES THE PRICE. Both ends of the line answer one question
 // each, and a line with two prices on it says them as one list rather than as two statements.
 //
+// THE STOCK THE DUTY NAMES COMES FIRST AND THE SILVER AFTER IT: "costs 1 wheat, 1 silver (Bank)".
+// What the duty asked for, and then the coin that stood in for the rest of it or bought the
+// right to act. It was the other way round while the only silver here was the tile's.
+//
 // THE READING IS THE CALLER'S, because each line already holds the one it was given: the tile's
 // price is a fact about the tile and the strength, and it arrives in the same reading the duty
 // value does.
 function costClause(held){
   var parts = [], paid = payReading(), cost = paid ? paid.costs : null;
-  if (held && held.silver > 0)
-    parts.push(GEO.lines.costTileSilver.replace("%s", String(held.silver)));
-  if (cost) parts.push(costItemText(cost));
+  var item = cost ? costItemText(cost) : null;
+  var silver = costSilverText(held && held.silver > 0 ? held.silver : 0, cost);
+  if (item) parts.push(item);
+  if (silver) parts.push(silver);
   return parts.length ? " " + GEO.lines.costPrefix.replace("%s", parts.join(", ")) : "";
 }
 

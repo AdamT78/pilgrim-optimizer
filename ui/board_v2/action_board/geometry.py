@@ -1701,13 +1701,27 @@ LINES = {
     # and read as two statements about money with a duty value between them. The head answers
     # what this tile is worth to you; this answers what taking it will take.
     "costPrefix": "\u00b7 costs %s",
-    # ONE ITEM OF IT: an amount and what it is in. The tile's silver is one of these and so is a
-    # spend the Mill has left standing, which is the point of there being an item at all.
+    # ONE ITEM OF IT: an amount and what it is in. A spend the Mill has left standing is one of
+    # these and so is the silver, which is the point of there being an item at all.
     "costItem": "%s %s",
-    # AND THE TILE'S OWN PRICE IS AN ITEM WITH THE RESOURCE WRITTEN IN. `duty_value_and_silver_
-    # cost` returns two numbers and names neither, so what the second one is IN is the board's to
-    # say -- it was said inside "DV %s, 1 silver" until the price left the head.
-    "costTileSilver": "%s silver",
+    # AND THE SILVER IS AN ITEM WITH THE RESOURCE WRITTEN IN. `duty_value_and_silver_cost`
+    # returns two numbers and names neither, so what the second one is IN is the board's to say
+    # -- it was said inside "DV %s, 1 silver" until the price left the head. ONE FIGURE WHATEVER
+    # SPENT IT: the tile's price and the Bank's share are summed, because what a player counts
+    # is what leaves the stock.
+    "costSilver": "%s silver",
+    # AND WHAT SPENT IT, WHERE THE BANK DID: "1 silver (Bank)". The tile's price alone goes
+    # unlabelled, as it always has -- a minority's silver is the one every seat expects -- and
+    # the Bank's is named for `costWaived`'s reason: a spend a player cannot account for reads
+    # as a bug.
+    "costSilverBy": "%s (%s)",
+    # AND BOTH AT ONCE: "2 silver (1 tile, 1 Bank)". The sum first and its two causes after,
+    # rather than two items for the player to add.
+    "costSilverSplit": "%s (%s tile, %s %s)",
+    # AND WITHOUT THE NAME, for `costWaivedUnnamed`'s reason: a served game can substitute from
+    # something added after this page was built. The tile's share is still said, and the sum
+    # is still the sum.
+    "costSilverSplitUnnamed": "%s (%s tile, %s more)",
     # AND NOUGHT IS SAID IN WORDS, for payoutNone's reason: "costs 0 wheat" is a sum, and a turn
     # the Mill pays for entirely is the ordinary case rather than the strange one -- two steps or
     # two wheat of alms cost nothing at all.
@@ -1720,16 +1734,6 @@ LINES = {
     # `payoutExtraUnnamed`'s rule: a served game can waive a cost from something added after this
     # page was built, and the figures are still true.
     "costWaivedUnnamed": "%s waived",
-    # AND WHAT THE BANK'S SILVER BOUGHT, which is a saving of a different kind standing beside
-    # the Mill's and has to be said as one. The waiver is wheat NOT SPENT; the Bank's share is
-    # wheat EXCHANGED for coin, and the coin really leaves. A line that prints the first and
-    # swallows the second tells a seat that just paid a silver that its turn cost nothing --
-    # which is `costWaived`'s own rule, that a saving a player cannot account for reads as a bug,
-    # turned on the board itself.
-    "costBought": "%s bought with silver, %s",
-    # AND WITHOUT THE NAME, for `costWaivedUnnamed`'s reason: a served game can substitute from
-    # something added after this page was built, and the figures are still true.
-    "costBoughtUnnamed": "%s bought with silver",
     # ALLOCATION ASKS FOR AN ARRANGEMENT AND NOT FOR A LIST OF MOVES, so its line counts what
     # the arrangement COSTS and never how many times the player has pressed. The engine throws
     # the path away and keeps where the acolytes ended up -- `allocation_outcome` drops any slot
