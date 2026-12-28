@@ -157,6 +157,7 @@ from pilgrim.rules.tithe import (
     TITHE_RESOURCES,
     tithe_resources_for_position,
 )
+from pilgrim.rules.payment import BANK_REPLACED_RESOURCES, Price, price
 from pilgrim.rules.validation import (
     TransitionValidationError,
     ensure_acolyte_conservation,
@@ -431,7 +432,7 @@ _STONE_YARD_BUY_STONE = "buy_stone"
 _STONE_YARD_SELL_STONE = "sell_stone"
 _BUILDING_BREWERY = "brewery"
 _BREWERY_SELL_WHEAT_FOR_SILVER = "sell_wheat_for_silver"
-_BANK_REPLACED_RESOURCES: tuple[str, ...] = ("wheat", "stone", "piety")
+_BANK_REPLACED_RESOURCES: tuple[str, ...] = BANK_REPLACED_RESOURCES
 _RESOURCE_SILVER = "silver"
 # The action id an enumeration-only hire event carries. A turn that is being enumerated has
 # no committed step to name, and the only reader is `_the_banks_transaction_is_spent`, which
@@ -2855,28 +2856,20 @@ def _apply_full_turn_action(
         updated_building_market = state_after_sow.building_market
         state_after_resolution: GameState | None = None
 
-        def _resolution_costs_with_bank(
-            *,
-            required_stone: int = 0,
-            required_silver: int = 0,
-            required_wheat: int = 0,
-            required_piety: int = 0,
-        ) -> tuple[int, int, int, int]:
-            if bank_payment is None:
-                return (
-                    max(0, required_stone),
-                    max(0, required_silver),
-                    max(0, required_wheat),
-                    max(0, required_piety),
-                )
+        def _priced(*, stone: int = 0, wheat: int = 0) -> Price:
+            """What this duty costs, with the tile's silver and the turn's Bank payment taken.
+
+            THE ARITHMETIC IS `pilgrim.rules.payment`'S. Each duty that has a cost of its own used
+            to subtract the Bank's silver and ask the Mill in its own lines; they name what the
+            duty owes here and read what leaves the seat off the answer.
+            """
             try:
-                return _costs_with_bank_substitution(
-                    required_stone=required_stone,
-                    required_silver=required_silver,
-                    required_wheat=required_wheat,
-                    required_piety=required_piety,
-                    replaced_resource=bank_payment.replaced_resource,
-                    silver_amount=bank_payment.silver_amount,
+                return price(
+                    stone=stone,
+                    wheat=wheat,
+                    tile_silver=silver_cost,
+                    bank_resource=None if bank_payment is None else bank_payment.replaced_resource,
+                    bank_silver=0 if bank_payment is None else bank_payment.silver_amount,
                 )
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc
@@ -3216,12 +3209,11 @@ def _apply_full_turn_action(
                 additional_silver_cost=action.alms_payment_silver,
                 bank_payment=bank_payment,
             )
-            mill_waiver = mill_wheat_waiver(required_mill_wheat) if mill_source is not None else 0
-            mill_actual_wheat_spent = (
-                mill_actual_wheat_cost(required_mill_wheat)
-                if mill_source is not None
-                else required_mill_wheat
-            )
+            # THE GIFT IS PRICED AS A DUTY'S WHEAT IS, for the one thing they share: a Mill waives
+            # the spending of up to two wheat the seat holds. The Bank has no part in alms.
+            alms_cost = price(wheat=required_mill_wheat, mill=mill_source is not None)
+            mill_waiver = alms_cost.waived_wheat
+            mill_actual_wheat_spent = alms_cost.wheat
             alms_payment_actual_silver = action.alms_payment_silver
             alms_payment_actual_wheat = action.alms_payment_wheat
             if mill_waiver:
@@ -3241,9 +3233,7 @@ def _apply_full_turn_action(
             give_alms_player_state = state_for_give_alms.player_state(player)
             _refuse_a_mill_waiver_the_seat_cannot_hold(
                 give_alms_player_state,
-                stated_wheat=required_mill_wheat,
-                bank_wheat_credit=0,
-                mill_waiver=mill_waiver,
+                alms_cost,
                 what="Give Alms",
             )
             if mill_waiver:
@@ -3486,33 +3476,26 @@ def _apply_full_turn_action(
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc
             stone_cost = construct_definition.stone_cost
-            (
-                adjusted_stone_cost,
-                adjusted_silver_cost,
-                _adjusted_wheat_cost,
-                _adjusted_piety_cost,
-            ) = _resolution_costs_with_bank(
-                required_stone=stone_cost,
-                required_silver=silver_cost,
-            )
+            cost = _priced(stone=stone_cost)
 
             new_player_state = state_after_sow.player_state(player)
             if not _can_afford_resolution_costs(
                 new_player_state,
-                required_stone=adjusted_stone_cost,
-                required_silver=adjusted_silver_cost,
+                required_stone=cost.stone,
+                required_silver=cost.silver,
             ):
                 raise TransitionValidationError(
                     "Construct costs are not affordable for this action."
                 )
-            bank_stone_substitution = stone_cost - adjusted_stone_cost
-            if bank_stone_substitution:
+            # THE BUILDING IS TAKEN FROM THE MARKET AT THE STONE ON ITS CARD, so the stone the
+            # Bank bought is handed to the seat first and the silver that bought it is taken.
+            if cost.bought("stone"):
                 new_player_state = replace(
                     new_player_state,
-                    resources=new_player_state.resources.add(stone=bank_stone_substitution),
+                    resources=new_player_state.resources.add(stone=cost.bought("stone")),
                 )
-            if adjusted_silver_cost:
-                new_resources = new_player_state.resources.add(silver=-adjusted_silver_cost)
+            if cost.silver:
+                new_resources = new_player_state.resources.add(silver=-cost.silver)
                 if new_resources.silver < 0:
                     raise TransitionValidationError(
                         "Construct minority silver cost would overdraw silver."
@@ -3533,7 +3516,7 @@ def _apply_full_turn_action(
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc
 
-            resource_delta = (-adjusted_stone_cost, -adjusted_silver_cost, 0)
+            resource_delta = (-cost.stone, -cost.silver, 0)
             old_piety_position = state_after_sow.player_state(player).piety
             new_piety_position = state_after_sow.player_state(player).piety
             construct_events.append(
@@ -3582,15 +3565,7 @@ def _apply_full_turn_action(
             except ValueError as exc:
                 raise TransitionValidationError(str(exc)) from exc
             stone_cost = construct_definition.stone_cost
-            (
-                adjusted_stone_cost,
-                adjusted_silver_cost,
-                _adjusted_wheat_cost,
-                _adjusted_piety_cost,
-            ) = _resolution_costs_with_bank(
-                required_stone=stone_cost,
-                required_silver=silver_cost,
-            )
+            cost = _priced(stone=stone_cost)
 
             road_engineer_extra_roads = road_engineer_construct_extra_roads_bonus(
                 state_after_sow.player_state(player),
@@ -3607,20 +3582,21 @@ def _apply_full_turn_action(
             new_player_state = state_after_sow.player_state(player)
             if not _can_afford_resolution_costs(
                 new_player_state,
-                required_stone=adjusted_stone_cost,
-                required_silver=adjusted_silver_cost,
+                required_stone=cost.stone,
+                required_silver=cost.silver,
             ):
                 raise TransitionValidationError(
                     "Construct costs are not affordable for this action."
                 )
-            bank_stone_substitution = stone_cost - adjusted_stone_cost
-            if bank_stone_substitution:
+            # THE BUILDING IS TAKEN FROM THE MARKET AT THE STONE ON ITS CARD, so the stone the
+            # Bank bought is handed to the seat first and the silver that bought it is taken.
+            if cost.bought("stone"):
                 new_player_state = replace(
                     new_player_state,
-                    resources=new_player_state.resources.add(stone=bank_stone_substitution),
+                    resources=new_player_state.resources.add(stone=cost.bought("stone")),
                 )
-            if adjusted_silver_cost:
-                new_resources = new_player_state.resources.add(silver=-adjusted_silver_cost)
+            if cost.silver:
+                new_resources = new_player_state.resources.add(silver=-cost.silver)
                 if new_resources.silver < 0:
                     raise TransitionValidationError(
                         "Construct minority silver cost would overdraw silver."
@@ -3660,7 +3636,7 @@ def _apply_full_turn_action(
                     )
                 )
 
-            resource_delta = (-adjusted_stone_cost, -adjusted_silver_cost, 0)
+            resource_delta = (-cost.stone, -cost.silver, 0)
             old_piety_position = state_after_sow.player_state(player).piety
             new_piety_position = state_after_sow.player_state(player).piety
             construct_events.append(
@@ -3717,16 +3693,13 @@ def _apply_full_turn_action(
             # Mill left -- so at least two wheat were always still shown, so the waiver was always
             # the full two, and the arithmetic lands in the same place. What appears is the range
             # the old order could not express: the Bank buying into the waiver itself.
-            (
-                _adjusted_stone_cost,
-                adjusted_silver_cost,
-                wheat_the_seat_must_show,
-                _adjusted_piety_cost,
-            ) = _resolution_costs_with_bank(
-                required_silver=silver_cost,
-                required_wheat=required_mill_wheat,
-            )
-            bank_wheat_credit = required_mill_wheat - wheat_the_seat_must_show
+            #
+            # THE ORDER ITSELF IS IN `pilgrim.rules.payment` NOW. What is left here is the reason
+            # for two goes at one price: whether a Mill is in this turn at all depends on what is
+            # still shown once the Bank has paid, so the duty is priced without one, the Mill is
+            # resolved against that, and the same price is then read with it.
+            cost = _priced(wheat=required_mill_wheat)
+            bank_wheat_credit = cost.bought("wheat")
             # AND THE MILL IS ASKED ABOUT THE WHEAT THAT IS ACTUALLY SHOWN, so a Bank that covers
             # the whole cost leaves the Mill with nothing to do -- which also stops a seat hiring
             # a Mill that would waive nothing.
@@ -3735,18 +3708,12 @@ def _apply_full_turn_action(
                 config=config,
                 player=player,
                 action=action,
-                required_wheat=wheat_the_seat_must_show,
+                required_wheat=cost.shown_wheat,
                 silver_cost=silver_cost,
                 bank_payment=bank_payment,
             )
-            mill_waiver = (
-                mill_wheat_waiver(wheat_the_seat_must_show) if mill_source is not None else 0
-            )
-            adjusted_wheat_cost = (
-                mill_actual_wheat_cost(wheat_the_seat_must_show)
-                if mill_source is not None
-                else wheat_the_seat_must_show
-            )
+            cost = cost.with_mill(mill_source is not None)
+            mill_waiver = cost.waived_wheat
             ordination_source = _resolved_infirmary_source_for_action(
                 state=state_after_sow,
                 config=config,
@@ -3756,7 +3723,7 @@ def _apply_full_turn_action(
                 silver_cost=silver_cost,
                 # THE WHEAT THIS TURN ACTUALLY SPENDS, which is after both the Bank and the
                 # Mill: a seat whose silver covers the cost does not need the grain as well.
-                ordination_wheat_cost=adjusted_wheat_cost,
+                ordination_wheat_cost=cost.wheat,
                 mode="ordination",
                 bank_payment=bank_payment,
             )
@@ -3797,7 +3764,7 @@ def _apply_full_turn_action(
                             # the Mill's waiver both. `required_wheat` stays the number the duty
                             # named, so the event still reads as "it asked for n, waived w, and
                             # this much grain actually left".
-                            actual_wheat_spent=adjusted_wheat_cost,
+                            actual_wheat_spent=cost.wheat,
                         ),
                     )
                 )
@@ -3822,17 +3789,15 @@ def _apply_full_turn_action(
                 building_hired_events.append(hire_event)
             if not _can_afford_resolution_costs(
                 new_player_state,
-                required_silver=adjusted_silver_cost,
-                required_wheat=adjusted_wheat_cost,
+                required_silver=cost.silver,
+                required_wheat=cost.wheat,
             ):
                 raise TransitionValidationError(
                     "Ordination costs are not affordable for this action."
                 )
             _refuse_a_mill_waiver_the_seat_cannot_hold(
                 new_player_state,
-                stated_wheat=required_mill_wheat,
-                bank_wheat_credit=bank_wheat_credit,
-                mill_waiver=mill_waiver,
+                cost,
                 what="Ordination",
             )
             if mill_waiver or bank_wheat_credit:
@@ -3898,8 +3863,8 @@ def _apply_full_turn_action(
                 else:
                     raise TransitionValidationError(f"Unknown ordination step: {step}")
 
-            if adjusted_silver_cost:
-                new_resources = new_player_state.resources.add(silver=-adjusted_silver_cost)
+            if cost.silver:
+                new_resources = new_player_state.resources.add(silver=-cost.silver)
                 if new_resources.silver < 0:
                     raise TransitionValidationError(
                         "Ordination minority silver cost would overdraw silver."
@@ -6154,36 +6119,21 @@ def _costs_with_bank_substitution(
     replaced_resource: str | None = None,
     silver_amount: int = 0,
 ) -> tuple[int, int, int, int]:
-    adjusted_stone = max(0, required_stone)
-    adjusted_silver = max(0, required_silver)
-    adjusted_wheat = max(0, required_wheat)
-    adjusted_piety = max(0, required_piety)
+    """What is owed in each resource once the Bank's silver has stood in for one of them.
 
-    if replaced_resource is None:
-        if silver_amount != 0:
-            raise ValueError("Bank silver_amount requires a replaced_resource.")
-        return adjusted_stone, adjusted_silver, adjusted_wheat, adjusted_piety
-
-    if replaced_resource not in _BANK_REPLACED_RESOURCES:
-        raise ValueError(f"Unsupported Bank replaced resource: {replaced_resource}.")
-    if silver_amount <= 0:
-        raise ValueError("Bank substitution amount must be at least 1.")
-
-    if replaced_resource == "stone":
-        if silver_amount > adjusted_stone:
-            raise ValueError("Bank substitution exceeds required stone.")
-        adjusted_stone -= silver_amount
-    elif replaced_resource == "wheat":
-        if silver_amount > adjusted_wheat:
-            raise ValueError("Bank substitution exceeds required wheat.")
-        adjusted_wheat -= silver_amount
-    elif replaced_resource == "piety":
-        if silver_amount > adjusted_piety:
-            raise ValueError("Bank substitution exceeds required piety.")
-        adjusted_piety -= silver_amount
-
-    adjusted_silver += silver_amount
-    return adjusted_stone, adjusted_silver, adjusted_wheat, adjusted_piety
+    THE SUM IS `pilgrim.rules.payment.price`, and this is its four figures in the order the list
+    of offers reads them: stone, silver, the wheat still to show, piety. No Mill is asked here;
+    the offers ask about one separately.
+    """
+    cost = price(
+        stone=required_stone,
+        wheat=required_wheat,
+        piety=required_piety,
+        tile_silver=required_silver,
+        bank_resource=replaced_resource,
+        bank_silver=silver_amount,
+    )
+    return cost.stone, cost.silver, cost.shown_wheat, cost.piety
 
 
 def _legal_hire_payment_options(
@@ -8821,10 +8771,8 @@ def _resource_delta_between(before, after) -> tuple[int, int, int]:
 
 def _refuse_a_mill_waiver_the_seat_cannot_hold(
     player_state,
+    cost: Price,
     *,
-    stated_wheat: int,
-    bank_wheat_credit: int,
-    mill_waiver: int,
     what: str,
 ) -> None:
     """The Mill waives the SPENDING and not the HOLDING, and this is where that is enforced.
@@ -8842,9 +8790,9 @@ def _refuse_a_mill_waiver_the_seat_cannot_hold(
     AND THE BANK'S SHARE IS NOT HELD, because the Bank really does pay: it replaces wheat with
     silver one for one, so the wheat it covers is never the seat's to show.
     """
-    if mill_waiver <= 0:
+    if cost.waived_wheat <= 0:
         return
-    held_required = max(0, stated_wheat - bank_wheat_credit)
+    held_required = cost.shown_wheat
     if player_state.resources.wheat < held_required:
         raise TransitionValidationError(
             "%s names %d wheat with a Mill, and the seat holds %d: the Mill waives spending it, "
@@ -8855,9 +8803,7 @@ def _refuse_a_mill_waiver_the_seat_cannot_hold(
 def _ordination_wheat_cost(step_count: int, *, mill_active: bool) -> int:
     if step_count < 0:
         raise ValueError("step_count cannot be negative.")
-    if not mill_active:
-        return step_count
-    return mill_actual_wheat_cost(step_count)
+    return price(wheat=step_count, mill=mill_active).wheat
 
 
 def _hire_wheat_cost(source: BuildingAbilitySource) -> int:
