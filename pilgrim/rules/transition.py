@@ -2686,30 +2686,6 @@ def _apply_full_turn_action(
         action=action,
     )
     if bank_payment is not None:
-        if (
-            _is_hired_source(bank_payment.source)
-            and action.bank_payment_building_source is not None
-        ):
-            try:
-                state_for_sow, hire_payment = apply_building_hire_payment(
-                    state_for_sow,
-                    acting_player=player,
-                    source=bank_payment.source,
-                )
-            except ValueError as exc:
-                raise TransitionValidationError(str(exc)) from exc
-            pre_sowing_events.append(
-                _building_hired_event(
-                    source=bank_payment.source,
-                    payment=hire_payment,
-                    actor=player,
-                    action_id=transition_action_id,
-                    config=config,
-                )
-            )
-            # A hired-building event already records this payment. Keep the resolution delta on
-            # the action's own transaction, as it was when the Bank hire was a committed step.
-            resolution_resource_delta_baseline = state_for_sow.player_state(player).resources
         pre_sowing_events.append(
             _bank_payment_bonus_event(
                 actor=player,
@@ -4263,9 +4239,25 @@ def _apply_full_turn_action(
                                 details=make_event_details(**quarry_details),
                             )
                         )
+                # THE FEE IS PAID WHEN THE BUILDING IS HIRED, BEFORE THE ACTION. Ruled 28 December
+                # 2026: no payment is delayed. The hire used to be settled after the duty had
+                # paid out, so a seat with no wheat could hire the Well and pay its fee out of
+                # the wheat the Well had just helped produce -- accepted, and never offered,
+                # because the list of offers has always asked the stock as it stands.
+                state_for_produce = state_after_sow
+                if selected_simple_source is not None and _is_hired_source(selected_simple_source):
+                    state_for_produce, hire_event = _settled_action_hire(
+                        state_for_produce,
+                        acting_player=player,
+                        source=selected_simple_source,
+                        bank_payment=bank_payment,
+                        action_id=transition_action_id,
+                        config=config,
+                    )
+                    building_hired_events.append(hire_event)
                 try:
                     new_player_state, _produce_resource_delta = apply_produce_resolution(
-                        state_after_sow.player_state(player),
+                        state_for_produce.player_state(player),
                         resolution=action.resolution,
                         duty_value=duty_value + produce_resource_bonus,
                         silver_cost=silver_cost,
@@ -4274,18 +4266,9 @@ def _apply_full_turn_action(
                     raise TransitionValidationError(str(exc)) from exc
                 old_piety_position = state_after_sow.player_state(player).piety
                 new_piety_position = state_after_sow.player_state(player).piety
-                state_after_resolution = state_after_sow.with_player_state(player, new_player_state)
-                if selected_simple_source is not None and _is_hired_source(selected_simple_source):
-                    state_after_resolution, hire_event = _settled_action_hire(
-                        state_after_resolution,
-                        acting_player=player,
-                        source=selected_simple_source,
-                        bank_payment=bank_payment,
-                        action_id=transition_action_id,
-                        config=config,
-                    )
-                    new_player_state = state_after_resolution.player_state(player)
-                    building_hired_events.append(hire_event)
+                state_after_resolution = state_for_produce.with_player_state(
+                    player, new_player_state
+                )
                 resource_delta = _resource_delta_between(
                     resolution_resource_delta_baseline,
                     new_player_state.resources,
@@ -4381,6 +4364,18 @@ def _apply_full_turn_action(
                                 ),
                             )
                         )
+                # AND THE SAME FOR THE MINT AND THE CHAPEL: hired, and paid for, before the duty.
+                state_for_clerical = state_after_sow
+                if selected_simple_source is not None and _is_hired_source(selected_simple_source):
+                    state_for_clerical, hire_event = _settled_action_hire(
+                        state_for_clerical,
+                        acting_player=player,
+                        source=selected_simple_source,
+                        bank_payment=bank_payment,
+                        action_id=transition_action_id,
+                        config=config,
+                    )
+                    building_hired_events.append(hire_event)
                 try:
                     (
                         new_player_state,
@@ -4388,7 +4383,7 @@ def _apply_full_turn_action(
                         old_piety_position,
                         new_piety_position,
                     ) = apply_duty_effect(
-                        state_after_sow.player_state(player),
+                        state_for_clerical.player_state(player),
                         effect=effect_for_resolution(action.resolution),
                         duty_value=duty_value + clerical_output_bonus,
                         silver_cost=silver_cost,
@@ -4396,18 +4391,9 @@ def _apply_full_turn_action(
                     )
                 except ValueError as exc:
                     raise TransitionValidationError(str(exc)) from exc
-                state_after_resolution = state_after_sow.with_player_state(player, new_player_state)
-                if selected_simple_source is not None and _is_hired_source(selected_simple_source):
-                    state_after_resolution, hire_event = _settled_action_hire(
-                        state_after_resolution,
-                        acting_player=player,
-                        source=selected_simple_source,
-                        bank_payment=bank_payment,
-                        action_id=transition_action_id,
-                        config=config,
-                    )
-                    new_player_state = state_after_resolution.player_state(player)
-                    building_hired_events.append(hire_event)
+                state_after_resolution = state_for_clerical.with_player_state(
+                    player, new_player_state
+                )
                 resource_delta = _resource_delta_between(
                     resolution_resource_delta_baseline,
                     new_player_state.resources,
@@ -4638,12 +4624,6 @@ def _apply_full_turn_action(
         # the committed-step side: one free hire is the whole effect, and the turn has to say it
         # is gone.
         hired_buildings = hired_buildings | {_BUILDING_WAGON_YARD}
-    if (
-        bank_payment is not None
-        and _is_hired_source(bank_payment.source)
-        and action.bank_payment_building_source is not None
-    ):
-        hired_buildings = hired_buildings | {_BUILDING_BANK}
     if hired_buildings:
         updated_state = replace(
             updated_state,
@@ -7368,44 +7348,42 @@ def _resolved_bank_payment_for_action(
             action=action,
         )
 
+    # ONE TRANSACTION, AND A COMMITTED STEP MAY ALREADY HAVE SPENT IT. The list of offers has
+    # always asked this -- `_bank_source_available_this_turn` -- and a turn read back did not: a
+    # step could pay a fee in the Bank's silver and the action then pay its duty in it too, as
+    # long as nobody offered it. The same question is asked here now.
+    if _the_banks_transaction_is_spent(state):
+        raise TransitionValidationError(
+            "The Bank has paid a hire's fee this turn and cannot pay a duty's cost as well; "
+            "the Bank settles one transaction a turn."
+        )
+
+    # AND THE BANK IS THE SEAT'S OWN OR ONE A STEP HAS ALREADY HIRED. An action used to be able to
+    # hire a Bank itself, by naming where it stood and what it paid for it. That was the only way
+    # in before the hire became a committed step and it has not been offered since; it was still
+    # accepted, a second spelling of the same turn. `_modifier_building_source_available_this_turn`
+    # answers for exactly the two that are left.
     source = _modifier_building_source_available_this_turn(
         state,
         config,
         building_id=_BUILDING_BANK,
     )
     if source is None:
-        source = building_ability_source(
-            state,
-            config,
-            acting_player=player,
-            building_key=_BUILDING_BANK,
+        raise TransitionValidationError(
+            "No Bank is in hand: a Bank that is not the seat's own is hired by a step of its "
+            "own, before the turn it pays for."
         )
-    if _is_hired_source(source):
-        if source_label is None:
-            if _BUILDING_BANK not in state.turn_progress.used_buildings:
-                raise TransitionValidationError(
-                    "A hired Bank must name its source on the action that pays for it."
-                )
-        else:
-            source = _hire_source_for_action(source, action)
-            expected_source_label = _hired_building_source_label(source)
-            if source_label != expected_source_label:
-                raise TransitionValidationError(
-                    "Bank payment source does not match the resolved Bank source: "
-                    f"expected {expected_source_label}."
-                )
     if source.source_type == "own_active":
         if source_label != "own_active":
             raise TransitionValidationError(
                 "Own-active Bank payment substitution must set source=own_active."
             )
-    elif _is_hired_source(source):
-        if source_label is None and _BUILDING_BANK not in state.turn_progress.used_buildings:
-            raise TransitionValidationError("Bank is unavailable in current state.")
-        if source_label is not None and not source.usable:
-            raise TransitionValidationError("Bank is unavailable in current state.")
-    else:
-        raise TransitionValidationError("Bank is unavailable in current state.")
+    elif source_label is not None:
+        # THE STEP THAT HIRED IT NAMED WHERE IT STOOD AND PAID FOR IT. A payment that names the
+        # place again is asking to hire it again.
+        raise TransitionValidationError(
+            "A Bank hired by a step is named by no source on the action it pays for."
+        )
 
     return _ResolvedBankPayment(
         building_id=_BUILDING_BANK,
@@ -8025,7 +8003,15 @@ def _step_source_with_free_hire_honoured(
             building_id=step.building_id,
             source=source,
         ):
-            return source
+            # IT USED TO BE CHARGED THE ORDINARY FEE AND TAKEN. A step that named no payment
+            # where no Wagon Yard could settle it paid in the Merchant's resource all the same,
+            # and `_buildings_spent_by_step` -- which reads the step and not the state -- then
+            # wrote a Wagon Yard the seat did not hold into the turn's used buildings. Never
+            # offered; a second spelling of the paid step, with a false record after it.
+            raise TransitionValidationError(
+                f"Turn step names no payment for {step.building_id}, and no Wagon Yard is in "
+                "hand to settle its hire."
+            )
         return _source_hired_for_free_wagon_yard(source)
     if step.hire_payment == _RESOURCE_SILVER and _the_banks_silver_pays_this_hire(
         state,

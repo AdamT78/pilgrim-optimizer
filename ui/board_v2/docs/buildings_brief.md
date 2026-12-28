@@ -1241,7 +1241,8 @@ a committed step leaves, 2,734,596 turns on offer) and over the saved positions 
 | 8 | Accepted, never offered: a step that names no payment where no Wagon Yard is held. It is charged the fee and marks a Wagon Yard used | 7,498 | 1,381 |
 
 Rows 1 to 3 are in no saved position at all, which is why no test had met them. Rows 5 to 8
-cannot be reached from the board, which plays only what is offered. Beside these the audit counts
+could not be reached from the board, which plays only what is offered, **and are closed** -- see
+C below; the figures are kept as what was found. Beside these the audit counts
 45,411 payments in the grids that are accepted and left out on purpose, because a turn on offer
 reaches the same result and costs no more of anything; that count is held too.
 
@@ -1271,8 +1272,25 @@ The audit run whole reads the figures in the table above, each one. And five of 
 board prints for a Bank or a Mill were pressed on it again and taken to Confirm: each reads as it
 did and leaves the stock it did.
 
-**C. What is never offered is refused.** Rows 5 to 8. Row 6 is closed by a ruling of 28
-December 2026: a hire's fee is paid at the moment of hiring, and no payment is delayed.
+**C. What is never offered is refused. DONE.** Rows 5 to 8, each turned away beside the
+spelling that is offered. A duty's cost in the Bank's silver after a step has spent the Bank. A
+Bank named on the action in place of the step that hires it -- and with that the lines of a turn
+that paid for one are gone. A step that names no payment where no Wagon Yard is held. And a fee
+paid out of what the action earns, by a ruling of 28 December 2026: **a hire's fee is paid at the
+moment of hiring, and no payment is delayed.** The Well's, the Quarry's, the Mint's and the
+Chapel's hire is settled before the duty pays out now, and not after.
+
+Row 6 was wider than the audit had counted. The saved positions held 122 more: turns that hired
+two buildings in one coin and held one of it, the second fee coming out of the action's
+earnings. The audit asked only whether the seat held the coin at all, so it read them as
+reaching a result already on offer.
+
+Nothing on offer moved. Over 4,347 positions every list of turns and every list of steps is the
+list it was, 22,944 of them; 8,674 payments that were taken are refused; nothing that was
+refused is taken; and nothing that is taken leaves a different position. The audit run whole has
+no row 5 to 8 left and reads rows 1 to 4 as before.
+`tests/test_what_is_never_offered_is_refused.py` holds each refusal and what it says. One guard
+spelled a step the old way and was respelled: `tests/test_grain_store_conversion.py`.
 
 **D. What is accepted is offered.** The six call sites move onto the first shape: the hires are
 settled first, against the position as it stands, and the one price is then asked how the duty

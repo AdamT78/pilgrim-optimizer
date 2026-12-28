@@ -203,7 +203,10 @@ def test_grain_store_step_rejects_amount_unaffordable_after_hire() -> None:
         scenario.state, scenario.config, acting_player=scenario.state.active_player, building_key="grain_store"
     )
     assert source.hire_resource == "silver"
-    step = BuildingConversionStep("grain_store", "market", "buy_wheat", 1)
+    # THE STEP NAMES ITS PAYMENT, as every step on offer does. Naming none used to be charged
+    # the Merchant's resource all the same; it is how a step says the Wagon Yard settled the hire
+    # and is refused where no Wagon Yard is held, before the trade is looked at.
+    step = BuildingConversionStep("grain_store", "market", "buy_wheat", 1, hire_payment="silver")
     with pytest.raises(TransitionValidationError, match="Grain Store buy conversion requires enough silver after hire payment"):
         apply_turn_step(scenario.state, scenario.config, step)
 

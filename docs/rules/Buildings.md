@@ -446,8 +446,7 @@ Beside other buildings (ruled 27 and 28 December 2026):
   Infirmary) the Wagon Yard hired free may pay with the Bank
 - a hire's fee is paid at the moment of hiring, before the action, and no payment is delayed:
   a fee cannot come out of what the action then earns
-- not built yet: the engine does not offer that turn, nor three others the ruling allows, and it
-  accepts a fee paid out of the action's earnings where it never offers one.
+- not built yet: the engine does not offer that turn, nor three others the ruling allows.
   `tests/test_offered_against_accepted.py` holds how many, and "The Bank: what is left, in
   order" in `ui/board_v2/docs/buildings_brief.md` holds the order they are closed in
 
