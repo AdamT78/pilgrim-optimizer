@@ -2353,7 +2353,8 @@ ask the engine.
 
 **A mutation that changes no behaviour is a finding about the code.** Twice in this work a
 mutation was expected to fail a guard and did not, and both times the reason was not a gap in the
-guards: `payWithTheBank` had a branch that could not change an outcome, and `roadPressOf` was being
+guards: `payWithTheBank` (gone since, with the press on the Bank's card) had a branch that could
+not change an outcome, and `roadPressOf` was being
 asked after the state it compares against had already been overwritten, so it answered yes to every
 first press. Read a surviving mutation before re-aiming it.
 

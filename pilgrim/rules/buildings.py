@@ -93,6 +93,17 @@ PASSIVE_EFFECT_BUILDING_IDS: frozenset[str] = frozenset(
     }
 )
 
+# WHOSE EFFECT IS A PAYMENT, AND SO IS MADE WHERE PAYMENTS ARE.
+#
+# THE BANK'S HOLDER PRESSES NOTHING ON THE CARD. Silver in the place of a resource is a way of
+# paying, and a board answers every payment on the player's own stocks -- so the card has no act
+# of its own to take, as a passive building has none, and for a different reason: the effect is
+# chosen, an amount at a time, where the cost is owed. Ruled 27 December 2026.
+#
+# THE HIRE IS STILL AN ACT, for the reason given above. A seat that does not hold the Bank hires
+# it in one press, so it stays in the set below.
+COUNTER_PAID_BUILDING_IDS: frozenset[str] = frozenset({BUILDING_BANK})
+
 # WHOSE EFFECT IS ONE ACT RATHER THAN A TRADE.
 #
 # A SINGLE ACT IS TAKEN WHOLE AND ASKS NOTHING FURTHER ABOUT ITSELF. The Merchant moves on a

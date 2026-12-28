@@ -42,7 +42,12 @@ ORDINATION_REFUSALS: tuple[str, str, str] = (
 )
 
 
-def ordination_step_refusal(player_state: PlayerState, step: str) -> str | None:
+def ordination_step_refusal(
+    player_state: PlayerState,
+    step: str,
+    *,
+    stand_in: int = 0,
+) -> str | None:
     """Why this step cannot be taken from this position, or None where it can.
 
     THE SAME RULE AS `legal_ordination_steps`, WHICH IS WHY THAT ONE IS WRITTEN FROM THIS ONE.
@@ -57,10 +62,19 @@ def ordination_step_refusal(player_state: PlayerState, step: str) -> str | None:
     AND IT IS ASKED OF A POSITION AND NOT OF A TURN. What a turn has already spent is the offers'
     answer -- a duty value spent, a wheat spent on the step before -- and the board reads that
     from the turns still standing. This says what the seat could not do before it started.
+
+    AND A SEAT WITH NO WHEAT IS NOT SHORT OF IT WHERE SOMETHING ELSE MAY STAND IN. `stand_in` is
+    how much of another stock could be paid in wheat's place -- the silver of a seat with a Bank
+    in hand -- and is nought for everybody else, which is the rule as it always was. The step
+    itself still costs a wheat: `legal_ordination_steps` asks with nothing standing in, and the
+    turn that pays in silver is enumerated by lending the seat the wheat first. This is the
+    answer to "why not", and "you have no wheat" is the wrong one to give a seat the engine is
+    offering the step to. It was given: a Bank hired with a seat's last wheat left Ordain grey
+    and refused, over three turns on offer.
     """
     if step not in ORDINATION_STEP_TYPES:
         raise ValueError(f"Unknown ordination step: {step}")
-    if player_state.resources.wheat <= 0:
+    if player_state.resources.wheat <= 0 and stand_in <= 0:
         return ORDINATION_NO_WHEAT
     if step == ORDINATION_ORDAIN and player_state.workforce.village <= 0:
         return ORDINATION_VILLAGE_EMPTY

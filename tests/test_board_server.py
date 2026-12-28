@@ -1607,6 +1607,45 @@ def test_every_position_hands_the_board_a_market_a_real_game_could_have(call):
             % (one.key, len(market), len(held)))
 
 
+def test_the_three_building_position_offers_the_turn_it_was_written_for():
+    """Falsified by a position whose note describes a turn the engine no longer offers there.
+
+    THE NOTE NAMES A TURN, NOT A BUILDING. `shows` holds a position to a card on a board; this
+    one promises more -- the Wagon Yard takes the Infirmary for no fee, the Infirmary buys a
+    second Ordain, and the one wheat the seat holds pays for the first while the Bank's silver
+    pays for the other. A rules change, or a stock edited for another reason, and the row would
+    go on promising a turn that is not there.
+    """
+    from pilgrim.io import scenarios
+    from pilgrim.model.actions import FullTurnAction
+    from pilgrim.rules.transition import apply_action, legal_actions
+    from tools.board_server import positions
+
+    one = positions.the("wagon_yard_infirmary_bank")
+    loaded = scenarios.load_scenario(one.path)
+    state, config = loaded.state, loaded.config
+    seat = state.player_state(state.active_player)
+    assert (seat.resources.wheat, seat.resources.silver) == (1, 2), (
+        "the note says one wheat and two silver and the seat holds %d and %d"
+        % (seat.resources.wheat, seat.resources.silver))
+
+    the_turn = [
+        turn for turn in legal_actions(state, config)
+        if isinstance(turn, FullTurnAction)
+        and turn.ordination_steps == ("ordain", "ordain")
+        and turn.hired_building_id == "infirmary"
+        and turn.free_hire_enabler_building_id == "wagon_yard"
+        and turn.bank_payment_silver_amount == 1
+    ]
+    assert len(the_turn) == 1, (
+        "the turn the position was written for is offered %d times" % len(the_turn))
+    after = apply_action(state, the_turn[0], config).state.player_state(state.active_player)
+    assert (after.resources.wheat, after.resources.silver) == (0, 1), (
+        "the turn leaves %d wheat and %d silver, and the note's arithmetic says none and one"
+        % (after.resources.wheat, after.resources.silver))
+    assert after.workforce.abbey == seat.workforce.abbey + 2, "two were not ordained"
+
+
 def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
     """Falsified by a board whose named building has not been dealt yet.
 

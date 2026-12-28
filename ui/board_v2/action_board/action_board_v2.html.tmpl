@@ -3180,15 +3180,16 @@ var S = {
   // it is not, and what it then does is the engine's. Keyed by the question rather than by the
   // card, because that is what the rows read.
   used: {},
-  // AND THE BANK, WHICH IS A YES AND TWO MORE THINGS. It pays silver in place of a resource, and
-  // the turns on offer can differ in how much silver and in which of the turn's hires it covers.
-  // Measured over both corpora, the Bank is live in 8 groups of offers: 6 turn on whether it pays
-  // at all, one on how much, and one on which hire. The resource it replaces never separates two
-  // turns in a group -- where it covers a hire it is that hire's own resource in all 35 cases,
-  // and where it covers none it is whatever the action would have cost -- so the board never has
-  // to say it.
+  // AND THE BANK, WHICH IS A COUNT AND NOTHING ELSE: how many of what the turn owes have been
+  // moved onto silver. It is pressed on the player's own counters -- a press on silver moves one
+  // over and a press on the stock it stands in for moves one back -- so nought is "no Bank" and
+  // is where every turn starts. See bankPress.
+  //
+  // IT USED TO BE A YES AND TWO MORE THINGS: a press on the card, a count of presses behind it,
+  // and which of the turn's hires the silver covered. The third had not been on the offer sheet
+  // since a hire's fee in silver became an ordinary hire payment, and the first two were one
+  // gesture standing in for two questions -- whether, and how much.
   bankSilver: 0,
-  bankFor: null,
   // AND THE HIRE THE PLAYER PRESSED, WHICH THE BOARD MARKED AND NEVER CARRIED. `HIRED` below
   // remembers what the press overwrote so redo turn is free; it is a record of a repaint, not an
   // answer, and the filter had no way to read it. This is the answer: the building whose Hire was
@@ -4442,7 +4443,10 @@ function drawHirePress(e, f, b){
   // WHICH MARK IS A QUESTION ABOUT THE CARD, AND LIVE OR GREY IS A QUESTION ABOUT THE POSITION.
   // The first is the set: a card taken whole carries the bolt for whoever holds it, whether or
   // not this moment offers the step. The second is the offer, as it is for a hire.
-  var bolt = mine && singleActCard(b) && !passiveCard(b);
+  //
+  // AND NOT ON A CARD PAID WITH ON THE COUNTERS, for the reason a passive one has none: there
+  // is nothing in this corner to press. See paidOnCounters.
+  var bolt = mine && singleActCard(b) && !passiveCard(b) && !paidOnCounters(b);
   // AND A CARD ALREADY YOURS IS NOT A CARD TO BUY, so when it has no bolt to offer either the
   // corner has nothing at all to say and stands empty.
   //
@@ -4469,9 +4473,10 @@ function drawHirePress(e, f, b){
   //
   // THE ABILITY PRESS WINS ON A CARD YOU HOLD, because it is the one with something to take:
   // it is live exactly when the turn still has that question open, while this one greys
-  // whenever no own_active step is on offer -- which on the Bank is most of the time. It wears
-  // the bolt there, so the corner still says "your building, pressed now" and never says buy.
-  if (mine && (abilityAskOf(b.id) || bankCoversAskOf(b.id))) return;
+  // whenever no own_active step is on offer. It wears the bolt there, so the corner still says
+  // "your building, pressed now" and never says buy. The Bank was the card this was found on,
+  // and it has no mark in its holder's corner at all now -- see paidOnCounters.
+  if (mine && abilityAskOf(b.id)) return;
   var can = bolt ? !!taking.length
                  : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
   var key = bolt ? "use" : "hire";
@@ -4749,6 +4754,9 @@ function nameTheBuilding(id){
   S.named = id;
   paintBuildingSites();
   drawRoundPanel();
+  // AND THE PLAYER'S OWN COUNTERS, because the building named is what says how much stone is
+  // owed, and silver is boxed there for a seat that holds a Bank.
+  drawPlayerBoard();
   setStatus();
   return true;
 }
@@ -4929,18 +4937,7 @@ function abilityAskOf(id){
   return null;
 }
 
-// AND WHETHER THIS CARD IS A HIRE THE BANK'S SILVER COULD COVER, which is a second question the
-// Bank's own press cannot answer: the silver covers one of the turn's hires and the hires are on
-// other cards.
-function bankCoversAskOf(id){
-  if (!S.bankSilver) return false;
-  var on = bankCoversOnOffer(), which;
-  if (!on[id]) return false;
-  for (which in on) if (on.hasOwnProperty(which) && which !== id) return true;
-  return false;
-}
-
-// AND DRAWING THE PRESS THAT TAKES EITHER, which is the name press's twin again: one mark on one
+// AND DRAWING THE PRESS THAT TAKES IT, which is the name press's twin again: one mark on one
 // plate, in the corner every press in this panel stands in.
 function drawAbilityPress(e, f, b){
   // AND A PASSIVE BUILDING IS NEVER ASKED ABOUT, which is the other half of the empty corner.
@@ -4957,8 +4954,7 @@ function drawAbilityPress(e, f, b){
   // repeat what is already true.
   if (passiveCard(b)) return;
   var q = b ? abilityAskOf(b.id) : null;
-  var covers = b ? bankCoversAskOf(b.id) : false;
-  if (!q && !covers) return;
+  if (!q) return;
   var B = GEO.buildings, side = B.hire, pad = GEO.marks.pad, plate = plateHeight();
   var ground = el("div", "iplate hplate",
                   {left: px(f.width - B.padX - plate), top: px(f.height - B.padY - plate),
@@ -4966,9 +4962,9 @@ function drawAbilityPress(e, f, b){
                    borderRadius: px(GEO.ribbon.radius)}, e);
   var press = el("div", "mark hirepay",
                  {left: px(pad), top: px(pad), width: px(side), height: px(side)}, ground);
-  press.dataset.mark = covers ? "bankcovers" : "ability";
-  press.dataset.abilityAsk = covers ? "bank_covers" : q;
-  press.title = covers ? GEO.lines.bankCovers : GEO.lines.useThis;
+  press.dataset.mark = "ability";
+  press.dataset.abilityAsk = q;
+  press.title = GEO.lines.useThis;
   // AND THE BOLT ON A CARD YOU HOLD, because that is what this press means there and the words
   // have said so all along: its title is `useThis`. The picture was the hire control's, on the
   // grounds that there is one mark for "press this card" -- which is true of a card you are
@@ -4980,14 +4976,11 @@ function drawAbilityPress(e, f, b){
     im.src = src; im.alt = ""; im.setAttribute("aria-hidden", "true");
     press.appendChild(im);
   }
-  if (covers ? (S.bankFor === b.id) : (q === "bank" ? !!S.bankSilver : !!S.used[q]))
-    press.classList.add("on");
+  if (S.used[q]) press.classList.add("on");
   press.addEventListener("click", function(ev){
     ev.stopPropagation();
     sfxWake(); sfx("select");
-    if (covers) bankCovers(b.id);
-    else if (q === "bank") payWithTheBank();
-    else takeTheAbility(q);
+    takeTheAbility(q);
   });
 }
 
@@ -5223,6 +5216,25 @@ function singleActCard(b){
 // corner carries the hire mark exactly as it did. Only the owner's corner changes.
 function passiveCard(b){
   return !!b && ((BUILDINGS && BUILDINGS.passive) || []).indexOf(b.id) >= 0;
+}
+
+// AND WHETHER ITS EFFECT IS PAID WITH ON THE PLAYER'S OWN COUNTERS, which is the Bank's.
+//
+// THE THIRD KIND OF HOLDER'S CORNER, AND IT IS EMPTY LIKE THE SECOND. A card taken whole wears
+// the bolt; a passive one wears nothing because its effect happens; this one wears nothing
+// because its effect is a payment, and every payment on this board is answered on the stocks
+// -- Give Alms there, a hire's fee there, and now silver in the place of wheat or stone. A bolt
+// here was a second place to say "pay with the Bank", and it could only say whether: how much
+// took a count of presses nobody could see.
+//
+// THE HIRE IS STILL AN ACT, as a passive building's is. A Bank on the market or on another
+// seat's board keeps its hire mark; only the holder's corner changes.
+//
+// GEO'S LIST AND NOT THE PAYLOAD'S, because it is a fact about the card and the page: which
+// buildings there are is the engine's, held to `COUNTER_PAID_BUILDING_IDS` by a guard, and
+// nothing about a position can change it.
+function paidOnCounters(b){
+  return !!b && (GEO.counterBuildings || []).indexOf(b.id) >= 0;
 }
 
 // IS ONE OF THEM NOW.
@@ -5505,6 +5517,10 @@ function buildingTerms(b){
   if (b.reason === BUILDING_REASON_USED) return "Used this turn";
   if (b.reason === BUILDING_REASON_NO_MERCHANT_RESOURCE)
     return "The Merchant names no hire resource";
+  // AND A CARD PAID WITH ON THE COUNTERS SAYS WHERE, because its corner is empty and "free to
+  // use" over an empty corner is a sentence with nothing to press. The Bank's holder pays with
+  // it on their own board; the card is the one place that can say so before a cost is owed.
+  if (b.sourceType === "own_active" && paidOnCounters(b)) return GEO.lines.paidOnCounters;
   if (b.sourceType === "own_active") return "Yours \u2014 free to use";
   if (b.hireResource){
     // THE WILDCARD IS NAMED FOR WHAT IT DOES, and WHICH resource is the wildcard is asked of
@@ -5879,7 +5895,6 @@ function clearHires(){
   // spent: a turn is one decision and none of this has been sent.
   S.used = {};
   S.bankSilver = 0;
-  S.bankFor = null;
 }
 
 
@@ -5910,16 +5925,23 @@ function playerBoardTop(){
   return GEO.column.tableY + table.offsetHeight + GEO.column.stackGap;
 }
 
-// THE PAYMENTS A STORE CAN BE ASKED FOR, WHICH ARE TWO AND WERE WRITTEN TWICE.
+// THE PAYMENTS A STORE CAN BE ASKED FOR, WHICH ARE THREE AND WERE ONCE WRITTEN TWICE.
 //
 // AN ALMS PAYMENT AND A HIRE ARE ONE GESTURE: a box round the column, pressed to spend one of
 // what it holds. They wore the same class and the same box already -- the comment beside the
 // second branch said so in as many words -- and were still four lines each with two words
 // changed. A third payment would have been a third copy.
 //
-// ORDER IS THE PRECEDENCE AND THE FIRST ONE WINS, which is what the if/else said. Both are
-// never open at once -- a turn pays alms or takes a hire -- but the list keeps the answer
-// written down rather than resting on that.
+// AND THE THIRD IS THE BANK, WHICH IS THAT GESTURE AGAIN. Where the turn owes wheat or stone and
+// a Bank is in hand, silver is boxed: a press moves one of what is owed onto silver, and the
+// stock it stood in for is then boxed to move it back. It used to be a press on the Bank's own
+// card with a count behind it, which nothing on screen showed.
+//
+// ORDER IS THE PRECEDENCE AND THE FIRST ONE WINS, which is what the if/else said. Alms and a
+// hire are never open at once -- a turn pays alms or takes a hire. A hire's fee and the Bank
+// can be: a card open on an unpaid hire boxes the stocks for the fee, and they go back to the
+// duty's cost once the fee is answered. The fee first, because it is the question in front of
+// the player and the card says so.
 //
 // EACH ASKS ITS OWN RULE AND THE RULE IS SAFE ON ITS OWN. See thisColumnIsPlaying: these are
 // asked of whichever column is on screen, and answer no on one that is not playing.
@@ -5927,7 +5949,9 @@ var PAYMENTS = [
   {mark: "alms", wants: function(key){ return almsWantsMore(key); },
    press: function(ev){ almsClick(ev); }},
   {mark: "hirePay", wants: function(key){ return hirePayWants(key); },
-   press: function(ev){ hirePayClick(ev); }}
+   press: function(ev){ hirePayClick(ev); }},
+  {mark: "bank", wants: function(key){ return bankWants(key); },
+   press: function(ev){ bankClick(ev); }}
 ];
 
 // ONE OF ALLOCATION'S SPACES, DRAWN.
@@ -6202,6 +6226,12 @@ function allocClick(ev){
 function almsClick(ev){
   ev.stopPropagation();
   almsPress(ev.currentTarget.dataset.alms);
+}
+
+// AND THE BANK'S, WHICH IS THE ALMS PRESS FOR THE OTHER THING SILVER BUYS.
+function bankClick(ev){
+  ev.stopPropagation();
+  bankPress(ev.currentTarget.dataset.bank);
 }
 
 // AND THE HIRE'S, WHICH READS THE QUESTION AGAIN RATHER THAN REMEMBERING WHICH CARD IT WAS. The
@@ -12651,55 +12681,136 @@ function takeTheAbility(q){
   S.used[q] = true;
   paintBuildingSites();
   drawRoundPanel();
-  setStatus();
-  return true;
-}
-
-// AND PAYING WITH THE BANK, WHICH IS THE SAME PRESS WITH A COUNT BEHIND IT. The first press pays
-// one silver, because every substitution the corpora offer pays at least one; a second pays
-// another where a turn still on offer takes it.
-function payWithTheBank(){
-  // ONE RULE AND NOT TWO. A first press read as "pay one" was written here and is the same answer
-  // this already gives: at nought silver, the only way no turn wants more is that no turn uses
-  // the Bank -- and then the press should pay nothing rather than one. A mutation that removed
-  // the first branch changed no behaviour, which is how the branch was found to be saying
-  // nothing.
-  if (bankWantsMore()) S.bankSilver += 1;
-  paintBuildingSites();
-  drawRoundPanel();
-  // AND WHAT THE TURN NOW COSTS, for the reason the alms press asks it: the press moved the
-  // board onto a different turn, with a different payment, and the reading belongs to one turn.
-  // Without this the line went on stating nothing until some other press happened to ask.
+  // AND THE PLAYER'S OWN COUNTERS, because an ability changes what is owed and the Bank is
+  // answered there: a Wagon Yard's free hire leaves a wheat in the seat that the paid one took,
+  // so the same two Ordains are a silver short instead of two.
+  drawPlayerBoard();
   askReadings();
   setStatus();
   return true;
 }
 
-// AND WHETHER ANOTHER SILVER IS STILL ON OFFER, which keeps a press from reaching a substitution
-// no turn makes -- the dead end steps 6, 7a and 7b each had to close.
-function bankWantsMore(){
-  var live = liveStillOffered(false, "bank"), i;
-  for (i = 0; i < live.length; i++)
-    if (firstOf(live[i].answers.bank) && live[i].answers.bank[2] > S.bankSilver) return true;
-  return false;
+// =================================================================================================
+// THE BANK, WHICH IS PAID WITH ON THE PLAYER'S OWN COUNTERS AND NOWHERE ELSE.
+//
+// SILVER INSTEAD OF A RESOURCE IS A PAYMENT, AND PAYMENTS ARE ANSWERED ON THE STOCKS. Give Alms
+// boxes what it will take and a hire boxes what will pay its fee; where a turn owes wheat or
+// stone and a Bank is in hand, silver is boxed the same way. A press on silver moves one of what
+// is owed onto silver. A press on the stock it stands in for moves one back. No press is no
+// Bank.
+//
+// IT WAS A PRESS ON THE BANK'S CARD WITH A COUNT BEHIND IT, and four faults came from that one
+// choice. A second press turned a wheat and a silver into two silver with no word anywhere and
+// no way back short of Redo turn. Where every turn left needed the Bank the board took it as
+// said, and silver left a seat that had pressed nothing. Where the count was one short of what
+// the pressed steps owed, nothing on the board was live and nothing said why. And a seat with
+// no wheat was turned away from Ordain before the Bank was asked at all.
+//
+// WHAT IS OWED IS READ OFF THE TURNS AND NEVER WORKED OUT HERE. Every turn on offer says how
+// much silver its Bank pays, so "is another wanted" and "how much is this short" are both
+// questions about the turns that are exactly what has been pressed -- the same steps, the same
+// building -- and differ only in the silver.
+
+// THE COIN THE BANK PAYS IN, which is the one thing about it this page spells.
+//
+// HELD AS A KEY, as Give Alms holds its pair, and for the reason the tithe's three are never
+// typed here: a stock's name written out as a word is a second list to keep in step with the
+// generator's. A key is compared against the name the player's own column carries.
+var BANK_PAYS_IN = {silver: true};
+
+function bankCoin(key){
+  return BANK_PAYS_IN.hasOwnProperty(key);
 }
 
-// AND WHICH OF THE TURN'S HIRES THE SILVER COVERS, where the turns left disagree about it. One
-// group of offers in the corpora turns on this; the cards it names are the turns' own.
-function bankCoversOnOffer(){
-  var live = liveStillOffered(false, "bank"), out = {}, i, which;
+// THE TURNS THAT ARE WHAT HAS BEEN PRESSED, WHATEVER THE BANK PAYS IN THEM.
+//
+// UNDER EVERY ANSWER BUT THE BANK'S OWN, and with exactly the steps pressed: an ordination's
+// steps accumulate, so a turn of two Ordains is still standing after one has been pressed --
+// and what that longer turn owes is not owed yet. A turn with no steps compares as equal to
+// every other with none, which is every action but the ordination and is the right answer for
+// all of them.
+function bankTurnsAsPressed(){
+  var live = liveStillOffered(false, "bank"), out = [], steps, i;
   for (i = 0; i < live.length; i++){
-    which = firstOf(live[i].answers.bank) ? live[i].answers.bank[3] : null;
-    if (which) out[which] = true;
+    steps = live[i].answers.ordination || [];
+    if (steps.length !== S.steps.length || !taxHoldsAll(steps, S.steps)) continue;
+    out.push(live[i]);
   }
   return out;
 }
 
-function bankCovers(id){
-  S.bankFor = id;
-  drawRoundPanel();
-  setStatus();
+// HOW MUCH SILVER A TURN'S BANK PAYS, which is nought for the turn that does without one.
+function bankSilverIn(t){
+  return firstOf(t.answers.bank) ? t.answers.bank[2] : 0;
+}
+
+// AND WHETHER ANOTHER SILVER IS STILL ON OFFER, which keeps a press from reaching a substitution
+// no turn makes -- the dead end steps 6, 7a and 7b each had to close.
+function bankWantsMore(){
+  var live = bankTurnsAsPressed(), i;
+  for (i = 0; i < live.length; i++) if (bankSilverIn(live[i]) > S.bankSilver) return true;
+  return false;
+}
+
+// AND WHICH STOCK THE SILVER STANDS IN FOR, read off the turns and never chosen: wheat on an
+// ordination and stone on a Construct, and one action owes one of them.
+function bankReplaces(){
+  var live = liveStillOffered(false, "bank"), i;
+  for (i = 0; i < live.length; i++)
+    if (firstOf(live[i].answers.bank)) return live[i].answers.bank[1];
+  return null;
+}
+
+// WHETHER THIS STOCK IS BOXED FOR THE BANK. Silver where another may still be moved onto it, and
+// the stock it stands in for once one has been -- which is the way back, and is why a second
+// press no longer needs Redo turn to undo.
+//
+// AND NOT UNTIL AN ACTION IS CHOSEN. What a turn owes belongs to the duty action that owes it,
+// so there is nothing to move onto silver while the board is still asking which action -- and
+// stocks that boxed themselves the moment Action opened would be asking about every turn at once.
+function bankWants(key){
+  if (!thisColumnIsPlaying() || !answeredResolution()) return false;
+  if (bankCoin(key)) return bankWantsMore();
+  return S.bankSilver > 0 && bankReplaces() === key;
+}
+
+function bankPress(key){
+  if (!bankWants(key)) return false;
+  // THE STOCK'S OWN CUE, as the alms press plays.
+  sfxWake(); sfx(resourceCue(key));
+  S.bankSilver += bankCoin(key) ? 1 : -1;
+  paintBuildingSites();
+  render();
+  drawPlayerBoard();
+  // AND WHAT THE TURN NOW COSTS, for the reason the alms press asks it: the press moved the
+  // board onto a different turn, with a different payment, and the reading belongs to one turn.
+  askReadings();
   return true;
+}
+
+// HOW MUCH OF WHAT HAS BEEN PRESSED IS STILL UNPAID, or null where nothing is.
+//
+// THE LEAST SILVER ANY TURN OF THESE STEPS PAYS, LESS WHAT HAS BEEN MOVED. Where some turn of
+// exactly these steps does without the Bank, nothing is short: the seat holds what the turn
+// names. Where every one of them needs it, the difference is what the confirm is waiting for --
+// and it used to wait in silence.
+function bankShort(){
+  if (!thisColumnIsPlaying() || !answeredResolution()) return null;
+  var live = bankTurnsAsPressed(), least = null, i, n;
+  for (i = 0; i < live.length; i++){
+    n = bankSilverIn(live[i]);
+    if (least === null || n < least) least = n;
+  }
+  if (least === null || least <= S.bankSilver) return null;
+  return {short: least - S.bankSilver, resource: bankReplaces()};
+}
+
+// AND SAYING IT, AT THE END OF THE LINE THE COST STANDS ON.
+function bankShortClause(){
+  var owed = bankShort();
+  if (!owed) return "";
+  return " " + GEO.lines.bankShort.replace("%s", String(owed.short))
+                                  .replace("%s", String(owed.resource));
 }
 
 // WHETHER SAYING NOTHING ABOUT A QUESTION IS ITSELF AN ANSWER HERE.
@@ -12740,12 +12851,16 @@ function namedUnder(resolution){
 // THE QUESTIONS WHOSE SILENCE CAN BE AN ANSWER, which is every question about a building's own
 // ability: not hiring, not using the Bank, not standing an acolyte in with the Scriptorium.
 //
-// NAMED IN ONE PLACE BECAUSE THEY HAVE TO BE MEASURED TOGETHER. "Is not using the Bank still on
-// offer?" is asked of the turns the player's PRESSES leave standing -- and if it were asked under
-// the other silences' readings, each would be measuring the live values under the other's reading
-// of the live values, which is a loop with no bottom. Step 6 said so when the hire was the only
-// one; it stopped being a note the moment there were five.
-var SILENCES = {hire: true, bank: true, scriptorium: true, customs_house: true, wagon_yard: true};
+// NAMED IN ONE PLACE BECAUSE THEY HAVE TO BE MEASURED TOGETHER. "Is not using the Wagon Yard
+// still on offer?" is asked of the turns the player's PRESSES leave standing -- and if it were
+// asked under the other silences' readings, each would be measuring the live values under the
+// other's reading of the live values, which is a loop with no bottom. Step 6 said so when the
+// hire was the only one; it stopped being a note the moment there were more.
+//
+// AND THE BANK IS NOT ONE OF THEM ANY MORE. Its silence used to mean "not used" where some turn
+// left did without it, and "used" where none did -- so silver left a seat that had pressed
+// nothing. It is a count now, pressed on the counters, and saying nothing is nought.
+var SILENCES = {hire: true, scriptorium: true, customs_house: true, wagon_yard: true};
 
 // AND "NOT HIRING" AS A THING THAT CAN BE SAID, which null cannot be: null is how a row says it
 // has not been answered, and the hire needs to say "answered, and the answer is no building".
@@ -12882,21 +12997,20 @@ var ASKS = [
    same: function(answer, said){
      return said === NOTHING_HIRED ? !firstOf(answer) : !!firstOf(answer);
    }},
-  // AND THE BANK, WHICH IS A YES AND TWO MORE THINGS. Pressing its card says it pays and pays one
-  // silver; pressing again pays another where some turn still takes it; and where the turns left
-  // disagree about WHICH hire the silver covers, naming that hire's card settles it. The resource
-  // replaced is never the last difference between two turns, so it is not asked.
+  // AND THE BANK, WHICH IS A COUNT THAT ACCUMULATES. A press on the silver counter moves one of
+  // what is owed onto silver, so a turn whose Bank pays two is still on offer after one has been
+  // moved -- step II's rule and the ordination's, for the same reason.
+  //
+  // AND NOUGHT RULES NOTHING OUT, which is the half that was wrong. Unpressed used to read as "no
+  // Bank" wherever some turn did without one, and that took away every turn a seat short of
+  // wheat could still make: the second Ordain went grey, the Infirmary's hire left nothing live,
+  // and the board said none of it. What is owed is a question for the END of a turn, so the
+  // turns that need the Bank stay standing while the turn is put together -- and whether the
+  // silver pressed is the silver the turn takes is asked where "done" is asked. See
+  // turnPressedInFull.
   {q: "bank", whole: false,
-   read: function(){
-     if (!S.bankSilver) return silenceAnswers("bank") ? NOTHING_HIRED : null;
-     return {silver: S.bankSilver, hired: S.bankFor};
-   },
-   same: function(answer, said){
-     if (said === NOTHING_HIRED) return !firstOf(answer);
-     if (!firstOf(answer)) return false;
-     if (answer[2] !== said.silver) return false;
-     return said.hired === null || answer[3] === said.hired;
-   }},
+   read: function(){ return S.bankSilver ? S.bankSilver : null; },
+   same: function(answer, said){ return !!firstOf(answer) && answer[2] >= said; }},
   // AND HOW MANY ROADS. A press lays another, as an ordination press adds another step, and the
   // count is the answer -- the engine's plan is a phrase it composes and the sheet publishes the
   // number so that nothing on this side has to read it.
@@ -12955,8 +13069,8 @@ function liveStillOffered(ignoreWholeAnswer, skip){
     // asking it under the hire's own answer would be asking whether what has been said is what
     // has been said.
     //
-    // AND LEAVING OUT A SILENCE LEAVES OUT ALL OF THEM, for the reason SILENCES gives: five rows
-    // each asking the question under the other four's readings is a loop with no bottom. So a
+    // AND LEAVING OUT A SILENCE LEAVES OUT ALL OF THEM, for the reason SILENCES gives: four rows
+    // each asking the question under the other three's readings is a loop with no bottom. So a
     // silence is judged against the turns the player's own presses leave standing, which is a
     // rule rather than an evasion -- what has been pressed is the only thing that can decide
     // whether saying nothing was itself an answer.
@@ -13116,13 +13230,18 @@ function actionIsOffered(keys, duty, slot){
 // AND EXACTLY ONE, OR NOTHING. Two turns whose steps match what was pressed differ somewhere
 // else that is still open, and choosing between them here would be the board answering a
 // question the player has not been asked yet.
+//
+// AND ONE TURN LEFT IS NOT A TURN MADE, WHICH IT USED TO BE. "If one is left, that is the one"
+// was the first line here, and it took a turn nobody had finished pressing: with a Mill and a
+// Bank, Ordain and Ordain pressed and the Bank asked for, the one turn standing was Ordain,
+// Ordain, Mission -- the line read (2/3), the confirm was lit, and the Mission was sent. The
+// same line is how a Bank nobody pressed paid for a building. So there is one question, asked
+// of however many are left: is exactly one of them what has been pressed.
 function liveTurnMade(){
-  var live = liveStillOffered();
-  if (live.length === 1) return live[0];
-  return turnPressedInFull(live);
+  return turnPressedInFull(liveStillOffered());
 }
 
-// WHICH STANDING TURN'S STEPS ARE EXACTLY THE STEPS PRESSED, where exactly one of them is.
+// WHICH STANDING TURN IS EXACTLY WHAT HAS BEEN PRESSED, where exactly one of them is.
 //
 // IT IS THE ORDINATION THIS WAS WRITTEN FOR -- the one answer a player may deliberately leave
 // short -- and it is not written as "if this is an ordination", because that test could not
@@ -13138,6 +13257,12 @@ function turnPressedInFull(live){
     // press an ordain and a mission in either order, and the engine spells that turn one way.
     if (steps.length !== S.steps.length) continue;
     if (!taxHoldsAll(steps, S.steps)) continue;
+    // AND THE SAME SILVER ON THE BANK, WHICH IS THE OTHER ANSWER THAT ACCUMULATES. The Bank's
+    // row keeps a turn paying two standing after one has been pressed, so the turn being made
+    // is the one whose Bank pays exactly what was moved onto silver -- and nought where nothing
+    // was, which is what keeps silver in a seat that pressed nothing.
+    if ((firstOf(live[i].answers.bank) ? live[i].answers.bank[2] : 0) !== (S.bankSilver || 0))
+      continue;
     if (exact) return null;
     exact = live[i];
   }
@@ -13795,7 +13920,11 @@ function costClause(held){
   var silver = costSilverText(held && held.silver > 0 ? held.silver : 0, cost);
   if (item) parts.push(item);
   if (silver) parts.push(silver);
-  return parts.length ? " " + GEO.lines.costPrefix.replace("%s", parts.join(", ")) : "";
+  // AND WHAT IS STILL UNPAID COMES LAST, where the confirm is waiting on the counters. A turn
+  // short of wheat is not a turn yet, so there is no cost reading to print for it -- and the
+  // line used to stop at the count, over a dark confirm, with nothing saying what was missing.
+  return (parts.length ? " " + GEO.lines.costPrefix.replace("%s", parts.join(", ")) : "")
+       + bankShortClause();
 }
 
 function payLine(){
@@ -15506,6 +15635,10 @@ function putResourcesDown(){
   // AND THE PAYMENT, for the same reason: it belongs to the duty action that asked for it, and
   // choosing another action is choosing to stop giving alms.
   S.alms = {silver: 0, wheat: 0};
+  // AND WHAT WAS MOVED ONTO THE BANK'S SILVER, which is a payment too. It is counted against
+  // what one action owes, and a count carried to another action would be silver pressed for
+  // wheat on a turn that owes stone.
+  S.bankSilver = 0;
   // AND THE ORDINATION'S STEPS GO DOWN WITH THEM AND THE FIRST ONE COMES STRAIGHT BACK UP.
   //
   // THE PRESS THAT CHOSE THE ACTION IS ALSO ITS FIRST STEP. Ordain and Mission are steps of one
