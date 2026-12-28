@@ -1257,14 +1257,22 @@ position of its own for each fault, a slice of the grids in the ordinary lane, a
 and the saved positions in the slow one. They are pins to be moved: each step below re-measures
 them, and the faults go to nought.
 
-**B. One price.** A single function works out what a turn costs -- the fees, the tile's silver,
-the Bank's substitution, the Mill's waiver and what must be held -- and applying a turn uses it
-in place of the arithmetic each duty carries. Nothing changes: the audit must read the same
-before and after.
+**B. One price. DONE.** `pilgrim/rules/payment.py` prices a duty: what it names, what the
+Bank's silver bought, what the Mill waived, what must be shown and what leaves the seat, with the
+Bank taken first. Reading a turn back asks it -- for an Ordination, for both Constructs and for
+alms given under a Mill -- in place of the lines each carried, and the two sums the list of
+offers still makes under their old names are the same sum underneath. It does not price a fee:
+a fee is paid when the building is hired, and a duty is priced against what the hires have left.
 
-**C. What is never offered is refused.** Rows 5 to 8. Row 6 is closed on the reading that a fee
-is paid when the building is hired, before the action; that reading is the designer's to confirm
-before it is built.
+Nothing changed, and that was measured three ways. Every turn on offer and every payment the
+audit builds, over 4,347 positions -- 683,122 of them, 169,091 taken and 514,031 refused -- is
+offered, taken or refused exactly as before, to the last event and to the wording of the refusal.
+The audit run whole reads the figures in the table above, each one. And five of the lines the
+board prints for a Bank or a Mill were pressed on it again and taken to Confirm: each reads as it
+did and leaves the stock it did.
+
+**C. What is never offered is refused.** Rows 5 to 8. Row 6 is closed by a ruling of 28
+December 2026: a hire's fee is paid at the moment of hiring, and no payment is delayed.
 
 **D. What is accepted is offered.** The six call sites move onto the first shape: the hires are
 settled first, against the position as it stands, and the one price is then asked how the duty
