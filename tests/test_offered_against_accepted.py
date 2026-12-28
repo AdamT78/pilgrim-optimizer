@@ -17,7 +17,8 @@ SO THESE ARE PINS TO BE MOVED, NOT HELD. They are closed in the order written in
 is left, in order" in ui/board_v2/docs/buildings_brief.md: one function that prices a turn, then
 the refusals for what is accepted and never offered, then the offers for what is accepted and
 should be. Each of those moves figures here, and each figure it moves is re-measured and written
-back -- to nought, for the faults. What must never appear is a difference with no name: that is a
+back -- to nought, for the faults. THE FOUR THAT WERE ACCEPTED AND NEVER OFFERED ARE AT NOUGHT:
+branch C refused them, and no table below has a row for one any more. What must never appear is a difference with no name: that is a
 pair this file did not know about, and it is reported as NOT NAMED with what it was.
 
 NO POSITION IN EITHER CORPUS HOLDS MOST OF THEM. Over the saved positions the only turn accepted
@@ -73,15 +74,14 @@ SHOWN = {
     audit.OWN_COIN_FOR_MORE: 2,
     # The same Bank for one step in silver: `ordain` and `mission`, with a wheat left or without.
     audit.OWN_COIN_ONE_FOR_ONE: 4,
-    # The Stone Yard's fee in the Bank's silver, on either sale, and then the Bank for the stone
-    # of the building or of the building and road.
-    audit.ACCEPTED_BANK_SPENT: 4,
-    # No silver held and the Mint's fee paid in silver.
-    audit.ACCEPTED_FROM_EARNINGS: 1,
-    # The Bank in the market named on the action, each of the ordinations it could then pay for.
-    audit.ACCEPTED_BANK_ON_THE_ACTION: 6,
-    # The Stone Yard's three trades, each as a step that names no payment.
-    audit.ACCEPTED_UNPAID_STEP: 3,
+    # CLOSED, AND HELD AT NOUGHT. These four were accepted and never offered -- 4, 1, 6 and 3
+    # times in their own positions -- and are refused since branch C of the plan. The positions
+    # stay as the witness, and `tests/test_what_is_never_offered_is_refused.py` holds what each
+    # is told when it is handed in.
+    audit.ACCEPTED_BANK_SPENT: 0,
+    audit.ACCEPTED_FROM_EARNINGS: 0,
+    audit.ACCEPTED_BANK_ON_THE_ACTION: 0,
+    audit.ACCEPTED_UNPAID_STEP: 0,
 }
 
 
@@ -128,9 +128,6 @@ def test_a_crash_is_not_read_as_a_refusal(folder, monkeypatch) -> None:
 
 
 ORDINARY_SLICE = {
-    audit.ACCEPTED_BANK_ON_THE_ACTION: 445,
-    audit.ACCEPTED_UNPAID_STEP: 28,
-    audit.ACCEPTED_BANK_SPENT: 38,
     audit.LEFT_OUT_DEARER: 220,
     audit.LEFT_OUT_SAME: 65,
     audit.OWN_COIN_FOR_MORE: 32,
@@ -161,10 +158,6 @@ def test_the_two_part_in_the_ways_that_are_named_and_in_no_other(folder) -> None
 
 
 WIDER_SLICE = {
-    audit.ACCEPTED_BANK_ON_THE_ACTION: 2455,
-    audit.ACCEPTED_FROM_EARNINGS: 7,
-    audit.ACCEPTED_UNPAID_STEP: 185,
-    audit.ACCEPTED_BANK_SPENT: 244,
     audit.LEFT_OUT_DEARER: 1324,
     audit.LEFT_OUT_SAME: 354,
     audit.OWN_COIN_FOR_MORE: 198,
@@ -180,11 +173,7 @@ WIDER_SLICE = {
 
 @pytest.mark.slow
 def test_a_wider_slice_parts_in_the_same_ways(folder) -> None:
-    """Falsified as the ordinary slice is, over six times the positions.
-
-    THIS ONE HOLDS THE RARE KIND. A fee paid out of what the action itself earns needs a seat with
-    none of the coin and a building whose duty pays it, which the ordinary slice does not land on.
-    """
+    """Falsified as the ordinary slice is, over six times the positions."""
     findings = audit.check_cases(audit.every(audit.hands(), 23), folder)
     audit.check_cases(audit.every(audit.other_buildings(), 43), folder, findings)
     assert not findings.not_named(), "a difference with no name: %s" % {
@@ -194,13 +183,12 @@ def test_a_wider_slice_parts_in_the_same_ways(folder) -> None:
     assert measured == WIDER_SLICE, _said(measured, WIDER_SLICE)
 
 
+# NO ROW FOR A PAYMENT THAT REACHES A RESULT ALREADY ON OFFER. The saved positions held 122, and
+# every one of them was a second fee paid out of what the action earned: a turn that hired two
+# buildings in one coin and held one of it. They were read as left out on purpose because the
+# audit asked only whether the seat held the coin at all; branch C refused them with the rest.
 SAVED_POSITIONS = {
-    audit.ACCEPTED_BANK_ON_THE_ACTION: 3917,
-    audit.ACCEPTED_FROM_EARNINGS: 342,
-    audit.ACCEPTED_UNPAID_STEP: 1381,
-    audit.ACCEPTED_BANK_SPENT: 3,
     audit.LEFT_OUT_DEARER: 223,
-    audit.LEFT_OUT_SAME: 122,
     audit.OWN_COIN_ONE_FOR_ONE: 136,
     "positions": 4621,
     "steps offered": 87446,
