@@ -403,7 +403,12 @@ def test_the_turns_no_press_can_reach_are_the_two_classes_a_box_would_answer() -
     # it. Six, measured one position at a time: both now read nine carried and none plain.
     # Reported from the board, where choosing Taxation on a tile the building covers did
     # nothing at all.
-    assert offers == 7211, offers
+    #
+    # AND 7211 TO 7208 WHEN THE TURNS WERE ENUMERATED ONCE. The Scriptorium had the Customs House's
+    # leak and nobody had seen it: `scriptorium_taxation_majority_other_tiles_001` offered its
+    # three Taxation turns without the extra acolyte beside the nine with it. A passive building
+    # is counted before the turns are made now, so the weaker turn is never made.
+    assert offers == 7208, offers
 
 
 @needs_node

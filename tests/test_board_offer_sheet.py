@@ -366,7 +366,11 @@ def test_every_offer_has_a_walk_a_player_could_have_taken(
     # majority, which survived the passive swap because the majority gives the turn a second
     # step and so the carried turn was never equal to the one it replaced. The number giving a
     # placement up does not move -- the Cloisters recovery does not care who carried a duty.
-    assert (checked, gave_something_up) == (7211, 3732), (
+    # AND 7211 TO 7208 WHEN THE TURNS WERE ENUMERATED ONCE. The Scriptorium had the Customs House's
+    # leak and nobody had seen it: `scriptorium_taxation_majority_other_tiles_001` offered its
+    # three Taxation turns without the extra acolyte beside the nine with it. A passive building
+    # is counted before the turns are made now, so the weaker turn is never made.
+    assert (checked, gave_something_up) == (7208, 3732), (
         "the corpus changed shape; this guard's reach over the Cloisters recovery is no longer "
         "what it was measured at: %s" % ((checked, gave_something_up),)
     )

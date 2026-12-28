@@ -106,13 +106,19 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                     # declined twin of a turn beside them and the engine no longer writes a
                     # twin. What USES the effect does not move, which is the point -- the
                     # building does exactly what it did, to exactly as many turns.
+                    #
+                    # AND THREE CROSS OVER WHEN THE BUILDINGS STAND TOGETHER: 27 to 30 that use
+                    # the effect and 19 to 16 that do not, with the 46 unmoved. They are one
+                    # position's three turns paid with the Bank -- a Scriptorium hired for wheat
+                    # by a seat that holds a Bank -- which were enumerated in a pass that ran
+                    # with the Scriptorium switched off. The same three turns, counted now.
                     "full_turn_action_count": 46,
-                    "uses_effect_count": 27,
-                    "does_not_use_effect_count": 19,
+                    "uses_effect_count": 30,
+                    "does_not_use_effect_count": 16,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,
-                "only_through_effect_actions": 27,
+                "only_through_effect_actions": 30,
                 "frontiers": {
                     "classification": "improving",
                     "frontier_count": 12,

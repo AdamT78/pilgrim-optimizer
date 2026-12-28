@@ -532,14 +532,13 @@ def test_the_paid_bank_hire_is_a_step_and_nothing_hires_a_bank_inline() -> None:
 
         baseline_actions = [
             action
-            for action in transition._legal_full_turn_actions_for_state(
+            # THE SAME POSITION WITH THE BANK OFF, asked of the enumeration every turn comes
+            # from. It used to be asked of the inner one, with a flag for each passive building
+            # beside it; those two are facts about the position now and are not passed.
+            for action in transition._legal_full_turn_actions(
                 scenario.state,
                 scenario.config,
-                allow_scriptorium_modifier=True,
-                allow_customs_house_modifier=True,
                 allow_bank_modifier=False,
-                uses_scriptorium_effective_counts=False,
-                uses_customs_house_taxation_override=False,
             )
             if isinstance(action, FullTurnAction)
         ]

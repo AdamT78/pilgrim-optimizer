@@ -123,8 +123,10 @@ Variants are excluded when composition is intentionally outside current implemen
 
 Examples:
 
-- mixed pre-sow modifier combinations are blocked/deferred in transition validation
-  (`"Combining ... is deferred"` checks in `pilgrim/rules/transition.py`)
+- mixed pre-sow modifier combinations WERE blocked in transition validation, by six
+  `"Combining ... is deferred"` checks. They are gone as of 27 December 2026: the Bank, the
+  Scriptorium, the Customs House and the two route buildings may stand on one turn. See
+  `_legal_full_turn_actions` in `pilgrim/rules/transition.py`
 - Wagon Yard composition is constrained by `_wagon_yard_action_is_supported_composition(...)`
 
 ### 3) Outcome-based pruning
@@ -285,7 +287,7 @@ building is added whose payback is not a stock at all.
 | Wagon Yard | hiring it is not generated (`NOT_HIRED_AT_ALL`) | paying for the building whose effect is not paying is the long spelling of hiring the target directly, at the same price | Implemented; rules-driven, see Dominance pruning |
 | Wagon Yard | own-active enabler only, no self-target, one free hire per turn recorded in `used_buildings` | the free hire is an act and is spent when taken, so a turn that has taken it has none left | Implemented. The target list is no longer hand-kept: eligibility is the ordinary hire's |
 | Confession Box | always keep no-use; keep use/hire combinations only when next `start_player` differs from no-use baseline | outcome-based pruning under deterministic self-selection policy | Implemented |
-| Mixed pre-sow modifiers | explicit `"Combining ... is deferred"` validation checks | hire-order-sensitive composition intentionally deferred | Implemented as scope boundary |
+| Mixed pre-sow modifiers | none: the turns are enumerated once, with the Scriptorium and the Customs House counted before any turn is made, and the Bank offered on every walk | how the acolytes moved, what they count as and who carries the majority are separate facts from how a turn is paid | Implemented 27 December 2026; replaces the six `"Combining ... is deferred"` checks. One pairing is unchanged and unruled: a turn whose own action building -- a Mill, an Infirmary -- the Wagon Yard hired free is not offered the Bank. A route building hired free is, because the ruling covers the walk however the building came to hand |
 | Allocation | `_allocation_move_sequences` does not record an outcome that nets to nothing | the no-op turn is dominated by taking the tithe on the same tile, which gains a resource where it gains none | Implemented; rules-driven, see Dominance pruning |
 | Generic exact-search smoke tests | use lightweight scenarios instead of broad sandbox market branching | keep contract tests fast and stable | Implemented in current smoke fixtures |
 | Hires that return what they cost | omit a hired turn whose position matches its own declined twin | identical children split an MCTS visit count, and where the payment went to an opponent the declined twin is strictly better | **Not implemented.** For the tree search only; `legal_actions` keeps the option, see Redundant-action pruning |

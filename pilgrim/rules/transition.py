@@ -1581,22 +1581,6 @@ class _ActionAccumulator:
             return
         self.append(action)
 
-    def discard(self, action: GameAction) -> bool:
-        """Drop one equal action if it is here, and say whether there was one.
-
-        FOR A MODIFIER THAT IS NOT A CHOICE. A passive building changes the turn it touches,
-        so the turn without it is not a second option -- it is the same turn, worse, and
-        offering both asks the player a question the rules do not ask. The variant replaces
-        its twin rather than joining it, which is this.
-        """
-        if not self._counts[action]:
-            return False
-        self._actions.remove(action)
-        self._counts[action] -= 1
-        if not self._counts[action]:
-            del self._counts[action]
-        return True
-
     def as_tuple(self) -> tuple[GameAction, ...]:
         """The generated sequence, in generation order."""
         return tuple(self._actions)
@@ -1621,22 +1605,65 @@ class _ActionAccumulator:
         self._counts[action] += 1
 
 
-def _legal_full_turn_actions(state: GameState, config: GameConfig) -> tuple[GameAction, ...]:
+def _legal_full_turn_actions(
+    state: GameState,
+    config: GameConfig,
+    *,
+    allow_bank_modifier: bool = True,
+) -> tuple[GameAction, ...]:
+    """Every turn on offer, enumerated ONCE with the passive buildings already counted.
+
+    A PASSIVE BUILDING IS A FACT ABOUT THE POSITION AND NOT A VARIANT OF A TURN. The Scriptorium
+    and the Customs House used to be a second and a third pass over the same turns: the plain
+    ones were enumerated, then enumerated again with the building counted, and the second lot
+    replaced the first where the two could be matched up. That is the shape of a choice, kept
+    from the days when these were one, and it had the three faults a choice-shaped answer to a
+    fact has:
+
+    - A PASS COULD ONLY CARRY WHAT IT WAS WRITTEN TO REACH. Each one refused any turn that
+      already named another building, so a Scriptorium was not counted on a Kogge or a Cloisters
+      walk, and a turn paid with the Bank lost it -- a seat holding both dropped from a majority
+      to parity by pressing the Bank.
+    - THE BUILDINGS COULD NOT BE HELD TOGETHER. Each pass ran with the other switched off, so a
+      seat holding both was carried by one and not the other on the very turn both apply to.
+    - AND THE TURN WITHOUT THE BUILDING HAD TO BE HUNTED DOWN AFTERWARDS, first by equality and
+      then by a key, because a building that changes the duty value changes the turn's shape and
+      the weaker twin survived the swap.
+
+    SO IT IS SAID BEFORE THE TURNS ARE MADE. Whether the seat holds a live Scriptorium or
+    Customs House -- owned, or hired by a step already taken -- is asked once, the turns are
+    enumerated with those counts, and each turn a building acts on is stamped with its name so
+    that applying it resolves at the strength it was offered at. There is no second pass, so
+    there is no twin, so there is nothing to drop: a turn exists once, with everything the seat
+    holds already in it.
+
+    THE BANK IS THE ONE SWITCH LEFT, AND IT IS FOR READING THE ENGINE RATHER THAN PLAYING IT. A
+    Bank payment IS a choice -- silver or the resource -- so its turns stand beside the ones
+    without it, and a guard that wants to know what the Bank added asks for the same position
+    with it off. Nothing that plays a game passes it.
+    """
+    scriptorium_options = _legal_scriptorium_effective_acolyte_options(state, config)
+    customs_house_options = _legal_customs_house_taxation_options(state, config)
     actions = _ActionAccumulator()
-    variant_actions = _legal_full_turn_actions_for_state(
+    for action in _legal_full_turn_actions_for_state(
         state,
         config,
-        allow_scriptorium_modifier=True,
-        allow_customs_house_modifier=True,
-        allow_bank_modifier=True,
-        uses_scriptorium_effective_counts=False,
-        uses_customs_house_taxation_override=False,
-    )
-    for variant_action in variant_actions:
-        if not isinstance(variant_action, FullTurnAction):
-            actions.add_if_new(variant_action)
-            continue
-        actions.add_if_new(variant_action)
+        allow_bank_modifier=allow_bank_modifier,
+        uses_scriptorium_effective_counts=bool(scriptorium_options),
+        uses_customs_house_taxation_override=bool(customs_house_options),
+    ):
+        if isinstance(action, FullTurnAction):
+            if scriptorium_options and _scriptorium_can_affect_action(action):
+                action = _with_scriptorium_effective_acolyte_fields(
+                    action,
+                    option=scriptorium_options[0],
+                )
+            if customs_house_options and _customs_house_can_affect_action(action):
+                action = _with_customs_house_taxation_fields(
+                    action,
+                    option=customs_house_options[0],
+                )
+        actions.add_if_new(action)
     return actions.as_tuple()
 
 
@@ -1644,8 +1671,6 @@ def _legal_full_turn_actions_for_state(
     state: GameState,
     config: GameConfig,
     *,
-    allow_scriptorium_modifier: bool,
-    allow_customs_house_modifier: bool,
     allow_bank_modifier: bool,
     uses_scriptorium_effective_counts: bool,
     uses_customs_house_taxation_override: bool,
@@ -1739,7 +1764,12 @@ def _legal_full_turn_actions_for_state(
             state_for_turn = route_state
             player_state = state_for_turn.player_state(state.active_player)
             player_resources = player_state.resources
-            bank_modifier_allowed_for_turn = route_option.building_id is None
+            # AND THE BANK IS OFFERED WHATEVER THE WALK WAS. A flag here used to switch it off
+            # for a sow that needed the Kogge or the Cloisters, which is no rule anybody wrote:
+            # how the acolytes moved is not a fact about how the turn is paid. Ruled 27 December
+            # 2026. `state_for_turn` is the state the route's own hire left behind, so a route
+            # building hired in the Bank's silver has already spent the one transaction and
+            # `_bank_payment_source_variants` offers nothing more against it.
 
             for duty_position in config.duty_positions():
                 if sowed_vector[duty_position] <= 0:
@@ -2022,13 +2052,12 @@ def _legal_full_turn_actions_for_state(
                                 resolution=TurnResolutionType.CONSTRUCT_BUILDING,
                                 construct_building_id=building_id,
                             )
-                            if bank_modifier_allowed_for_turn:
-                                _append_bank_payment_variants_for_action(
-                                    action=construct_action,
-                                    state_for_action=state_for_turn,
-                                    required_silver=silver_cost,
-                                    required_stone=stone_cost,
-                                )
+                            _append_bank_payment_variants_for_action(
+                                action=construct_action,
+                                state_for_action=state_for_turn,
+                                required_silver=silver_cost,
+                                required_stone=stone_cost,
+                            )
                         for construct_plan in _construct_road_only_plans(
                             duty_value=duty_value,
                             road_engineer_extra_roads=road_engineer_extra_roads,
@@ -2072,13 +2101,12 @@ def _legal_full_turn_actions_for_state(
                                     construct_plan=construct_plan,
                                     construct_building_id=building_id,
                                 )
-                                if bank_modifier_allowed_for_turn:
-                                    _append_bank_payment_variants_for_action(
-                                        action=construct_building_and_road_action,
-                                        state_for_action=state_for_turn,
-                                        required_silver=silver_cost,
-                                        required_stone=stone_cost,
-                                    )
+                                _append_bank_payment_variants_for_action(
+                                    action=construct_building_and_road_action,
+                                    state_for_action=state_for_turn,
+                                    required_silver=silver_cost,
+                                    required_stone=stone_cost,
+                                )
                 elif TurnResolutionType.ORDINATION in category_actions:
                     strength = _duty_strength_for_position(
                         state,
@@ -2152,7 +2180,7 @@ def _legal_full_turn_actions_for_state(
                         wheat_delta=player_resources.silver,
                     )
                     if (
-                        bank_modifier_allowed_for_turn
+                        allow_bank_modifier
                         and bank_seed is not None
                         and player_resources.silver > 0
                     ):
@@ -2257,8 +2285,6 @@ def _legal_full_turn_actions_for_state(
                                     ):
                                         continue
                                     actions.add_if_new(action)
-                                    if not bank_modifier_allowed_for_turn:
-                                        continue
                                 _append_bank_payment_variants_for_action(
                                     action=action,
                                     state_for_action=state_for_turn,
@@ -2354,120 +2380,7 @@ def _legal_full_turn_actions_for_state(
                             option=route_option,
                         )
                         actions[index] = action
-    if allow_scriptorium_modifier:
-        scriptorium_options = _legal_scriptorium_effective_acolyte_options(state, config)
-        if scriptorium_options:
-            scriptorium_option = scriptorium_options[0]
-            for action in _legal_full_turn_actions_for_state(
-                scriptorium_option.state,
-                config,
-                allow_scriptorium_modifier=False,
-                allow_customs_house_modifier=False,
-                allow_bank_modifier=False,
-                uses_scriptorium_effective_counts=True,
-                uses_customs_house_taxation_override=False,
-            ):
-                if not isinstance(action, FullTurnAction):
-                    continue
-                if not _is_scriptorium_modifier_eligible_action(action):
-                    continue
-                if not _scriptorium_can_affect_action(action):
-                    continue
-                scriptorium_action = _with_scriptorium_effective_acolyte_fields(
-                    action,
-                    option=scriptorium_option,
-                )
-                # AND THE TURN WITHOUT IT IS NOT A SECOND OPTION. The Scriptorium is passive:
-                # a player who owns one, or who has hired one this turn, counts the extra
-                # acolyte and is not asked whether to. It was modelled as an optional
-                # modifier -- both turns offered, the player choosing -- which is a question
-                # the rules do not ask and which no player would ever answer the other way.
-                # Only actions the modifier CHANGES get this far, so the twin being dropped
-                # is always the same turn one acolyte short.
-                actions.discard(action)
-                actions.add_if_new(scriptorium_action)
-    if allow_customs_house_modifier:
-        customs_house_options = _legal_customs_house_taxation_options(state, config)
-        if customs_house_options:
-            customs_house_option = customs_house_options[0]
-            carried_by_the_customs_house: set[tuple[object, ...]] = set()
-            for action in _legal_full_turn_actions_for_state(
-                customs_house_option.state,
-                config,
-                allow_scriptorium_modifier=False,
-                allow_customs_house_modifier=False,
-                allow_bank_modifier=False,
-                uses_scriptorium_effective_counts=False,
-                uses_customs_house_taxation_override=True,
-            ):
-                if not isinstance(action, FullTurnAction):
-                    continue
-                if not _is_customs_house_modifier_eligible_action(action):
-                    continue
-                if not _customs_house_can_affect_action(action):
-                    continue
-                customs_house_action = _with_customs_house_taxation_fields(
-                    action,
-                    option=customs_house_option,
-                )
-                # AND THE SAME FOR THE CUSTOMS HOUSE, for the same reason: owning one carries
-                # the Taxation majority, and a player is not asked whether to be carried.
-                actions.discard(action)
-                actions.add_if_new(customs_house_action)
-                carried_by_the_customs_house.add(
-                    _passive_building_turn_key(customs_house_action)
-                )
-            # AND THE TWINS discard COULD NOT REACH. The majority makes the duty value two,
-            # which gives Taxation a second step, which makes the modified turn a different
-            # object from the one it was meant to replace -- so the weaker turn survived the
-            # swap above and the building looked like it did nothing.
-            _drop_the_turns_the_building_carries(
-                actions,
-                carried_by_the_customs_house,
-                marker="taxation_majority_building_id",
-            )
     return actions.as_tuple()
-
-
-def _passive_building_turn_key(action: FullTurnAction) -> tuple[object, ...]:
-    """What makes two offers THE SAME TURN for a building that is not a choice.
-
-    EVERYTHING CHOSEN BEFORE THE DUTY VALUE IS KNOWN. Where you lifted from, where you walked,
-    which duty you took and what you are doing there are all settled before anything reads the
-    tile; the duty value follows from them, and what the duty value buys follows from it.
-    """
-    return (action.origin, action.route, action.selected_duty, action.resolution)
-
-
-def _drop_the_turns_the_building_carries(
-    actions: _ActionAccumulator,
-    carried: set[tuple[object, ...]],
-    *,
-    marker: str,
-) -> None:
-    """Remove the unmodified twins of turns a passive building has taken over.
-
-    `discard` ALONE WAS NOT ENOUGH, AND THE CUSTOMS HOUSE SHOWED IT. A passive modifier
-    replaces its twin by discarding an EQUAL action, which works only while the modifier
-    leaves the turn's shape alone -- the Scriptorium adds an acolyte to a count and the turn
-    is otherwise the same object. The Customs House carries the Taxation majority, so the duty
-    value goes from one to two, so the turn grows a second step with resources named in it:
-    the modified action is not equal to anything in the set, discard finds nothing, and the
-    weaker turn stays on offer beside it. The board then shows DV 1 on a tile the building was
-    supposed to carry, and choosing Taxation does nothing a player can see. Reported from the
-    board, against the position written for exactly this.
-
-    SO THE TWIN IS FOUND BY WHAT IT IS AND NOT BY EQUALITY. Same origin, same route, same duty,
-    same resolution, and no modifier of its own: that is the same turn without the building,
-    which is the thing a passive building means nobody is offered.
-    """
-    for action in actions.as_tuple():
-        if not isinstance(action, FullTurnAction):
-            continue
-        if getattr(action, marker) is not None:
-            continue
-        if _passive_building_turn_key(action) in carried:
-            actions.discard(action)
 
 
 def _confession_box_source_label_for_ability_source(source: BuildingAbilitySource) -> str:
@@ -3112,10 +3025,12 @@ def _apply_full_turn_action(
                 raise TransitionValidationError(
                     "Bank payment substitution is only supported for Ordination and Construct building actions."
                 )
-            if has_route_building_id or has_secondary_route_building_id:
-                raise TransitionValidationError(
-                    "Combining Bank payment substitution with sow-route modifiers is deferred."
-                )
+            # AND IT MAY BE PAID ON ANY WALK. This used to refuse a turn that also named the
+            # Kogge or the Cloisters, as "deferred" -- one of six pairings the validator turned
+            # away because the enumeration had been built one building at a time. Five of them
+            # were pairs a seat can really hold, and none of the five was a rule: how the
+            # acolytes moved, what they count as and who carries the majority are separate facts
+            # from how the turn is paid. Ruled 27 December 2026; see `_legal_full_turn_actions`.
         has_scriptorium_effective_modifier = action.effective_acolyte_building_id is not None
         if (
             not has_scriptorium_effective_modifier
@@ -3135,14 +3050,6 @@ def _apply_full_turn_action(
             ):
                 raise TransitionValidationError(
                     "effective_acolyte_building_source may only name an own-active Scriptorium."
-                )
-            if has_route_building_id or has_secondary_route_building_id:
-                raise TransitionValidationError(
-                    "Combining Scriptorium effective-acolyte modifier with sow-route modifiers is deferred."
-                )
-            if has_bank_payment_modifier:
-                raise TransitionValidationError(
-                    "Combining Bank and Scriptorium pre-sow building modifiers in one action is deferred."
                 )
         has_customs_house_taxation_modifier = action.taxation_majority_building_id is not None
         if (
@@ -3168,18 +3075,10 @@ def _apply_full_turn_action(
                 raise TransitionValidationError(
                     "Customs House Taxation modifier can only be used with taxation actions."
                 )
-            if has_route_building_id or has_secondary_route_building_id:
-                raise TransitionValidationError(
-                    "Combining Customs House Taxation modifier with sow-route modifiers is deferred."
-                )
-            if has_scriptorium_effective_modifier:
-                raise TransitionValidationError(
-                    "Combining Scriptorium and Customs House pre-sow building modifiers in one action is deferred."
-                )
-            if has_bank_payment_modifier:
-                raise TransitionValidationError(
-                    "Combining Bank and Customs House pre-sow building modifiers in one action is deferred."
-                )
+            # AND THE BANK CANNOT MEET IT, WHICH IS WHY NOTHING HERE SAYS SO. The sixth pairing
+            # the validator used to name was the Bank beside the Customs House. The Bank pays an
+            # Ordination or a Construct and this building carries a Taxation -- the two checks on
+            # the resolution above already make one turn holding both impossible.
         free_hire_fields = (
             action.free_hire_enabler_building_id,
             action.free_hire_target_building_id,
@@ -7084,54 +6983,23 @@ def _wagon_yard_target_sources_for_building(
     return tuple(sources)
 
 
-def _is_scriptorium_modifier_eligible_action(action: FullTurnAction) -> bool:
-    return (
-        action.sow_route_building_id is None
-        and action.sow_route_secondary_building_id is None
-        and action.sow_route_omitted_location is None
-        and action.effective_acolyte_building_id is None
-        and action.effective_acolyte_building_source is None
-        and action.taxation_majority_building_id is None
-        and action.taxation_majority_building_source is None
-        and action.bank_payment_building_id is None
-        and action.bank_payment_building_source is None
-        and action.bank_payment_replaced_resource is None
-        and action.bank_payment_silver_amount is None
-        and action.free_hire_enabler_building_id is None
-        and action.free_hire_target_building_id is None
-        and action.free_hire_target_building_source is None
-    )
-
-
-def _is_customs_house_modifier_eligible_action(action: FullTurnAction) -> bool:
-    return (
-        action.sow_route_building_id is None
-        and action.sow_route_secondary_building_id is None
-        and action.sow_route_omitted_location is None
-        and action.effective_acolyte_building_id is None
-        and action.effective_acolyte_building_source is None
-        and action.taxation_majority_building_id is None
-        and action.taxation_majority_building_source is None
-        and action.bank_payment_building_id is None
-        and action.bank_payment_building_source is None
-        and action.bank_payment_replaced_resource is None
-        and action.bank_payment_silver_amount is None
-        and action.free_hire_enabler_building_id is None
-        and action.free_hire_target_building_id is None
-        and action.free_hire_target_building_source is None
-    )
-
-
 def _is_bank_modifier_eligible_action(action: FullTurnAction) -> bool:
+    """Whether a duty's own cost on this turn may still be paid with the Bank.
+
+    TWO THINGS. A turn that already names a Bank payment has had its substitution. And a turn
+    whose own action building -- a Mill, an Infirmary -- the Wagon Yard hired free is left as it
+    was: that pairing has not been ruled on and is not changed here. A ROUTE building hired free
+    does not come through this at all; its fields go on after the duty's turns are made, and the
+    ruling that the Bank pays on any walk covers it however the building came to hand.
+
+    IT USED TO LIST SEVEN MORE FIELDS: the route buildings', the Scriptorium's and the Customs
+    House's. None of them could be set when this is asked -- a route's fields go on after the
+    duty's turns are made, and the passive buildings are stamped after the whole enumeration --
+    so they refused nothing here and read as rules. The refusals that were real lived somewhere
+    else: a flag on the walk, and a pass that ran with the Bank switched off.
+    """
     return (
-        action.sow_route_building_id is None
-        and action.sow_route_secondary_building_id is None
-        and action.sow_route_omitted_location is None
-        and action.effective_acolyte_building_id is None
-        and action.effective_acolyte_building_source is None
-        and action.taxation_majority_building_id is None
-        and action.taxation_majority_building_source is None
-        and action.bank_payment_building_id is None
+        action.bank_payment_building_id is None
         and action.bank_payment_building_source is None
         and action.bank_payment_replaced_resource is None
         and action.bank_payment_silver_amount is None
@@ -9414,8 +9282,22 @@ def standing_after_sow(
     Keyed by board position, carrying the strength, the duty value and the silver cost per
     resolution.  Tiles the player's sow leaves empty are absent rather than present and zeroed:
     a tile you do not stand on is not a refusal, and the board must not read one there.
+
+    AND THE PASSIVE BUILDINGS COME FROM THE POSITION, NOT FROM THE TURN IT WAS ASKED THROUGH.
+    The turn supplies the sow and nothing else, and the commonest one handed in is a tithe --
+    which names neither building, because neither acts on a tithe. Read off the turn's own
+    fields, a Customs House owner outnumbered on Taxation was told it could not act there, and
+    so was a Scriptorium owner one acolyte short, on every sow that left them standing on a
+    second tile: the board printed "take a Tithe" over a duty the engine was offering. Whether
+    the seat holds a live one is a fact about the position, the same fact
+    `_legal_full_turn_actions` enumerates with, and it is asked here the same way.
     """
     sown = _sown_reading_for_action(state, config, action)
+    relation_context = replace(
+        sown.relation_context,
+        uses_scriptorium=a_scriptorium_is_in_play(state, config),
+        uses_customs_house=a_customs_house_is_in_play(state, config),
+    )
     out: dict[int, dict[str, object]] = {}
     for position in config.duty_positions():
         if sown.sowed_vector[position] <= 0:
@@ -9430,7 +9312,7 @@ def standing_after_sow(
                 selected_duty=position,
                 resolution=resolution,
                 sowed_vector=sown.sowed_vector,
-                relation_context=sown.relation_context,
+                relation_context=relation_context,
             )
             readings[resolution.value] = {
                 "strength": reading.strength.value,

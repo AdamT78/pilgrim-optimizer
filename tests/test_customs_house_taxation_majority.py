@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import inspect
-
 import pytest
 
 from pilgrim.io.scenarios import load_scenario
@@ -190,7 +188,9 @@ def test_customs_house_prunes_non_taxation_variants() -> None:
     )
 
 
-def test_the_turn_without_the_customs_house_is_not_offered_beside_it() -> None:
+def test_the_turn_without_the_customs_house_is_not_offered_beside_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Falsified by a seat with a live Customs House being asked whether to use it.
 
     THE BUILDING IS PASSIVE AND THIS GUARD USED TO SAY THE OPPOSITE. It asserted that the
@@ -231,20 +231,32 @@ def test_the_turn_without_the_customs_house_is_not_offered_beside_it() -> None:
     ]
     assert others, "every turn that was not Taxation went with them"
 
-    # AND WHAT "THE SAME TURN" MEANS IS PINNED HERE RATHER THAN WITNESSED, which is worth
-    # saying plainly. Dropping `selected_duty` or `resolution` from the key passes every
-    # assertion above -- measured, by mutating each in turn -- because no written position can
-    # tell them apart: a route determines the tile it ends on, so the duty is already implied
-    # by the route, and the Taxation tile offers one resolution, so nothing else shares a key
-    # with a Taxation turn. They are in the key because they are what makes two offers the
-    # same turn, not because the corpus would notice their absence, and a guard that let them
-    # go quietly would be guarding nothing.
-    key = inspect.getsource(transition._passive_building_turn_key)
-    for part in ("action.origin", "action.route", "action.selected_duty", "action.resolution"):
-        assert part in key, (
-            "the key for the same turn no longer reads %s, and no position in the corpus "
-            "would have told you: %s" % (part, key)
+    # AND THERE IS NO KEY TO PIN ANY MORE, BECAUSE THERE IS NO TWIN TO FIND. This guard used to
+    # end by reading the source of the function that said what "the same turn" meant -- origin,
+    # route, duty, resolution -- since no written position could tell two of those apart and a
+    # hunt that quietly dropped one would have gone unnoticed. The hunt is gone. The turns are
+    # enumerated once with the building already counted, so the turn without it is never made.
+    #
+    # WHAT IS WORTH HOLDING NOW IS THAT IT STAYS ONCE, which unlike the key can be witnessed: a
+    # second pass coming back is what would bring the twins back with it.
+    passes: list[tuple[bool, bool]] = []
+    enumerate_turns = transition._legal_full_turn_actions_for_state
+
+    def counted(state, config, **said):
+        passes.append(
+            (
+                said["uses_scriptorium_effective_counts"],
+                said["uses_customs_house_taxation_override"],
+            )
         )
+        return enumerate_turns(state, config, **said)
+
+    monkeypatch.setattr(transition, "_legal_full_turn_actions_for_state", counted)
+    legal_actions(_scenario.state, _scenario.config)
+    assert passes == [(False, True)], (
+        "the turns were enumerated %d times, with these counts: %s -- once, with the Customs "
+        "House counted and no Scriptorium, is the whole of it" % (len(passes), passes)
+    )
 
 
 def test_customs_house_taxation_claims_majority_and_unlocks_bonus_tiles() -> None:

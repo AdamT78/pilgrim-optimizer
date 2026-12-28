@@ -430,6 +430,18 @@ Scope boundaries:
 - does not replace multiple resource types in one action
 - cannot pay Bank's own hire cost (hire payment resolves before substitution options)
 
+Beside other buildings (ruled 27 December 2026):
+
+- the Bank pays on any walk, including one that needs the Kogge or the Cloisters: how the
+  acolytes moved is not a fact about how the turn is paid
+- a turn paid with the Bank still counts a Scriptorium the seat holds
+- a route building hired in the Bank's silver has spent the one transaction, so the duty's own
+  cost on that turn is not paid with the Bank as well
+- that holds however the route building came to hand: owned, hired, or hired free by the Wagon
+  Yard
+- not ruled, and unchanged: a turn whose own action building (a Mill, an Infirmary) the Wagon
+  Yard hired free is not offered the Bank
+
 Current legal-generation scope:
 
 - Ordination wheat costs (after any Mill waiver)

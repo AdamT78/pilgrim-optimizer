@@ -1003,9 +1003,9 @@
     },
     {
       "after_committing_totals": {
-        "does_not_use_effect_count": 19,
+        "does_not_use_effect_count": 16,
         "full_turn_action_count": 46,
-        "uses_effect_count": 27
+        "uses_effect_count": 30
       },
       "building_id": "scriptorium",
       "building_name": "Scriptorium",
@@ -1108,41 +1108,52 @@
           {
             "after_committing_standalone_hire": {
               "does_not_use_effect_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
-              "does_not_use_effect_count": 4,
-              "effect_source_values": [],
+              "does_not_use_effect_count": 1,
+              "effect_source_values": [
+                null
+              ],
               "full_turn_action_count": 4,
-              "uses_effect_action_ids": [],
-              "uses_effect_count": 0
+              "uses_effect_action_ids": [
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "uses_effect_count": 3
             },
             "full_turn_action_outcome_comparison": {
-              "only_through_step_action_count": 0,
-              "only_through_step_action_ids": [],
-              "only_through_step_effect_action_ids": [],
+              "only_through_step_action_count": 3,
+              "only_through_step_action_ids": [
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1:effective_acolyte_building:scriptorium:from:unknown"
+              ],
+              "only_through_step_effect_action_ids": [
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1:effective_acolyte_building:scriptorium:from:unknown"
+              ],
               "only_through_step_unused_action_ids": [],
-              "only_without_step_action_count": 3,
+              "only_without_step_action_count": 6,
               "only_without_step_action_ids": [
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain",
                 "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1"
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1"
               ],
               "outcome_identity": "FullTurnAction action_id",
-              "shared_action_count": 4,
+              "shared_action_count": 1,
               "shared_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
               "through_step_action_count": 4,
               "through_step_action_ids": [
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2",
-                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,mission:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain,ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:2:effective_acolyte_building:scriptorium:from:unknown",
+                "turn:sow:5:6:duty:6:action:ordination:steps:ordain:bank_payment_building:bank:from:own_active:replace:wheat:silver:1:effective_acolyte_building:scriptorium:from:unknown",
                 "turn:sow:5:6:duty:6:action:tithe:gain:stone"
               ],
               "without_step_action_count": 7,
@@ -1909,10 +1920,10 @@
       "standalone_step_removal_safety": {
         "all_only_through_step_actions_use_the_effect": true,
         "comparison_basis": "sum of per-scenario FullTurnAction action_id sets",
-        "only_through_step_action_count": 27,
-        "only_through_step_effect_action_count": 27,
+        "only_through_step_action_count": 30,
+        "only_through_step_effect_action_count": 30,
         "only_through_step_unused_action_count": 0,
-        "only_without_step_action_count": 33,
+        "only_without_step_action_count": 36,
         "safe_without_first_adding_inline_actions": false,
         "scenarios_with_only_through_step_actions": [
           "scenarios/bank_active_one_transaction_fee_or_duty_cost_001.json",
@@ -1925,7 +1936,7 @@
           "scenarios/wagon_yard_active_free_hire_opponent_scriptorium_001.json",
           "scenarios/wagon_yard_hire_opponent_free_hire_market_scriptorium_001.json"
         ],
-        "shared_action_count": 19,
+        "shared_action_count": 16,
         "through_step_action_count": 46,
         "without_step_action_count": 52
       }

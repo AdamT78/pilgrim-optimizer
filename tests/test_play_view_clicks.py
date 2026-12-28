@@ -510,7 +510,6 @@ def _reach_taxation_step_two(
     page,
     *,
     step_one: str = "stone",
-    modifier: str | None = None,
 ) -> None:
     """Walk the direct Taxation fixture to its separate Step II pill question."""
     selectors = [
@@ -519,10 +518,6 @@ def _reach_taxation_step_two(
         '[data-board-position-index="1"][data-turn-duty-candidate="true"]',
         '[data-turn-control="action"][data-turn-control-enabled="true"]',
     ]
-    if modifier is not None:
-        selectors.append(
-            f'[data-combination-key="{modifier}"][data-turn-offered="true"]'
-        )
     selectors.append(
         f'[data-active-seat="true"] [data-resource-choice-key="{step_one}"]'
         '[data-turn-offered="true"]'
@@ -1185,10 +1180,21 @@ def test_taxation_step_two_darkens_step_one_only_resources(page, serve) -> None:
 def test_taxation_step_two_renders_the_server_scriptorium_explanation(page, serve) -> None:
     base_url, _server = serve(SCENARIOS / "scriptorium_taxation_majority_other_tiles_001.json")
     page.goto(base_url, wait_until="networkidle")
-    _reach_taxation_step_two(
-        page,
-        modifier="effective_acolyte:scriptorium:own_active",
-    )
+    # THE WALK HAS NO PRESS FOR THE SCRIPTORIUM, AND IT USED TO NEED ONE. This view asks "use
+    # the building or not" wherever the turns left disagree about it, and this position went
+    # on offering its three Taxation turns without the extra acolyte beside the nine with it --
+    # the passive swap looked for an equal turn and the majority had given this one a second
+    # step. So the question was put, and this walk answered it. The turns are enumerated once
+    # now with the building already counted; there is nothing to disagree about and nothing to
+    # press, which is what passive was always meant to look like.
+    _reach_taxation_step_two(page)
+    assert (
+        page.locator(
+            '[data-combination-key="effective_acolyte:scriptorium:own_active"]'
+            '[data-turn-offered="true"]'
+        ).count()
+        == 0
+    ), "a seat holding a Scriptorium is asked whether to count it"
 
     prompt = page.locator('[data-turn-prompt][data-turn-offered="true"]')
     assert prompt.count() == 1
