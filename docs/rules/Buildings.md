@@ -430,7 +430,7 @@ Scope boundaries:
 - does not replace multiple resource types in one action
 - cannot pay Bank's own hire cost (hire payment resolves before substitution options)
 
-Beside other buildings (ruled 27 December 2026):
+Beside other buildings (ruled 27 and 28 December 2026):
 
 - the Bank pays on any walk, including one that needs the Kogge or the Cloisters: how the
   acolytes moved is not a fact about how the turn is paid
@@ -439,8 +439,14 @@ Beside other buildings (ruled 27 December 2026):
   cost on that turn is not paid with the Bank as well
 - that holds however the route building came to hand: owned, hired, or hired free by the Wagon
   Yard
-- not ruled, and unchanged: a turn whose own action building (a Mill, an Infirmary) the Wagon
-  Yard hired free is not offered the Bank
+- a seat may hire one building or several in a turn, each building is used once, and there is
+  no limit to how many are used. Nothing about how a building came to hand -- owned, hired for
+  its fee, or hired free by the Wagon Yard -- is a fact about how the turn is paid, and there is
+  no list of pairs that are not allowed. So a turn whose own action building (a Mill, an
+  Infirmary) the Wagon Yard hired free may pay with the Bank
+- not built yet: the engine does not offer that turn, nor three others the ruling allows.
+  `tests/test_offered_against_accepted.py` holds how many, and "The Bank: what is left, in
+  order" in `ui/board_v2/docs/buildings_brief.md` holds the order they are closed in
 
 Current legal-generation scope:
 

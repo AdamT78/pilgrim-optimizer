@@ -1190,8 +1190,9 @@ Customs House on those walks. A passive building is asked about once and the tur
 once with it counted, so the two extra passes and the hunt for the weaker twin are gone, and with
 them the Scriptorium's twin-offer leak. The standing reading takes the passive buildings from the
 position too: the board had been printing "Outnumbered ... take a Tithe" over a duty the engine
-offered. Rows 9, 10. **Not ruled and not changed:** a turn whose own action building -- a Mill, an
-Infirmary -- the Wagon Yard hired free is not offered the Bank.
+offered. Rows 9, 10. **Not ruled then, and not changed:** a turn whose own action building -- a
+Mill, an Infirmary -- the Wagon Yard hired free is not offered the Bank. Ruled since; see "Before
+step 3" below.
 
 **2. One reading of what a turn costs. DONE.** `_cost` rebuilt so that any turn reports what
 was owed, what was waived and by what, what silver bought and by what, and what is spent -- wheat
@@ -1200,6 +1201,78 @@ carried every figure. `COSTS` gained `construct_building` and
 `construct_building_and_road_deferred`, the Bank's press asks for the new turn's reading, and the
 clause names the silver as an item of its own. Rows 1, 2. A turn nothing came between still
 carries no reading: an ordination paid in its own wheat says nothing about cost, as before.
+
+**BEFORE STEP 3: PAYING BECOMES ONE MECHANISM IN THE ENGINE. Decided 28 December 2026.** The
+counters are built on the turns the engine offers, so the engine is put right first.
+
+**Two rulings, 28 December 2026.** A seat may hire one building or several in a turn; each
+building is used once; there is no limit to how many are used. And the Bank is a substitution
+used once a turn: how the seat came to the tile, what it hired on the way and whether a hire was
+free are not facts about how the turn is paid. There is no list of pairs that are not allowed.
+That settles the sentence step 1 left open.
+
+**What the map found.** The engine settles a hire in two shapes. Where the hire is its own
+committed step -- eleven enumerators, all through `_hire_payment_states` -- the fee is paid
+against the position as it stands and whatever follows reads the state that is left. The Bank's
+one transaction and the Wagon Yard's one free hire are then spent facts, and every pair comes
+free. Where the hire rides on the duty action -- six call sites, through
+`_hire_payment_options_with_free_variant`: the Mill, the Infirmary, the Chapter House, the Well,
+the Quarry, the Mint and the Chapel -- it is an option with no state behind it, and the hire, the
+Wagon Yard and the Bank are put together by hand for each duty. Every fault below is in that
+second shape, or in the validator that reads it back. This is still not a restart: the first
+shape is the design, and the second is what has not been moved onto it.
+
+**How it was measured.** `tools/audits/offered_against_accepted.py` builds every payment a turn
+could name, applies it, and holds what the engine accepts against what it offers. It prices
+nothing -- the engine's own apply is the judge. Run whole on 28 December 2026 over two made grids
+(121,968 hands dealt onto `positions/bank_on_a_full_board.json`, 211,349 positions with the ones
+a committed step leaves, 2,734,596 turns on offer) and over the saved positions (4,621 positions,
+273,179 turns). Every difference fell into a kind below and none was left unnamed.
+
+| # | The two halves part | Made grids | Saved positions |
+| --- | --- | ---: | ---: |
+| 1 | Not offered: a building hired free by the Wagon Yard, with the Bank paying the duty | 20,951 | 0 |
+| 2 | Not offered: a building hired for its fee, with the Bank paying the duty -- offered only where the seat could have shown the wheat itself | 18,672 | 0 |
+| 3 | Offered, and refused when taken: the fee and the duty both in the Bank's silver, which is two transactions | 3,532 | 0 |
+| 4 | Not offered: a Bank hired at the market for a resource is never let pay that resource. 4,666 of these would have bought more than its fee; the rest are one for one | 16,675 | 136 |
+| 5 | Accepted, never offered: the Bank again after a step spent its one transaction | 11,428 | 3 |
+| 6 | Accepted, never offered: an action building's fee paid out of what the action itself earns | 320 | 342 |
+| 7 | Accepted, never offered: a Bank hired on the action itself, the way in that the hire step replaced | 57,245 | 3,917 |
+| 8 | Accepted, never offered: a step that names no payment where no Wagon Yard is held. It is charged the fee and marks a Wagon Yard used | 7,498 | 1,381 |
+
+Rows 1 to 3 are in no saved position at all, which is why no test had met them. Rows 5 to 8
+cannot be reached from the board, which plays only what is offered. Beside these the audit counts
+45,411 payments in the grids that are accepted and left out on purpose, because a turn on offer
+reaches the same result and costs no more of anything; that count is held too.
+
+**One limit the audit cannot see.** A turn names one hired action building, in
+`hired_building_id`, so a Mill and an Infirmary cannot both be hired for one Ordination, nor an
+Infirmary and a Chapter House for one Allocation. The ruling allows both. It changes the turn's
+record, which the offer sheet reads, and is its own piece of work after step 3.
+
+**The work, in order.**
+
+**A. The audit is in the lanes. DONE.** `tests/test_offered_against_accepted.py` holds a
+position of its own for each fault, a slice of the grids in the ordinary lane, and a wider slice
+and the saved positions in the slow one. They are pins to be moved: each step below re-measures
+them, and the faults go to nought.
+
+**B. One price.** A single function works out what a turn costs -- the fees, the tile's silver,
+the Bank's substitution, the Mill's waiver and what must be held -- and applying a turn uses it
+in place of the arithmetic each duty carries. Nothing changes: the audit must read the same
+before and after.
+
+**C. What is never offered is refused.** Rows 5 to 8. Row 6 is closed on the reading that a fee
+is paid when the building is hired, before the action; that reading is the designer's to confirm
+before it is built.
+
+**D. What is accepted is offered.** The six call sites move onto the first shape: the hires are
+settled first, against the position as it stands, and the one price is then asked how the duty
+can be paid from what is left. Rows 1 to 4, and the three named refusals become one test -- a
+payment is left out only where another in the same position reaches the same result and costs no
+more of anything. The Bank's refusal of its own coin goes with that: one for one it is never
+worth doing, which is a judgement about a turn and not a rule about a payment, and for more than
+its fee it is wrong. Pressed on the board before it is called done.
 
 **3. The counters.** The Bank becomes the third entry in `PAYMENTS`. The press count, the Bank's
 ability press and the leftover go. Silver is never spent unpressed; `ordination_step_refusal`

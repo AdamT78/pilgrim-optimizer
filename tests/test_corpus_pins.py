@@ -47,6 +47,7 @@ MARKED = {
     "test_board_payloads.py::test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out",
     "test_kogge_cloisters_combined_route_modifiers.py::test_only_known_scenarios_move_with_expected_action_deltas",
     "test_modifier_hire_change_audit.py::test_manifest_records_the_reviewed_modifier_hire_scope",
+    "test_offered_against_accepted.py::test_the_saved_positions_part_in_the_ways_they_are_known_to",
     "test_one_spelling_per_sow.py::test_the_offer_lists_lose_the_second_spellings_and_nothing_else",
     "test_play_server.py::test_corpus_hire_payments_are_immediate_exact_and_single_bank_use",
     "test_route_modifier_hire_manifest.py::test_sow_carried_hire_manifest_records_overlap_and_later_reachable_windows",
