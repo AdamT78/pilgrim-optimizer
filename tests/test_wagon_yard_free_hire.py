@@ -678,10 +678,11 @@ def test_a_free_hire_is_not_subtracted_from_what_the_turn_can_afford() -> None:
     not have -- and without a Wagon Yard this position offers no Mill turn at all. The free hire
     asks for nothing, so the wheat goes into the alms and the Mill still stands.
 
-    IT IS A JOINT QUESTION AND THAT IS WHY IT CAN GO WRONG. `_can_afford_resolution_costs` adds
-    the hire's cost to the duty's before asking, and it reads a source with no resource as one
-    that cannot be paid for -- true of a hire the payer settles, exactly wrong for one they do
-    not.
+    IT WAS A JOINT QUESTION AND THAT IS WHY IT COULD GO WRONG. The hire's cost used to be added
+    to the duty's before asking whether the seat could pay, and a source with no resource read
+    as one that could not be paid for -- true of a hire the payer settles, exactly wrong for one
+    they do not. The hire is settled first now and the alms asked of the position it leaves, and
+    a hire the Wagon Yard settles leaves the stock as it was.
 
     Falsify: leave the Merchant's price on the freed source and this turn is refused for want of
     a wheat nobody spends.
@@ -722,14 +723,14 @@ def test_a_free_hire_is_not_subtracted_from_what_the_turn_can_afford() -> None:
 def test_a_free_ordination_hire_leaves_the_wheat_the_ordination_itself_needs() -> None:
     """THE SECOND PLACE A HIRE'S PRICE IS SUBTRACTED, and the one a free hire has to survive.
 
-    An Ordination is enumerated from seeds, and a hired Infirmary's seed is built by taking the
-    hire's cost out of the seat first -- `_hire_wheat_cost` -- before asking how many steps the
-    remaining wheat can pay for. The seat below holds exactly two wheat and faces an Infirmary
+    An Ordination is walked from hands, and a hired Infirmary's hand is the position its hire
+    left: the fee is out of the seat before anything asks how many steps the remaining wheat can
+    pay for. The seat below holds exactly two wheat and faces an Infirmary
     the Merchant prices in wheat: paying for it leaves one, which is one step, and the position
     is named for being unable to buy the extra step at all. With the Wagon Yard the hire takes no
     wheat, so both wheat stay in the seat and the extra step is there to take.
 
-    Falsify: leave the Merchant's price on the freed source and the seed loses a wheat nobody
+    Falsify: leave the Merchant's price on the freed source and the hand loses a wheat nobody
     spends, which takes the second ordination step with it.
     """
     scenario = load_scenario(

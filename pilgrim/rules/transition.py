@@ -67,7 +67,6 @@ from pilgrim.rules.buildings import (
     has_available_player_board_slot,
     is_building_live,
     mill_actual_wheat_cost,
-    mill_wheat_waiver,
     record_hired_building_this_turn,
     used_player_board_slots,
     validate_building_state,
@@ -157,7 +156,7 @@ from pilgrim.rules.tithe import (
     TITHE_RESOURCES,
     tithe_resources_for_position,
 )
-from pilgrim.rules.payment import BANK_REPLACED_RESOURCES, Price, price
+from pilgrim.rules.payment import BANK_REPLACED_RESOURCES, Price, price, ways_to_pay
 from pilgrim.rules.validation import (
     TransitionValidationError,
     ensure_acolyte_conservation,
@@ -278,38 +277,32 @@ class _ResolvedGrainStoreConversion:
 
 
 @dataclass(frozen=True, slots=True)
-class _OrdinationSeed:
-    """One store an ordination's step sequences may be enumerated from, and what it costs.
+class _OrdinationHand:
+    """One hand an ordination may be taken from: the position its hire left, and what is in it.
 
-    SEVEN BLOCKS SAID THIS FOUR TIMES. An ordination is enumerated from a seat's wheat -- a step
-    costs one and a seat may take as many as it holds -- and there are four stores to ask about:
-    the seat as it stands, the seat with its silver standing in for wheat where the Bank will pay,
-    and the seat with a hire's wheat already gone where this turn hires the Infirmary or the Mill.
-    Each was written out with its own sequences, its own price, its own affordability check and its
-    own bank variants, and the differences between them were four flag spellings deep in three
-    hundred lines.
+    AN ORDINATION IS PAID FROM WHAT THE SEAT HOLDS ONCE ITS HIRE IS PAID. There are three hands to
+    ask about: the seat as it stands, the seat that hired the Infirmary on this turn, and the seat
+    that hired the Mill -- and a hire may be settled several ways, by its fee, by the Wagon Yard
+    or in the Bank's silver, so the two hired hands are one each per way.
 
-    THE MILL BUG LIVED IN FOUR OF THEM AT ONCE. "The waiver is of the spending and not of the
-    holding" had to be applied to four separate seeds, and `mill_active` was spelled three ways
-    across the seven blocks -- `no_hire_mill_active`, which was a plain alias, `owns_active_mill`
-    and a bare `True`. One seed in a list is one place to fix.
+    IT USED TO BE A SEED WITH A STOCK AND NO POSITION BEHIND IT, and that is where four faults
+    lived. The hire, the Wagon Yard and the Bank were put together by hand: the Bank was asked
+    about the position before the hire, so a fee paid in its silver left it free to pay the duty
+    as well; a hire the Wagon Yard had freed was refused the Bank by name; and only the seat that
+    hired nothing had its silver counted towards the steps it could reach. A hand carries the
+    state the hire left, and everything that follows is asked of that -- which is what a
+    committed step has always done.
 
-    `spans` is which lengths this store may be asked for: the plain one up to the duty value, and
+    `spans` is which lengths this hand may be asked for: the plain one up to the duty value, and
     the Infirmary's extra step beyond it. A hired Infirmary buys nothing but that extra step, so
-    its seed carries the bonus span alone.
-
-    `offers_the_turn` is false for the Bank's seed and true for every other, which is the one real
-    asymmetry here: the Bank's silver standing in for wheat makes a turn legal that the seat cannot
-    otherwise afford, so that seed publishes only the variants that spend the silver, and never the
-    plain turn it could not pay for.
+    its hand carries the bonus span alone.
     """
 
-    player_state: PlayerState
-    mill_active: bool
+    state: GameState
+    mill: bool
     spans: tuple[int, ...]
-    offers_the_turn: bool = True
     hired_building_id: str | None = None
-    option: _HirePaymentOption | None = None
+    hired: BuildingAbilitySource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,25 +315,13 @@ class _HirePaymentOption:
     `source` is the hire source with `hire_resource` resolved to `resource`, so affordability
     checks and payment keep reading it the way they already do.
 
-    AND `resource` IS NONE WHEN NOTHING IS PAID, which is the hire the Wagon Yard settles. It is
-    an option beside the others and a player picks it the same way; what it does not have is a
-    resource to name, which is also what `source.free_hire_enabler` says to everything downstream.
+    A HIRE THE WAGON YARD SETTLES AND ONE PAID IN THE BANK'S SILVER ARE NOT OPTIONS HERE. They are
+    two more of the states `_hire_payment_states` hands back, each with what it spent recorded.
     """
 
     resource: str | None
     source: BuildingAbilitySource
     chosen: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class _BankPaymentOption:
-    """Pre-sow state plus payment-substitution metadata for one Bank use."""
-
-    state: GameState
-    building_id: str
-    source: BuildingAbilitySource
-    replaced_resource: str
-    silver_amount: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -1684,50 +1665,6 @@ def _legal_full_turn_actions_for_state(
     )
     actions = _ActionAccumulator()
 
-    def _append_bank_payment_variants_for_action(
-        *,
-        action: FullTurnAction,
-        state_for_action: GameState,
-        required_stone: int = 0,
-        required_silver: int = 0,
-        required_wheat: int = 0,
-        required_piety: int = 0,
-        hired_source: BuildingAbilitySource | None = None,
-        wheat_a_mill_would_waive: int = 0,
-    ) -> None:
-        if not allow_bank_modifier:
-            return
-        if not _is_bank_modifier_eligible_action(action):
-            return
-        for bank_source, state_after_bank_hire in _bank_payment_source_variants(
-            state_for_action,
-            config,
-        ):
-            bank_options = _legal_bank_payment_options_for_action(
-                state=state_after_bank_hire,
-                config=config,
-                source=bank_source,
-                required_stone=required_stone,
-                required_silver=required_silver,
-                required_wheat=required_wheat,
-                required_piety=required_piety,
-                hired_source=hired_source,
-            )
-            for bank_option in bank_options:
-                if _paid_market_bank_hire_is_dominated_by_no_bank_twin(
-                    action=action,
-                    option=bank_option,
-                ):
-                    continue
-                if _bank_silver_buys_a_move_the_mill_would_have_waived(
-                    option=bank_option,
-                    required_wheat=required_wheat,
-                    wheat_a_mill_would_waive=wheat_a_mill_would_waive,
-                ):
-                    continue
-                bank_action = _with_bank_payment_fields(action, option=bank_option)
-                actions.add_if_new(bank_action)
-
     for origin in occupied_positions(player_vector):
         picked_up = player_vector[origin]
         for route_option in _legal_sow_routes_for_origin(
@@ -1770,7 +1707,7 @@ def _legal_full_turn_actions_for_state(
             # how the acolytes moved is not a fact about how the turn is paid. Ruled 27 December
             # 2026. `state_for_turn` is the state the route's own hire left behind, so a route
             # building hired in the Bank's silver has already spent the one transaction and
-            # `_bank_payment_source_variants` offers nothing more against it.
+            # `_bank_source_available_this_turn` answers nothing more against it.
 
             for duty_position in config.duty_positions():
                 if sowed_vector[duty_position] <= 0:
@@ -1810,12 +1747,6 @@ def _legal_full_turn_actions_for_state(
                     duty_value, silver_cost = duty_value_and_silver_cost(strength)
                     available_silver = player_resources.silver - silver_cost
                     if available_silver >= 0:
-                        mill_source = building_ability_source(
-                            state_for_turn,
-                            config,
-                            acting_player=state.active_player,
-                            building_key="mill",
-                        )
                         alms_house_bonus_capacity = alms_house_duty_value_bonus_capacity(
                             player_state
                         )
@@ -1860,38 +1791,23 @@ def _legal_full_turn_actions_for_state(
                             # SO THE BRANCH IS GONE RATHER THAN CORRECTED, because corrected it
                             # asks exactly what the check above asks and adds the same action a
                             # second time.
-                            for hire_option in _hire_payment_options_with_free_variant(
+                            for hired, after_hire in _action_hire_states(
                                 state_for_turn,
                                 config,
-                                source=mill_source,
-                                player_state=player_state,
+                                building_key="mill",
                             ):
                                 # AND A MILL HIRED THIS TURN IS THE SAME RULE WITH A PRICE
-                                # ON IT: the wheat given is held, and the hire is paid on top
-                                # -- so the seat needs what it gives AND what the Mill costs.
+                                # ON IT: the wheat given is held, and the hire is paid first
+                                # -- so the question is asked of what the hire has left.
                                 if not _can_afford_resolution_costs(
-                                    player_state,
+                                    after_hire.player_state(state.active_player),
                                     required_silver=required_silver,
                                     required_wheat=required_wheat,
-                                    hired_source=hire_option.source,
                                 ):
                                     continue
-                                hired_action = _with_hire_payment_fields(
-                                    FullTurnAction(
-                                        origin=origin,
-                                        route=route,
-                                        selected_duty=duty_position,
-                                        resolution=TurnResolutionType.GIVE_ALMS_PAID,
-                                        alms_payment_silver=payment.silver,
-                                        alms_payment_wheat=payment.wheat,
-                                        hired_building_id="mill",
-                                        hired_building_source=(
-                                            _hired_building_source_label(hire_option.source)
-                                        ),
-                                    ),
-                                    option=hire_option,
+                                actions.add_if_new(
+                                    _with_action_hire(base_action, building_id="mill", source=hired)
                                 )
-                                actions.add_if_new(hired_action)
                         if TurnResolutionType.GIVE_ALMS_DONATE_BUILDING in category_actions:
                             for building_id in _legal_give_alms_donation_buildings(
                                 player_state,
@@ -1935,21 +1851,9 @@ def _legal_full_turn_actions_for_state(
                         chapter_house_source.source_type == "own_active"
                         and chapter_house_source.usable
                     )
-                    infirmary_hire_options = _hire_payment_options_with_free_variant(
-                        state_for_turn,
-                        config,
-                        source=infirmary_source,
-                        player_state=player_state,
-                    )
-                    chapter_house_hire_options = _hire_payment_options_with_free_variant(
-                        state_for_turn,
-                        config,
-                        source=chapter_house_source,
-                        player_state=player_state,
-                    )
-
                     def append_allocation_hire_variant(
-                        hire_option: _HirePaymentOption | None,
+                        hired: BuildingAbilitySource | None,
+                        after_hire: GameState,
                         *,
                         hire_building_id: str | None,
                         player_state: PlayerState = player_state,
@@ -1961,11 +1865,15 @@ def _legal_full_turn_actions_for_state(
                         route: tuple[int, ...] = route,
                         duty_position: int = duty_position,
                     ) -> None:
-                        """Add one Allocation branch after settling its one possible hire."""
+                        """Add one Allocation branch after settling its one possible hire.
+
+                        THE TILE'S SILVER IS ASKED OF WHAT THE HIRE HAS LEFT. The moves are
+                        still walked from the seat as it stood: a hire changes what it holds
+                        and not where its people are.
+                        """
                         if not _can_afford_resolution_costs(
-                            player_state,
+                            after_hire.player_state(state.active_player),
                             required_silver=silver_cost,
-                            hired_source=hire_option.source if hire_option is not None else None,
                         ):
                             return
                         uses_infirmary = owns_active_infirmary or hire_building_id == "infirmary"
@@ -1990,25 +1898,22 @@ def _legal_full_turn_actions_for_state(
                                 resolution=TurnResolutionType.ALLOCATION,
                                 allocation_moves=move_sequence,
                             )
-                            if hire_option is not None:
-                                action = replace(
-                                    action,
-                                    hired_building_id=hire_building_id,
-                                    hired_building_source=_hired_building_source_label(
-                                        hire_option.source
-                                    ),
+                            if hired is not None:
+                                action = _with_action_hire(
+                                    action, building_id=hire_building_id, source=hired
                                 )
-                                action = _with_hire_payment_fields(action, option=hire_option)
                             actions.append(action)
 
-                    append_allocation_hire_variant(None, hire_building_id=None)
-                    for infirmary_hire in infirmary_hire_options:
-                        append_allocation_hire_variant(infirmary_hire, hire_building_id="infirmary")
-                    for chapter_house_hire in chapter_house_hire_options:
-                        append_allocation_hire_variant(
-                            chapter_house_hire,
-                            hire_building_id="chapter_house",
-                        )
+                    append_allocation_hire_variant(None, state_for_turn, hire_building_id=None)
+                    for hire_building_id in ("infirmary", "chapter_house"):
+                        for hired, after_hire in _action_hire_states(
+                            state_for_turn,
+                            config,
+                            building_key=hire_building_id,
+                        ):
+                            append_allocation_hire_variant(
+                                hired, after_hire, hire_building_id=hire_building_id
+                            )
                 elif TurnResolutionType.CONSTRUCT_ROAD_DEFERRED in category_actions:
                     strength = _duty_strength_for_position(
                         state,
@@ -2023,6 +1928,32 @@ def _legal_full_turn_actions_for_state(
                         player_state
                     )
                     if player_resources.silver >= silver_cost:
+                        the_bank = (
+                            _bank_source_available_this_turn(state_for_turn, config)
+                            if allow_bank_modifier
+                            else None
+                        )
+
+                        def in_the_banks_silver(
+                            building_id: str,
+                            the_bank: BuildingAbilitySource | None = the_bank,
+                            player_resources=player_resources,
+                            silver_cost: int = silver_cost,
+                        ) -> tuple[Price, ...]:
+                            """The prices at which the Bank's silver buys this building's stone."""
+                            if the_bank is None:
+                                return ()
+                            return tuple(
+                                cost
+                                for cost in ways_to_pay(
+                                    player_resources,
+                                    stone=config.buildings.definition_by_id(building_id).stone_cost,
+                                    tile_silver=silver_cost,
+                                    bank=True,
+                                )
+                                if cost.bank_resource is not None
+                            )
+
                         constructible_building_ids = _constructible_building_ids(
                             state=state_for_turn,
                             player_state=player_state,
@@ -2045,7 +1976,6 @@ def _legal_full_turn_actions_for_state(
                             )
                             actions.append(construct_action)
                         for building_id in construct_candidate_ids:
-                            stone_cost = config.buildings.definition_by_id(building_id).stone_cost
                             construct_action = FullTurnAction(
                                 origin=origin,
                                 route=route,
@@ -2053,12 +1983,10 @@ def _legal_full_turn_actions_for_state(
                                 resolution=TurnResolutionType.CONSTRUCT_BUILDING,
                                 construct_building_id=building_id,
                             )
-                            _append_bank_payment_variants_for_action(
-                                action=construct_action,
-                                state_for_action=state_for_turn,
-                                required_silver=silver_cost,
-                                required_stone=stone_cost,
-                            )
+                            for cost in in_the_banks_silver(building_id):
+                                actions.add_if_new(
+                                    _with_the_banks_payment(construct_action, cost, bank=the_bank)
+                                )
                         for construct_plan in _construct_road_only_plans(
                             duty_value=duty_value,
                             road_engineer_extra_roads=road_engineer_extra_roads,
@@ -2089,9 +2017,6 @@ def _legal_full_turn_actions_for_state(
                                 )
                                 actions.append(construct_building_and_road_action)
                             for building_id in construct_candidate_ids:
-                                stone_cost = config.buildings.definition_by_id(
-                                    building_id
-                                ).stone_cost
                                 construct_building_and_road_action = FullTurnAction(
                                     origin=origin,
                                     route=route,
@@ -2102,12 +2027,14 @@ def _legal_full_turn_actions_for_state(
                                     construct_plan=construct_plan,
                                     construct_building_id=building_id,
                                 )
-                                _append_bank_payment_variants_for_action(
-                                    action=construct_building_and_road_action,
-                                    state_for_action=state_for_turn,
-                                    required_silver=silver_cost,
-                                    required_stone=stone_cost,
-                                )
+                                for cost in in_the_banks_silver(building_id):
+                                    actions.add_if_new(
+                                        _with_the_banks_payment(
+                                            construct_building_and_road_action,
+                                            cost,
+                                            bank=the_bank,
+                                        )
+                                    )
                 elif TurnResolutionType.ORDINATION in category_actions:
                     strength = _duty_strength_for_position(
                         state,
@@ -2141,169 +2068,109 @@ def _legal_full_turn_actions_for_state(
                     owns_active_mill = (
                         mill_source.source_type == "own_active" and mill_source.usable
                     )
-                    # THE MILL WAIVES THE SPENDING AND NOT THE HOLDING, which is what the card
-                    # says: the duties "do not expend wheat if the player holds up to 2 wheat",
-                    # and a third "must be held and spent". So the wheat is shown and kept, not
-                    # conjured -- and the sequences a seat may take are limited by the wheat it
-                    # actually has, exactly as they are without a Mill.
-                    #
-                    # IT USED TO ADD TWO WHEAT TO THE SEED, so a seat holding none was offered two
-                    # ordination steps and a seat holding none was offered two wheat of alms.
-                    # Measured over the committed corpus at the time: 20 offers named more wheat
-                    # than the seat held, and the eleven that remain are all the Bank's, which
-                    # really does pay.
-                    #
-                    # AND IT IS ONE SEED IN A LIST BECAUSE IT WAS FOUR BLOCKS. The same rule had to
-                    # be applied in four places and the flag was spelled three ways between them;
-                    # the stores an ordination may be enumerated from are now named once each and
-                    # walked by one loop.
-                    seeds: list[_OrdinationSeed] = []
-                    # AND THE SPANS ARE THE SAME TWO EVERYWHERE THE INFIRMARY IS OWNED: the plain
+                    # THE SPANS ARE THE SAME TWO EVERYWHERE THE INFIRMARY IS OWNED: the plain
                     # lengths up to the duty value, and the one step beyond it the Infirmary buys.
                     spans = (duty_value,) + ((duty_value + 1,) if owns_active_infirmary else ())
 
-                    plain_seed = _player_state_with_wheat_delta(player_state, wheat_delta=0)
-                    if plain_seed is not None:
-                        seeds.append(
-                            _OrdinationSeed(
-                                player_state=plain_seed,
-                                mill_active=owns_active_mill,
+                    # THE HANDS, EACH WITH THE POSITION ITS HIRE LEFT. See `_OrdinationHand`. A
+                    # hired Infirmary buys the extra step and nothing else, so its hand carries
+                    # the bonus span alone; a Mill hired this turn waives this turn's wheat.
+                    hands = [
+                        _OrdinationHand(state=state_for_turn, mill=owns_active_mill, spans=spans)
+                    ]
+                    for hired, after_hire in _action_hire_states(
+                        state_for_turn, config, building_key="infirmary"
+                    ):
+                        hands.append(
+                            _OrdinationHand(
+                                state=after_hire,
+                                mill=owns_active_mill,
+                                spans=(duty_value + 1,),
+                                hired_building_id="infirmary",
+                                hired=hired,
+                            )
+                        )
+                    for hired, after_hire in _action_hire_states(
+                        state_for_turn, config, building_key="mill"
+                    ):
+                        hands.append(
+                            _OrdinationHand(
+                                state=after_hire,
+                                mill=True,
                                 spans=spans,
+                                hired_building_id="mill",
+                                hired=hired,
                             )
                         )
 
-                    # THE BANK'S SILVER STANDS IN FOR WHEAT, which is a different thing from the
-                    # Mill's waiver: the Bank PAYS, so there is no wheat to hold. Its seed offers
-                    # no plain turn -- the seat cannot afford one -- and publishes only the
-                    # variants that spend the silver.
-                    bank_seed = _player_state_with_wheat_delta(
-                        player_state,
-                        wheat_delta=player_resources.silver,
-                    )
-                    if (
-                        allow_bank_modifier
-                        and bank_seed is not None
-                        and player_resources.silver > 0
-                    ):
-                        seeds.append(
-                            _OrdinationSeed(
-                                player_state=bank_seed,
-                                mill_active=owns_active_mill,
-                                spans=spans,
-                                offers_the_turn=False,
-                            )
+                    for hand in hands:
+                        seat_in_hand = hand.state.player_state(state.active_player)
+                        held = seat_in_hand.resources
+                        hired_mill = hand.hired_building_id == "mill"
+                        # ONE TRANSACTION, AND THE HAND SAYS WHETHER IT IS SPENT. A fee paid in
+                        # the Bank's silver is in the hand's state, so the Bank is not asked
+                        # again for the steps.
+                        the_bank = (
+                            _bank_source_available_this_turn(hand.state, config)
+                            if allow_bank_modifier
+                            else None
                         )
-
-                    # A HIRED INFIRMARY BUYS THE EXTRA STEP AND NOTHING ELSE, so its seed carries
-                    # the bonus span alone: the lengths up to the duty value are the plain seed's
-                    # and were already offered without paying for anything.
-                    for hire_option in _hire_payment_options_with_free_variant(
-                        state_for_turn,
-                        config,
-                        source=infirmary_source,
-                        player_state=player_state,
-                    ):
-                        hired_seat = _player_state_with_wheat_delta(
-                            player_state,
-                            wheat_delta=-_hire_wheat_cost(hire_option.source),
-                        )
-                        if hired_seat is not None:
-                            seeds.append(
-                                _OrdinationSeed(
-                                    player_state=hired_seat,
-                                    mill_active=owns_active_mill,
-                                    spans=(duty_value + 1,),
-                                    hired_building_id="infirmary",
-                                    option=hire_option,
-                                )
+                        # A STEP COSTS A WHEAT AND THE WALK STOPS WHERE THE WHEAT DOES. The Mill
+                        # waives the spending and not the holding, so with a Mill or without one
+                        # the sequences are walked as far as the wheat the hand holds -- and then
+                        # once more as far as its silver would carry them, where a Bank is in
+                        # hand, for the sequences only the Bank can reach. Two walks and not
+                        # one so that the turns come in the order they always have.
+                        reaches = [held.wheat]
+                        if the_bank is not None and held.silver > 0:
+                            reaches.append(held.wheat + held.silver)
+                        for reach in reaches:
+                            walker = _player_state_with_wheat_delta(
+                                seat_in_hand, wheat_delta=reach - held.wheat
                             )
-
-                    # AND A MILL HIRED THIS TURN WAIVES THIS TURN'S WHEAT, which is why its seed is
-                    # the only one that does not ask whether the Mill is owned.
-                    for hire_option in _hire_payment_options_with_free_variant(
-                        state_for_turn,
-                        config,
-                        source=mill_source,
-                        player_state=player_state,
-                    ):
-                        hired_seat = _player_state_with_wheat_delta(
-                            player_state,
-                            wheat_delta=-_hire_wheat_cost(hire_option.source),
-                        )
-                        if hired_seat is not None:
-                            seeds.append(
-                                _OrdinationSeed(
-                                    player_state=hired_seat,
-                                    mill_active=True,
-                                    spans=spans,
-                                    hired_building_id="mill",
-                                    option=hire_option,
-                                )
-                            )
-
-                    for seed in seeds:
-                        hired_source = None if seed.option is None else seed.option.source
-                        for max_steps in seed.spans:
-                            for step_sequence in legal_ordination_step_sequences(
-                                seed.player_state,
-                                max_steps=max_steps,
-                            ):
-                                # THE BONUS SPAN IS ONLY THE STEP BEYOND THE DUTY VALUE. It is
-                                # enumerated to one more than the plain span and so holds every
-                                # shorter sequence as well, which the plain span has already
-                                # offered -- `add_if_new` would absorb them, and a seed that
-                                # offers no plain turn has nothing to absorb them against.
-                                if max_steps > duty_value and len(step_sequence) <= duty_value:
-                                    continue
-                                required_wheat = _ordination_wheat_cost(
-                                    len(step_sequence),
-                                    mill_active=seed.mill_active,
-                                )
-                                action = FullTurnAction(
-                                    origin=origin,
-                                    route=route,
-                                    selected_duty=duty_position,
-                                    resolution=TurnResolutionType.ORDINATION,
-                                    ordination_steps=step_sequence,
-                                    hired_building_id=seed.hired_building_id,
-                                    hired_building_source=(
-                                        None
-                                        if seed.option is None
-                                        else _hired_building_source_label(seed.option.source)
-                                    ),
-                                )
-                                if seed.option is not None:
-                                    action = _with_hire_payment_fields(
-                                        action,
-                                        option=seed.option,
-                                    )
-                                if seed.offers_the_turn:
-                                    if not _can_afford_resolution_costs(
-                                        player_state,
-                                        required_silver=silver_cost,
-                                        required_wheat=required_wheat,
-                                        hired_source=hired_source,
-                                    ):
+                            if walker is None:
+                                continue
+                            for max_steps in hand.spans:
+                                for step_sequence in legal_ordination_step_sequences(
+                                    walker,
+                                    max_steps=max_steps,
+                                ):
+                                    # THE BONUS SPAN IS ONLY THE STEP BEYOND THE DUTY VALUE. It
+                                    # is walked to one more than the plain span and so holds
+                                    # every shorter sequence as well, which the plain span has
+                                    # already offered.
+                                    if max_steps > duty_value and len(step_sequence) <= duty_value:
                                         continue
-                                    actions.add_if_new(action)
-                                _append_bank_payment_variants_for_action(
-                                    action=action,
-                                    state_for_action=state_for_turn,
-                                    required_silver=silver_cost,
-                                    # THE BANK IS OFFERED AGAINST EVERY WHEAT THE DUTY NAMES, and
-                                    # not just the part a Mill leaves behind, because the Bank is
-                                    # applied first and the Mill discounts what is still shown.
-                                    # Asking for the stated number here also makes this check the
-                                    # holding rule exactly: what is left after the silver is what
-                                    # the seat has to show, which is what the validator demands.
-                                    required_wheat=len(step_sequence),
-                                    hired_source=hired_source,
-                                    wheat_a_mill_would_waive=(
-                                        mill_wheat_waiver(len(step_sequence))
-                                        if seed.mill_active
-                                        else 0
-                                    ),
-                                )
+                                    if reach > held.wheat and len(step_sequence) <= held.wheat:
+                                        continue
+                                    for cost in ways_to_pay(
+                                        held,
+                                        wheat=len(step_sequence),
+                                        tile_silver=silver_cost,
+                                        mill=hand.mill,
+                                        bank=the_bank is not None,
+                                    ):
+                                        # A MILL IS HIRED FOR WHAT IT WAIVES. Where the Bank has
+                                        # bought every wheat there is nothing left to show, and
+                                        # a turn read back refuses the hire for the same reason.
+                                        if hired_mill and not cost.waived_wheat:
+                                            continue
+                                        action = FullTurnAction(
+                                            origin=origin,
+                                            route=route,
+                                            selected_duty=duty_position,
+                                            resolution=TurnResolutionType.ORDINATION,
+                                            ordination_steps=step_sequence,
+                                        )
+                                        if hand.hired is not None:
+                                            action = _with_action_hire(
+                                                action,
+                                                building_id=hand.hired_building_id,
+                                                source=hand.hired,
+                                            )
+                                        actions.add_if_new(
+                                            _with_the_banks_payment(action, cost, bank=the_bank)
+                                        )
                 elif TurnResolutionType.TAXATION in category_actions:
                     strength = _taxation_duty_strength_for_position(
                         state,
@@ -2366,7 +2233,7 @@ def _legal_full_turn_actions_for_state(
                 # AND NO SECOND SPELLING OF A HIRE PAID IN SILVER. The Bank's substitution on a
                 # hire fee is recorded where every other hire payment is recorded, in
                 # `hire_payments`, and is offered beside the Merchant's resource by
-                # `_hire_payment_options_with_free_variant`. There used to be a second pass here
+                # `_hire_payment_states`. There used to be a second pass here
                 # that wrapped the same hire in `bank_payment_*` fields instead, which reached
                 # seven buildings -- the seven whose hire an action happens to carry -- and left
                 # the other fifteen unable to be paid for in silver at all. The fields that
@@ -5538,30 +5405,6 @@ def _the_banks_transaction_is_spent(state: GameState) -> bool:
     )
 
 
-def _the_banks_own_market_hire_resource(state: GameState) -> str | None:
-    """What this turn paid the supply to hire its Bank, when that is how it got one.
-
-    A BANK BOUGHT WITH THE RESOURCE IT THEN REPLACES HAS SOLD THE SEAT NOTHING. The fee it pays
-    for itself and the fee it then settles are the same size and the same coin, so the turn hands
-    over that resource either way and hands over silver on top -- strictly poorer than the twin
-    that simply pays the fee. The old hire wrote both halves onto one action and could compare
-    them in place; the hire is a committed step now, so the comparison reads the step's own hire
-    event instead. Only a market hire counts: hiring from another player also moves THEIR
-    resources, which is a difference and not a waste.
-    """
-    for event in state.turn_progress.events:
-        if event.event_type is not EventType.BUILDING_HIRED:
-            continue
-        details = dict(event.details)
-        if details.get("building_id") != _BUILDING_BANK:
-            continue
-        if details.get("payee") != "bank":
-            return None
-        resource = details.get("resource")
-        return None if resource in (None, "none") else str(resource)
-    return None
-
-
 def _bank_source_available_this_turn(
     state: GameState,
     config: GameConfig,
@@ -5624,11 +5467,15 @@ def _the_banks_silver_pays_this_hire(
     buildings. A fee already owed in silver has nothing to replace. A cornucopia fee already
     offers silver among the resources the payer may pick. And the Bank cannot pay to hire itself,
     because the substitution it would spend is the one the hire is meant to bring.
+
+    THERE USED TO BE A FOURTH, AND IT WAS A JUDGEMENT AND NOT A FACT ABOUT THE FEE. A Bank hired
+    at the market for a wheat was not let pay a wheat fee, because the seat that did that has
+    handed over the wheat and a silver where the wheat alone would have done. True, and by then
+    the Bank is hired: what the seat may do with it is asked of the position as it stands. A
+    payment that is legal and unwise is the search's to leave, not the rules' to refuse -- ruled
+    28 December 2026, and see section 7 of docs/architecture/search_and_pruning_model.md.
     """
     if not _fee_the_banks_silver_could_replace(source, building_id=building_id):
-        return False
-    if _the_banks_own_market_hire_resource(state) == source.hire_resource:
-        # DOMINATED, AND NOT OFFERED. See `_the_banks_own_market_hire_resource`.
         return False
     return (
         (
@@ -6090,32 +5937,6 @@ def _legal_brewery_conversion_options(
     return tuple(options)
 
 
-def _costs_with_bank_substitution(
-    *,
-    required_stone: int = 0,
-    required_silver: int = 0,
-    required_wheat: int = 0,
-    required_piety: int = 0,
-    replaced_resource: str | None = None,
-    silver_amount: int = 0,
-) -> tuple[int, int, int, int]:
-    """What is owed in each resource once the Bank's silver has stood in for one of them.
-
-    THE SUM IS `pilgrim.rules.payment.price`, and this is its four figures in the order the list
-    of offers reads them: stone, silver, the wheat still to show, piety. No Mill is asked here;
-    the offers ask about one separately.
-    """
-    cost = price(
-        stone=required_stone,
-        wheat=required_wheat,
-        piety=required_piety,
-        tile_silver=required_silver,
-        bank_resource=replaced_resource,
-        bank_silver=silver_amount,
-    )
-    return cost.stone, cost.silver, cost.shown_wheat, cost.piety
-
-
 def _legal_hire_payment_options(
     *,
     source: BuildingAbilitySource,
@@ -6308,61 +6129,6 @@ def hire_payment_resources(
     return tuple(resources)
 
 
-def _hire_payment_options_with_free_variant(
-    state: GameState,
-    config: GameConfig,
-    *,
-    source: BuildingAbilitySource,
-    player_state: PlayerState,
-) -> tuple[_HirePaymentOption, ...]:
-    """The ways one action-carried hire may be paid for, the Wagon Yard's among them.
-
-    `_hire_payment_states` answers this for the hires that arrive as committed steps, and for the
-    sow's routes, by handing back a state per payment. The hires an action carries on
-    `hired_building_id` are enumerated as OPTIONS instead -- a resource and the source resolved to
-    expect it -- because the turn that carries them has to weigh each payment against what the
-    duty itself costs. Same question, two shapes; this is the second one.
-
-    THE FREE OPTION COMES FIRST AND IT IS NOT A PAYMENT. It names no resource and its source
-    costs nothing, so `_can_afford_resolution_costs` and `_hire_wheat_cost` add nothing for it --
-    which is how a seat holding one wheat can give that wheat in alms AND hire the Mill.
-    """
-    options: list[_HirePaymentOption] = []
-    if _activation_is_free_with_wagon_yard(
-        state,
-        config,
-        building_id=source.building_key,
-        source=source,
-    ):
-        options.append(
-            _HirePaymentOption(
-                resource=None,
-                source=_source_hired_for_free_wagon_yard(source),
-            )
-        )
-    if source.bank_hire_enabler is None and _the_banks_silver_pays_this_hire(
-        state,
-        config,
-        building_id=source.building_key,
-        source=source,
-    ):
-        # THE SAME SECOND COIN THE STEPS ARE OFFERED, offered here in the other shape. It is a
-        # payment like the others and names its resource, which is what keeps
-        # `_can_afford_resolution_costs` honest about the silver an action will have left.
-        options.append(
-            _HirePaymentOption(
-                resource=_RESOURCE_SILVER,
-                source=_source_hired_with_the_banks_silver(source),
-                chosen=True,
-            )
-        )
-    if _is_hired_source(source) and source.usable:
-        options.extend(
-            _legal_hire_payment_options(source=source, player_state=player_state)
-        )
-    return tuple(options)
-
-
 def _hire_payment_source_variants(
     source: BuildingAbilitySource,
     player_state: PlayerState | None = None,
@@ -6463,13 +6229,80 @@ def _hire_payment_states(
     return tuple(pairs)
 
 
-def _with_hire_payment_fields(
+def _action_hire_states(
+    state: GameState,
+    config: GameConfig,
+    *,
+    building_key: str,
+) -> tuple[tuple[BuildingAbilitySource, GameState], ...]:
+    """The ways a duty action may hire this building, each with the position its fee leaves.
+
+    THE SAME SHAPE A COMMITTED STEP HAS ALWAYS HAD. `_hire_payment_states` pairs each way of
+    settling a hire -- the Merchant's resource, the Wagon Yard's free hire, the Bank's silver --
+    with the state after it: the stock that is left, the Wagon Yard spent, the Bank's transaction
+    recorded. Whatever the action then costs is asked of that state, so every pair of buildings
+    comes free and none has to be written.
+
+    THE HIRES AN ACTION CARRIES USED TO BE OPTIONS WITH NO STATE BEHIND THEM, weighed against the
+    duty's cost by hand in each duty. That is where a fee and a duty were both paid in the Bank's
+    silver, and where a hire the Wagon Yard freed could not pay with the Bank at all. Measured by
+    tools/audits/offered_against_accepted.py; ruled 27 and 28 December 2026.
+
+    Nothing is handed back for a building the seat holds, or one that cannot be hired here:
+    `_hire_payment_states` passes those through as they are, and they are not hires.
+    """
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=state.active_player,
+        building_key=building_key,
+    )
+    return tuple(
+        (hired, after_hire)
+        for hired, after_hire in _hire_payment_states(state, config, source)
+        if _is_hired_source(hired)
+    )
+
+
+def _with_action_hire(
     action: FullTurnAction,
     *,
-    option: _HirePaymentOption,
+    building_id: str | None,
+    source: BuildingAbilitySource,
 ) -> FullTurnAction:
-    """Stamp one hire payment onto a constructed action."""
-    return _with_hire_payment_for_source(action, source=option.source)
+    """Write the building an action hires, and how the hire was settled, onto the action."""
+    return _with_hire_payment_for_source(
+        replace(
+            action,
+            hired_building_id=building_id,
+            hired_building_source=_hired_building_source_label(source),
+        ),
+        source=source,
+    )
+
+
+def _with_the_banks_payment(
+    action: FullTurnAction,
+    cost: Price,
+    *,
+    bank: BuildingAbilitySource | None,
+) -> FullTurnAction:
+    """Write the Bank's share of a price onto the action, where it has one.
+
+    A BANK HIRED BY A STEP IS NAMED BY NO SOURCE HERE, because the step named it; an owned one
+    says so. Those are the two a duty's cost may be paid from.
+    """
+    if cost.bank_resource is None or bank is None:
+        return action
+    return replace(
+        action,
+        bank_payment_building_id=_BUILDING_BANK,
+        bank_payment_building_source=(
+            "own_active" if bank.source_type == "own_active" else None
+        ),
+        bank_payment_replaced_resource=cost.bank_resource,
+        bank_payment_silver_amount=cost.bank_silver,
+    )
 
 
 def _with_hire_payment_for_source(
@@ -6645,139 +6478,6 @@ def _validate_hire_payments_for_action(
         raise TransitionValidationError(message)
 
 
-def _bank_silver_buys_a_move_the_mill_would_have_waived(
-    *,
-    option: _BankPaymentOption,
-    required_wheat: int,
-    wheat_a_mill_would_waive: int,
-) -> bool:
-    """Refuse silver spent on wheat the Mill was going to waive and the seat could have shown.
-
-    THE BANK IS APPLIED BEFORE THE MILL, so the silver reduces the wheat the seat has to SHOW,
-    and the Mill then discounts whatever is still shown. That order is what stops a Mill being a
-    liability -- but taken without a limit it would also offer a seat silver it has no reason to
-    spend: paying a coin for a move the Mill was going to waive anyway, out of grain the seat is
-    holding in its hand.
-
-    SO THE LIMIT IS THE GRAIN ON THE TABLE. Silver is worth spending for a move the seat cannot
-    show the wheat for, or for a move past the two the Mill covers. It is never worth spending
-    for a move the Mill would have waived out of wheat the seat has. That is exactly the case
-    below, and it is refused by name rather than left to pruning, because an offer a player would
-    never take is a worse answer than no offer at all.
-    """
-    if wheat_a_mill_would_waive <= 0:
-        return False
-    wheat_the_seat_must_show = required_wheat - option.silver_amount
-    held = option.state.player_state(option.state.active_player).resources.wheat
-    return wheat_the_seat_must_show < min(wheat_a_mill_would_waive, held)
-
-
-def _legal_bank_payment_options_for_action(
-    *,
-    state: GameState,
-    config: GameConfig,
-    source: BuildingAbilitySource,
-    required_stone: int = 0,
-    required_silver: int = 0,
-    required_wheat: int = 0,
-    required_piety: int = 0,
-    hired_source: BuildingAbilitySource | None = None,
-) -> tuple[_BankPaymentOption, ...]:
-    costs = {
-        "stone": max(0, required_stone),
-        "wheat": max(0, required_wheat),
-        "piety": max(0, required_piety),
-    }
-    substituted_costs = costs
-    affordability_hired_source = hired_source
-
-    if max(substituted_costs.values(), default=0) <= 0:
-        return ()
-
-    substitutions: list[_BankPaymentOption] = []
-    for replaced_resource, required_amount in substituted_costs.items():
-        if required_amount <= 0:
-            continue
-        player_state = state.player_state(state.active_player)
-        max_substitution = min(required_amount, player_state.resources.silver)
-        for silver_amount in range(1, max_substitution + 1):
-            (
-                adjusted_stone,
-                adjusted_silver,
-                adjusted_wheat,
-                adjusted_piety,
-            ) = _costs_with_bank_substitution(
-                required_stone=costs.get("stone", 0),
-                required_silver=required_silver,
-                required_wheat=costs.get("wheat", 0),
-                required_piety=costs.get("piety", 0),
-                replaced_resource=replaced_resource,
-                silver_amount=silver_amount,
-            )
-            if not _can_afford_resolution_costs(
-                player_state,
-                required_stone=adjusted_stone,
-                required_silver=adjusted_silver,
-                required_wheat=adjusted_wheat,
-                required_piety=adjusted_piety,
-                hired_source=affordability_hired_source,
-            ):
-                continue
-            substitutions.append(
-                _BankPaymentOption(
-                    state=state,
-                    building_id=_BUILDING_BANK,
-                    source=source,
-                    replaced_resource=replaced_resource,
-                    silver_amount=silver_amount,
-                )
-            )
-
-    return tuple(substitutions)
-
-
-def _paid_market_bank_hire_is_dominated_by_no_bank_twin(
-    *,
-    action: FullTurnAction,
-    option: _BankPaymentOption,
-) -> bool:
-    """Whether this paid Bank option can only make its no-Bank twin poorer.
-
-    This deliberately compares one Bank option to the same action before its Bank fields are
-    attached; it is not a general action-dominance search.  A market hire pays the supply, so the
-    Bank-only difference is its own resource payment and the resource it replaces.  Opponent
-    hires are excluded because their payment also changes the opponent's resources.
-    """
-    if action.bank_payment_building_id is not None:
-        return False
-    hire_resource = _the_banks_own_market_hire_resource(option.state)
-    return hire_resource is not None and hire_resource == option.replaced_resource
-
-
-def _bank_payment_source_variants(
-    state: GameState,
-    config: GameConfig,
-) -> tuple[tuple[BuildingAbilitySource, GameState], ...]:
-    """The Bank this turn may still spend a substitution from, paired with the state it is in.
-
-    IT NEVER HIRES ONE OF ITS OWN ANY MORE. An action that wanted a Bank it did not own used to
-    hire one inline, in the same fields that recorded the substitution. That was the only way in
-    while a hired Bank could pay for nothing but the costs of the action that hired it. It is now
-    one of two ways, because `_legal_modifier_building_hire_steps` offers the paid hire as a
-    committed step -- and two ways into one building is two spellings of one turn, which is what
-    the offer sheet exists to catch. The step is the one that was kept: it is in every window, so
-    it reaches the hires an action is too late for.
-
-    ONE TRANSACTION, AND A COMMITTED STEP MAY ALREADY HAVE SPENT IT. A hire fee paid in the
-    Bank's silver spends the same allowance a duty cost would, so a turn that took one has none
-    left for the other.
-    """
-    source = _bank_source_available_this_turn(state, config)
-    if source is None:
-        return ()
-    return ((source, state),)
-
-
 def _legal_guild_activation_sources(
     state: GameState,
     config: GameConfig,
@@ -6913,32 +6613,6 @@ def _wagon_yard_target_sources_for_building(
     return tuple(sources)
 
 
-def _is_bank_modifier_eligible_action(action: FullTurnAction) -> bool:
-    """Whether a duty's own cost on this turn may still be paid with the Bank.
-
-    TWO THINGS. A turn that already names a Bank payment has had its substitution. And a turn
-    whose own action building -- a Mill, an Infirmary -- the Wagon Yard hired free is left as it
-    was: that pairing has not been ruled on and is not changed here. A ROUTE building hired free
-    does not come through this at all; its fields go on after the duty's turns are made, and the
-    ruling that the Bank pays on any walk covers it however the building came to hand.
-
-    IT USED TO LIST SEVEN MORE FIELDS: the route buildings', the Scriptorium's and the Customs
-    House's. None of them could be set when this is asked -- a route's fields go on after the
-    duty's turns are made, and the passive buildings are stamped after the whole enumeration --
-    so they refused nothing here and read as rules. The refusals that were real lived somewhere
-    else: a flag on the walk, and a pass that ran with the Bank switched off.
-    """
-    return (
-        action.bank_payment_building_id is None
-        and action.bank_payment_building_source is None
-        and action.bank_payment_replaced_resource is None
-        and action.bank_payment_silver_amount is None
-        and action.free_hire_enabler_building_id is None
-        and action.free_hire_target_building_id is None
-        and action.free_hire_target_building_source is None
-    )
-
-
 def _scriptorium_can_affect_action(action: FullTurnAction) -> bool:
     """Return True when Scriptorium can change this action's outcome."""
     return action.resolution not in (
@@ -6988,30 +6662,6 @@ def _with_customs_house_taxation_fields(
     return updated
 
 
-def _with_bank_payment_fields(
-    action: FullTurnAction,
-    *,
-    option: _BankPaymentOption,
-) -> FullTurnAction:
-    source_label = _own_or_hired_building_source_label(option.source)
-    paid_in_a_prior_step = (
-        _is_hired_source(option.source)
-        and _BUILDING_BANK in option.state.turn_progress.used_buildings
-    )
-    if paid_in_a_prior_step:
-        source_label = None
-    updated = replace(
-        action,
-        bank_payment_building_id=option.building_id,
-        bank_payment_building_source=source_label,
-        bank_payment_replaced_resource=option.replaced_resource,
-        bank_payment_silver_amount=option.silver_amount,
-    )
-    if paid_in_a_prior_step:
-        return updated
-    return _with_hire_payment_for_source(updated, source=option.source)
-
-
 def _legal_action_variants_for_resolution(
     *,
     state: GameState,
@@ -7024,115 +6674,25 @@ def _legal_action_variants_for_resolution(
 ) -> tuple[FullTurnAction, ...]:
     """Return deterministic action variants for one duty-resolution option.
 
-    THE HIRE IS PAID OUT OF WHAT THE DUTY LEAVES, which is why `silver_cost` has to come in here.
-    A turn pays for its own duty first and the hire after, so a seat holding one silver and taking
-    a duty that costs one has nothing left to hire with -- and this enumerator used to offer the
-    hire anyway, by asking the stock rather than what the turn would leave of it. Applying that
-    offer died in the payment with "Resources cannot be negative". Ordination and Allocation have
-    always asked `_can_afford_resolution_costs` the joint question; these four did not.
+    THE TILE'S SILVER IS PAID OUT OF WHAT THE HIRE LEAVES, which is why `silver_cost` has to come
+    in here. A fee is paid when the building is hired and the duty after, so a seat holding one
+    silver, hiring in silver and taking a duty that costs one has nothing left to pay the tile
+    with. Each way of settling the hire comes with the position it leaves -- its fee, the Wagon
+    Yard's free hire or the Bank's silver -- and the tile's silver is asked of that.
     """
+    plain = FullTurnAction(
+        origin=origin,
+        route=route,
+        selected_duty=selected_duty,
+        resolution=resolution,
+    )
     building_key = _SIMPLE_BONUS_BUILDING_BY_ACTION.get(resolution)
     if building_key is None:
-        return (
-            FullTurnAction(
-                origin=origin,
-                route=route,
-                selected_duty=selected_duty,
-                resolution=resolution,
-            ),
-        )
-
-    source = building_ability_source(
-        state,
-        config,
-        acting_player=state.active_player,
-        building_key=building_key,
-    )
-    player_state = state.player_state(state.active_player)
-    hire_options = _hire_payment_options_with_free_variant(
-        state,
-        config,
-        source=source,
-        player_state=player_state,
-    )
-    if hire_options:
-        hire_context = BuildingHireTurnContext()
-        if not can_hire_building_this_turn(hire_context, building_key=building_key):
-            return (
-                FullTurnAction(
-                    origin=origin,
-                    route=route,
-                    selected_duty=selected_duty,
-                    resolution=resolution,
-                ),
-            )
-        hire_context = record_hired_building_this_turn(
-            hire_context,
-            building_key=building_key,
-        )
-        if not validate_hire_sequence_for_turn(hire_context.hired_buildings):
-            return (
-                FullTurnAction(
-                    origin=origin,
-                    route=route,
-                    selected_duty=selected_duty,
-                    resolution=resolution,
-                ),
-            )
-        # AND THE PLAIN ACTION BESIDE THEM, WHICH IS THE WHOLE OF WHAT A HIRE IS.
-        #
-        # THESE FOUR ADD TO AN ACTION AND DO NOT ENABLE IT. `duty_enhancements.py` calls the Well
-        # "+1 wheat" and the Quarry "+1 stone", beside the four entries that raise an effective
-        # duty value -- so Produce Wheat without a Well is a turn, and the seat that does not
-        # want to pay for one is entitled to it.
-        #
-        # IT USED TO BE RETURNED ON EVERY PATH BUT THIS ONE. The hire being unavailable returned
-        # the plain action, an invalid hire sequence returned it, and owning the building active
-        # returned it; only the branch where the hire COULD be made withheld it. So the moment a
-        # Well reached the market the only Produce Wheat on offer was one that hired it, and a
-        # player who meant to produce and keep their stone had no turn to choose.
-        #
-        # MEASURED BEFORE THE CHANGE: 18 of those forced hires in the corpus were paid in a
-        # resource the action does not produce -- two stone for wheat, two silver for wheat -- so
-        # this was not a bundle that merely cancelled out.
-        #
-        # ALLOCATION HAS ALWAYS DONE IT THIS WAY. `append_allocation_hire_variant(None,
-        # hire_building_id=None)` runs before the Infirmary's and the Chapter House's variants,
-        # which is why those two can be declined and these four could not.
-        plain = FullTurnAction(
-            origin=origin,
-            route=route,
-            selected_duty=selected_duty,
-            resolution=resolution,
-        )
-        return (plain,) + tuple(
-            _with_hire_payment_fields(
-                FullTurnAction(
-                    origin=origin,
-                    route=route,
-                    selected_duty=selected_duty,
-                    resolution=resolution,
-                    hired_building_id=hire_context.hired_buildings[0],
-                    hired_building_source=_hired_building_source_label(hire_option.source),
-                ),
-                option=hire_option,
-            )
-            for hire_option in hire_options
-            if _can_afford_resolution_costs(
-                player_state,
-                required_silver=silver_cost,
-                hired_source=hire_option.source,
-            )
-        )
-
-    # own_active uses the free source without a dedicated hire suffix.
-    return (
-        FullTurnAction(
-            origin=origin,
-            route=route,
-            selected_duty=selected_duty,
-            resolution=resolution,
-        ),
+        return (plain,)
+    return (plain,) + tuple(
+        _with_action_hire(plain, building_id=building_key, source=hired)
+        for hired, after_hire in _action_hire_states(state, config, building_key=building_key)
+        if after_hire.player_state(state.active_player).resources.silver >= silver_cost
     )
 
 
@@ -8784,20 +8344,6 @@ def _refuse_a_mill_waiver_the_seat_cannot_hold(
             "%s names %d wheat with a Mill, and the seat holds %d: the Mill waives spending it, "
             "not holding it." % (what, held_required, player_state.resources.wheat)
         )
-
-
-def _ordination_wheat_cost(step_count: int, *, mill_active: bool) -> int:
-    if step_count < 0:
-        raise ValueError("step_count cannot be negative.")
-    return price(wheat=step_count, mill=mill_active).wheat
-
-
-def _hire_wheat_cost(source: BuildingAbilitySource) -> int:
-    if not _is_hired_source(source):
-        return 0
-    if source.hire_resource == "wheat":
-        return source.hire_cost
-    return 0
 
 
 def _player_state_with_wheat_delta(player_state, *, wheat_delta: int):

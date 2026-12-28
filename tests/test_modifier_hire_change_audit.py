@@ -76,9 +76,16 @@ def test_manifest_records_the_reviewed_modifier_hire_scope() -> None:
                 # -- every corpus position holding a Bank it can pay for.
                 "standalone_step_scenarios": 9,
                 "after_commit": {
-                    "full_turn_action_count": 85,
+                    # AND 85 TO 110 WHEN A BANK HIRED IN A COIN WAS LET PAY IN THAT COIN. Twenty
+                    # five more turns behind the step, every one a route building's fee in the
+                    # Bank's silver where the Bank was hired at the market in the resource the
+                    # fee is owed in. That was refused as never worth doing, which is a
+                    # judgement about a turn and not a rule about a payment: ruled 28 December
+                    # 2026. They fall among the turns that do not use the effect because this
+                    # audit reads the effect off a duty's own cost, and a fee is a hire payment.
+                    "full_turn_action_count": 110,
                     "uses_effect_count": 24,
-                    "does_not_use_effect_count": 61,
+                    "does_not_use_effect_count": 86,
                 },
                 "inline_hire_and_use_exists": False,
                 "removal_safe": False,

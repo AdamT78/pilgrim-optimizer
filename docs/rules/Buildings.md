@@ -446,9 +446,11 @@ Beside other buildings (ruled 27 and 28 December 2026):
   Infirmary) the Wagon Yard hired free may pay with the Bank
 - a hire's fee is paid at the moment of hiring, before the action, and no payment is delayed:
   a fee cannot come out of what the action then earns
-- not built yet: the engine does not offer that turn, nor three others the ruling allows.
-  `tests/test_offered_against_accepted.py` holds how many, and "The Bank: what is left, in
-  order" in `ui/board_v2/docs/buildings_brief.md` holds the order they are closed in
+- a Bank hired at the market for a resource may pay in that resource. It is a wheat and a
+  silver where a wheat would have done, when it pays no more than its own fee, and it is the
+  seat's to do: what a hired Bank may pay is asked of the position as it stands
+- all of it is built. `tests/test_what_is_accepted_is_offered.py` holds the turns, and
+  `tests/test_offered_against_accepted.py` that what the engine offers and what it accepts agree
 
 Current legal-generation scope:
 
@@ -497,7 +499,7 @@ The gate is `_resolved_bank_payment_for_action`, which admits `ORDINATION`,
 | Building | Fee | Reached | How it stands |
 |---|---|---|---|
 | all twenty hireable buildings | 1, the Merchant's resource | yes | every fee a turn can owe, in all three windows, recorded in `hire_payments` rather than in `bank_payment_*` |
-| the Bank itself | 1 | no | a market Bank bought with the very coin it would replace is refused by name |
+| the Bank itself | 1 | no | the Bank cannot pay to hire itself: the substitution it would spend is the one the hire brings |
 | Reliquary | -- | -- | no turn and no step reaches it, whoever pays |
 | Wagon Yard | -- | -- | paying a fee to borrow the building that removes fees is dominated |
 | Confession Box | 1 | no | hired outside anybody's turn; the round end takes the named resource and no building changes that |

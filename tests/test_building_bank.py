@@ -11,9 +11,9 @@ from pilgrim.model.enums import EventType, PlayerId, TurnResolutionType
 from pilgrim.rules import transition
 from pilgrim.rules.buildings import building_ability_source
 from pilgrim.rules.merchant import taxation_board_position
+from pilgrim.rules.payment import price
 from pilgrim.rules.transition import (
     TransitionValidationError,
-    _costs_with_bank_substitution,
     apply_action,
     apply_turn_step,
     legal_actions,
@@ -375,32 +375,26 @@ def test_hired_market_bank_construct_substitution_is_reachable_with_the_hire_in_
 
 
 def test_bank_helper_supports_one_resource_type_substitution_including_piety() -> None:
-    wheat_sub = _costs_with_bank_substitution(
-        required_stone=1,
-        required_wheat=2,
-        replaced_resource="wheat",
-        silver_amount=2,
-    )
-    stone_sub = _costs_with_bank_substitution(
-        required_stone=1,
-        required_wheat=2,
-        replaced_resource="stone",
-        silver_amount=1,
-    )
-    piety_sub = _costs_with_bank_substitution(
-        required_piety=2,
-        replaced_resource="piety",
-        silver_amount=1,
-    )
+    """The same four sums, asked of the one price the engine has now.
+
+    THIS USED TO ASK `_costs_with_bank_substitution`, the offers' own copy of the arithmetic. The
+    offers ask `pilgrim.rules.payment` since they were moved onto it and the copy is gone; what
+    is owed in each resource after the Bank's silver is read off the price in the same order --
+    stone, silver, the wheat still to show, piety.
+    """
+
+    def owed(**named) -> tuple[int, int, int, int]:
+        cost = price(**named)
+        return (cost.stone, cost.silver, cost.shown_wheat, cost.piety)
+
+    wheat_sub = owed(stone=1, wheat=2, bank_resource="wheat", bank_silver=2)
+    stone_sub = owed(stone=1, wheat=2, bank_resource="stone", bank_silver=1)
+    piety_sub = owed(piety=2, bank_resource="piety", bank_silver=1)
     assert wheat_sub == (1, 2, 0, 0)
     assert stone_sub == (0, 1, 2, 0)
     assert piety_sub == (0, 1, 0, 1)
     with pytest.raises(ValueError, match="exceeds required stone"):
-        _costs_with_bank_substitution(
-            required_stone=1,
-            replaced_resource="stone",
-            silver_amount=2,
-        )
+        owed(stone=1, bank_resource="stone", bank_silver=2)
 
 
 def test_bank_variants_only_exist_for_supported_payment_resolutions() -> None:
@@ -593,10 +587,17 @@ def test_the_paid_bank_hire_is_a_step_and_nothing_hires_a_bank_inline() -> None:
         "kogge_hire_opponent_city_to_west_001.json",
     ),
 )
-def test_a_market_bank_bought_with_the_coin_it_would_replace_is_not_offered(
+def test_a_market_bank_bought_with_the_coin_it_would_replace_may_still_pay_in_it(
     scenario_name: str,
 ) -> None:
-    """The two Kogge lines are each worse than their surviving no-Bank twin.
+    """The two Kogge lines are each worse than their no-Bank twin, and are offered all the same.
+
+    IT WAS REFUSED, AND THE REFUSAL WAS A JUDGEMENT AND NOT A RULE. Ruled 28 December 2026: the
+    Bank is a substitution used once a turn, and how the seat came by it is not a fact about what
+    it may pay. A Bank already hired is asked of the position as it stands, where silver for the
+    Mill's fee is a legal payment and the other choice is the seat's last wheat. That the whole
+    turn is dearer than never hiring the Bank is still true, is still measured below, and is the
+    search's to act on: section 7 of docs/architecture/search_and_pruning_model.md.
 
     THE SEAT IS GIVEN A SECOND WHEAT HERE AND NOT IN THE FIXTURE, because the fixture is about
     Kogge routes and a dozen other guards read it. One wheat pays for the Mill, which the Merchant
@@ -604,11 +605,9 @@ def test_a_market_bank_bought_with_the_coin_it_would_replace_is_not_offered(
     and not the holding of it, so a seat holding one has nothing left to give once the hire is
     paid, and the twin this is about stops existing.
 
-    THE WASTE IS THE SAME SHAPE IT ALWAYS WAS, in a different place. The Bank is hired here for
-    one wheat and the only thing its silver could then settle is the Mill's fee, which is also
-    one wheat -- so the turn pays the wheat either way and pays a silver on top. It used to be
-    one action naming both halves and refused there; it is a committed step and then an action
-    now, and `_the_banks_own_market_hire_resource` is what still refuses it.
+    THE WASTE IS THE SAME SHAPE IT ALWAYS WAS. The Bank is hired here for one wheat and the only
+    thing its silver could then settle is the Mill's fee, which is also one wheat -- so the turn
+    pays the wheat either way and pays a silver on top.
     """
     scenario = load_scenario(f"scenarios/{scenario_name}")
     seat = scenario.state.player_state(PlayerId.PLAYER_ONE)
@@ -643,24 +642,44 @@ def test_a_market_bank_bought_with_the_coin_it_would_replace_is_not_offered(
         for action in legal_actions(state_after_hire, scenario.config)
         if isinstance(action, FullTurnAction)
     ]
-    assert not [
+    in_silver = [
         action
         for action in behind_the_step
         if dict(action.hire_payments).get("mill") == "silver"
+        and action.alms_payment_silver == twin.alms_payment_silver
+        and action.alms_payment_wheat == twin.alms_payment_wheat
+        and (action.origin, action.route) == (twin.origin, twin.route)
     ]
-    assert not [
-        action for action in behind_the_step if action.bank_payment_building_id is not None
-    ]
+    assert len(in_silver) == 1, "the Mill's fee in the Bank's silver, behind the step"
+    # AND A DUTY'S OWN COST THE SAME WAY: an ordination's wheat in silver, from the Bank a wheat
+    # hired. That was refused too, and is the same ruling.
+    banked = [action for action in behind_the_step if action.bank_payment_building_id is not None]
+    assert banked and all(
+        action.resolution is TurnResolutionType.ORDINATION
+        and action.bank_payment_replaced_resource == "wheat"
+        for action in banked
+    )
 
     before = state.player_state(PlayerId.PLAYER_ONE).resources
-    twin_after = apply_action(state, twin, scenario.config).state.player_state(
-        PlayerId.PLAYER_ONE
-    ).resources
-    twin_spend = {
-        resource: getattr(before, resource) - getattr(twin_after, resource)
-        for resource in ("stone", "silver", "wheat")
+
+    def spent(after_state) -> dict[str, int]:
+        after = after_state.player_state(PlayerId.PLAYER_ONE).resources
+        return {
+            resource: getattr(before, resource) - getattr(after, resource)
+            for resource in ("stone", "silver", "wheat")
+        }
+
+    assert spent(apply_action(state, twin, scenario.config).state) == {
+        "stone": 0,
+        "silver": 0,
+        "wheat": 1,
     }
-    assert twin_spend == {"stone": 0, "silver": 0, "wheat": 1}
+    # THE SAME GIFT BY WAY OF THE BANK: its wheat, and a silver for the Mill on top.
+    assert spent(apply_action(state_after_hire, in_silver[0], scenario.config).state) == {
+        "stone": 0,
+        "silver": 1,
+        "wheat": 1,
+    }
 
 
 def test_paid_market_bank_hire_with_a_different_resource_remains_a_real_trade() -> None:

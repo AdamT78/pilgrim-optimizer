@@ -16,9 +16,14 @@ asks whether the two halves of the engine say the same thing.
 
 EVERY DIFFERENCE HAS A NAME OR THE RUN SAYS SO. Each one is sorted into a kind below, and a
 difference that fits none of them is reported as NOT NAMED with what it was -- which is the
-outcome this exists for. The kinds are faults, written down so that closing one moves a figure;
-see "The Bank: what is left, in order" in ui/board_v2/docs/buildings_brief.md for the order they
-are to be closed in.
+outcome this exists for. The kinds are faults, written down so that closing one moved a figure.
+
+ALL NINE ARE CLOSED, and a run that finds one has found it coming back. They were found on 28
+December 2026 and closed in the order "The Bank: what is left, in order" gives in
+ui/board_v2/docs/buildings_brief.md: what was accepted and never offered is refused, and what
+was accepted and should have been offered is. What a run still counts is what is left out on
+purpose -- a payment that another on offer beats outright, which is silver for a wheat the Mill
+was going to waive.
 
 IT READS THE ENGINE AND CHANGES NOTHING. The positions are made here out of the one full board
 the repository keeps for the Bank and are written to a temporary folder, not to the tree.
