@@ -1597,7 +1597,14 @@ LINES = {
     "step_buy_piety": "buy piety",
     "step_sell_piety": "sell piety",
     "step_sell_wheat_for_silver": "sell wheat for silver",
-    "bankCovers": "The Bank's silver pays for this hire",
+    # WHAT THE BANK'S HOLDER READS ON ITS CARD, in the place every other card of theirs says
+    # "free to use". The corner is empty -- the Bank is paid with on the player's own counters --
+    # so the card says where.
+    "paidOnCounters": "Yours \u2014 press silver on your board to pay with it",
+    # AND WHAT A TURN STILL OWES, at the end of its line: how many, and of what. It is what a
+    # dark confirm is waiting for where a seat is short of the stock a turn names and holds a
+    # Bank, and it stands where the cost will stand once it is paid.
+    "bankShort": "\u00b7 %s %s short: press silver to pay it with the Bank",
     # AND THE BOX THE ENGINE HAS NO ACTION FOR. Build Roads carries a null engineAction on
     # both of its boxes because the map is not implemented, so a turn resolving it cannot
     # be matched to anything the engine offered. Saying so beats a confirm that stays dark
@@ -1915,6 +1922,12 @@ def art_slots() -> dict:
 # engine and fails here if the two ever differ.
 ROUTE_BUILDINGS: tuple[str, str] = ("cloisters", "kogge")
 
+# AND WHICH BUILDINGS ARE PAID WITH ON THE PLAYER'S OWN COUNTERS, which is the Bank. Its holder's
+# corner carries no mark -- silver is pressed where every other payment is -- and the page needs
+# the list to leave that corner empty. Spelled here for the reason above and held to the engine's
+# COUNTER_PAID_BUILDING_IDS by `test_the_buildings_paid_with_on_the_counters_are_the_engines_own`.
+COUNTER_BUILDINGS: tuple[str, ...] = ("bank",)
+
 
 def as_dict() -> dict:
     """Everything the page needs, as one JSON-able object.
@@ -2065,6 +2078,8 @@ def as_dict() -> dict:
         # one the seat has not hired, and a list spelled on the page would be a second opinion
         # about a thing `pilgrim/rules/buildings.py` already names.
         "routeBuildings": list(ROUTE_BUILDINGS),
+        # AND WHICH ARE PAID WITH ON THE COUNTERS, carried the same way and for the same reason.
+        "counterBuildings": list(COUNTER_BUILDINGS),
         "lines": dict(LINES),
     }
 

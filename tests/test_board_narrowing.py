@@ -119,7 +119,7 @@ def _prelude(tmpl: str) -> str:
     is what a control does, and it is this harness's job rather than the filter's.
     """
     return "\n".join([
-        "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
+        "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
         "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
         "         hire: null, pay: {}};",
         "var WALK = {at: null, leaf: null};",
@@ -174,13 +174,12 @@ def _prelude(tmpl: str) -> str:
           S.named = a.donated_building !== null ? a.donated_building : a.built;
           S.named_roads = a.roads || 0;
           // AND THE BUILDINGS WHOSE ABILITIES THE TURN TAKES, which are a press each, plus the
-          // Bank's silver and the hire it covers.
+          // Bank's silver, pressed on the counters a coin at a time.
           S.used = {};
           if (a.scriptorium) S.used.scriptorium = true;
           if (a.customs_house) S.used.customs_house = true;
           if (a.wagon_yard && a.wagon_yard[0]) S.used.wagon_yard = true;
           S.bankSilver = (a.bank && a.bank[0]) ? a.bank[2] : 0;
-          S.bankFor = (a.bank && a.bank[0]) ? a.bank[3] : null;
           // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
           // pressing nothing, which is the whole of the live-question rule: the row works out for
           // itself whether that silence can mean "no building" here.
@@ -457,7 +456,7 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
           var one = LIVE_TURN.filter(function(t){ return t.id === %s; })[0], a = one.answers, i;
           function clean(){
             S = {duty: a.tile, slot: "actionA", tithe: a.tithe, tax1: a.tax_i, tax2: [],
-                 named: null, named_roads: 0, used: {}, bankSilver: 0, bankFor: null,
+                 named: null, named_roads: 0, used: {}, bankSilver: 0,
                  alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},
                  steps: a.ordination.slice(), hire: a.hire, pay: {}};
             SAID = {resolution: a.resolution,

@@ -190,11 +190,15 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # every one of them is behind a step that hires a Bank at the market: the fee of whatever is hired
 # next, in the Bank's silver, where it is owed in the coin the Bank was hired in. No saved
 # position offers a turn at its start that it did not offer before.
+#
+# AND ONE POSITION AND ELEVEN TURNS MORE WITH `wagon_yard_infirmary_and_bank_on_a_full_board`,
+# which was written for the board on 28 December 2026 and is in `positions/`: ten ordinations --
+# the free hire and the paid one, a wheat or silver -- and a tithe. Nothing in it is left out.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4641,
+    "positions": 4642,
     "steps offered": 87838,
-    "turns offered": 277136,
+    "turns offered": 277147,
 }
 
 

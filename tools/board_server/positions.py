@@ -170,6 +170,16 @@ THE_POSITIONS: tuple[Position, ...] = (
         "bank", "A Bank, active",
         "Somebody owns a Bank and it is their turn. For showing what the building does.",
         file="bank_on_a_full_board.json", shows="bank"),
+    # THREE BUILDINGS IN ONE TURN, WHICH IS WHAT THIS ONE IS FOR. The Wagon Yard hires the
+    # Infirmary for no fee, the Infirmary buys a second step, and the seat holds one wheat for
+    # two -- so the second is paid in the Bank's silver, on the player's own counters. Asked for
+    # on 28 December 2026 so that the turn could be pressed rather than described.
+    Position(
+        "wagon_yard_infirmary_bank", "A Wagon Yard, an Infirmary and a Bank",
+        "The seat to act owns a Wagon Yard and a Bank, holds one wheat and two silver, and an "
+        "Infirmary is on the market. Take the Infirmary for no fee with the Wagon Yard, Ordain "
+        "twice, and pay the wheat you are short in silver on your own board.",
+        file="wagon_yard_infirmary_and_bank_on_a_full_board.json", shows="wagon_yard"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "

@@ -1119,10 +1119,12 @@ drawn on top of each other, and with the overlap settled the Bank's holder sees 
 press wearing the bolt. Measured again on main: the Bank still has **0** own_active steps, so the
 mark that lights is the turn's question about the card rather than a step on it.
 
-**AND THE BANK'S CORNER IS TO BE EMPTY TOO -- decided 27 December 2026, not yet built.** Paying
-with the Bank moves to the player's own counters, so its holder's card carries no mark and the
-bolt's set becomes Guild, Pulpit, Dormitory, Inquisition, Library and the Wagon Yard. Until that
-is built the holder still sees the ability press wearing the bolt. See the Bank's own list below.
+**AND THE BANK'S CORNER IS EMPTY TOO -- decided 27 December 2026, built 28 December.** Paying
+with the Bank is done on the player's own counters, so its holder's card carries no mark and the
+bolt's set is Guild, Pulpit, Dormitory, Inquisition, Library and the Wagon Yard. Which cards are
+paid with there is `COUNTER_PAID_BUILDING_IDS`, carried to the page as `GEO.counterBuildings`
+and asked by `paidOnCounters`; the holder's card reads "Yours -- press silver on your board to
+pay with it". See step 3 in the Bank's own list below.
 
 **THE WAGON YARD IS WHAT IS LEFT OF THIS SECTION**, exactly as the paragraph above says.
 
@@ -1149,8 +1151,8 @@ paid 2 silver, a Construct paid in silver, a hired Bank, and a hire fee paid in 
 seat also holds the Merchant's resource all commit correctly.
 
 **What is wrong.** Ten things and one leftover. All but 9 and 10 were seen on the board.
-**Rows 1, 2, 9 and 10 are closed** -- see steps 1 and 2 below -- and are kept here so the
-numbers the steps refer to still mean something.
+**Rows 1 to 6, 9 and 10 are closed** -- see steps 1, 2 and 3 below -- and are kept here so the
+numbers the steps refer to still mean something. Rows 7 and 8 are step 4's.
 
 | # | What happens | Where it comes from |
 | --- | --- | --- |
@@ -1165,9 +1167,10 @@ numbers the steps refer to still mean something.
 | 9 | A seat holding the Bank and the Scriptorium loses the Scriptorium on every Bank turn: majority at DV 2 becomes parity at DV 1 | the Scriptorium's pass is enumerated with `allow_bank_modifier=False` |
 | 10 | A turn that walks the Kogge's or the Cloisters' route is never offered the Bank (0 of 103 in a probe), and never carries the Scriptorium either (0 of 1,136) | each eligibility list refuses the other buildings' fields; the cause on the walks is not yet pinned to a line |
 
-The leftover: `bankCoversOnOffer`, `bankCoversAskOf`, `bankCovers` and `S.bankFor` ask which hire
-the silver covers by reading a fourth value of `answers.bank`. The offer sheet publishes three --
-the fourth went when `bank_payment_hired_building_id` did -- so the question is never live.
+The leftover, **gone with step 3**: `bankCoversOnOffer`, `bankCoversAskOf`, `bankCovers` and
+`S.bankFor` asked which hire the silver covers by reading a fourth value of `answers.bank`. The
+offer sheet publishes three -- the fourth went when `bank_payment_hired_building_id` did -- so the
+question was never live.
 
 **Three decisions, 27 December 2026.**
 
@@ -1330,15 +1333,71 @@ clicks, each taken to Confirm and the stock read back.
 | Bank in the market at a wheat fee, 1 wheat and 2 silver | Bank's hire mark, the sow again, Ordain | Ordain does not take | **not reachable**: the wheat hired the Bank, and with none left the board refuses Ordain before it asks about a Bank. Row 4 of the first table, and step 3's |
 
 Nine sequences that worked before read the same and leave the same stock. **Two things the
-board does not do yet, both step 3's.** After the Infirmary's hire mark nothing is live until the
-Bank's bolt has been pressed the right number of times, and the board says nothing about why --
-the press count the counters replace. And the free hire is taken only if the Wagon Yard's mark
-is pressed before the Infirmary's.
+board did not do, both closed by step 3.** After the Infirmary's hire mark nothing was live
+until the Bank's bolt had been pressed the right number of times, and the board said nothing
+about why -- the press count the counters replaced. And the third row above could not be
+reached at all.
 
-**3. The counters.** The Bank becomes the third entry in `PAYMENTS`. The press count, the Bank's
-ability press and the leftover go. Silver is never spent unpressed; `ordination_step_refusal`
-knows a Bank can stand in; `liveTurnMade` commits the steps that were pressed and no others.
-Rows 3 to 6.
+**A CORRECTION TO WHAT STOOD HERE.** This said the free hire was taken only if the Wagon Yard's
+mark was pressed before the Infirmary's. Pressed again on 28 December, the order never mattered:
+Infirmary's mark, then the Wagon Yard's, then the bolt reached the same turn. What was true is
+that the free hire is the Wagon Yard's mark and nothing else -- a seat that hires the Infirmary
+and never presses the Wagon Yard has made the PAID hire, which takes the wheat and so needs the
+Bank twice. With a bolt pressed once that left nothing live and nothing said, which read as an
+ordering fault and was the press count again.
+
+**3. The counters. DONE.** The Bank is the third entry in `PAYMENTS`, beside Give Alms and a
+hire's fee. Where the turn owes wheat or stone and a Bank is in hand, silver is boxed on the
+player's own board; a press moves one of what is owed onto silver -- `bankPress` -- and the stock
+it stands in for is then boxed to move one back. The press count, the Bank's ability press, its
+bolt and the leftover are gone. Rows 3 to 6:
+
+- **Silver is never spent unpressed (row 3).** The Bank's row in `ASKS` is a count that
+  accumulates and nought rules nothing out, so the turns that need the Bank stay standing while
+  a turn is put together; `turnPressedInFull` then takes the turn whose Bank pays exactly what
+  was moved. Nought moved is no Bank.
+- **A seat with no wheat can ordain (row 4).** `ordination_step_refusal` takes `stand_in`, and
+  the seats payload passes the silver of a seat with a Bank in hand -- asked of
+  `_bank_source_available_this_turn` for the seat to act, so a Bank hired this turn counts and
+  one whose transaction is spent does not.
+- **Confirm sends what was pressed (row 5).** `liveTurnMade` no longer takes "the one turn
+  left": it is `turnPressedInFull` of however many are left.
+- **A press has a way back (row 6)**, which is the stock's own box.
+
+**What the board says while a turn is short.** The cost clause ends with what is still unpaid,
+read off the offers -- `bankShort`, the least silver any turn of exactly the pressed steps pays,
+less what has been moved -- so a dark Confirm says what it is waiting for:
+
+| Position | Presses | The line | Confirm |
+| --- | --- | --- | --- |
+| Wagon Yard and Bank held, Infirmary in the market, 1 wheat and 2 silver | Infirmary's hire mark, Ordain, Ordain | `Ordination (DV 1 + 1 (Infirmary)) — Ordain, Ordain (2/2) · 2 wheat short: press silver to pay it with the Bank` | grey |
+| the same | then the Wagon Yard's bolt | `… · 1 wheat short: press silver to pay it with the Bank` | grey |
+| the same | then silver on the player's board | `… · costs 1 wheat, 1 silver (Bank)` | lit; leaves no wheat, 1 silver |
+| Bank held, Infirmary at a wheat fee, 1 wheat and 3 silver | Infirmary's hire mark, Ordain, Ordain, silver, silver | `… · costs 2 silver (Bank)` | lit; leaves no wheat, 1 silver |
+| Bank in the market at a wheat fee, 1 wheat and 2 silver | Bank's hire mark, the sow again, Ordain | `Ordination (DV 2) — Ordain (1/2) · 1 wheat short: press silver to pay it with the Bank` | grey, then lit on silver; leaves no wheat, 1 silver |
+| Bank held, no wheat, 2 silver | Ordain, silver | `Ordination (DV 2) — Ordain (1/2) · costs 1 silver (Bank)` | lit |
+| Bank held, 1 wheat and 2 silver | Ordain | `Ordination (DV 2) — Ordain (1/2)` | lit, and silver is boxed; Confirm leaves the silver alone |
+| Mill and Bank, 2 wheat | Ordain, Ordain, Mission, silver | `… Ordain, Ordain, Mission (3/3) · costs no wheat (2 waived, Mill), 1 silver (Bank)` | grey at `(3/3)` until silver is pressed |
+| Chapel, no stone, a minority tile, 2 silver | Construct, Chapel | `Construct Building (DV 1) — Chapel (cost: 1 stone) · costs 1 silver · 1 stone short: press silver to pay it with the Bank` | grey, then `· costs 2 silver (1 tile, 1 Bank)` |
+
+**And the count is out of more than it was.** It has always been out of the longest turn still
+on offer, and the Bank's turns are on offer now where they used to be ruled out until the bolt
+was pressed. So a seat with one wheat, a Bank and silver reads `Ordain (1/2)` where it read
+`(1/1)`, and the Mill-and-Bank seat reads `(2/3)` where it read `(2/2)`: the second number
+counts the steps silver would pay for. Sixteen sequences with no Bank press in them were
+pressed before and after; those two lines are the only thing that moved.
+
+**The two sentences are geometry's and are yours to reword**: `bankShort`, "· %s %s short: press
+silver to pay it with the Bank", and `paidOnCounters`, the holder's card.
+
+**What step 3 did not do.** A hire's FEE in the Bank's silver is still step 4: the hire mark is
+grey where the seat lacks the Merchant's resource, and the card still names the Merchant's
+resource after silver paid it. And the Wagon Yard's free hire is still its own bolt, pressed in
+any order -- which is the old list's item and not the Bank's.
+
+**A position for it.** "A Wagon Yard, an Infirmary and a Bank" is on the board server's list --
+`positions/wagon_yard_infirmary_and_bank_on_a_full_board.json` -- so the three-building turn can
+be pressed rather than described.
 
 **4. The hire fee.** The building's row counts the Bank's silver before it calls a hire
 unaffordable, and the card's line names what was paid. Rows 7, 8.

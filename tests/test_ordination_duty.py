@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from pilgrim.io.board.seats import capture_seats
 from pilgrim.io.scenarios import load_scenario
+from pilgrim.model.actions import FullTurnAction
 from pilgrim.model.enums import EventType, PlayerId, TurnPhase, TurnResolutionType
 from pilgrim.model.resources import Resources
 from pilgrim.model.state import GameState, PlayerState
@@ -18,7 +19,8 @@ from pilgrim.rules.ordination import (
     legal_ordination_steps,
     ordination_step_refusal,
 )
-from pilgrim.rules.transition import apply_action, legal_actions
+from pilgrim.rules.transition import apply_action, apply_turn_step, legal_actions, turn_steps
+from tools.audits import offered_against_accepted as audit
 
 
 def test_ordination_legal_actions_include_ordain_when_village_and_wheat_available() -> None:
@@ -123,6 +125,88 @@ def test_a_step_that_cannot_be_taken_says_which_lack_stopped_it() -> None:
     empty_abbey = _seat(wheat=2, village=3, abbey=0)
     assert ordination_step_refusal(empty_abbey, ORDINATION_MISSION) == ORDINATION_ABBEY_EMPTY
     assert ordination_step_refusal(empty_abbey, ORDINATION_ORDAIN) is None
+
+
+def test_a_seat_with_no_wheat_is_not_short_of_it_where_silver_may_stand_in() -> None:
+    """Falsified by "you have no wheat" said to a seat whose Bank could pay.
+
+    THE REFUSAL IS THE ANSWER TO "WHY NOT", and no wheat is the wrong answer where something
+    else may be paid in its place. It was given: a Bank hired with a seat's last wheat left
+    Ordain grey and refused over three turns the engine was offering.
+
+    AND ONLY THE WHEAT IS LIFTED. An empty Village is still an empty Village, and with nothing
+    standing in the rule is what it always was -- which is how `legal_ordination_steps` asks.
+    """
+    no_wheat = _seat(wheat=0, village=4, abbey=4)
+    for step in ORDINATION_STEP_TYPES:
+        assert ordination_step_refusal(no_wheat, step, stand_in=1) is None
+        assert ordination_step_refusal(no_wheat, step, stand_in=0) == ORDINATION_NO_WHEAT
+        assert ordination_step_refusal(no_wheat, step) == ORDINATION_NO_WHEAT
+
+    empty_village = _seat(wheat=0, village=0, abbey=3)
+    assert ordination_step_refusal(
+        empty_village, ORDINATION_ORDAIN, stand_in=2) == ORDINATION_VILLAGE_EMPTY
+    empty_abbey = _seat(wheat=0, village=3, abbey=0)
+    assert ordination_step_refusal(
+        empty_abbey, ORDINATION_MISSION, stand_in=2) == ORDINATION_ABBEY_EMPTY
+    assert legal_ordination_steps(no_wheat) == ()
+
+
+def _acting_row(state, config) -> dict:
+    row = capture_seats(state, config)["seats"][int(state.active_player)]
+    assert row["acting"], "the row read is not the seat to act"
+    return row["ordination"]
+
+
+def test_the_payload_does_not_say_no_wheat_to_a_seat_with_a_bank_in_hand(tmp_path) -> None:
+    """Falsified by a board told "no wheat" over an ordination the engine is offering.
+
+    THE SEAT TO ACT IS ASKED OF THE TURN. A Bank it holds, with silver to pay, may stand in for
+    the wheat; one with no silver behind it may not; a seat with no Bank is short of wheat as it
+    always was. And a Bank whose one transaction has gone on a hire's fee is not in hand for
+    the ordination -- which only the engine knows, and is why the payload asks it.
+    """
+    folder = audit.folder_for_positions(tmp_path)
+
+    def made(**case):
+        return audit.position(folder, audit.Case(**case))
+
+    held = made(holds=("bank",), stock=(0, 2, 0))
+    assert _acting_row(held.state, held.config)[ORDINATION_ORDAIN] is None, (
+        "a seat with a Bank and two silver is told it has no wheat")
+    offered = [
+        turn for turn in legal_actions(held.state, held.config)
+        if isinstance(turn, FullTurnAction) and turn.ordination_steps
+    ]
+    assert offered, "the engine offers this seat no ordination, so the payload proves nothing"
+
+    broke = made(holds=("bank",), stock=(0, 0, 0))
+    assert _acting_row(broke.state, broke.config)[ORDINATION_ORDAIN] == ORDINATION_NO_WHEAT, (
+        "a Bank with no silver behind it lifted the wheat")
+    without = made(holds=(), market=("bank",), stock=(0, 2, 0))
+    assert _acting_row(without.state, without.config)[ORDINATION_ORDAIN] == (
+        ORDINATION_NO_WHEAT), "a Bank on the market is not in hand, and the wheat was lifted"
+
+    # AND ONE HIRED THIS TURN IS IN HAND, which is the turn this was found on: the seat's last
+    # wheat hires the Bank, and the ordination is then paid in silver.
+    hires = made(holds=(), market=("bank",), stock=(0, 2, 1))
+    hire = [step for step in turn_steps(hires.state, hires.config)
+            if step.building_id == "bank" and step.hire_payment == "wheat"]
+    assert len(hire) == 1, "the Bank's hire for a wheat is offered %d times" % len(hire)
+    hired = apply_turn_step(hires.state, hires.config, hire[0])
+    assert hired.player_state(hired.active_player).resources.wheat == 0
+    assert _acting_row(hired, hires.config)[ORDINATION_ORDAIN] is None, (
+        "a Bank hired with the seat's last wheat does not stand in for the wheat it took")
+
+    # AND A BANK THAT HAS PAID A HIRE'S FEE THIS TURN HAS NOTHING LEFT FOR THE ORDINATION.
+    guild = made(holds=("bank",), market=("guild",), stock=(0, 3, 0))
+    in_silver = [step for step in turn_steps(guild.state, guild.config)
+                 if step.building_id == "guild" and step.hire_payment == "silver"]
+    assert len(in_silver) == 1, "the Guild's hire in the Bank's silver is not offered once"
+    spent = apply_turn_step(guild.state, guild.config, in_silver[0])
+    assert spent.player_state(spent.active_player).resources.silver == 2
+    assert _acting_row(spent, guild.config)[ORDINATION_ORDAIN] == ORDINATION_NO_WHEAT, (
+        "a Bank whose transaction is spent still stands in for wheat")
 
 
 def test_a_step_is_legal_exactly_when_there_is_nothing_to_say_against_it() -> None:

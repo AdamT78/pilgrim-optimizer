@@ -14,6 +14,7 @@ from pilgrim.model.special_activities import (
     SPECIAL_ACTIVITY_IDS,
 )
 from pilgrim.rules.buildings import (
+    BUILDING_BANK,
     available_player_board_slots,
     used_player_board_slots,
 )
@@ -22,6 +23,7 @@ from pilgrim.rules.ordination import ORDINATION_STEP_TYPES, ordination_step_refu
 from pilgrim.rules.round_end import EXCESS_RESOURCE_CAP, _resource_cap_updates
 from pilgrim.rules.scoring import score_all_players
 from pilgrim.rules.special_activities import special_activity_capacity
+from pilgrim.rules.transition import _bank_source_available_this_turn
 
 
 class Engine:
@@ -29,7 +31,8 @@ class Engine:
 
     __slots__ = ("load", "scores", "activity_ids", "activity_max", "resources",
                  "resource_cap", "resource_cap_updates", "slots_used", "slots_free",
-                 "activity_capacity", "boosts_by_source", "ord_steps", "ord_refusal")
+                 "activity_capacity", "boosts_by_source", "ord_steps", "ord_refusal",
+                 "bank", "bank_in_hand")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -52,7 +55,26 @@ def _engine() -> Engine:
         boosts_by_source=enhancements_by_source,
         ord_steps=tuple(ORDINATION_STEP_TYPES),
         ord_refusal=ordination_step_refusal,
+        bank=BUILDING_BANK,
+        bank_in_hand=_bank_source_available_this_turn,
     )
+
+
+def _silver_that_could_stand_in(state, config, player, eng: Engine) -> int:
+    """How much silver a Bank could pay in wheat's place for this seat, which is none without one.
+
+    THE SEAT TO ACT IS ASKED OF THE TURN, AND EVERY OTHER SEAT OF ITS OWN BOARD. A Bank the acting
+    seat hired this turn is in hand and one whose transaction is spent is not, and only the engine
+    knows either -- so that seat's answer is `_bank_source_available_this_turn`, the question the
+    enumeration asks before it offers an ordination paid in silver. Nobody else has a turn to ask
+    about, so a seat that is not acting has a Bank where it holds one.
+    """
+    player_state = state.player_state(player)
+    if player == state.active_player:
+        in_hand = eng.bank_in_hand(state, config) is not None
+    else:
+        in_hand = eng.bank in player_state.player_board_slots.active_buildings
+    return int(player_state.resources.silver) if in_hand else 0
 
 
 def _resource_caps(eng: Engine) -> dict:
@@ -138,8 +160,16 @@ def capture(state, config, eng: Engine) -> dict:
                 # EVERY SEAT AND NOT ONLY THE ACTING ONE, as every other number here is: the
                 # panel draws whichever seat is being looked at, and a payload that answered for
                 # one of them would be right until somebody changed the picker.
+                #
+                # AND A BANK IN HAND IS TOLD TO IT, because "no wheat" is not what stops a seat
+                # whose silver may stand in for it. See `_silver_that_could_stand_in`.
                 "ordination": {
-                    step: eng.ord_refusal(player_state, step) for step in eng.ord_steps
+                    step: eng.ord_refusal(
+                        player_state,
+                        step,
+                        stand_in=_silver_that_could_stand_in(state, config, player, eng),
+                    )
+                    for step in eng.ord_steps
                 },
                 "alms_position": int(player_state.alms_position),
                 # HOW MANY OF THE SHARED SPACES THIS SEAT HOLDS. One per season, placed from the

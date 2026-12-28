@@ -715,6 +715,9 @@ what the engine offers, and step 9 is independent of the rest.
   - **And `payWithTheBank` was carrying a branch that said nothing**, found by a mutation that
     changed no behaviour: at nought silver the only way no turn wants more is that no turn uses
     the Bank at all, and then the press should pay nothing rather than one. The branch is gone.
+    (So is the function, since: the Bank is pressed on the player's own counters and is a count
+    rather than a silence -- "The Bank: what is left, in order" in
+    `ui/board_v2/docs/buildings_brief.md`, step 3.)
   - **Every question the sheet publishes now has a row.** The status line's "not on this board
     yet" is still written and has nothing left to say about a whole turn.
 - **7b. Built: a card is named, and a road is laid by pressing the box again.**
