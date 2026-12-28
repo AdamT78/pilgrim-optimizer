@@ -368,7 +368,12 @@ def _offers(scenario):
     # which the passive swap could not reach because the majority gives the turn a second step
     # and so the carried turn was never equal to the one it replaced. Both figures move by the
     # same six -- every one of them was a distinct spelling already.
-    [("scenarios/*.json", 5557, 4927), ("scenarios/playtest/*.json", 2616, 2284)],
+    # AND 5557/4927 TO 5554/4924 WHEN THE TURNS WERE ENUMERATED ONCE. The Scriptorium had the Customs House's
+    # leak and nobody had seen it: `scriptorium_taxation_majority_other_tiles_001` offered its
+    # three Taxation turns without the extra acolyte beside the nine with it. A passive building
+    # is counted before the turns are made now, so the weaker turn is never made. Both figures
+    # move by the same three, and the playtest corpus holds no Scriptorium.
+    [("scenarios/*.json", 5554, 4924), ("scenarios/playtest/*.json", 2616, 2284)],
 )
 def test_the_offer_lists_lose_the_second_spellings_and_nothing_else(
     monkeypatch, glob_pattern: str, before: int, after: int

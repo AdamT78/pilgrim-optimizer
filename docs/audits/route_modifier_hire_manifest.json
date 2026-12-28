@@ -6581,7 +6581,7 @@
         "turn_steps": "scriptorium_taxation_majority_other_tiles_001.txt"
       },
       "capture_snapshot": {
-        "legal_actions_count": 24,
+        "legal_actions_count": 21,
         "offers_target_hire_step": false,
         "target_hire_step_building_ids": [],
         "target_hire_step_count": 0,

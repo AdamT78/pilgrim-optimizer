@@ -211,8 +211,8 @@ def test_the_customs_house_lifts_the_taxation_reading_to_a_majority() -> None:
 def test_the_scriptorium_lifts_the_reading_to_a_majority() -> None:
     """The reading walks the pre-sowing modifiers, so a lent acolyte counts in the comparison.
 
-    The Scriptorium makes one acolyte count twice where the player already stands.  Both offers
-    sow the same route onto the same tile and differ only in spending it.
+    The Scriptorium makes one acolyte count twice where the player already stands.  The two
+    turns sow the same route onto the same tile and differ only in counting it.
     """
     scenario, _ = _offered_full_turns(
         "scenarios/scriptorium_taxation_majority_other_tiles_001.json"
@@ -227,8 +227,20 @@ def test_the_scriptorium_lifts_the_reading_to_a_majority() -> None:
     with_scriptorium = next(
         action for action in taxation if action.effective_acolyte_building_id == "scriptorium"
     )
-    without_scriptorium = next(
+    # BUILT RATHER THAN FOUND, AS THE CUSTOMS HOUSE'S IS JUST ABOVE, and for the same reason
+    # arrived at later. The building is passive, so the turn without it is not a turn anybody
+    # is offered -- but this position went on offering three of them, because the majority
+    # gives Taxation a second step and the swap that removed the weaker turn looked for an
+    # equal one. This guard found its comparison among the three, which is how it kept
+    # passing. They are gone now that the turns are enumerated once; what it reads is the same.
+    assert not [
         action for action in taxation if action.effective_acolyte_building_id is None
+    ], "a seat holding a Scriptorium is offered a Taxation that does not count it"
+    without_scriptorium = replace(
+        with_scriptorium,
+        effective_acolyte_building_id=None,
+        effective_acolyte_building_source=None,
+        taxation_step2_resources=(),
     )
 
     assert _read(scenario, with_scriptorium) == (1, "taxation", "majority", 2, 0)
@@ -366,7 +378,12 @@ def test_step_one_offers_every_resource_in_every_group() -> None:
     # the carried turn was never equal to the one it was replacing. Step I is unchanged in
     # what it offers -- the same three resources to anybody who takes the duty -- and that is
     # what the set below reads.
-    assert len(groups) == 49
+    #
+    # AND 49 TO 48 WHEN THE TURNS WERE ENUMERATED ONCE. The Scriptorium had the same leak and
+    # nobody had seen it on the board: `scriptorium_taxation_majority_other_tiles_001` offered
+    # its three Taxation turns without the extra acolyte beside the nine with it, for the
+    # reason given above. Those three were one question, and it is not asked any more.
+    assert len(groups) == 48
     assert offered == {("silver", "stone", "wheat")}
 
 
@@ -406,7 +423,10 @@ def test_step_two_takes_the_duty_value_and_only_from_the_tiles_that_pay() -> Non
     # passive. The two that went were the unlifted Taxation turns in the two Customs House
     # positions, and an unlifted turn is a duty value of one with no step II at all -- so they
     # could only ever have been empty, and the tiles that pay are the same tiles.
-    assert (empty, paying) == (36, 13)
+    #
+    # AND 36 TO 35 FOR THE SCRIPTORIUM'S, by the same arithmetic: the question that went was
+    # the one without the extra acolyte, at parity, with no step II to take.
+    assert (empty, paying) == (35, 13)
     # AND A SINGLE COMBINATION IS NO CHOICE, which is what the board takes for the player rather
     # than asking. Pinned because it is the measurement that rule was written from.
     assert forced == 6

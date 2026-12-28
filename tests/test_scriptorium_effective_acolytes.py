@@ -351,9 +351,17 @@ def test_scriptorium_taxation_majority_applies_to_selected_and_other_occupied_du
         if action.resolution is TurnResolutionType.TAXATION
     ]
 
-    assert plain_taxation_actions
+    # THE TURN WITHOUT THE SCRIPTORIUM IS NOT OFFERED, AND THIS USED TO ASSERT THAT IT WAS.
+    # The building is passive -- a seat that holds one counts the extra acolyte and is not
+    # asked whether to -- and the three plain Taxation turns this found were the ones the
+    # passive swap could not reach: the majority gives the turn a second step, so the carried
+    # turn was never equal to the one it was meant to replace. The Customs House had the same
+    # leak and it was reported from the board; this one sat here, asserted as intended.
+    assert not plain_taxation_actions, (
+        "a seat holding a Scriptorium is still offered the Taxation turn without it: %d of them"
+        % len(plain_taxation_actions)
+    )
     assert boosted_taxation_actions
-    assert all(action.taxation_step2_resources == () for action in plain_taxation_actions)
     boosted_step2_choices = {
         action.taxation_step2_resources
         for action in boosted_taxation_actions
@@ -365,15 +373,19 @@ def test_scriptorium_taxation_majority_applies_to_selected_and_other_occupied_du
         ("silver", "silver"),
     }
 
-    plain_action = _first_action(
-        plain_taxation_actions,
-        lambda candidate: candidate.taxation_step1_resource == "wheat"
-        and candidate.taxation_step2_resources == (),
-    )
     boosted_action = _first_action(
         boosted_taxation_actions,
         lambda candidate: candidate.taxation_step1_resource == "wheat"
         and candidate.taxation_step2_resources == ("stone", "silver"),
+    )
+    # AND THE SAME TURN WITHOUT THE BUILDING IS BUILT HERE RATHER THAN FOUND, because what the
+    # rest of this guard shows still needs showing: taken without the extra acolyte the turn is
+    # parity, worth one, and pays no second step.
+    plain_action = replace(
+        boosted_action,
+        effective_acolyte_building_id=None,
+        effective_acolyte_building_source=None,
+        taxation_step2_resources=(),
     )
 
     plain_result = apply_action(scenario.state, plain_action, scenario.config)

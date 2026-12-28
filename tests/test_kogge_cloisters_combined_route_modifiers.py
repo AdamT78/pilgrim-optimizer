@@ -452,8 +452,12 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # 7704 TO 7698 WHEN THE CUSTOMS HOUSE FINISHED BECOMING PASSIVE: the six Taxation turns
     # without the majority, three in each of the two Customs House positions. The legacy
     # reading counts turns and those six are not turns any more.
-    assert sum(legacy_counts.values()) == 7698, (
-        "the corpus offers a different number of turns under the legacy reading: %d against 7698"
+    # 7698 TO 7695 WHEN THE TURNS WERE ENUMERATED ONCE. The Scriptorium had the Customs House's
+    # leak and nobody had seen it: `scriptorium_taxation_majority_other_tiles_001` offered its
+    # three Taxation turns without the extra acolyte beside the nine with it. A passive building
+    # is counted before the turns are made now, so the weaker turn is never made.
+    assert sum(legacy_counts.values()) == 7695, (
+        "the corpus offers a different number of turns under the legacy reading: %d against 7695"
         % sum(legacy_counts.values())
     )
     # 6988 to 6992 with the same two scenarios, and by the same four turns: what they pin is a
@@ -468,8 +472,9 @@ def test_only_known_scenarios_move_with_expected_action_deltas(corpus_actions, p
     # turns the Customs House carries, which were on offer twice until it finished becoming
     # passive. Both readings move by six because neither has anything to say about which
     # building carried a duty.
-    assert sum(current_counts.values()) == 7020, (
-        "the corpus offers a different number of turns: %d against 7020"
+    # AND 7020 TO 7017 FOR THE SCRIPTORIUM'S THREE, the same three under the other reading.
+    assert sum(current_counts.values()) == 7017, (
+        "the corpus offers a different number of turns: %d against 7017"
         % sum(current_counts.values())
     )
 
