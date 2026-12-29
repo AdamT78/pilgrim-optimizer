@@ -1126,7 +1126,10 @@ paid with there is `COUNTER_PAID_BUILDING_IDS`, carried to the page as `GEO.coun
 and asked by `paidOnCounters`; the holder's card reads "Yours -- press silver on your board to
 pay with it". See step 3 in the Bank's own list below.
 
-**THE WAGON YARD IS WHAT IS LEFT OF THIS SECTION**, exactly as the paragraph above says.
+**AND THE WAGON YARD'S BOLT IS A SWITCH -- ruled 29 December 2026.** Not a choice of targets:
+pressing it says "the next hire is free", and the target is then chosen on its own card like any
+hire. Built for the hires a turn carries (6a); the Guild and the Dormitory are 6b in the Bank's
+list below.
 
 ### The Bank: what is left, in order
 
@@ -1502,8 +1505,8 @@ the marks. A Kogge hired, a Tithe chosen and the fee then answered in silver cou
 - **After the action is confirmed the board believes it is before the sow.** A new position puts
   `S.lifted` back, so while the line reads `Confirm End of Turn` a card whose window is the first
   shows a lit hire mark. A press there no longer outlives the turn.
-- **A Kogge's spoke the Wagon Yard would free stays lit without the Kogge pressed**, because the
-  walk's rule asks what the turn pays for. Not pressed; it belongs with the Wagon Yard's bolt.
+- **A Kogge's spoke the Wagon Yard would free stayed lit without the Kogge pressed**, because the
+  walk's rule asked what the turn pays for. Closed in 6a below.
 - **A hire is put down when another action is chosen, and not when a Tithe is.** An Infirmary
   pressed and then the tile's Tithe leaves nothing on offer and `Something in this turn is still
   to be chosen`; Redo turn is the way out. On main. A route building is not caught by it: it goes
@@ -1526,9 +1529,71 @@ hired, and the Kogge's line and the counters change to `1 silver`. A hire carrie
 is paid when the turn is sent and not when it is pressed; paying it at the press would mean the
 engine taking it as a step of its own, as it takes the Guild. Not built, and not on any list yet.
 
-**6. Unchanged from the old list.** The Wagon Yard's bolt; the Brewery, the only conversion whose
-arithmetic the Bank changes; the three even conversions, right by construction and not by a rule;
-Give Alms under a Mill, five offers wide; and piety, which waits on the map.
+**6a. The Wagon Yard's free hire is taken with its bolt. DONE for a hire the turn carries.** The
+designer's rule, 29 December 2026: the free hire is the Wagon Yard's own effect, taken by
+pressing its bolt; no bolt pressed is no free hire and the hire is paid for; and a building that
+is not hired is not used -- "if Kogge is not hired, players can obviously not utilize Kogge".
+
+What the board did before, pressed on main in a sandbox copy:
+
+| Position | Pressed | What happened |
+| --- | --- | --- |
+| Wagon Yard held, Infirmary on the market, the Merchant naming stone and none in hand | the Infirmary's hire mark | grey. The engine offers the hire for nothing and no press reaches it |
+| the same | the Wagon Yard's bolt first | lit, and pressing it leaves no turn on offer |
+| the same, the Merchant naming no resource | either | the same two |
+| Wagon Yard held, Kogge on the market | nothing; walk the Kogge's route | the turn is sent with the Kogge hired free and the Wagon Yard spent |
+| the same | the Kogge's hire mark, then the bolt | the counters are right and the card still reads `Hire: 1 wheat to the bank` |
+
+And now:
+
+| Position | Pressed | The card | The turn |
+| --- | --- | --- | --- |
+| Infirmary the seat cannot pay for | nothing | `Hire: 1 stone to the bank · or press the Wagon Yard's bolt to hire for nothing`, mark grey | the plain turn |
+| the same | the Wagon Yard's bolt | `Hire: no fee (Wagon Yard)`, mark lit | |
+| the same | then the Infirmary's hire mark | `In use this turn -- no fee (Wagon Yard)` | Ordain three times with nothing paid for the hire |
+| the Merchant naming no resource | nothing | `The Merchant names no hire resource · or press the Wagon Yard's bolt to hire for nothing` | |
+| Kogge on the market | nothing | `Hire: 1 wheat to the bank` | the Kogge's spokes are closed; a plain sow |
+| the same | the bolt, the Kogge's hire mark, its route | `In use this turn -- no fee (Wagon Yard)` | the Kogge free, the wheat kept |
+| the same | the Kogge's hire mark and no bolt | `In use this turn -- 1 wheat to the bank` | the Kogge paid for, the Wagon Yard unspent |
+| the same | the bolt, and then a plain sow | | the note line says `Wagon Yard is not used: no turn still on offer can use it`, and the plain turn is sent |
+
+How it is built, and what is whose:
+
+- **Which card would take a hire for nothing is the engine's.** `hire_freed_by` in
+  `pilgrim/rules/transition.py` asks the enumeration's own question
+  (`_activation_is_free_with_wagon_yard`), and the row carries the answer as `hire_free_with`
+  beside `hire_payable_with` -- on a row that can be hired or is refused on price, and on no
+  other, because the engine's answer is about the position and a building already in use for the
+  turn is the row's to know. `tests/test_the_wagon_yards_free_hire_on_the_row.py` holds the row
+  against what the engine offers.
+- **The page keeps the press and nothing else.** `freedNow(b)` is "the row names a card and that
+  card's bolt is pressed"; `canBeHad` counts it; `hireFeeOf` reads it as no fee, after what the
+  turns left say and before the price.
+- **A hire still on offer is not "in use".** With the bolt pressed and one building it could
+  free, every turn left hires that building, and the card said `In use this turn` over a lit
+  hire mark. The line is an offer until the mark is pressed.
+- **A route building freed is hired on its card like one paid for.** The walk's rule asked what
+  a turn PAYS for, and a hire taken for nothing is in no payment; it asks `turnHires` now.
+- **A bolt the turn has walked away from is put down and said**, by the hire's own rule
+  (`putTheAbilitiesDown`, inside `reconcileHire` and ahead of the hires). After a committed step
+  it goes without a word (`carryAbilities`), because there it was spent and not left behind.
+
+**STILL TO DO, AND IT IS 6b: the Guild and the Dormitory.** Their hire is a step sent when it is
+pressed, and the engine offers the free step beside the paid one. Pressed on main and unchanged
+by 6a: with nothing in hand the Guild's hire mark AND the Wagon Yard's bolt are both grey, so
+the free step cannot be taken at all; with wheat in hand the Guild's mark takes the FREE step
+and spends the Wagon Yard unasked. By the rule above the first is bolt-then-mark and the second
+is the paid step unless the bolt is pressed.
+
+**AND ONE DEAD END 6a LEAVES, which is main's.** The bolt pressed, and then an action chosen
+that needs no hire while the building the bolt would free is still on offer: the line reads
+`Something in this turn is still to be chosen` and Redo turn is the way out. The bolt is kept
+because a turn can still use it; what is missing is the board saying that the hire is the thing
+still to be chosen.
+
+**6c. Unchanged from the old list.** The Brewery, the only conversion whose arithmetic the Bank
+changes; the three even conversions, right by construction and not by a rule; Give Alms under a
+Mill, five offers wide; and piety, which waits on the map.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes

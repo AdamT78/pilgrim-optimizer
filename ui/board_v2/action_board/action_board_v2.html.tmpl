@@ -2060,6 +2060,10 @@ function dressBuildings(rec){
       // payload that predates the field, which reads as "only what `usable` says" -- the board
       // as it was.
       payableWith: row.hire_payable_with || [],
+      // AND WHICH CARD IN THE SEAT'S HAND WOULD TAKE THE HIRE FOR NOTHING, which is the engine's
+      // answer as well: a Wagon Yard with its free hire unspent. Null on a payload that predates
+      // the field, and null for nearly every row of one that has it.
+      freeWith: row.hire_free_with || null,
       payableTo: row.payable_to,
       // AND WHICH CHAIR THAT IS, when it is a chair at all; see payeeSeat.
       payableToSeat: payeeSeat(row.payable_to)
@@ -5606,14 +5610,19 @@ function buildingTerms(b){
   // is where those live, and no new sentence is invented here.
   if (b.reason === BUILDING_REASON_IN_EFFECT) return "In effect for the rest of this turn";
   if (b.reason === BUILDING_REASON_USED) return "Used this turn";
-  if (b.reason === BUILDING_REASON_NO_MERCHANT_RESOURCE)
-    return "The Merchant names no hire resource";
+  // AND "THE MERCHANT NAMES NO HIRE RESOURCE" IS NOT THE LAST WORD FOR A SEAT WITH A WAGON YARD,
+  // which hires for nothing whatever the Merchant names. Unpressed, the line says where to
+  // press; pressed, it is a hire at no fee and is said below with the others.
+  if (b.reason === BUILDING_REASON_NO_MERCHANT_RESOURCE && !freedNow(b)){
+    var none = "The Merchant names no hire resource";
+    return hadOnlyForNothing(b) ? freeWithItsBolt(none, b) : none;
+  }
   // AND A CARD PAID WITH ON THE COUNTERS SAYS WHERE, because its corner is empty and "free to
   // use" over an empty corner is a sentence with nothing to press. The Bank's holder pays with
   // it on their own board; the card is the one place that can say so before a cost is owed.
   if (b.sourceType === "own_active" && paidOnCounters(b)) return GEO.lines.paidOnCounters;
   if (b.sourceType === "own_active") return "Yours \u2014 free to use";
-  if (b.hireResource){
+  if (b.hireResource || freedNow(b)){
     // THE WILDCARD IS NAMED FOR WHAT IT DOES, and WHICH resource is the wildcard is asked of
     // the generator rather than written here. The board's own label for it is "Cornucopia
     // (wild resource)", which is right beside an icon and far too long inside a line that
@@ -5625,24 +5634,42 @@ function buildingTerms(b){
     // AND THE LINE SAYS WHAT IS PAID, WHICH IS NOT ALWAYS WHAT THE MERCHANT NAMED. It printed
     // the Merchant's resource whatever happened: "1 wheat to the bank" over a fee the Bank's
     // silver had paid, and over a hire the Wagon Yard had taken for nothing. See hireFeeOf.
-    var implied = hireIsImplied(b);
+    // AND A HIRE STILL BEING OFFERED IS NOT ONE THAT HAS BEEN MADE, whatever the turns agree on.
+    // With the Wagon Yard's bolt pressed and a Kogge the only thing it could free, every turn
+    // left hires the Kogge -- and the card read "In use this turn" over a hire mark still lit,
+    // for a building the walk would not yet treat as the seat's. The press is what makes it so.
+    var implied = hireIsImplied(b) && !hireableNow(b);
     var fee = hireFeeOf(b, implied);
     // AND A HIRE EVERY REMAINING TURN MAKES IS NOT AN OFFER EITHER. It is the live-question
     // rule's first clause said on a card: where the offers agree, nothing is asked and the
     // answer is implied -- a hire carried through the sow, or one a route demands. The price
     // is still printed, because the player is paying it.
-    if (implied && fee && fee.free)
-      return GEO.lines.hireImplied.replace(
-        "%s", GEO.lines.feeFree.replace("%s", dvSourceName(fee.free) || fee.free));
+    //
+    // AND A HIRE AT NO FEE IS SAID BEFORE IT IS TAKEN AS WELL AS AFTER. With the Wagon Yard's
+    // bolt pressed the next hire costs nothing, and a card still quoting the Merchant's price
+    // would be offering a hire the seat is not going to pay for -- or, to a seat that cannot
+    // pay, one it cannot make.
+    if (fee && fee.free){
+      var free = GEO.lines.feeFree.replace("%s", dvSourceName(fee.free) || fee.free);
+      return implied ? GEO.lines.hireImplied.replace("%s", free) : "Hire: " + free;
+    }
     var what = (fee && fee.resource) ? b.hireCost + " " + fee.resource
              : b.hireResource === TITHE.wild ? "any " + b.hireCost + " resource"
              : b.hireCost + " " + b.hireResource;
     var said = what + " " + buildingPayee(b);
     if (fee && fee.resource && feeIsTheBanks(b, fee.resource))
       said = GEO.lines.feeBy.replace("%s", said).replace("%s", theBanksName());
-    return implied ? GEO.lines.hireImplied.replace("%s", said) : "Hire: " + said;
+    if (implied) return GEO.lines.hireImplied.replace("%s", said);
+    return hadOnlyForNothing(b) ? freeWithItsBolt("Hire: " + said, b) : "Hire: " + said;
   }
   return "";
+}
+
+// AND WHERE TO PRESS, AFTER A PRICE THE SEAT CANNOT MEET. The sentence is geometry's and the
+// card's name is the catalogue's.
+function freeWithItsBolt(said, b){
+  return GEO.lines.freeWithItsBolt.replace("%s", said)
+            .replace("%s", dvSourceName(b.freeWith) || b.freeWith);
 }
 
 // WHAT A HIRE'S FEE IS PAID IN, WHERE THAT IS SETTLED, or null while it is still a question.
@@ -5662,6 +5689,9 @@ function buildingTerms(b){
 function hireFeeOf(b, implied){
   if (S.pay[b.id]) return {resource: S.pay[b.id]};
   if (implied) return hireFeeOnOffer(b);
+  // AND BEFORE THE HIRE IS TAKEN, A FREE ONE IS ALREADY KNOWN TO BE FREE: the card that frees it
+  // has been pressed, and what it frees is the next hire.
+  if (freedNow(b)) return {free: b.freeWith};
   var ways = b.payableWith || [];
   if (b.hireResource !== TITHE.wild && ways.length === 1) return {resource: ways[0]};
   return null;
@@ -5716,7 +5746,10 @@ function hireIsImplied(b){
   if (!b || live.length < 1) return false;
   for (i = 0; i < live.length; i++){
     if (!live[i].answers) return false;
-    if (!paysFor(live[i].answers.payment, b.id) && live[i].answers.hire !== b.id) return false;
+    // BY ANY OF THE WAYS A TURN SAYS IT. A Kogge the Wagon Yard took for nothing is in no
+    // payment and in no `hire`, so read from those two it was never "in use": its card went on
+    // quoting a price over a turn that hired it free.
+    if (!turnHires(live[i], b.id)) return false;
   }
   return true;
 }
@@ -5914,7 +5947,10 @@ function sowCarrierHeld(t){
   // What the turn pays for does.
   for (i = 0; i < many.length; i++){
     id = many[i];
-    if (paysFor(t.answers.payment, id) && !buildingHeldNow(id)) return false;
+    // AND ONE THE WAGON YARD WOULD TAKE FOR NOTHING IS HIRED THE SAME WAY, ON ITS CARD. Asked
+    // only of what the turn pays for, a seat with a Wagon Yard walked the Kogge's spokes with
+    // neither card pressed and the board sent a turn that hired one and spent the other.
+    if (turnHires(t, id) && !buildingHeldNow(id)) return false;
   }
   return true;
 }
@@ -6080,8 +6116,35 @@ var HIRED = {};
 //
 // IT IS STILL NOT THIS BOARD WEIGHING A PRICE. The list is worked out by the engine from the
 // Bank, its one transaction and the seat's own stock; this asks only whether it is empty.
+//
+// AND A HIRE THE SEAT CANNOT PAY FOR AT ALL CAN STILL BE HAD FOR NOTHING, once the card that
+// frees it has been pressed. See freedNow.
 function canBeHad(b){
-  return !!b && (!!b.usable || (b.payableWith || []).length > 0);
+  return !!b && (!!b.usable || (b.payableWith || []).length > 0 || freedNow(b));
+}
+
+// WHETHER THE SEAT HAS PRESSED THE CARD THAT TAKES THIS HIRE FOR NOTHING.
+//
+// THE FREE HIRE IS THE WAGON YARD'S EFFECT AND IS TAKEN WITH THE WAGON YARD'S OWN BOLT -- the
+// designer's rule for every card a seat owns: the bolt is how it is put to use. No bolt pressed
+// is no free hire, and the hire is paid for like any other. So a building the seat cannot pay
+// for stays one it cannot hire until that bolt is pressed, and from then it is one it can.
+//
+// WHICH CARD THAT IS, AND WHETHER IT WOULD, ARE THE ENGINE'S: `freeWith` names it on the rows it
+// could free and on no others. The press is the board's, kept where every ability's is.
+function freedNow(b){
+  return !!(b.freeWith && S.used[b.freeWith]);
+}
+
+// AND WHETHER THAT IS THE ONLY WAY THIS SEAT COULD HIRE IT. The card says so, because a grey mark
+// beside a price the seat cannot meet reads as "no" where the answer is "press the other card
+// first". Asked by the line once it has established the bolt is not yet pressed.
+//
+// AND ONLY WHERE THAT OTHER CARD CAN BE PRESSED. Its bolt is live while some turn still on offer
+// uses it, and a line sending the player to a grey mark would be the same "no" one card along.
+function hadOnlyForNothing(b){
+  return !!b.freeWith && !b.usable && !(b.payableWith || []).length
+      && !!abilityAskOf(b.freeWith);
 }
 
 // ONE ROW BY ITS ID. Written once rather than at each of the three places that walk the rows
@@ -6139,6 +6202,42 @@ function forgetHires(){
   // spent: a turn is one decision and none of this has been sent.
   S.used = {};
   S.bankSilver = 0;
+}
+
+// AND AN ABILITY PRESSED IS STILL PRESSED AFTER A COMMITTED STEP ONLY WHERE IT IS STILL ON OFFER.
+//
+// A STEP CAN SPEND WHAT A PRESS WAS HOLDING. The Wagon Yard's bolt says "the next hire is free",
+// and a Guild hired next is a committed step: the engine takes the free hire there and then,
+// and the position that comes back offers no turn that uses a Wagon Yard. The press stayed,
+// asking every turn left for a free hire none of them has, and nothing was on offer.
+//
+// ASKED OF THE OFFERS, as the press's own mark is: an ability is one the turn can still take
+// where some turn still standing takes it.
+function carryAbilities(){
+  abilitiesNoTurnUses().forEach(function(q){ delete S.used[q]; });
+}
+
+// WHICH OF THE ABILITIES PRESSED NO TURN STILL ON OFFER USES.
+function abilitiesNoTurnUses(){
+  var gone = [], q;
+  for (q in S.used)
+    if (S.used.hasOwnProperty(q) && !abilityAskOf(q)) gone.push(q);
+  return gone;
+}
+
+// AND ONE THE TURN HAS WALKED AWAY FROM IS PUT DOWN AND SAID, as a hire is.
+//
+// THE BOLT SAYS "THE NEXT HIRE IS FREE" BEFORE ANYTHING IS HIRED, so a turn can leave it behind:
+// the Wagon Yard pressed for a Kogge, and then the acolytes sown the plain way round. Every
+// turn that could have used it is gone, the press went on asking for one, and nothing was on
+// offer -- with no way back short of Redo turn. So it goes down by the hire's own rule, asked of
+// the offers, and the note line names the card.
+function putTheAbilitiesDown(){
+  abilitiesNoTurnUses().forEach(function(q){
+    delete S.used[q];
+    report("ability_put_down", {building: q});
+    note(GEO.lines.abilityPutDown.replace("%s", dvSourceName(q) || q));
+  });
 }
 
 // AND A HIRE PRESSED IS STILL PRESSED AFTER A COMMITTED STEP, ON ROWS THAT HAVE JUST BEEN REPLACED.
@@ -16088,6 +16187,11 @@ function reconcileHire(){
   // reach a branch that ignores it -- and it made every harness driving a press carry the whole
   // filter to reach a function that was about to give up.
   if (!LIVE_TURN) return;
+  // AND THE ABILITIES FIRST, because a card put down here changes which hires a turn can carry.
+  // PART OF THIS RECONCILE AND NOT ONE OF ITS OWN: the Wagon Yard's press is an answer about a
+  // hire, and everything that puts a hire down -- an action chosen, a sow ended, a seat changed
+  // -- already comes through here.
+  putTheAbilitiesDown();
   var live, id, k, keep = {}, i;
   // AND EVERY HIRE PRESSED IS ASKED, NOT ONLY THE ONE TAKEN FOR THE ACTION. A route building
   // hired on its card before the sow is a hire the walk may turn out not to use -- a Kogge
@@ -17964,6 +18068,7 @@ function takeThePosition(got){
     S.resolved = false;
   } else {
     carryHires();
+    carryAbilities();
   }
   KEEPING_THE_TURN = false;
   setupOffers();

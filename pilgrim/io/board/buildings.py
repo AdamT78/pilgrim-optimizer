@@ -36,6 +36,7 @@ from pilgrim.rules.buildings import (
 # and a copy here is how the other two season rules came to disagree with this one.
 from pilgrim.rules.transition import (
     _pilgrimage_site_index_for_round_number,
+    hire_freed_by,
     hire_payment_resources,
 )
 
@@ -47,7 +48,8 @@ class Engine:
                  "route", "single_act", "passive_effect",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
                  "not_hired_at_all",
-                 "season_site_index", "payable_with", "unaffordable")
+                 "season_site_index", "payable_with", "unaffordable",
+                 "freed_by", "refused_on_price")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -71,6 +73,13 @@ def _engine() -> Engine:
         season_site_index=_pilgrimage_site_index_for_round_number,
         payable_with=hire_payment_resources,
         unaffordable=str(BuildingAbilityReason.INSUFFICIENT_RESOURCE.value),
+        freed_by=hire_freed_by,
+        # THE TWO REFUSALS THAT ARE ABOUT THE PRICE AND NOTHING ELSE: the Merchant's resource is
+        # not in the seat, or the Merchant names none. A free hire lifts both, and no other.
+        refused_on_price=frozenset({
+            str(BuildingAbilityReason.INSUFFICIENT_RESOURCE.value),
+            str(BuildingAbilityReason.MERCHANT_RESOURCE_NONE.value),
+        }),
     )
 
 
@@ -104,6 +113,28 @@ def _hire_payable_with(state, config, building_id: str, source, eng: Engine) -> 
         for resource in eng.payable_with(state, config, building_key=building_id)
         if int(getattr(held, str(resource), 0)) >= int(source.hire_cost)
     ]
+
+
+def _hire_free_with(state, config, building_id: str, source, eng: Engine) -> str | None:
+    """The building in the seat's hand that would take this hire for nothing, or None.
+
+    THE ROW SAYS A HIRE THE SEAT CANNOT PAY FOR IS UNUSABLE, AND WITH A WAGON YARD IN HAND THAT IS
+    NOT THE END OF IT. The enumeration offers the hire at no fee -- to a seat without the
+    Merchant's resource, and where the Merchant names no resource at all -- and the board drew
+    the row: a grey hire mark over a turn the engine was offering, and no way to reach it.
+
+    NAMED, BECAUSE THE BOARD TAKES IT WITH THAT BUILDING'S OWN PRESS. The free hire is the Wagon
+    Yard's effect and is taken by pressing the Wagon Yard's bolt; the row says which card that
+    is rather than that some card exists.
+
+    NONE FOR A ROW THAT IS REFUSED FOR ANY OTHER REASON, which is `_hire_payable_with`'s guard and
+    is here for the same measured reason: the engine's answer is about the position, so a
+    building already hired this turn still reads to it as one a Wagon Yard could free.
+    """
+    if not source.usable and str(source.reason or "") not in eng.refused_on_price:
+        return None
+    freed = eng.freed_by(state, config, building_key=building_id)
+    return None if freed is None else str(freed)
 
 
 def _rounds_to_season_end(state, eng: Engine) -> int | None:
@@ -294,6 +325,9 @@ def capture(state, config, eng: Engine) -> dict:
                 # AND WHAT THE FEE COULD ACTUALLY BE PAID IN, which is not always the resource
                 # named above: a Bank in hand lets silver stand in. See `_hire_payable_with`.
                 "hire_payable_with": _hire_payable_with(state, config, building_id, source, eng),
+                # AND WHICH BUILDING IN THE SEAT'S HAND WOULD TAKE IT FOR NOTHING, which is the
+                # other way a hire refused on price can still be made. See `_hire_free_with`.
+                "hire_free_with": _hire_free_with(state, config, building_id, source, eng),
             }
         )
 

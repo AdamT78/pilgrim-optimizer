@@ -105,7 +105,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "brewery",
@@ -121,7 +122,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "chapel",
@@ -137,7 +139,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "cloisters",
@@ -153,7 +156,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "customs_house",
@@ -169,7 +173,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "dormitory",
@@ -185,7 +190,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "grain_store",
@@ -201,7 +207,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "inquisition",
@@ -217,7 +224,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "kogge",
@@ -233,7 +241,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "mint",
@@ -249,7 +258,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "quarry",
@@ -265,7 +275,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     },
     {
       "id": "well",
@@ -281,7 +292,8 @@
       "hire_resource": null,
       "hire_cost": 1,
       "payable_to": "bank",
-      "hire_payable_with": []
+      "hire_payable_with": [],
+      "hire_free_with": null
     }
   ]
 }

@@ -555,6 +555,19 @@ def _the_fee(tmpl) -> str:
         _function(tmpl, "hireFeeOnOffer"),
         _function(tmpl, "feeIsTheBanks"),
         _function(tmpl, "theBanksName"),
+        # AND THE HIRE A WAGON YARD WOULD TAKE FOR NOTHING, which the line and the fee both ask
+        # about now. Lifted: on a row that names no such card they answer no, without reading
+        # anything else, and the line is what it was.
+        _function(tmpl, "turnHires"),
+        _function(tmpl, "freedNow"),
+        _function(tmpl, "hadOnlyForNothing"),
+        _function(tmpl, "freeWithItsBolt"),
+        # AND WHETHER THE HIRE IS STILL BEING OFFERED, which the line asks of a hire every turn
+        # left makes. STUBBED WHERE NOTHING ELSE SAID, AND IT SAYS "NO": these harnesses put a
+        # hire that has been made in front of the line, and lifting the page's own would drag
+        # the windows, the rounds and the holdings in to say the same thing. Where the offer IS
+        # the subject the harness lifts the page's own, and this stands aside.
+        "if (typeof hireableNow === 'undefined') var hireableNow = function(){ return false; };",
     ])
 
 
@@ -826,6 +839,10 @@ def _hire_quiet(tmpl) -> str:
         _function(tmpl, "hiresPressed"),
         _function(tmpl, "carriersPressed"),
         _function(tmpl, "putTheHireDown"),
+        # AND THE ABILITIES A TURN HAS LEFT BEHIND, which go down in the same breath. With
+        # nothing pressed there is nothing to ask the offers about.
+        _function(tmpl, "abilitiesNoTurnUses"),
+        _function(tmpl, "putTheAbilitiesDown"),
         _function(tmpl, "reconcileHire"),
     ])
 
@@ -17192,6 +17209,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
         _function(tmpl, "canBeHad"),
+        _function(tmpl, "freedNow"),
         _function(tmpl, "hireableNow"),
         # takeHireOf now opens the card where a price is still a question, so a harness
         # that lifts it has to say whether there is one. These are not about the price.
@@ -17252,6 +17270,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "function arrivedYet(){ return true; } function windowOpenNow(){ return true; }",
         "function heldBy(){ return false; } var S = {seat: 'p1'};",
         _function(tmpl, "canBeHad"),
+        _function(tmpl, "freedNow"),
         _function(tmpl, "hireableNow"),
     ]), "({"
         " refused: hireableNow({id: 'guild', usable: false, payableWith: []}),"
@@ -20972,11 +20991,15 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
       // ---- AND THE WAGON YARD FREEING ANOTHER BUILDING FREES ONLY THAT ONE.
       LIVE = [turn(WHEAT, ["wagon_yard", "mill"])];
       out.anotherFreed = buildingTerms(card(["wheat"]));
+      // ASKED OF THE READER ITSELF, because the line no longer brings it such a turn: one that
+      // neither pays for a building nor is given it free does not hire it, and a card is "in
+      // use" only where every turn left does.
       LIVE = [turn([], ["wagon_yard", "mill"])];
-      out.onlyAnotherFreed = buildingTerms(card(["wheat"]));
+      out.onlyAnotherFreed = hireFeeOnOffer(card(["wheat"]));
+      out.onlyAnotherFreedLine = buildingTerms(card(["wheat"]));
       // ---- AND ONE TURN THAT SAYS NOTHING OF THE FEE LEAVES IT UNSETTLED, whatever the rest say.
       LIVE = [turn(SILVER), turn([], ["wagon_yard", "mill"])];
-      out.oneSaysNothing = buildingTerms(card(["wheat", "silver"]));
+      out.oneSaysNothing = hireFeeOnOffer(card(["wheat", "silver"]));
       // ---- A FEE OWED IN SILVER IS NOT THE BANK'S DOING, AND NEITHER IS THE WILDCARD'S.
       LIVE = [turn(SILVER)];
       out.owedInSilver = buildingTerms(card(["silver"], "silver"));
@@ -21008,11 +21031,14 @@ def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tm
     assert said["anotherFreed"] == "In use this turn \u2014 1 wheat to the bank", (
         "the Wagon Yard freed a different building and this one reads as free: %r"
         % said["anotherFreed"])
-    assert said["onlyAnotherFreed"] == "In use this turn \u2014 1 wheat to the bank", (
+    assert said["onlyAnotherFreed"] is None, (
         "a turn that says nothing of this building's fee, and frees another, reads as this one "
         "taken for nothing: %r" % said["onlyAnotherFreed"])
-    assert said["oneSaysNothing"] == "In use this turn \u2014 1 wheat to the bank", (
-        "one turn left says nothing of this fee and the line took the other's word for it: %r"
+    assert said["onlyAnotherFreedLine"] == "Hire: 1 wheat to the bank", (
+        "a turn that frees another building and neither pays for this one nor frees it is read "
+        "as hiring it: %r" % said["onlyAnotherFreedLine"])
+    assert said["oneSaysNothing"] is None, (
+        "one turn left says nothing of this fee and the reader took the other's word for it: %r"
         % said["oneSaysNothing"])
     assert said["owedInSilver"] == "In use this turn \u2014 1 silver to the bank", (
         "a fee the Merchant named in silver is credited to the Bank: %r" % said["owedInSilver"])
@@ -23148,6 +23174,8 @@ def _hire_press_prelude(tmpl, geo):
         _function(tmpl, "someOfferHires"),
         _function(tmpl, "reconcileHire"),
         _function(tmpl, "putTheHireDown"),
+        _function(tmpl, "abilitiesNoTurnUses"),
+        _function(tmpl, "putTheAbilitiesDown"),
         # takeHireOf now opens the card where a price is still a question, so a harness
         # that lifts it has to say whether there is one. These are not about the price.
         'function hirePaymentAsk(){ return null; }',
@@ -29327,3 +29355,291 @@ def test_both_columns_print_a_stock_through_the_one_reading(tmpl):
         % panel[:300])
     assert panel.index("paintStocks();") < panel.index("if (!box) return;"), (
         "a board too narrow for the panel stops repainting its counters:\n%s" % panel[:300])
+
+
+# ----------------------------------------------------------------------------------------------
+# THE WAGON YARD'S FREE HIRE IS TAKEN WITH ITS BOLT.
+
+
+def _free_hire_prelude(tmpl, geo):
+    """A card's line, its mark's own question and its fee, over a row that may be had for nothing."""
+    lines = geo.as_dict()["lines"]
+    return "\n".join([
+        "var GEO = {lines: %s, players: [], counterBuildings: %s};"
+        % (json.dumps({key: lines[key] for key in (
+            "hireImplied", "feeBy", "feeFree", "freeWithItsBolt")}),
+           json.dumps(geo.as_dict()["counterBuildings"])),
+        "var TITHE = %s;" % json.dumps(_tithe_token()),
+        "var BUILDINGS = {round: 8};",
+        'var CATALOGUE = {bank: {name: "Bank"}, wagon_yard: {name: "Wagon Yard"}};',
+        "var ACTIVITIES = {};",
+        _function(tmpl, "dvSourceName"),
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        'function buildingPayee(b){ return "to the bank"; }',
+        "var LIVE = [];",
+        "function liveStillOffered(){ return LIVE; }",
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "hireIsImplied"),
+        "var S = {pay: {}, used: {}};",
+        "function paidOnCounters(){ return false; }",
+        # WHETHER THE WAGON YARD'S BOLT CAN BE PRESSED, AND WHETHER THE HIRE IS STILL ON OFFER:
+        # two facts about the position, said by the harness so each line below is about one.
+        "var BOLT_LIVE = true; function abilityAskOf(q){ return BOLT_LIVE ? q : null; }",
+        "var OFFERED = true; function hireableNow(){ return OFFERED; }",
+        _the_fee(tmpl),
+        _function(tmpl, "canBeHad"),
+        _function(tmpl, "buildingTerms"),
+        "function card(o){ var b = {sourceType: 'unavailable', liveRound: 1, usable: false,"
+        "   hireResource: TITHE.order[1], hireCost: 1, id: 'kogge', payableWith: [],"
+        "   reason: 'insufficient_resource', freeWith: 'wagon_yard'};"
+        "  for (var k in (o || {})) b[k] = o[k]; return b; }",
+    ])
+
+
+@needs_node
+def test_a_hire_the_seat_cannot_pay_for_is_had_with_the_wagon_yards_bolt(tmpl, geo):
+    """Falsified by a grey hire mark over a turn the engine offers for nothing.
+
+    THE FREE HIRE IS THE WAGON YARD'S EFFECT AND IS TAKEN WITH ITS OWN BOLT -- the designer's
+    rule, 29 December 2026: no bolt pressed is no free hire, and the hire is paid for. So a
+    building the seat cannot pay for is one it cannot hire until that bolt is pressed, and one
+    it can from then on. Before this the row's refusal was the last word: an Infirmary with
+    the Merchant naming stone and none in hand, a Wagon Yard held, and no press that reached the
+    turn the engine was offering.
+
+    AND THE CARD SAYS WHERE TO PRESS, because a grey mark beside a price reads as "no". Only
+    where the other card's bolt can in fact be pressed; and where the Merchant names no
+    resource at all, which a Wagon Yard does not need.
+
+    Falsify: light the mark before the bolt; leave it grey after; light it for a row the engine
+    names no freeing card on; send the player to a bolt that is grey; print the hint on a card
+    the seat can pay for; keep quoting the Merchant's price once the bolt is pressed.
+    """
+    stone = _tithe_token()["order"][1]
+    hint = geo.as_dict()["lines"]["freeWithItsBolt"]
+    got = _node(_free_hire_prelude(tmpl, geo), """(function(){
+      var out = {};
+      out.before = {can: canBeHad(card()), says: buildingTerms(card())};
+      out.noFreeingCard = {can: canBeHad(card({freeWith: null})),
+                           says: buildingTerms(card({freeWith: null}))};
+      out.canPay = buildingTerms(card({usable: true, payableWith: [TITHE.order[1]],
+                                       sourceType: 'live_market_hire', reason: ''}));
+      out.canPayInSilver = buildingTerms(card({payableWith: [TITHE.order[2]]}));
+      // A ROW FROM BEFORE THE FEE'S OWN FIELD says it can be paid in `usable` and nowhere else.
+      out.usableAndNothingElseSaid = buildingTerms(card({usable: true, reason: '',
+                                                         sourceType: 'live_market_hire'}));
+      BOLT_LIVE = false;
+      out.merchantNamesNoneAndTheBoltGrey = buildingTerms(card({
+        reason: BUILDING_REASON_NO_MERCHANT_RESOURCE, hireResource: null}));
+      BOLT_LIVE = true;
+      BOLT_LIVE = false;
+      out.boltGrey = buildingTerms(card());
+      BOLT_LIVE = true;
+      var none = {reason: BUILDING_REASON_NO_MERCHANT_RESOURCE, hireResource: null};
+      out.merchantNamesNone = buildingTerms(card(none));
+      none.freeWith = null;
+      out.merchantNamesNoneAndNoYard = buildingTerms(card(none));
+      S.used = {wagon_yard: true};
+      out.after = {can: canBeHad(card()), says: buildingTerms(card())};
+      out.afterWithNoFreeingCard = canBeHad(card({freeWith: null}));
+      out.afterFreedBySomethingElse = canBeHad(card({freeWith: 'another'}));
+      none.freeWith = 'wagon_yard';
+      out.merchantNamesNoneAfter = buildingTerms(card(none));
+      return out;
+    })()""")
+
+    price = "Hire: 1 %s to the bank" % stone
+    assert got["before"] == {"can": False, "says": hint % (price, "Wagon Yard")}, (
+        "before the Wagon Yard's bolt is pressed the card reads %s" % got["before"])
+    assert got["noFreeingCard"] == {"can": False, "says": price}, got["noFreeingCard"]
+    assert got["canPay"] == price, (
+        "a card the seat can pay for sends it to the Wagon Yard: %r" % got["canPay"])
+    assert "bolt" not in got["canPayInSilver"], got["canPayInSilver"]
+    assert got["usableAndNothingElseSaid"] == price, got["usableAndNothingElseSaid"]
+    assert got["merchantNamesNoneAndTheBoltGrey"] == "The Merchant names no hire resource", (
+        got["merchantNamesNoneAndTheBoltGrey"])
+    assert got["boltGrey"] == price, (
+        "the card sends the player to a bolt that cannot be pressed: %r" % got["boltGrey"])
+    none = "The Merchant names no hire resource"
+    assert got["merchantNamesNone"] == hint % (none, "Wagon Yard"), got["merchantNamesNone"]
+    assert got["merchantNamesNoneAndNoYard"] == none, got["merchantNamesNoneAndNoYard"]
+    assert got["after"] == {"can": True, "says": "Hire: no fee (Wagon Yard)"}, (
+        "with the Wagon Yard's bolt pressed the card reads %s" % got["after"])
+    assert got["afterWithNoFreeingCard"] is False
+    assert got["afterFreedBySomethingElse"] is False, (
+        "a card is had for nothing on the strength of some other card's press")
+    assert got["merchantNamesNoneAfter"] == "Hire: no fee (Wagon Yard)", (
+        got["merchantNamesNoneAfter"])
+
+
+@needs_node
+def test_a_hire_still_on_offer_is_not_said_to_be_in_use(tmpl, geo):
+    """Falsified by "In use this turn" over a hire mark that is still lit.
+
+    WITH THE BOLT PRESSED AND A KOGGE THE ONLY THING IT COULD FREE, EVERY TURN LEFT HIRES THE
+    KOGGE. The card read "In use this turn -- no fee (Wagon Yard)" before its mark was pressed,
+    for a building the walk would not yet treat as the seat's. A hire is in use once it has been
+    taken; until then the line is an offer, and a free one says so.
+
+    AND A KOGGE THE WAGON YARD TOOK IS IN USE BY THE SAME READING AS ONE PAID FOR. "Every turn
+    left hires it" was read off what a turn pays for and what it names, and a route building
+    freed is in neither -- so its card went on quoting a price over a turn that hired it free.
+
+    Falsify: call a hire in use while it is still offered; read "hires it" off the payments
+    alone, so a freed Kogge is never in use.
+    """
+    got = _node(_free_hire_prelude(tmpl, geo), """(function(){
+      var out = {}, freed = {id: 'x', answers: {hire: null, payment: [],
+                                               wagon_yard: ['wagon_yard', 'kogge']}};
+      LIVE = [freed, freed];
+      S.used = {wagon_yard: true};
+      out.impliedByTheTurns = hireIsImplied(card());
+      OFFERED = true;
+      out.stillOffered = buildingTerms(card());
+      OFFERED = false;
+      out.taken = buildingTerms(card());
+      LIVE = [freed, {id: 'y', answers: {hire: null, payment: [], wagon_yard: [null, null]}}];
+      out.oneTurnDoesNot = hireIsImplied(card());
+      return out;
+    })()""")
+
+    assert got["impliedByTheTurns"] is True, (
+        "turns that hire the Kogge free are not read as hiring it")
+    assert got["stillOffered"] == "Hire: no fee (Wagon Yard)", got["stillOffered"]
+    assert got["taken"] == "In use this turn \u2014 no fee (Wagon Yard)", got["taken"]
+    assert got["oneTurnDoesNot"] is False
+
+
+@needs_node
+def test_a_route_building_the_wagon_yard_would_free_is_hired_on_its_card_too(tmpl, geo):
+    """RUN, NOT READ: a Wagon Yard held, two acolytes in the City, and neither card pressed.
+
+    THE BOARD SENT A TURN THAT HIRED A KOGGE AND SPENT THE WAGON YARD WITH NOBODY PRESSING EITHER.
+    The walk's rule dropped a sow carried by a building the seat had not hired, and asked only
+    what the turn PAYS for -- so a Kogge taken for nothing, which is in no payment, was a sow
+    anybody with a Wagon Yard could walk. The designer's words: "if Kogge is not hired, players
+    can obviously not utilize Kogge."
+
+    Falsify: ask only the payments; refuse the route to the seat that did press the Kogge.
+    """
+    turns = [_route_hire_turn([0, 1]), _route_hire_turn([0, 7], free="kogge")]
+    plain, freed = [t["id"] for t in turns]
+    got = _node(_route_hire_prelude(tmpl, geo, turns, rows=("kogge",)), """(function(){
+      var out = {};
+      S.used = {wagon_yard: true};
+      S.lifted = true;
+      function walkable(){ return LIVE_TURN.filter(sowCarrierHeld).map(function(t){
+        return t.id; }); }
+      out.withoutTheKogge = walkable();
+      BUILDINGS.rows[0].hiredBy = 0;
+      out.havingPressedIt = walkable();
+      return out;
+    })()""")
+
+    assert got["withoutTheKogge"] == [plain], (
+        "a seat that has not hired the Kogge is walking a sow the Wagon Yard would free: %s"
+        % got["withoutTheKogge"])
+    assert got["havingPressedIt"] == [plain, freed], got["havingPressedIt"]
+
+
+@needs_node
+def test_an_ability_the_turn_has_left_behind_is_put_down_and_said(tmpl, geo):
+    """RUN, NOT READ: press the Wagon Yard's bolt for a Kogge, then sow the plain way round.
+
+    THE BOLT SAYS "THE NEXT HIRE IS FREE" BEFORE ANYTHING IS HIRED, so a turn can leave it behind.
+    Every turn that could have used it is gone, the press went on asking for one, and nothing
+    was on offer short of Redo turn. It goes down by the hire's own rule -- asked of the offers
+    -- and the note line names the card.
+
+    AND AFTER A COMMITTED STEP IT GOES WITHOUT A WORD, because there it was not left behind: a
+    Guild hired after the bolt takes the free hire there and then, and the position that comes
+    back offers no turn that uses a Wagon Yard. Saying "not used" over a card just used would be
+    the board contradicting what it did.
+
+    Falsify: leave the press standing; put down one a turn can still use; say nothing when the
+    turn walked away from it; say something after a step spent it.
+    """
+    turns = [_route_hire_turn([0, 1]), _route_hire_turn([0, 7], free="kogge")]
+    plain, freed = [t["id"] for t in turns]
+    pre = "\n".join([
+        _route_hire_prelude(tmpl, geo, turns, rows=("kogge",)),
+        "GEO.lines.abilityPutDown = %s;" % json.dumps(geo.as_dict()["lines"]["abilityPutDown"]),
+        'var CATALOGUE = {wagon_yard: {name: "Wagon Yard"}}, ACTIVITIES = {};',
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "abilityAskOf"),
+        _function(tmpl, "carryAbilities"),
+    ])
+    got = _node(pre, """(function(){
+      var out = {};
+      function now(){ return {used: Object.keys(S.used), standing: standing(),
+                              said: NOTED.slice(), kinds: REPORTED.map(function(r){
+                                return r[0] + ":" + (r[1].building || ""); })}; }
+      S.used = {wagon_yard: true};
+      takeHireOf("kogge"); NOTED = []; REPORTED = [];
+      S.lifted = true; WALK.at = "0/7";
+      reconcileHire();
+      out.walkedByTheKogge = now();
+      clearHires(); S.used = {wagon_yard: true}; NOTED = []; REPORTED = [];
+      S.lifted = true; WALK.at = "0/1";
+      reconcileHire();
+      out.wentThePlainWay = now();
+      // AND A STEP THAT SPENT IT: the position that came back offers no free hire at all.
+      S.used = {wagon_yard: true}; NOTED = []; REPORTED = [];
+      LIVE_TURN = [LIVE_TURN[0]]; forgetIdsUnder(); WALK.at = null; S.lifted = false;
+      carryAbilities();
+      out.afterAStepSpentIt = now();
+      return out;
+    })()""")
+
+    assert got["walkedByTheKogge"] == {"used": ["wagon_yard"], "standing": [freed],
+                                       "said": [], "kinds": []}, (
+        "a Wagon Yard the turn is using was not kept: %s" % got["walkedByTheKogge"])
+    after = got["wentThePlainWay"]
+    assert after["used"] == [] and after["standing"] == [plain], (
+        "the Wagon Yard's press outlived every turn that could use it: %s" % after)
+    assert len(after["said"]) == 1 and "Wagon Yard" in after["said"][0], (
+        "putting the Wagon Yard down said %s" % after["said"])
+    assert after["kinds"] == ["ability_put_down:wagon_yard"], after["kinds"]
+    assert got["afterAStepSpentIt"] == {"used": [], "standing": [plain],
+                                        "said": [], "kinds": []}, (
+        "after a step spent the Wagon Yard the board holds %s" % got["afterAStepSpentIt"])
+
+
+def test_the_free_hire_is_read_from_the_row_and_kept_across_a_step_only_where_offered(tmpl):
+    """Falsified by a page that works out for itself which card frees a hire.
+
+    WHICH CARD WOULD TAKE A HIRE FOR NOTHING, AND WHETHER IT WOULD, ARE THE ENGINE'S. The row
+    names it -- `hire_free_with` -- on the rows it could free and no others; the page keeps only
+    the press.
+
+    AND A COMMITTED STEP CARRIES THE ABILITIES AS IT CARRIES THE HIRES, and the abilities go down
+    inside the hire's own reconcile, before the hires are asked about.
+
+    Falsify: type the Wagon Yard's name where the row is read; drop the field; stop carrying abilities
+    across a step; put the abilities down after the hires.
+    """
+    assert "freeWith: row.hire_free_with || null," in tmpl, (
+        "the page no longer reads which card would free a hire from the row")
+    for name in ("freedNow", "hadOnlyForNothing", "canBeHad", "hireFeeOf", "buildingTerms",
+                 "freeWithItsBolt"):
+        assert "wagon_yard" not in _code(_function(tmpl, name)), (
+            "%s names the Wagon Yard itself instead of reading the card off the row" % name)
+    read = _code(_function(tmpl, "takeThePosition"))
+    kept = read[read.index("} else {"):read.index("KEEPING_THE_TURN = false;")]
+    assert "carryHires();" in kept and "carryAbilities();" in kept, (
+        "a committed step does not carry the abilities pressed:\n%s" % kept)
+    down = _code(_function(tmpl, "reconcileHire"))
+    assert down.index("putTheAbilitiesDown();") < down.index("hiresPressed()"), (
+        "the abilities are put down after the hires are asked about, so a hire that needed "
+        "one is judged against a press already gone:\n%s" % down)
+    fee = _code(_function(tmpl, "hireFeeOf"))
+    assert fee.index("if (implied) return hireFeeOnOffer(b);") < fee.index(
+        "if (freedNow(b)) return {free: b.freeWith};") < fee.index("b.payableWith"), (
+        "a hire not yet taken with the freeing card pressed is not read as free, or is read "
+        "so over what the turns left say:\n%s" % fee)
+    terms = _code(_function(tmpl, "buildingTerms"))
+    assert "var implied = hireIsImplied(b) && !hireableNow(b);" in terms, (
+        "a hire still on offer is said to be in use:\n%s" % terms)
