@@ -3228,6 +3228,7 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
         _function(tmpl, "sowDone"), _the_sows_carrier(tmpl),
         _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        "var SOWN = %s;" % _decl(tmpl, "SOWN"),
         # confirmable() now also answers a waiting hire. These harnesses are about phases
         # and sows, so the state is declared empty; without it the first clause throws.
         # THE SOW AND THE TURN BOTH ANSWER BEFORE THE PHASE DOES, in phaseLine and in the
@@ -17731,6 +17732,7 @@ def test_the_extra_tile_is_stepped_onto_with_an_empty_hand_and_paid_for_afterwar
         _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
         _function(tmpl, "sowDone"), _the_sows_carrier_quiet(), _function(tmpl, "sowLine"), _function(tmpl, "sowStep"),
+        "var SOWN = %s;" % _decl(tmpl, "SOWN"),
         """
         function at(pos){
           return (S.occupancy[sowSlug(pos)] || [])
@@ -29643,3 +29645,267 @@ def test_the_free_hire_is_read_from_the_row_and_kept_across_a_step_only_where_of
     terms = _code(_function(tmpl, "buildingTerms"))
     assert "var implied = hireIsImplied(b) && !hireableNow(b);" in terms, (
         "a hire still on offer is said to be in use:\n%s" % terms)
+
+
+# ----------------------------------------------------------------------------------------------
+# A COMMITTED STEP KEEPS THE SOW THE PLAYER HAD WALKED.
+
+
+def _sow_kept_prelude(tmpl, geo, nodes):
+    """A sow walked by the page's own steps, and the keeping of it over a position that moved."""
+    rec = {"root": "", "positions": ["city", "north", "north_east", "east", "south_east",
+                                     "south", "south_west", "west", "north_west"],
+           "nodes": nodes}
+    return "\n".join([
+        "var GEO = %s;" % json.dumps(geo.as_dict()),
+        "var CITY_SLOT = %s;" % _decl(tmpl, "CITY_SLOT"),
+        "var SOW = %s;" % json.dumps(rec),
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, alloc: null,'
+        ' allocNet: {}, alms: {silver: 0, wheat: 0}, seat: 0, hand: [], occupancy: {},'
+        ' offers: {}, phase: GEO.sowPhase, lifted: false, resolved: false};',
+        'var WALK = {at: "", rel: null, leaf: null, shown: null, why: ""};',
+        "function sowDraw(){} function sfx(){} function sfxWake(){}",
+        "var STOPPED = 0; function sowStopRun(){ STOPPED++; }",
+        "function relocStep(){ return null; } function placeName(){ return \"somewhere\"; }",
+        "function committable(){ return false; }",
+        "var LIVE_TURN = [{}];",
+        "function boardMayMoveThePhase(){ return MAY_MOVE; } var MAY_MOVE = true;",
+        "var NOTED = [], REPORTED = [], ASKED = 0;",
+        "function note(t){ NOTED.push(t); } function report(k, d){ REPORTED.push([k, d]); }",
+        "function askReadings(){ ASKED++; }",
+        "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
+        "var SOWN = %s;" % _decl(tmpl, "SOWN"),
+        _function(tmpl, "setWalk"),
+        _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
+        _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        # EVERY STEP THE TREE LIGHTS IS ONE THIS SEAT MAY TAKE, and what a node lights is what
+        # the board offers: the walk under test is the tree's, not the filter's.
+        "function sowLit(n){ return (n && n.lit) || []; }",
+        "function offersFrom(n){ S.offers = {}; ((n && n.lit) || []).forEach(function(p){"
+        " S.offers[sowSlug(p)] = true; }); }",
+        _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
+        _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
+        _function(tmpl, "sowStep"),
+        _function(tmpl, "keepTheSow"),
+        """
+        function at(pos){
+          return (S.occupancy[sowSlug(pos)] || [])
+                   .filter(function(v){ return v === S.seat; }).length;
+        }
+        function stand(){ S.occupancy = {}; S.occupancy[sowSlug(5)] = [S.seat, S.seat, 1];
+                          S.occupancy[sowSlug(6)] = [1]; }
+        // THE POSITION A COMMITTED STEP HANDS BACK: nobody has moved, nothing is in hand, the
+        // walk is at its root and the phase is the engine's.
+        function arrive(){ stand(); S.hand = []; S.lifted = false; SOWN = [];
+                           setWalk({at: SOW.root}); S.offers = {}; S.phase = GEO.sowPhase;
+                           NOTED = []; REPORTED = []; ASKED = 0; STOPPED = 0; }
+        function now(){ return {on: {p5: at(5), p6: at(6), p7: at(7)}, hand: S.hand.length,
+                                lifted: S.lifted, at: WALK.at, leaf: WALK.leaf, phase: S.phase,
+                                sown: SOWN.length, offers: Object.keys(S.offers).sort(),
+                                others: (S.occupancy[sowSlug(5)] || []).filter(function(v){
+                                  return v !== S.seat; }).length,
+                                noted: NOTED.slice(), reported: REPORTED.map(function(r){
+                                  return r[0]; }), asked: ASKED, stopped: STOPPED}; }
+        function sow(tiles){ tiles.forEach(function(p){ sowStep(sowSlug(p)); });
+                             return {sown: SOWN.slice(), leaf: WALK.leaf, phase: S.phase}; }
+        """,
+    ])
+
+
+_PLAIN_SOW = {
+    "": {"decision": "origin", "lit": [5], "next": {"5": "5"}},
+    "5": {"decision": "route", "lit": [6], "next": {"6": "5/6"}},
+    "5/6": {"decision": "route", "lit": [7], "next": {"7": "5/6/7"}},
+    "5/6/7": {"decision": "selected_duty", "lit": [6, 7], "next": {}},
+}
+
+
+@needs_node
+def test_a_committed_step_keeps_the_sow_the_player_had_walked(tmpl, geo):
+    """RUN, NOT READ: sow two acolytes, take a step, and ask where everybody is standing.
+
+    A STEP IS SENT WHEN IT IS TAKEN AND THE SOW IS NOT SENT UNTIL THE CONFIRM, so the position a
+    Guild's hire hands back is one in which nobody has moved. The board redrew from it: the
+    acolytes went home, the phase went back to Sowing, and the line went on naming the action the
+    player had chosen with no press that would confirm it. Pressed on main, 29 December 2026.
+
+    THE WALK IS PUT TO THE NEW TREE A STEP AT A TIME, the way the presses were, and where the
+    player had put the walk down it is put down again. The phase is the board's to restore; the
+    engine has one phase for the whole of a turn before its action.
+
+    Falsify: keep nothing; keep the figures and not the walk's address; leave the board in
+    Sowing; walk it again when no step was taken; never ask the readings again.
+    """
+    got = _node(_sow_kept_prelude(tmpl, geo, _PLAIN_SOW), """(function(){
+      var out = {}, walk;
+      stand(); walk = sow([5, 6, 7]);
+      out.walked = {sown: walk.sown.length, leaf: walk.leaf};
+      S.phase = GEO.livePhase; walk.phase = S.phase;
+      out.afterTheSow = now();
+      arrive();
+      out.asThePositionArrives = now();
+      out.kept = keepTheSow(walk);
+      out.afterKeeping = now();
+      // AND A SOW STILL IN HAND IS KEPT IN HAND, in the phase it was in.
+      arrive(); stand(); walk = sow([5, 6]); walk.phase = GEO.sowPhase;
+      arrive();
+      out.midKept = keepTheSow(walk);
+      out.midSow = now();
+      // AND NOTHING WALKED IS NOTHING TO KEEP: a step taken before the sow.
+      arrive();
+      out.nothingWalked = [keepTheSow(null), keepTheSow({sown: [], leaf: null,
+                                                         phase: GEO.sowPhase})];
+      out.afterNothing = now();
+      // AND A BOARD THAT MAY NOT MOVE THE PHASE DOES NOT.
+      arrive(); stand(); walk = sow([5, 6, 7]); walk.phase = GEO.livePhase;
+      arrive(); MAY_MOVE = false;
+      keepTheSow(walk);
+      out.mayNotMove = S.phase;
+      return out;
+    })()""")
+
+    live, sowing = geo.LIVE_PHASE, geo.SOW_PHASE
+    assert got["walked"] == {"sown": 3, "leaf": "5/6/7"}, got["walked"]
+    arrived = got["asThePositionArrives"]
+    assert arrived["on"] == {"p5": 2, "p6": 0, "p7": 0} and arrived["phase"] == sowing, (
+        "the fixture's arriving position is not one in which nobody has moved: %s" % arrived)
+    assert got["kept"] is True
+    kept = got["afterKeeping"]
+    assert kept["on"] == {"p5": 0, "p6": 1, "p7": 1}, (
+        "after a committed step the acolytes stand %s and the player had sown them to one on "
+        "each of the next two tiles" % kept["on"])
+    assert kept["hand"] == 0 and kept["lifted"] is True, kept
+    assert (kept["at"], kept["leaf"]) == (None, "5/6/7"), (
+        "the walk was not put down where the player had finished it: %s" % kept)
+    assert kept["phase"] == live, "the board went back to %s after a step" % kept["phase"]
+    assert kept["sown"] == 3, "the kept sow can no longer be kept a second time: %s" % kept
+    assert kept["others"] == 1, "keeping the sow moved somebody else's acolyte: %s" % kept
+    assert kept["noted"] == [] and kept["reported"] == [], kept
+    assert kept["asked"] == 1, "the readings were asked %d times after the sow was kept" % (
+        kept["asked"])
+    assert kept["stopped"] >= 1, "a run in progress was left running over the walk"
+
+    mid = got["midSow"]
+    assert got["midKept"] is True
+    assert mid["on"] == {"p5": 0, "p6": 1, "p7": 0} and mid["hand"] == 1, (
+        "a sow with an acolyte still in hand was kept as %s" % mid)
+    assert mid["at"] == "5/6" and mid["leaf"] is None and mid["phase"] == sowing, mid
+    assert mid["offers"] != [], "the kept walk lights no tile for the acolyte in hand: %s" % mid
+
+    assert got["nothingWalked"] == [True, True]
+    nothing = got["afterNothing"]
+    assert nothing["on"] == {"p5": 2, "p6": 0, "p7": 0} and nothing["lifted"] is False, nothing
+    assert nothing["asked"] == 0 and nothing["phase"] == sowing, nothing
+    assert got["mayNotMove"] == sowing
+
+
+@needs_node
+def test_a_sow_the_new_position_does_not_offer_is_put_back_and_said(tmpl, geo):
+    """RUN, NOT READ: walk a sow, and hand back a tree that no longer has its second step.
+
+    THE TREE THAT COMES BACK IS THE ENGINE'S ANSWER ABOUT THE NEW POSITION. A copy of the old
+    figures laid over it would be the board keeping a sow the engine no longer offers, and every
+    turn under it would be one nobody can send. So each step is asked of the new tree, and the
+    first it refuses ends the keeping: the board stands where the position does and says why the
+    acolytes went home.
+
+    AND A WALK THE PLAYER PUT DOWN BY A PRESS IS PUT DOWN THE SAME WAY, or not kept. Confirming
+    past a step that could have been taken ends a sow at an address no tile press reaches.
+
+    Falsify: keep the figures the old walk left; leave half a sow standing; put the sow back and
+    say nothing; set a walk down at an address the new tree does not have.
+    """
+    moved = json.loads(json.dumps(_PLAIN_SOW))
+    # THE SECOND STEP IS GONE AND THE THIRD WOULD STILL BE TAKEN, from the wrong tile: a keeping
+    # that walked on past a refusal would land the acolyte and call the sow kept.
+    moved["5"] = {"decision": "route", "lit": [7], "next": {"7": "5/7"}}
+    moved["5/7"] = {"decision": "selected_duty", "lit": [7], "next": {}}
+    declined = json.loads(json.dumps(_PLAIN_SOW))
+    declined["5/6/7"] = {"decision": "route", "lit": [8], "next": {"8": "5/6/7/8"},
+                         "skip": "plain"}
+    declined["plain"] = {"decision": "selected_duty", "lit": [6, 7], "next": {}}
+    line = geo.as_dict()["lines"]["sowPutBack"]
+
+    got = _node(_sow_kept_prelude(tmpl, geo, _PLAIN_SOW), """(function(){
+      var out = {}, walk;
+      stand(); walk = sow([5, 6, 7]); walk.phase = GEO.livePhase;
+      SOW.nodes = %s;
+      arrive();
+      out.kept = keepTheSow(walk);
+      out.after = now();
+      out.whereTheyStand = [sowSlug(5)];
+      // AND A SOW ENDED BY A PRESS: the walk stands on a step it could still take, and the
+      // address it was put down at is the plain sow's own leaf.
+      SOW.nodes = %s;
+      arrive(); stand(); sow([5, 6, 7]);
+      out.standsOnTheStep = WALK.at;
+      walk = {sown: SOWN.slice(), leaf: "plain", phase: GEO.livePhase};
+      arrive();
+      out.declinedKept = keepTheSow(walk);
+      out.declined = now();
+      walk.leaf = "nowhere";
+      arrive();
+      out.goneKept = keepTheSow(walk);
+      out.gone = now();
+      return out;
+    })()""" % (json.dumps(moved), json.dumps(declined)))
+
+    assert got["kept"] is False
+    after = got["after"]
+    assert after["on"] == {"p5": 2, "p6": 0, "p7": 0}, (
+        "a sow the new position does not offer left the acolytes at %s" % after["on"])
+    assert after["hand"] == 0 and after["lifted"] is False and after["sown"] == 0, after
+    assert (after["at"], after["leaf"]) == ("", None), after
+    assert after["phase"] == geo.SOW_PHASE, after
+    assert after["others"] == 1, after
+    assert after["noted"] == [line], "putting the sow back said %s" % after["noted"]
+    assert after["reported"] == ["sow_put_back"], after["reported"]
+    assert after["asked"] == 0, after
+    assert after["offers"] == got["whereTheyStand"], (
+        "the walk put back is not asking where to lift from; it lights %s" % after["offers"])
+
+    assert got["standsOnTheStep"] == "5/6/7"
+    assert got["declinedKept"] is True
+    declined_now = got["declined"]
+    assert (declined_now["at"], declined_now["leaf"]) == (None, "plain"), (
+        "a sow the player ended by confirming was kept as still asking: %s" % declined_now)
+    assert declined_now["on"] == {"p5": 0, "p6": 1, "p7": 1}, declined_now
+    assert declined_now["phase"] == geo.LIVE_PHASE and declined_now["noted"] == []
+    assert declined_now["offers"] == [], (
+        "a walk put down is still lighting the step the player declined: %s"
+        % declined_now["offers"])
+    assert got["goneKept"] is False
+    assert got["gone"]["on"] == {"p5": 2, "p6": 0, "p7": 0}, got["gone"]
+    assert got["gone"]["noted"] == [line] and got["gone"]["leaf"] is None, got["gone"]
+
+
+def test_the_sow_is_written_down_by_its_steps_and_kept_only_across_a_committed_step(tmpl):
+    """Falsified by a sow carried into another seat's turn, or by one that is never carried.
+
+    THE WHOLE OF A WALK GOES THROUGH `sowStep` -- the lift, every landing, the forced steps the
+    board takes for the player, the acolyte a Cloisters sow gives back -- so that is where it is
+    written down, once, after the step has been taken and never for one that was refused.
+
+    AND ONLY A COMMITTED STEP KEEPS IT. Every other decision ends a turn, and a sow kept across
+    one would be the last seat's acolytes walked over the next seat's board. Read before the
+    position is taken apart, emptied with it, and walked last: the walk lights its own tiles and
+    everything above it clears them.
+
+    Falsify: write a refused step down; keep the sow on every position; read it after it has
+    been emptied; walk it before the offers are cleared.
+    """
+    step = _code(_function(tmpl, "sowStep"))
+    assert step.count("SOWN.push(slug);") == 1, step
+    assert step.rindex("return null;") < step.index("SOWN.push(slug);") < step.rindex(
+        "return n.decision;"), "a step is written down before it is known to have been taken"
+    took = _code(_function(tmpl, "takeThePosition"))
+    read = took.index("var walked = KEEPING_THE_TURN && SOWN.length")
+    assert "? {sown: SOWN.slice(), leaf: WALK.leaf, phase: S.phase} : null;" in took, took[:400]
+    assert read < took.index("BUILDINGS = dressBuildings(got[0]);"), (
+        "the sow is read after the position has begun to be taken apart")
+    assert read < took.index("SOWN = [];") < took.index("KEEPING_THE_TURN = false;"), (
+        "the sow is not emptied with the position, so the next turn opens holding the last")
+    assert took.rstrip().endswith("setupOffers();\n  keepTheSow(walked);\n}"), (
+        "the sow is not the last thing a position takes:\n%s" % took[-300:])
+    assert "keepTheSow" not in _code(_function(tmpl, "sendDecision")), (
+        "the sow is kept by the send, before the position it is to be kept over has arrived")
