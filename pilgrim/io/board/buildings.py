@@ -26,6 +26,7 @@ from pilgrim.rules.buildings import (
     PASSIVE_EFFECT_BUILDING_IDS,
     SINGLE_ACT_BUILDING_IDS,
     EFFECT_AT_START_OF_TURN_BUILDING_IDS,
+    BuildingAbilityReason,
     building_ability_in_turn,
 )
 # WHICH ROUND ENDS A SEASON, ASKED OF THE ENGINE RATHER THAN WORKED OUT HERE. See
@@ -33,7 +34,10 @@ from pilgrim.rules.buildings import (
 # ship's configured sites either. Private in the engine because the transition asks it
 # of itself; borrowed rather than copied because the comparison has exactly one home,
 # and a copy here is how the other two season rules came to disagree with this one.
-from pilgrim.rules.transition import _pilgrimage_site_index_for_round_number
+from pilgrim.rules.transition import (
+    _pilgrimage_site_index_for_round_number,
+    hire_payment_resources,
+)
 
 
 class Engine:
@@ -43,7 +47,7 @@ class Engine:
                  "route", "single_act", "passive_effect",
                  "hire_window_names", "hire_windows", "hired_outside_a_turn",
                  "not_hired_at_all",
-                 "season_site_index")
+                 "season_site_index", "payable_with", "unaffordable")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -65,7 +69,41 @@ def _engine() -> Engine:
         hired_outside_a_turn=frozenset(HIRED_OUTSIDE_A_TURN),
         not_hired_at_all=frozenset(NOT_HIRED_AT_ALL),
         season_site_index=_pilgrimage_site_index_for_round_number,
+        payable_with=hire_payment_resources,
+        unaffordable=str(BuildingAbilityReason.INSUFFICIENT_RESOURCE.value),
     )
+
+
+def _hire_payable_with(state, config, building_id: str, source, eng: Engine) -> list[str]:
+    """What the seat to act could settle this hire's fee in, from what it holds now.
+
+    THE ROW SAYS WHETHER THE MERCHANT'S RESOURCE IS IN THE SEAT, AND THAT IS NOT THE QUESTION. A
+    hire refused as `insufficient_resource` is refused on price alone, and a Bank in hand changes
+    the price: silver stands in for the resource the Merchant named. The enumeration knows it and
+    offers the hire; the row went on saying "unusable", so the board drew the hire mark grey over
+    a step the engine was offering. Seen on a Guild and on a Well, each with no wheat, two silver
+    and a Bank.
+
+    THE ENGINE ANSWERS WHICH RESOURCES, AND THIS ASKS WHETHER THEY ARE HELD. Whether a Bank is in
+    hand, whether its one transaction is unspent and whether this fee is one silver may replace
+    are `hire_payment_resources`'s to say, and it says them without looking in the purse: a seat
+    with a Bank and no silver is told "silver". So each answer is held against the stock here,
+    which is the arithmetic the row already publishes beside it.
+
+    EMPTY FOR A ROW THAT IS REFUSED FOR ANY OTHER REASON, AND THAT HAS TO BE SAID HERE. The
+    function below is asked about the position and not about the turn, so a building already
+    hired this turn, or already used, still reads to it as a hire with a price -- measured over
+    the committed positions and one step on from each, 96 rows. The row knows: it is refused,
+    and not on price.
+    """
+    if not source.usable and str(source.reason or "") != eng.unaffordable:
+        return []
+    held = state.player_state(state.active_player).resources
+    return [
+        str(resource)
+        for resource in eng.payable_with(state, config, building_key=building_id)
+        if int(getattr(held, str(resource), 0)) >= int(source.hire_cost)
+    ]
 
 
 def _rounds_to_season_end(state, eng: Engine) -> int | None:
@@ -253,6 +291,9 @@ def capture(state, config, eng: Engine) -> dict:
                 ),
                 "hire_cost": int(source.hire_cost),
                 "payable_to": None if source.payable_to is None else str(source.payable_to),
+                # AND WHAT THE FEE COULD ACTUALLY BE PAID IN, which is not always the resource
+                # named above: a Bank in hand lets silver stand in. See `_hire_payable_with`.
+                "hire_payable_with": _hire_payable_with(state, config, building_id, source, eng),
             }
         )
 

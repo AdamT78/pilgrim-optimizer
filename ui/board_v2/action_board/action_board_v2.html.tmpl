@@ -2055,6 +2055,11 @@ function dressBuildings(rec){
       sourceType: row.source_type,
       hireCost: row.hire_cost,
       hireResource: row.hire_resource,
+      // AND WHAT THE FEE COULD BE PAID IN FROM WHAT THE SEAT HOLDS, which is the engine's answer
+      // and can differ from the resource above: a Bank in hand lets silver stand in. Empty on a
+      // payload that predates the field, which reads as "only what `usable` says" -- the board
+      // as it was.
+      payableWith: row.hire_payable_with || [],
       payableTo: row.payable_to,
       // AND WHICH CHAIR THAT IS, when it is a chair at all; see payeeSeat.
       payableToSeat: payeeSeat(row.payable_to)
@@ -5530,18 +5535,85 @@ function buildingTerms(b){
     // AND ONCE THE WILDCARD HAS BEEN ANSWERED THE LINE SAYS WHAT IT WAS ANSWERED WITH. The lit
     // drawing on the card used to be the only record of that, which is why three of them stayed
     // on screen after the choice was made; a price belongs in the line that states the price.
-    var paid = S.pay[b.id];
-    var what = b.hireResource === TITHE.wild
-             ? (paid ? b.hireCost + " " + paid : "any " + b.hireCost + " resource")
-             : b.hireCost + " " + b.hireResource;
+    //
+    // AND THE LINE SAYS WHAT IS PAID, WHICH IS NOT ALWAYS WHAT THE MERCHANT NAMED. It printed
+    // the Merchant's resource whatever happened: "1 wheat to the bank" over a fee the Bank's
+    // silver had paid, and over a hire the Wagon Yard had taken for nothing. See hireFeeOf.
+    var implied = hireIsImplied(b);
+    var fee = hireFeeOf(b, implied);
     // AND A HIRE EVERY REMAINING TURN MAKES IS NOT AN OFFER EITHER. It is the live-question
     // rule's first clause said on a card: where the offers agree, nothing is asked and the
     // answer is implied -- a hire carried through the sow, or one a route demands. The price
     // is still printed, because the player is paying it.
-    if (hireIsImplied(b)) return GEO.lines.hireImplied.replace("%s", what + " " + buildingPayee(b));
-    return "Hire: " + what + " " + buildingPayee(b);
+    if (implied && fee && fee.free)
+      return GEO.lines.hireImplied.replace(
+        "%s", GEO.lines.feeFree.replace("%s", dvSourceName(fee.free) || fee.free));
+    var what = (fee && fee.resource) ? b.hireCost + " " + fee.resource
+             : b.hireResource === TITHE.wild ? "any " + b.hireCost + " resource"
+             : b.hireCost + " " + b.hireResource;
+    var said = what + " " + buildingPayee(b);
+    if (fee && fee.resource && feeIsTheBanks(b, fee.resource))
+      said = GEO.lines.feeBy.replace("%s", said).replace("%s", theBanksName());
+    return implied ? GEO.lines.hireImplied.replace("%s", said) : "Hire: " + said;
   }
   return "";
+}
+
+// WHAT A HIRE'S FEE IS PAID IN, WHERE THAT IS SETTLED, or null while it is still a question.
+//
+// THREE THINGS SETTLE IT, IN THIS ORDER. A press on the player's own counters, which is the
+// answer to "wheat or silver" and is kept in `S.pay`. Then, for a hire already taken, what the
+// turns still standing all say -- they carry the payment, and where they agree nothing was
+// asked: a fee only silver could meet, or a hire the Wagon Yard took for nothing. And before
+// the hire is taken at all, the one way the seat could pay it, where there is exactly one.
+//
+// AND WHERE NONE OF THEM DOES, THE MERCHANT'S RESOURCE IS WHAT IS PRINTED, as it always was:
+// two ways to pay is a question the counters are asking, and no way to pay is a price the seat
+// is being told it cannot meet.
+//
+// THE WILDCARD KEEPS ITS OWN WORDS UNTIL IT IS ANSWERED. "Any 1 resource" is the price while
+// the choice is the payer's, even where only one stock could meet it today.
+function hireFeeOf(b, implied){
+  if (S.pay[b.id]) return {resource: S.pay[b.id]};
+  if (implied) return hireFeeOnOffer(b);
+  var ways = b.payableWith || [];
+  if (b.hireResource !== TITHE.wild && ways.length === 1) return {resource: ways[0]};
+  return null;
+}
+
+// AND WHAT THE TURNS STILL STANDING SAY IT IS, where every one of them says the same.
+//
+// A FEE IS A PAIR IN THE TURN'S PAYMENTS, AND A FREE HIRE IS THE WAGON YARD'S OWN ANSWER naming
+// this building as what it took. A turn that says neither does not hire the building, and then
+// this has nothing to report -- `hireIsImplied` is what says they all do.
+function hireFeeOnOffer(b){
+  var live = liveStillOffered(), said = null, key = null, i, k, a, pay, one, at;
+  for (i = 0; i < live.length; i++){
+    a = live[i].answers || {};
+    pay = a.payment || [];
+    one = null;
+    for (k = 0; k < pay.length; k++) if (pay[k][0] === b.id) one = {resource: pay[k][1]};
+    if (!one && firstOf(a.wagon_yard) && a.wagon_yard[1] === b.id) one = {free: a.wagon_yard[0]};
+    if (!one) return null;
+    at = one.free ? [one.free] : [null, one.resource];
+    if (key !== null && (key[0] !== at[0] || key[1] !== at[1])) return null;
+    key = at;
+    said = one;
+  }
+  return said;
+}
+
+// WHETHER A FEE PAID IN THIS RESOURCE WAS THE BANK'S DOING. The coin where the Merchant named
+// something else, and never on the wildcard, which offers the coin itself.
+function feeIsTheBanks(b, resource){
+  return bankCoin(resource) && b.hireResource !== TITHE.wild && !bankCoin(b.hireResource);
+}
+
+// AND WHAT THE BANK IS CALLED, read from the catalogue like every other name on this page. The
+// card is the one paid with on the counters, which is how the page knows which card that is.
+function theBanksName(){
+  var id = (GEO.counterBuildings || [])[0];
+  return dvSourceName(id) || id || "";
 }
 
 // WHETHER EVERY TURN STILL ON OFFER HIRES THIS BUILDING, which is when the hire stops being a
@@ -5849,6 +5921,20 @@ var HIRED = {};
 // the viewer, because a building you own needs no hire and one you have hired needs no second.
 // Payment is NOT weighed here: what a hire costs is the status line's business and the engine
 // refuses what cannot be paid for.
+// AND WHETHER THE ENGINE SAYS THE CARD MAY BE USED, COUNTING A FEE THE SEAT CAN MEET ANOTHER WAY.
+//
+// `usable` IS FALSE FOR A HIRE THE SEAT CANNOT PAY IN THE MERCHANT'S RESOURCE, and that used to
+// be the end of it: the hire mark greyed, on a Guild and on a Well, for a seat holding a Bank
+// and the silver to pay with -- while the engine offered that very hire. What the fee can be
+// paid in is the engine's answer too, published beside `usable`, and a fee that can be paid in
+// something is a hire that can be made.
+//
+// IT IS STILL NOT THIS BOARD WEIGHING A PRICE. The list is worked out by the engine from the
+// Bank, its one transaction and the seat's own stock; this asks only whether it is empty.
+function canBeHad(b){
+  return !!b && (!!b.usable || (b.payableWith || []).length > 0);
+}
+
 // ONE ROW BY ITS ID. Written once rather than at each of the three places that walk the rows
 // looking for one, which is how the second spelling of a lookup gets a different fallback.
 function buildingById(id){
@@ -5860,7 +5946,7 @@ function buildingById(id){
 function hireableNow(b){
   if (!b || b.donated) return false;
   if (!arrivedYet(b)) return false;
-  if (!b.usable) return false;
+  if (!canBeHad(b)) return false;
   // AND THE HIRE'S OWN WINDOW, WHICH IS NOT THE ABILITY'S.
   //
   // IT USED TO ASK windowPassed, which reads the three ability lists, and then asked S.hand on
@@ -6953,7 +7039,7 @@ function drawBuildingCard(box, f){
   var terms = buildingTerms(b);
   if (terms){
     var t = el("div", "biterms",
-               {color: (b.usable && arrivedYet(b)) ? "var(--line)" : BUILDING_WAITING},
+               {color: (canBeHad(b) && arrivedYet(b)) ? "var(--line)" : BUILDING_WAITING},
                panel);
     t.textContent = terms;
   }

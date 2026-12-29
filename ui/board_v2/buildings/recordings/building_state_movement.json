@@ -109,7 +109,8 @@
       "reason": "",
       "hire_resource": null,
       "hire_cost": 0,
-      "payable_to": null
+      "payable_to": null,
+      "hire_payable_with": []
     },
     {
       "id": "dormitory",
@@ -124,7 +125,8 @@
       "reason": "",
       "hire_resource": null,
       "hire_cost": 0,
-      "payable_to": null
+      "payable_to": null,
+      "hire_payable_with": []
     },
     {
       "id": "guild",
@@ -139,7 +141,10 @@
       "reason": "",
       "hire_resource": "silver",
       "hire_cost": 1,
-      "payable_to": "player_two"
+      "payable_to": "player_two",
+      "hire_payable_with": [
+        "silver"
+      ]
     },
     {
       "id": "inquisition",
@@ -154,7 +159,10 @@
       "reason": "",
       "hire_resource": "silver",
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": [
+        "silver"
+      ]
     },
     {
       "id": "kogge",
@@ -169,7 +177,10 @@
       "reason": "",
       "hire_resource": "silver",
       "hire_cost": 1,
-      "payable_to": "player_two"
+      "payable_to": "player_two",
+      "hire_payable_with": [
+        "silver"
+      ]
     },
     {
       "id": "library",
@@ -184,7 +195,10 @@
       "reason": "",
       "hire_resource": "silver",
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": [
+        "silver"
+      ]
     }
   ]
 }

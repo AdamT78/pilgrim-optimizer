@@ -1488,6 +1488,12 @@ LINES = {
     # the alternative is a price printed beside a press that is not there -- the board asking
     # for a decision it has already made on the player's behalf. 155 groups in the corpus.
     "hireImplied": "In use this turn \u2014 %s",
+    # AND WHAT STANDS IN THAT LINE WHERE THE FEE WAS NOT THE MERCHANT'S RESOURCE. A fee the
+    # Bank's silver paid names the Bank after it -- "1 silver to the bank (Bank)" -- and a hire
+    # the Wagon Yard took for nothing says so, with the Wagon Yard's name. Both names are the
+    # catalogue's and arrive in the %s.
+    "feeBy": "%s (%s)",
+    "feeFree": "no fee (%s)",
     # AND WHAT AN ORDINATION HAS TAKEN SO FAR. The two boxes on that tile are STEPS of one
     # action, so the line has to say which have been pressed and how many more the turns still
     # on offer will take -- a bare count could not tell two ordains from an ordain and a

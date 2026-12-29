@@ -538,6 +538,26 @@ def _alms_absent(tmpl) -> str:
     ])
 
 
+def _the_fee(tmpl) -> str:
+    """What a hire's fee is paid in, for every harness that lifts a card's terms line.
+
+    THE LINE ASKS IT NOW. It used to print the Merchant's resource whatever was paid; it reads
+    what was pressed, what the turns left say, and what the seat could pay with, so a harness
+    that lifts `buildingTerms` reaches these whether its subject is the fee or not. Lifted
+    rather than stubbed: with nothing pressed and no row saying how the fee could be met they
+    answer nothing, and the line reads what it always read.
+    """
+    return "\n".join([
+        _function(tmpl, "firstOf"),
+        "var BANK_PAYS_IN = %s;" % _decl(tmpl, "BANK_PAYS_IN"),
+        _function(tmpl, "bankCoin"),
+        _function(tmpl, "hireFeeOf"),
+        _function(tmpl, "hireFeeOnOffer"),
+        _function(tmpl, "feeIsTheBanks"),
+        _function(tmpl, "theBanksName"),
+    ])
+
+
 def _cost_quiet(tmpl) -> str:
     """What a turn COSTS, which the two lines that ask a question of their own now append.
 
@@ -12417,6 +12437,7 @@ def test_the_frames_line_says_only_what_the_names_colour_cannot(tmpl):
         "var S = {pay: {}};",
         # AND WHETHER THE CARD IS PAID WITH ON THE COUNTERS, lifted: a row below is the Bank.
         _function(tmpl, "paidOnCounters"),
+        _the_fee(tmpl),
         _function(tmpl, "buildingTerms"),
         "function b(o){ o.liveRound = o.liveRound === undefined ? 1 : o.liveRound;",
         "               o.donated = !!o.donated; return o; }",
@@ -16958,6 +16979,7 @@ def test_the_terms_line_never_offers_what_the_engine_refuses(tmpl):
         # AND WHETHER THE CARD IS PAID WITH ON THE COUNTERS, which the terms line asks of a card
         # the seat holds. Not the Bank, in any row here.
         "function paidOnCounters(){ return false; }",
+        _the_fee(tmpl),
         _function(tmpl, "buildingTerms"),
         "function row(o){ return {donated: !!o.donated, liveRound: o.liveRound || 4,"
         "   reason: o.reason === undefined ? null : o.reason,"
@@ -17017,15 +17039,17 @@ def test_only_a_line_the_player_may_act_on_is_gold(tmpl):
     record of the round before it arrived.
     """
     paint = _code(_function(tmpl, "drawBuildingCard"))
-    assert "b.usable" in paint, (
-        "the panel paints its terms line without consulting `usable`, so a refusal can still "
-        "arrive in the colour that means you may take it")
     match = re.search(r"color:\s*\((.*?)\)\s*\n?\s*\?\s*\"var\(--line\)\"", paint, re.S)
     assert match, "the gold branch of the terms colour is no longer a condition this can read"
     condition = match.group(1)
-    assert "usable" in condition and "arrivedYet" in condition, (
+    assert "canBeHad(b)" in condition and "arrivedYet" in condition, (
         "the gold condition is %r, which does not weigh both whether it has arrived and whether "
         "the engine would allow it" % condition)
+    # AND WHAT THE ENGINE WOULD ALLOW IS `usable`, OR A FEE THE SEAT CAN MEET ANOTHER WAY. Both
+    # are the engine's answers; the second is what a Bank in hand changes.
+    allowed = _code(_function(tmpl, "canBeHad"))
+    assert "b.usable" in allowed and "b.payableWith" in allowed, (
+        "whether a card may be had no longer reads both of the engine's answers:\n%s" % allowed)
 
 
 def test_whether_a_building_has_arrived_is_asked_in_one_place(tmpl):
@@ -17142,6 +17166,7 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         "var ASKED_PAY = 0;",
         "function askReadings(){ ASKED_PAY++; }",
         _function(tmpl, "buildingById"),
+        _function(tmpl, "canBeHad"),
         _function(tmpl, "hireableNow"),
         # takeHireOf now opens the card where a price is still a question, so a harness
         # that lifts it has to say whether there is one. These are not about the price.
@@ -17192,6 +17217,28 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
     assert opening["bank"] is False, (
         "a building the engine marks unusable offers a press, so the frame would ask for "
         "something the engine will not grant")
+    # AND "UNUSABLE" IS NOT THE END OF IT WHERE THE FEE CAN BE MET ANOTHER WAY. A hire refused
+    # on price is refused in the Merchant's resource; with a Bank in hand the engine says what
+    # else would pay, and offers the hire. The same row, with and without that answer.
+    priced = _node("\n".join([
+        "function arrivedYet(){ return true; } function windowOpenNow(){ return true; }",
+        "function heldBy(){ return false; } var S = {seat: 'p1'};",
+        _function(tmpl, "canBeHad"),
+        _function(tmpl, "hireableNow"),
+    ]), "({"
+        " refused: hireableNow({id: 'guild', usable: false, payableWith: []}),"
+        " inSilver: hireableNow({id: 'guild', usable: false, payableWith: ['silver']}),"
+        " older: hireableNow({id: 'guild', usable: false}),"
+        " plain: hireableNow({id: 'guild', usable: true, payableWith: ['wheat']}),"
+        " donated: hireableNow({id: 'guild', usable: false, payableWith: ['silver'],"
+        "                       donated: true})})")
+    assert priced == {"refused": False, "inSilver": True, "older": False, "plain": True,
+                      "donated": False}, (
+        "a hire the seat can pay for only in the Bank's silver, and the same row without that "
+        "answer: %s" % priced)
+    assert "payableWith: row.hire_payable_with || []" in tmpl, (
+        "the page does not read what a fee could be paid in out of the payload, so every hire "
+        "the Bank would pay for is drawn as one the seat cannot make")
     assert opening["library"] is False, (
         "Library offers a press before its own moment, which is a purchase that buys nothing")
 
@@ -20778,6 +20825,7 @@ def test_a_hire_every_remaining_turn_makes_is_said_and_not_offered(tmpl, geo):
         # AND WHETHER THE CARD IS PAID WITH ON THE COUNTERS, which the terms line asks of a card
         # the seat holds. Not the Bank, in any row here.
         "function paidOnCounters(){ return false; }",
+        _the_fee(tmpl),
         _function(tmpl, "buildingTerms"),
         "var CARD = {sourceType: 'live_market_hire', usable: true, liveRound: 1,"
         "            hireResource: 'silver', hireCost: 1, id: 'well'};",
@@ -20812,6 +20860,132 @@ def test_a_hire_every_remaining_turn_makes_is_said_and_not_offered(tmpl, geo):
         "with no turns on offer at all the card claims a hire is already in use: %r"
         % said["noPosition"]
     )
+
+
+@needs_node
+def test_the_card_says_what_a_hire_is_paid_in_and_not_what_the_merchant_named(tmpl, geo):
+    """Falsified by "1 wheat to the bank" over a fee silver paid, or over a hire nobody paid for.
+
+    THE MERCHANT NAMES A RESOURCE AND THREE THINGS CAN COME BETWEEN IT AND WHAT LEAVES THE SEAT.
+    A Bank in hand lets silver stand in, the player may choose it where both would do, and the
+    Wagon Yard takes a hire for nothing. The line printed the Merchant's resource through all
+    three: read from the board, a fee pressed in silver and a hire taken free both said "In use
+    this turn -- 1 wheat to the bank".
+
+    WHAT SETTLES IT, IN ORDER: the press on the counters; then, for a hire taken, what every
+    turn still standing says; then, before it is taken, the one way the seat could pay. Where
+    none does the Merchant's resource stands, as it always did.
+
+    Falsify: print the Merchant's resource whatever was pressed; name the Bank over a fee owed
+    in silver; call a hire free because the Wagon Yard freed a different one; name one resource
+    while the turns left still disagree.
+    """
+    lines = geo.as_dict()["lines"]
+    said = _node("\n".join([
+        "var GEO = {lines: %s, players: [], counterBuildings: %s};"
+        % (json.dumps({key: lines[key] for key in ("hireImplied", "feeBy", "feeFree")}),
+           json.dumps(geo.as_dict()["counterBuildings"])),
+        'var TITHE = {wild: "cornucopia"};',
+        "var BUILDINGS = {round: 8};",
+        'var CATALOGUE = {bank: {name: "Bank"}, wagon_yard: {name: "Wagon Yard"}};',
+        "var ACTIVITIES = {};",
+        _function(tmpl, "dvSourceName"),
+        "var BUILDING_REASON_USED = %s;" % _decl(tmpl, "BUILDING_REASON_USED"),
+        "var BUILDING_REASON_IN_EFFECT = %s;" % _decl(tmpl, "BUILDING_REASON_IN_EFFECT"),
+        "var BUILDING_REASON_NO_MERCHANT_RESOURCE = %s;"
+        % _decl(tmpl, "BUILDING_REASON_NO_MERCHANT_RESOURCE"),
+        'function buildingPayee(b){ return "to the bank"; }',
+        "var LIVE = [];",
+        "function liveStillOffered(){ return LIVE; }",
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "hireIsImplied"),
+        "var S = {pay: {}};",
+        "function paidOnCounters(){ return false; }",
+        _the_fee(tmpl),
+        _function(tmpl, "buildingTerms"),
+        "function card(with_, resource){ return {sourceType: 'live_market_hire', liveRound: 1,"
+        "   usable: true, hireResource: resource || 'wheat', hireCost: 1, id: 'infirmary',"
+        "   payableWith: with_}; }",
+        "function turn(payment, yard){ return {id: 'x', answers: {hire: 'infirmary',"
+        "   payment: payment, wagon_yard: yard || [null, null]}}; }",
+        "var WHEAT = [['infirmary', 'wheat']], SILVER = [['infirmary', 'silver']];",
+        "var FREE = ['wagon_yard', 'infirmary'];",
+    ]), """(function(){
+      var out = {};
+      // ---- BEFORE THE HIRE IS TAKEN: the one way the seat could pay is the price.
+      out.onlySilver = buildingTerms(card(["silver"]));
+      out.either = buildingTerms(card(["wheat", "silver"]));
+      out.onlyWheat = buildingTerms(card(["wheat"]));
+      out.neither = buildingTerms(card([]));
+      // ---- TAKEN, AND STILL A QUESTION: the turns left disagree, so nothing is claimed.
+      LIVE = [turn(WHEAT), turn(SILVER)];
+      out.asking = buildingTerms(card(["wheat", "silver"]));
+      // ---- TAKEN AND PRESSED, each way.
+      S.pay = {infirmary: "silver"};
+      out.pressedSilver = buildingTerms(card(["wheat", "silver"]));
+      S.pay = {infirmary: "wheat"};
+      out.pressedWheat = buildingTerms(card(["wheat", "silver"]));
+      S.pay = {};
+      // ---- TAKEN, AND ONLY SILVER COULD PAY: nothing was asked, and the line still says it.
+      LIVE = [turn(SILVER), turn(SILVER)];
+      out.onlySilverTaken = buildingTerms(card(["silver"]));
+      // ---- TAKEN FOR NOTHING.
+      LIVE = [turn([], FREE), turn([], FREE)];
+      out.free = buildingTerms(card(["wheat"]));
+      // ---- AND FREE OR PAID IS A QUESTION TOO, until the Wagon Yard is pressed.
+      LIVE = [turn([], FREE), turn(WHEAT)];
+      out.freeOrPaid = buildingTerms(card(["wheat"]));
+      // ---- AND THE WAGON YARD FREEING ANOTHER BUILDING FREES ONLY THAT ONE.
+      LIVE = [turn(WHEAT, ["wagon_yard", "mill"])];
+      out.anotherFreed = buildingTerms(card(["wheat"]));
+      LIVE = [turn([], ["wagon_yard", "mill"])];
+      out.onlyAnotherFreed = buildingTerms(card(["wheat"]));
+      // ---- AND ONE TURN THAT SAYS NOTHING OF THE FEE LEAVES IT UNSETTLED, whatever the rest say.
+      LIVE = [turn(SILVER), turn([], ["wagon_yard", "mill"])];
+      out.oneSaysNothing = buildingTerms(card(["wheat", "silver"]));
+      // ---- A FEE OWED IN SILVER IS NOT THE BANK'S DOING, AND NEITHER IS THE WILDCARD'S.
+      LIVE = [turn(SILVER)];
+      out.owedInSilver = buildingTerms(card(["silver"], "silver"));
+      LIVE = [];
+      out.owedInSilverOffer = buildingTerms(card(["silver"], "silver"));
+      out.wild = buildingTerms(card(["silver"], "cornucopia"));
+      S.pay = {infirmary: "silver"};
+      out.wildAnswered = buildingTerms(card(["silver", "wheat"], "cornucopia"));
+      return out;
+    })()""")
+
+    assert said["onlySilver"] == "Hire: 1 silver to the bank (Bank)", (
+        "a fee the seat can meet only in the Bank's silver is priced in a resource it does not "
+        "hold: %r" % said["onlySilver"])
+    for case in ("either", "onlyWheat", "neither"):
+        assert said[case] == "Hire: 1 wheat to the bank", (case, said[case])
+    assert said["asking"] == "In use this turn \u2014 1 wheat to the bank", (
+        "the line named a payment while the counters were still asking: %r" % said["asking"])
+    assert said["pressedSilver"] == "In use this turn \u2014 1 silver to the bank (Bank)", (
+        "a fee pressed in silver still reads as the Merchant's resource: %r"
+        % said["pressedSilver"])
+    assert said["pressedWheat"] == "In use this turn \u2014 1 wheat to the bank", (
+        said["pressedWheat"])
+    assert said["onlySilverTaken"] == said["pressedSilver"], said["onlySilverTaken"]
+    assert said["free"] == "In use this turn \u2014 no fee (Wagon Yard)", (
+        "a hire the Wagon Yard took for nothing is still priced: %r" % said["free"])
+    assert said["freeOrPaid"] == "In use this turn \u2014 1 wheat to the bank", (
+        said["freeOrPaid"])
+    assert said["anotherFreed"] == "In use this turn \u2014 1 wheat to the bank", (
+        "the Wagon Yard freed a different building and this one reads as free: %r"
+        % said["anotherFreed"])
+    assert said["onlyAnotherFreed"] == "In use this turn \u2014 1 wheat to the bank", (
+        "a turn that says nothing of this building's fee, and frees another, reads as this one "
+        "taken for nothing: %r" % said["onlyAnotherFreed"])
+    assert said["oneSaysNothing"] == "In use this turn \u2014 1 wheat to the bank", (
+        "one turn left says nothing of this fee and the line took the other's word for it: %r"
+        % said["oneSaysNothing"])
+    assert said["owedInSilver"] == "In use this turn \u2014 1 silver to the bank", (
+        "a fee the Merchant named in silver is credited to the Bank: %r" % said["owedInSilver"])
+    assert said["owedInSilverOffer"] == "Hire: 1 silver to the bank", said["owedInSilverOffer"]
+    assert said["wild"] == "Hire: any 1 resource to the bank", (
+        "the wildcard is priced in the one stock that could meet it today: %r" % said["wild"])
+    assert said["wildAnswered"] == "Hire: 1 silver to the bank", said["wildAnswered"]
 
 
 @needs_node
@@ -21024,6 +21198,7 @@ def test_what_pays_for_a_hire_is_asked_on_the_player_s_own_counters(tmpl):
         "            sourceType: 'live_market_hire', usable: true,"
         "            hireResource: 'cornucopia', hireCost: 1};",
         "function paidOnCounters(){ return false; }",
+        _the_fee(src),
         _function(src, "buildingTerms"),
     ]), """({
       unanswered: buildingTerms(CARD),
