@@ -1590,6 +1590,9 @@ LINES = {
     "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
     # AND THE SAME FOR A CARD'S OWN ABILITY, pressed and then left behind by the turn.
     "abilityPutDown": "%s is not used: no turn still on offer can use it",
+    # AND A SOW THE BOARD COULD NOT KEEP ACROSS A COMMITTED STEP, because the position that came
+    # back no longer offers the walk. Said rather than left as acolytes that went home unasked.
+    "sowPutBack": "The sow was put back: this position no longer offers it",
     "roadsLaid": "roads laid",
     # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card

@@ -12095,10 +12095,71 @@ function sowStep(slug){
     // phase you can restart needs a boundary somebody crosses on purpose; that is the confirm.
   }
   offersFrom(sowNode());
+  // AND THE STEP IS WRITTEN DOWN, so the sow can be walked again over a position that has moved
+  // beneath it. See keepTheSow.
+  SOWN.push(slug);
   // WHAT IT DID, NOT JUST THAT IT DID. The caller has to know whether an acolyte landed:
   // lifting a fistful and naming the tile a route stepped over are choices, and putting
   // somebody down is the one gesture with a sound of its own.
   return n.decision;
+}
+
+//: THE TILES THIS SOW HAS ANSWERED WITH, IN ORDER -- the lift, each landing, each acolyte taken
+//: back. Every one of them went through sowStep, the forced ones included, so this is the whole
+//: of the walk and nothing else is.
+var SOWN = [];
+
+// THE SOW THE PLAYER HAD WALKED, WALKED AGAIN OVER THE POSITION A COMMITTED STEP LEFT.
+//
+// A STEP IS SENT WHEN IT IS TAKEN AND THE SOW IS NOT SENT UNTIL THE CONFIRM. So a Guild hired with
+// the acolytes already down came back as a position in which nobody had moved: the engine has
+// no state for a sow in progress, the board redrew from what it was given, and the figures went
+// home under a line still naming the action the player had chosen -- with no press that
+// confirmed it. Pressed on main: sow to Ordination, hire the Guild, and the board reads `Pick up
+// your Acolytes` over `Ordination -- Ordain (1/1)`.
+//
+// IT IS WALKED AND NOT REMEMBERED. The tree that came back is the engine's answer about the new
+// position, and each step is put to it the way the player's own press was: a tile it does not
+// light is refused, and then the sow is NOT kept -- the board says so and stands where the
+// position does. A copy of the old figures laid over a new position would be the board keeping
+// a sow the engine no longer offers.
+//
+// AND WHERE THE WALK WAS PUT DOWN, IT IS PUT DOWN AGAIN. A sow ends by its last acolyte landing
+// or by the player confirming past a step they could have taken; the second is a press and not
+// a tile, so the walk's own address is what says it happened. The ids are the path's, the same
+// in any tree that has the path.
+function keepTheSow(walk){
+  if (!walk || !walk.sown.length || !SOW || WALK.at === null) return true;
+  var stood = JSON.stringify(S.occupancy), i, kept = true;
+  sowStopRun();
+  for (i = 0; i < walk.sown.length && kept; i++) kept = !!sowStep(walk.sown[i]);
+  if (kept && walk.leaf !== null && WALK.at !== null){
+    kept = !!SOW.nodes[walk.leaf];
+    if (kept){
+      WALK.leaf = walk.leaf;
+      WALK.at = null;
+      offersFrom(sowNode());
+    }
+  }
+  if (!kept){
+    S.occupancy = JSON.parse(stood);
+    S.hand = [];
+    S.lifted = false;
+    SOWN = [];
+    setWalk({at: SOW.root});
+    offersFrom(sowNode());
+    report("sow_put_back", {walked: walk.sown.length});
+    note(GEO.lines.sowPutBack);
+    return false;
+  }
+  // AND THE PHASE THE PLAYER HAD REACHED, which the position cannot say either: to the engine
+  // the whole of a turn before its action is one phase.
+  if (walk.phase === GEO.livePhase && boardMayMoveThePhase()) S.phase = GEO.livePhase;
+  // AND WHAT THE ENGINE READS OF IT, ASKED AFRESH. A reading is keyed on the sow it is about and
+  // every one was put down with the position -- rightly, since the step may have changed what
+  // the turn is worth -- so the line named the action and had lost its duty value.
+  askReadings();
+  return true;
 }
 
 
@@ -17924,6 +17985,10 @@ function findTheGame(then){
 // when the page opened and had no reason to run again; a decision sent from the board is a new
 // position, and redrawing from a stale one would show the game as it was before the press.
 function takeThePosition(got){
+  // THE SOW AS IT STOOD, read before anything below takes it apart. Only a committed step keeps
+  // one, and only a sow that had begun is one to keep.
+  var walked = KEEPING_THE_TURN && SOWN.length
+    ? {sown: SOWN.slice(), leaf: WALK.leaf, phase: S.phase} : null;
   BUILDINGS = dressBuildings(got[0]);
   SEATS = dressSeats(got[1]);
   releaseTheLookIfTheTurnMoved();
@@ -18029,6 +18094,7 @@ function takeThePosition(got){
   SETUP_WALK = [];
   S.hand = [];
   S.lifted = false;
+  SOWN = [];
   // AND EVERY READING TAKEN ABOUT THE LAST ONE. A reading is keyed on the sow and tile it is
   // about, or on the narrowed turn, and both of those can recur in a later round over different
   // acolytes -- so one kept across a position would answer for a board the game has moved on
@@ -18072,6 +18138,8 @@ function takeThePosition(got){
   }
   KEEPING_THE_TURN = false;
   setupOffers();
+  // AND THE SOW, LAST, because the walk lights its own tiles and everything above clears them.
+  keepTheSow(walked);
 }
 
 // WHETHER THE RE-READ ABOUT TO HAPPEN IS ONE THE TURN SURVIVES.

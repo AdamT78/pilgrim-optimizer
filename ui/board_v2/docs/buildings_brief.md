@@ -1595,6 +1595,61 @@ still to be chosen.
 changes; the three even conversions, right by construction and not by a rule; Give Alms under a
 Mill, five offers wide; and piety, which waits on the map.
 
+**7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a DONE, 7b NEXT.** The
+designer's words: "you must pay for hire immediately, no delayed payment possible." Twelve
+buildings already are -- the Guild, the Pulpit, the four conversions, the three relocations, and
+the Bank, the Scriptorium and the Customs House are committed steps, sent and paid when taken.
+Nine are not: the Kogge and the Cloisters, and the Well, the Quarry, the Mint, the Chapel, the
+Infirmary, the Chapter House and the Mill. Their hire is a field of the whole turn, so the fee
+leaves the hand at the confirm. 5b made the counters SHOW it at the press; the engine still
+takes it later, at whatever the Merchant names by then -- which is the fault under "PRESSED ON
+THE WAY" above.
+
+Three things change for a player, each put to the designer and accepted on 29 December 2026:
+
+- **The price is the one the Merchant names when the hire is pressed.** Merchant on wheat: a
+  Kogge pressed costs 1 wheat, then and there. A Guild taken afterwards moves him to silver, and
+  what is hired after that costs silver. The Kogge's fee does not change behind it.
+- **A hire is not un-pressed on its own.** The mark is a decision and not a toggle; Redo turn
+  takes the whole turn back, hires and their fees with it, as it does for the Guild today.
+- **A building may be paid for and then not used, and the fee is spent.** "This is ok, we can
+  later add a status text about this."
+
+**THIS OVERTURNS TWO WRITTEN PRINCIPLES, KNOWINGLY.** `docs/architecture/design_principles.md`
+says "Nothing is spent until the answer is complete" and "Buy a thing where it is consumed", and
+`docs/architecture/route_hire_design.md` records the Kogge being moved OFF a committed step for
+exactly the third point above. Those were written for the play view. 7b rewrites both documents
+with the ruling and its date rather than leaving them to contradict the engine.
+
+**7a. A committed step keeps the sow. DONE.** The part of 7 that is the board's alone, and a
+fault on main whatever is decided about the nine. A step is sent when it is taken and the sow is
+not sent until the confirm, so the position a Guild's hire handed back was one in which nobody
+had moved: the board redrew from it, the acolytes went home, and the line went on naming the
+action the player had chosen with no press that confirmed it. Pressed on main in a sandbox copy:
+
+| Pressed | On main | Now |
+| --- | --- | --- |
+| sow to Ordination, then the Guild's hire mark | `Pick up your Acolytes`, both figures back where they began | `Select a Duty Action where your Acolytes stand`, both where they were sown |
+| sow, Ordain, then the Guild's hire mark | `Ordination -- Ordain (1/1)` over an unsown board, Confirm grey | `Ordination (DV 2) -- Ordain (1/1)`, Confirm lit, and the turn is sent |
+| the Guild's hire mark, then the sow | unchanged | unchanged |
+
+How it is built: every step of a walk goes through `sowStep`, which writes the tile down
+(`SOWN`). A position that arrives after a committed step is walked again from that list by
+`keepTheSow`, each step asked of the NEW tree the way the press was, and the walk is put down
+where the player had put it down. A tree that refuses a step is a sow the engine no longer
+offers: the board stands where the position does and the note line says `The sow was put back:
+this position no longer offers it`. The readings are asked afresh, which is what gives the line
+its duty value back.
+
+**7b. The nine become steps. NEXT, engine and board together.** Tried in a sandbox on 29 December
+2026: one seam in `pilgrim/rules/transition.py` (a building hired in a step reads as in hand for
+the rest of the turn, where every modifier's hire has always been read) makes all nine work,
+with the Wagon Yard's free hire and the Bank's silver, and thirteen existing guards hold the old
+decision and are to be rewritten with it. The board needs no new gesture for it -- a hire mark
+over a step on offer already sends the step -- which is why the two halves land in one branch:
+the engine's alone would change what every hire mark on this board does. It also closes 6b,
+because the Guild's free step and its paid one become the same question the nine ask.
+
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes
 first and the coin after. The wording is five entries in `geometry.py` -- `costItem`,
