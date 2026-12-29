@@ -29092,3 +29092,238 @@ def test_a_route_building_narrows_where_saying_nothing_about_the_actions_hire_do
     assert got["afterKogge"] == [kogge_inf], (
         "a Kogge pressed where every turn takes a building for the action left %s"
         % got["afterKogge"])
+
+
+# ----------------------------------------------------------------------------------------------
+# A HIRE'S FEE COMES OFF THE COUNTERS WHEN IT IS SETTLED.
+
+
+def _fee_turn(name, hire=None, payment=(), free=None):
+    """One turn on offer that differs from its neighbours only in what it hires and how it pays."""
+    turn = _route_hire_turn([0, 1])
+    turn["id"] += ":" + name
+    turn["answers"]["hire"] = hire
+    turn["answers"]["payment"] = [list(one) for one in payment]
+    if free:
+        turn["answers"]["wagon_yard"] = ["wagon_yard", free]
+    return turn
+
+
+def _fee_prelude(tmpl, geo, turns):
+    """The board the fees are read off: cards with a price, the filter, and the card's own reading."""
+    return "\n".join([
+        _route_hire_prelude(tmpl, geo, turns, rows=("kogge", "infirmary", "mill")),
+        "var TITHE = %s;" % json.dumps(_tithe_token()),
+        # WHAT A ROW SAYS ABOUT ITS PRICE, AS THE PAYLOAD DRESSES IT. One is paid to the bank, one
+        # to the other seat, and one costs two -- so a rule that read any of the three wrongly
+        # prints a different number.
+        "BUILDINGS.rows.forEach(function(r){ r.hireCost = 1; r.hireResource = TITHE.order[0];"
+        " r.payableWith = []; r.payableTo = 'bank'; r.payableToSeat = null; });",
+        "BUILDINGS.rows[2].payableTo = 'player_two'; BUILDINGS.rows[2].payableToSeat = 1;"
+        " BUILDINGS.rows[2].hireCost = 2;",
+        _function(tmpl, "hireFeeOf"),
+        _function(tmpl, "hireFeeOnOffer"),
+        _function(tmpl, "hireFeesMoved"),
+        _function(tmpl, "stockShown"),
+    ])
+
+
+@needs_node
+def test_a_hires_fee_is_taken_off_what_is_shown_once_the_card_says_what_it_is(tmpl, geo):
+    """Falsified by a counter that waits for the confirm, which is what every one of them did.
+
+    "YOU MUST PAY FOR HIRE IMMEDIATELY, NO DELAYED PAYMENT POSSIBLE" -- the designer's ruling --
+    and a building pressed on its card is carried by the turn, so the engine's count does not
+    move until the turn is sent. The board printed that count: "In use this turn -- 1 wheat to
+    the bank" beside a wheat counter that had not lost one, while a Guild, sent when it is
+    taken, moved its counter at once.
+
+    READ OFF THE CARD'S OWN LINE, so the two cannot disagree. A price the turns still on offer
+    all name is taken; one still being asked -- wheat or silver -- has taken nothing until it is
+    answered; a hire the Wagon Yard took for nothing takes nothing at all.
+
+    AND WHOEVER IS PAID IS SHOWN HOLDING IT. A fee to the bank leaves the table; a fee to another
+    seat is theirs from the same moment.
+
+    Falsify: take nothing; take a price still being asked; take a free hire; take it off the
+    first chair whoever is playing; forget the payee, or credit the bank's fee to somebody; take
+    one where the row costs two; count one hire where two are pressed.
+    """
+    wheat, stone, silver = _tithe_token()["order"]
+    turns = [_fee_turn("plain"),
+             _fee_turn("inf-wheat", hire="infirmary", payment=[("infirmary", wheat)]),
+             _fee_turn("inf-silver", hire="infirmary", payment=[("infirmary", silver)]),
+             _fee_turn("inf-free", hire="infirmary", free="infirmary"),
+             _fee_turn("mill", hire="mill", payment=[("mill", stone)]),
+             _fee_turn("kogge", payment=[("kogge", wheat)]),
+             _fee_turn("kogge-inf", hire="infirmary",
+                       payment=[("kogge", wheat), ("infirmary", wheat)])]
+    got = _node(_fee_prelude(tmpl, geo, turns), """(function(){
+      var out = {}, all = LIVE_TURN;
+      function only(names){ LIVE_TURN = all.filter(function(t){
+        return names.indexOf(t.id.split(":").pop()) >= 0; }); forgetIdsUnder();
+        SOW.nodes["0/1"].ids = LIVE_TURN.map(function(t){ return t.id; }); }
+      out.nothingPressed = hireFeesMoved();
+      only(["plain", "inf-wheat"]); takeHireOf("infirmary");
+      out.onePrice = hireFeesMoved();
+      only(["plain", "inf-wheat", "inf-silver"]);
+      out.stillAsked = hireFeesMoved();
+      S.pay.infirmary = TITHE.order[2];
+      out.answered = hireFeesMoved();
+      S.pay = {};
+      only(["plain", "inf-free"]);
+      out.freed = hireFeesMoved();
+      clearHires();
+      only(["plain", "mill"]); takeHireOf("mill");
+      out.toAnotherSeatAndCostingTwo = hireFeesMoved();
+      clearHires();
+      only(["plain", "kogge", "kogge-inf"]); takeHireOf("kogge"); takeHireOf("infirmary");
+      out.twoHires = hireFeesMoved();
+      // AND IT IS THE SEAT PLAYING THAT PAYS, which is not always the first chair.
+      SEATS.actingSeat = 1;
+      out.theSecondSeatPlaying = hireFeesMoved();
+      SEATS.actingSeat = 0;
+      // AND WHAT A SEAT IS SHOWN HOLDING, which is the engine's count and those moves.
+      var mine = {seat: 0, resources: {}}, theirs = {seat: 1, resources: {}};
+      TITHE.order.forEach(function(k){ mine.resources[k] = 5; theirs.resources[k] = 5; });
+      out.shown = TITHE.order.map(function(k){
+        return [stockShown(mine, k, out.toAnotherSeatAndCostingTwo),
+                stockShown(theirs, k, out.toAnotherSeatAndCostingTwo)]; });
+      return out;
+    })()""")
+
+    assert got["nothingPressed"] == {}, got["nothingPressed"]
+    assert got["onePrice"] == {"0": {wheat: -1}}, (
+        "an Infirmary every turn left pays for in wheat has moved %s" % got["onePrice"])
+    assert got["stillAsked"] == {}, (
+        "a price still being asked has already been taken: %s" % got["stillAsked"])
+    assert got["answered"] == {"0": {silver: -1}}, (
+        "a price answered in silver has moved %s" % got["answered"])
+    assert got["freed"] == {}, (
+        "a hire the Wagon Yard took for nothing has cost %s" % got["freed"])
+    assert got["toAnotherSeatAndCostingTwo"] == {"0": {stone: -2}, "1": {stone: 2}}, (
+        "a fee of two paid to the other seat has moved %s"
+        % got["toAnotherSeatAndCostingTwo"])
+    assert got["twoHires"] == {"0": {wheat: -2}}, (
+        "a Kogge and an Infirmary pressed have moved %s" % got["twoHires"])
+    assert got["theSecondSeatPlaying"] == {"1": {wheat: -2}}, (
+        "with the second seat playing, the fees came off %s" % got["theSecondSeatPlaying"])
+    assert got["shown"] == [[5, 5], [3, 7], [5, 5]], (
+        "with two stone paid to the other seat the two seats are shown holding %s, in the "
+        "generator's order of stocks" % got["shown"])
+
+
+@needs_node
+def test_a_stock_on_screen_is_said_again_without_building_anything(tmpl):
+    """Falsified by a number that is right when its column is built and stale a press later.
+
+    TWO COLUMNS PRINT A STOCK AND NEITHER IS REBUILT ON EVERY PRESS. The player's own counters
+    are, on most; the table of seats is drawn when a position arrives and when a row is pressed.
+    So each number carries the seat and the stock it is, and one pass says them all again.
+
+    AND THE BUILDER AND THE REPAINT ARE ONE READING, so a number cannot be built as one thing
+    and repainted as another.
+
+    Falsify: build the number untagged; repaint from the engine's count; repaint every node
+    with one seat's number; throw on a number whose seat has gone, or on a board with no seats.
+    """
+    got = _node("\n".join([
+        "var NODES = [];",
+        "var document = {querySelectorAll: function(what){ ASKED = what;"
+        " return NODES.filter(function(n){ return n.dataset.stock !== undefined; }); }};",
+        "var ASKED = null, MOVED = {};",
+        "function hireFeesMoved(){ return MOVED; }",
+        "var SEATS = {seats: [{seat: 0, resources: {grain: 4, coin: 2}},"
+        "                     {seat: 1, resources: {grain: 1, coin: 1}}]};",
+        _function(tmpl, "stockShown"),
+        _function(tmpl, "stockNumber"),
+        _function(tmpl, "paintStocks"),
+    ]), """(function(){
+      var out = {};
+      function node(){ var n = {dataset: {}, textContent: "untouched"}; NODES.push(n); return n; }
+      function texts(){ return NODES.map(function(n){ return n.textContent; }); }
+      var a = stockNumber(node(), SEATS.seats[0], "grain", MOVED);
+      stockNumber(node(), SEATS.seats[0], "coin", MOVED);
+      stockNumber(node(), SEATS.seats[1], "grain", MOVED);
+      var piety = node();
+      out.built = texts();
+      // AND A NUMBER BUILT WHILE A FEE IS ALREADY TAKEN IS BUILT WITHOUT IT, which is the column
+      // rebuilt by the very press that hired.
+      out.builtAfterAHire = stockNumber({dataset: {}}, SEATS.seats[0], "coin",
+                                        {0: {coin: -2}}).textContent;
+      out.tagged = [a.dataset.stock, a.dataset.stockSeat];
+      MOVED = {0: {grain: -1}, 1: {grain: 1}};
+      paintStocks();
+      out.repainted = texts();
+      out.asked = ASKED;
+      // A NUMBER LEFT ON SCREEN FOR A SEAT THE POSITION NO LONGER HAS is left as it stands.
+      var gone = node(); gone.dataset.stock = "grain"; gone.dataset.stockSeat = "7";
+      paintStocks();
+      out.aSeatThatHasGone = gone.textContent;
+      SEATS = null;
+      paintStocks();
+      out.noSeats = texts().length;
+      return out;
+    })()""")
+
+    assert got["built"] == ["4", "2", "1", "untouched"], got["built"]
+    assert got["builtAfterAHire"] == "0", (
+        "a number built after two coin were paid reads %s" % got["builtAfterAHire"])
+    assert got["tagged"] == ["grain", "0"], (
+        "a stock's number is built without the seat and the stock it is: %s" % got["tagged"])
+    assert got["repainted"] == ["3", "2", "2", "untouched"], (
+        "after a wheat moved from seat 1 to seat 2 the numbers on screen read %s"
+        % got["repainted"])
+    assert got["asked"] == "[data-stock]", got["asked"]
+    assert got["aSeatThatHasGone"] == "untouched"
+    assert got["noSeats"] == 5
+
+
+def test_both_columns_print_a_stock_through_the_one_reading(tmpl):
+    """Falsified by one column printing the engine's count beside another that does not.
+
+    THE PLAYER'S COUNTERS AND THE TABLE OF SEATS PRINT THE SAME SEAT'S WHEAT AN INCH APART, so a
+    fee taken off one and not the other is the board contradicting itself. Both build the number
+    with `stockNumber`, over one reading of what the hires have moved.
+
+    AND PIETY IS NOT A STOCK. No fee is paid in it; its number is the engine's and carries no
+    key, which is asked of the generator's own list rather than of the counter's position.
+
+    AND THE TABLE'S THREE COLUMNS ARE IN THE GENERATOR'S ORDER, because the cells are built by
+    walking that list and the header is typed.
+
+    AND THE NUMBERS ARE SAID AGAIN WHEREVER THE CARD IS DRAWN, because the card's line is what
+    states the price and not every press that changes it rebuilds a column.
+
+    Falsify: print `seat.resources` in either column; tag piety; walk another order; repaint
+    from somewhere the card is not.
+    """
+    stores = _code(_function(tmpl, "drawBoardStores"))
+    assert "var moved = hireFeesMoved();" in stores, stores[:300]
+    assert "if (TITHE.order.indexOf(key) >= 0) stockNumber(num, seat, key, moved);" in stores, (
+        "the player's counters do not show a stock less the hires paid for:\n%s" % stores)
+
+    seats = _code(_function(tmpl, "drawSeatTable"))
+    assert "moved = hireFeesMoved()" in seats, seats[:400]
+    assert ("TITHE.order.forEach(function(key){\n"
+            "      stockNumber(el(\"td\", null, null, tr), row, key, moved);") in seats, (
+        "the table of seats does not print a stock through the counters' own reading:\n%s"
+        % seats)
+    assert "row.resources" not in seats, (
+        "the table of seats still prints the engine's count somewhere:\n%s" % seats)
+    # ---- AND THE POINTS STAND AFTER THEM, as the header has them, and are nobody's stock.
+    assert ('    });\n    el("td", null, null, tr).textContent = '
+            'String(row.score.implemented_total);') in seats, (
+        "the points no longer follow the three stocks in a row of the table:\n%s" % seats)
+    said = re.findall(r'\["(\w+)", (?:null|"st-w")\]', seats)
+    order = [key.capitalize() for key in _tithe_token()["order"]]
+    assert said[2:5] == order, (
+        "the table's header names its stocks %s and its cells are built in the order %s"
+        % (said[2:5], order))
+
+    panel = _code(_function(tmpl, "drawRoundPanel"))
+    assert "paintStocks();" in panel, (
+        "the stocks are not said again where the card that states the price is drawn:\n%s"
+        % panel[:300])
+    assert panel.index("paintStocks();") < panel.index("if (!box) return;"), (
+        "a board too narrow for the panel stops repainting its counters:\n%s" % panel[:300])

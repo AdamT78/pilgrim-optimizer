@@ -88,10 +88,16 @@ def _draw(board, seats: int) -> dict:
     """Put the deepest record on the panel at this many seats, and measure what is on screen."""
     return board.evaluate(
         """([reading, seats]) => {
+          // EACH SEAT HOLDS ITS STOCKS, AS A DRESSED SEAT DOES. Drawing the panel says the stocks
+          // already on screen again, so a seat with none would be a table the board is never
+          // handed -- and the measurement below is of the panel, whatever they hold.
+          var nothing = {};
+          TITHE.order.forEach(function(key){ nothing[key] = 0; });
           SEATS = {seats: []};
           for (var i = 0; i < seats; i++)
-            SEATS.seats.push({id: 'player_' + ['one','two','three','four'][i],
-                              name: 'Player ' + (i + 1), acting: i === 0});
+            SEATS.seats.push({id: 'player_' + ['one','two','three','four'][i], seat: i,
+                              name: 'Player ' + (i + 1), acting: i === 0,
+                              resources: nothing});
           // THE BUTTONS COME FROM THE OFFERS AND NOT FROM THE READING, which is the whole
           // point of this guard: a record drawn with no offers has no buttons in it, and a
           // measurement of a panel with nothing to press proves nothing about a press. One
@@ -185,10 +191,16 @@ def test_no_press_is_clipped_when_the_type_comes_out_taller_than_it_does_here(bo
     """
     got = board.evaluate(
         """([reading, seats, swell]) => {
+          // EACH SEAT HOLDS ITS STOCKS, AS A DRESSED SEAT DOES. Drawing the panel says the stocks
+          // already on screen again, so a seat with none would be a table the board is never
+          // handed -- and the measurement below is of the panel, whatever they hold.
+          var nothing = {};
+          TITHE.order.forEach(function(key){ nothing[key] = 0; });
           SEATS = {seats: []};
           for (var i = 0; i < seats; i++)
-            SEATS.seats.push({id: 'player_' + ['one','two','three','four'][i],
-                              name: 'Player ' + (i + 1), acting: i === 0});
+            SEATS.seats.push({id: 'player_' + ['one','two','three','four'][i], seat: i,
+                              name: 'Player ' + (i + 1), acting: i === 0,
+                              resources: nothing});
           LEGAL = {action: []};
           for (var s = 0; s < seats; s++)
             LEGAL.action.push({type: 'StartPlayerSelectionAction',
