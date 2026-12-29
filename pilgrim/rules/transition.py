@@ -437,6 +437,23 @@ _HIRED_BUILDINGS_BY_ACTION: dict[TurnResolutionType, frozenset[str]] = {
     TurnResolutionType.ORDINATION: frozenset({"infirmary", "mill"}),
 }
 
+# THE BUILDINGS A TURN PUTS TO WORK WITHOUT A STEP OF THEIR OWN: the two that carry a sow and the
+# seven that ride on a duty action. Read off the two lists that already say so.
+#
+# THESE WERE THE ONLY HIRES NOT PAID FOR WHEN THEY WERE MADE. A Guild, a conversion, a relocation
+# and a modifier are all committed steps, so their fee leaves the seat's hand the moment the hire
+# is taken. These nine were fields of the full turn, paid when the whole turn was sent -- at
+# whatever the Merchant named by then, which is how a Kogge taken before a Guild came to be
+# charged the price the Guild had moved him to. The designer's ruling, 28 December 2026: "you
+# must pay for hire immediately, no delayed payment possible."
+#
+# SO EACH OF THEM IS ALSO A STEP NOW: see `_legal_hire_for_the_turn_steps`. The fields stay, for
+# every recording and every player that spells a turn with them; a hire taken as a step simply
+# leaves nothing for the fields to hire.
+_BUILDINGS_HIRED_FOR_THE_TURN: frozenset[str] = frozenset(
+    (_ROUTE_BUILDING_KOGGE, _ROUTE_BUILDING_CLOISTERS)
+) | frozenset().union(*_HIRED_BUILDINGS_BY_ACTION.values())
+
 
 def legal_actions(state: GameState, config: GameConfig) -> tuple[GameAction, ...]:
     """Generate deterministic full-turn actions for current phase."""
@@ -568,12 +585,24 @@ def turn_was_an_oblate(state: GameState) -> bool:
     )
 
 
-def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
+def turn_steps(
+    state: GameState,
+    config: GameConfig,
+    *,
+    hires_for_the_turn: bool = False,
+) -> tuple[TurnStep, ...]:
     """Return the committed building steps legal in the current state.
 
     Conversion options are derived from the same building ability and payment rules used by the
     action generator. The state carries the per-turn used-building set, so a building disappears
     after its first committed use while the other buildings remain available.
+
+    AND, WHERE IT IS ASKED FOR, THE HIRES A WHOLE TURN CAN ALSO SPELL. The Kogge, the Cloisters
+    and the seven buildings that ride on a duty action are hired two ways: as a field of the
+    full turn, which is how a search or a recording takes them, and as a step of their own,
+    paid when it is taken, which is how a player at a board does. A reader that enumerates whole
+    turns has those hires already and is not offered them twice; a reader that plays press by
+    press asks for them here. Both are accepted by `apply_turn_step` whoever asked.
     """
     if state.game_over or state.phase is not TurnPhase.SOW:
         return ()
@@ -613,6 +642,9 @@ def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
     )
     pulpit_steps = _legal_pulpit_workforce_move_steps(state, config)
     modifier_hires = _legal_modifier_building_hire_steps(state, config)
+    hires_for_the_turn = (
+        _legal_hire_for_the_turn_steps(state, config) if hires_for_the_turn else ()
+    )
     relocations = (
         _legal_library_relocation_steps(state, config)
         if state.turn_progress.resolution_committed
@@ -623,6 +655,7 @@ def turn_steps(state: GameState, config: GameConfig) -> tuple[TurnStep, ...]:
         *guild_steps,
         *pulpit_steps,
         *modifier_hires,
+        *hires_for_the_turn,
         *relocations,
     )
     used = state.turn_progress.used_buildings
@@ -845,13 +878,14 @@ def _apply_building_activation_step(
         _BUILDING_GUILD,
         _BUILDING_PULPIT,
         *_HIRED_MODIFIER_BUILDING_IDS,
+        *_BUILDINGS_HIRED_FOR_THE_TURN,
     ):
         raise TransitionValidationError(
             f"Unsupported parameterless building activation: {step.building_id}."
         )
     if (
         step.building_id
-        in (_BUILDING_PULPIT, *_HIRED_MODIFIER_BUILDING_IDS)
+        in (_BUILDING_PULPIT, *_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN)
         and state.turn_progress.resolution_committed
         and step.building_id not in HIRE_WINDOW_BUILDING_IDS[HIRE_WINDOW_END_OF_TURN]
     ):
@@ -865,7 +899,7 @@ def _apply_building_activation_step(
         )
 
     player = state.active_player
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -878,7 +912,10 @@ def _apply_building_activation_step(
         or (source.source_type != "own_active" and not _is_hired_source(source))
     ):
         raise TransitionValidationError(f"{step.building_id.title()} is unavailable in current state.")
-    if step.building_id in _HIRED_MODIFIER_BUILDING_IDS and not _is_hired_source(source):
+    if (
+        step.building_id in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN)
+        and not _is_hired_source(source)
+    ):
         raise TransitionValidationError(
             f"{step.building_id.title()} activation hires require a hired building source."
         )
@@ -935,7 +972,7 @@ def _apply_building_activation_step(
             f"Own-active {step.building_id.title()} does not take a hire payment."
         )
 
-    if step.building_id in _HIRED_MODIFIER_BUILDING_IDS:
+    if step.building_id in (*_HIRED_MODIFIER_BUILDING_IDS, *_BUILDINGS_HIRED_FOR_THE_TURN):
         return replace(
             next_state,
             turn_progress=replace(
@@ -1832,13 +1869,13 @@ def _legal_full_turn_actions_for_state(
                         relation_context=duty_relation_context,
                     )
                     duty_value, silver_cost = duty_value_and_silver_cost(strength)
-                    infirmary_source = building_ability_source(
+                    infirmary_source = _source_this_turn(
                         state_for_turn,
                         config,
                         acting_player=state.active_player,
                         building_key="infirmary",
                     )
-                    chapter_house_source = building_ability_source(
+                    chapter_house_source = _source_this_turn(
                         state_for_turn,
                         config,
                         acting_player=state.active_player,
@@ -2049,13 +2086,13 @@ def _legal_full_turn_actions_for_state(
                     if available_silver < 0:
                         continue
 
-                    infirmary_source = building_ability_source(
+                    infirmary_source = _source_this_turn(
                         state_for_turn,
                         config,
                         acting_player=state.active_player,
                         building_key="infirmary",
                     )
-                    mill_source = building_ability_source(
+                    mill_source = _source_this_turn(
                         state_for_turn,
                         config,
                         acting_player=state.active_player,
@@ -5076,6 +5113,99 @@ def _legal_modifier_building_hire_steps(
     return tuple(steps)
 
 
+def _legal_hire_for_the_turn_steps(
+    state: GameState,
+    config: GameConfig,
+) -> tuple[BuildingActivationStep, ...]:
+    """The hires of a building the rest of the turn will put to work, each paid as it is taken.
+
+    ONE STEP FOR EACH WAY OF SETTLING THE FEE, from the one place that knows them:
+    `_hire_payment_states` hands back the Merchant's resource, the Bank's silver and the hire the
+    Wagon Yard settles, and drops whichever the seat cannot meet.
+
+    BEFORE THE DUTY ACTION AND NOT AFTER IT. Every one of these does its work in the sow or in the
+    action, so a hire taken once the action is resolved would be a fee paid for nothing the turn
+    can still do -- the same reason a modifier's hire stops there.
+
+    AND ONLY A HIRE. A seat that holds the building has nothing to take and nothing to pay, so
+    there is no step for it, which is what keeps these out of the owner's corner on a board.
+    """
+    if state.turn_progress.resolution_committed:
+        return ()
+    steps: list[BuildingActivationStep] = []
+    for building_id in sorted(_BUILDINGS_HIRED_FOR_THE_TURN):
+        source = _activatable_building_source(state, config, building_key=building_id)
+        if source is None or not _is_hired_source(source):
+            continue
+        for hire_source, _state_after_hire in _hire_payment_states(state, config, source):
+            steps.append(
+                BuildingActivationStep(
+                    building_id=building_id,
+                    source=_hired_building_source_label(hire_source),
+                    hire_payment=_building_source_hire_payment(hire_source),
+                )
+            )
+    return tuple(steps)
+
+
+def _hired_by_a_step_this_turn(
+    state: GameState,
+    *,
+    acting_player: PlayerId,
+    building_key: str,
+) -> bool:
+    """Whether the seat taking its turn has already hired this building, and paid, in a step.
+
+    READ OFF `used_buildings`, WHERE EVERY MODIFIER'S HIRE HAS ALWAYS BEEN READ: its own name there
+    means "paid for, and therefore mine for the rest of the turn". Nothing else writes one of
+    these nine there while the turn is still open -- a full turn folds its route hires in only as
+    it commits -- which is why the question stops at the resolution.
+    """
+    return (
+        building_key in _BUILDINGS_HIRED_FOR_THE_TURN
+        and acting_player == state.active_player
+        and not state.turn_progress.resolution_committed
+        and building_key in state.turn_progress.used_buildings
+    )
+
+
+def _source_this_turn(
+    state: GameState,
+    config: GameConfig,
+    *,
+    acting_player: PlayerId,
+    building_key: str,
+) -> BuildingAbilitySource:
+    """How a player may reach a building's ability, counting a hire this turn has already paid for.
+
+    A BUILDING HIRED IN A STEP IS IN HAND UNTIL THE TURN ENDS. The fee is paid and the hire is
+    recorded, so everything that asks about it afterwards -- every enumerator and every check --
+    is told what it is told of a building the seat holds: usable, nothing to pay, nothing to
+    name. One answer in one place, so the sow, the duty action and the two of them together need
+    no case of their own for it, and a turn after the hire is spelled exactly as its owner's is.
+
+    WHY NOT IN `building_ability_source` ITSELF. That one answers about a position and is read by
+    boards, recorders and the round end, which describe a hire rather than use it; see
+    `building_ability_in_turn` for the same division from the other side.
+    """
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=acting_player,
+        building_key=building_key,
+    )
+    if not _hired_by_a_step_this_turn(
+        state, acting_player=acting_player, building_key=building_key
+    ):
+        return source
+    return BuildingAbilitySource(
+        building_key=building_key,
+        source_type="own_active",
+        owner=_player_label(acting_player),
+        usable=True,
+    )
+
+
 def _legal_dormitory_relocation_steps(
     state: GameState,
     config: GameConfig,
@@ -5261,7 +5391,7 @@ def _modifier_building_source_available_this_turn(
     building_id: str,
 ) -> BuildingAbilitySource | None:
     """Resolve a modifier that is owned now or was explicitly hired this turn."""
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -6105,7 +6235,7 @@ def hire_payment_resources(
 
     The Merchant's own resource comes first, and the cornucopia's choices come in its place.
     """
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -6147,7 +6277,7 @@ def hire_freed_by(
     It answers for the position, as its neighbour does: which building, and not whether the turn
     has already hired it.
     """
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -6285,7 +6415,7 @@ def _action_hire_states(
     Nothing is handed back for a building the seat holds, or one that cannot be hired here:
     `_hire_payment_states` passes those through as they are, and they are not hires.
     """
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -7074,7 +7204,7 @@ def _validate_the_banks_hires_for_action(
     )
     substituted: list[str] = []
     for building_id in paid_in_silver:
-        source = building_ability_source(
+        source = _source_this_turn(
             state,
             config,
             acting_player=player,
@@ -7195,7 +7325,7 @@ def _resolved_conversion_for_step(
             f"Invalid {step.building_id} conversion amount: {step.amount}."
         )
 
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -7262,7 +7392,7 @@ def _resolved_cloisters_route_for_action(
     if omitted_location is None:
         raise TransitionValidationError("Cloisters actions must set sow_route_omitted_location.")
 
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -7334,7 +7464,7 @@ def _resolved_kogge_source_for_action(
             )
         return None
 
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -7370,7 +7500,7 @@ def _resolved_simple_bonus_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve and validate simple building-bonus source against action hire fields."""
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -7424,7 +7554,7 @@ def _resolved_infirmary_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve/validate Infirmary source for allocation or ordination actions."""
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -7490,7 +7620,7 @@ def _resolved_chapter_house_source_for_allocation(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve Chapter House for one Allocation, requiring a hired source to raise capacity."""
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,
@@ -7655,7 +7785,7 @@ def _activatable_building_source(
     would settle, or one the Bank's silver would pay, is not a reason the ability cannot be used.
     It still does not cover the separate hired-only or in-turn route-source predicates.
     """
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=state.active_player,
@@ -7700,7 +7830,7 @@ def _resolved_mill_source_for_action(
     bank_payment: _ResolvedBankPayment | None = None,
 ) -> BuildingAbilitySource | None:
     """Resolve/validate Mill source for Give Alms paid or Ordination actions."""
-    source = building_ability_source(
+    source = _source_this_turn(
         state,
         config,
         acting_player=player,

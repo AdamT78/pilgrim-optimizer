@@ -507,6 +507,12 @@ KIND of step a card uses is the whole of what decides how the board asks for it.
 | a field on the taxation | `taxation_majority_building_id` | customs_house |
 | the enabler of a free hire | `free_hire_enabler_building_id` | wagon_yard |
 
+**AND THE NINE IN THE TWO "FIELD" ROWS ARE STEPS AS WELL, since 29 December 2026, for a reader
+that asks for them.** The table is what a reader of whole turns is offered and is still measured
+that way. A board asks `turn_steps(..., hires_for_the_turn=True)` and takes each of the nine as
+a `BuildingActivationStep`, paid when it is pressed; see item 7 of "The Bank: what is left, in
+order".
+
 Since late December 2026 the last row reaches **any live building**, by the eligibility an
 ordinary hire already uses: live, not donated, not already yours, on the market or on another
 player's board, and a refusal about price is no refusal at all when the Wagon Yard is paying. It
@@ -1578,14 +1584,14 @@ How it is built, and what is whose:
   (`putTheAbilitiesDown`, inside `reconcileHire` and ahead of the hires). After a committed step
   it goes without a word (`carryAbilities`), because there it was spent and not left behind.
 
-**STILL TO DO, AND IT IS 6b: the Guild and the Dormitory.** Their hire is a step sent when it is
+**6b: the Guild and the Dormitory. DONE in 7b below.** Their hire is a step sent when it is
 pressed, and the engine offers the free step beside the paid one. Pressed on main and unchanged
 by 6a: with nothing in hand the Guild's hire mark AND the Wagon Yard's bolt are both grey, so
 the free step cannot be taken at all; with wheat in hand the Guild's mark takes the FREE step
 and spends the Wagon Yard unasked. By the rule above the first is bolt-then-mark and the second
 is the paid step unless the bolt is pressed.
 
-**AND ONE DEAD END 6a LEAVES, which is main's.** The bolt pressed, and then an action chosen
+**AND ONE DEAD END 6a LEFT, closed in 7b: the bolt no longer narrows the turns.** The bolt pressed, and then an action chosen
 that needs no hire while the building the bolt would free is still on offer: the line reads
 `Something in this turn is still to be chosen` and Redo turn is the way out. The bolt is kept
 because a turn can still use it; what is missing is the board saying that the hire is the thing
@@ -1595,7 +1601,7 @@ still to be chosen.
 changes; the three even conversions, right by construction and not by a rule; Give Alms under a
 Mill, five offers wide; and piety, which waits on the map.
 
-**7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a DONE, 7b NEXT.** The
+**7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a and 7b DONE.** The
 designer's words: "you must pay for hire immediately, no delayed payment possible." Twelve
 buildings already are -- the Guild, the Pulpit, the four conversions, the three relocations, and
 the Bank, the Scriptorium and the Customs House are committed steps, sent and paid when taken.
@@ -1618,8 +1624,8 @@ Three things change for a player, each put to the designer and accepted on 29 De
 **THIS OVERTURNS TWO WRITTEN PRINCIPLES, KNOWINGLY.** `docs/architecture/design_principles.md`
 says "Nothing is spent until the answer is complete" and "Buy a thing where it is consumed", and
 `docs/architecture/route_hire_design.md` records the Kogge being moved OFF a committed step for
-exactly the third point above. Those were written for the play view. 7b rewrites both documents
-with the ruling and its date rather than leaving them to contradict the engine.
+exactly the third point above. Those were written for the play view, which still plays that way.
+Both documents now carry the ruling and its date at their head.
 
 **7a. A committed step keeps the sow. DONE.** The part of 7 that is the board's alone, and a
 fault on main whatever is decided about the nine. A step is sent when it is taken and the sow is
@@ -1641,14 +1647,75 @@ offers: the board stands where the position does and the note line says `The sow
 this position no longer offers it`. The readings are asked afresh, which is what gives the line
 its duty value back.
 
-**7b. The nine become steps. NEXT, engine and board together.** Tried in a sandbox on 29 December
-2026: one seam in `pilgrim/rules/transition.py` (a building hired in a step reads as in hand for
-the rest of the turn, where every modifier's hire has always been read) makes all nine work,
-with the Wagon Yard's free hire and the Bank's silver, and thirteen existing guards hold the old
-decision and are to be rewritten with it. The board needs no new gesture for it -- a hire mark
-over a step on offer already sends the step -- which is why the two halves land in one branch:
-the engine's alone would change what every hire mark on this board does. It also closes 6b,
-because the Guild's free step and its paid one become the same question the nine ask.
+**7b. The nine are steps. DONE, engine and board together.**
+
+In the engine:
+
+- **Each of the nine is offered as a step of its own to a reader that asks**:
+  `turn_steps(state, config, hires_for_the_turn=True)`. One step for each way of settling the
+  fee -- the Merchant's resource, the Bank's silver, the hire the Wagon Yard settles -- from
+  `_hire_payment_states`, the one place that knows them. Taken, it pays, records the hire and
+  writes the building into `used_buildings`, exactly as a modifier's hire always has.
+- **A building hired in a step is in hand until the action is resolved.** One seam,
+  `_source_this_turn`, through which every lookup in the transition goes: it answers what is
+  answered of a building the seat holds. So nothing is written per duty or per building, and
+  the turns after the step are spelled exactly as an owner's are. Held as one comparison in
+  `tests/test_a_hire_is_a_step_of_its_own.py`: for all nine, the hirer's turns are the owner's
+  with the same stock, each leaving the same stock behind, less giving the building away.
+- **A reader of whole turns is not offered them twice.** A search, the play view and every
+  audit read `turn_steps(state, config)` as before and take the hire as a field of the full
+  turn, which the engine still spells and still accepts. The asking is the board's door alone:
+  the two places `pilgrim/io/transcript.py` reads a position's steps.
+- **A row says "in effect" of one.** `HIRED_FOR_THE_TURN_BUILDING_IDS` in
+  `pilgrim/rules/buildings.py`; "already used" would tell a player the Infirmary they have just
+  paid for is spent.
+
+On the board:
+
+- **A turn that hires as it goes is not loaded** (`hiresAsItGoes`, where the offers are read).
+  It is the one hire left that would be paid at the confirm.
+- **The hire mark is lit by a step and sends it**, with the fee asked on the counters where it
+  can be met more than one way -- the Guild's gesture, now every card's. The counters are the
+  engine's own after it; nothing is shown ahead of being taken.
+- **The Wagon Yard's bolt is a switch, and that closes 6b.** The free step stands only under
+  the bolt and the paid ones only without it (`standsUnderTheBolt`), for a card taken on its
+  mark and for a conversion alike. The bolt is lit where a hire can be had for nothing now or
+  later in the turn, goes back when pressed again, and says nothing about the turn. The Guild
+  and the Dormitory with nothing in hand are bolt, then mark; a Guild with wheat in hand is
+  paid for unless the bolt is pressed.
+- **A fee still being asked goes down with the card's moment.** Where a fee can be met more
+  than one way the mark opens a question on the counters and the answer is what sends the step;
+  left open, it could be answered after the moment had gone -- a Kogge hired with the acolytes
+  in the air. It is no longer asked then, and the note line says `Kogge is not hired: its fee
+  was not answered while it could be hired`.
+- **The line's duty value is read off the longest ordination on offer**, which is the one that
+  uses an Infirmary in hand. An owner's line had always read `Ordination (DV 2)` over a count of
+  three; a hire used to hide it.
+
+Pressed on the page built from this, on a sandbox copy of the board server:
+
+| Pressed | The card, then the counters |
+| --- | --- |
+| sow to Ordination, the Infirmary's hire mark | `In effect for the rest of this turn`; wheat 4 to 3 at the press, and `Ordination (DV 2 + 1 (Infirmary))` |
+| the same, then the tile's Tithe | the turn is sent; the wheat stays at 3 |
+| the same, then Redo turn | the wheat is back at 4 and the acolytes where they began |
+| the Kogge's hire mark, then the Guild's | wheat 3 to 2 to 1: the Kogge's fee does not move |
+| the Guild's hire mark, then the Kogge's card | `Hire: 1 silver to the bank`, and silver is what it takes |
+| Wagon Yard held, Guild on the market, nothing in hand | hint, bolt, `Hire: no fee (Wagon Yard)`, mark; both cards `Used this turn` |
+| Wagon Yard held, Guild on the market, wheat in hand, no bolt | wheat 3 to 2, and the Wagon Yard unspent |
+| Chapter House and Infirmary before the Allocation tile | both hired, `Allocation (DV 2 + 1 (Infirmary))` |
+
+**STILL IN THE TREE AND NO LONGER REACHED, to come out next (7c).** The machinery of a hire
+carried by the turn -- `takeHireOf`, `S.hire` and `S.carriers`, the fee shown ahead on the
+counters from 5b, the putting down of a hire no turn wants, `someOfferHires`, and the three
+rows of the turn's table that read them -- answers for turns the board no longer loads. Nothing
+calls into it from a press. It is left for a branch of its own because its guards are many and
+each is to be removed or rewritten on purpose, not swept.
+
+**AND WHAT THIS DOES NOT DO.** The whole turn that hires as it goes is still the engine's, for a
+search and for the recordings; taking it out of `legal_actions` is a change to every corpus
+figure in the tree and is not proposed here. A status text for a building paid for and not used
+is the designer's to word. The Cloisters findings under 5 above stand as they were.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes

@@ -1,5 +1,16 @@
 # Design Principles
 
+> **TWO OF THESE ARE OVERTURNED FOR THE ACTION BOARD, by the designer's ruling of 28 and 29
+> December 2026: "you must pay for hire immediately, no delayed payment possible."** On the
+> board a hire is a committed step, paid when it is pressed, at the price the Merchant names at
+> that moment. It is not un-pressed on its own -- Redo turn takes the whole turn back -- and a
+> building may be paid for and then not used: "this is ok, we can later add a status text about
+> this." So "Nothing is spent until the answer is complete" and "Buy a thing where it is
+> consumed" no longer describe a hire there, and the Infirmary example under the second is the
+> case the ruling decides the other way. They still describe the play view, which takes a hire
+> as a field of the whole turn, and they still describe a conversion, where the payment and the
+> use are one step. The record is `ui/board_v2/docs/buildings_brief.md`, section 14, item 7.
+
 How Pilgrim asks a player for a decision, and what it owes them in return. These are
 play-facing rules, not engineering ones, though the seam in `docs/architecture/overview.md`
 is what makes them enforceable. Each principle names the guard that holds it where one

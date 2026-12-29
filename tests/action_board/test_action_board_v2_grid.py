@@ -466,6 +466,37 @@ def _deal_prelude() -> str:
     ])
 
 
+def _no_turn_hires_as_it_goes(tmpl) -> str:
+    """What `liveTurnOffers` asks of each turn, for a harness that loads the offers."""
+    return "\n".join([
+        "if (typeof firstOf === 'undefined') var firstOf = function(pair){"
+        " return pair && pair.length ? pair[0] : null; };",
+        _function(tmpl, "hiresAsItGoes"),
+    ])
+
+
+def _the_bolts_rule_quiet(tmpl) -> str:
+    """Which of a hire's steps stand, for a harness in which no card frees a hire.
+
+    The rule itself is lifted; what it asks about a card is stubbed where the harness has not
+    brought its own, so every paid step stands and no free one does -- which is the board
+    with no bolt pressed.
+    """
+    return "\n".join([
+        "if (typeof freedNow === 'undefined') var freedNow = function(){ return false; };",
+        "if (typeof buildingById === 'undefined') var buildingById = function(){ return null; };",
+        "if (typeof OWN_ACTIVE === 'undefined') var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        _function(tmpl, "standsUnderTheBolt"),
+    ])
+
+
+def _no_card_frees_a_hire() -> str:
+    """The two questions an ability's press asks of a card that frees hires, answered no."""
+    return ("if (typeof freesAHire === 'undefined') var freesAHire = function(){ return false; };"
+            "\nif (typeof freeHireOnOffer === 'undefined') var freeHireOnOffer = function(){"
+            " return false; };")
+
+
 def _the_readings(tmpl) -> str:
     """The one store every duty reading now lives in, and the lookup that keys them apart.
 
@@ -650,7 +681,7 @@ def _ord_quiet(tmpl) -> str:
     are lifted here and whichever prelude drives the line declares what it was told.
     """
     return "\n".join([
-        _function(tmpl, "ordQuestion"),
+        _function(tmpl, "ordQuestion"), _function(tmpl, "longestOrdination"),
         _function(tmpl, "ordCeiling"),
         _function(tmpl, "ordWantsMore"),
         # AND THE TWO THE REFUSAL NOW ASKS THROUGH. `ordLackLine` used to ask `ordWantsMore` --
@@ -843,6 +874,8 @@ def _hire_quiet(tmpl) -> str:
         # nothing pressed there is nothing to ask the offers about.
         _function(tmpl, "abilitiesNoTurnUses"),
         _function(tmpl, "putTheAbilitiesDown"),
+        # AND NO PRICE IS BEING ASKED, so there is none to put down with its moment.
+        "if (typeof putThePriceDown === 'undefined') var putThePriceDown = function(){};",
         _function(tmpl, "reconcileHire"),
     ])
 
@@ -938,7 +971,7 @@ def _the_table(tmpl) -> str:
         "var SILENCES = %s;" % _decl(tmpl, "SILENCES"),
         _function(tmpl, "firstOf"),
         _function(tmpl, "silenceAnswers"),
-        _function(tmpl, "abilityTaken"),
+        _function(tmpl, "abilityTaken"), _no_card_frees_a_hire(),
         _function(tmpl, "liveValuesOf"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
@@ -4483,7 +4516,7 @@ def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_ste
         "function sfx(){} function sfxWake(){}",
         "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
         "function payForHire(id, resource){ S.pay[id] = resource; }",
-        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
@@ -4492,6 +4525,9 @@ def test_a_takings_price_is_asked_on_the_counters_and_answering_it_sends_the_ste
         "var MOVE = %s;" % _decl(tmpl, "MOVE"),
         _function(tmpl, "movingSteps"),
         _function(tmpl, "takeStepOf"),
+        # AND THE HIRE BEING PRICED CAN STILL BE MADE, which the question now asks.
+        "if (typeof heldBy === 'undefined') var heldBy = function(){ return false; };",
+        "if (typeof hireableNow === 'undefined') var hireableNow = function(){ return true; };",
         _function(tmpl, "hirePayAsk"),
         _function(tmpl, "hirePayClick"),
         "function open(steps){ LIVE_STEPS = steps; SENT = []; S.pay = {};"
@@ -4625,7 +4661,7 @@ def test_the_step_the_mark_sends_is_the_one_that_belongs_to_the_presser(tmpl):
         "function report(){} function setStatus(){}",
         "function drawRoundPanel(){ DREW++; } function drawPlayerBoard(){ DREW++; }",
         "function sendDecision(kind, id){ SENT.push(kind + ' ' + id); }",
-        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
@@ -4737,7 +4773,7 @@ def test_a_building_whose_hire_is_a_step_is_taken_on_the_mark(tmpl):
         "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
         "var LIVE_STEPS = [];",
         "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
-        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         "function plateHeight(){ return 60; }",
         "function px(n){ return n + 'px'; }",
         "function sfx(){} function sfxWake(){}",
@@ -4869,7 +4905,7 @@ def _the_wheel_as_a_ring(tmpl):
         "  (/^d[1-8]$/.test(slug) ? parseInt(slug.slice(1), 10) : -1); }",
         _function(tmpl, "liftFrom"),
         _function(tmpl, "dropAt"),
-        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "takingStepsLeft"),
         _function(tmpl, "takingPaysOf"),
         _function(tmpl, "sendTheStep"),
@@ -5544,7 +5580,7 @@ def test_the_row_of_step_buttons_stands_down_for_a_building_that_is_simply_taken
         "function stepValuesOf(){ return []; }",
         "function pressStep(){}",
         _function(tmpl, "stepsOn"),
-        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "takingStepsOn"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "drawStepPresses"),
         "function draw(steps){ ROWS = []; FACES = []; LIVE_STEPS = steps;"
         "  S.step = {building: null, direction: null, amount: 0, payment: null};"
@@ -5603,24 +5639,26 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "var CONTROLS = {hire: {name: 'Hire Building'}};",
         "var IMAGES = {};",
         "var BUILDINGS = {hiredOutsideATurn: ['confession_box']};",
-        "var CAN = true, OFFERS = true, TOOK = [];",
+        "var CAN = true, STEPS = true, TOOK = [];",
         "function hireableNow(){ return CAN; }",
-        "function someOfferHires(){ return OFFERS; }",
-        "function takeHireOf(id){ TOOK.push(id); }",
+        "function takeStepOf(id){ TOOK.push(id); }",
         # AND THE TWO THE MARK ASKS BEFORE IT DECIDES WHOSE MARK IT IS. Stubbed, not lifted: the
         # subject here is the slot and the grey, and a card nobody holds with nothing to take is
         # the plain case both have always been about. The bolt has a guard of its own.
         "var S = {seat: 'p1', step: {building: null, direction: null, amount: 0, payment: null}};",
         "function heldBy(){ return false; }",
-        "function takingStepsOn(){ return []; }",
+        # AND WHETHER A STEP ON OFFER TAKES THE CARD, which is what lights a hire now. A hire is
+        # a committed step, paid when it is pressed; a whole turn that hired as it went used to
+        # light the mark as well, and that turn is no longer one the board offers.
+        "function takingStepsOn(){ return STEPS ? [{}] : []; }",
         "function plateHeight(){ return 60; }",
         "function px(n){ return n + 'px'; }",
         "function sfx(){} function sfxWake(){}",
         "var document = {createElement: function(){ return {setAttribute: function(){}}; }};",
         "function el(tag, cls, css, parent){"
-        "  var n = {tag: tag, cls: cls || '', kids: [], dataset: {}, listeners: 0,"
+        "  var n = {tag: tag, cls: cls || '', kids: [], dataset: {}, listeners: 0, heard: [],"
         "           appendChild: function(k){ n.kids.push(k); return k; },"
-        "           addEventListener: function(){ n.listeners++; }};"
+        "           addEventListener: function(kind, fn){ n.listeners++; n.heard.push(fn); }};"
         "  if (parent) parent.kids.push(n); return n; }",
         # drawHirePress now drops the mark while a building is being named for the build,
         # so a harness that lifts it has to say whether one is. These are not about that.
@@ -5630,25 +5668,29 @@ def test_the_hire_press_keeps_its_slot_and_goes_grey(tmpl, gen):
         "function paidOnCounters(){ return false; }",
         _function(tmpl, "hiredOutsideATurn"),
         _function(tmpl, "drawHirePress"),
-        "function draw(id, can, offers){ CAN = can; OFFERS = offers;"
+        "function draw(id, can, steps){ CAN = can; STEPS = steps; TOOK = [];"
         "  var frame = {kids: [], appendChild: function(k){ frame.kids.push(k); return k; }};"
         "  drawHirePress(frame, {width: 300, height: 300}, {id: id});"
         "  var ground = frame.kids[0];"
         "  if (!ground) return null;"
         "  var press = ground.kids[0];"
-        "  return {cls: press.cls, listeners: press.listeners}; }",
+        "  press.heard.forEach(function(fn){ fn({stopPropagation: function(){}}); });"
+        "  return {cls: press.cls, listeners: press.listeners, took: TOOK.slice()}; }",
     ])
     got = _node(pre, "({ live: draw('guild', true, true),"
                      "   refused: draw('guild', false, true),"
-                     "   noTurnHiresIt: draw('guild', true, false),"
+                     "   noStepTakesIt: draw('guild', true, false),"
                      "   box: draw('confession_box', true, true) })")
 
     assert got["live"] is not None, "a card that may be hired has no press at all"
     assert "off" not in got["live"]["cls"], (
         "a press that may be made is drawn grey: %r" % got["live"]["cls"])
     assert got["live"]["listeners"] == 1, "the press that may be made is wired to nothing"
+    # AND THE PRESS SENDS THE STEP. It is the whole of the hire: taken, and paid, there and then.
+    assert got["live"]["took"] == ["guild"], (
+        "pressing a lit hire mark took %s" % got["live"]["took"])
 
-    for key in ("refused", "noTurnHiresIt"):
+    for key in ("refused", "noStepTakesIt"):
         assert got[key] is not None, (
             "the press is absent where the hire cannot be made (%s), so the corner empties and "
             "the card cannot say 'not yet'" % key)
@@ -7096,7 +7138,7 @@ def test_the_live_turn_is_narrowed_by_the_engines_own_names(tmpl, gen):
         _function(tmpl, "putResourcesDown"),
         _hire_quiet(tmpl),
         _function(tmpl, "taxHoldsAll"),
-        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "liveTurnOffers"), _no_turn_hires_as_it_goes(tmpl),
         _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
@@ -17250,8 +17292,11 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
     assert "hireableNow(b)" in drawn, (
         "the press is drawn without asking whether the card may be hired, so it would be live "
         "on cards that would refuse it:\n%s" % drawn)
-    assert "takeHireOf(" in drawn, (
-        "the press is drawn but wired to nothing, so it is a button that does not hire")
+    # AND THE PRESS IS THE STEP. A hire is a committed step, sent and paid when it is pressed;
+    # the press used to only SAY a hire to the turn being assembled, and the fee went at the
+    # confirm. Ruled 28 December 2026.
+    assert "takeStepOf(b.id, bolt);" in drawn and "takeHireOf" not in drawn, (
+        "the press does not send the step that takes the card:\n%s" % drawn)
 
     # ---- WHERE THE PRESS IS DRAWN AT ALL, which is the same question as whether a hire may be
     # taken: one predicate, so the button and the transaction cannot disagree.
@@ -17594,12 +17639,17 @@ def test_the_hire_press_stands_on_a_duty_plate_and_adds_nothing(tmpl, geo):
 
     # AND IT ASKS THE OFFERS AS WELL AS THE WINDOWS. `hireableNow` answers whether a hire is
     # POSSIBLE -- the card is live, the window is open, the engine does not refuse it -- and that
-    # is a different question from whether any turn still on offer takes it. A press drawn on the
-    # strength of the first alone leads to a board that refuses every turn; see the guard that
-    # drives someOfferHires itself.
-    assert "someOfferHires(b)" in drawn, (
-        "the press is drawn without asking whether any turn on offer hires the card, so it can "
-        "still be pressed into a dead end:\n%s" % drawn)
+    # is a different question from whether anything on offer takes it. A press drawn on the
+    # strength of the first alone is a press with nothing to send.
+    #
+    # WHAT IS ON OFFER IS A STEP, AND ONLY A STEP. It used to be a whole turn as well, one that
+    # hired the card as it went, and the press there only told the board which turns to keep:
+    # the fee was taken at the confirm. A hire is paid when it is pressed -- ruled 28 December
+    # 2026 -- so every hire is a committed step and the mark is lit by one.
+    assert "var can = bolt ? !!taking.length : (hireableNow(b) && !!taking.length);" in drawn, (
+        "the press is not lit by a step that takes the card:\n%s" % drawn)
+    assert "someOfferHires" not in drawn, (
+        "the press is still lit by a turn that hires as it goes:\n%s" % drawn)
 
     # AND `.hplate` SAYS ONE THING. A second copy of what `.iplate` already declares is a copy
     # that stops agreeing with it.
@@ -18013,7 +18063,7 @@ def _tax_prelude(tmpl, geo, offers, extra=()):
             [str(_TAX_ORIGIN)] + [str(r) for r in _TAX_ROUTE]),
         "var LEGAL = {action: %s};" % json.dumps([_offered(one) for one in offers]),
         _function(tmpl, "taxHoldsAll"),
-        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "liveTurnOffers"), _no_turn_hires_as_it_goes(tmpl),
         _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
@@ -19341,7 +19391,7 @@ def _alloc_prelude(tmpl, geo, offers=None):
         "var LEGAL = {action: %s};" % json.dumps(
             [_offered(one) for one in (_ALLOC_OFFERS if offers is None else offers)]),
         _function(tmpl, "taxHoldsAll"),
-        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "liveTurnOffers"), _no_turn_hires_as_it_goes(tmpl),
         _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
@@ -19934,7 +19984,7 @@ def _alms_prelude(tmpl, geo, offers=None):
             _offered(one) for one in
             ([_alms_offer(s, w) for s, w in _ALMS_PAYMENTS] if offers is None else offers)]),
         _function(tmpl, "taxHoldsAll"),
-        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "liveTurnOffers"), _no_turn_hires_as_it_goes(tmpl),
         _function(tmpl, "sowKey"),
         _walk_quiet(tmpl),
         _function(tmpl, "chosenResolution"),
@@ -22449,7 +22499,7 @@ def _ability_prelude(tmpl, offers) -> str:
         _function(tmpl, "turnPressedInFull"),
         _function(tmpl, "liveTurnMade"),
         _function(tmpl, "takeTheAbility"),
-        _function(tmpl, "abilityAskOf"),
+        _function(tmpl, "abilityAskOf"), _no_card_frees_a_hire(),
         # AND THE BANK, WHICH IS PRESSED ON THE COUNTERS. The column on screen is the one
         # playing unless a case says otherwise, and the stock's cue is a sound.
         "var PLAYING = true; function thisColumnIsPlaying(){ return PLAYING; }",
@@ -22757,12 +22807,12 @@ def test_a_committed_step_is_narrowed_and_sent_like_a_turn(tmpl):
             _step_offer("sell two", "grain_store", "sell_wheat", 2, "wheat"),
             _step_offer("sell one in silver", "grain_store", "sell_wheat", 1, "silver"),
             _step_offer("buy one", "grain_store", "buy_wheat", 1, "wheat"),
-            _step_offer("move a serf", "pulpit"),
+            _step_offer("move a serf", "pulpit", payment="wheat"),
         ]),
         "var S = {step: {building: null, direction: null, amount: 0, payment: null}};",
         "function drawRoundPanel(){} function setStatus(){} function drawPlayerBoard(){}",
         _function(tmpl, "liveStepOffers"),
-        _function(tmpl, "stepsStillOffered"),
+        _function(tmpl, "stepsStillOffered"), _the_bolts_rule_quiet(tmpl),
         _function(tmpl, "stepMade"),
         _function(tmpl, "stepValuesOf"),
         _function(tmpl, "stepsOn"),
@@ -22925,7 +22975,7 @@ def _pay_prelude(tmpl, geo, offers=None, duty="produce", name="Produce Wheat",
             [_offered(one) for one in
              (offers if offers is not None else [_pay_offer(resolution=resolution)])]),
         _function(tmpl, "taxHoldsAll"),
-        _function(tmpl, "liveTurnOffers"),
+        _function(tmpl, "liveTurnOffers"), _no_turn_hires_as_it_goes(tmpl),
         _function(tmpl, "sowKey"),
         _function(tmpl, "chosenResolution"),
         _the_table(tmpl),
@@ -23023,240 +23073,55 @@ def test_the_line_says_what_a_produce_turn_pays_and_names_every_source(tmpl, geo
 
 
 @needs_node
-def test_the_payout_is_re_read_when_the_hire_press_changes_which_turn_it_is(tmpl, geo):
-    """RUN, NOT READ: hiring the Well is a different turn, and a payout belongs to one turn.
+def test_a_turn_that_hires_as_it_goes_is_not_one_this_board_offers(tmpl, geo):
+    """RUN, NOT READ: the engine offers Produce Wheat plain, and the same turn hiring the Well.
 
-    THE UNPRESSED BOARD HAS ALREADY NARROWED TO THE TURN THAT HIRES NOTHING, by the live-question
-    rule: "not hiring" is among the values the offers hold, so the silence is an answer. So the
-    line states what the plain turn pays, and the hire press moves it to the other turn.
+    A HIRE IS PAID WHEN IT IS TAKEN -- the designer's ruling, 28 December 2026: "you must pay for
+    hire immediately, no delayed payment possible." Every hire is a committed step, sent from
+    its card, and the turn that follows uses the building as one in hand. The engine still
+    spells the older turn, hire and action in one, for the recordings and the players written
+    against it; a board that loaded it would be offering the one hire left that is paid at the
+    confirm, at whatever the Merchant names by then.
 
-    AND THE READING IS KEYED ON THE TURN AND NOT ON THE SOW, which both turns share. Keyed on the
-    sow, the hired turn would print the plain turn's amount -- the one number on this board a
-    player would have no way of catching, because it is only wrong by exactly the bonus they just
-    paid for.
+    THIS REPLACES TWO GUARDS OF THE RULE THAT WENT. The hire press used to narrow the offers to
+    the turn that hired the card, and a hire no turn still wanted was put down unpaid -- "a
+    building the turn cannot use must not be paid for". The ruling of 29 December 2026 is the
+    opposite on both counts: the press is a decision and not a toggle, and a building may be
+    paid for and then not used.
 
-    Falsify: key the reading on the sow; keep showing the old reading after the press; narrow to
-    the hired turn before anybody presses Hire.
+    AND WHAT A TURN USES IS NOT WHAT IT HIRES. The Bank's silver, a Scriptorium's acolyte and a
+    Customs House are answers about buildings in hand, and a turn carrying one is offered.
+
+    Falsify: load the turn that hires the Well; drop a turn for using a Bank it holds; miss a
+    hire the turn only pays for, or only frees.
     """
     pre = _pay_prelude(tmpl, geo, offers=[_pay_offer(), _pay_offer(hire="well")])
-    got = _node(pre, "(function(){"
-        " var out = {};"
-        " out.plainKey = payQuestion().id;"
-        " reading({resource: 'wheat', base_amount: 2, total_amount: 2, extras: []});"
-        " out.plainLine = payLine();"
-        " S.hire = 'well';"
-        " out.hiredKey = payQuestion().id;"
-        " out.stale = payLine();"
-        " reading({resource: 'wheat', base_amount: 2, total_amount: 3,"
-        "   extras: [{source: 'well', amount: 1}]});"
-        " out.hiredLine = payLine();"
-        " return out; })()")
+    got = _node(pre, """(function(){
+      var out = {}, quiet = {hire: null, payment: [], wagon_yard: [null, null]};
+      function with_(o){ var a = {}, k; for (k in quiet) a[k] = quiet[k];
+                         for (k in o) a[k] = o[k]; return hiresAsItGoes(a); }
+      out.loaded = LIVE_TURN.map(function(t){ return t.id; });
+      out.offered = LEGAL.action.length;
+      out.plainKey = payQuestion().id;
+      reading({resource: 'wheat', base_amount: 2, total_amount: 2, extras: []});
+      out.plainLine = payLine();
+      out.asked = {nothing: with_({}), named: with_({hire: 'well'}),
+                   paidFor: with_({payment: [['kogge', 'wheat']]}),
+                   freed: with_({wagon_yard: ['wagon_yard', 'kogge']}),
+                   usesTheBank: with_({bank: ['wheat', 2]}),
+                   usesAScriptorium: with_({scriptorium: 'scriptorium'}),
+                   saysNothingAtAll: hiresAsItGoes({})};
+      return out; })()""")
 
-    name = "Produce Wheat"
     plain = "turn:sow:0:1:duty:1:action:produce_wheat"
-    assert got["plainKey"] == plain, (
-        "an unpressed hire reads as the turn that hires nothing, and the key says %r"
-        % got["plainKey"])
-    assert got["plainLine"] == name + " (DV 2) — 2 wheat"
-    assert got["hiredKey"] == plain + ":hire_building:well", (
-        "the hire press did not move the question to the turn it narrowed to: %r"
-        % got["hiredKey"])
-    assert got["stale"] == name + " — " + geo.as_dict()["lines"]["dutyValueReading"], (
-        "after the press the board printed %r, which is the other turn's amount"
-        % got["stale"])
-    assert got["hiredLine"] == name + " (DV 2) — 3 wheat (+1 Well)", (
-        "the hired turn reads %r" % got["hiredLine"])
-
-
-@needs_node
-def test_the_devotion_line_states_the_move_the_track_will_take(tmpl, geo):
-    """RUN, NOT READ: the sentence a Devotion turn prints, including at the top of the track.
-
-    PIETY IS A POSITION AND NOT A STOCK. The track stops at twelve, so a seat standing on eleven
-    with a Chapel and a Vestry is owed two and one and one, and moves one. The figure on the line
-    is what the confirm will pay -- printing four there would replace the old silence with a new
-    wrong number, and this is the one line on the board whose whole reason for existing is that
-    the figure is right.
-
-    AND THE SOURCES GO WITH IT. Listing "+1 Chapel, +1 Vestry" beside a figure of one is a
-    sentence that contradicts itself, and naming which of the two was absorbed would be a guess:
-    they were absorbed together. The ceiling is named instead, which is the fact the player can
-    act on.
-
-    AND NOUGHT IS SAID IN WORDS. "0 piety" is a sum; "no piety" is what a player would say about
-    a turn that paid them nothing.
-
-    Falsify: print the promises as the payment; list the sources beside a clipped figure; print
-    "0 piety"; name the ceiling on a turn that paid in full.
-    """
-    pre = _pay_prelude(tmpl, geo, duty="clerical", name="Devotion",
-                       resolution="clerical_devotion",
-                       offers=[_pay_offer(resolution="clerical_devotion")])
-    got = _node(pre, "(function(){"
-        " var out = {};"
-        " reading({resource: 'piety', base_amount: 2, total_amount: 4, capped: false,"
-        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
-        " out.paidInFull = payLine();"
-        " reading({resource: 'piety', base_amount: 2, total_amount: 1, capped: true,"
-        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
-        " out.clipped = payLine();"
-        " reading({resource: 'piety', base_amount: 2, total_amount: 0, capped: true,"
-        "   extras: [{source: 'chapel', amount: 1}, {source: 'vestry', amount: 1}]});"
-        " out.atTheTop = payLine();"
-        " return out; })()")
-
-    name = "Devotion"
-    assert got["paidInFull"] == name + " (DV 2) — 4 piety (+1 Chapel, +1 Vestry)", (
-        "a seat owed four piety from two sources reads %r" % got["paidInFull"])
-    assert got["clipped"] == name + " (DV 2) — 1 piety, the track is full", (
-        "a marker one step from the top reads %r" % got["clipped"])
-    assert got["atTheTop"] == name + " (DV 2) — no piety, the track is full", (
-        "a marker already at the top reads %r" % got["atTheTop"])
-
-
-@needs_node
-def test_the_silversmith_line_is_the_same_sentence_in_silver(tmpl, geo):
-    """RUN, NOT READ: silver is a stock with no top, so nothing here is ever clipped.
-
-    THE SAME LINE SERVES ALL FOUR. Produce fills a stock, Devotion moves a marker and Silversmith
-    fills a stock again; what differs between them is the reading, which is the server's, and not
-    the sentence, which is this board's.
-    """
-    pre = _pay_prelude(tmpl, geo, duty="clerical", name="Silversmith",
-                       resolution="clerical_silversmith",
-                       offers=[_pay_offer(resolution="clerical_silversmith")])
-    got = _node(pre, "(function(){"
-        " reading({resource: 'silver', base_amount: 2, total_amount: 4, capped: false,"
-        "   extras: [{source: 'mint', amount: 1}, {source: 'engraver', amount: 1}]});"
-        " return payLine(); })()")
-
-    assert got == "Silversmith (DV 2) — 4 silver (+1 Mint, +1 Engraver)", (
-        "the Silversmith line reads %r" % got)
-
-
-def _hire_press_prelude(tmpl, geo):
-    """The hire press and the action press over one produce tile, with both pictures on it."""
-    pre = _pay_prelude(tmpl, geo, offers=[
-        _pay_offer(resolution="produce_wheat"),
-        _pay_offer(resolution="produce_wheat", hire="well"),
-        _pay_offer(resolution="produce_stone"),
-    ])
-    pre = pre.replace(
-        'var DUTIES = {produce: {actionA: {name: "Produce Wheat",'
-        ' engineAction: "produce_wheat", engineStep: null}}};',
-        'var DUTIES = {produce: {actionA: {name: "Produce Wheat", engineAction: "produce_wheat",'
-        ' engineStep: null}, actionB: {name: "Produce Stone", engineAction: "produce_stone",'
-        ' engineStep: null}}};')
-    # NOTHING CHOSEN YET, which is the order this is about: the hire windows put the press at the
-    # start of the turn, so a player may pay for a building before reaching for a picture.
-    pre = pre.replace('duty: "produce", slot: "actionA"', 'duty: "produce", slot: null')
-    assert 'slot: null' in pre, "the harness must open with no action chosen"
-    return "\n".join([
-        pre,
-        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
-        " function drawPlayerBoard(){}",
-        # AND WHAT THE BOARD SAYS, KEPT RATHER THAN THROWN AWAY. Putting a hire down is a
-        # thing the board does to a decision the player made, and the note line is where it
-        # says so -- so a harness that threw it away could not see whether it was said.
-        "var NOTED = []; function note(said){ NOTED.push(said); }",
-        # TWO CARDS ON THE BOARD, so putting one back can be told from repainting the lot. The
-        # Mill is held by another seat and must still be held by them afterwards.
-        # NAMED, AS THE REAL PAYLOAD'S ROWS ARE. The board says which building it has put down
-        # and a row with no name falls back to the id, which is `stone_yard` where the player
-        # reads "Stone Yard" -- a harness without names could not tell the two apart.
-        "var BUILDINGS = {rows: [{id: 'well', name: 'Well', hiredBy: null},"
-        " {id: 'mill', name: 'Mill', hiredBy: 2}], round: 1};",
-        "var HIRED = {}; function seatIndexOf(){ return 0; } function askReadings(){}",
-        # AND WHICH BUILDINGS CARRY A SOW, which the press asks and the Well is not one of.
-        "GEO.routeBuildings = %s;" % json.dumps(geo.as_dict()["routeBuildings"]),
-        # HELD BY THE SEAT ONCE THE ROW CARRIES ITS INDEX, which is what `takeHireOf` writes.
-        "function heldBy(b){ return !!b && b.hiredBy === 0; }",
-        "function buildingById(id){ var r = BUILDINGS.rows, i;"
-        " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }",
-        _function(tmpl, "someOfferHires"),
-        _function(tmpl, "reconcileHire"),
-        _function(tmpl, "putTheHireDown"),
-        _function(tmpl, "abilitiesNoTurnUses"),
-        _function(tmpl, "putTheAbilitiesDown"),
-        # takeHireOf now opens the card where a price is still a question, so a harness
-        # that lifts it has to say whether there is one. These are not about the price.
-        'function hirePaymentAsk(){ return null; }',
-        _function(tmpl, "takeHireOf"),
-        _function(tmpl, "carriesASow"),
-        _function(tmpl, "carriersPressed"),
-        _function(tmpl, "clearHires"),
-        _function(tmpl, "forgetHires"),
-        "function roadsWanted(){ return false; }",
-        "function stepPressOf(){ return null; } function roadPressOf(){ return null; }",
-        _function(tmpl, "putResourcesDown"),
-        _ord_refused(tmpl),
-        _function(tmpl, "takeTheBox"),
-    ])
-
-
-@needs_node
-def test_a_hire_no_turn_still_wants_goes_down_with_the_action_that_wanted_it(tmpl, geo):
-    """RUN, NOT READ: press Hire on the Well, then choose the other picture on the same tile.
-
-    IT USED TO LEAVE THE BOARD WITH NO TURN AT ALL. The hire windows put the press at the start of
-    the turn, so a player pays for a Well and THEN reaches for a picture -- and Produce Stone does
-    not want a Well. Both answers stood, no offer matched either, and the confirm went dark under
-    the generic "Something in this turn is still to be chosen". Two presses, both of controls the
-    board draws.
-
-    AND A BUILDING THE TURN CANNOT USE MUST NOT BE PAID FOR. Nothing is sent when a card is
-    pressed, so putting the hire down costs the player nothing and leaves them on a turn they can
-    take. The card is unpainted with it, because a card in the seat's colour over a hire the
-    filter no longer holds is the board showing a decision it has stopped acting on.
-
-    AND A HIRE THE NEW ACTION DOES WANT STAYS, which is the half that says this is the offers'
-    question and not a rule about pictures.
-
-    Falsify: leave the hire up; leave the card painted; drop a hire the new action still wants;
-    keep the payment of a hire that has gone.
-    """
-    got = _node(_hire_press_prelude(tmpl, geo), "(function(){"
-        " var ids = function(){ return liveStillOffered().map(function(t){"
-        "   return t.id.replace('turn:sow:0:1:duty:1:action:', ''); }); };"
-        " var out = {}; S.pay = {};"
-        " takeHireOf('well'); S.pay.well = 'wheat';"
-        " out.hired = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
-        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
-        " takeTheBox('produce', 'actionB');"
-        " out.thenStone = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
-        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
-        " out.saidWhenDropped = NOTED.slice(); NOTED = [];"
-        " takeHireOf('well'); S.pay.well = 'wheat';"
-        " takeTheBox('produce', 'actionA');"
-        " out.thenWheat = {offers: ids(), hire: S.hire, card: BUILDINGS.rows[0].hiredBy,"
-        "   pay: Object.keys(S.pay), other: BUILDINGS.rows[1].hiredBy};"
-        " out.saidWhenKept = NOTED.slice();"
-        " return out; })()")
-
-    assert got["hired"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
-                            "card": 0, "pay": ["well"], "other": 2}, (
-        "pressing Hire did not narrow to the turn that hires the Well: %s" % got["hired"])
-    assert got["thenStone"] == {"offers": ["produce_stone"], "hire": None,
-                                "card": None, "pay": [], "other": 2}, (
-        "choosing Produce Stone left the board holding %s" % got["thenStone"])
-    assert got["thenWheat"] == {"offers": ["produce_wheat:hire_building:well"], "hire": "well",
-                                "card": 0, "pay": ["well"], "other": 2}, (
-        "a hire the chosen action DOES want was not kept: %s" % got["thenWheat"])
-
-    # ---- AND THE BOARD SAYS SO WHEN IT PUTS ONE DOWN, which it used to do in silence. The card
-    # went back to its own colour, the price left the status line, and a player who had pressed
-    # Hire a moment earlier was left on a turn that quietly did not include it -- reported as a
-    # Chapel hired for Devotion where neither the piety nor the payment ever arrived.
-    assert len(got["saidWhenDropped"]) == 1, (
-        "putting the hire down said %s" % got["saidWhenDropped"])
-    said = got["saidWhenDropped"][0]
-    # ---- AND NAMES THE BUILDING rather than saying "a hire", because a player can act on one
-    # and not on the other, and this sentence is the whole of what they are told.
-    assert "Well" in said, "the board does not name the building it put down: %r" % said
-    assert "hire" in said.lower(), "the sentence does not say what happened: %r" % said
-    # ---- AND SAYS NOTHING WHEN THE HIRE IS KEPT, so the line is not noise on every press.
-    assert got["saidWhenKept"] == [], (
-        "the board announced a hire it kept: %s" % got["saidWhenKept"])
+    assert got["offered"] == 2, "the fixture no longer offers the turn that hires the Well"
+    assert got["loaded"] == [plain], (
+        "the board loaded %s, and one of those is paid for at the confirm" % got["loaded"])
+    assert got["plainKey"] == plain
+    assert got["plainLine"] == "Produce Wheat (DV 2) \u2014 2 wheat"
+    assert got["asked"] == {"nothing": False, "named": True, "paidFor": True, "freed": True,
+                            "usesTheBank": False, "usesAScriptorium": False,
+                            "saysNothingAtAll": False}, got["asked"]
 
 
 #: WHAT EACH SOURCE IS CALLED ON THE LINE. The activities come from the duty wording the board is
@@ -29571,7 +29436,7 @@ def test_an_ability_the_turn_has_left_behind_is_put_down_and_said(tmpl, geo):
         "GEO.lines.abilityPutDown = %s;" % json.dumps(geo.as_dict()["lines"]["abilityPutDown"]),
         'var CATALOGUE = {wagon_yard: {name: "Wagon Yard"}}, ACTIVITIES = {};',
         _function(tmpl, "dvSourceName"),
-        _function(tmpl, "abilityAskOf"),
+        _function(tmpl, "abilityAskOf"), _no_card_frees_a_hire(),
         _function(tmpl, "carryAbilities"),
     ])
     got = _node(pre, """(function(){
@@ -29909,3 +29774,353 @@ def test_the_sow_is_written_down_by_its_steps_and_kept_only_across_a_committed_s
         "the sow is not the last thing a position takes:\n%s" % took[-300:])
     assert "keepTheSow" not in _code(_function(tmpl, "sendDecision")), (
         "the sow is kept by the send, before the position it is to be kept over has arrived")
+
+
+# ----------------------------------------------------------------------------------------------
+# A HIRE IS A STEP, PAID WHEN IT IS PRESSED.
+
+
+def _bolt_prelude(tmpl, steps, rows):
+    """The steps a position offers, the rows that say what frees what, and the bolt's own rule."""
+    return "\n".join([
+        "var OWN_ACTIVE = %s;" % _decl(tmpl, "OWN_ACTIVE"),
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        "var BUILDINGS = %s;" % json.dumps({
+            "rows": rows,
+            "hireWindowNames": ["before_sow", "before_action", "end_of_turn"],
+            "hireWindows": {"before_sow": ["kogge", "guild", "dormitory", "grain_store"],
+                            "before_action": ["infirmary", "guild", "grain_store"],
+                            "end_of_turn": ["guild"]}}),
+        "var LEGAL = {turn_step: %s};" % json.dumps(steps),
+        "var S = {used: {}, lifted: false, hand: [],"
+        " step: {building: null, direction: null, amount: 0, payment: null}};",
+        "var BETWEEN = null, NOW = WINDOW_BEFORE_SOW;",
+        # THE MOMENT OF THE TURN, SAID BY THE HARNESS. `hireMoment` reads half the board to
+        # answer; what is under test is what is done with the answer.
+        "function hireMoment(){ return NOW; }",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}",
+        "function drawPlayerBoard(){} function askReadings(){}",
+        "var NOTHING_HIRED = %s;" % _decl(tmpl, "NOTHING_HIRED"),
+        "var SILENT = true; function silenceAnswers(){ return SILENT; }",
+        "var SILENCES = %s;" % _decl(tmpl, "SILENCES"),
+        "var TURNS_USING = {}; function liveValuesOf(q){ return TURNS_USING[q] || []; }",
+        _function(tmpl, "firstOf"),
+        _function(tmpl, "buildingById"),
+        _function(tmpl, "freedNow"),
+        _function(tmpl, "hireWindowsOf"),
+        _function(tmpl, "hireStillToCome"),
+        _function(tmpl, "freesAHire"),
+        _function(tmpl, "freeHireOnOffer"),
+        _function(tmpl, "abilityAskOf"),
+        _function(tmpl, "abilityTaken"),
+        _function(tmpl, "takeTheAbility"),
+        _function(tmpl, "liveStepOffers"),
+        _function(tmpl, "standsUnderTheBolt"),
+        _function(tmpl, "takingStepsOn"),
+        _function(tmpl, "stepsStillOffered"),
+        "var LIVE_STEPS = liveStepOffers();",
+        "function ids(list){ return list.map(function(s){ return s.id; }); }",
+    ])
+
+
+def _hire_step(ident, building, payment=None, source="market", kind="BuildingActivationStep"):
+    return {"decision_id": ident, "type": kind,
+            "fields": {"building_id": building, "source": source,
+                       **({} if payment is None else {"hire_payment": payment})}}
+
+
+_BOLT_ROWS = [
+    {"id": "guild", "freeWith": "wagon_yard"}, {"id": "kogge", "freeWith": "wagon_yard"},
+    {"id": "infirmary", "freeWith": "wagon_yard"}, {"id": "grain_store", "freeWith": "wagon_yard"},
+    {"id": "pulpit", "freeWith": None}, {"id": "well", "freeWith": None},
+    {"id": "wagon_yard", "freeWith": None}, {"id": "scriptorium", "freeWith": None},
+]
+
+
+@needs_node
+def test_the_free_step_stands_under_the_bolt_and_the_paid_ones_without_it(tmpl):
+    """RUN, NOT READ: a Guild on offer for a wheat and for nothing, and one press on its mark.
+
+    THE ENGINE OFFERS A HIRE EVERY WAY IT CAN BE SETTLED. With a Wagon Yard in hand one of those
+    is for nothing -- a step from the market or another seat that names no payment -- and the
+    board took whichever came first: a Guild pressed with wheat in hand took the free step and
+    spent a Wagon Yard nobody had pressed. Pressed on main, 28 December 2026.
+
+    THE DESIGNER'S RULE: the free hire is the Wagon Yard's own effect and is taken with its
+    bolt. No bolt pressed is no free hire, and the hire is paid for. So the free step stands only
+    once the bolt is pressed, and the paid ones only while it is not -- for a card taken on its
+    mark and for a conversion assembled in the panel alike.
+
+    AND A STEP ON THE SEAT'S OWN CARD NAMES NO PAYMENT EITHER, and is no free hire: it stands
+    whatever is pressed. So does a paid step on a card nothing frees.
+
+    Falsify: send the first step whatever it costs; drop the paid step for good once a Wagon
+    Yard is held; take an owner's bolt for a free hire; let any pressed card free any hire.
+    """
+    steps = [
+        _hire_step("guild free", "guild"),
+        _hire_step("guild wheat", "guild", "wheat"),
+        _hire_step("guild silver", "guild", "silver"),
+        _hire_step("my pulpit", "pulpit", source="own_active"),
+        _hire_step("well wheat", "well", "wheat"),
+        _hire_step("well free", "well"),
+        dict(_hire_step("sell free", "grain_store"),
+             fields={"building_id": "grain_store", "source": "market",
+                     "direction": "sell_wheat", "amount": 1}),
+        dict(_hire_step("sell wheat", "grain_store"),
+             fields={"building_id": "grain_store", "source": "market",
+                     "direction": "sell_wheat", "amount": 1, "hire_payment": "wheat"}),
+        # AND A STEP THAT IS NOT ABOUT A BUILDING AT ALL: the Alms table's own question.
+        {"decision_id": "alms row", "type": "AlmsThresholdStep",
+         "fields": {"threshold": 2, "take": True}},
+    ]
+    got = _node(_bolt_prelude(tmpl, steps, _BOLT_ROWS), """(function(){
+      function now(){ return {guild: ids(takingStepsOn("guild", false)),
+                              pulpit: ids(takingStepsOn("pulpit", true)),
+                              well: ids(takingStepsOn("well", false)),
+                              panel: ids(stepsStillOffered()).filter(function(i){
+                                return i.indexOf("sell") === 0; }),
+                              alms: ids(stepsStillOffered()).indexOf("alms row") >= 0}; }
+      var out = {};
+      out.noBolt = now();
+      S.used = {wagon_yard: true};
+      out.bolt = now();
+      S.used = {scriptorium: true};
+      out.anotherCardPressed = now();
+      return out;
+    })()""")
+
+    assert got["noBolt"] == {"guild": ["guild wheat", "guild silver"], "pulpit": ["my pulpit"],
+                             "well": ["well wheat"], "panel": ["sell wheat"], "alms": True}, (
+        "with no bolt pressed the steps that stand are %s" % got["noBolt"])
+    assert got["bolt"] == {"guild": ["guild free"], "pulpit": ["my pulpit"],
+                           # NOTHING THE ROW SAYS THE WAGON YARD FREES, so its bolt changes
+                           # nothing about this card: the paid step, and never the unpaid one.
+                           "well": ["well wheat"], "panel": ["sell free"], "alms": True}, (
+        "with the Wagon Yard's bolt pressed the steps that stand are %s" % got["bolt"])
+    assert got["anotherCardPressed"] == got["noBolt"], (
+        "a card that frees nothing freed a hire: %s" % got["anotherCardPressed"])
+
+
+@needs_node
+def test_the_wagon_yards_bolt_is_a_switch_for_the_next_hire(tmpl):
+    """RUN, NOT READ: where the bolt is lit, what pressing it does, and what it says of the turn.
+
+    IT WAS AN ANSWER ABOUT THE TURN. The bolt lit where some whole turn took a hire for nothing,
+    and pressing it narrowed the offers to those turns -- so with a Guild the only card to free,
+    whose hire is on no turn at all, it was grey over a free hire the engine was offering; and
+    pressed for an Infirmary it left `Something in this turn is still to be chosen` until the
+    hire was made.
+
+    IT IS A SWITCH NOW, because what it frees is a step. Lit where a hire can be had for nothing
+    at this moment of the turn OR A LATER ONE -- the bolt is pressed ahead of the hire, and
+    asked of this moment alone it was put down while the acolytes were in the air. Pressed
+    again it goes back: bolt off, pay for one card, bolt on, take the other. And it says nothing
+    about the turn, pressed or not.
+
+    Falsify: light it by the turns; light it for a Kogge once the sow has begun; put it down
+    mid-sow with an Infirmary still to come; make the press one-way; let it narrow the turns.
+    """
+    steps = [_hire_step("kogge free", "kogge"), _hire_step("kogge wheat", "kogge", "wheat"),
+             _hire_step("infirmary free", "infirmary"), _hire_step("my pulpit", "pulpit",
+                                                                   source="own_active")]
+    rows = [dict(row, freeWith="almonry") if row["id"] == "well" else row for row in _BOLT_ROWS]
+    got = _node(_bolt_prelude(tmpl, steps, rows), """(function(){
+      var out = {}, all = LIVE_STEPS;
+      function lit(){ return abilityAskOf("wagon_yard"); }
+      function only(kept){ LIVE_STEPS = all.filter(function(s){
+        return kept.indexOf(s.id) >= 0; }); }
+      out.beforeTheSow = lit();
+      // ---- A SOW UNDER WAY IS NO MOMENT, and stands between the first and the second.
+      NOW = null; S.lifted = true;
+      out.midSowInfirmaryToCome = lit();
+      only(["kogge free", "kogge wheat", "my pulpit"]);
+      out.midSowOnlyAKogge = lit();
+      // ---- A HAND IN THE AIR BEFORE THE SOW HAS SHUT NOTHING.
+      S.lifted = false;
+      out.handUpBeforeTheSow = lit();
+      NOW = WINDOW_BEFORE_ACTION; S.lifted = true;
+      out.afterTheSowOnlyAKogge = lit();
+      only(["kogge wheat", "my pulpit"]); NOW = WINDOW_BEFORE_SOW; S.lifted = false;
+      out.nothingForNothing = lit();
+      LIVE_STEPS = all; BETWEEN = {phase: "round_end"};
+      out.betweenTurns = lit();
+      BETWEEN = null;
+      // ---- AND IT IS THIS CARD'S HIRE, NOT ANY CARD'S. Another card frees the Well, and there
+      // is no step that takes the Well for nothing.
+      out.anotherCardsBolt = abilityAskOf("almonry");
+      // ---- A CARD THE ROWS NAME ON NOTHING IS ASKED OF THE TURNS, as it always was.
+      TURNS_USING = {scriptorium: ["scriptorium"]};
+      out.aCardThatFreesNothing = [abilityAskOf("scriptorium"), abilityAskOf("customs_house")];
+      // ---- AND THE PRESS.
+      out.pressed = [];
+      takeTheAbility("wagon_yard"); out.pressed.push(!!S.used.wagon_yard);
+      out.saysOfTheTurn = [abilityTaken("wagon_yard") === NOTHING_HIRED];
+      SILENT = false; out.saysOfTheTurn.push(abilityTaken("wagon_yard"));
+      takeTheAbility("wagon_yard"); out.pressed.push(!!S.used.wagon_yard);
+      takeTheAbility("scriptorium"); takeTheAbility("scriptorium");
+      out.anAnswerStaysPressed = !!S.used.scriptorium;
+      out.anAnswerIsOne = abilityTaken("scriptorium");
+      return out;
+    })()""")
+
+    assert got["beforeTheSow"] == "wagon_yard", "the bolt is grey over a free hire on offer"
+    assert got["midSowInfirmaryToCome"] == "wagon_yard", (
+        "the bolt is put down mid-sow with a hire it could free still to come")
+    assert got["midSowOnlyAKogge"] is None, (
+        "the bolt is lit for a Kogge whose moment went when the acolytes were lifted")
+    assert got["handUpBeforeTheSow"] == "wagon_yard", (
+        "an acolyte in hand before the sow shut the Kogge's window")
+    assert got["afterTheSowOnlyAKogge"] is None
+    assert got["nothingForNothing"] is None, "the bolt is lit with no free hire on offer"
+    assert got["betweenTurns"] is None, "the bolt is lit between turns"
+    assert got["anotherCardsBolt"] is None, (
+        "a card is lit by a free hire that is another card's to give")
+    assert got["aCardThatFreesNothing"] == ["scriptorium", None], got["aCardThatFreesNothing"]
+    assert got["pressed"] == [True, False], "the bolt's press is not a switch: %s" % got["pressed"]
+    assert got["saysOfTheTurn"] == [True, None], (
+        "a pressed Wagon Yard is an answer about the turn: %s" % got["saysOfTheTurn"])
+    assert got["anAnswerStaysPressed"] is True and got["anAnswerIsOne"] == "scriptorium", (
+        "a card that answers about the turn was made a switch too")
+
+
+@needs_node
+def test_the_duty_value_is_read_off_the_longest_ordination_still_on_offer(tmpl, geo):
+    """RUN, NOT READ: an Infirmary in hand, and which turn the line's duty value is asked of.
+
+    AN INFIRMARY RAISES THE DUTY VALUE FOR THE TURN THAT TAKES THE EXTRA STEP AND FOR NO OTHER --
+    the step is opted into, and the engine says "+1" only of a turn that used it. The reading was
+    asked of the first turn on the list, one Ordain, so a seat holding an Infirmary read
+    `Ordination (DV 2)` over a count that ran to three. While a hire was a press that narrowed
+    the turns it did not show: every turn left hired the Infirmary and used it. A building hired
+    in a step is in hand, as an owner's is, and the owner's line had always been wrong.
+
+    Falsify: ask the first turn; ask the shortest; key the reading on which turn was asked.
+    """
+    offers = [_ord_offer("one", ["ordain"]),
+              _ord_offer("three", ["ordain", "ordain", "mission"]),
+              _ord_offer("two", ["ordain", "mission"])]
+    got = _node(_ord_prelude(tmpl, offers, geo), """(function(){
+      var out = {};
+      takeTheBox("ordination", "actionA");
+      out.asked = ordQuestion().id;
+      out.key = ordQuestion().at;
+      out.live = ordQuestion().live.length;
+      LIVE_TURN = LIVE_TURN.slice().reverse(); forgetIdsUnder();
+      out.askedTheOtherWayRound = ordQuestion().id;
+      out.sameKey = ordQuestion().at === out.key;
+      return out;
+    })()""")
+
+    assert got["asked"] == "three", (
+        "the duty value is asked of %r, which is not the turn that takes every step"
+        % got["asked"])
+    assert got["askedTheOtherWayRound"] == "three", got["askedTheOtherWayRound"]
+    assert got["live"] == 3 and got["sameKey"] is True, got
+
+
+def test_a_hire_is_sent_from_its_card_and_no_turn_carries_one(tmpl):
+    """Falsified by a board with two ways to hire: a step paid now and a turn paid later.
+
+    EVERY HIRE IS A COMMITTED STEP. The whole turns that hire as they go are dropped where the
+    offers are read, before anything narrows or lights by them; the hire mark is lit by a step
+    and sends one; and the Wagon Yard's bolt asks the steps.
+
+    Falsify: read the offers and filter afterwards; light the mark by a turn; send nothing.
+    """
+    offers = _code(_function(tmpl, "liveTurnOffers"))
+    assert offers.index("if (hiresAsItGoes(one.answers)) continue;") < offers.index("out.push("), (
+        "a turn that hires as it goes is loaded before it is asked about:\n%s" % offers)
+    ask = _code(_function(tmpl, "abilityAskOf"))
+    assert ask.index("if (freesAHire(id)) return freeHireOnOffer(id) ? id : null;") < ask.index(
+        "liveValuesOf(q)"), "a card that frees a hire is asked of the turns first:\n%s" % ask
+    for name in ("freesAHire", "freeHireOnOffer", "hireStillToCome", "standsUnderTheBolt"):
+        assert "wagon_yard" not in _code(_function(tmpl, name)), (
+            "%s names the Wagon Yard itself instead of reading the card off the row" % name)
+
+
+@needs_node
+def test_a_price_still_being_asked_goes_down_with_the_moment_it_was_asked_in(tmpl, geo):
+    """RUN, NOT READ: press the Kogge's hire mark, leave its fee unanswered, and lift the acolytes.
+
+    THE ANSWER IS WHAT SENDS THE STEP, so a price left open was a hire that could be made after
+    the card's moment had gone. Pressed on the page built for this, 29 December 2026: the mark,
+    then the City, then silver on the counters -- and a Kogge hired with the acolytes in the air.
+
+    TWO THINGS HOLD IT. The question is not asked once the hire cannot be made, so the counters
+    stop answering it at once; and it is put down where the turn's other presses are, so the mark
+    asks afresh when it can be pressed again. A card the seat holds is no hire and is left alone.
+
+    AND THE BOARD SAYS SO ON THE NOTE LINE, naming the card: it was pressed and nothing was
+    taken.
+
+    Falsify: go on asking after the moment; keep the question for later; put down a question on
+    a card the seat holds; put one down while its hire can still be made; put it down in
+    silence.
+    """
+    got = _node("\n".join([
+        "var BUILDING_SEL = 'kogge', PANEL_CARD = 'card';",
+        "function panelShowing(){ return PANEL_CARD; }",
+        "var ROWS = {kogge: {id: 'kogge', name: 'Kogge'}, guild: {id: 'guild'}};",
+        "var GEO = {lines: {pricePutDown: %s}};" % json.dumps(
+            geo.as_dict()["lines"]["pricePutDown"]),
+        "var NOTED = [], REPORTED = [];",
+        "function note(t){ NOTED.push(t); } function report(k, d){ REPORTED.push([k, d]); }",
+        "function buildingById(id){ return ROWS[id] || null; }",
+        "var HELD = {}, OPEN = true;",
+        "function heldBy(b){ return !!HELD[b.id]; }",
+        "function hireableNow(b){ return OPEN && !HELD[b.id]; }",
+        "function takingPaysOf(){ return ['wheat', 'silver']; }",
+        "function hireIsImplied(){ return false; } function hirePaymentAsk(){ return null; }",
+        "var S = {hire: null, pay: {}, seat: 'p1',"
+        " step: {building: 'kogge', direction: null, amount: 0, payment: null}};",
+        _function(tmpl, "hirePayAsk"),
+        _function(tmpl, "putThePriceDown"),
+    ]), """(function(){
+      var out = {};
+      function asked(){ var q = hirePayAsk(); return q ? q.want : null; }
+      out.inItsMoment = asked();
+      putThePriceDown();
+      out.keptInItsMoment = S.step.building;
+      out.saidInItsMoment = NOTED.length + REPORTED.length;
+      OPEN = false;
+      out.afterItsMoment = asked();
+      out.stillHeldUntilSwept = S.step.building;
+      putThePriceDown();
+      out.sweptAfterItsMoment = S.step;
+      out.said = NOTED.slice(); out.reported = REPORTED.slice(); NOTED = []; REPORTED = [];
+      // ---- AND A CARD THE SEAT HOLDS HAS NO MOMENT OF THIS KIND.
+      S.step = {building: 'kogge', direction: null, amount: 0, payment: null};
+      HELD = {kogge: true};
+      out.onAHeldCard = asked();
+      putThePriceDown();
+      out.heldCardKept = S.step.building;
+      // ---- AND NOTHING ASKED IS NOTHING TO PUT DOWN.
+      S.step = {building: null, direction: null, amount: 0, payment: null};
+      putThePriceDown();
+      out.nothingAsked = S.step.building;
+      out.saidOtherwise = NOTED.length + REPORTED.length;
+      return out;
+    })()""")
+
+    assert got["inItsMoment"] == ["wheat", "silver"], got["inItsMoment"]
+    assert got["keptInItsMoment"] == "kogge", "a price was put down while its hire could be made"
+    assert got["afterItsMoment"] is None, (
+        "the fee is still asked once the hire cannot be made: %s" % got["afterItsMoment"])
+    assert got["stillHeldUntilSwept"] == "kogge"
+    assert got["sweptAfterItsMoment"] == {"building": None, "direction": None, "amount": 0,
+                                          "payment": None}, got["sweptAfterItsMoment"]
+    assert got["onAHeldCard"] == ["wheat", "silver"] and got["heldCardKept"] == "kogge", (
+        "a question on a card the seat holds was treated as a hire's")
+    assert got["nothingAsked"] is None
+    # AND IT IS SAID, ONCE, AND ONLY WHEN A PRICE WENT DOWN.
+    assert got["said"] == [geo.as_dict()["lines"]["pricePutDown"] % "Kogge"], got["said"]
+    assert got["reported"] == [["price_put_down", {"building": "kogge"}]], got["reported"]
+    assert got["saidInItsMoment"] == 0 and got["saidOtherwise"] == 0, (
+        "the board announced a price it did not put down")
+    # AND IT IS SWEPT WHERE THE TURN'S OTHER PRESSES ARE, before the hires are asked about.
+    swept = _code(_function(tmpl, "reconcileHire"))
+    assert swept.index("putTheAbilitiesDown();") < swept.index("putThePriceDown();") < (
+        swept.index("hiresPressed()")), swept[:300]

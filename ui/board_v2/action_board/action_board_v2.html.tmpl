@@ -4491,8 +4491,10 @@ function drawHirePress(e, f, b){
   // "your building, pressed now" and never says buy. The Bank was the card this was found on,
   // and it has no mark in its holder's corner at all now -- see paidOnCounters.
   if (mine && abilityAskOf(b.id)) return;
-  var can = bolt ? !!taking.length
-                 : (hireableNow(b) && (someOfferHires(b) || !!taking.length));
+  // AND A HIRE IS LIT BY A STEP THAT TAKES IT, AND BY NOTHING ELSE. It used to light as well
+  // where some whole turn hired the building as it went, and a press there only SAID so: the
+  // fee was shown leaving the counters and was taken at the confirm. Every hire is a step now.
+  var can = bolt ? !!taking.length : (hireableNow(b) && !!taking.length);
   var key = bolt ? "use" : "hire";
   var B = GEO.buildings, side = B.hire;
   // AND IT STANDS ON THE SAME PLATE A DUTY ACTION'S ICONS STAND ON, holding one mark instead of
@@ -4527,8 +4529,7 @@ function drawHirePress(e, f, b){
     // A TAKING IS SENT AND A HIRE IS SAID. Every other hire on this board is a thing the player
     // says about the turn they are assembling; this one is a decision the engine applies, and
     // what comes back has the building taken and the Merchant moved.
-    if (taking.length) takeStepOf(b.id, bolt);
-    else takeHireOf(b.id);
+    takeStepOf(b.id, bolt);
   });
 }
 
@@ -4837,6 +4838,10 @@ function hirePayAsk(){
   // stocks, which is where every price on this board is answered. The step has NOT gone yet --
   // the answer is what releases it, see hirePayClick.
   if (S.step.building === b.id && !S.step.payment){
+    // AND ONLY WHILE THE HIRE CAN STILL BE MADE. The answer is what sends the step, so a price
+    // still being asked once the card's moment has gone would be a hire made outside it: a
+    // Kogge's fee answered with the acolytes already in the air.
+    if (!heldBy(b, S.seat) && !hireableNow(b)) return null;
     var paying = takingPaysOf(b.id, heldBy(b, S.seat));
     return paying.length > 1 ? {id: b.id, want: paying, step: true} : null;
   }
@@ -4947,6 +4952,10 @@ function stepWord(direction){
 // uses the card and nowhere else. Measured without the silences, for the reason SILENCES gives.
 function abilityAskOf(id){
   var q, live, i;
+  // AND A CARD THAT TAKES A HIRE FOR NOTHING IS ASKED OF THE STEPS. Its press chooses which of
+  // a hire's steps the next hire mark sends, so it is live where one of those is on offer for
+  // nothing and the card it would free can be hired at this moment of the turn.
+  if (freesAHire(id)) return freeHireOnOffer(id) ? id : null;
   for (q in SILENCES){
     if (!SILENCES.hasOwnProperty(q) || q === "hire" || q !== id) continue;
     live = liveValuesOf(q);
@@ -4956,6 +4965,52 @@ function abilityAskOf(id){
     }
   }
   return null;
+}
+
+// WHETHER THIS CARD TAKES SOME HIRE FOR NOTHING, read off the rows the engine names it on.
+function freesAHire(id){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], i;
+  for (i = 0; i < rows.length; i++) if (rows[i].freeWith === id) return true;
+  return false;
+}
+
+// AND WHETHER A HIRE IT WOULD FREE CAN STILL BE TAKEN THIS TURN.
+//
+// A STEP THAT NAMES NO PAYMENT, ON A CARD THE ROW SAYS THIS ONE FREES, is the engine's own
+// spelling of a hire this card settles. A seat's own card names no payment either, and its row
+// names nothing that frees it. The hire's window is asked as well: a
+// Kogge's free step is on offer through the whole turn as far as the engine knows, and a bolt
+// lit for it after the acolytes are down would be a press that can free nothing.
+//
+// OPEN NOW OR STILL TO COME, AND NOT ONLY NOW. The bolt is pressed ahead of the hire it frees,
+// and that hire may belong to a later moment: the bolt before the sow, the Infirmary after it.
+// Asked of this moment alone, the press was put down while the acolytes were in the air and
+// had to be made again.
+function freeHireOnOffer(id){
+  var i, one, b;
+  for (i = 0; i < LIVE_STEPS.length; i++){
+    one = LIVE_STEPS[i];
+    if (one.payment !== null) continue;
+    b = buildingById(one.building);
+    if (b && b.freeWith === id && hireStillToCome(b)) return true;
+  }
+  return false;
+}
+
+// WHETHER A CARD'S HIRE IS OPEN AT THIS MOMENT OF THE TURN, OR AT ONE THE TURN HAS YET TO REACH.
+//
+// THE MOMENTS COME IN THE ORDER THE ENGINE PUBLISHES THEM, and a sow under way stands between
+// the first and the second: the first has shut and the second has not opened. A hand in the air
+// before the sow -- a Dormitory's acolyte coming home -- has shut nothing.
+function hireStillToCome(b){
+  if (BETWEEN) return false;
+  var names = (BUILDINGS && BUILDINGS.hireWindowNames) || [], open = hireWindowsOf(b);
+  var now = hireMoment(), from, i;
+  from = now !== null ? names.indexOf(now)
+                      : (S.lifted ? names.indexOf(WINDOW_BEFORE_ACTION) : 0);
+  for (i = Math.max(from, 0); i < names.length; i++)
+    if (open.indexOf(names[i]) >= 0) return true;
+  return false;
 }
 
 // AND DRAWING THE PRESS THAT TAKES IT, which is the name press's twin again: one mark on one
@@ -6218,6 +6273,26 @@ function carryAbilities(){
 }
 
 // WHICH OF THE ABILITIES PRESSED NO TURN STILL ON OFFER USES.
+// AND A PRICE STILL BEING ASKED GOES DOWN WITH THE MOMENT IT WAS ASKED IN.
+//
+// A HIRE'S MARK OPENS A QUESTION WHERE THE FEE CAN BE MET MORE THAN ONE WAY, and the answer is
+// what sends the step. Left standing, it was answered after the card's moment had gone: the
+// Kogge's mark pressed, the fee not answered, the acolytes lifted, and then silver pressed --
+// a Kogge hired in the middle of a sow. The mark asks again when it can be pressed again.
+//
+// A CARD THE SEAT HOLDS IS NOT A HIRE and has no moment of this kind to pass.
+//
+// AND THE BOARD SAYS SO, for the reason it says so when a pressed ability goes down: the card
+// was pressed, nothing was taken, and a player is owed the difference between "not yet" and
+// "no longer".
+function putThePriceDown(){
+  var b = S.step.building ? buildingById(S.step.building) : null;
+  if (!b || heldBy(b, S.seat) || hireableNow(b)) return;
+  S.step = {building: null, direction: null, amount: 0, payment: null};
+  report("price_put_down", {building: b.id});
+  note(GEO.lines.pricePutDown.replace("%s", b.name || b.id));
+}
+
 function abilitiesNoTurnUses(){
   var gone = [], q;
   for (q in S.used)
@@ -12808,6 +12883,8 @@ function liveTurnOffers(){
   for (i = 0; i < LEGAL.action.length; i++){
     one = LEGAL.action[i];
     if (one.type !== "FullTurnAction" || !one.answers) continue;
+    // AND A TURN THAT HIRES AS IT GOES IS NOT ONE THIS BOARD OFFERS. See hiresAsItGoes.
+    if (hiresAsItGoes(one.answers)) continue;
     out.push({id: one.decision_id, answers: one.answers,
               // THE ONE READING THAT IS NOT AN ANSWER. The line counts the moves an arrangement
               // spends against the duty value, and that count does not follow from the answer:
@@ -12816,6 +12893,23 @@ function liveTurnOffers(){
               allocCost: one.allocation_cost || 0});
   }
   return out.length ? out : null;
+}
+
+// WHETHER A TURN HIRES A BUILDING INSIDE ITSELF, paying when the whole turn is sent.
+//
+// A HIRE IS PAID WHEN IT IS TAKEN -- the designer's ruling, 28 December 2026: "you must pay for
+// hire immediately, no delayed payment possible." Every hire is a committed step now, sent from
+// its card and paid there and then, and the turn that follows uses the building as one in hand.
+// The engine still SPELLS the older turn, hire and action in one, for the recordings and the
+// players that were written against it; a board that offered it would be offering the one hire
+// left that is paid late, at whatever the Merchant names by the confirm.
+//
+// THREE ANSWERS SAY IT AND ANY ONE IS ENOUGH: the building the action hires, a fee the turn
+// pays, and the hire a Wagon Yard settles inside the turn.
+function hiresAsItGoes(answers){
+  if (answers.hire !== null && answers.hire !== undefined) return true;
+  if ((answers.payment || []).length) return true;
+  return !!firstOf(answers.wagon_yard);
 }
 
 // AND THE COMMITTED STEPS, READ OFF THE SAME LIST.
@@ -12859,6 +12953,7 @@ function stepsStillOffered(){
   var out = [], i, one;
   for (i = 0; i < LIVE_STEPS.length; i++){
     one = LIVE_STEPS[i];
+    if (!standsUnderTheBolt(one)) continue;
     if (S.step.building && one.building !== S.step.building) continue;
     if (S.step.direction && one.direction !== S.step.direction) continue;
     // THE AMOUNT ACCUMULATES, like taxation's step II and an ordination's steps: it is pressed up
@@ -12919,9 +13014,25 @@ function takingStepsOn(id, mine){
     if (one.building !== id) continue;
     if (one.direction !== null || one.amount !== null) continue;
     if ((one.source === OWN_ACTIVE) !== !!mine) continue;
+    if (!standsUnderTheBolt(one)) continue;
     out.push(one);
   }
   return out;
+}
+
+// WHETHER A STEP IS ONE THE PLAYER HAS ASKED FOR, as far as the free hire goes.
+//
+// THE ENGINE OFFERS A HIRE EVERY WAY IT CAN BE SETTLED, and with a Wagon Yard in hand one of
+// those is for nothing: a step from the market or another seat that names no payment. The
+// designer's rule is that the free hire is the Wagon Yard's own effect and is taken with its
+// bolt -- no bolt pressed, no free hire, and the hire is paid for. So the free step stands only
+// once the bolt is pressed, and the paid ones only while it is not.
+//
+// IT USED TO BE WHICHEVER CAME FIRST. A Guild pressed with wheat in hand took the free step,
+// because the engine lists it first, and spent a Wagon Yard nobody had pressed.
+function standsUnderTheBolt(one){
+  if (!one.building || one.source === OWN_ACTIVE) return true;
+  return (one.payment === null) === freedNow(buildingById(one.building) || {});
 }
 
 // AND WHICH OF THEM THE PLAYER IS STILL CHOOSING BETWEEN, once a payment has been named.
@@ -13155,13 +13266,18 @@ function liveValuesOf(q){
 // answer names is whatever the engine put in that field. A board that answered "scriptorium"
 // would be spelling an engine value it has no business knowing; the row compares the shape.
 function abilityTaken(q){
-  if (S.used[q]) return q;
+  // A CARD THAT FREES A HIRE SAYS NOTHING ABOUT THE TURN, pressed or not: what it frees is a
+  // step, taken before the turn is. So it answers as a silence does.
+  if (S.used[q] && !freesAHire(q)) return q;
   return silenceAnswers(q) ? NOTHING_HIRED : null;
 }
 
 // AND TAKING ONE, WHICH IS ONE PRESS. Redo turn is the way back, as it is for the hire.
 function takeTheAbility(q){
-  S.used[q] = true;
+  // AND A SWITCH GOES BACK. The free hire is one hire, and a seat may want it for the second
+  // card it takes and not the first: bolt off, pay for one, bolt on, take the other.
+  if (S.used[q] && freesAHire(q)) delete S.used[q];
+  else S.used[q] = true;
   paintBuildingSites();
   drawRoundPanel();
   // AND THE PLAYER'S OWN COUNTERS, because an ability changes what is owed and the Bank is
@@ -14789,7 +14905,21 @@ function ordQuestion(){
   for (i = 1; i < live.length; i++){
     if (sowKey(live[i].answers) !== sowKey(first.answers)) return null;
   }
-  return {live: live, id: first.id, duty: first.answers.tile, at: sowKey(first.answers)};
+  // AND THE READING IS ASKED OF THE LONGEST TURN, because that is the one that says what the
+  // tile is worth to this seat. An Infirmary in hand raises the duty value for the turn that
+  // takes the extra step and for no other, so the first turn on the list -- one Ordain --
+  // answered "DV 2" over a count that ran to three. A hire used to hide this: every turn left
+  // hired the Infirmary and so every one of them used it.
+  return {live: live, id: longestOrdination(live).id, duty: first.answers.tile,
+          at: sowKey(first.answers)};
+}
+
+function longestOrdination(live){
+  var most = live[0], i;
+  for (i = 1; i < live.length; i++)
+    if ((live[i].answers.ordination || []).length > (most.answers.ordination || []).length)
+      most = live[i];
+  return most;
 }
 
 // HOW MANY STEPS THE LONGEST TURN STILL ON OFFER TAKES, which is what the count is out of.
@@ -16253,6 +16383,7 @@ function reconcileHire(){
   // hire, and everything that puts a hire down -- an action chosen, a sow ended, a seat changed
   // -- already comes through here.
   putTheAbilitiesDown();
+  putThePriceDown();
   var live, id, k, keep = {}, i;
   // AND EVERY HIRE PRESSED IS ASKED, NOT ONLY THE ONE TAKEN FOR THE ACTION. A route building
   // hired on its card before the sow is a hire the walk may turn out not to use -- a Kogge

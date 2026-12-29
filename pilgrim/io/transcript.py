@@ -319,7 +319,11 @@ def position_at(transcript: Transcript, index: int | None = None):
                             raise
                     state = apply_action(state, action, config).state
                 else:
-                    step = _match(turn_steps(state, config), decision.decision_id, turn_step_id)
+                    step = _match(
+                        turn_steps(state, config, hires_for_the_turn=True),
+                        decision.decision_id,
+                        turn_step_id,
+                    )
                     state = apply_turn_step(state, config, step)
             except LookupError as miss:
                 raise LookupError(
@@ -470,7 +474,11 @@ class Session:
         walks every decision of the game and there is no reason to ask.
         """
         if self._offered_steps is None:
-            self._offered_steps = tuple(turn_steps(self.state, self.config))
+            # AND THE HIRES A WHOLE TURN CAN ALSO SPELL, because this is a board's list: a
+            # player takes a hire on its card and pays there and then.
+            self._offered_steps = tuple(
+                turn_steps(self.state, self.config, hires_for_the_turn=True)
+            )
         return self._offered_steps
 
     def legal(self) -> dict[str, list[dict[str, Any]]]:
