@@ -1443,11 +1443,71 @@ has already hired or used -- 96 rows over the committed positions and one step o
 The board's payload holds each answer against the stock and against the row's own refusal; the
 play view reads the function directly.
 
-**5. Not the Bank's, and found on the way: no hire mark lights before the sow.** On a served
-board `hireMoment` answers nothing until the sow is finished, so the hire mark's first window
-never opens -- seen on Guild, Bank, Dormitory, Customs House and Grain Store. The Guild lights
-after the sow; the Dormitory, whose only window is the first, did not light at all. The guard on
-the three moments passes because its harness stubs the sow's carrier out. Its own piece of work.
+**5. The hire window before the sow. DONE.** Not the Bank's, and found on the way. On a served
+board `hireMoment` answered nothing until the sow was finished: a walk arrives with the position
+and stands on its first question, so `sowDone()` is false before anybody has lifted anything, and
+the first of the three moments never opened. The Guild lit after the sow; the Dormitory, the
+Inquisition, the Kogge and the Cloisters, whose only window is the first, could not be hired at
+all. The guard on the three moments passed throughout because its harness holds no walk. Now
+`S.lifted` is what says the sow has begun, a hand in the air is no moment whoever lifted it, and
+a second guard loads a walk.
+
+**THE KOGGE AND THE CLOISTERS ARE HIRED ON THEIR CARDS, LIKE EVERY OTHER BUILDING** -- the
+designer's ruling of 27 December 2026, against a sentence of mine that said they are hired by
+walking. Four things stood between the ruling and the board, and each was pressed:
+
+- **The mark was grey over every turn that walks them.** It asked whether some turn names the
+  building in `hire`, and a turn names there only the building taken for the action. A route
+  building is in what the turn pays for, or -- taken for no fee -- in the Wagon Yard's answer.
+  `turnHires` reads those two and not `hire` at all: a building a turn names is always paid for
+  or freed as well, 489 offers of 489 over the corpora and the positions, and a guard in the
+  engine's lane holds it.
+- **One hire per turn was all the board could hold.** `S.hire` is the action's; `S.carriers`
+  holds the route buildings beside it, so a Cloisters walked by and an Infirmary used is one turn
+  with two fees. Each narrows its own way: the Infirmary against `hire` as before, the Cloisters
+  by `turnHires`.
+- **A Kogge hired and not walked by is put down**, by the rule a Well is under Produce Stone and
+  in the same words on the note line. The price answered for it goes with it, and the payments
+  are held against the turns left once the hires have settled -- read before, a Kogge going down
+  took the Infirmary's answered price with it.
+- **Without a Kogge, a Kogge's spokes are not lit.** The tree lights every tile some turn walks;
+  an acolyte could be put down the far spoke by a seat with no Kogge and the board arrived at
+  Action with no tile open and nothing to say. `sowLit` lights a step where some turn under it is
+  one the seat could be walking, and the press and the forced step read the same list.
+
+**AND WHAT WAS PRESSED ABOUT THE BUILDINGS ENDS WITH THE TURN, WHICH IT DID NOT.** Found on the
+way and fixed here, because a hire pressed before the sow would have carried it further: only
+Redo turn cleared a hire, the resource its fee was answered in and an ability taken, so the next
+seat opened its turn with the last seat's Infirmary reading `In use this turn` and five turns
+narrowed to one. A turn that ends forgets them; a committed step -- a Guild hired, a Dormitory's
+acolyte brought home -- keeps them and repaints the rows that came back, which is what a Kogge
+pressed before a Guild needed in order to still be a Kogge.
+
+**AND A PRICE ANSWERED LAST LIGHTS THE CONFIRM.** Also found on the way, and on main for every
+hire whose fee is a question: answer it after the action is chosen and the line read `Confirm`
+over a mark that stayed grey and took no press. The press drew its two panels and did not sweep
+the marks. A Kogge hired, a Tithe chosen and the fee then answered in silver could not be sent.
+
+**PRESSED, AND NOT BUILT HERE.**
+
+- **The board takes the Cloisters' extra step for the player**, owned or hired. `forcedStep`
+  refuses a lonely step only where the fold wrote `skip`; `declinableSkip` has a second reason
+  and `forcedStep` does not read it. So the acolyte is placed one tile further without a press,
+  and for an owner the plain sow's own turns -- Give Alms paid on the tile it stopped at -- cannot
+  be reached. On main, with an owned Cloisters.
+- **And the question that follows offers a confirm that answers nothing.** The line reads `Pick
+  up one of your Acolytes -- or confirm, the sow is complete` because the `omit` node "ends turns
+  of its own": its ids are the Cloisters turns still to be told apart. Confirming leaves both
+  figures on the board; the turn can still be made and commits correctly.
+- **After the action is confirmed the board believes it is before the sow.** A new position puts
+  `S.lifted` back, so while the line reads `Confirm End of Turn` a card whose window is the first
+  shows a lit hire mark. A press there no longer outlives the turn.
+- **A Kogge's spoke the Wagon Yard would free stays lit without the Kogge pressed**, because the
+  walk's rule asks what the turn pays for. Not pressed; it belongs with the Wagon Yard's bolt.
+- **A hire is put down when another action is chosen, and not when a Tithe is.** An Infirmary
+  pressed and then the tile's Tithe leaves nothing on offer and `Something in this turn is still
+  to be chosen`; Redo turn is the way out. On main. A route building is not caught by it: it goes
+  down when the sow ends.
 
 **6. Unchanged from the old list.** The Wagon Yard's bolt; the Brewery, the only conversion whose
 arithmetic the Bank changes; the three even conversions, right by construction and not by a rule;
@@ -1535,6 +1595,9 @@ bank 21, mill 3 and chapter_house 2 behind them, over 4,342 groups in 320 positi
 `docs/audits/explicit_hire_audit.json` holds the numbers and
 `docs/architecture/engine_and_ui_overview.md` the table; closing it would make the recordings the
 player mines worth more.
+
+**THE BOARD ITSELF PRESSES BOTH CARDS NOW** -- step 5 of the Bank's list above. This item is the
+player that mines, which still walks.
 
 ### A free hire the board does not name
 

@@ -35,6 +35,7 @@ import pytest
 from pilgrim.io.board import capture_answers
 from pilgrim.io.board.offers import QUESTIONS
 from pilgrim.io.scenarios import load_scenario
+from pilgrim.rules.buildings import ROUTE_BUILDING_IDS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TMPL = ROOT / "ui" / "board_v2" / "action_board" / "action_board_v2.html.tmpl"
@@ -147,6 +148,13 @@ def _prelude(tmpl: str) -> str:
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
         _function(tmpl, "namedUnder"),
+        _function(tmpl, "hiresPressed"),
+        _function(tmpl, "carriersPressed"),
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "turnHires"),
+        _function(tmpl, "hiresEvery"),
+        # AND WHICH BUILDINGS CARRY A SOW, read off the engine and not spelled here.
+        "var ROUTE = %s;" % json.dumps(sorted(ROUTE_BUILDING_IDS)),
         _table(tmpl, "ASKS"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveValuesOf"),
@@ -184,6 +192,10 @@ def _prelude(tmpl: str) -> str:
           // pressing nothing, which is the whole of the live-question rule: the row works out for
           // itself whether that silence can mean "no building" here.
           S.hire = a.hire;
+          // AND THE BUILDING THAT CARRIES THE SOW, WHICH IS A PRESS ON ITS OWN CARD. A Kogge or a
+          // Cloisters is hired explicitly like every other building, before the sow; the turn
+          // says it in what it pays for, or in the Wagon Yard's answer where no fee was taken.
+          S.carriers = ROUTE.filter(function(id){ return turnHires(one, id); });
           S.pay = {};
           for (var k = 0; k < a.payment.length; k++) S.pay[a.payment[k][0]] = a.payment[k][1];
           return liveStillOffered().map(function(t){ return t.id; });
@@ -873,3 +885,36 @@ def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> Non
         "the engine offers %s and the board has no word for it, so the row would print the "
         "engine's own spelling" % sorted(seen - words)
     )
+
+
+def test_a_building_a_turn_names_is_one_it_pays_for_or_one_that_was_freed() -> None:
+    """Falsified by an offer that names a hired building and says it nowhere else.
+
+    THE PAGE ASKS WHETHER A TURN HIRES A BUILDING WITHOUT READING `hire`. A route building is
+    never named there -- the Kogge and the Cloisters carry the sow, and the turn says them in
+    what it pays for or in the Wagon Yard's answer -- so `turnHires` reads those two places, and
+    it reads them for the action's building as well. That is only right while every building a
+    turn names is also paid for or freed, which is the engine's to keep and this lane's to watch.
+
+    AND NO ROUTE BUILDING IS EVER NAMED, which is the other half of why the mark could not ask
+    `hire`: a press on the Kogge's card had nothing there to match.
+    """
+    named = 0
+    for path in CORPORA:
+        scenario = load_scenario(path)
+        for one in capture_answers(scenario.state, scenario.config)["offers"]:
+            said = one["answers"]
+            hired = said["hire"]
+            if hired is None:
+                continue
+            named += 1
+            assert hired not in ROUTE_BUILDING_IDS, (
+                "%s names a route building as the action's hire: %s" % (path, one["id"]))
+            paid = any(pay[0] == hired for pay in said["payment"])
+            freed = bool(said["wagon_yard"] and said["wagon_yard"][0]
+                         and said["wagon_yard"][1] == hired)
+            assert paid or freed, (
+                "%s hires %s and neither pays for it nor was given it free, so the board's "
+                "hire mark would be grey over a turn that hires it: %s"
+                % (path, hired, one["id"]))
+    assert named, "no corpus offer names a hired building, so this measured nothing"
