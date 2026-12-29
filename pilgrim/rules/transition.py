@@ -6129,6 +6129,40 @@ def hire_payment_resources(
     return tuple(resources)
 
 
+def hire_freed_by(
+    state: GameState,
+    config: GameConfig,
+    *,
+    building_key: str,
+) -> str | None:
+    """The building whose effect would settle this hire for nothing from this position, if any.
+
+    THE BOARD HAS TO ASK THIS TOO, AND FOR THE REASON IT ASKS `hire_payment_resources`. A hire the
+    seat cannot pay for is refused on price, and a Wagon Yard in hand with its one free hire
+    unspent lifts exactly that refusal -- the enumeration offers the hire at no fee. A page that
+    read the refusal alone drew a hire that cannot be made over a turn the engine was offering;
+    one that worked the rest out would be a second copy of whether a Wagon Yard is held, whether
+    it is spent, and which refusals it may lift.
+
+    It answers for the position, as its neighbour does: which building, and not whether the turn
+    has already hired it.
+    """
+    source = building_ability_source(
+        state,
+        config,
+        acting_player=state.active_player,
+        building_key=building_key,
+    )
+    if _activation_is_free_with_wagon_yard(
+        state,
+        config,
+        building_id=building_key,
+        source=source,
+    ):
+        return _BUILDING_WAGON_YARD
+    return None
+
+
 def _hire_payment_source_variants(
     source: BuildingAbilitySource,
     player_state: PlayerState | None = None,

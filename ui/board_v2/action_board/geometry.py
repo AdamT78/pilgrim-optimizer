@@ -1494,6 +1494,10 @@ LINES = {
     # catalogue's and arrive in the %s.
     "feeBy": "%s (%s)",
     "feeFree": "no fee (%s)",
+    # AND WHERE TO PRESS, WHERE THAT IS THE ONLY WAY THE SEAT COULD HIRE IT. A card the seat cannot
+    # pay for says its price and then says this: the free hire is taken with the Wagon Yard's own
+    # bolt, and a grey mark beside a price reads as "no" where the answer is "press that first".
+    "freeWithItsBolt": "%s · or press the %s’s bolt to hire for nothing",
     # AND WHAT AN ORDINATION HAS TAKEN SO FAR. The two boxes on that tile are STEPS of one
     # action, so the line has to say which have been pressed and how many more the turns still
     # on offer will take -- a bare count could not tell two ordains from an ordain and a
@@ -1584,6 +1588,8 @@ LINES = {
     # which matters, because the opening is exactly when a player wants to read the buildings.
     "cardDuringRoundEnd": "%s opens once this round end is answered",
     "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
+    # AND THE SAME FOR A CARD'S OWN ABILITY, pressed and then left behind by the turn.
+    "abilityPutDown": "%s is not used: no turn still on offer can use it",
     "roadsLaid": "roads laid",
     # AND WHAT A PRESS ON A CARD'S OWN ABILITY MEANS. One wording for the three that are a yes and
     # nothing more, and for the Bank's silver, because the press is the same gesture; which card
