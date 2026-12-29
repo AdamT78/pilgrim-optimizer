@@ -816,6 +816,16 @@ def _hire_quiet(tmpl) -> str:
         " var r = (BUILDINGS && BUILDINGS.rows) || [], i;"
         " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; };",
         _function(tmpl, "someOfferHires"),
+        # AND THE WAYS A TURN SAYS IT HIRES A BUILDING, AND THE SAYING OF A HIRE PUT DOWN, which
+        # the two above reach now. Lifted for the reason the rest is: over a board with nothing
+        # pressed neither is called, and where a hire IS pressed the answer has to be the page's.
+        _function(tmpl, "paysFor"),
+        _function(tmpl, "firstOf"),
+        _function(tmpl, "turnHires"),
+        _function(tmpl, "hiresEvery"),
+        _function(tmpl, "hiresPressed"),
+        _function(tmpl, "carriersPressed"),
+        _function(tmpl, "putTheHireDown"),
         _function(tmpl, "reconcileHire"),
     ])
 
@@ -915,6 +925,12 @@ def _the_table(tmpl) -> str:
         _function(tmpl, "liveValuesOf"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
+        # AND EVERY HIRE PRESSED, MATCHED WHEREVER A TURN SAYS IT, which is what the hire's row
+        # reads and compares with since a route building could be hired on its card.
+        _function(tmpl, "hiresPressed"),
+        _function(tmpl, "carriersPressed"),
+        _function(tmpl, "turnHires"),
+        _function(tmpl, "hiresEvery"),
         # AND WHO THE SOW'S OWN CARRIER BELONGS TO, which the walk's row asks of every turn.
         _the_sows_carrier(tmpl),
         _table(tmpl, "ASKS"),
@@ -951,7 +967,7 @@ def _as_answers(fields: dict, origin=None, route=None) -> dict:
         "allocation": [[space, net[space]] for space in sorted(net) if net[space]],
         "alms": [fields.get("alms_payment_silver") or 0, fields.get("alms_payment_wheat") or 0],
         # AND THE HIRE AND ITS PAYMENT, which are two answers and not one: a turn may pay for a
-        # building nobody pressed -- the Cloisters and the Kogge are hired by walking -- so the
+        # building `hire` does not name -- the Cloisters and the Kogge carry the sow -- so the
         # payment is keyed by building and the pressed hire stands on its own.
         "hire": fields.get("hired_building_id"),
         "payment": [list(one) for one in (fields.get("hire_payments") or ())],
@@ -3188,6 +3204,9 @@ def test_a_skip_that_may_be_declined_is_an_offer_and_not_an_errand(tmpl, geo):
         "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
         _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
         _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        # AND WHICH OF A NODE'S STEPS THIS SEAT MAY TAKE. With no turns loaded that is all of
+        # them, which is the board these harnesses drive.
+        _function(tmpl, "sowLit"), _function(tmpl, "sowStepOpen"),
         _function(tmpl, "sowRefusable"), _function(tmpl, "sowFinishedItself"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
         _function(tmpl, "sowDone"), _the_sows_carrier(tmpl),
@@ -9514,6 +9533,8 @@ def test_a_hire_whose_price_is_a_question_opens_the_card_that_asks_it(tmpl) -> N
     pre = "\n".join([
         "var BUILDING_SEL = null;",
         "var S = {hire: null, seat: 0};",
+        # NEITHER CARD PRESSED HERE CARRIES A SOW, and the press asks.
+        "var GEO = {routeBuildings: []};",
         "var ASKED = {};",
         "function hirePaymentAsk(id){ return ASKED[id] || null; }",
         "function report(){}",
@@ -9528,6 +9549,8 @@ def test_a_hire_whose_price_is_a_question_opens_the_card_that_asks_it(tmpl) -> N
         "function narrowedByHire(){}",
         "function askReadings(){}",
         _function(tmpl, "takeHireOf"),
+        _function(tmpl, "carriesASow"),
+        _function(tmpl, "carriersPressed"),
         "function hiring(id, asked){ BUILDING_SEL = null; S.hire = null; ASKED = asked;"
         "  takeHireOf(id); return {hire: S.hire, open: BUILDING_SEL}; }",
     ])
@@ -17103,6 +17126,8 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
     out = _node("\n".join([
         'var GEO = {players: [{id: "p1"}, {id: "p2"}],'
         '           sowPhase: "sow", livePhase: "action",'
+        # THE GUILD IS PRESSED BELOW AND CARRIES NO SOW, which the press asks of this list.
+        '           routeBuildings: ["cloisters", "kogge"],'
         '           buildings: {padX: 10, hire: 50}};',
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1", phase: "sow", hand: [], lifted: false, resolved: false,'
         '         slot: null, tithe: null};',
@@ -17172,7 +17197,10 @@ def test_a_hire_is_one_press_in_the_panel_and_is_drawn_only_where_it_may_be_take
         # that lifts it has to say whether there is one. These are not about the price.
         'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
+        _function(tmpl, "carriesASow"),
+        _function(tmpl, "carriersPressed"),
         _function(tmpl, "clearHires"),
+        _function(tmpl, "forgetHires"),
     ]), "(function(){"
         " var out = {}, ids = ['guild', 'dormitory', 'library', 'kogge', 'well', 'mint', 'bank'];"
         " function pressed(){ var o = {};"
@@ -17672,9 +17700,14 @@ def test_the_extra_tile_is_stepped_onto_with_an_empty_hand_and_paid_for_afterwar
         "function sowDraw(){} function sowStopRun(){} function sfx(){} function sfxWake(){}",
         "function relocStep(){ return null; } function placeName(){ return \"somewhere\"; }",
         "function committable(){ return false; }",
+        # NO TURNS ARE LOADED, so every step the recording lights is one this seat may take.
+        "var LIVE_TURN = null;",
         "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
         _function(tmpl, "sowSlug"), _function(tmpl, "sowPos"), _function(tmpl, "sowNode"),
         _function(tmpl, "offersFrom"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        # AND WHICH OF A NODE'S STEPS THIS SEAT MAY TAKE. With no turns loaded that is all of
+        # them, which is the board these harnesses drive.
+        _function(tmpl, "sowLit"), _function(tmpl, "sowStepOpen"),
         _function(tmpl, "liftFrom"), _function(tmpl, "dropAt"),
         _function(tmpl, "placeExtra"), _function(tmpl, "takeBackFrom"),
         _function(tmpl, "declinableSkip"), _function(tmpl, "declineSkip"),
@@ -20686,6 +20719,7 @@ def test_what_pays_for_a_hire_is_asked_only_where_the_offers_disagree(tmpl):
         _function(tmpl, "hirePaymentAsk"),
         _function(tmpl, "payForHire"),
         "function drawRoundPanel(){} function setStatus(){} function drawPlayerBoard(){}",
+        "function render(){}",
         "var LIVE_TURN = %s;" % json.dumps(offers),
     ])
     got = _node(pre, """(function(){
@@ -21006,6 +21040,8 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, seat: 'p1', hire: null, pay: {}};",
         "var HIRED = {};",
         "var BUILDINGS = {rows: [{id: 'well', hiredBy: null}, {id: 'mill', hiredBy: 2}]};",
+        # NEITHER CARD PRESSED HERE CARRIES A SOW, and the press asks.
+        "var GEO = {routeBuildings: []};",
         "function seatIndexOf(){ return 0; }",
         "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
         " function drawPlayerBoard(){}",
@@ -21017,7 +21053,10 @@ def test_the_hire_press_is_an_answer_and_redo_turn_takes_it_back(tmpl):
         # that lifts it has to say whether there is one. These are not about the price.
         'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
+        _function(tmpl, "carriesASow"),
+        _function(tmpl, "carriersPressed"),
         _function(tmpl, "clearHires"),
+        _function(tmpl, "forgetHires"),
     ]), """(function(){
       var out = {};
       takeHireOf("well");
@@ -23100,17 +23139,23 @@ def _hire_press_prelude(tmpl, geo):
         "var BUILDINGS = {rows: [{id: 'well', name: 'Well', hiredBy: null},"
         " {id: 'mill', name: 'Mill', hiredBy: 2}], round: 1};",
         "var HIRED = {}; function seatIndexOf(){ return 0; } function askReadings(){}",
+        # AND WHICH BUILDINGS CARRY A SOW, which the press asks and the Well is not one of.
+        "GEO.routeBuildings = %s;" % json.dumps(geo.as_dict()["routeBuildings"]),
         # HELD BY THE SEAT ONCE THE ROW CARRIES ITS INDEX, which is what `takeHireOf` writes.
         "function heldBy(b){ return !!b && b.hiredBy === 0; }",
         "function buildingById(id){ var r = BUILDINGS.rows, i;"
         " for (i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }",
         _function(tmpl, "someOfferHires"),
         _function(tmpl, "reconcileHire"),
+        _function(tmpl, "putTheHireDown"),
         # takeHireOf now opens the card where a price is still a question, so a harness
         # that lifts it has to say whether there is one. These are not about the price.
         'function hirePaymentAsk(){ return null; }',
         _function(tmpl, "takeHireOf"),
+        _function(tmpl, "carriesASow"),
+        _function(tmpl, "carriersPressed"),
         _function(tmpl, "clearHires"),
+        _function(tmpl, "forgetHires"),
         "function roadsWanted(){ return false; }",
         "function stepPressOf(){ return null; } function roadPressOf(){ return null; }",
         _function(tmpl, "putResourcesDown"),
@@ -28411,3 +28456,639 @@ def test_the_owners_corner_holds_one_mark_and_it_wears_the_bolt(tmpl) -> None:
     # market the effect comes with the hire, so a stranger's corner is a hire mark as before.
     assert '"control:hire"' in ability, (
         "a stranger's ability press lost the hire cut")
+
+
+# ----------------------------------------------------------------------------------------------
+# THE HIRE WINDOW BEFORE THE SOW, AND THE TWO BUILDINGS HIRED IN IT FOR THE WALK.
+
+
+def _route_hire_turn(walk, action="produce_stone", pays=None, hire=None, free=None,
+                     omitted=None):
+    """One turn on offer, with whatever carries its sow said the way the wire says it.
+
+    A ROUTE BUILDING IS NEVER IN `hire`. The turn pays for it, so it is in the payments -- or the
+    Wagon Yard took it for no fee, and then it is in neither and the Wagon Yard's own answer
+    names it. `hire` is the building taken for the action and nothing else.
+    """
+    name = "turn:sow:%s:duty:%d:action:%s" % (":".join(str(p) for p in walk), walk[-1], action)
+    fields = {"origin": walk[0], "route": list(walk[1:]), "selected_duty": walk[-1],
+              "resolution": action, "hired_building_id": hire,
+              "sow_route_omitted_location": omitted}
+    paid = []
+    if pays:
+        paid.append((pays, "wheat"))
+        name += ":sow_route_building:%s:hire_payments:%s=wheat" % (pays, pays)
+    if hire:
+        paid.append((hire, "wheat"))
+        name += ":hire_building:%s" % hire
+    fields["hire_payments"] = tuple(paid)
+    answers = _as_answers(fields)
+    if free:
+        answers["wagon_yard"] = ["wagon_yard", free]
+        name += ":free_hire:%s" % free
+    return {"id": name, "answers": answers}
+
+
+def _route_hire_prelude(tmpl, geo, turns, rows=("kogge", "cloisters", "infirmary")):
+    """A board with turns on offer, cards to press and the filter those presses narrow."""
+    g = geo.as_dict()
+    return "\n".join([
+        "var LIVE_TURN = %s;" % json.dumps(turns),
+        'var TITHE_SLOT = "tithe";',
+        "var DUTIES = {}; function dutyOf(slug){ return DUTIES[slug]; }",
+        "function sowPos(){ return -1; }",
+        "var GEO = %s;" % json.dumps({"sowPhase": g["sowPhase"], "livePhase": g["livePhase"],
+                                      "lines": {"hirePutDown": g["lines"]["hirePutDown"]},
+                                      "routeBuildings": g["routeBuildings"],
+                                      "players": [{"id": "p1"}, {"id": "p2"}]}),
+        "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
+        "var BUILDINGS = {rows: %s, round: 1};" % json.dumps(
+            [{"id": one, "name": one.title(), "owner": None, "hiredBy": None, "donated": False}
+             for one in rows]),
+        'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
+        ' alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}, seat: "p1",'
+        ' hand: [], lifted: false, pay: {}, hire: null, carriers: [], duty: null, slot: null,'
+        ' tithe: null, tax1: null, tax2: [], phase: GEO.sowPhase};',
+        'var WALK = {at: null, leaf: null, rel: null};',
+        "var HIRED = {};",
+        "var NOTED = [], REPORTED = [];",
+        "function note(said){ NOTED.push(said); }",
+        "function report(kind, what){ REPORTED.push([kind, what]); }",
+        "function paintBuildingSites(){} function drawRoundPanel(){} function setStatus(){}"
+        " function drawPlayerBoard(){} function askReadings(){}",
+        "function hirePaymentAsk(){ return null; }",
+        _hire_quiet(tmpl),
+        _function(tmpl, "taxHoldsAll"),
+        _function(tmpl, "sowKey"),
+        _walk_quiet(tmpl),
+        _function(tmpl, "chosenResolution"),
+        _the_table(tmpl),
+        _function(tmpl, "liveStillOffered"),
+        _alloc_quiet(tmpl),
+        _function(tmpl, "takeHireOf"),
+        _function(tmpl, "carriesASow"),
+        _function(tmpl, "clearHires"),
+        _function(tmpl, "forgetHires"),
+        _function(tmpl, "carryHires"),
+        _function(tmpl, "sowNode"),
+        _function(tmpl, "sowLit"),
+        _function(tmpl, "sowStepOpen"),
+        _walk_tree_from_the_offers(),
+        "function standing(){ return liveStillOffered().map(function(t){ return t.id; }); }",
+    ])
+
+
+@needs_node
+def test_the_first_hire_moment_opens_on_a_board_with_a_walk_loaded(tmpl, geo):
+    """Falsified by asking only whether the sow is done, which is what this did.
+
+    ON A SERVED BOARD THE SOW IS "NOT DONE" FROM THE MOMENT THE TURN OPENS. A walk arrives with
+    the position and stands on its first question, so `sowDone()` answers false before anybody
+    has lifted anything -- and `hireMoment()` returned null on that answer alone. The first of
+    the three moments therefore never opened where a game was being played: the Dormitory, the
+    Inquisition, the Kogge and the Cloisters, hired in that window and no other, could not be
+    hired at all, each with its mark grey over a hire the engine was offering.
+
+    THE GUARD BESIDE THIS ONE PASSED THROUGHOUT, because its harness holds no walk: with
+    `WALK.at` null the sow reads as done and "untouched" came back as the first moment. So this
+    one loads a walk, which is the board the fault was on.
+
+    AND A HAND IN THE AIR IS STILL NO MOMENT, including the one hand that is up before the sow
+    begins -- an acolyte a Dormitory is bringing home, which leaves `S.lifted` alone.
+
+    Falsify: ask sowDone() alone; open the window while acolytes are being sown; open it while a
+    relocation is holding somebody; keep it open after the first acolyte is lifted and put down.
+    """
+    leaf = {"decision": "selected_duty", "lit": [4], "next": {}, "ids": []}
+    rec = {"root": "",
+           "nodes": {"": {"decision": "origin", "lit": [3], "ids": [], "next": {"3": "3"}},
+                     "3": {"decision": "route", "lit": [4], "ids": [], "next": {"4": "3/4"}},
+                     "3/4": {"decision": "route", "lit": [5], "ids": [], "next": {"5": "3/4/5"}},
+                     "3/4/5": leaf}}
+    out = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
+                                      "players": [{"id": "p1"}]}),
+        "var SOW = %s;" % json.dumps(rec),
+        'var S = {phase: GEO.sowPhase, lifted: false, hand: [], slot: null, tithe: null};',
+        'var TITHE_SLOT = "tithe";',
+        'var WALK = {at: "", rel: null, leaf: null};',
+        "var BETWEEN = null;",
+        "var WINDOW_BEFORE_SOW = %s;" % _decl(tmpl, "WINDOW_BEFORE_SOW"),
+        "var WINDOW_BEFORE_ACTION = %s;" % _decl(tmpl, "WINDOW_BEFORE_ACTION"),
+        "var WINDOW_END_OF_TURN = %s;" % _decl(tmpl, "WINDOW_END_OF_TURN"),
+        _function(tmpl, "sowNode"), _function(tmpl, "askedIn"), _function(tmpl, "refusable"),
+        _function(tmpl, "declinableSkip"),
+        _function(tmpl, "sowDone"), _the_sows_carrier(tmpl),
+        _function(tmpl, "committable"),
+        _function(tmpl, "hireMoment"),
+    ]), """(function(){
+      var out = {};
+      out.walkLoadedAndSowNotDone = !sowDone();
+      out.opening = hireMoment();
+      // A DORMITORY'S ACOLYTE IN THE AIR, before the sow: a hand, and nothing lifted for the sow.
+      S.hand = ["p1"]; out.relocating = hireMoment(); S.hand = [];
+      // THE FIRST ACOLYTE LIFTED, and then every state until the last one is down.
+      S.lifted = true; S.hand = ["p1"]; WALK.at = "3"; out.carrying = hireMoment();
+      S.hand = []; WALK.at = "3/4"; out.handEmptyAndStillAsked = hireMoment();
+      WALK.at = null; WALK.leaf = "3/4/5"; out.sowOver = hireMoment();
+      S.phase = GEO.livePhase; S.slot = "actionA"; out.chosen = hireMoment();
+      return out;
+    })()""")
+
+    assert out["walkLoadedAndSowNotDone"] is True, (
+        "the harness is not standing where the fault was: with this walk loaded the sow must "
+        "read as not done before anything is lifted")
+    assert out["opening"] == "before_sow", (
+        "a turn that has just opened on a served board is at %r, so no building can be hired "
+        "before the sow" % out["opening"])
+    assert out["relocating"] is None, (
+        "an acolyte being brought home is held in the air and the board names the moment %r"
+        % out["relocating"])
+    assert out["carrying"] is None, (
+        "a sow under way is reported as the moment %r" % out["carrying"])
+    assert out["handEmptyAndStillAsked"] is None, (
+        "the hand is empty and the sow is still asking, and the board names the moment %r"
+        % out["handEmptyAndStillAsked"])
+    assert out["sowOver"] == "before_action", out["sowOver"]
+    assert out["chosen"] == "end_of_turn", out["chosen"]
+
+
+@needs_node
+def test_a_turn_hires_what_it_pays_for_or_what_the_wagon_yard_frees(tmpl, geo):
+    """Falsified by matching a press against `hire` alone, which is what the hire mark did.
+
+    THE CLOISTERS AND THE KOGGE ARE HIRED LIKE EVERY OTHER BUILDING -- explicitly, on the card --
+    and their marks were grey over every turn that walks them. A turn names in `hire` only the
+    building taken for the action. One that carries the sow is in what the turn pays for; one
+    the Wagon Yard took for no fee is in neither, and the Wagon Yard's answer names it.
+
+    AND THOSE TWO ANSWER FOR THE NAMED BUILDING AS WELL, so `hire` is not read: a building a turn
+    names is one it pays for or one that was freed. `tests/test_board_narrowing.py` holds that
+    to every offer in the corpora, which is the lane that can see the engine.
+
+    Falsify: read only `hire`; drop the payments; drop the Wagon Yard's target; or match the
+    Wagon Yard's enabler, which is the building that frees and not the one freed.
+    """
+    turns = [_route_hire_turn([0, 1]),
+             _route_hire_turn([0, 7], pays="kogge"),
+             _route_hire_turn([0, 5], free="kogge"),
+             _route_hire_turn([0, 3], hire="infirmary")]
+    got = _node(_route_hire_prelude(tmpl, geo, turns, rows=("kogge", "infirmary", "wagon_yard")),
+                """(function(){
+      function hires(id){ return LIVE_TURN.map(function(t){ return turnHires(t, id); }); }
+      return {kogge: hires("kogge"), infirmary: hires("infirmary"),
+              wagonYard: hires("wagon_yard"),
+              markKogge: someOfferHires({id: "kogge"}),
+              markInfirmary: someOfferHires({id: "infirmary"}),
+              markCloisters: someOfferHires({id: "cloisters"})};
+    })()""")
+
+    assert got["kogge"] == [False, True, True, False], (
+        "the turns that hire the Kogge are the one that pays for it and the one the Wagon Yard "
+        "frees it on: %s" % got["kogge"])
+    assert got["infirmary"] == [False, False, False, True], got["infirmary"]
+    assert got["wagonYard"] == [False, False, False, False], (
+        "the Wagon Yard frees a hire and is not the building hired: %s" % got["wagonYard"])
+    # ---- AND THE MARK ASKS THAT, so a card that carries a sow can be pressed.
+    assert got["markKogge"] is True, "the Kogge's mark is grey over turns that pay for it"
+    assert got["markInfirmary"] is True
+    assert got["markCloisters"] is False, (
+        "a building no turn on offer hires has a live mark")
+
+
+@needs_node
+def test_a_route_building_is_hired_on_its_card_and_kept_beside_the_actions_own(tmpl, geo):
+    """Falsified by keeping one hire per turn, which is what `S.hire` is.
+
+    A TURN MAY HOLD TWO KINDS OF HIRE. A Kogge or a Cloisters is taken before the sow and shapes
+    the walk; an Infirmary is taken after it for the action. Kept in one field, the second press
+    replaced the first, and the board un-hired a building the acolytes had already walked by.
+
+    AND EACH NARROWS THE TURNS ITS OWN WAY. The route building must be one the turn hires, by any
+    of the three ways a turn says so. The building for the action is matched against `hire` as
+    it always was -- so a Kogge pressed says nothing about whether an Infirmary is taken, and a
+    turn that hires one nobody pressed does not stand beside the turn that does not.
+
+    Falsify: put the route building in `S.hire`; drop it when another card is pressed; stop
+    asking the turn to hire it; let it answer for the action's building too.
+    """
+    turns = [_route_hire_turn([0, 1]),
+             _route_hire_turn([0, 1], hire="infirmary"),
+             _route_hire_turn([0, 7], pays="kogge"),
+             _route_hire_turn([0, 7], pays="kogge", hire="infirmary")]
+    plain, plain_inf, kogge, kogge_inf = [t["id"] for t in turns]
+    got = _node(_route_hire_prelude(tmpl, geo, turns), """(function(){
+      var out = {};
+      out.nothingPressed = standing();
+      takeHireOf("kogge");
+      out.afterKogge = {standing: standing(), hire: S.hire, carriers: S.carriers.slice(),
+                        painted: BUILDINGS.rows[0].hiredBy, pressed: hiresPressed()};
+      takeHireOf("infirmary");
+      out.afterBoth = {standing: standing(), hire: S.hire, carriers: S.carriers.slice(),
+                       pressed: hiresPressed()};
+      clearHires();
+      out.afterRedo = {standing: standing(), hire: S.hire, carriers: S.carriers.slice(),
+                       painted: BUILDINGS.rows[0].hiredBy};
+      takeHireOf("infirmary");
+      out.infirmaryAlone = {standing: standing(), carriers: S.carriers.slice()};
+      delete S.carriers;
+      out.aBoardWithNoTurn = hiresPressed();
+      return out;
+    })()""")
+
+    assert got["nothingPressed"] == [plain, kogge], (
+        "with nothing pressed the turns that take no building for the action stand, whatever "
+        "carries their sow: %s" % got["nothingPressed"])
+    assert got["afterKogge"] == {"standing": [kogge], "hire": None, "carriers": ["kogge"],
+                                 "painted": 0, "pressed": ["kogge"]}, (
+        "pressing the Kogge's mark left %s" % got["afterKogge"])
+    assert got["afterBoth"] == {"standing": [kogge_inf], "hire": "infirmary",
+                                "carriers": ["kogge"], "pressed": ["kogge", "infirmary"]}, (
+        "an Infirmary pressed after a Kogge left %s" % got["afterBoth"])
+    assert got["afterRedo"] == {"standing": [plain, kogge], "hire": None, "carriers": [],
+                                "painted": None}, (
+        "Redo turn left a route building pressed: %s" % got["afterRedo"])
+    assert got["infirmaryAlone"] == {"standing": [plain_inf, kogge_inf], "carriers": []}, (
+        "a building taken for the action is not one that carries a sow: %s"
+        % got["infirmaryAlone"])
+    assert got["aBoardWithNoTurn"] == ["infirmary"], got["aBoardWithNoTurn"]
+
+
+@needs_node
+def test_a_route_building_the_walk_did_not_use_is_put_down_and_said(tmpl, geo):
+    """RUN, NOT READ: press the Kogge's mark, then take the sow the plain way round.
+
+    A KOGGE HIRED AND NOT WALKED BY IS A BUILDING NO TURN LEFT PAYS FOR, exactly as a Well is
+    under Produce Stone, and it goes down by the same rule: the card goes back to its own colour,
+    the answer leaves the filter, and the note line names the building. Without it the board
+    held a hire no standing turn could carry and offered nothing.
+
+    AND THE ACTION'S OWN HIRE STAYS, WITH THE PRICE ANSWERED FOR IT. The payments are held
+    against the turns left once the hires have settled; read before, the list was narrowed by
+    the hire that had just gone, came back empty, and took every answered price with it.
+
+    Falsify: leave the route building up; leave its card painted; say nothing; put down the
+    one the walk DID use; drop the Infirmary's hire or its payment when the Kogge goes.
+    """
+    turns = [_route_hire_turn([0, 1]),
+             _route_hire_turn([0, 1], hire="infirmary"),
+             _route_hire_turn([0, 7], pays="kogge"),
+             _route_hire_turn([0, 7], pays="kogge", hire="infirmary")]
+    plain, plain_inf, kogge, kogge_inf = [t["id"] for t in turns]
+    got = _node(_route_hire_prelude(tmpl, geo, turns), """(function(){
+      var out = {};
+      function now(){ return {standing: standing(), hire: S.hire, carriers: S.carriers.slice(),
+                              kogge: BUILDINGS.rows[0].hiredBy, pay: Object.keys(S.pay).sort(),
+                              said: NOTED.slice(), kinds: REPORTED.map(function(r){
+                                return r[0] + ":" + (r[1].building || ""); })}; }
+      takeHireOf("kogge"); S.pay.kogge = "wheat";
+      S.lifted = true; WALK.at = "0/7";
+      NOTED = []; REPORTED = [];
+      reconcileHire();
+      out.walkedByIt = now();
+      WALK.at = "0/1";
+      takeHireOf("infirmary"); S.pay.infirmary = "wheat";
+      NOTED = []; REPORTED = [];
+      reconcileHire();
+      out.wentThePlainWay = now();
+      return out;
+    })()""")
+
+    assert got["walkedByIt"] == {"standing": [kogge], "hire": None, "carriers": ["kogge"],
+                                 "kogge": 0, "pay": ["kogge"], "said": [], "kinds": []}, (
+        "a Kogge the walk uses was not kept: %s" % got["walkedByIt"])
+    after = got["wentThePlainWay"]
+    assert after["carriers"] == [] and after["kogge"] is None, (
+        "the Kogge is still held after a sow that did not use it: %s" % after)
+    assert after["hire"] == "infirmary" and after["standing"] == [plain_inf], (
+        "the Infirmary the turn still wants went down with the Kogge: %s" % after)
+    assert after["pay"] == ["infirmary"], (
+        "the payments left are %s: the Kogge's must go and the Infirmary's must stay"
+        % after["pay"])
+    assert len(after["said"]) == 1 and "Kogge" in after["said"][0], (
+        "putting the Kogge down said %s" % after["said"])
+    assert after["kinds"] == ["hire_put_down:kogge"], after["kinds"]
+
+
+@needs_node
+def test_a_hire_pressed_is_still_pressed_after_a_committed_step(tmpl, geo):
+    """RUN, NOT READ: press the Kogge's mark, then hire the Guild, then lift the acolytes.
+
+    A COMMITTED STEP IS A NEW POSITION AND A NEW POSITION IS NEW ROWS. A hire pressed is a repaint
+    of its row until the turn is sent, so the paint went with the old rows while the answer
+    stayed -- and the walk asks the ROW whether the seat holds a Kogge. The Kogge had quietly
+    gone back, its card still reading "In use this turn".
+
+    AND WHAT THE NEW ROWS SAID IS WHAT REDO TURN RETURNS TO. The old rows' values are a turn
+    out of date the moment the position moves.
+
+    Falsify: leave the new rows unpainted; paint a card nobody pressed; keep what the old rows
+    said for Redo turn; forget the building taken for the action, which is carried the same way.
+    """
+    turns = [_route_hire_turn([0, 7], pays="kogge", hire="infirmary")]
+    got = _node(_route_hire_prelude(tmpl, geo, turns), """(function(){
+      var out = {};
+      takeHireOf("kogge"); takeHireOf("infirmary");
+      // THE POSITION A COMMITTED STEP BROUGHT BACK: the same cards on rows of its own, and one
+      // of them now says something the old row did not.
+      BUILDINGS = {rows: [{id: "kogge", name: "Kogge", owner: null, hiredBy: null, donated: false},
+                          {id: "cloisters", name: "Cloisters", owner: null, hiredBy: 1,
+                           donated: false},
+                          {id: "infirmary", name: "Infirmary", owner: null, hiredBy: null,
+                           donated: true}], round: 1};
+      HIRED.kogge = "what the old row said";
+      out.heldBeforeCarrying = buildingHeldNow("kogge");
+      carryHires();
+      out.heldAfter = buildingHeldNow("kogge");
+      out.rows = BUILDINGS.rows.map(function(r){ return r.hiredBy; });
+      out.remembered = HIRED;
+      clearHires();
+      out.rowsAfterRedo = BUILDINGS.rows.map(function(r){ return r.hiredBy; });
+      return out;
+    })()""")
+
+    assert got["heldBeforeCarrying"] is False, "the harness has not replaced the rows"
+    assert got["heldAfter"] is True, (
+        "a Kogge pressed before a committed step is not held after it, so the walk refuses "
+        "the route it was hired for")
+    assert got["rows"] == [0, 1, 0], (
+        "after a committed step the rows read %s: the two pressed cards are this seat's and "
+        "the one nobody pressed is whoever's the position says" % got["rows"])
+    assert got["remembered"] == {"kogge": None, "infirmary": None}, (
+        "Redo turn would return to %s and not to what the new position's rows said"
+        % got["remembered"])
+    assert got["rowsAfterRedo"] == [None, 1, None], got["rowsAfterRedo"]
+
+
+def test_what_was_pressed_about_the_buildings_ends_with_the_turn(tmpl):
+    """Falsified by a hire that outlives the turn it was pressed in, which every one did.
+
+    REDO TURN CLEARED THE HIRES AND NOTHING ELSE DID. A turn that ENDED left the hire, the
+    resource its fee was answered in and any ability taken standing, so the next seat opened
+    its turn with the last seat's Infirmary reading "In use this turn" and its own turns
+    narrowed to the ones that hire it -- five on offer, one left. Pressed across a turn boundary
+    on a two-seat board.
+
+    AND A TURN THAT IS KEPT KEEPS THEM, which is the other half: a committed step leaves the
+    player in the same turn, and what they pressed is carried onto the rows that came back.
+
+    BEFORE THE ACTION'S ANSWERS GO DOWN, so `reconcileHire` -- which `putResourcesDown` ends
+    with -- finds nothing of the old turn's to put down and has nothing to say about it.
+
+    Falsify: forget nothing when a turn ends; forget when a turn is kept; carry when a turn
+    ends; forget after the resources go down.
+    """
+    read = _code(_function(tmpl, "takeThePosition"))
+    kept = read[read.index("if (!KEEPING_THE_TURN){"):read.index("KEEPING_THE_TURN = false;")]
+    ended, _, same_turn = kept.partition("} else {")
+    assert "forgetHires();" in ended, (
+        "a position that ends the turn leaves the turn's hires pressed:\n%s" % kept)
+    assert ended.index("forgetHires();") < ended.index("putResourcesDown();"), (
+        "the hires are forgotten after the resources go down, so reconcileHire runs over the "
+        "last turn's hire and announces putting it down:\n%s" % kept)
+    assert "carryHires();" in same_turn and "forgetHires" not in same_turn, (
+        "a committed step does not carry the hires pressed onto the new rows:\n%s" % kept)
+    assert "carryHires" not in ended, (
+        "a turn that has ended carries its hires into the next:\n%s" % kept)
+
+
+@needs_node
+def test_forgetting_the_hires_does_not_write_last_turns_rows_over_this_ones(tmpl, geo):
+    """Falsified by ending a turn with Redo turn's own function, which puts rows BACK.
+
+    TWO THINGS END A TURN'S PRESSES AND ONLY ONE HAS ROWS TO RETURN TO. Redo turn goes back to
+    the rows it painted over. A turn that is over arrives with rows of its own -- the engine's,
+    which now say who hired what -- and writing the remembered values over them would unpaint
+    the very hire that has just been paid for.
+
+    Falsify: restore the rows when forgetting; leave any one of the five presses standing.
+    """
+    got = _node(_route_hire_prelude(tmpl, geo, [_route_hire_turn([0, 7], pays="kogge")]),
+                """(function(){
+      takeHireOf("kogge"); takeHireOf("infirmary");
+      S.pay = {kogge: "wheat"}; S.used = {wagon_yard: true}; S.bankSilver = 2;
+      // THE TURN WAS SENT AND THE ENGINE'S OWN ROW NOW SAYS WHO HIRED THE KOGGE.
+      BUILDINGS.rows[0].hiredBy = 0;
+      forgetHires();
+      return {row: BUILDINGS.rows[0].hiredBy, hire: S.hire, carriers: S.carriers,
+              pay: Object.keys(S.pay), used: Object.keys(S.used), bank: S.bankSilver,
+              remembered: Object.keys(HIRED)};
+    })()""")
+
+    assert got["row"] == 0, (
+        "forgetting the hires wrote %r over the row the engine says this seat hired"
+        % got["row"])
+    assert got == {"row": 0, "hire": None, "carriers": [], "pay": [], "used": [], "bank": 0,
+                   "remembered": []}, (
+        "a turn that ended left something pressed: %s" % got)
+
+
+@needs_node
+def test_a_step_of_the_sow_is_lit_only_where_the_seat_could_be_walking_it(tmpl, geo):
+    """RUN, NOT READ: two acolytes in the City, no Kogge, and one put down a Kogge's spoke.
+
+    THE TREE IS EVERY SOW THE ENGINE OFFERS, AND SOME ARE CARRIED BY A BUILDING. A Kogge opens
+    the City's spokes both ways and the tree lights those tiles because some turn walks them.
+    The filter knew a seat without one was not walking that sow; the tiles did not. An acolyte
+    could be put down the far spoke, the sow went on to its end, and the board arrived at Action
+    with no tile open and nothing to say.
+
+    SO A STEP IS LIT WHERE SOME TURN UNDER IT IS ONE THE SEAT COULD BE WALKING -- the walk's own
+    rule, asked one step ahead -- and a step with one such answer left is forced like any other.
+
+    Falsify: light whatever the recording lights; refuse the Kogge's steps to the seat that
+    hired one; filter a board playing a recording back, where nothing is offered at all; or
+    shut a step the recording names no node for.
+    """
+    turns = [_route_hire_turn([0, 1, 2]),
+             _route_hire_turn([0, 7, 8], pays="kogge"),
+             _route_hire_turn([0, 5, 6], pays="kogge")]
+    pre = "\n".join([
+        _route_hire_prelude(tmpl, geo, turns, rows=("kogge",)),
+        "function relocStep(){ return null; }",
+        _function(tmpl, "refusable"),
+        _function(tmpl, "forcedStep"),
+    ])
+    got = _node(pre, """(function(){
+      var out = {}, city = SOW.nodes["0"];
+      city.lit = [1, 5, 7];
+      SOW.nodes["0/1"].lit = [2]; SOW.nodes["0/7"].lit = [8];
+      WALK.at = "0";
+      out.beforeLifting = sowLit(city);
+      S.lifted = true;
+      out.withoutAKogge = sowLit(city);
+      out.forcedWithout = forcedStep();
+      BUILDINGS.rows[0].hiredBy = 0;
+      out.havingHiredOne = sowLit(city);
+      out.forcedHolding = forcedStep();
+      BUILDINGS.rows[0].hiredBy = null;
+      // A TILE THE RECORDING LIGHTS AND NAMES NO NODE FOR is the walk's own to end at.
+      city.lit = [1, 4, 7];
+      out.aStepWithNoNode = sowLit(city);
+      var turns = LIVE_TURN; LIVE_TURN = null;
+      out.playingARecordingBack = sowLit(city);
+      LIVE_TURN = turns;
+      return out;
+    })()""")
+
+    assert got["beforeLifting"] == [1, 5, 7], (
+        "before anything is lifted the hire is still to come, and the steps lit are %s"
+        % got["beforeLifting"])
+    assert got["withoutAKogge"] == [1], (
+        "a seat with no Kogge is offered %s from the City, and the two far spokes are a "
+        "Kogge's" % got["withoutAKogge"])
+    assert got["forcedWithout"] == 1, (
+        "one step is left to this seat and the board does not take it: %s"
+        % got["forcedWithout"])
+    assert got["havingHiredOne"] == [1, 5, 7], (
+        "the seat that hired the Kogge is refused its spokes: %s" % got["havingHiredOne"])
+    assert got["forcedHolding"] == -1, (
+        "three steps are open and one was taken for the player: %s" % got["forcedHolding"])
+    assert got["aStepWithNoNode"] == [1, 4], got["aStepWithNoNode"]
+    assert got["playingARecordingBack"] == [1, 4, 7], (
+        "a board with no turns loaded withholds steps of the recording it is playing back: %s"
+        % got["playingARecordingBack"])
+
+
+def test_the_walk_asks_which_steps_are_open_wherever_it_read_the_recordings(tmpl):
+    """Falsified by one of the three readers going back to the node's own list.
+
+    THREE PLACES READ WHICH TILES A SOW MAY STEP ONTO: what is lit, what a press is allowed, and
+    what is taken for the player when only one is left. A step lit and refused, or refused and
+    then taken by the clock, is the board disagreeing with itself in front of the player.
+
+    Falsify: read `node.lit` in any one of the three.
+    """
+    lit = _code(_function(tmpl, "offersFrom"))
+    assert "lit = sowLit(node);" in lit, (
+        "the tiles a sow lights are the recording's and not the seat's:\n%s" % lit)
+    step = _code(_function(tmpl, "sowStep"))
+    assert "sowLit(n).indexOf(pos) < 0" in step and "n.lit" not in step, (
+        "a press is allowed onto a step that is not lit:\n%s" % step)
+    forced = _code(_function(tmpl, "forcedStep"))
+    assert "sowLit(n).length !== 1" in forced and "return sowLit(n)[0];" in forced, (
+        "the step taken for the player is counted off the recording:\n%s" % forced)
+    assert "n.lit" not in forced, forced
+
+
+@needs_node
+def test_a_card_is_hireable_only_beside_the_route_building_already_pressed(tmpl, geo):
+    """Falsified by asking of each hire alone whether some turn wants it.
+
+    TWO HIRES EACH WANTED BY SOME TURN ARE NOT TWO HIRES ONE TURN CARRIES. A Kogge is pressed
+    and the acolytes go down its spoke; an Infirmary is in the market, and the only turns that
+    hire it sow the plain way. Asked alone, the Infirmary is hired by some turn on offer, so its
+    mark stayed live -- and pressing it left a Kogge and an Infirmary that no one turn holds.
+    Neither was put down, because each is wanted, and nothing was left on offer.
+
+    SO THE QUESTION IS ASKED UNDER THE ROUTE BUILDINGS ALREADY PRESSED. They go on being taken:
+    the acolytes have walked by them. The mark of a card no such turn hires is grey, and if two
+    are pressed all the same it is the later one that goes.
+
+    Falsify: ask without the route buildings pressed; ask a route building's own question under
+    the action's hire, which a press on another card replaces.
+    """
+    turns = [_route_hire_turn([0, 1]),
+             _route_hire_turn([0, 1], hire="infirmary"),
+             _route_hire_turn([0, 7], pays="kogge")]
+    plain, plain_inf, kogge = [t["id"] for t in turns]
+    got = _node(_route_hire_prelude(tmpl, geo, turns), """(function(){
+      var out = {};
+      out.markBefore = someOfferHires({id: "infirmary"});
+      takeHireOf("kogge");
+      out.markBesideTheKogge = someOfferHires({id: "infirmary"});
+      out.theKoggeItself = someOfferHires({id: "kogge"});
+      // AND PRESSED ALL THE SAME, as a board that drew the mark would have let it be.
+      S.hire = "infirmary"; BUILDINGS.rows[2].hiredBy = 0; HIRED.infirmary = null;
+      out.nothingCarriesBoth = standing();
+      out.theKoggeUnderTheInfirmary = someOfferHires({id: "kogge"});
+      reconcileHire();
+      out.after = {standing: standing(), hire: S.hire, carriers: S.carriers.slice(),
+                   said: NOTED.slice()};
+      return out;
+    })()""")
+
+    assert got["markBefore"] is True
+    assert got["markBesideTheKogge"] is False, (
+        "with a Kogge pressed, an Infirmary no Kogge turn hires still has a live mark")
+    assert got["theKoggeItself"] is True
+    assert got["nothingCarriesBoth"] == [], "the harness is not the two-hire dead end"
+    assert got["theKoggeUnderTheInfirmary"] is True, (
+        "the Kogge is asked about under the action's hire and reads as unwanted")
+    assert got["after"]["carriers"] == ["kogge"] and got["after"]["hire"] is None, (
+        "of two hires no one turn carries, the board kept %s" % got["after"])
+    assert got["after"]["standing"] == [kogge], got["after"]["standing"]
+    assert len(got["after"]["said"]) == 1 and "Infirmary" in got["after"]["said"][0], (
+        "putting the Infirmary down said %s" % got["after"]["said"])
+
+
+@needs_node
+def test_a_price_answered_last_sweeps_the_marks(tmpl):
+    """Falsified by a press that draws its panels and leaves the confirm as it found it.
+
+    WHERE THE PRICE IS THE LAST THING A TURN WAITS FOR, ANSWERING IT MAKES THE TURN. The confirm
+    is lit by the sweep and by nothing else, and this press did not sweep: the line changed to
+    "Confirm" over a mark that stayed grey and took no press. Pressed with an Infirmary, three
+    ordinations and the fee answered last; and with a Kogge, a Tithe and the fee in silver.
+
+    Falsify: write the answer down and sweep nothing.
+    """
+    got = _node("\n".join([
+        "var S = {pay: {}}, DREW = [];",
+        "function render(){ DREW.push('marks:' + (S.pay.kogge || '')); }",
+        "function drawRoundPanel(){ DREW.push('panel'); }",
+        "function drawPlayerBoard(){ DREW.push('board'); }",
+        "function setStatus(){ DREW.push('line'); }",
+        _function(tmpl, "payForHire"),
+    ]), "(payForHire('kogge', 'silver'), {drew: DREW, pay: S.pay})")
+
+    assert got["pay"] == {"kogge": "silver"}
+    assert "marks:silver" in got["drew"], (
+        "a price answered sweeps %s: the marks are not among them, or were swept before the "
+        "answer was written down" % got["drew"])
+    assert {"panel", "board", "line"} <= set(got["drew"]), got["drew"]
+
+
+def test_the_route_buildings_pressed_are_part_of_the_turn_from_the_start(tmpl):
+    """Falsified by a field that is born at the first press.
+
+    A TURN IS PUT BACK BY COPYING S, WHATEVER IS IN IT -- see snapTurn -- and a restore writes
+    back the keys the copy holds and no others. So a field that does not exist until a Kogge is
+    pressed is one no restore of an earlier moment can clear: the board would go back to the
+    opening still holding a route building hired after it.
+
+    Falsify: leave the field out of S and let the first press create it.
+    """
+    opened = _code(_decl(tmpl, "S"))
+    assert re.search(r"\bhire:\s*null,\s*carriers:\s*\[\],", opened), (
+        "the turn's state does not open holding an empty list of route buildings beside the "
+        "action's hire, so a restore cannot put one back")
+
+
+@needs_node
+def test_a_route_building_narrows_where_saying_nothing_about_the_actions_hire_does_not(
+        tmpl, geo):
+    """Falsified by reading a Kogge pressed as an answer about the action's building too.
+
+    SILENCE ABOUT THE ACTION'S HIRE IS AN ANSWER ONLY WHERE NOT HIRING IS STILL ON OFFER, which is
+    the live-question rule and is not this change's to alter. Where every turn left takes a
+    building for the action, saying nothing narrows nothing -- and a Kogge pressed beside that
+    silence must still narrow by the Kogge and by nothing else.
+
+    Falsify: treat an unanswered action hire as "none" once a route building is pressed.
+    """
+    turns = [_route_hire_turn([0, 7], pays="kogge", hire="infirmary"),
+             _route_hire_turn([0, 1], hire="infirmary")]
+    kogge_inf, plain_inf = [t["id"] for t in turns]
+    got = _node(_route_hire_prelude(tmpl, geo, turns), """(function(){
+      var out = {};
+      out.nothingPressed = standing();
+      takeHireOf("kogge");
+      out.afterKogge = standing();
+      return out;
+    })()""")
+
+    assert got["nothingPressed"] == [kogge_inf, plain_inf], got["nothingPressed"]
+    assert got["afterKogge"] == [kogge_inf], (
+        "a Kogge pressed where every turn takes a building for the action left %s"
+        % got["afterKogge"])

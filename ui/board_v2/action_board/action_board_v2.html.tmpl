@@ -3200,6 +3200,11 @@ var S = {
   // answer, and the filter had no way to read it. This is the answer: the building whose Hire was
   // taken, or null for a turn that has not asked for one.
   hire: null,
+  // AND THE ROUTE BUILDINGS HIRED ON THEIR CARDS BEFORE THE SOW, WHICH ARE NOT THAT ONE. A Kogge
+  // or a Cloisters is hired for the walk and the building above for the action, and a turn may
+  // carry one of each -- so they are kept apart, and a later press on an Infirmary does not make
+  // the board forget the Cloisters the acolytes have already walked by.
+  carriers: [],
   // AND WHAT PAYS FOR EACH HIRE, BY BUILDING, BECAUSE A TURN MAY PAY FOR TWO.
   //
   // IT IS NOT ALWAYS THE BUILDING YOU PRESSED. The Cloisters and the Kogge are hired by WALKING:
@@ -4852,6 +4857,13 @@ function hirePayWants(key){
 // every other answer this board keeps.
 function payForHire(id, resource){
   S.pay[id] = resource;
+  // AND THE MARKS ARE SWEPT, WHICH THIS PRESS DID NOT DO. Where the price is the last thing the
+  // turn was waiting for, answering it is what makes the turn one of the engine's -- and the
+  // confirm is lit by the sweep and by nothing else. So the line changed to "Confirm" over a
+  // mark that stayed grey and took no press: a Kogge hired, the sow walked, a Tithe chosen, the
+  // fee answered in silver, and a turn that could not be sent. Every other payment pressed on
+  // the counters sweeps; this one drew the two panels and stopped.
+  render();
   drawRoundPanel();
   // AND THE BOARD THE PRESS WAS MADE ON, because the boxes are gone the moment it is answered
   // and the panel that drew them is not the one above.
@@ -5034,12 +5046,62 @@ function drawNamePress(e, f, b){
 //
 // AND WITH NO POSITION AT ALL IT REFUSES NOTHING. A board drawn before any offers have arrived
 // has no grounds to withdraw a press, and the engine's own reason is still in front of this.
+//
+// AND A TURN DOES NOT ALWAYS NAME THE BUILDING IT HIRES. See turnHires: the Kogge and the
+// Cloisters are never in a turn's `hire`, and asked of that field alone their marks were grey
+// over every turn that walks them.
 function someOfferHires(b){
   var live, i;
   if (!b || !LIVE_TURN) return true;
-  live = liveValuesOf("hire");
-  for (i = 0; i < live.length; i++) if (live[i] === b.id) return true;
+  live = liveStillOffered(false, "hire");
+  // AND UNDER THE ROUTE BUILDINGS ALREADY PRESSED, WHICH THE HIRE'S OWN ANSWER HOLDS AND THIS
+  // LEAVES OUT. A Kogge taken before the sow goes on being taken, so a card is one this turn
+  // can still hire only where some turn hires it AND walks by the Kogge. Asked without that, an
+  // Infirmary no Kogge turn reaches kept a live mark, and pressing it left two hires that no
+  // one turn carries -- each wanted by some turn, neither put down, and nothing on offer.
+  for (i = 0; i < live.length; i++)
+    if (turnHires(live[i], b.id) && hiresEvery(live[i], carriersPressed())) return true;
   return false;
+}
+
+// WHETHER A TURN HIRES THIS BUILDING, WHICH `hire` ALONE DOES NOT SAY.
+//
+// `hire` NAMES THE BUILDING TAKEN FOR THE ACTION, and that is the only one it names. A building
+// that carries the SOW is said in what the turn pays for, and `hire` says nothing. And one the
+// Wagon Yard took for no fee is in neither -- the Wagon Yard's own answer names it. A press on
+// a card matched against `hire` could not hire the two cards that shape a walk.
+//
+// AND `hire` IS NOT READ HERE AT ALL, because those two say it as well. A building a turn names
+// is one it pays for or one the Wagon Yard freed -- every offer that names one, held to the
+// engine by a guard -- so a third clause for it would be a rule nothing could make matter.
+function turnHires(t, id){
+  var a = t.answers;
+  if (paysFor(a.payment, id)) return true;
+  return !!(firstOf(a.wagon_yard) && a.wagon_yard[1] === id);
+}
+
+// AND WHETHER IT HIRES EVERY ONE OF A LIST, which is what a route building pressed asks of a turn.
+function hiresEvery(t, ids){
+  for (var i = 0; i < ids.length; i++) if (!turnHires(t, ids[i])) return false;
+  return true;
+}
+
+// AND EVERY HIRE PRESSED THIS TURN: the route buildings taken before the sow, and the one taken
+// for the action. Asked by whatever treats a hire as a hire whichever kind it is -- the paint
+// carried across a committed step, and the putting down of one no turn left wants.
+function hiresPressed(){
+  return S.hire ? carriersPressed().concat([S.hire]) : carriersPressed();
+}
+
+// AND THE ROUTE BUILDINGS AMONG THEM, READ IN ONE PLACE. A board holding no turn has none, and
+// says so with an empty list rather than with a field that is not there.
+function carriersPressed(){
+  return S.carriers || [];
+}
+
+// WHETHER THIS IS A BUILDING THAT CARRIES A SOW, asked of the list the engine's own is held to.
+function carriesASow(id){
+  return GEO.routeBuildings.indexOf(id) >= 0;
 }
 
 // AND TAKING ONE, WHICH IS THE WHOLE TRANSACTION NOW. askHire/takeHire were a pair because the
@@ -5056,7 +5118,13 @@ function takeHireOf(id){
   // AND IT IS AN ANSWER NOW AND NOT ONLY A REPAINT. The mark and the colour were the whole of
   // what a hire did to this board; the filter never saw it, so a player who pressed Hire and a
   // player who did not were offered the same turns.
-  S.hire = id;
+  //
+  // AND A BUILDING THAT CARRIES THE SOW IS KEPT APART FROM THE ONE TAKEN FOR THE ACTION, because
+  // a turn may hold one of each and the next press on a card replaces `S.hire`. A Cloisters
+  // walked by and then an Infirmary pressed is two hires, and the board forgetting the first
+  // would be the board un-hiring a building the acolytes have already walked by.
+  if (carriesASow(id)) S.carriers = carriersPressed().concat([id]);
+  else S.hire = id;
   // AND THE CARD OPENS WHERE A PRICE IS STILL TO BE SETTLED, which is what this press was
   // missing.
   //
@@ -5177,7 +5245,25 @@ function hireMoment(){
   // in none of them: `BETWEEN` is exactly that state, set from the engine's own phase, and it
   // covers the whole of a round end because the engine stops at the start player.
   if (BETWEEN) return null;
-  if (!sowDone()) return null;
+  // AND IT IS A SOW UNDER WAY THAT HAS NO MOMENT, NOT A SOW THAT HAS NOT BEGUN.
+  //
+  // THIS ASKED sowDone() ALONE, AND ON A SERVED BOARD THE FIRST WINDOW NEVER OPENED. With a walk
+  // loaded, the sow is "not done" from the moment the turn opens -- it has not started -- so the
+  // answer was null until the last acolyte landed, and by then the answer is the second moment.
+  // `before_sow` could only be returned where no walk was loaded at all, which is the by-hand
+  // board the guard drove. Every building hired in that window and no other could not be hired
+  // on a served board: the Dormitory, the Inquisition, the Kogge and the Cloisters, each with
+  // its mark grey over a hire the engine was offering.
+  //
+  // `S.lifted` IS WHAT SAYS THE SOW HAS BEGUN. It is set by the first acolyte lifted and put
+  // back by Redo turn and by every new position, so nothing lifted is the turn's first moment
+  // whatever the walk has still to ask.
+  //
+  // AND A HAND IN THE AIR IS NO MOMENT WHOEVER LIFTED IT. A Dormitory's acolyte coming home is
+  // held before the sow has begun -- that lift is the building's and leaves `S.lifted` alone, so
+  // its own window is not shut by it -- and a card hired while somebody is being carried would
+  // be a second question asked over the top of the first.
+  if (S.hand.length || (S.lifted && !sowDone())) return null;
   if (committable()) return WINDOW_END_OF_TURN;
   return S.lifted ? WINDOW_BEFORE_ACTION : WINDOW_BEFORE_SOW;
 }
@@ -5972,15 +6058,46 @@ function clearHires(){
   var rows = (BUILDINGS && BUILDINGS.rows) || [];
   for (var i = 0; i < rows.length; i++)
     if (rows[i].id in HIRED) rows[i].hiredBy = HIRED[rows[i].id];
+  forgetHires();
+}
+
+// AND WHAT WAS PRESSED ABOUT THE BUILDINGS, WITHOUT THE REPAINT. Two things end a turn's presses
+// and only one of them has rows to put back: Redo turn returns to the rows it painted over, and
+// a turn that is OVER arrives with rows of its own -- the engine's, which say who hired what --
+// so there is nothing to restore and restoring would write last turn's values over them.
+function forgetHires(){
   HIRED = {};
   // AND THE ANSWERS WITH THE REPAINT, because a hire put back that the filter still held would
   // be a turn narrowed by a press the board no longer shows.
   S.hire = null;
+  S.carriers = [];
   S.pay = {};
   // AND THE ABILITIES TAKEN THIS TURN, AND THE BANK'S SILVER, for the same reason. Nothing was
   // spent: a turn is one decision and none of this has been sent.
   S.used = {};
   S.bankSilver = 0;
+}
+
+// AND A HIRE PRESSED IS STILL PRESSED AFTER A COMMITTED STEP, ON ROWS THAT HAVE JUST BEEN REPLACED.
+//
+// A HIRE ON THIS BOARD IS A REPAINT UNTIL THE TURN IS SENT: the row is given the seat and `HIRED`
+// keeps what it said before. A committed step -- a Guild hired, a Dormitory's acolyte brought
+// home -- is a new position, and a new position is new rows, so the paint went with the old
+// ones while the answer stayed. For a building taken for the action that cost a colour. For one
+// that carries the sow it cost the hire: the walk asks the ROW whether the seat holds a Kogge,
+// so a Kogge pressed and then a Guild hired was a Kogge the board had quietly put back, with
+// its card still reading "In use this turn". Pressed, in that order.
+//
+// SO THE PAINT IS PUT ON THE NEW ROWS, and what they said is remembered afresh -- which is the
+// value Redo turn must return to now, not the one the old rows held.
+function carryHires(){
+  var rows = BUILDINGS.rows, pressed = hiresPressed(), kept = {}, i;
+  for (i = 0; i < rows.length; i++){
+    if (pressed.indexOf(rows[i].id) < 0) continue;
+    kept[rows[i].id] = rows[i].hiredBy;
+    rows[i].hiredBy = seatIndexOf(S.seat);
+  }
+  HIRED = kept;
 }
 
 
@@ -11493,13 +11610,51 @@ function offersFrom(node){
     lit = WALK.rel === null ? (node.lit || [])
         : [((node.moves || {})[String(WALK.rel)] || {}).to];
   } else if (node.decision === "route" || node.decision === "omit"){
-    lit = node.lit || [];
+    lit = sowLit(node);
   }
   if (!lit) return;
   lit.forEach(function(pos){
     var slug = sowSlug(pos);
     if (slug) S.offers[slug] = true;
   });
+}
+
+// THE STEPS OF A SOW THIS SEAT MAY TAKE, WHICH ARE NOT ALL THE STEPS THE RECORDING HOLDS.
+//
+// THE TREE IS EVERY SOW THE ENGINE OFFERS, AND SOME OF THEM ARE CARRIED BY A BUILDING. A Kogge
+// opens the City's spokes both ways; the tree lights those tiles because some turn walks them.
+// But hiring is explicit on this board -- a route building is taken on its card before the sow
+// -- so a seat that has not got one is not walking that sow, and the turns under such a step
+// are turns it cannot make. The filter said so and the tiles did not: an acolyte could be put
+// down a Kogge's spoke by a seat with no Kogge, the sow went on to its end, and the board
+// arrived at Action with no tile open and nothing to say. Pressed, with two acolytes in the
+// City.
+//
+// SO A STEP IS LIT WHERE SOME TURN UNDER IT IS ONE THE SEAT COULD BE WALKING, which is the
+// walk's own rule -- sowCarrierHeld -- asked one step ahead. The Cloisters needed none of this:
+// its extra step is one the sow may decline, and sowEndedWhereItStands ends the sow before it.
+//
+// ASKED OF WHATEVER NODE THE WALK IS STANDING ON, with no list of which kinds. Before anything is
+// lifted every sow is one the seat could still be walking -- the moment to hire has not passed
+// -- so where a sow starts is lit exactly as the recording lights it, and nothing here needs to
+// know that it is.
+//
+// AND WITH NO TURNS LOADED THE RECORDING IS ALL THERE IS, which is a board playing a recorded
+// sow back: nothing is being offered, so nothing can be withheld.
+function sowLit(node){
+  var lit = node.lit || [];
+  if (!LIVE_TURN) return lit;
+  return lit.filter(function(pos){ return sowStepOpen(node, pos); });
+}
+
+function sowStepOpen(node, pos){
+  var under = idsUnder(node.next[String(pos)]), i;
+  // A STEP THE RECORDING NAMES NO NODE FOR IS THE WALK'S TO REFUSE, as it always has been: it
+  // ends there, and there is no turn under it to ask this of.
+  if (!under) return true;
+  for (i = 0; i < LIVE_TURN.length; i++)
+    if (under[LIVE_TURN[i].id] && sowCarrierHeld(LIVE_TURN[i])) return true;
+  return false;
 }
 
 // WHAT A PLACE IS CALLED, for the one line that has to name where somebody is going.
@@ -11697,7 +11852,7 @@ function sowStep(slug){
   // where the acolyte goes belongs to the step the engine offered, not to a choice between
   // tiles, so the lit set is not what decides whether that click is allowed.
   if (n.decision === "relocation") return relocStep(pos, slug);
-  if (pos < 0 || n.lit.indexOf(pos) < 0) return null;
+  if (pos < 0 || sowLit(n).indexOf(pos) < 0) return null;
   if (n.decision === "origin"){
     if (!liftFrom(slug)) return null;
     // AND THIS IS THE MOMENT THE START OF THE TURN ENDS. Not the relocation's lift below, which
@@ -12192,13 +12347,13 @@ function forcedStep(){
     var where = (n.moves || {})[String(WALK.rel)];
     return where && typeof where.to === "number" ? where.to : -1;
   }
-  if (n.decision !== "route" || n.lit.length !== 1) return -1;
+  if (n.decision !== "route" || sowLit(n).length !== 1) return -1;
   // AND A STEP WITH A WAY PAST IT IS NOT FORCED, however lonely. The step onto Cloisters' extra
   // tile is often the only one offered, and taking it would be the board using the building for
   // you -- and then taking an acolyte off the path to pay for it. One answer plus declining is
   // two answers.
   if (refusable(n)) return -1;
-  return n.lit[0];
+  return sowLit(n)[0];
 }
 // AND WHETHER ANYTHING SHOULD MOVE, WHICH IS ONE QUESTION WITH TWO ANSWERS BEHIND IT. The
 // machine's own preference is the first, and it is not something a board may overrule. The
@@ -13038,13 +13193,31 @@ var ASKS = [
   // every one of those offers away and leave the confirm dark with nothing on screen saying why.
   // Measured over the corpus: 155 groups where that would happen, against 99 where the silence
   // IS the answer -- and all 99 of those hold "not hiring" among their values.
+  //
+  // AND A TURN MAY HOLD TWO KINDS OF HIRE, WHICH THIS ROW HELD ONE OF. The building taken for the
+  // action is the one a turn names in `hire`, and everything above is still the whole of how it
+  // is read. A route building taken on its card before the sow is the other: the turn names it
+  // only in what it pays for, so it is matched by turnHires and not against `hire` at all.
+  // Both are said together, because a Cloisters walked by and an Infirmary used is one turn.
+  //
+  // AND IT ALWAYS ANSWERS, WHERE IT USED TO SAY "NOT ANSWERED" WITH A NULL. With nothing named
+  // and nothing carried it matches every turn, which is what skipping the row did -- one shape
+  // of answer instead of three, and no test here for a case the matcher already handles.
+  //
+  // AND THE SILENCE IS STILL ABOUT THE NAMED ONE ALONE. A Kogge pressed says nothing about
+  // whether a building is taken for the action, so that half is read exactly as it was -- and
+  // a turn that walks by the Kogge AND hires an Infirmary nobody pressed is not left standing
+  // beside the one that does not, which would be two turns equally pressed and a dark confirm.
   {q: "hire", whole: false,
    read: function(){
-     if (S.hire) return S.hire;
-     return silenceAnswers("hire") ? NOTHING_HIRED : null;
+     var named = S.hire ? S.hire : (silenceAnswers("hire") ? NOTHING_HIRED : null);
+     return {named: named, carried: carriersPressed()};
    },
-   same: function(answer, said){
-     return said === NOTHING_HIRED ? answer === null : answer === said;
+   same: function(answer, said, t){
+     if (said.named === NOTHING_HIRED ? answer !== null
+                                      : (said.named !== null && answer !== said.named))
+       return false;
+     return hiresEvery(t, said.carried);
    }},
   // AND WHAT PAYS FOR EACH HIRE. The pairs are pressed a card at a time and held as they come;
   // see paysAll for why that accumulates rather than being compared whole.
@@ -15801,20 +15974,47 @@ function reconcileTaxation(){
 // turn still on offer names it and goes when none does. A player who presses the box first and
 // the card second never reaches this, because `someOfferHires` draws no press for a building no
 // standing turn hires.
+//
+// THE UNPAINTING, THE ANSWER AND THE SAYING ARE ONE FUNCTION, because two kinds of hire go down
+// now: the building taken for the action, and a route building the walk turned out not to use.
+function putTheHireDown(id){
+  var rows = (BUILDINGS && BUILDINGS.rows) || [], i;
+  if (id in HIRED){
+    for (i = 0; i < rows.length; i++)
+      if (rows[i].id === id) rows[i].hiredBy = HIRED[id];
+    delete HIRED[id];
+  }
+  // AND THE ANSWER GOES WITH THE PAINT, from both places a press is kept.
+  if (S.hire === id) S.hire = null;
+  S.carriers = carriersPressed().filter(function(one){ return one !== id; });
+  // AND THE PRICE ANSWERED FOR IT, HERE AND NOT LATER. It used to fall out with the rest when the
+  // payments were held against the turns left, and with one hire that was soon enough. With
+  // two it is not: a price still pressed for a Kogge that has gone narrows the turns to ones
+  // that pay for a Kogge, so the Infirmary asked about next finds no turn that hires it and
+  // goes down as well.
+  delete S.pay[id];
+  var put = buildingById(id);
+  // A KIND OF ITS OWN, because this is a thing a reader will want to count across a folder of
+  // games rather than find by matching a sentence.
+  report("hire_put_down", {building: id});
+  note(GEO.lines.hirePutDown.replace("%s", (put && put.name) || id));
+}
+
 function reconcileHire(){
   // AND WITH NO POSITION THERE IS NOTHING TO RECONCILE AGAINST, asked before the offers are
   // narrowed rather than after. It read the list first and then returned, which is work done to
   // reach a branch that ignores it -- and it made every harness driving a press carry the whole
   // filter to reach a function that was about to give up.
   if (!LIVE_TURN) return;
-  var live = liveStillOffered(false, "payment"), id, k, keep = {}, i;
-  if (S.hire && !someOfferHires(buildingById(S.hire))){
-    var rows = (BUILDINGS && BUILDINGS.rows) || [];
-    if (S.hire in HIRED){
-      for (i = 0; i < rows.length; i++)
-        if (rows[i].id === S.hire) rows[i].hiredBy = HIRED[S.hire];
-      delete HIRED[S.hire];
-    }
+  var live, id, k, keep = {}, i;
+  // AND EVERY HIRE PRESSED IS ASKED, NOT ONLY THE ONE TAKEN FOR THE ACTION. A route building
+  // hired on its card before the sow is a hire the walk may turn out not to use -- a Kogge
+  // pressed and then a sow taken the plain way round -- and it is a building no turn left pays
+  // for exactly as a Well is under Produce Stone. So it goes down by the same rule and in the
+  // same words.
+  var pressed = hiresPressed();
+  for (k = 0; k < pressed.length; k++){
+    if (someOfferHires(buildingById(pressed[k]))) continue;
     // AND THE BOARD SAYS SO, WHICH IT USED TO NOT. Everything above is right -- a building the
     // turn cannot use must not be paid for -- and it all happened without a word: the card went
     // back to its own colour, the price left the status line, and a player who had pressed Hire
@@ -15823,20 +16023,17 @@ function reconcileHire(){
     //
     // ON THE NOTE LINE, which is where this board says what it has done that is not drawn
     // anywhere. Named, because "a hire" is not something a player can act on and "the Chapel" is.
-    var put = buildingById(S.hire);
-    // A KIND OF ITS OWN, because this is a thing a reader will want to count across a folder of
-    // games rather than find by matching a sentence.
-    report("hire_put_down", {building: S.hire});
-    note(GEO.lines.hirePutDown.replace("%s", (put && put.name) || S.hire));
-    S.hire = null;
-    // AND THE PAYMENT GOES WITH IT THROUGH THE LOOP BELOW, with nothing added here to make it.
-    //
-    // THE LIST THE LOOP READS WAS NARROWED BY THE VERY HIRE THAT HAS GONE, so where no turn still
-    // names the building, that list is empty and every payment pressed for it falls out. Two
-    // lines were written here to do it a second time -- a `delete S.pay[S.hire]` and a re-read of
-    // the offers -- and neither changed any answer: mutating either away broke nothing, which is
-    // how they were found to be saying nothing.
+    putTheHireDown(pressed[k]);
   }
+  // AND THE PAYMENTS ARE HELD AGAINST THE TURNS LEFT ONCE THE HIRES HAVE SETTLED, which is why
+  // the list is read here and not above.
+  //
+  // IT WAS READ FIRST, when one hire was all a turn could hold. Narrowed by the very hire that
+  // had gone, the list was empty and every payment pressed fell out -- right, because there was
+  // only that one's to drop, and a second reading was written here once and found to change no
+  // answer. A route building and an action's building on one turn is where it does: a Kogge
+  // going down would have emptied the list and taken the Infirmary's answered price with it.
+  live = liveStillOffered(false, "payment");
   for (i = 0; i < live.length; i++){
     for (k = 0; k < (live[i].answers.payment || []).length; k++)
       keep[live[i].answers.payment[k][0] + ":" + live[i].answers.payment[k][1]] = true;
@@ -17673,8 +17870,18 @@ function takeThePosition(got){
   MOVE = null;
   if (!KEEPING_THE_TURN){
     S.slot = null;
+    // AND WHAT WAS PRESSED ABOUT THE BUILDINGS GOES WITH THE TURN, WHICH NOTHING DID. A hire, the
+    // resource its fee was paid in and an ability taken were cleared by Redo turn and by nothing
+    // else, so a turn that ENDED left them standing: the next seat opened its turn with the last
+    // seat's Infirmary reading "In use this turn" and its own turns narrowed to the ones that
+    // hire it -- five offered, one left. Pressed across a turn boundary on a two-seat board.
+    // Before the action's own answers go down, so reconcileHire below has nothing of the old
+    // turn's to put down and nothing to say about it.
+    forgetHires();
     putResourcesDown();
     S.resolved = false;
+  } else {
+    carryHires();
   }
   KEEPING_THE_TURN = false;
   setupOffers();
