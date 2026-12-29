@@ -1151,8 +1151,8 @@ paid 2 silver, a Construct paid in silver, a hired Bank, and a hire fee paid in 
 seat also holds the Merchant's resource all commit correctly.
 
 **What is wrong.** Ten things and one leftover. All but 9 and 10 were seen on the board.
-**Rows 1 to 6, 9 and 10 are closed** -- see steps 1, 2 and 3 below -- and are kept here so the
-numbers the steps refer to still mean something. Rows 7 and 8 are step 4's.
+**All ten are closed** -- see steps 1 to 4 below -- and are kept here so the numbers the steps
+refer to still mean something.
 
 | # | What happens | Where it comes from |
 | --- | --- | --- |
@@ -1390,17 +1390,58 @@ pressed before and after; those two lines are the only thing that moved.
 **The two sentences are geometry's and are yours to reword**: `bankShort`, "· %s %s short: press
 silver to pay it with the Bank", and `paidOnCounters`, the holder's card.
 
-**What step 3 did not do.** A hire's FEE in the Bank's silver is still step 4: the hire mark is
-grey where the seat lacks the Merchant's resource, and the card still names the Merchant's
-resource after silver paid it. And the Wagon Yard's free hire is still its own bolt, pressed in
-any order -- which is the old list's item and not the Bank's.
+**What step 3 did not do.** A hire's FEE in the Bank's silver was step 4, below. And the Wagon
+Yard's free hire is still its own bolt, pressed in any order -- which is the old list's item and
+not the Bank's.
 
 **A position for it.** "A Wagon Yard, an Infirmary and a Bank" is on the board server's list --
 `positions/wagon_yard_infirmary_and_bank_on_a_full_board.json` -- so the three-building turn can
 be pressed rather than described.
 
-**4. The hire fee.** The building's row counts the Bank's silver before it calls a hire
-unaffordable, and the card's line names what was paid. Rows 7, 8.
+**4. The hire fee. DONE.** Rows 7 and 8, and the card of a hire nobody paid for.
+
+- **The hire mark lights where the Bank's silver would pay (row 7).** The engine's row still says
+  what it said -- `usable` false, `insufficient_resource` -- because the Merchant's resource is
+  not in the seat. Beside it the payload now publishes `hire_payable_with`: what
+  `hire_payment_resources` says may settle the fee, each held against the seat's stock, which
+  that function does not look at. The page lights the mark by `canBeHad`, which is `usable` or a
+  fee that can be paid in something.
+- **The card names what is paid (row 8).** `hireFeeOf`: the press on the counters; then, for a
+  hire taken, what every turn still standing says; then, before it is taken, the one way the
+  seat could pay. Where none settles it the Merchant's resource stands as before.
+- **And a hire the Wagon Yard took reads as one.** The turns still standing name the building the
+  Wagon Yard freed, so the same reading says "no fee" there.
+
+| Position | Presses | The card |
+| --- | --- | --- |
+| Bank held, Guild on the market, no wheat and 2 silver | open the Guild | `Hire: 1 silver to the bank (Bank)`, the mark lit; pressed, a silver leaves and the Merchant moves |
+| Bank held, Well on the market, a minority tile, no wheat and 2 silver | Well's hire mark, Produce Wheat | `In use this turn — 1 silver to the bank (Bank)`; Confirm leaves 2 wheat and no silver |
+| Bank held, Infirmary on the market, 2 wheat and 2 silver | Infirmary's hire mark | `In use this turn — 1 wheat to the bank`, wheat and silver boxed |
+| the same | then silver | `In use this turn — 1 silver to the bank (Bank)` |
+| Wagon Yard and Bank held, Infirmary on the market | Infirmary's hire mark, then the Wagon Yard's bolt | `In use this turn — 1 wheat to the bank`, then `In use this turn — no fee (Wagon Yard)` |
+| no Bank, or a Bank and no silver | open the Guild | `Hire: 1 wheat to the bank`, the mark grey, as before |
+
+**The two sentences are geometry's**: `feeBy`, "%s (%s)", and `feeFree`, "no fee (%s)". The
+names in them are the catalogue's.
+
+**WHAT THE STATUS LINE DOES NOT SAY, AND DID NOT BEFORE.** Its cost clause is the DUTY's cost.
+A hire's fee is on the card of the building hired and nowhere on the line -- so the Well above
+reads `Produce Wheat (DV 1) — 2 wheat (+1 Well) · costs 1 silver` over a turn that spends two,
+one for the tile and one for the fee. That is true of every hire, whatever it is paid in, and
+is the question "What the status line carries" in section 12 leaves open.
+
+**FOUND ON THE WAY, AND NOT FIXED: THE SAME GREY MARK UNDER A WAGON YARD.** A seat with a Wagon
+Yard and none of the Merchant's resource is offered the free hire by the engine and cannot take
+it on the board: the row says `usable` false for the same reason, and nothing publishes that
+the hire could be had for nothing. It is one more field beside `hire_payable_with`, and it
+belongs with the Wagon Yard's own bolt in item 6, because lighting the mark alone leaves a
+press that reaches nothing until the bolt is pressed too.
+
+**AND `hire_payment_resources` ANSWERS FOR THE POSITION, NOT FOR THE PURSE OR THE TURN.** It
+says "silver" for a seat with a Bank and no silver, and it goes on pricing a building the turn
+has already hired or used -- 96 rows over the committed positions and one step on from each.
+The board's payload holds each answer against the stock and against the row's own refusal; the
+play view reads the function directly.
 
 **5. Not the Bank's, and found on the way: no hire mark lights before the sow.** On a served
 board `hireMoment` answers nothing until the sow is finished, so the hire mark's first window
@@ -1428,8 +1469,8 @@ that table and to the guards that quote it.
 | Construct Cloisters, one of its two stone paid in silver | `Cloisters (cost: 2 stones)` | `Cloisters (cost: 2 stones) · costs 1 stone, 1 silver (Bank)` |
 | Construct on a minority tile, no stone | `Chapel (cost: 1 stone) · costs 1 silver` | `Chapel (cost: 1 stone) · costs 2 silver (1 tile, 1 Bank)` |
 
-**Step 4's line, not built yet:** a hire fee paid in silver still reads `In use this turn -- 1
-wheat to the bank` on the card, and is to read `In use this turn -- 1 silver to the bank (Bank)`.
+**Step 4's line, built:** a hire fee paid in silver read `In use this turn -- 1 wheat to the
+bank` on the card, and reads `In use this turn -- 1 silver to the bank (Bank)`.
 
 **STILL TO SETTLE IN `docs/rules/Buildings.md`.** Its rule text says the Bank is offered against
 ordination's wheat "after any Mill waiver"; the engine and the table lower on the same page say the

@@ -109,7 +109,12 @@
       "reason": "",
       "hire_resource": "cornucopia",
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": [
+        "wheat",
+        "stone",
+        "silver"
+      ]
     },
     {
       "id": "chapter_house",
@@ -124,7 +129,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "confession_box",
@@ -139,7 +145,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "customs_house",
@@ -154,7 +161,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "dormitory",
@@ -169,7 +177,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "grain_store",
@@ -184,7 +193,8 @@
       "reason": "",
       "hire_resource": null,
       "hire_cost": 0,
-      "payable_to": null
+      "payable_to": null,
+      "hire_payable_with": []
     },
     {
       "id": "indulgences",
@@ -199,7 +209,12 @@
       "reason": "",
       "hire_resource": "cornucopia",
       "hire_cost": 1,
-      "payable_to": "player_two"
+      "payable_to": "player_two",
+      "hire_payable_with": [
+        "wheat",
+        "stone",
+        "silver"
+      ]
     },
     {
       "id": "library",
@@ -214,7 +229,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "mill",
@@ -229,7 +245,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "mint",
@@ -244,7 +261,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "pulpit",
@@ -259,7 +277,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "quarry",
@@ -274,7 +293,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "scriptorium",
@@ -289,7 +309,8 @@
       "reason": "not_live",
       "hire_resource": null,
       "hire_cost": 1,
-      "payable_to": "bank"
+      "payable_to": "bank",
+      "hire_payable_with": []
     },
     {
       "id": "stone_yard",
@@ -304,7 +325,8 @@
       "reason": "",
       "hire_resource": null,
       "hire_cost": 0,
-      "payable_to": null
+      "payable_to": null,
+      "hire_payable_with": []
     }
   ]
 }
