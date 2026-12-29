@@ -5728,6 +5728,69 @@ function paysFor(payment, id){
   return false;
 }
 
+// WHAT THE HIRES PRESSED THIS TURN HAVE ALREADY MOVED, BY SEAT AND BY STOCK.
+//
+// A HIRE IS PAID FOR WHEN IT IS TAKEN -- the designer's ruling: "you must pay for hire
+// immediately, no delayed payment possible" -- AND THE COUNTERS DID NOT SAY SO. A building
+// pressed on its card is carried by the turn and sent at the confirm, so the engine's own count
+// does not move until then, and the board printed that count: a card reading "In use this turn
+// -- 1 wheat to the bank" beside a wheat counter that had not lost one. A Guild, which is sent
+// when it is taken, moved the counter at once; an Infirmary did not. Two hires, one rule, two
+// pictures.
+//
+// SO THE FEE IS TAKEN OFF WHAT IS SHOWN, the moment the card says what it is. Asked of the same
+// reading the card's own line prints -- hireFeeOf -- so the two cannot disagree: a price still
+// being asked ("wheat or silver") has taken nothing yet, and a hire the Wagon Yard took for
+// nothing takes nothing at all.
+//
+// AND WHOEVER IS PAID IS SHOWN HOLDING IT, for the reason the payer is shown without it. A fee
+// to the bank leaves the table; a fee to another seat is theirs from that moment.
+//
+// NOTHING IS SPENT BY THIS. It is what the board shows over a turn still being put together:
+// Redo turn forgets the press and the count is the engine's again, and a turn that is sent
+// arrives with the fee already taken and nothing left pressed to take it twice.
+function hireFeesMoved(){
+  var moved = {}, pressed = hiresPressed(), i, b, fee;
+  function move(seat, key, by){
+    moved[seat] = moved[seat] || {};
+    moved[seat][key] = (moved[seat][key] || 0) + by;
+  }
+  for (i = 0; i < pressed.length; i++){
+    b = buildingById(pressed[i]);
+    fee = hireFeeOf(b, true);
+    if (!fee || !fee.resource) continue;
+    move(SEATS.actingSeat, fee.resource, -b.hireCost);
+    if (b.payableToSeat !== null) move(b.payableToSeat, fee.resource, b.hireCost);
+  }
+  return moved;
+}
+
+// AND WHAT ONE SEAT IS SHOWN HOLDING OF ONE STOCK, which is the engine's count and those moves.
+function stockShown(seat, key, moved){
+  return seat.resources[key] + ((moved[seat.seat] || {})[key] || 0);
+}
+
+// AND THE NUMBERS ALREADY ON SCREEN, PUT RIGHT WHERE THEY STAND. The two columns that print a
+// stock are built at different moments and neither is rebuilt on every press; each number
+// carries the seat and the stock it is, so one pass can say them all again without building
+// anything.
+function paintStocks(){
+  if (!SEATS || !SEATS.seats) return;
+  var moved = hireFeesMoved();
+  document.querySelectorAll("[data-stock]").forEach(function(shown){
+    var seat = SEATS.seats[Number(shown.dataset.stockSeat)];
+    if (seat) shown.textContent = String(stockShown(seat, shown.dataset.stock, moved));
+  });
+}
+
+// AND ONE NUMBER BUILT TO BE SAID AGAIN, so the builder and the repaint cannot print two things.
+function stockNumber(shown, seat, key, moved){
+  shown.dataset.stock = key;
+  shown.dataset.stockSeat = String(seat.seat);
+  shown.textContent = String(stockShown(seat, key, moved));
+  return shown;
+}
+
 // WHO IS PAID, IN THE BOARD'S OWN NAMES. The engine answers `bank` or a seat key; the seat
 // picker, the swatches and every other piece of wording here speak the players' labels.
 function buildingPayee(b){
@@ -6307,6 +6370,7 @@ function drawBoardStores(box, seat, L){
   //
   // AND THE PIETY ICON IS DEVOTION'S, which is the duty action that gives it: the player already
   // knows that picture from the wheel, so the counter needs no label to be read.
+  var moved = hireFeesMoved();
   [["Piety", seat.piety, IMAGES["seal:clerical:actionA"]],
    ["Wheat", seat.resources.wheat, IMAGES["tithe:wheat"], L.resources.wheat],
    ["Stone", seat.resources.stone, IMAGES["tithe:stone"], L.resources.stone],
@@ -6319,7 +6383,8 @@ function drawBoardStores(box, seat, L){
       img.src = store[2];
       img.alt = "";
     }
-    el("div", "pm-num", null, cell).textContent = String(store[1]);
+    var num = el("div", "pm-num", null, cell);
+    num.textContent = String(store[1]);
     // AND A BOX ROUND THE WHOLE COLUMN WHERE THIS STOCK MAY STILL BE SPENT.
     //
     // ROUND THE COLUMN AND NOT ROUND THE ICON, which was the first attempt and looked wrong for
@@ -6332,6 +6397,10 @@ function drawBoardStores(box, seat, L){
     // absolutely positioned inside the cell, which contributes nothing to the row. The one thing
     // this board must never do while a question opens is move.
     var key = store[0].toLowerCase(), asked = false;
+    // AND A STOCK IS SHOWN LESS THE HIRES ALREADY PAID FOR THIS TURN, which the count above is
+    // not. See hireFeesMoved. Asked of the generator's own list of what a stock is: piety is
+    // not one and no fee is paid in it, so its number stays the engine's and carries no key.
+    if (TITHE.order.indexOf(key) >= 0) stockNumber(num, seat, key, moved);
     // ONE STATE AND NOT THREE: a stock something still wants has a box, and a stock nothing
     // wants has none. No greyed box, because there is no position in the corpus where one would
     // say anything the count does not -- measured, every refused press has the count full.
@@ -6615,7 +6684,7 @@ function drawSeatTable(){
     if (pair[0] === "Points" && deferred) th.title = "not counted yet: " + deferred;
   });
 
-  var viewed = viewedSeat();
+  var viewed = viewedSeat(), moved = hireFeesMoved();
   SEATS.seats.forEach(function(row){
     var tr = el("tr", "st-row" + (row.seat === viewed ? " st-viewed" : ""), null, table);
     // PRESSING A ROW DRAWS THAT SEAT'S BOARD, AND THAT IS ALL IT DOES AGAIN.
@@ -6651,10 +6720,14 @@ function drawSeatTable(){
     piety.appendChild(document.createTextNode(String(row.piety)));
     var boost = pietyBoost(row.seat);
     if (boost) el("span", "st-boost", null, piety).textContent = "(+" + boost + ")";
-    [row.resources.wheat, row.resources.stone, row.resources.silver,
-     row.score.implemented_total].forEach(function(value){
-      el("td", null, null, tr).textContent = String(value);
+    // AND THE THREE STOCKS ARE SHOWN AS THE PLAYER'S OWN COUNTERS SHOW THEM, less a hire already
+    // paid for and plus one already received. Two columns printing one seat's wheat and
+    // disagreeing by the price of an Infirmary would be the board contradicting itself an inch
+    // apart. IN THE GENERATOR'S ORDER, which is the order the header names them in.
+    TITHE.order.forEach(function(key){
+      stockNumber(el("td", null, null, tr), row, key, moved);
     });
+    el("td", null, null, tr).textContent = String(row.score.implemented_total);
   });
 }
 
@@ -8527,6 +8600,15 @@ function drawTheRecord(box){
 // rather than something the reader works out from where the return is.
 function drawRoundPanel(){
   unbuild("#roundpanel");
+  // AND THE STOCKS ARE SAID AGAIN WHEREVER THIS PANEL IS, because the card in it is what states
+  // a hire's price and the counters now show that price taken. Every press that can change what
+  // the card says redraws this panel -- the hire, the price answered, the Wagon Yard's ability,
+  // a sow that leaves a Kogge's route, the sweep -- and not all of them rebuild the two columns
+  // that print a stock. Painted from here, the line and the number are one call apart.
+  //
+  // BEFORE THE PANEL'S OWN BOX IS ASKED FOR, because a board too narrow to hold the panel still
+  // has a wheel and may still have its counters.
+  paintStocks();
   var box = thePanelBox();
   if (!box) return;
   // WHICH OF THE FOUR THINGS THIS PANEL IS DRAWING. A game opens at the same phase a round ends

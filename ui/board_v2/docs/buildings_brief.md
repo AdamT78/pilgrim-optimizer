@@ -1509,6 +1509,23 @@ the marks. A Kogge hired, a Tithe chosen and the fee then answered in silver cou
   to be chosen`; Redo turn is the way out. On main. A route building is not caught by it: it goes
   down when the sow ends.
 
+**5b. A hire's fee comes off the counters when it is settled. DONE.** The designer's ruling is
+that a hire is paid for when it is taken, and a building pressed on its card is carried by the
+turn and sent at the confirm -- so the card read `In use this turn -- 1 wheat to the bank` beside
+a wheat counter that had not lost one, while a Guild, sent when it is taken, moved its counter at
+once. The fee is now taken off what is SHOWN the moment the card says what it is, in the
+player's own counters and in the table of seats, and a fee paid to another seat is shown in
+their hand. It is read off the card's own line (`hireFeeOf`), so a price still being asked has
+taken nothing until it is answered and a hire the Wagon Yard took for nothing takes nothing.
+Nothing is spent by it: Redo turn puts the count back, and a turn that is sent arrives with the
+fee taken and nothing left pressed to take it twice.
+
+**PRESSED ON THE WAY, AND THE ENGINE'S.** A route building pressed before a Guild is paid for in
+whatever the Merchant names AFTER the Guild has moved it: Kogge pressed at `1 wheat`, Guild
+hired, and the Kogge's line and the counters change to `1 silver`. A hire carried by the turn
+is paid when the turn is sent and not when it is pressed; paying it at the press would mean the
+engine taking it as a step of its own, as it takes the Guild. Not built, and not on any list yet.
+
 **6. Unchanged from the old list.** The Wagon Yard's bolt; the Brewery, the only conversion whose
 arithmetic the Bank changes; the three even conversions, right by construction and not by a rule;
 Give Alms under a Mill, five offers wide; and piety, which waits on the map.
