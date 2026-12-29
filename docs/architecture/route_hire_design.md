@@ -1,5 +1,14 @@
 # Route Hire Design
 
+> **THIS IS THE PLAY VIEW'S DESIGN, AND THE ACTION BOARD NOW DOES THE OPPOSITE ON PURPOSE.** By
+> the designer's ruling of 28 and 29 December 2026 a hire on the board is paid when it is
+> pressed, so the Kogge and the Cloisters are committed steps there again: pressed on their
+> card before the sow, paid at once, and in hand for the rest of the turn -- including a turn
+> that then walks somewhere else, which the ruling accepts. The engine offers both spellings.
+> A reader of whole turns still takes the hire on the sow action exactly as this document
+> describes, and `turn_steps` offers it as a step only to a reader that asks with
+> `hires_for_the_turn=True`. See `ui/board_v2/docs/buildings_brief.md`, section 14, item 7.
+
 How route hiring works now that its hire has moved off the committed-step path and onto the
 sow action. This is the design record for that change: each decision with the measurement that
 settled it, and the implementation that carries it.

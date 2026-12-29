@@ -145,6 +145,11 @@ def _prelude(tmpl: str) -> str:
         _function(tmpl, "firstOf"),
         _function(tmpl, "silenceAnswers"),
         _function(tmpl, "abilityTaken"),
+        # NO CARD FREES A HIRE ON A BOARD WITH NO ROWS, so the presses below answer as they
+        # always have. The door a board's offers come through is the page's own.
+        "var BUILDINGS = {rows: []};",
+        _function(tmpl, "freesAHire"),
+        _function(tmpl, "hiresAsItGoes"),
         _function(tmpl, "paymentsPressed"),
         _function(tmpl, "paysAll"),
         _function(tmpl, "namedUnder"),
@@ -234,6 +239,17 @@ def _ask(prelude: str, expression: str):
     return json.loads(done.stdout)
 
 
+def _hires_as_it_goes(said: dict) -> bool:
+    """Whether a turn hires a building inside itself, said here and not by the page.
+
+    A SECOND SPELLING ON PURPOSE. The page drops these turns where it reads its offers, and the
+    guard below holds what it kept against this -- so a door that let one through, or shut on a
+    turn that only USES a building in hand, is a disagreement between two readings of one sheet.
+    """
+    freed = said.get("wagon_yard") or []
+    return said.get("hire") is not None or bool(said.get("payment")) or bool(freed and freed[0])
+
+
 @needs_node
 @pytest.mark.parametrize("path", CORPORA, ids=lambda p: pathlib.Path(p).stem)
 def test_one_offers_answers_keep_the_offers_that_match_them(path: str) -> None:
@@ -258,10 +274,17 @@ def test_one_offers_answers_keep_the_offers_that_match_them(path: str) -> None:
     if not offers:
         pytest.skip("%s offers no whole turn" % path)
 
-    answers = {one["id"]: one["answers"] for one in offers}
+    # AND ONLY THE TURNS A BOARD LOADS. A hire is a committed step, paid when it is pressed --
+    # ruled 28 December 2026 -- so a turn that hires as it goes is not one the board offers and
+    # no press is owed towards it. The page's own door does the dropping; what it kept is held
+    # against this file's reading of the same sheet.
+    answers = {one["id"]: one["answers"] for one in offers
+               if not _hires_as_it_goes(one["answers"])}
+    if not answers:
+        pytest.skip("%s offers no turn that hires nothing" % path)
     prelude = "\n".join([
         _prelude(TMPL.read_text(encoding="utf-8")),
-        "LIVE_TURN = %s;" % json.dumps(
+        "LIVE_TURN = %s.filter(function(t){ return !hiresAsItGoes(t.answers); });" % json.dumps(
             [{"id": one["id"], "answers": one["answers"]} for one in offers], default=list
         ),
     ])
@@ -273,7 +296,9 @@ def test_one_offers_answers_keep_the_offers_that_match_them(path: str) -> None:
         " return out; })()",
     )
 
-    assert set(kept) == set(answers), "the filter was not driven towards every offer"
+    assert set(kept) == set(answers), (
+        "the board's door and this file disagree about which turns hire as they go: %s"
+        % sorted(set(kept) ^ set(answers))[:3])
     for one, survivors in kept.items():
         # AND A TURN THAT MIXES ORDINATION KINDS IS NOW AMONG THEM, which it was not. This loop
         # used to EXEMPT those turns and assert the filter dropped them: a box named one kind and

@@ -1589,7 +1589,10 @@ LINES = {
     "cardDuringRoundEnd": "%s opens once this round end is answered",
     "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
     # AND THE SAME FOR A CARD'S OWN ABILITY, pressed and then left behind by the turn.
-    "abilityPutDown": "%s is not used: no turn still on offer can use it",
+    "abilityPutDown": "%s is not used: no hire it could take for nothing is still open",
+    # AND A HIRE WHOSE FEE WAS ASKED AND NOT ANSWERED before the card's moment went. Nothing was
+    # taken; the mark asks again when it can be pressed again.
+    "pricePutDown": "%s is not hired: its fee was not answered while it could be hired",
     # AND A SOW THE BOARD COULD NOT KEEP ACROSS A COMMITTED STEP, because the position that came
     # back no longer offers the walk. Said rather than left as acolytes that went home unasked.
     "sowPutBack": "The sow was put back: this position no longer offers it",

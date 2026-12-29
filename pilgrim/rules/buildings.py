@@ -68,6 +68,29 @@ HIRED_MODIFIER_BUILDING_IDS: tuple[str, str, str, str] = (
 # the board invents the middle of a turn and is therefore the only place the rule can be broken.
 # See ui/board_v2/docs/buildings_brief.md section 12.
 EFFECT_AT_START_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"dormitory", "inquisition"})
+
+# WHOSE HIRE IS TAKEN FOR THE WORK THE REST OF THE TURN WILL PUT IT TO.
+#
+# THE TWO THAT CARRY A SOW AND THE SEVEN THAT RIDE ON A DUTY ACTION. Hired in a step of their
+# own, paid there and then, and from that step until the action is resolved they are in hand:
+# nothing is used up by the hire, and what the turn does with the building is still to come.
+# So a row describing one says "in effect" and not "used" -- see `building_ability_in_turn`.
+#
+# THE TRANSITION DERIVES ITS OWN COPY from the two lists that say which buildings a sow and an
+# action may put to work, and tests/test_a_hire_is_a_step_of_its_own.py holds the two together.
+HIRED_FOR_THE_TURN_BUILDING_IDS: frozenset[str] = frozenset(
+    {
+        ROUTE_BUILDING_KOGGE,
+        ROUTE_BUILDING_CLOISTERS,
+        "well",
+        "quarry",
+        "mint",
+        "chapel",
+        "infirmary",
+        "chapter_house",
+        "mill",
+    }
+)
 EFFECT_AT_END_OF_TURN_BUILDING_IDS: frozenset[str] = frozenset({"library"})
 
 # WHOSE EFFECT IS NOT TAKEN AT ALL, BECAUSE IT HAPPENS TO YOU.
@@ -933,10 +956,20 @@ def building_ability_in_turn(
     )
     if building_key not in buildings_with_spent_turn_abilities(state):
         return source
+    reason = used_building_ability_reason(building_key)
+    if (
+        building_key in HIRED_FOR_THE_TURN_BUILDING_IDS
+        and not state.turn_progress.resolution_committed
+    ):
+        # HIRED IN A STEP AND NOT YET PUT TO WORK. The fee is paid and the duty action is still
+        # to come, so the building is in hand for it; "already used" would tell a player the
+        # Infirmary they have just paid for is spent. Before the action is resolved a step is
+        # the only thing that can have spent one of these, so the turn being open says it.
+        reason = BuildingAbilityReason.EFFECT_APPLIES_FOR_REST_OF_TURN
     return replace(
         source,
         usable=False,
-        reason=used_building_ability_reason(building_key),
+        reason=reason,
     )
 
 
