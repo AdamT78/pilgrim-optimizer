@@ -10,9 +10,23 @@ __TOKENS__
    the board's own :root at build time, so a colour changed there arrives here at the next
    build. */
 html,body{margin:0;background:var(--film-black);color:var(--ink);
-  font-family:Georgia,serif;height:100%}
-body{display:flex;align-items:center;justify-content:center}
-#sheet{width:420px;padding:34px 38px 30px;background:var(--panel);
+  font-family:Georgia,serif}
+/* THE SHEET IS CENTRED WHERE IT FITS AND STARTS AT THE TOP WHERE IT DOES NOT.
+   IT WAS CENTRED EITHER WAY, by `align-items:center` on a body exactly the height of the window.
+   A sheet taller than the window is then centred on it too, half of the overflow above the top
+   edge -- and nothing scrolls upward past the start of a page, so that half could not be
+   reached at all. Reported with fourteen positions on the list: the wordmark, the tabs and the
+   first entries were off the top of a laptop window, with the scrollbar already at its end.
+   The list had been growing towards it one position at a time, and the list of recordings
+   does the same with every game played.
+   AN AUTO MARGIN CENTRES AND CANNOT GO NEGATIVE, which is the whole of the fix: where there is
+   room it is shared above and below, and where there is none it is nought and the sheet
+   starts at the top. The body is AT LEAST the window and grows with the sheet, so the page
+   scrolls to the foot of it, and keeps a margin of its own so the sheet never touches an
+   edge. */
+html{height:100%}
+body{display:flex;justify-content:center;min-height:100%;box-sizing:border-box;padding:24px 0}
+#sheet{width:420px;margin:auto 0;padding:34px 38px 30px;background:var(--panel);
   border:1px solid var(--faint);border-radius:4px}
 
 /* THE NAME IS THE DRAWING AND NOT THE WORD, and it is inked the way the board inks it: the
