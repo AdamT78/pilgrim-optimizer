@@ -5651,12 +5651,6 @@ function buildingHeldNow(id){
   return !!who && heldBy(buildingById(id), who.id);
 }
 
-// AND THE CLOISTERS BY NAME, because the step beyond an empty hand is its own and no other
-// building's: the Kogge changes the ORDER a sow may be walked in and adds no tile to it.
-function cloistersHeldNow(){
-  return buildingHeldNow("cloisters");
-}
-
 // AND WHETHER IT WAS HIRED THIS TURN RATHER THAN OWNED, which is what colours the name: owning
 // one is said by the engraving, taking one for a turn is said by the word.
 function hiredThisTurn(b, seatId){
@@ -8806,37 +8800,38 @@ function drawMarks(){
 // not begun from one that is over, and refusing the confirm would strand anybody sowing by hand.
 function sowDone(){
   if (S.hand.length) return false;
-  // AND A SKIP THAT MAY BE DECLINED IS NOT SOMETHING TO FINISH. The sow is already complete
-  // where one is asked -- that is what `skip` says, and it is the plain sow's own leaf it points
-  // at -- so withholding the confirm there would make an optional question compulsory, which is
-  // the one thing the fold that put it there exists to undo.
-  if (WALK.at !== null && declinableSkip()) return true;
-  // AND A SOW THAT ENDED ON THE STEP IT IS STANDING ON IS FINISHED TOO, which is the step whose
-  // only way onward is the Cloisters' -- see below.
+  // AND A SOW THAT ENDED ON THE STEP IT IS STANDING ON IS FINISHED, which is the step with no
+  // way onward for this seat -- see below.
   if (sowEndedWhereItStands()) return true;
   return !(WALK.at !== null && askedIn(sowNode()) === GEO.sowPhase);
 }
 
 // WHETHER THE SOW ENDED ON THE STEP IT IS STANDING ON, asked by the two halves of one handover.
 //
-// A STEP NOBODY HERE CAN TAKE IS NOT A QUESTION. With the hand empty, the only sow that reaches
-// another tile is one that steps OVER it, and by the engine's own rule that is the Cloisters and
-// nothing else -- so where this step already finishes turns of its own, a seat without the
-// Cloisters has no second answer to give and the sow it is standing in is over.
+// IT HAS ENDED WHERE TURNS OF ITS OWN FINISH AND NO STEP ONWARD IS LIT. With the hand empty the
+// only sow that reaches another tile is one that puts a figure down beyond the last acolyte,
+// and by the engine's own rule that is the Cloisters and nothing else. A seat with a Cloisters
+// in hand has those steps lit and goes on -- see "one tile further" at sowStep. For every
+// other seat nothing is lit, because the turns that would hire one as they walked are not
+// turns the board holds, and the sow it is standing in is over.
+//
+// ASKED OF WHAT IS LIT AND NOT OF WHO HOLDS WHAT. It used to ask whether the acting seat held
+// the Cloisters, which was the page keeping a second opinion about a thing the lit tiles
+// already say -- and the wrong one for a Cloisters that is held and cannot be used, where it
+// offered a step nobody could take.
 //
 // BOTH HALVES EARN THEIR PLACE. Without the ids this would walk past a forced step, which is a
-// node the plain sow could NOT have ended at -- `shut` in the skip guard is exactly that and must
-// stay compulsory. Without the holding it would take the Cloisters' own step away from the player
-// who paid for it before sowing.
+// node the plain sow could NOT have ended at and must stay compulsory. Without the lit tiles it
+// would end the sow of a seat whose Cloisters still has a figure to put down.
 //
-// AND TWO THINGS ASK IT: sowDone, so the confirm and the hire's windows know the sow is over, and
-// crossToAction, which has to PUT THE WALK DOWN. Moving the phase alone was not enough -- the
-// board stood in Action Selection with a walk still running, and the duty press went on being
-// read as the next step of the sow. That was the second half of the same bug.
+// AND TWO THINGS ASK IT: sowDone, so the hire's windows know the sow is over, and crossToAction,
+// which has to PUT THE WALK DOWN. Moving the phase alone was not enough -- the board stood in
+// Action Selection with a walk still running, and the duty press went on being read as the
+// next step of the sow.
 function sowEndedWhereItStands(){
   if (WALK.at === null) return false;
   if (askedIn(sowNode()) !== GEO.sowPhase) return false;
-  return endsTurnsOfItsOwn(sowNode()) && !cloistersHeldNow();
+  return endsTurnsOfItsOwn(sowNode()) && !sowLit(sowNode()).length;
 }
 
 // AND WHETHER A STEP OF THE SOW ALREADY FINISHES TURNS, which is the node saying the sow may end
@@ -8844,53 +8839,6 @@ function sowEndedWhereItStands(){
 // out from the shape of the tree.
 function endsTurnsOfItsOwn(n){
   return !!(n && n.ids && n.ids.length);
-}
-
-// WHETHER THE SOW MAY END WHERE IT STANDS, asked once because three things want it: the confirm
-// being offered, what the confirm then does, and the line that has to say so.
-//
-// A SKIP IS OPTIONAL WHEN THE PLAIN SOW IS FINISHED AT THE SAME POINT, which is not this page's
-// opinion but two recordings laid over each other at build time: `skip` holds the plain sow's
-// own leaf. So the answer is read, never worked out.
-function declinableSkip(){
-  var n = sowNode();
-  // EITHER OF THE SOW'S TWO TILE QUESTIONS CAN CARRY A WAY PAST. Keyed on the candidate, the
-  // declinable one is the `route` step onto the extra tile -- confirming there is the sow you
-  // already have. It used to be only `omit`, from when the tree was keyed on the route the sow
-  // kept and the extra tile was named rather than walked; a fold can still land a skip on an
-  // `omit`, so both are read and neither is assumed.
-  if (n.decision !== "route" && n.decision !== "omit") return false;
-  if (refusable(n)) return true;
-  // AND A STEP THAT ALREADY FINISHES TURNS IS ONE THE SOW MAY END AT, whether or not the fold
-  // wrote a way past it. The node's own ids are the proof -- those turns stop here -- and the
-  // leaf the confirm lands on is the node itself, which is a real recorded address with those
-  // turns hanging off it.
-  //
-  // AND ONLY FOR THE SEAT WHOSE STEP THE WAY ONWARD IS. With the hand empty the only sow that
-  // reaches another tile steps OVER it, which is the Cloisters' and nobody else's, so for a seat
-  // without one there is nothing here to decline: sowEndedWhereItStands has already ended that
-  // sow and crossed. Offering the choice to them would be the board asking which of two things
-  // they want when it is holding only one.
-  //
-  // THIS IS WHAT route_optional WAS WRITTEN FOR -- "Use Cloisters, or confirm the sow" -- and
-  // until now no position could reach it: the fold only writes `skip` onto the Cloisters step
-  // itself, never onto the plain sow's own last step.
-  return endsTurnsOfItsOwn(n) && cloistersHeldNow();
-}
-
-// AND CONFIRMING TAKES THE SOW THE PLAIN WAY. It ends at the leaf `skip` names -- a real
-// recorded node, which matters because the leaf is the address an end-of-turn question hangs on
-// and an invented one would have no answer behind it.
-function declineSkip(){
-  if (WALK.at === null || !declinableSkip()) return false;
-  // AND WHERE THE FOLD WROTE NO WAY PAST, THE WAY PAST IS THE STEP ITSELF. A node that finishes
-  // turns of its own is as real an address as the leaf `skip` points at, and it is the one the
-  // sow is standing on -- which is what the player is confirming.
-  var n = sowNode();
-  WALK.leaf = n.skip !== undefined ? n.skip : WALK.at;
-  WALK.at = null;
-  offersFrom(sowNode());
-  return true;
 }
 
 // AND WHETHER THIS PHASE MAY BE LEFT, which is what the confirm is shown for.
@@ -8914,10 +8862,9 @@ function confirmable(){
   // see is a press for nothing.
   //
   // EXCEPT WHERE A QUESTION IS STILL OPEN AND MAY BE DECLINED, which is the one thing the
-  // landing cannot say for you. A skip the engine offers is optional, and refusing it is a move
-  // rather than an absence -- so the confirm comes back for exactly as long as there is
-  // something to refuse, and for nothing else. Measured: a Cloisters sow asks its skip with the
-  // hand already empty, so a board that crossed on the landing alone would walk past it.
+  // landing cannot say for you: a return the engine offers is optional, and refusing it is a
+  // move rather than an absence -- so the confirm comes back for exactly as long as there is
+  // something to refuse, and for nothing else.
   if (S.phase === GEO.sowPhase){
     if (sowRefusable()) return true;
     // AND A SETUP SOW IS CONFIRMABLE ONCE IT IS ONE OF THE ENGINE'S OFFERS, and not a
@@ -8969,11 +8916,11 @@ function confirmable(){
 function sowRefusable(){
   if (WALK.at === null) return false;
   var n = sowNode();
-  // AND A SKIP THE FOLD DID NOT WRITE IS STILL SOMETHING TO DECLINE. Without this the holder's
-  // own offer would be answered by walking past it: the sow reads as finished, nothing is left
-  // to refuse, and the board crosses into Action Selection before the Cloisters was ever put to
-  // them. Which is the same fault the third condition here was written against.
-  return askedIn(n) === S.phase && (refusable(n) || declinableSkip());
+  // AND THE CLOISTERS IS NOT ONE OF THEM. Its extra figure used to be an offer with the confirm
+  // as the way to decline it; it is put down as a step of the sow now and declined by picking
+  // the same figure back up -- ruled 30 December 2026 -- so the only question a sow may still
+  // be let out of is a relocation's.
+  return askedIn(n) === S.phase && refusable(n);
 }
 
 // WHETHER THERE IS A CHOICE TO COMMIT, named once because two things ask it now.
@@ -9169,13 +9116,12 @@ function advancePhase(){
       return true;
     }
     // THE ONLY REASON THE MARK IS THERE IN SOWING: a question that may be refused is REFUSED,
-    // rather than the walk being abandoned mid-question. Two shapes of question, and refusing
-    // either is a move the engine offers -- a return nobody comes home from, a skip where the
-    // sow stepped over nothing -- so the leaf that answer lands on is what the rest of the turn
-    // is looked up against.
-    if (!declineReturn()) declineSkip();
+    // rather than the walk being abandoned mid-question. One shape of question now -- a return
+    // nobody comes home from -- and refusing it is a move the engine offers, so the leaf that
+    // answer lands on is what the rest of the turn is looked up against.
+    declineReturn();
     // AND IT CROSSES ONLY IF THAT WAS THE LAST THING. Refusing a return leaves a whole sow still
-    // to walk; refusing a skip usually ends one.
+    // to walk.
     if (sowFinishedItself()) return crossToAction();
     sowDraw();
     return true;
@@ -9238,8 +9184,8 @@ function boardMayMoveThePhase(){ return !SERVED || !!LIVE_TURN; }
 // remembering their own half of it is how the two come to disagree.
 function crossToAction(){
   // AND THE WALK IS PUT DOWN AT THE STEP IT ENDED ON, which is a real recorded node with the
-  // finished turns hanging off it -- the same handover declineSkip makes, for the same reason:
-  // a walk left running owns the board, and the next press would be read as another step.
+  // finished turns hanging off it: a walk left running owns the board, and the next press
+  // would be read as another step.
   if (sowEndedWhereItStands()){
     WALK.leaf = WALK.at;
     WALK.at = null;
@@ -11499,16 +11445,14 @@ function placeName(pos){
 var SOW_ASKS = {
   origin: "Pick up your Acolytes \u2014 the mist is where they stand",
   route: "Put one down where the sow may continue",
-  omit: "Pick up one of your Acolytes",
-  // AND THE SAME QUESTION WHERE THE SOW IS ALREADY FINISHED. The grammar is the relocation's
-  // below, because it is the same shape of thing: an offer, with the confirm as the way to
-  // decline it. A line that read like the compulsory one would make the confirm a secret.
-  omit_optional: "Pick up one of your Acolytes \u2014 or confirm, the sow is complete",
-  // AND THE STEP ONTO THE EXTRA TILE IS THE OTHER OFFER, which is where a Cloisters sow is
-  // actually decided: the hand is empty, the sow you have is finished, and going one tile further
-  // costs one of the acolytes already standing. Named after the building because that is the only
-  // thing the player can act on -- the alternative is the sow they already have.
-  route_optional: "Use Cloisters, or confirm the sow",
+  // AND THE CLOISTERS' TWO, WHICH ARE ONE RULE: the sow goes one tile further, and then one of
+  // the figures sown comes back. The first is said only where the figure has more than one
+  // place to go -- where it has one, the board puts it down -- and with the hand empty, so it
+  // names the building: nothing else explains putting a figure down that nobody is holding.
+  route_extra: "Cloisters: put one more down where the sow may continue",
+  // THE DESIGNER'S OWN WORDS FOR THE SECOND. No confirm beside it: the last figure sown is the
+  // one to pick up for a turn that skips nothing, and Redo turn is the way back from the rest.
+  omit: "Pick up one Acolyte from the sown path",
   relocation: "One Acolyte may come home \u2014 or confirm to leave them where they are",
   // AND THE SAME TWO QUESTIONS ASKED BY A CARD RATHER THAN BY A WALK. The sow declines on the
   // confirm; a card's question has no confirm to decline on, so the mark that opened it is the
@@ -11569,7 +11513,7 @@ function sowLine(){
   }
   // AND AN OPTIONAL SKIP SAYS SO, because the confirm is offered there and a question that
   // reads as compulsory beside an enabled confirm is the board contradicting itself.
-  if (declinableSkip()) return d === "route" ? SOW_ASKS.route_optional : SOW_ASKS.omit_optional;
+  if (d === "route" && !S.hand.length) return SOW_ASKS.route_extra;
   return SOW_ASKS[d] || ("the recording is asking for " + d);
 }
 
@@ -11694,6 +11638,9 @@ function sowStep(slug){
     return null;
   }
   var to = n.next[String(pos)];
+  // AND THE EXTRA FIGURE TAKEN BACK IS THE SOW WITHOUT IT, asked before the walk moves on. See
+  // sowWithoutTheExtra.
+  var plain = n.decision === "omit" ? sowWithoutTheExtra(WALK.at, pos) : null;
   WALK.at = (to === undefined) ? null : to;
   // A FORCED SKIP IS NOT A DECISION. Mostly the route already settles what was stepped
   // over -- 34 of the 37 in cloisters_loop_2p -- and a question with one answer is a click
@@ -11730,6 +11677,10 @@ function sowStep(slug){
     // so the turn carried you along and there was no moment you could be asked to repeat. A
     // phase you can restart needs a boundary somebody crosses on purpose; that is the confirm.
   }
+  // AND WHERE THE FIGURE TAKEN BACK WAS THE CLOISTERS' OWN, THE WALK IS PUT DOWN WHERE THE PLAIN
+  // SOW ENDED, over whatever the recorded step named. Through setWalk, which puts the whole of
+  // a walk down and names what is kept.
+  if (plain !== null) setWalk({leaf: plain});
   offersFrom(sowNode());
   // AND THE STEP IS WRITTEN DOWN, so the sow can be walked again over a position that has moved
   // beneath it. See keepTheSow.
@@ -11738,6 +11689,43 @@ function sowStep(slug){
   // lifting a fistful and naming the tile a route stepped over are choices, and putting
   // somebody down is the one gesture with a sound of its own.
   return n.decision;
+}
+
+// WHERE THE SOW ENDED BEFORE THE CLOISTERS' FIGURE WAS PUT DOWN, or null where taking this
+// figure back is not that.
+//
+// ONE RULE, RULED 30 DECEMBER 2026: with a Cloisters in hand the sow goes one tile further, and
+// then one of the figures sown is picked up. An earlier figure skips its tile. THE LAST ONE --
+// the figure the Cloisters added -- skips nothing, and the designer's word for that press is
+// a turn like any other: "a player owning cloister would just pick up the acolyte from the
+// latest placement (i.e., thereby removing the extra +1)".
+//
+// THE ENGINE SPELLS THAT PRESS AS A CLOISTERS TURN OF ITS OWN, and offers fewer of them. A sow
+// that gives up the tile it just stepped onto leaves the acolytes exactly where the plain sow
+// leaves them, and for some actions the engine keeps only the plain spelling -- so the board,
+// following the recorded step, stood a seat on Give Alms and refused it the alms. Pressed.
+// Every such turn has a plain turn beside it that says the same in every other answer:
+// measured over both corpora and pinned in tests/test_board_narrowing.py. So the walk is put
+// down where the plain sow ended, and the turn sent is the plain one.
+//
+// READ OFF THE TREE: the step that put the extra figure on this tile is the one that leads
+// here, and the node it was taken from is where the plain sow's own turns hang. Where that node
+// finishes no turn the board holds there is no plain sow to go back to, and the recorded step
+// is taken as it stands.
+//
+// AND A RECORDING PLAYED BACK IS LEFT ALONE. It names the turn that was made, and a board with
+// no turns loaded has nothing to send in its place.
+function sowWithoutTheExtra(at, pos){
+  if (!LIVE_TURN) return null;
+  var id, node, ends, i;
+  for (id in SOW.nodes){
+    if (!SOW.nodes.hasOwnProperty(id)) continue;
+    node = SOW.nodes[id];
+    if (node.decision !== "route" || (node.next || {})[String(pos)] !== at) continue;
+    ends = idsEndingAt(id);
+    for (i = 0; i < LIVE_TURN.length; i++) if (ends[LIVE_TURN[i].id]) return id;
+  }
+  return null;
 }
 
 //: THE TILES THIS SOW HAS ANSWERED WITH, IN ORDER -- the lift, each landing, each acolyte taken

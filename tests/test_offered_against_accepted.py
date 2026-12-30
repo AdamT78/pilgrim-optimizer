@@ -199,11 +199,15 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # the board on 30 December 2026: an Ordain and a Mission on the Bank's silver, and a tithe. The
 # Infirmary's hire there is a step the board asks for by name and this audit does not, so no
 # step is added and nothing is left out.
+#
+# AND ONE POSITION AND 306 TURNS MORE WITH `kogge_and_cloisters_on_a_full_board`, written for
+# the board on 30 December 2026: a seat holding both with two acolytes in the City, and every
+# sow the two can carry between them. No step, and nothing left out.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4643,
+    "positions": 4644,
     "steps offered": 87838,
-    "turns offered": 277150,
+    "turns offered": 277456,
 }
 
 

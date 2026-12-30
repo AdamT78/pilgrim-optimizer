@@ -41,6 +41,7 @@ MARKED = {
     "test_board_narrowing.py::test_the_hire_and_its_payment_are_what_settle_the_last_ambiguity",
     "test_board_narrowing.py::test_the_steps_of_an_ordination_separate_the_turns_the_kind_could_not",
     "test_board_narrowing.py::test_a_turn_the_board_holds_walks_only_with_a_building_the_seat_has_in_hand",
+    "test_board_narrowing.py::test_the_cloisters_figure_given_back_is_a_plain_sow_said_twice",
     "test_board_offer_sheet.py::test_every_offer_has_a_walk_a_player_could_have_taken",
     "test_board_offer_sheet.py::test_a_question_that_may_be_answered_none_has_none_among_its_live_values",
     "test_board_offer_sheet.py::test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_building",

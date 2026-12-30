@@ -206,42 +206,63 @@ MID_TURN = """() => ({
 })"""
 
 
-#: WHETHER THE SOW IS WAITING TO BE TOLD IT IS OVER, which only the live board can answer.
+#: WHICH TILE TO PRESS TO END A CLOISTERS SOW AS THE SOW IT WAS, which only the live board can
+#: answer. A position, or null where there is nothing of the kind to press.
 #:
-#: A sow may end where it stands wherever turns of its own finish there, and where the way onward
-#: is still open to this seat the board does not cross by itself: it offers the confirm and says
-#: so -- "Use Cloisters, or confirm the sow". The offer carries no such thing. It says where the
-#: sow goes, not whether the board will ask to be released from it, because that depends on what
-#: the SEAT holds and the offer is about the turn.
-SOW_STILL_OFFERED = """() => (S.phase === GEO.sowPhase
-  && typeof sowRefusable === 'function' && sowRefusable())"""
+#: A seat with the Cloisters in hand sows one tile further and then picks one figure back up --
+#: ruled 30 December 2026, and no confirm is part of it. Where the extra figure has one place to
+#: go the board puts it down; where it has two the player does, and any of them will serve a
+#: turn that skips nothing. Then the figure to pick up is the one just put down, which the board
+#: knows as the step back to where the plain sow ended. The offer carries none of this. It says
+#: where the sow goes, not what the SEAT holds, and the offer is about the turn.
+EXTRA_FIGURE_TO_PRESS = """() => {
+  if (S.hand.length) return null;
+  if (typeof WALK === 'undefined' || !WALK || WALK.at === null) return null;
+  const node = sowNode(), lit = sowLit(node);
+  if (node.decision === 'route') return lit.length ? lit[0] : null;
+  if (node.decision !== 'omit') return null;
+  for (const pos of lit) if (sowWithoutTheExtra(WALK.at, pos) !== null) return pos;
+  return null;
+}"""
 
 
 def release_the_sow(page, said: dict, *, beat: int = 450) -> dict | None:
-    """Tell a sow that is waiting that it is over, before a press that is not one of its own.
+    """End a Cloisters sow as the sow it was, before a press that is not one of the sow's own.
 
     IT WAS REPORTED AS THE BOARD MAKING A TURN NOBODY ASKED FOR. A seat holding the Cloisters
-    reaches the end of its sow and is offered two things: confirm, or step over one more tile. A
-    person presses confirm. This pressed the duty action instead, the board read it as that step
-    -- a running walk owns the board, whatever phase the strip says -- and the turn walked off
-    into a Cloisters sow. The board was right and the gesture was missing.
+    reaches the end of its sow with the board still asking something of it, and this pressed the
+    duty action -- which the board read as a step of the walk, because a running walk owns the
+    board whatever phase the strip says.
 
-    AND EVERY TURN THAT GETS THIS FAR WANTS THE SOW ENDED. A sow that steps over a tile is a
-    Cloisters sow, `given_up` says so, and `presses_for` refuses those outright -- so any turn
-    being pressed here is one whose sow finishes where its own route finishes.
+    THE GESTURE IS THE PLAYER'S AND IT IS NOT A CONFIRM ANY MORE. The Cloisters puts one figure
+    more down and one comes back; a person who wants a turn that skips nothing picks up the one
+    just put down. So this presses what the board says to press, at most twice: the extra figure
+    down where it has more than one place to go, and that same figure back up.
 
-    ASKED OF THE BOARD AND NOT WORKED OUT, for the reason this whole tool exists: whether the
-    board is waiting is the board's own answer, and a player holding a second opinion about it
+    AND EVERY TURN THAT GETS THIS FAR WANTS THE SOW ENDED THAT WAY. A sow that steps over a tile
+    is a Cloisters sow, `given_up` says so, and `presses_for` refuses those outright -- so any
+    turn being pressed here is one whose sow finishes where its own route finishes.
+
+    ASKED OF THE BOARD AND NOT WORKED OUT, for the reason this whole tool exists: what the board
+    is waiting for is the board's own answer, and a player holding a second opinion about it
     would be the thing it is here to catch.
     """
     if said.get("press") == "sow":
         return None
-    if not page.evaluate(SOW_STILL_OFFERED):
+    pressed, trouble = [], None
+    for _ in range(2):
+        at = page.evaluate(EXTRA_FIGURE_TO_PRESS)
+        if at is None:
+            break
+        pressed.append(at)
+        trouble = press(page, {"press": "sow", "at": at})
+        page.wait_for_timeout(beat)
+        if trouble:
+            break
+    if not pressed:
         return None
-    trouble = press(page, {"press": "confirm"})
-    page.wait_for_timeout(beat)
-    return {"press": {"press": "confirm", "ends": "sow"}, "trouble": trouble,
-            "board": page.evaluate(MID_TURN)}
+    return {"press": {"press": "sow", "at": pressed[-1], "ends": "sow", "walked": pressed},
+            "trouble": trouble, "board": page.evaluate(MID_TURN)}
 
 
 def play(page, presses: list[dict], *, beat: int = 450) -> dict:
@@ -253,8 +274,9 @@ def play(page, presses: list[dict], *, beat: int = 450) -> dict:
     """
     done, deferred = [], []
     for said in list(presses):
-        # AND A SOW WAITING TO BE RELEASED IS RELEASED FIRST. See release_the_sow: the board asks
-        # to be let out of a sow it may end, and until it is, every press belongs to the walk.
+        # AND A SOW STILL ASKING FOR A FIGURE IS ANSWERED FIRST. See release_the_sow: a Cloisters
+        # sow is not over until one figure has come back, and until then every press belongs
+        # to the walk.
         released = release_the_sow(page, said, beat=beat)
         if released is not None:
             done.append(released)
