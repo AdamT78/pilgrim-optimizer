@@ -22,18 +22,20 @@ class _Board:
 
     NOT A BROWSER AND NOT PRETENDING TO BE. Which element carries a gesture needs a page, and
     that is exercised by running the tool. What is held here is the ORDER the presses go in --
-    that a sow waiting to be released is released before the press that is not one of its own --
-    which is orchestration and needs no page at all.
+    that a sow still asking for a figure is answered before the press that is not one of its own
+    -- which is orchestration and needs no page at all.
+
+    `waiting` IS WHAT THE BOARD SAYS TO PRESS, each time it is asked: a position, or None.
     """
 
-    def __init__(self, waiting: list[bool]) -> None:
+    def __init__(self, waiting: list) -> None:
         self.waiting = list(waiting)
         self.pressed: list[str] = []
         self.trouble: dict[str, str] = {}
 
     def evaluate(self, script, arg=None):
-        if script is driving.SOW_STILL_OFFERED:
-            return self.waiting.pop(0) if self.waiting else False
+        if script is driving.EXTRA_FIGURE_TO_PRESS:
+            return self.waiting.pop(0) if self.waiting else None
         if script is driving.MID_TURN:
             return {"phase": "sow", "line": None}
         for kind, how in driving.WHERE.items():
@@ -58,57 +60,81 @@ def _offer(ident="a turn", **answers):
     return {"decision_id": ident, "answers": said}
 
 
-def test_a_sow_waiting_to_be_released_is_released_before_the_press_that_is_not_its_own() -> None:
-    """A seat holding the Cloisters is offered two things at the end of its sow, and a person
-    presses confirm.
+def test_a_cloisters_sow_gives_its_extra_figure_back_before_the_press_that_is_not_its_own() -> None:
+    """A seat holding the Cloisters has one figure too many down at the end of its sow, and a
+    person who wants a turn that skips nothing picks that figure back up.
 
     IT WAS REPORTED AS THE BOARD MAKING A TURN NOBODY ASKED FOR. The player pressed the duty
-    action instead, the board read it as the step over one more tile -- a running walk owns the
-    board, whatever the phase strip says -- and the turn walked off into a Cloisters sow. The
-    board was right and the gesture was missing.
+    action instead, the board read it as a step of the walk -- a running walk owns the board,
+    whatever the phase strip says -- and the turn walked off into a Cloisters sow. The board was
+    right and the gesture was missing.
 
-    Falsify: press on without releasing it; release before a press of the sow's own, which would
-    end the walk halfway; release where the board is not waiting, which would send the turn.
+    THE GESTURE WAS A CONFIRM AND IS A PRESS ON A TILE. Ruled 30 December 2026: the Cloisters
+    sows one further and one figure comes back, with no confirm in it.
+
+    Falsify: press on without it; give a figure back before a press of the sow's own, which
+    would end the walk halfway; press a tile where the board names none, which would be a step
+    nobody took.
     """
-    board = _Board(waiting=[True])
+    board = _Board(waiting=[2])
     said = driving.play(board, [{"press": "sow", "at": 0}, {"press": "sow", "at": 1},
                                 {"press": "action", "tile": 4, "resolution": "produce_wheat"}],
                         beat=0)
 
-    assert board.pressed == ["sow", "sow", "confirm", "action"], (
-        "the sow was not told it was over before the duty was pressed: %s" % (board.pressed,))
+    assert board.pressed == ["sow", "sow", "sow", "action"], (
+        "the extra figure was not given back before the duty was pressed: %s" % (board.pressed,))
     assert [one["press"].get("ends") for one in said["pressed"]] == [None, None, "sow", None], (
-        "the release is not reported as its own press: %s" % (said["pressed"],))
+        "giving the figure back is not reported as its own press: %s" % (said["pressed"],))
+    assert said["pressed"][2]["press"]["walked"] == [2], said["pressed"][2]
     assert said["trouble"] is None and said["stopped_at"] is None, (
-        "releasing the sow was reported as a fault: %s" % (said,))
+        "ending the sow was reported as a fault: %s" % (said,))
 
 
-def test_a_sow_that_is_not_waiting_is_not_confirmed_at_all() -> None:
-    """The board crosses by itself wherever nobody can carry the sow further, and a confirm
-    pressed there would send the turn with its duty unchosen."""
-    board = _Board(waiting=[False, False])
+def test_a_figure_with_two_places_to_go_is_put_down_and_then_given_back() -> None:
+    """Where the Cloisters' figure has more than one place to go the board does not put it down,
+    so the player does -- and then picks it up, which is two presses the board names one at a
+    time.
+
+    Falsify: stop after the first; go on pressing while the board still names a tile.
+    """
+    board = _Board(waiting=[4, 4, 4])
+    said = driving.play(board, [{"press": "action", "tile": 4, "resolution": "produce_wheat"}],
+                        beat=0)
+
+    assert board.pressed == ["sow", "sow", "action"], (
+        "the figure was not put down and then given back: %s" % (board.pressed,))
+    assert said["pressed"][0]["press"]["walked"] == [4, 4], said["pressed"][0]
+
+
+def test_a_sow_that_asks_for_no_figure_is_left_alone() -> None:
+    """The board crosses by itself wherever nobody can carry the sow further, and a tile pressed
+    there would be a step of a sow that is over."""
+    board = _Board(waiting=[None, None])
     driving.play(board, [{"press": "sow", "at": 0},
                          {"press": "action", "tile": 4, "resolution": "produce_wheat"},
                          {"press": "confirm"}], beat=0)
 
     assert board.pressed == ["sow", "action", "confirm"], (
-        "a sow nobody was waiting on was confirmed anyway: %s" % (board.pressed,))
+        "a sow that asked for nothing was pressed on anyway: %s" % (board.pressed,))
 
 
-def test_a_release_that_finds_no_confirm_stops_the_turn_where_it_stands() -> None:
-    """The board said it was waiting and then had nothing to press, which is a fault about the
+def test_a_figure_that_cannot_be_given_back_stops_the_turn_where_it_stands() -> None:
+    """The board named a tile and then had nothing there to press, which is a fault about the
     board and not something to walk past."""
-    board = _Board(waiting=[True])
-    board.trouble["confirm"] = "no control: nothing to confirm"
+    board = _Board(waiting=[2, 2])
+    board.trouble["sow"] = "no cell for position 2 (east)"
     said = driving.play(board, [{"press": "action", "tile": 4, "resolution": "produce_wheat"}],
                         beat=0)
 
     assert "action" not in board.pressed, (
         "the turn was pressed on over a sow it could not get out of: %s" % (board.pressed,))
-    assert set(board.pressed) == {"confirm"}, (
-        "something other than the release was pressed: %s" % (board.pressed,))
-    assert said["trouble"] == "no control: nothing to confirm", (
-        "a release that found nothing was not reported: %s" % (said,))
+    assert set(board.pressed) == {"sow"}, (
+        "something other than the one press was made: %s" % (board.pressed,))
+    assert said["trouble"] == "no cell for position 2 (east)", (
+        "a press that found nothing was not reported: %s" % (said,))
+    assert said["stopped_at"]["walked"] == [2], (
+        "the board was asked for another tile after a press that found nothing: %s"
+        % (said["stopped_at"],))
 
 
 def test_a_turn_is_sown_before_it_is_acted_on_and_confirmed_last() -> None:

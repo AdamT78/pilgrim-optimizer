@@ -1708,6 +1708,53 @@ def test_the_bank_spent_on_a_fee_position_is_the_trade_its_note_describes():
         "the seat that hired the Infirmary has no turn left to take at all")
 
 
+def test_the_kogge_and_cloisters_position_offers_the_sows_its_note_describes():
+    """Falsified by a position whose note describes sows the engine no longer offers there.
+
+    THE NOTE NAMES TWO BUILDINGS AND SAYS THEY WORK IN ONE SOW. So the turns on offer have to
+    hold all four kinds: a plain sow, one only the Kogge carries, one only the Cloisters
+    carries, and one that needs both -- a City spoke against the flow, and a tile stepped over
+    on the way. A building edited off the board, or the acolytes moved out of the City, and
+    the row would go on promising a pair that is not there.
+
+    READ OFF THE TURNS' OWN NAMES, which is the one place the engine says what carried a sow.
+    All four counts must be above nought, so a name spelled another way is a failure here and
+    not a guard that stopped looking.
+
+    Falsify: take either building off the seat's board; stand the acolytes on a duty tile.
+    """
+    import collections
+
+    from pilgrim.io import scenarios
+    from pilgrim.model.actions import FullTurnAction, action_id
+    from pilgrim.rules.transition import legal_actions
+    from tools.board_server import positions
+
+    one = positions.the("kogge_and_cloisters")
+    loaded = scenarios.load_scenario(one.path)
+    state, config = loaded.state, loaded.config
+    seat = state.player_state(state.active_player)
+    assert seat.workforce.mancala[0] == 2 and sum(seat.workforce.mancala) == 2, (
+        "the note says two acolytes in the City and the seat's stand at %s"
+        % (seat.workforce.mancala,))
+
+    carried: collections.Counter = collections.Counter()
+    for turn in legal_actions(state, config):
+        if not isinstance(turn, FullTurnAction):
+            continue
+        named = action_id(turn)
+        kogge = ":sow_route_building:kogge:" in named
+        cloisters = (":sow_route_building:cloisters:" in named
+                     or ":secondary_building:cloisters:" in named)
+        carried[kogge, cloisters] += 1
+    for kogge, cloisters, said in ((False, False, "a plain sow"),
+                                   (True, False, "a sow only the Kogge carries"),
+                                   (False, True, "a sow only the Cloisters carries"),
+                                   (True, True, "a sow that needs both")):
+        assert carried[kogge, cloisters] > 0, (
+            "the position offers no turn with %s: %s" % (said, dict(carried)))
+
+
 def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
     """Falsified by a board whose named building has not been dealt yet.
 

@@ -2273,6 +2273,14 @@ Action Selection with the recording still asking a question, and every press aft
 the next step of a sow that was over. Whatever ends a sow has to put the walk down — `declineSkip`
 and the crossing both do, and the one that did not was the bug.
 
+**Since 30 December 2026 the Cloisters has no confirm, and `declineSkip` is gone.** The designer
+ruled it one rule: the sow goes one tile further, and then one of the figures sown is picked up
+— the last one for a turn that skips nothing. So the seat that could continue always does, the
+sentence "Use Cloisters, or confirm the sow" is no longer on the page, and what ends such a sow
+is the pick-up: an earlier figure lands on the recorded leaf, the last one on the plain sow's own
+end. The crossing still puts the walk down for a seat with nothing lit to continue onto. See
+"The Cloisters is one rule" in `ui/board_v2/docs/buildings_brief.md`.
+
 **A fact the engine publishes with a position is a fact about that position.** Each ordination
 step's refusal, each seat's stocks, each lack: all true when the turn opens and none of them true
 for the rest of it. Read one as an answer about the turn and the board will refuse a press the

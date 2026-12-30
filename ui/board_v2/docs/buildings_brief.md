@@ -1497,20 +1497,19 @@ hire whose fee is a question: answer it after the action is chosen and the line 
 over a mark that stayed grey and took no press. The press drew its two panels and did not sweep
 the marks. A Kogge hired, a Tithe chosen and the fee then answered in silver could not be sent.
 
-**PRESSED, AND NOT BUILT HERE.**
+**PRESSED, AND NOT BUILT HERE.** All three are closed -- see 8 below.
 
-- **The board takes the Cloisters' extra step for the player**, owned or hired. `forcedStep`
-  refuses a lonely step only where the fold wrote `skip`; `declinableSkip` has a second reason
-  and `forcedStep` does not read it. So the acolyte is placed one tile further without a press,
-  and for an owner the plain sow's own turns -- Give Alms paid on the tile it stopped at -- cannot
-  be reached. On main, with an owned Cloisters.
-- **And the question that follows offers a confirm that answers nothing.** The line reads `Pick
-  up one of your Acolytes -- or confirm, the sow is complete` because the `omit` node "ends turns
-  of its own": its ids are the Cloisters turns still to be told apart. Confirming leaves both
-  figures on the board; the turn can still be made and commits correctly.
-- **After the action is confirmed the board believes it is before the sow.** A new position puts
-  `S.lifted` back, so while the line reads `Confirm End of Turn` a card whose window is the first
-  shows a lit hire mark. A press there no longer outlives the turn.
+- **The board takes the Cloisters' extra step for the player**, owned or hired. *Ruled to be
+  the design, 30 December 2026: the Cloisters always sows one tile further.* What was wrong
+  was the other half -- that the plain sow's own turns could not then be reached.
+- **And the question that follows offers a confirm that answers nothing.** The line read `Pick
+  up one of your Acolytes -- or confirm, the sow is complete`, and confirming left a figure too
+  many on the board. *The confirm is gone.*
+- **After the action is confirmed the board believes it is before the sow**, so a card whose
+  window is the first shows a lit hire mark at `Confirm End of Turn`. *Pressed again on
+  30 December 2026 and not reproduced:* the Guild's mark is lit there, which is its rule, and
+  the Cloisters' and the Infirmary's are grey. A hire is a step now and the engine offers none
+  of those once the action is taken.
 - **A Kogge's spoke the Wagon Yard would free stayed lit without the Kogge pressed**, because the
   walk's rule asked what the turn pays for. Closed in 6a below.
 - **A hire is put down when another action is chosen, and not when a Tithe is.** An Infirmary
@@ -1758,7 +1757,77 @@ Left alone, the same seat ordains once: `Ordination (DV 1) -- Ordain (1/1) · co
 **AND WHAT THIS DOES NOT DO.** The whole turn that hires as it goes is still the engine's, for a
 search and for the recordings; taking it out of `legal_actions` is a change to every corpus
 figure in the tree and is not proposed here. A status text for a building paid for and not used
-is the designer's to word. The Cloisters findings under 5 above stand as they were.
+is the designer's to word.
+
+**8. The Cloisters is one rule. DONE, 30 December 2026.** The designer's words: "with cloister
+players sow the N acolytes + 1 and then choose and pick up one acolyte of the ones sown. A
+player owning cloister would just pick up the acolyte from the latest placement (i.e., thereby
+removing the extra +1)." And, asked whether a confirm is needed anywhere in it: no -- a sow
+without the Cloisters has none, and Redo turn is the way back.
+
+Three things were pressed on main and each was wrong:
+
+- **Two ways for one building to work.** Where the extra figure had one place to go the board
+  put it down unasked; where it had two it stopped and said `Use Cloisters, or confirm the sow`,
+  and the confirm ended the sow as a plain one.
+- **A confirm with a figure too many standing.** The pick-up read `-- or confirm, the sow is
+  complete` beside a lit confirm, which went on to the action with N+1 figures on the board and
+  left which one came off to the duty then chosen.
+- **The last figure picked up was not a plain turn.** One acolyte on Construct, an owned
+  Cloisters: pick the figure on Ordination back up, stand on Give Alms, press it -- `Alms is
+  not something this turn can do`. The engine spells that press as a Cloisters turn of its own
+  and offers fewer of them than the plain sow has.
+
+Now:
+
+1. **With the Cloisters in hand the sow goes one tile further.** Put down for the player where
+   there is one place; where there are two the line reads `Cloisters: put one more down where
+   the sow may continue` and the player chooses, like any step. No confirm.
+2. **`Pick up one Acolyte from the sown path`**, with every sown figure lit and the confirm
+   grey. The sow is not over, and no hire's moment has come, until one is picked up.
+3. **An earlier figure skips its tile. The last one is the plain sow** -- the walk is put down
+   where the plain sow ended and the turn sent is the plain one.
+
+**What the last rests on, measured and pinned** in `tests/test_board_narrowing.py`: over both
+corpora every Cloisters turn that gives back the tile it just stepped onto has a plain turn
+beside it saying the same in every other answer, and wherever a Cloisters walk leaves a plain
+sow's end the engine offers some turn that gives the extra tile back -- so the figure can
+always be picked up again, and nothing is left out by sending the plain sow for it.
+
+**In the page:** `declinableSkip` and `declineSkip` are gone, and `cloistersHeldNow` with them
+-- the sow's end asks what is LIT, not who holds what, which is also right for a Cloisters
+held and not usable. `sowWithoutTheExtra` is the one new function. The recorder writes a way
+past only onto a relocation, so the confirm in Sowing is a relocation's and nothing else's.
+
+**The turn player** ended a holder's sow with the confirm; it picks the extra figure back up
+now, asked of the board which tile that is (`tools/turn_player/driving.py`).
+
+**Guards.** Three came out with the confirm they guarded -- the declinable skip, the turn
+player's question about a waiting sow, and the Cloisters' sow as it was driven -- and one
+stands where they stood, driving the rule end to end with the turn player's own question:
+`test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back`.
+
+**Kogge and Cloisters in one sow** work together and are pressed below: the Kogge changes where
+the sow may go, the Cloisters adds a figure at its end. **A position, asked for:** `Open a
+position` -> `A Kogge and a Cloisters`, `positions/kogge_and_cloisters_on_a_full_board.json` --
+both owned, two acolytes in the City.
+
+| Pressed | What the board did |
+| --- | --- |
+| Cloisters owned, one acolyte on Construct: lift it | figures on Give Alms and Ordination, `Pick up one Acolyte from the sown path`, confirm grey |
+| ...pick up Give Alms | the acolyte stands on Ordination; Ordain twice is on offer |
+| ...pick up Ordination instead | the acolyte stands on Give Alms; `Alms (DV 2) -- spend up to 2 (0/2)` |
+| ...press Confirm, or another tile, at the pick-up | nothing |
+| Cloisters on the market, not hired | the sow ends itself on Give Alms, as it did |
+| ...hired on its card first | wheat 3 to 2 at the press, then as an owner |
+| Kogge and Cloisters owned, one in the City: Build Roads | `Cloisters: put one more down where the sow may continue`, with the City and Construct lit |
+| ...Construct, then pick up Build Roads | the acolyte stands on Construct; its Tithe is taken and the turn sent |
+| ...the City, then pick up the City | the plain Kogge turn on Build Roads |
+| Both owned, two in the City: Build Roads, Construct | a figure on Give Alms as well; pick up Build Roads and Give Alms takes its alms |
+
+**Reported, not changed.** The engine offers a Cloisters turn for a sow that skips nothing --
+the building marked used, the board the same as the plain sow's. The board no longer sends
+one. Whether the engine should offer it at all is the engine's question.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes

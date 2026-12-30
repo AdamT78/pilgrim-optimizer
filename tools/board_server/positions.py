@@ -192,6 +192,18 @@ THE_POSITIONS: tuple[Position, ...] = (
         "-- the Bank's one use this turn -- so no Ordain can be paid for afterwards and only "
         "the Tithe is left. Leave the Infirmary alone and the Bank's silver pays for one Ordain.",
         file="bank_spent_on_a_fee_on_a_full_board.json", shows="bank"),
+    # TWO BUILDINGS THAT BOTH CHANGE A SOW, IN ONE HAND. The Kogge changes where the sow may go
+    # and the Cloisters adds a figure at the end and takes one back, so the two do not depend
+    # on each other and the position is for seeing that they do not get in each other's way.
+    # Asked for on 30 December 2026, with the Cloisters made one rule.
+    Position(
+        "kogge_and_cloisters", "A Kogge and a Cloisters",
+        "The seat to act owns a Kogge and a Cloisters and has two acolytes in the City. The "
+        "Kogge lights Build Roads and Allocation from the City as well as Produce and Give "
+        "Alms. When the second acolyte is down the Cloisters puts one figure more a tile "
+        "further, and you pick one up from the sown path: an earlier one to skip its tile, the "
+        "last one for a turn that skips nothing.",
+        file="kogge_and_cloisters_on_a_full_board.json", shows="kogge"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "

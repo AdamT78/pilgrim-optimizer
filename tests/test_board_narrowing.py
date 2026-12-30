@@ -918,3 +918,78 @@ def test_a_turn_the_board_holds_walks_only_with_a_building_the_seat_has_in_hand(
         ("refused", True): 455,
         "held and leaves a tile out": 2062,
     }, dict(counted)
+
+
+@pytest.mark.corpus_pin
+def test_the_cloisters_figure_given_back_is_a_plain_sow_said_twice() -> None:
+    """Falsified by a Cloisters turn that skips nothing and has no plain turn beside it.
+
+    THE CLOISTERS IS ONE RULE ON THE BOARD: the sow goes one tile further and one of the figures
+    sown is picked up -- ruled 30 December 2026. An earlier figure skips its tile. The last one,
+    the figure the Cloisters added, skips nothing, and the board sends the plain sow for it:
+    the walk is put down where the plain sow ended.
+
+    THE ENGINE SPELLS THAT PRESS AS A CLOISTERS TURN OF ITS OWN, and the board never sends one.
+    That is only right while such a turn leaves nothing out -- while every turn that gives back
+    the tile it just stepped onto has a plain turn beside it saying the same in every other
+    answer. Pressed before this was built, it was a seat stood on Give Alms and refused the
+    alms: the engine keeps the plain spelling alone for some actions.
+
+    AND THE FIGURE CAN ALWAYS BE GIVEN BACK, which is the other half. The board lights the
+    tiles the recorded tree lights, so "pick the last one up" is on offer only where the engine
+    offers some turn that does. Wherever a Cloisters walk leaves the end of a plain sow, giving
+    its extra tile back is among its turns.
+
+    BOTH ARE THE ENGINE'S TO KEEP AND THIS LANE'S TO WATCH, over every turn the board holds.
+
+    Falsify: count a turn that skips an earlier tile as one that gives the extra back; ask for a
+    twin on the full route rather than the route without its last step.
+    """
+    import collections
+
+    def rest(said):
+        return json.dumps({q: said[q] for q in said if q != "walk"}, sort_keys=True, default=list)
+
+    counted: collections.Counter = collections.Counter()
+    for path in CORPORA:
+        scenario = load_scenario(path)
+        held = [one for one in capture_answers(scenario.state, scenario.config)["offers"]
+                if not _hires_as_it_goes(one["answers"])]
+        plain: dict = collections.defaultdict(set)
+        given: dict = collections.defaultdict(set)
+        for one in held:
+            walk = one["answers"]["walk"]
+            for route in walk["paths"]:
+                if walk["given_up"] is None:
+                    plain[tuple(route)].add(rest(one["answers"]))
+                else:
+                    given[tuple(route)].add(walk["given_up"])
+        for one in held:
+            walk = one["answers"]["walk"]
+            if walk["given_up"] is None:
+                continue
+            back = [route for route in walk["paths"] if route[-1] == walk["given_up"]]
+            if not back:
+                counted["turns that skip an earlier tile"] += 1
+                continue
+            counted["turns that give the extra tile back"] += 1
+            assert any(rest(one["answers"]) in plain.get(tuple(route[:-1]), ()) for route in back), (
+                "%s: a Cloisters turn skips nothing and no plain turn says the same, so the "
+                "board, sending the plain sow, would leave it out: %s" % (path, one["id"]))
+        for route, tiles in given.items():
+            if route[:-1] not in plain:
+                counted["walks from a step no plain sow ends at"] += 1
+                continue
+            counted["walks from a plain sow's end"] += 1
+            assert route[-1] in tiles, (
+                "%s: the Cloisters walk %s leaves a plain sow's end and no turn gives its extra "
+                "tile back, so the figure could not be picked up again" % (path, list(route)))
+    assert dict(counted) == {
+        "turns that skip an earlier tile": 1381,
+        "turns that give the extra tile back": 681,
+        "walks from a plain sow's end": 91,
+        # AND FOUR WHERE THE EXTRA TILE IS THE ONLY WAY TO A TURN AT ALL: a sow whose own last
+        # step is into the City, where no duty can be chosen. There is no plain sow to go back
+        # to there, and the board follows the recorded step.
+        "walks from a step no plain sow ends at": 4,
+    }, dict(counted)
