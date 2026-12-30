@@ -41,6 +41,19 @@ ORDINATION_REFUSALS: tuple[str, str, str] = (
     ORDINATION_ABBEY_EMPTY,
 )
 
+#: Why ONE MORE step cannot be added to an ordination already under way. A different question
+#: from the three above, which are asked before anything is taken: these are what the steps
+#: already taken have used up. "No wheat" to a seat that has just paid a wheat for the step
+#: before is the wrong sentence -- it had some, and it went.
+ORDINATION_WHEAT_SPENT = "wheat_spent"
+ORDINATION_DUTY_VALUE_SPENT = "duty_value_spent"
+ORDINATION_FURTHER_STEP_REFUSALS: tuple[str, ...] = (
+    ORDINATION_WHEAT_SPENT,
+    ORDINATION_DUTY_VALUE_SPENT,
+    ORDINATION_VILLAGE_EMPTY,
+    ORDINATION_ABBEY_EMPTY,
+)
+
 
 def ordination_step_refusal(
     player_state: PlayerState,

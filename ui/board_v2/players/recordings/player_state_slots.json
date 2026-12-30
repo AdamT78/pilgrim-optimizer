@@ -144,6 +144,10 @@
         "ordain": null,
         "mission": null
       },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market"
+      },
       "alms_position": 0,
       "alms_table_acolytes": 0,
       "score": {
@@ -186,6 +190,13 @@
       "ordination": {
         "ordain": "no_wheat",
         "mission": "no_wheat"
+      },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market",
+        "give_alms_paid": "nothing_to_give",
+        "give_alms_donate_building": "no_building_to_donate",
+        "ordination": "no_wheat"
       },
       "alms_position": 0,
       "alms_table_acolytes": 0,

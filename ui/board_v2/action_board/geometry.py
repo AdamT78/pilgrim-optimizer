@@ -1430,6 +1430,43 @@ SOW_PHASE = "sow"
 # where the cards and the icon lab read it, and it is going onto the duty action images. The one
 # piece the hover carried that is neither an instruction nor a name -- WHY a tile cannot be
 # pressed -- has no home on the board today, and belongs beside the tile rather than above it.
+# WHY A DUTY ACTION IS GREY, WHICH THE ENGINE NAMES AND THIS WORDS.
+#
+# KEYED BY THE ENGINE'S OWN NAMES: pilgrim/rules/duties.py's DUTY_ACTION_REFUSALS and the two
+# lists in pilgrim/rules/ordination.py. The board can see that no turn on offer takes an action;
+# it cannot see which lack stopped it, and "nobody to relocate", "no building to give" and "no
+# stone" are answers a player acts on differently. tests/ holds the two sets of names to one
+# another, so a cause added to the engine without a sentence here is a failure there and not a
+# player reading the safety net.
+#
+# ONE VOICE, RULED 30 DECEMBER 2026: the sentence names what is missing and stops. No action
+# name in front of it -- it is said in answer to a press on that action's own grey picture --
+# and no advice behind it: "take a Tithe" is not true on Taxation, which carries none, and
+# naming a building that might help is a promise this line cannot check.
+#
+# TWO ARE THE TILE'S AND THE REST ARE THE SEAT'S. A seat outnumbered where it stands owes a
+# silver to act there. The first sentence is for a seat with none; the second for a seat whose
+# silver was going to be the action's own -- its alms, or a Bank's stand-in for a wheat -- and
+# "no silver" would be untrue of a seat looking at one.
+REFUSALS = {
+    "outnumbered_no_silver": "Outnumbered here, and no silver to pay the cost",
+    "outnumbered_leaves_too_little":
+        "Outnumbered here, and not enough silver for the cost and the action",
+    "nobody_to_relocate": "No Acolyte in your Abbey or on a Special Activity to relocate",
+    "no_building_to_donate": "No building of your own to donate",
+    "no_free_slot": "No free building slot on your board",
+    "nothing_in_market": "No building in the market to construct",
+    "not_enough_stone": "Not enough stone for any building in the market",
+    "nothing_to_give": "No silver or wheat to give",
+    "no_wheat": "No wheat to pay for it",
+    "village_empty": "No serf in your Village to ordain",
+    "abbey_empty": "No Acolyte in your Abbey to send on a Mission",
+    # AND THE TWO FOR AN ORDINATION ALREADY UNDER WAY, where "no wheat" would be untrue of a
+    # seat that has just paid one: what the steps already pressed have used up.
+    "wheat_spent": "No wheat left for another step",
+    "duty_value_spent": "No duty value left for another step",
+}
+
 LINES = {
     # NO "inHand" ANY MORE, AND THE REASON IS THAT NOBODY SAYS IT.
     #
@@ -1468,14 +1505,6 @@ LINES = {
     # every one of those is answered, several of the engine's turns still match what has
     # been said and there is nothing to send. Without this the confirm simply sat dark and
     # the board gave no reason.
-    # AND THE ONE REFUSAL THE BOARD COULD SEE AND HAD NO WORDS FOR. A seat in MINORITY on a tile
-    # it is standing on owes one silver to act there -- duty_value_and_silver_cost -- and a seat
-    # holding none is refused by the engine, which simply stops offering those turns. The board
-    # drew the absence and said nothing, and it was reported as duty actions that could not be
-    # selected. The Tithe is named because it is what the tile still offers: the minority cost
-    # gates the duty's own actions and the tithe branch sits outside it.
-    "dutyOutnumbered": "Outnumbered where your Acolytes stand, and no Silver to pay the "
-                       "cost \u2014 take a Tithe",
     "turnStillOpen": "Something in this turn is still to be chosen",
     # AND WHICH SOMETHING, BY NAME. The line above was the whole answer while the board could not
     # say which question was holding it up; since step 5c it names them, with the server's own
@@ -1535,18 +1564,13 @@ LINES = {
     # had missed.
     "cannotBuild": "%s is not a building this turn can put up",
     "cannotDonate": "%s is not a building this turn can donate",
-    # AND WHY AN ORDINATION STEP IS GREY, WHICH THE ENGINE NAMES AND THIS WORDS. The board can
-    # see that no turn on offer takes one; it cannot see WHICH lack stopped it, and an empty
-    # Village, an empty Abbey and an empty purse are three different answers a player can act
-    # on differently. `ordination_step_refusal` publishes the name, these are the sentences, and
-    # the key a served game sends that this board has no wording for falls back to the one
-    # below -- which is true of every refusal and says nothing it does not know.
-    "ordainNoWheat": "%s costs 1 wheat and you have none",
-    "ordainVillageEmpty": "%s needs a serf in your Village, and there is none",
-    "ordainAbbeyEmpty": "%s needs an Acolyte in your Abbey, and there is none",
-    # AND THE SENTENCE FOR A REFUSAL WITH NO WORDING AND FOR ONE THE OFFERS ALONE CAN SEE. A
-    # duty value already spent is the second of those: the engine refused nothing, the turns
-    # left simply do not take another step, and that is the whole of what the board may say.
+    # AND THE SENTENCE FOR A CLOSED DUTY ACTION THE ENGINE GAVE NO NAME TO. A SAFETY NET AND
+    # NOT A LINE ANYBODY SHOULD READ: every cause the engine knows has a sentence of its own in
+    # REFUSALS below, and tests/ walks every saved position to hold that no action there is
+    # closed without one. It stays for the cause nobody has named yet, because the other two
+    # things a board could do with one are to say nothing and to say something untrue. Ruled
+    # 30 December 2026, after it was read from a game as "Allocation is not something this turn
+    # can do" -- true, and of no use to the player it was said to.
     "ordainNotNow": "%s is not something this turn can do",
     # AND WHEN A DECISION WENT AND NOTHING CAME BACK. The board holds the door while one is
     # in flight; this is what it says when it stops waiting, so a game that would have
@@ -2085,6 +2109,7 @@ def as_dict() -> dict:
         # AND WHICH ARE PAID WITH ON THE COUNTERS, carried the same way and for the same reason.
         "counterBuildings": list(COUNTER_BUILDINGS),
         "lines": dict(LINES),
+        "refusals": dict(REFUSALS),
     }
 
 

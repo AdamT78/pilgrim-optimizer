@@ -510,6 +510,9 @@ def _the_readings(tmpl) -> str:
     """
     return "\n".join([
         "var READING = {}, READING_ASKING = {};",
+        # AND WHERE THE SEAT STANDS, which is forgotten with them. See
+        # test_a_new_position_forgets_every_reading_taken_about_the_last_one.
+        "var STANDING = {}, STANDING_ASKING = {}, STANDING_FOR = 0;",
         _function(tmpl, "readingFor"),
         _function(tmpl, "forgetTheReadings"),
         # PUT IN BY HAND AND KEYED THE WAY THE PAGE KEYS IT, so a harness cannot hold a reading
@@ -777,13 +780,32 @@ def _ord_refused(tmpl) -> str:
     pressing a box is and is lifted rather than stubbed. With no seats payload there is no
     published lack -- the board before a position arrives -- so nothing is refused and every
     harness whose subject is something else answers exactly as it did.
+
+    THE QUESTION IS `boxClosure`, WHICH EVERY DUTY'S GREY AND SENTENCE NOW ASK, and it is lifted
+    with the three things it reads: what the seat holds, what the tile says, and the
+    ordination's row. What it reads of the BOARD -- the offers, and where the seat stands -- is
+    each harness's to say, and one that says nothing is a board the seat stands nowhere on with
+    no reading taken, which is where the seat's own holdings answer alone.
     """
     return "\n".join([
         "if (typeof SEATS === 'undefined') var SEATS = null;",
         "var SAID_NOTE = null;",
         "if (typeof note === 'undefined') var note = function(what){ SAID_NOTE = what; };",
-        _function(tmpl, "ordLackSaid"),
+        "if (typeof STANDING === 'undefined') var STANDING = {};",
+        "if (typeof standingAt === 'undefined') var standingAt = function(){ return null; };",
+        "if (typeof takeable === 'undefined') var takeable = function(){ return false; };",
+        "if (typeof offeredNow === 'undefined') var offeredNow = function(){ return {}; };",
+        "if (typeof actionIsOffered === 'undefined')"
+        " var actionIsOffered = function(){ return true; };",
+        "if (typeof sowPos === 'undefined') var sowPos = function(){ return null; };",
+        "var UNNAMED = %s;" % _decl(tmpl, "UNNAMED"),
+        "var REFUSED_BOX = null;",
         _function(tmpl, "ordStepLack"),
+        _function(tmpl, "heldRefusal"),
+        _function(tmpl, "standingReading"),
+        _function(tmpl, "stepRow"),
+        _function(tmpl, "boxClosure"),
+        _function(tmpl, "closedSaid"),
         _function(tmpl, "ordLackLine"),
     ])
 
@@ -5295,10 +5317,6 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5544,9 +5562,10 @@ def test_the_frames_show_the_tile_on_north_when_nothing_is_chosen(tmpl, gen):
 
     # ---- AND A PRESS IS STILL REFUSED WHILE NOTHING IS CHOSEN, which is what makes it a preview.
     chooses = _code(_function(tmpl, "select"))
-    assert "if (!takeable(S.duty)) return;" in chooses, (
-        "a press on a frame no longer asks whether the chosen tile may be taken, so the preview "
-        "would act as though north had been chosen:\n%s" % chooses)
+    refused = _the_branch_that_refuses(chooses)
+    assert "S.duty &&" in refused, (
+        "a press on a frame with no tile chosen is asked about anyway, so the preview would "
+        "answer for north as though it had been chosen:\n%s" % chooses)
     assert "framedDuty" not in chooses, (
         "the press reads the previewed tile, which would choose a tile nobody clicked:\n%s"
         % chooses)
@@ -5829,10 +5848,6 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5926,10 +5941,6 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6044,6 +6055,9 @@ def test_a_served_board_crosses_only_inside_a_turn_it_is_assembling(tmpl, gen):
         "var LIVE_TURN = null;",
         "var DREW = 0;",
         "function sowDraw(){ DREW++; }",
+        # AND THE TILE IS ASKED ABOUT WHERE THE SOW ENDS, which has a guard of its own; here
+        # there is no server to ask. See test_the_tile_is_asked_about_the_moment_it_is_stood_on.
+        "function askStanding(){}",
         # THE RECORDING'S OWN QUESTION, answered "nothing to decline" so that what is measured
         # is the phase move and not the branch in front of it.
         "function declineReturn(){ return false; }",
@@ -6307,10 +6321,6 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -6532,6 +6542,7 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
         " function placeExtra(){ return true; } function takeBackFrom(){ return true; }",
         "function relocStep(){ return null; } function placeName(){ return 'somewhere'; }",
         "function sowDraw(){} function boardMayMoveThePhase(){ return true; }",
+        "function askStanding(){}",
         _hire_quiet(tmpl),
         _function(tmpl, "taxHoldsAll"),
         _function(tmpl, "sowKey"),
@@ -6926,10 +6937,6 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -8630,6 +8637,22 @@ def test_everything_a_tile_offers_asks_one_rule(tmpl):
         "the standing rule no longer reads the occupancy: %s" % standing)
 
 
+def _the_branch_that_refuses(select: str) -> str:
+    """The first thing `select` does: the whole `if (!takeable(S.duty)){ ... }` branch.
+
+    READ AS A BRANCH AND NOT AS A LINE. It was `if (!takeable(S.duty)) return;` while a card you
+    could not press had nothing to say, and two guards pinned that spelling; it has a sentence to
+    give now, so what they hold is the branch -- that it comes first, and that it ends in a
+    return whatever it said.
+    """
+    m = re.search(r"\n  if \(!takeable\(S\.duty\)\)\{\n(?:    .*\n)*?    return;\n  \}\n", select)
+    assert m, "the card no longer refuses an action it cannot honour:\n%s" % select
+    head = select[:m.start()].split("{", 1)[1]
+    assert not head.strip(), (
+        "something happens before the card asks whether it may be pressed:\n%s" % select)
+    return m.group(0)
+
+
 def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     """A PRESS YOU CANNOT MAKE MUST NOT COST YOU THE ONE YOU HAD.
 
@@ -8656,17 +8679,25 @@ def test_a_refused_press_changes_nothing_and_makes_no_sound(tmpl):
     # sits on a different tile, so a press it cannot honour has somewhere perfectly sensible to
     # go: that tile, in charcoal. Which is what pressing its background already did.
     body = _code(_function(tmpl, "select"))
-    m = re.search(r"if \(!takeable\(S\.duty\)\) return;", body)
-    assert m, "the card no longer refuses an action it cannot honour:\n%s" % body
+    refused = _the_branch_that_refuses(body)
     sound = body.find("sfx(")
-    assert sound < 0 or m.start() < sound, (
+    assert sound < 0 or body.index(refused) + len(refused) <= sound, (
         "the card refuses after it has already sounded like a choice:\n%s" % body)
 
-    # AND THE REFUSAL IS SILENT NOW, WHICH IS A SMALLER CLAIM THAN IT WAS. It used to return
+    # AND THE REFUSAL COSTS NOTHING, WHICH IS THE CLAIM THAT HAS NOT MOVED. It used to return
     # explain(), which took the hover state and put the duty's two action labels and the reason
-    # on the status line -- the only answer a touch screen got, since a finger has no hover. The
-    # line carries the phase's instruction and nothing else, so there is no sentence left to give
-    # and nothing after the `return`: the refusal is the whole of the branch.
+    # on the status line; then it was silent, while the line carried the phase's instruction and
+    # nothing else. The line carries a refusal again -- a press on a grey picture is answered --
+    # so a picture that what the seat HOLDS would close on any tile says why, and one that is
+    # grey only because nobody of yours stands there is silent as before. Either way nothing is
+    # chosen, nothing sounds and nothing is put down: the branch says its sentence or says
+    # nothing, and returns.
+    for touched in ("S.slot", "S.duty =", "sfx(", "takeTheBox(", "putResourcesDown("):
+        assert touched not in refused, (
+            "a press the card cannot honour reaches %s, so learning that you cannot do this "
+            "costs you the thing you could:\n%s" % (touched, refused))
+    assert "boxClosure(S.duty, slot) !== null" in refused and "refuseTheBox(S.duty, slot)" in refused, (
+        "a picture closed by what the seat holds is refused without its sentence:\n%s" % refused)
     assert "explain" not in body, (
         "the card refuses by describing itself, and the line does not describe:\n%s" % body)
     assert "function explain" not in _code(tmpl), (
@@ -8701,7 +8732,13 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
     the commit mark up for a choice the board then refuses. So the slot is auto-chosen only where
     you may act, and this asks that of every duty rather than of the two that have one action now.
 
-    Falsify: refuse the press again; auto-choose the slot regardless; leave the tithe behind.
+    AND ONLY WHERE THE ENGINE IS OFFERING IT, which is the half that was missing. A seat stood
+    on Allocation with nobody to relocate had the tile "chosen" for it with nothing behind the
+    choice: the turn read as past its duty action, so every building hired before one went grey,
+    and came back when another tile was pressed. Read from a game on 30 December 2026.
+
+    Falsify: refuse the press again; auto-choose the slot regardless; leave the tithe behind;
+    auto-choose an action the engine is not offering.
     """
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
@@ -8738,6 +8775,12 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
         _function(tmpl, "eligible"),
         _function(tmpl, "takeable"),
         _function(tmpl, "onlySlot"),
+        # AND WHETHER THE ENGINE IS OFFERING THE ACTION, which this harness says for it: every
+        # action is on offer for the sweep, and none for the pass after it.
+        "var OFFERING = true;",
+        "function offeredNow(){ return {}; }",
+        "function actionIsOffered(){ return OFFERING; }",
+        _function(tmpl, "boxTakeable"),
         # THE CLICK ASKS WHETHER THE WALK IS ASKING ANYTHING HERE, so the harness needs the
         # predicate and a node to ask it about. With no walk running it answers "only in the
         # sow phase", which is what keeps sowClick out of this test's way.
@@ -8763,7 +8806,15 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
           });
           return out;
         }
-        """]), "every()")
+        function withheld(){
+          OFFERING = false;
+          var out = every();
+          OFFERING = true;
+          return out;
+        }
+        """]), "({offered: every(), withheld: withheld()})")
+    kept = got["withheld"]
+    got = got["offered"]
 
     assert len(got) == len(duties) * len(seats), "not every duty was pressed from every seat"
     for r in got:
@@ -8781,6 +8832,13 @@ def test_a_duty_you_cannot_take_can_still_be_looked_at(tmpl, geo):
             "-- a slot chosen where you may not act puts the commit mark up for a choice the "
             "board refuses" % (where, r["actions"], "" if r["eligible"] else " not",
                                r["slot"], want))
+    assert any(r["slot"] == "actionA" for r in got), (
+        "no duty in the sweep chose its one action, so the pass below measured nothing")
+    for r in kept:
+        assert r["looked"] and r["slot"] is None, (
+            "%s from %s: an action the engine is not offering was chosen by looking at its "
+            "tile, so the turn reads as past its duty action with nothing chosen: %s"
+            % (r["duty"], r["seat"], r))
 
 
 def test_the_card_holds_three_pictures_and_shows_one_of_them(tmpl):
@@ -8976,10 +9034,6 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -18179,10 +18233,6 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
-        # AND THE TILE-LEVEL REFUSAL THE LINE NOW ASKS FOR. A prelude lifting phaseLine
-        # without it stops at a ReferenceError; see outnumberedHere, which reads a
-        # server reading these harnesses have no server for and is false without one.
-        'function outnumberedLine(){ return null; }',
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -18518,8 +18568,19 @@ def test_a_new_position_forgets_every_reading_taken_about_the_last_one(tmpl):
     happened to differ, which is not a rule -- so the store is emptied where every other thing a
     turn was holding is put down, in takeThePosition.
 
+    AND WHERE THE SEAT STANDS WAS A FIFTH, NEVER CLEARED EITHER. It is keyed on the sow alone, so
+    it outlived every building pressed in the turn and the turn itself: a seat that had sold a
+    wheat was still told it had "no Silver to pay the cost", over two pictures in full colour,
+    and so was the next seat to sow that way. Read from a game on 30 December 2026.
+
+    AND AN ANSWER ALREADY ON ITS WAY MUST NOT LAND IN THE NEW POSITION. The store is emptied
+    while a fetch for the old one may still be in flight, and it would write itself under a key
+    the new position uses. So the forgetting is counted, and askStanding drops an answer that
+    was asked for under an earlier count.
+
     Falsify: drop the call from takeThePosition; empty one of the two maps and not the other;
-    leave a reading reachable by its key afterwards.
+    leave a reading reachable by its key afterwards; keep the standing; leave the count alone;
+    let a late answer in.
     """
     found = _code(_function(tmpl, "takeThePosition"))
     assert "forgetTheReadings();" in found, (
@@ -18528,14 +18589,59 @@ def test_a_new_position_forgets_every_reading_taken_about_the_last_one(tmpl):
     got = _node(_the_readings(tmpl), "(function(){"
         " READING['sow@tile'] = {at: 'sow@tile', value: 2};"
         " READING_ASKING['turn:id'] = true;"
-        " var before = Object.keys(READING).length;"
+        " STANDING['5/6'] = {silver: 0, tiles: {}};"
+        " STANDING_ASKING['5/7'] = true;"
+        " var before = Object.keys(READING).length, counted = STANDING_FOR;"
         " forgetTheReadings();"
         " return {before: before, left: Object.keys(READING).length,"
         "         flying: Object.keys(READING_ASKING).length,"
-        "         lookup: readingFor({at: 'sow@tile'})}; })()")
+        "         lookup: readingFor({at: 'sow@tile'}),"
+        "         standing: Object.keys(STANDING).length,"
+        "         standingFlying: Object.keys(STANDING_ASKING).length,"
+        "         counted: STANDING_FOR - counted}; })()")
 
-    assert got == {"before": 1, "left": 0, "flying": 0, "lookup": None}, (
+    assert got == {"before": 1, "left": 0, "flying": 0, "lookup": None,
+                   "standing": 0, "standingFlying": 0, "counted": 1}, (
         "the readings survive a new position: %s" % got)
+
+    # ---- AND THE LATE ANSWER IS DROPPED, driven with a server that answers when it is told to.
+    late = _node("\n".join([
+        "var SERVED = true, WALK = {leaf: '5/6', at: null}, DREW = 0, ANSWER = null, FAILED = null;",
+        "var READING = {}, READING_ASKING = {};",
+        "var STANDING = {}, STANDING_ASKING = {}, STANDING_FOR = 0;",
+        "function actionPhase(){ return true; } function setStatus(){ DREW++; }",
+        "function render(){ throw new Error('the whole board was redrawn for a reading'); }",
+        "function sowReachedTurns(){ return [{id: 'a turn'}]; }",
+        "function sayTheRefusalAgain(){}",
+        "function askServer(){ return {then: function(yes, no){ ANSWER = yes; FAILED = no; }}; }",
+        _function(tmpl, "standingAt"),
+        _function(tmpl, "forgetTheReadings"),
+        _function(tmpl, "askStanding"),
+    ]), "(function(){ var out = {};"
+        " askStanding(); var old = ANSWER, oldFailed = FAILED;"
+        " forgetTheReadings();"
+        " askStanding(); var fresh = ANSWER, freshFailed = FAILED;"
+        " old({silver: 0, stale: true});"
+        " out.afterTheLateOne = STANDING['5/6'] || null; out.drewForIt = DREW;"
+        " out.stillAsking = !!STANDING_ASKING['5/6'];"
+        " oldFailed();"
+        " out.stillAskingAfterItFailed = !!STANDING_ASKING['5/6'];"
+        " fresh({silver: 2});"
+        " out.afterItsOwn = STANDING['5/6']; out.drew = DREW;"
+        " forgetTheReadings(); askStanding(); FAILED();"
+        " out.askedAgainAfterAFailure = !STANDING_ASKING['5/6'];"
+        " return out; })()")
+    assert late["afterTheLateOne"] is None and late["drewForIt"] == 0, (
+        "an answer about the position the board has left was kept for this one: %s" % late)
+    assert late["stillAskingAfterItFailed"] is True, (
+        "the old question failing cleared the flag of the one now in flight: %s" % late)
+    assert late["askedAgainAfterAFailure"] is True, (
+        "a question that failed can never be asked again: %s" % late)
+    assert late["stillAsking"] is True, (
+        "the late answer cleared the flag of the question now in flight, so it would be asked "
+        "twice: %s" % late)
+    assert late["afterItsOwn"] == {"silver": 2} and late["drew"] == 1, (
+        "the answer the new position asked for did not land: %s" % late)
 
 
 def test_the_restart_clears_nothing_a_new_position_does_not(tmpl):
@@ -20474,7 +20580,8 @@ def _ord_prelude(tmpl, offers, geo) -> str:
     harness inventing the wording it then checks.
     """
     return "\n".join([
-        "var GEO = %s;" % json.dumps({"lines": geo.as_dict()["lines"]}),
+        "var GEO = %s;" % json.dumps({"lines": geo.as_dict()["lines"],
+                                      "refusals": geo.as_dict()["refusals"]}),
         _dv_tables(),
         _function(tmpl, "dvSourceName"),
         _cost_reading(tmpl),
@@ -20637,7 +20744,9 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
 
     AND THE SENTENCE IS THE ANSWER TO THE PRESS. A grey picture says "not available"; only words
     say WHY, and for an ordination the why is a fact about your own people that you can go and
-    change -- a serf to ordain, an Acolyte to send, a wheat to pay with.
+    change -- a serf to ordain, an Acolyte to send, a wheat to pay with. It names what is
+    missing and stops: it is said in answer to a press on the step's own picture, and has not
+    carried the step's name in front of it since every duty's sentences took one voice.
 
     AND THE ACTING SEAT'S LACK AND NOT THE VIEWED ONE'S. The picker shows anybody's board; the
     turn belongs to one player.
@@ -20646,7 +20755,7 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
     anyway; give every lack the same sentence.
     """
     offers = [_ord_offer("one ordain", ["ordain"]), _ord_offer("two ordains", ["ordain", "ordain"])]
-    lines = geo.as_dict()["lines"]
+    refusals = geo.as_dict()["refusals"]
     got = _node("\n".join([
         _seats_with({"ordain": None, "mission": "abbey_empty"}),
         _ord_prelude(tmpl, offers, geo),
@@ -20665,9 +20774,10 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
       saidOfOrdain: ordLackLine("ordination", "actionA"),
       pressed: (function(){ SAID_NOTE = null; takeTheBox("ordination", "actionB");
                             return {duty: S.duty, slot: S.slot, steps: S.steps.slice(),
-                                    said: SAID_NOTE}; })(),
+                                    said: SAID_NOTE, line: PRESS_REFUSED, about: REFUSED_BOX}; })(),
       afterOrdain: (function(){ takeTheBox("ordination", "actionA");
-                                return {steps: S.steps.slice(), state: state()}; })(),
+                                return {steps: S.steps.slice(), state: state(),
+                                        line: PRESS_REFUSED, about: REFUSED_BOX}; })(),
       viewedElsewhere: (S.duty = null, S.slot = null, S.steps = [],
                         SEATS.actingSeat = 1, state()),
       noPayload: (SEATS = null, S.duty = null, S.slot = null, S.steps = [], state())
@@ -20678,8 +20788,8 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
         "an empty Abbey leaves Send on Mission as inviting as Ordain: %s" % (got["quiet"],))
     assert got["quiet"]["ordain"] == {"lit": None, "dim": False}, (
         "the step the seat CAN take was greyed with it: %s" % (got["quiet"],))
-    # ---- AND THE SENTENCE NAMES THE LACK AND THE BOX.
-    assert got["saidOfMission"] == lines["ordainAbbeyEmpty"].replace("%s", "Mission"), (
+    # ---- AND THE SENTENCE NAMES THE LACK.
+    assert got["saidOfMission"] == refusals["abbey_empty"], (
         "the refusal does not say what is missing: %r" % got["saidOfMission"])
     assert got["saidOfOrdain"] is None, (
         "a step the seat can take is refused: %r" % got["saidOfOrdain"])
@@ -20688,6 +20798,14 @@ def test_a_step_the_seat_cannot_take_is_grey_and_says_which_lack_stopped_it(tmpl
         "a step the seat cannot take was taken anyway: %s" % (got["pressed"],))
     assert got["pressed"]["said"] == got["saidOfMission"], (
         "the press was refused in silence: %s" % (got["pressed"],))
+    # ---- AND THE LINE KNOWS WHICH BOX IT IS ABOUT, so the sentence can be said again when the
+    # tile's reading lands, and both are put down by the press that is taken next.
+    assert got["pressed"]["line"] == got["saidOfMission"] and got["pressed"]["about"] == {
+        "duty": "ordination", "slot": "actionB"}, (
+        "the refusal on the line is not tied to the step that was pressed: %s"
+        % (got["pressed"],))
+    assert got["afterOrdain"]["line"] == "" and got["afterOrdain"]["about"] is None, (
+        "a step that was taken left the refusal before it standing: %s" % (got["afterOrdain"],))
     # ---- AND THE OTHER BOX IS UNTOUCHED BY ANY OF IT.
     assert got["afterOrdain"]["steps"] == ["ordain"], (
         "the refusal above stopped the step that was never in question: %s"
@@ -20736,7 +20854,7 @@ def test_a_turn_already_under_way_is_judged_by_the_offers_and_not_by_the_lack(tm
         _ord_offer("one ordain", ["ordain"]),
         _ord_offer("ordain and send out", ["ordain", "mission"]),
     ]
-    lines = geo.as_dict()["lines"]
+    refusals = geo.as_dict()["refusals"]
     got = _node("\n".join([
         _seats_with({"ordain": None, "mission": "abbey_empty"}),
         _ord_prelude(tmpl, offers, geo),
@@ -20763,7 +20881,7 @@ def test_a_turn_already_under_way_is_judged_by_the_offers_and_not_by_the_lack(tm
     assert got["before"]["state"]["mission"]["dim"] is True, (
         "an empty Abbey no longer greys Mission before a turn is under way: %s"
         % (got["before"],))
-    assert got["before"]["said"] == lines["ordainAbbeyEmpty"].replace("%s", "Mission"), (
+    assert got["before"]["said"] == refusals["abbey_empty"], (
         "the refusal before a turn begins no longer says what is missing: %r"
         % got["before"]["said"])
     # ---- AND ONCE AN ORDAIN IS PRESSED, THE TURN THAT SENDS THAT ACOLYTE OUT IS ON OFFER.
@@ -20780,37 +20898,88 @@ def test_a_turn_already_under_way_is_judged_by_the_offers_and_not_by_the_lack(tm
         "the turn pressed is not the turn made: %s" % (got["sent"],))
 
 
+def _the_names_a_box_can_be_sent() -> tuple:
+    """Every name the engine can give for a closed duty action that a box on this board carries.
+
+    ONE IS LEFT OUT, AND IT IS THE ONE NO BOX CAN BE TOLD. A building and a road in one action
+    need a duty value of two, and the engine names that too -- but the board has no box for the
+    pair: it is reached by pressing Construct Building and then Construct Road, and each of those
+    is asked about on its own. A sentence for it here would be one nothing could say.
+    """
+    from pilgrim.rules.duties import DUTY_ACTION_REFUSALS, DUTY_VALUE_TOO_LOW
+    from pilgrim.rules.ordination import ORDINATION_FURTHER_STEP_REFUSALS, ORDINATION_REFUSALS
+
+    names = (*DUTY_ACTION_REFUSALS, *ORDINATION_REFUSALS, *ORDINATION_FURTHER_STEP_REFUSALS)
+    return tuple(dict.fromkeys(name for name in names if name != DUTY_VALUE_TOO_LOW))
+
+
 @needs_node
-def test_every_lack_the_engine_can_publish_has_a_sentence_of_its_own(tmpl, geo):
+def test_every_name_the_engine_can_send_has_a_sentence_of_its_own(tmpl, geo):
     """Falsified by a reason the board answers with the sentence it keeps for the unknown.
 
-    THE ENGINE NAMES THE LACK AND THIS BOARD WORDS IT, which is a seam with two sides and no
-    guard between them: a fourth reason added to `ordination_step_refusal` would reach the
+    THE ENGINE NAMES THE CAUSE AND THIS BOARD WORDS IT, which is a seam with two sides and this
+    is the guard between them. A cause added to the engine with no sentence would reach the
     player as "is not something this turn can do" -- true, useless, and silent about the fact
-    that a sentence is missing. So every name the engine can publish is asked of the page, and
-    each has to come back with something other than the fallback and other than each other.
+    that a sentence is missing. Read from a game on 30 December 2026 as exactly that, over an
+    Allocation with nobody to relocate. So every name the engine can send to a box is asked of
+    the page, and each has to come back with something other than the fallback and other than
+    each other.
+
+    AND THE TABLE HOLDS NOTHING THE ENGINE CANNOT SEND. The page reads the sentences through the
+    table and not by name, so nothing on the page would notice a sentence left behind by a name
+    the engine dropped -- it would sit in geometry looking exactly like wording in use.
+
+    AND THE SAFETY NET STILL NAMES THE ACTION, which is the one thing it knows.
+
+    Falsify: drop a sentence; give two names one sentence; leave a sentence for a name the
+    engine no longer sends; word the name for a building-and-road, which no box carries; let
+    the fallback forget which action was pressed.
     """
-    from pilgrim.rules.ordination import ORDINATION_REFUSALS
+    names = _the_names_a_box_can_be_sent()
+    g = geo.as_dict()
+    refusals, lines = g["refusals"], g["lines"]
+    assert refusals == geo.REFUSALS, "the export is not the table"
+    assert set(refusals) == set(names), (
+        "the engine and the board do not hold the same names for a closed duty action -- the "
+        "engine alone: %s; the board alone: %s"
+        % (sorted(set(names) - set(refusals)), sorted(set(refusals) - set(names))))
+    for name, text in sorted(refusals.items()):
+        assert text and text == text.strip() and not text.endswith("."), (
+            "`%s` is empty, padded or punctuated like a paragraph: %r" % (name, text))
+        assert "%s" not in text, (
+            "`%s` waits for a name to be put into it, and the sentences took one voice with "
+            "none in front: %r" % (name, text))
+    assert "take a Tithe" not in " ".join(refusals.values()), (
+        "a sentence gives advice, and that one is not true on Taxation, which carries none")
 
-    lines = geo.as_dict()["lines"]
     said = _node("\n".join([
-        "var GEO = {lines: %s};" % json.dumps(lines),
-        _function(tmpl, "ordLackSaid"),
-    ]), "({%s, unknown: ordLackSaid('something_new')})"
-        % ", ".join("%s: ordLackSaid(%s)" % (name, json.dumps(name))
-                    for name in ORDINATION_REFUSALS))
+        "var GEO = %s;" % json.dumps({"lines": lines, "refusals": refusals}),
+        "var UNNAMED = %s;" % _decl(tmpl, "UNNAMED"),
+        _function(tmpl, "closedSaid"),
+    ]), "({%s, unknown: closedSaid('something_new', {name: 'Allocation'}),"
+        " unnamed: closedSaid(UNNAMED, {name: 'Allocation'}),"
+        " noBox: closedSaid(UNNAMED, undefined)})"
+        % ", ".join("%s: closedSaid(%s, {name: 'Allocation'})" % (name, json.dumps(name))
+                    for name in names))
 
-    assert said["unknown"] == lines["ordainNotNow"], (
-        "a lack this board has no wording for is answered with %r rather than the one sentence "
-        "that is still true" % said["unknown"])
-    for name in ORDINATION_REFUSALS:
-        assert said[name] != said["unknown"], (
-            "the engine can publish %r and the board says only that it cannot be done" % name)
-        assert "%s" in said[name], (
-            "the sentence for %r names no step, so it reads as a fact about nothing: %r"
-            % (name, said[name]))
-    assert len(set(said[name] for name in ORDINATION_REFUSALS)) == len(ORDINATION_REFUSALS), (
-        "two lacks share a sentence, so one of them is being told the wrong thing")
+    fallback = lines["ordainNotNow"].replace("%s", "Allocation")
+    assert said["unknown"] == fallback and said["unnamed"] == fallback, (
+        "a closure this board has no wording for is answered with %r and %r rather than the one "
+        "sentence that is still true" % (said["unknown"], said["unnamed"]))
+    assert said["noBox"] == lines["ordainNotNow"].replace("%s", "That action"), (
+        "the safety net has nothing to call an action it was not handed: %r" % said["noBox"])
+    for name in names:
+        assert said[name] == refusals[name], (
+            "the engine can send %r and the board says %r" % (name, said[name]))
+        assert said[name] != fallback, (
+            "the engine can send %r and the board says only that it cannot be done" % name)
+    assert len(set(said[name] for name in names)) == len(names), (
+        "two causes share a sentence, so one of them is being told the wrong thing")
+    assert _decl(tmpl, "UNNAMED").strip('"') not in refusals, (
+        "the board's own word for a closure with no name is a name with a sentence")
+    assert 'GEO.refusals[why]' in _code(_function(tmpl, "closedSaid")), (
+        "nothing reads the sentences through their one key, so the table above is held to a "
+        "rule the page is no longer keeping")
 
 
 @needs_node
@@ -25020,16 +25189,40 @@ def test_the_press_the_grey_and_the_refusal_ask_one_question():
     another be ADDED" and not "may this be pressed". A press that would have CHANGED the last
     step was refused by it while the grey said yes.
 
+    AND IT IS EVERY DUTY'S RULE NOW, KEPT IN ONE FUNCTION. The mark under the tile, the picture
+    above and the sentence on the line all ask `boxClosure`, where they used to ask three things:
+    the picture asked the offers, the mark asked nothing unless it was an ordination step, and
+    the sentence asked a list of causes written on the page. So a picture went charcoal over a
+    mark still lit, and the press on either was told "not something this turn can do".
+
     Falsify: ask ordWantsMore here again; ask the offers directly; let the refusal keep a
-    question of its own.
+    question of its own; grey a mark from anything but the closure; lock a picture without it.
     """
-    body = _code(_function(_tmpl_text(), "ordLackLine"))
-    assert "ordCanTake(more)" in body, (
+    text = _tmpl_text()
+    body = _code(_function(text, "ordLackLine"))
+    assert "boxClosure(duty, slot)" in body and "ordCanTake" not in body, (
         "the refusal asks something other than the question the press and the grey ask:\n%s"
         % body)
-    assert "ordWantsMore(" not in body, (
+    closure = _code(_function(text, "boxClosure"))
+    assert "ordCanTake(more)" in closure, (
+        "a step under way is closed by something other than whether it can be added or "
+        "changed to:\n%s" % closure)
+    assert "ordWantsMore(" not in closure and "ordWantsMore(" not in body, (
         "the refusal still asks whether a step can be ADDED, which turns away a press that "
-        "would have changed the last one:\n%s" % body)
+        "would have changed the last one:\n%s" % closure)
+    marks = _code(_function(text, "markChosen"))
+    assert ('s.classList.toggle("dim", step.dim'
+            ' || boxClosure(s.dataset.duty, s.dataset.slot) !== null);') in marks, (
+        "a duty action's mark is greyed by something other than the closure, so a picture and "
+        "the mark under its tile can disagree:\n%s" % marks)
+    rend = _code(_function(text, "render"))
+    locked = rend.split('classList.toggle("locked"')[1].split(";")[0]
+    assert "boxClosure(S.duty, slot) !== null" in locked, (
+        "a picture is not greyed where its box is closed -- a Mission out of an empty Abbey "
+        "stood in full colour over a mark that was grey:\n%s" % locked)
+    said = _code(_function(text, "boxRefusal"))
+    assert "boxClosure(duty, slot)" in said and "closedSaid(" in said, (
+        "the sentence is worked out from something other than the closure:\n%s" % said)
 
 
 @needs_node
@@ -25253,90 +25446,453 @@ def test_the_offers_are_narrowed_by_the_sow_and_by_nothing_after_it(tmpl, gen):
 # that rule on this board would be the copy that drifts.
 
 
-def test_the_outnumbered_line_is_asked_as_one_question():
-    """Falsified by a status line that spells the phase, the tile and the reading itself.
+def _the_closure(tmpl, geo) -> str:
+    """`boxClosure` and everything it reads, with the board's side of it set from the test.
 
-    ONE NAME AND NOT THREE CLAUSES. The phase, the framed tile and the reading are a single
-    question -- "is the duty being read closed to this seat for want of silver" -- and a line
-    that spelled all three would be a fourth place obliged to agree with the other three.
-
-    AND IT GOES UNDER THE PRESS'S OWN REFUSAL, which describes the gesture just made where this
-    describes the tile being read.
+    WHAT THE BOARD KNOWS IS SAID BY HAND AND WHAT IT DECIDES IS LIFTED. Whether the phase is
+    Action Selection, which tiles the seat stands on and which actions are on offer are four
+    plain variables here, because those have guards of their own and this is about what is made
+    of them. The seats payload and the tile's reading are in the engine's own shape.
     """
-    text = _tmpl_text()
-    line = _code(_function(text, "phaseLine"))
-    assert "outnumberedLine()" in line, (
-        "the status line never asks whether this tile is closed for want of silver")
-    assert "outnumberedHere(" not in line, (
-        "the line reaches past outnumberedLine into its parts:\n%s" % line[:400])
-    assert line.index("PRESS_REFUSED") < line.index("outnumberedLine"), (
-        "a tile's standing is announced above the refusal for the press just made")
-
-    said = _code(_function(text, "outnumberedLine"))
-    assert "actionPhase()" in said, (
-        "the sentence is said in phases where nobody is choosing a duty action:\n%s" % said)
-    assert "framedDuty()" in said, (
-        "the sentence does not follow the tile being looked at:\n%s" % said)
-    assert "GEO.lines.dutyOutnumbered" in said, said
+    g = geo.as_dict()
+    return "\n".join([
+        "var GEO = %s;" % json.dumps({"lines": g["lines"], "refusals": g["refusals"]}),
+        'var BOXES = {'
+        ' allocation: {actions: 1, actionA: {name: "Allocation", engineAction: "allocation"}},'
+        ' give_alms: {actions: 2, actionA: {name: "Alms", engineAction: "give_alms_paid"},'
+        '             actionB: {name: "Donate Building",'
+        '                       engineAction: "give_alms_donate_building"}},'
+        ' ordination: {actions: 2,'
+        '   actionA: {name: "Ordain", engineAction: "ordination", engineStep: "ordain"},'
+        '   actionB: {name: "Mission", engineAction: "ordination", engineStep: "mission"}},'
+        ' build_roads: {actions: 2, actionA: {name: "Build Roads"}}};',
+        "function dutyOf(slug){ return BOXES[slug]; }",
+        "var AT = {allocation: 7, give_alms: 5, ordination: 6, build_roads: 3};",
+        "function sowPos(slug){ return AT[slug]; }",
+        "var PHASE = true, STANDS = {}, OFFERED = {};",
+        # STANDING IN ACTION SELECTION, which is what the page's own `takeable` means.
+        "function takeable(slug){ return PHASE && !!STANDS[slug]; }",
+        "function offeredNow(){ return OFFERED; }",
+        _function(tmpl, "actionIsOffered"),
+        "var WALK = {leaf: 'the sow', at: null}, STANDING = {};",
+        _function(tmpl, "standingAt"),
+        "var S = {duty: null, slot: null, steps: []};",
+        _function(tmpl, "stepPressOf"),
+        # AND AN ORDINATION UNDER WAY, which the harness says: whether one is, and which steps
+        # may still be added or changed to. The offers decide that on the page.
+        "var UNDER_WAY = false, CAN = {};",
+        "function ordQuestion(){ return UNDER_WAY ? {} : null; }",
+        "function ordCanTake(kind){ return !!CAN[kind]; }",
+        _function(tmpl, "ordHeld"),
+        "var SEATS = null;",
+        "var UNNAMED = %s;" % _decl(tmpl, "UNNAMED"),
+        'var PRESS_REFUSED = "", REFUSED_BOX = null;',
+        _function(tmpl, "ordStepLack"),
+        _function(tmpl, "heldRefusal"),
+        _function(tmpl, "standingReading"),
+        _function(tmpl, "stepRow"),
+        _function(tmpl, "boxClosure"),
+        _function(tmpl, "closedSaid"),
+        _function(tmpl, "boxRefusal"),
+        _function(tmpl, "refuseTheBox"),
+        _function(tmpl, "putTheRefusalDown"),
+        _function(tmpl, "sayTheRefusalAgain"),
+        "function holds(actions, steps){ SEATS = {actingSeat: 0, seats: ["
+        " {seat: 0, dutyActions: actions || {}, ordination: steps || {}},"
+        " {seat: 1, dutyActions: {allocation: 'nobody_to_relocate',"
+        "                         give_alms_paid: 'nothing_to_give'}, ordination: {}}]}; }",
+        "function tile(pos, resolutions){ var t = {}; t[String(pos)] = {resolutions: resolutions};"
+        " STANDING = {'the sow': {silver: 0, tiles: t}}; }",
+    ])
 
 
 @needs_node
-def test_every_action_on_the_tile_must_be_priced_out_of_reach(tmpl, gen):
-    """Falsified by a sentence said over a tile with a live picture on it.
+def test_a_closed_duty_action_is_named_by_its_tile_where_the_seat_stands_and_by_its_holdings_elsewhere(
+        tmpl, geo):
+    """Falsified by a mark that is grey for no reason the board can give, or lit over one it can.
 
-    "YOU CANNOT ACT HERE" IS FALSE IF YOU CAN. A tile whose first action is priced beyond the
-    seat and whose second is not is a tile the seat may act on, and saying otherwise over a
-    picture still in colour would be worse than the silence this replaces.
+    TWO PLACES CAN SAY WHY AND WHERE THE SEAT STANDS DECIDES WHICH. What the seat holds closes
+    an action wherever its sow ends -- nobody to relocate, no building to give -- so that is
+    true before the sow and on every tile it is not standing on, and the mark is grey from the
+    start of the turn. Where it stands the TILE answers, because only the tile knows what
+    standing there costs: outnumbered, a silver is owed, and the same seat is open on the next
+    tile along.
 
-    AND A SEAT THAT CAN PAY IS NOT REFUSED. One silver held against a cost of one is a turn the
-    engine offers; the comparison is against the purse published beside the price.
+    AND WHETHER IS THE OFFERS' ANSWER, NEVER THE NAME'S. Where the seat stands, an action the
+    engine is offering is open whatever a name says, and one it is not offering is closed
+    whether or not a name arrived -- which is the safety net, and the only way to reach it.
 
-    AND NO READING MEANS NO SENTENCE, because a board that has not been told is not a board
-    that has been told no -- the fetch is at human speed and the line is the generic one until
-    it lands.
+    Falsify: read the viewed seat and not the acting one; let the holdings answer where the seat
+    stands and is offered the action; let a name open a box the offers closed; grey a tithe
+    counter; drop the safety net; let the tile's reading be outranked by the holdings.
     """
-    pre = "\n".join([
-        "var WALK = {leaf: null, at: 4};",
-        "var STANDING = {};",
-        "function sowPos(slug){ return {clerical: 7, produce: 2}[slug]; }",
-        _function(tmpl, "standingAt"),
-        _function(tmpl, "outnumberedHere"),
-        "function reading(silver, tiles){ return {silver: silver, tiles: tiles}; }",
-        "var BOTH = {'7': {resolutions: {",
-        "  a: {strength: 'minority', silver_cost: 1},",
-        "  b: {strength: 'minority', silver_cost: 1}}}};",
-        "var ONE = {'7': {resolutions: {",
-        "  a: {strength: 'minority', silver_cost: 1},",
-        "  b: {strength: 'parity', silver_cost: 0}}}};",
-        # AND A TILE PRICED BEYOND THE SEAT FOR SOME REASON THAT IS NOT BEING OUTNUMBERED.
-        # Today `duty_value_and_silver_cost` prices only a minority, so the strength test and
-        # the purse test agree on every position the game can reach and dropping either one
-        # changes nothing -- which is exactly how a redundant guard rots into a wrong sentence.
-        # The word on the line is "Outnumbered", and it is the STRENGTH that makes it true.
-        "var PRICED = {'7': {resolutions: {",
-        "  a: {strength: 'minority', silver_cost: 1},",
-        "  b: {strength: 'parity', silver_cost: 5}}}};",
-    ])
-    got = _node(pre, "(function(){"
-        " var out = {};"
-        " STANDING = {}; out.noReading = outnumberedHere('clerical');"
-        " STANDING = {4: reading(0, BOTH)}; out.broke = outnumberedHere('clerical');"
-        " STANDING = {4: reading(1, BOTH)}; out.canPay = outnumberedHere('clerical');"
-        " STANDING = {4: reading(0, ONE)}; out.mixed = outnumberedHere('clerical');"
-        " STANDING = {4: reading(0, PRICED)}; out.notOutnumbered = outnumberedHere('clerical');"
-        " STANDING = {4: reading(0, BOTH)}; out.elsewhere = outnumberedHere('produce');"
-        " return out; })()")
-    assert got["broke"] is True, (
-        "every action priced beyond the purse and the board said nothing: %r" % got)
-    assert got["noReading"] is False, "the sentence was said before the engine had answered"
-    assert got["canPay"] is False, "a seat holding the silver was told it could not pay"
-    assert got["mixed"] is False, (
-        "a tile with one action still open was called closed, over a picture in colour")
-    assert got["notOutnumbered"] is False, (
-        "a tile priced beyond the seat on a PARITY action was called Outnumbered, which is "
-        "the one word on the line and would be a lie: %r" % got)
-    assert got["elsewhere"] is False, (
-        "a tile the reading does not report was called closed")
+    got = _node(_the_closure(tmpl, geo), """(function(){ var out = {};
+      function all(){ return {allocation: boxClosure('allocation', 'actionA'),
+                              alms: boxClosure('give_alms', 'actionA'),
+                              donate: boxClosure('give_alms', 'actionB')}; }
+      // BEFORE THE SOW, or anywhere the seat does not stand: what it holds, and nothing else.
+      holds({allocation: 'nobody_to_relocate', give_alms_donate_building: 'no_building_to_donate'});
+      PHASE = false; STANDS = {allocation: true, give_alms: true};
+      out.beforeTheSow = all();
+      PHASE = true; STANDS = {}; out.notStanding = all();
+      SEATS.actingSeat = 1; out.theOtherSeatsTurn = all(); SEATS.actingSeat = 0;
+      out.noPayload = (function(){ var kept = SEATS; SEATS = null; var a = all(); SEATS = kept;
+                                   return a; })();
+      // STANDING, AND THE ENGINE OFFERS IT: open, whatever anything says.
+      STANDS = {allocation: true, give_alms: true};
+      OFFERED = {'7:allocation': true, '5:give_alms_paid': true,
+                 '5:give_alms_donate_building': true};
+      out.standingAndOffered = all();
+      // STANDING AND NOT OFFERED, THE READING NOT YET HERE: what the seat holds, or the net.
+      OFFERED = {};
+      out.beforeTheReading = all();
+      // AND THE READING NAMES IT, over what the seat holds.
+      tile(5, {give_alms_paid: {refusal: 'outnumbered_no_silver'},
+               give_alms_donate_building: {refusal: 'outnumbered_no_silver'}});
+      out.theTileSays = all();
+      // A READING THAT NAMES NOTHING LEAVES THE HOLDINGS, AND THEN THE NET.
+      tile(5, {give_alms_paid: {refusal: null}, give_alms_donate_building: {refusal: null}});
+      out.aReadingWithNoName = all();
+      // AND A NAME OPENS NOTHING THE OFFERS CLOSED, NOR CLOSES WHAT THEY OPENED.
+      OFFERED = {'5:give_alms_donate_building': true};
+      tile(5, {give_alms_donate_building: {refusal: 'no_building_to_donate'}});
+      out.offeredOverAName = boxClosure('give_alms', 'actionB');
+      // A BOX WITH NOTHING BUILT BEHIND IT, AND A TITHE COUNTER, ARE NEVER ASKED.
+      STANDS = {build_roads: true, allocation: true}; OFFERED = {};
+      out.nothingBuilt = boxClosure('build_roads', 'actionA');
+      out.noSuchBox = boxClosure('allocation', 'actionB');
+      out.aTitheCounter = boxClosure('allocation', 'tithe');
+      out.noSuchDuty = boxClosure('nowhere', 'actionA');
+      return out; })()""")
+
+    held = {"allocation": "nobody_to_relocate", "alms": None, "donate": "no_building_to_donate"}
+    assert got["beforeTheSow"] == held, (
+        "what the seat holds does not close its actions before the sow -- where its Acolytes "
+        "already are, as anywhere -- so a player learns there is nobody to relocate only by "
+        "sowing there: %s" % got["beforeTheSow"])
+    assert got["notStanding"] == held, (
+        "a tile the seat does not stand on is answered from something other than what the "
+        "seat holds: %s" % got["notStanding"])
+    assert got["theOtherSeatsTurn"] == {"allocation": "nobody_to_relocate",
+                                        "alms": "nothing_to_give", "donate": None}, (
+        "the holdings read are not the acting seat's: %s" % got["theOtherSeatsTurn"])
+    assert got["noPayload"] == {"allocation": None, "alms": None, "donate": None}, (
+        "a board with no seats payload greys a mark on no evidence: %s" % got["noPayload"])
+    assert got["standingAndOffered"] == {"allocation": None, "alms": None, "donate": None}, (
+        "an action the engine is offering was closed by a name: %s" % got["standingAndOffered"])
+    assert got["beforeTheReading"] == {"allocation": "nobody_to_relocate", "alms": "unnamed",
+                                       "donate": "no_building_to_donate"}, (
+        "an action nobody is offering is open, or the wrong thing answers for it while the "
+        "tile's reading is on its way: %s" % got["beforeTheReading"])
+    assert got["theTileSays"]["alms"] == "outnumbered_no_silver", (
+        "the tile's own reading does not name what closed it: %s" % got["theTileSays"])
+    assert got["theTileSays"]["donate"] == "outnumbered_no_silver", (
+        "what the seat holds outranked the tile it stands on, so a seat that cannot pay to act "
+        "here is told about its buildings: %s" % got["theTileSays"])
+    assert got["aReadingWithNoName"] == {"allocation": "nobody_to_relocate", "alms": "unnamed",
+                                         "donate": "no_building_to_donate"}, (
+        "a reading that names nothing opened a box, or took the holdings' name away: %s"
+        % got["aReadingWithNoName"])
+    assert got["offeredOverAName"] is None, (
+        "a name closed an action the engine is offering: %r" % got["offeredOverAName"])
+    for nothing in ("nothingBuilt", "noSuchBox", "aTitheCounter", "noSuchDuty"):
+        assert got[nothing] is None, (
+            "%s is called closed, and there is no action there to close: %r"
+            % (nothing, got[nothing]))
+
+
+@needs_node
+def test_an_ordination_step_is_named_by_the_row_for_what_has_been_pressed(tmpl, geo):
+    """Falsified by a step refused with "no wheat" by a seat that has just paid one.
+
+    AN ORDINATION IS PRESSED A STEP AT A TIME AND EACH PRESS CHANGES WHAT CAN FOLLOW. Whether a
+    step can follow is the offers' answer; why it cannot was never anybody's, so a Mission
+    pressed after the Ordain that took the last wheat was told "Mission is not something this
+    turn can do". The tile's reading carries a row per count of steps taken, and the row says
+    what stopped the next one: the duty value is spent, or the wheat is, or the step before
+    emptied the Abbey.
+
+    AND BEFORE ANYTHING IS PRESSED THE ROW FOR NOTHING ANSWERS, over the seat's own lack --
+    because the tile knows what standing there costs and the seat's lack was measured at none.
+
+    AND THE ROW IS FOUND BY COUNT AND NOT BY ORDER, for the engine's reason: the order steps
+    were pressed in changes nothing a count does not say.
+
+    Falsify: read the row for nothing pressed once a step is; find the row by the order of the
+    presses; let the seat's lack answer over the tile's row; say the safety net over a row that
+    names the cause; close a step the offers still want.
+    """
+    rows = [
+        {"ordain": 0, "mission": 0, "next": {"ordain": None, "mission": "abbey_empty"}},
+        {"ordain": 1, "mission": 0, "next": {"ordain": "wheat_spent", "mission": "wheat_spent"}},
+        {"ordain": 0, "mission": 1, "next": {"ordain": "village_empty", "mission": None}},
+        {"ordain": 1, "mission": 1,
+         "next": {"ordain": "duty_value_spent", "mission": "duty_value_spent"}},
+    ]
+    got = _node(_the_closure(tmpl, geo), """(function(){ var out = {};
+      function both(){ return {ordain: boxClosure('ordination', 'actionA'),
+                               mission: boxClosure('ordination', 'actionB')}; }
+      var ROWS = %s;
+      STANDS = {ordination: true}; OFFERED = {'6:ordination': true};
+      // THE SEAT'S OWN LACK, WHILE THE READING IS ON ITS WAY.
+      holds({}, {ordain: null, mission: 'abbey_empty'});
+      out.beforeTheReading = both();
+      // AND THE TILE'S ROW ONCE IT IS HERE, which outranks it either way.
+      holds({}, {ordain: 'village_empty', mission: null});
+      tile(6, {ordination: {refusal: null, steps: ROWS}});
+      out.theRowForNothing = both();
+      // UNDER WAY: ONE ORDAIN PRESSED, AND NEITHER STEP MAY FOLLOW.
+      S.duty = 'ordination'; S.slot = 'actionA'; S.steps = ['ordain']; UNDER_WAY = true; CAN = {};
+      out.afterAnOrdain = both();
+      // AND WHERE THE OFFERS STILL WANT ONE, THE ROW IS NOT ASKED.
+      CAN = {mission: true};
+      out.theOffersStillWantOne = both();
+      // BY COUNT: the same two steps, pressed in either order.
+      CAN = {};
+      S.steps = ['ordain', 'mission']; out.oneOfEach = both();
+      S.steps = ['mission', 'ordain']; out.oneOfEachTheOtherWay = both();
+      // A COUNT NO ROW HOLDS, AND NO READING AT ALL, ARE THE NET.
+      S.steps = ['ordain', 'ordain', 'ordain']; out.noSuchRow = both();
+      S.steps = ['ordain']; STANDING = {}; out.noReading = both();
+      // AND AN ORDINATION THE TILE CLOSES WHOLE, before a step is pressed: the row's own name
+      // for each step, then the tile's, then the net.
+      S.duty = null; S.slot = null; S.steps = []; UNDER_WAY = false; OFFERED = {}; holds({}, {});
+      tile(6, {ordination: {refusal: 'outnumbered_no_silver', steps: [
+        {ordain: 0, mission: 0, next: {ordain: 'outnumbered_no_silver',
+                                       mission: 'outnumbered_no_silver'}}]}});
+      out.closedWhole = both();
+      tile(6, {ordination: {refusal: 'outnumbered_no_silver', steps: []}});
+      out.closedWholeNoRows = both();
+      STANDING = {}; out.closedWholeNoReading = both();
+      // AND WHAT THE LINE SAYS OF THE FIRST OF THEM.
+      tile(6, {ordination: {refusal: null, steps: ROWS}});
+      OFFERED = {'6:ordination': true};
+      S.duty = 'ordination'; S.slot = 'actionA'; S.steps = ['ordain']; UNDER_WAY = true; CAN = {};
+      out.said = boxRefusal('ordination', 'actionB');
+      return out; })()""" % json.dumps(rows))
+
+    refusals = geo.as_dict()["refusals"]
+    assert got["beforeTheReading"] == {"ordain": None, "mission": "abbey_empty"}, (
+        "the seat's own lack does not answer while the tile's reading is on its way: %s"
+        % got["beforeTheReading"])
+    assert got["theRowForNothing"] == {"ordain": None, "mission": "abbey_empty"}, (
+        "the tile's row for nothing pressed is not what answers where the seat stands: %s"
+        % got["theRowForNothing"])
+    assert got["afterAnOrdain"] == {"ordain": "wheat_spent", "mission": "wheat_spent"}, (
+        "a step that cannot follow is not named from the row for what has been pressed: %s"
+        % got["afterAnOrdain"])
+    assert got["theOffersStillWantOne"] == {"ordain": "wheat_spent", "mission": None}, (
+        "a step the offers still want was closed by its row: %s" % got["theOffersStillWantOne"])
+    assert got["oneOfEach"] == {"ordain": "duty_value_spent", "mission": "duty_value_spent"}, (
+        "a full ordination's row was not found: %s" % got["oneOfEach"])
+    assert got["oneOfEachTheOtherWay"] == got["oneOfEach"], (
+        "the row is found by the order of the presses: %s" % got["oneOfEachTheOtherWay"])
+    assert got["noSuchRow"] == {"ordain": "unnamed", "mission": "unnamed"}, (
+        "a count no row holds was answered with another row's name: %s" % got["noSuchRow"])
+    assert got["noReading"] == {"ordain": "unnamed", "mission": "unnamed"}, (
+        "with no reading a step under way was named from the seat's lack, which was measured "
+        "before the turn began: %s" % got["noReading"])
+    assert got["closedWhole"] == {"ordain": "outnumbered_no_silver",
+                                  "mission": "outnumbered_no_silver"}, (
+        "an ordination the tile closes is not named for its steps: %s" % got["closedWhole"])
+    assert got["closedWholeNoRows"] == got["closedWhole"], (
+        "with no rows the tile's own name for the action was not used: %s"
+        % got["closedWholeNoRows"])
+    assert got["closedWholeNoReading"] == {"ordain": "unnamed", "mission": "unnamed"}, (
+        "an ordination nobody is offering is open, or named on no evidence: %s"
+        % got["closedWholeNoReading"])
+    assert got["said"] == refusals["wheat_spent"], (
+        "the line does not say what the steps already pressed used up: %r" % got["said"])
+
+
+@needs_node
+def test_a_refusal_is_put_down_by_the_next_press_and_by_a_new_position(tmpl, geo):
+    """Falsified by a sentence about a board that has since changed.
+
+    A REFUSAL DESCRIBES THE BOARD AS IT STOOD WHEN THE PRESS LANDED. It was put down by one path
+    only -- a duty action being taken -- so "Allocation is not something this turn can do" stood
+    on the line through every other tile pressed, a hire, a commit and the next player's sow.
+    Read from a game on 30 December 2026.
+
+    SO THE NEXT PRESS ANYWHERE PUTS IT DOWN, on the way down the page and before whatever was
+    pressed answers: a press that is itself refused says its own sentence over a clean line, and
+    a press that does nothing at all still clears it. AND SO DOES A NEW POSITION, which is a
+    building used, a turn sent or another seat to act.
+
+    AND IT CAN IMPROVE BEFORE IT IS PUT DOWN. The tile's reading is fetched at human speed, so a
+    press that beats it is answered from what the board holds; when the reading lands the same
+    box is asked again, and a line that said the safety net for a beat says the cause.
+
+    Falsify: clear the line only when an action is taken; redraw the whole board on every click;
+    listen on the way back up; keep the refusal across a position; leave the line as it was
+    when the reading arrives; keep a sentence over a box that has since opened.
+    """
+    refusals, lines = geo.as_dict()["refusals"], geo.as_dict()["lines"]
+    got = _node(_the_closure(tmpl, geo), """(function(){ var out = {};
+      holds({}); STANDS = {give_alms: true}; OFFERED = {};
+      refuseTheBox('give_alms', 'actionA');
+      out.beforeTheReading = {said: PRESS_REFUSED, box: REFUSED_BOX};
+      tile(5, {give_alms_paid: {refusal: 'nothing_to_give'}});
+      sayTheRefusalAgain();
+      out.onceItLands = {said: PRESS_REFUSED, box: REFUSED_BOX};
+      OFFERED = {'5:give_alms_paid': true};
+      sayTheRefusalAgain();
+      out.onceTheBoxOpens = {said: PRESS_REFUSED, box: REFUSED_BOX};
+      sayTheRefusalAgain();
+      out.withNothingRefused = {said: PRESS_REFUSED, box: REFUSED_BOX};
+      OFFERED = {}; refuseTheBox('give_alms', 'actionA'); putTheRefusalDown();
+      out.putDown = {said: PRESS_REFUSED, box: REFUSED_BOX};
+      return out; })()""")
+    assert got["beforeTheReading"] == {
+        "said": lines["ordainNotNow"].replace("%s", "Alms"),
+        "box": {"duty": "give_alms", "slot": "actionA"}}, got["beforeTheReading"]
+    assert got["onceItLands"] == {"said": refusals["nothing_to_give"],
+                                  "box": {"duty": "give_alms", "slot": "actionA"}}, (
+        "the line went on saying the safety net after the tile's reading named the cause: %s"
+        % got["onceItLands"])
+    assert got["onceTheBoxOpens"] == {"said": "", "box": None}, (
+        "a sentence stayed on the line over a box that has since opened: %s"
+        % got["onceTheBoxOpens"])
+    assert got["withNothingRefused"] == {"said": "", "box": None}, got["withNothingRefused"]
+    assert got["putDown"] == {"said": "", "box": None}, (
+        "putting the refusal down left part of it standing: %s" % got["putDown"])
+
+    text = _code(_rule_free(tmpl))
+    listener = re.search(
+        r'document\.addEventListener\("click", function\(\)\{\n'
+        r'  if \(!PRESS_REFUSED\) return;\n'
+        r'  putTheRefusalDown\(\);\n'
+        r'  setStatus\(\);\n'
+        r'\}, true\);', text)
+    assert listener, (
+        "no press anywhere puts a refusal down on its way to what was pressed -- or it redraws "
+        "more than the line, or listens on the way back up, after the press has answered")
+    took = _code(_function(tmpl, "takeThePosition"))
+    assert took.index("forgetTheReadings();") < took.index("putTheRefusalDown();"), (
+        "a new position keeps what the last press was told:\n%s" % took)
+    asked = _code(_function(tmpl, "askStanding"))
+    assert asked.index("STANDING[at] = said;") < asked.index("sayTheRefusalAgain();") \
+        < asked.index("setStatus();"), (
+        "the tile's reading lands and the line is drawn before the refusal is asked again, or "
+        "it is never asked again:\n%s" % asked)
+    # AND THE LINE IS ALL IT REDRAWS. A whole render() takes down the card being read, and a
+    # building just hired says so on its card until the next press -- the reading for the
+    # position its fee left lands a beat later and used to wipe it.
+    assert "render()" not in asked and "drawRoundPanel" not in asked, (
+        "a reading landing redraws more than the line, which closes a card being read:\n%s"
+        % asked)
+    line = _code(_function(tmpl, "phaseLine"))
+    assert "if (PRESS_REFUSED) return PRESS_REFUSED;" in line and "STANDING" not in line, (
+        "the line announces a tile on its own account again, which is a sentence nothing puts "
+        "down:\n%s" % line)
+    for gone in ("function outnumberedLine(", "function outnumberedHere(",
+                 "function ordLackSaid("):
+        assert gone not in text, (
+            "%s is back, which is a second place deciding what a closed action is told" % gone)
+
+
+def test_the_tile_is_asked_about_the_moment_it_is_stood_on(tmpl):
+    """Falsified by a first press answered with the safety net because nothing had asked yet.
+
+    THE READING WAS ASKED FOR BY THE FIRST PRESS IN ACTION SELECTION, which is too late for a
+    press that is itself the question: a grey mark pressed straight after the sow was answered
+    before its tile had been asked about. So the crossing asks -- it is reached from the sow's
+    own presses and never from a redraw, which is askStanding's rule.
+
+    Falsify: ask before the phase has moved; ask from sowDraw; stop asking.
+    """
+    cross = _code(_function(tmpl, "crossToAction"))
+    assert cross.index("S.phase = GEO.livePhase;") < cross.index("askStanding();") \
+        < cross.index("sowDraw();"), (
+        "the tile is not asked about where the sow ends, or is asked before the board is in "
+        "Action Selection, where askStanding answers nothing:\n%s" % cross)
+    assert "askStanding" not in _code(_function(tmpl, "sowDraw")), (
+        "a redraw asks the server, which is a fetch on every nudge")
+
+
+@needs_node
+def test_a_grey_mark_says_why_wherever_it_is_pressed_and_still_only_looks(tmpl, geo):
+    """RUN, NOT READ: the mark under a tile the seat does not stand on, and the picture above it.
+
+    A MARK GREY FOR WHAT THE SEAT HOLDS IS GREY ON EVERY TILE, so it is pressed on tiles the seat
+    is not standing on -- before the sow, most of all, which is when knowing matters. The press
+    still only LOOKS: nothing is chosen on a tile you do not stand on. And the line carries the
+    sentence for the mark that was pressed, not for whichever duty was framed before it -- which
+    it used to, so the first press on a mark said the safety net and the second said the cause.
+
+    AND THE PICTURE ANSWERS THE SAME WAY, where what the seat holds would close it on any tile.
+    One that is grey only because nobody of yours stands there is silent, as it has been.
+
+    Falsify: say nothing unless the seat stands there; choose the action; answer for the duty
+    that was framed before the press; make the silent picture speak; sound a refusal.
+    """
+    refusals = geo.as_dict()["refusals"]
+    got = _node("\n".join([
+        _the_closure(tmpl, geo),
+        "var looked = [], drawn = 0, sounded = 0, took = 0;",
+        "function lookAtDuty(slug){ looked.push(slug); S.duty = slug; S.slot = null; }",
+        "function render(){ drawn++; } function sfx(){ sounded++; } function sfxWake(){}",
+        "function takeTheBox(){ took++; } function dutyActionChosen(){}",
+        "function boxTakeable(duty, slot){ return takeable(duty)"
+        " && actionIsOffered(OFFERED, duty, slot); }",
+        "function slotSpare(slot){ var d = dutyOf(S.duty);"
+        " return !!(d && d.actions === 1 && slot === 'actionB'); }",
+        _function(tmpl, "pickAction"),
+        _function(tmpl, "select"),
+    ]), """(function(){ var out = {};
+      holds({allocation: 'nobody_to_relocate'});
+      PHASE = false; S.duty = 'give_alms';
+      pickAction('allocation', 'actionA');
+      out.theMark = {said: PRESS_REFUSED, looked: looked.slice(), slot: S.slot, took: took,
+                     sounded: sounded};
+      putTheRefusalDown();
+      pickAction('give_alms', 'actionA');
+      out.aMarkNothingCloses = {said: PRESS_REFUSED, looked: looked.slice(), slot: S.slot};
+      S.duty = 'allocation'; drawn = 0;
+      select('actionA');
+      out.thePicture = {said: PRESS_REFUSED, drawn: drawn, slot: S.slot, took: took,
+                        sounded: sounded};
+      putTheRefusalDown(); drawn = 0;
+      select('actionB');
+      out.theSpareFrame = {said: PRESS_REFUSED, drawn: drawn};
+      S.duty = 'give_alms'; drawn = 0;
+      select('actionA');
+      out.aPictureNothingCloses = {said: PRESS_REFUSED, drawn: drawn, took: took};
+      S.duty = null; drawn = 0;
+      select('actionA');
+      out.noTileChosen = {said: PRESS_REFUSED, drawn: drawn, took: took};
+      // AND WHERE THE SEAT STANDS, THE MARK ON A TILE IT WAS NOT LOOKING AT IS ANSWERED FOR
+      // ITSELF: the reading is keyed by the sow and holds every tile stood on.
+      PHASE = true; STANDS = {give_alms: true}; OFFERED = {}; S.duty = 'allocation';
+      tile(5, {give_alms_paid: {refusal: 'outnumbered_no_silver'}});
+      pickAction('give_alms', 'actionA');
+      out.standingElsewhereFramed = {said: PRESS_REFUSED, slot: S.slot, took: took};
+      return out; })()""")
+
+    assert got["theMark"] == {"said": refusals["nobody_to_relocate"], "looked": ["allocation"],
+                              "slot": None, "took": 0, "sounded": 0}, (
+        "a grey mark on a tile the seat does not stand on is not answered, or does more than "
+        "look: %s" % got["theMark"])
+    assert got["aMarkNothingCloses"] == {"said": "", "looked": ["allocation", "give_alms"],
+                                         "slot": None}, (
+        "a mark nothing closes was refused for being looked at: %s" % got["aMarkNothingCloses"])
+    assert got["thePicture"] == {"said": refusals["nobody_to_relocate"], "drawn": 1,
+                                 "slot": None, "took": 0, "sounded": 0}, (
+        "the picture of an action the seat's holdings close says nothing, or costs something: "
+        "%s" % got["thePicture"])
+    assert got["theSpareFrame"] == {"said": "", "drawn": 0}, (
+        "the frame a one-action duty does not have answered for its one action: %s"
+        % got["theSpareFrame"])
+    assert got["aPictureNothingCloses"] == {"said": "", "drawn": 0, "took": 0}, (
+        "a picture grey only because nobody stands there is not silent: %s"
+        % got["aPictureNothingCloses"])
+    assert got["noTileChosen"] == {"said": "", "drawn": 0, "took": 0}, (
+        "a press on a frame with no tile chosen was answered for a tile nobody clicked: %s"
+        % got["noTileChosen"])
+    assert got["standingElsewhereFramed"] == {"said": refusals["outnumbered_no_silver"],
+                                              "slot": None, "took": 0}, (
+        "a mark was answered for the duty that was framed before it was pressed: %s"
+        % got["standingElsewhereFramed"])
 
 
 def test_the_reading_is_asked_for_once_per_sow_and_never_from_render():
@@ -25543,8 +26099,123 @@ def test_the_offered_set_is_dropped_when_the_sow_moves():
         "the offers outlived the position they were read from: %s" % answers)
 
 
-def test_a_refused_press_says_why_in_the_words_the_box_already_had(geo):
-    """Falsified by a silent refusal, which is the fault this change could have introduced.
+def _weight(selector: str) -> tuple:
+    """A selector's specificity, for the three kinds this board's mark rules are written in."""
+    classes = len(re.findall(r"\.[A-Za-z_-]+", selector)) + len(
+        re.findall(r":(?!not\b)[a-z-]+", selector))
+    return (len(re.findall(r"#[A-Za-z_-]+", selector)), classes)
+
+
+def test_a_grey_mark_stays_grey_under_the_pointer_on_every_tile(tmpl):
+    """Falsified by a mark that is pressed to ask why it is grey and is lit when the answer comes.
+
+    THE POINTER IS ON THE MARK WHEN THE SENTENCE APPEARS, because the press that asks is a
+    press on it. A mark on a tile you may not act on has a rule of its own for the pointer --
+    it "keeps its rest weight" rather than lighting -- and that rule names the tile, so it
+    outranked a grey that named the mark alone: the mark came back to full weight exactly while
+    the line said it was closed. Seen on the board, the Allocation mark, before the sow.
+
+    SO THE GREY IS HELD AGAINST EVERY RULE THAT SETS A MARK'S WEIGHT UNDER THE POINTER: for each
+    of them there is a grey selector at least as heavy, and written after it.
+
+    Falsify: name the mark alone in the grey's hover rule; write it above the rule it answers.
+    """
+    css = tmpl[:tmpl.index("</style>")]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = [(m.start(), [one.strip() for one in m.group(1).split(",")], m.group(2))
+             for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)]
+    grey = [(at, selectors) for at, selectors, body in rules
+            if any(".seal.dim:not(.on):hover" in one for one in selectors)]
+    assert len(grey) == 1 and "brightness(.4)" in next(
+        body for _, selectors, body in rules if selectors == grey[0][1]), grey
+    at_grey, grey_selectors = grey[0]
+    weighing = [(at, one) for at, selectors, body in rules for one in selectors
+                if ".seal" in one and one.endswith(":hover") and "filter" in body
+                and ".dim" not in one]
+    assert len(weighing) >= 3, (
+        "fewer rules set a mark's weight under the pointer than this was written against: %s"
+        % weighing)
+    for at, selector in weighing:
+        tile = selector.rsplit(" ", 1)[0] if " " in selector else ""
+        answers = [one for one in grey_selectors if one.startswith(tile + " ") or not tile]
+        assert at < at_grey and any(_weight(one) >= _weight(selector) for one in answers), (
+            "`%s` sets a mark's weight under the pointer and no grey rule after it is as heavy "
+            "on that tile, so a grey mark there lights under the pointer: %s"
+            % (selector, grey_selectors))
+
+
+def test_the_sentences_are_the_ones_that_were_ruled(geo):
+    """Falsified by a sentence reworded on the way past.
+
+    WORDED WITH THE PLAYER, ONE AT A TIME, ON 30 DECEMBER 2026, and in one voice: what is missing,
+    and nothing after it. These are what a player reads at the moment they have pressed something
+    they cannot have, so a change to one is a decision and not an edit -- and this is where it
+    shows up as one.
+    """
+    assert geo.as_dict()["refusals"] == {
+        "nobody_to_relocate": "No Acolyte in your Abbey or on a Special Activity to relocate",
+        "village_empty": "No serf in your Village to ordain",
+        "abbey_empty": "No Acolyte in your Abbey to send on a Mission",
+        "no_wheat": "No wheat to pay for it",
+        "wheat_spent": "No wheat left for another step",
+        "duty_value_spent": "No duty value left for another step",
+        "no_building_to_donate": "No building of your own to donate",
+        "no_free_slot": "No free building slot on your board",
+        "nothing_in_market": "No building in the market to construct",
+        "not_enough_stone": "Not enough stone for any building in the market",
+        "nothing_to_give": "No silver or wheat to give",
+        "outnumbered_no_silver": "Outnumbered here, and no silver to pay the cost",
+        "outnumbered_leaves_too_little":
+            "Outnumbered here, and not enough silver for the cost and the action",
+    }
+
+
+@needs_node
+def test_what_the_seat_holds_reaches_the_board_as_the_engine_sent_it(tmpl):
+    """RUN, NOT READ: the engine's own payload, through the page's own dressing, to the mark.
+
+    THE SEAM HAS A MIDDLE, AND IT IS WHERE A NAME IS LOST WITHOUT A SOUND. The engine publishes
+    what each seat's holdings close under one key and the page carries it under another; a slip
+    between them leaves every mark lit and every test of the closure green, because those hand
+    the closure what it reads. So the recorded payload -- which tests/test_board_payloads.py
+    holds to what the engine says today -- is dressed by the page and asked of the function the
+    marks ask.
+
+    Falsify: carry the key under a name the closure does not read; read the viewed seat; drop
+    the ordination's steps from the same answer.
+    """
+    recorded = json.loads((ROOT / "ui/board_v2/players/recordings/player_state.json")
+                          .read_text(encoding="utf-8"))
+    closed = [seat["duty_actions"] for seat in recorded["seats"]]
+    assert any(closed), (
+        "the recording closes no duty action for any seat, so this would measure nothing")
+    actions = sorted({name for seat in closed for name in seat} | {"produce_wheat"})
+    steps = sorted(recorded["seats"][0]["ordination"])
+    got = _node("\n".join([
+        "var ACTIVITIES = {}, DRESS_NOTES = [];",
+        _function(tmpl, "dressSeats"),
+        "var SEATS = dressSeats(%s);" % json.dumps(recorded),
+        _function(tmpl, "ordStepLack"),
+        _function(tmpl, "heldRefusal"),
+    ]), """SEATS.seats.map(function(_, seat){
+      SEATS.actingSeat = seat;
+      var out = {actions: {}, steps: {}};
+      %s.forEach(function(name){ out.actions[name] = heldRefusal({engineAction: name}); });
+      %s.forEach(function(step){
+        out.steps[step] = heldRefusal({engineAction: "ordination", engineStep: step}); });
+      return out; })""" % (json.dumps(actions), json.dumps(steps)))
+    for seat, said in zip(recorded["seats"], got, strict=True):
+        assert said["actions"] == {name: seat["duty_actions"].get(name) for name in actions}, (
+            "seat %d: what the engine says its holdings close is not what the board reads: "
+            "%s against %s" % (seat["seat"], said["actions"], seat["duty_actions"]))
+        assert said["steps"] == seat["ordination"], (
+            "seat %d: an ordination step is answered from somewhere other than the seat's own "
+            "lack: %s against %s" % (seat["seat"], said["steps"], seat["ordination"]))
+
+
+@needs_node
+def test_a_refused_press_says_why_in_the_engines_name_for_it(tmpl, geo):
+    """Falsified by a silent refusal, or one that reads the absence back to the player.
 
     THE PRESS USED TO GO THROUGH AND THE LINE EXPLAINED AFTERWARDS. "Donate Building -- you
     have no buildings to donate" reached a player only because the slot had been set and the
@@ -25552,49 +26223,43 @@ def test_a_refused_press_says_why_in_the_words_the_box_already_had(geo):
     reason across would have traded a false selection for a silent one, which is the worse of
     the two: a control that does nothing and says nothing is indistinguishable from a dead one.
 
-    Falsify: return the bare fallback for every box; drop the outnumbered reading; let the
-    sentence name no action.
+    AND THE REASONS WERE A LIST WRITTEN ON THE PAGE, three long: outnumbered, nothing to donate,
+    nothing to build. Everything else was "not something this turn can do" -- an Allocation with
+    nobody to relocate, alms with nothing to give, an ordination with no wheat when neither step
+    was open. The engine names the cause now and the page words whatever it is sent.
+
+    Falsify: return the bare fallback for every box; write a cause on the page; let the safety
+    net name no action.
     """
-    tmpl = _tmpl_text()
-    said = _node(
-        "\n".join([
-            "var DUTIES = {give_alms: {actionA: {name: \"Give Alms\","
-            " engineAction: \"give_alms\"},"
-            " actionB: {name: \"Donate Building\","
-            " engineAction: \"give_alms_donate_building\"}, actions: 2},"
-            " construct: {actionA: {name: \"Construct Building\","
-            " engineAction: \"construct_building\"}, actions: 1}};",
-            "function dutyOf(slug){ return DUTIES[slug]; }",
-            "var NAMED = {};",
-            "function namedOnOffer(kind){ return NAMED[kind] || {}; }",
-            "var OUTNUMBERED = null;",
-            "function outnumberedLine(){ return OUTNUMBERED; }",
-            "var GEO = %s;" % json.dumps({"lines": geo.as_dict()["lines"]}),
-            _function(tmpl, "boxRefusal"),
-        ]),
-        "({"
-        " nothingToDonate: boxRefusal(\"give_alms\", \"actionB\"),"
-        " nothingToBuild: boxRefusal(\"construct\", \"actionA\"),"
-        " withABuildingToDonate: (NAMED = {donated_building: {7: \"Mill\"}},"
-        "                         boxRefusal(\"give_alms\", \"actionB\")),"
-        " outnumberedBeatsTheRest: (OUTNUMBERED = \"no Silver to pay the cost\","
-        "                           boxRefusal(\"give_alms\", \"actionA\"))})",
-    )
-    assert said["nothingToDonate"] == "Donate Building \u2014 " + geo.as_dict()["lines"]["nothingToDonate"], (
-        "the words a donate with nothing behind it already had did not survive the change:\n%s"
-        % said)
-    assert said["nothingToBuild"] == "Construct Building \u2014 " + geo.as_dict()["lines"]["nothingToBuild"], (
-        "the words a construct with nothing to put up already had did not survive:\n%s" % said)
-    # AND WHERE THE NAMED REASON IS NOT TRUE, THE SENTENCE STILL NAMES THE ACTION. A box can be
-    # closed for a reason this board cannot see -- the duty value is spent, the resolution costs
-    # more than the purse holds -- and the one honest thing left to say is which action it was.
-    assert said["withABuildingToDonate"] == geo.as_dict()["lines"]["ordainNotNow"].replace(
-        "%s", "Donate Building"), (
+    refusals, lines = geo.as_dict()["refusals"], geo.as_dict()["lines"]
+    said = _node(_the_closure(tmpl, geo), """(function(){ var out = {};
+      holds({}); STANDS = {give_alms: true, allocation: true}; OFFERED = {};
+      tile(5, {give_alms_paid: {refusal: 'nothing_to_give'},
+               give_alms_donate_building: {refusal: 'no_building_to_donate'}});
+      out.alms = boxRefusal('give_alms', 'actionA');
+      out.donate = boxRefusal('give_alms', 'actionB');
+      out.unnamed = boxRefusal('allocation', 'actionA');
+      tile(5, {give_alms_paid: {refusal: 'a_cause_added_after_this_page_was_built'}});
+      out.unworded = boxRefusal('give_alms', 'actionA');
+      out.unnamedSecondBox = boxRefusal('give_alms', 'actionB');
+      return out; })()""")
+    assert said["alms"] == refusals["nothing_to_give"], said
+    assert said["donate"] == refusals["no_building_to_donate"], said
+    # AND WHERE NO CAUSE IS NAMED, OR ONE THIS PAGE HAS NO WORDS FOR, THE SENTENCE STILL NAMES
+    # THE ACTION. The one honest thing left to say is which action it was.
+    assert said["unnamed"] == lines["ordainNotNow"].replace("%s", "Allocation"), (
         "a refusal with no named cause stopped naming the action, so the player is told that "
         "something cannot be done and not what:\n%s" % said)
-    assert said["outnumberedBeatsTheRest"] == "no Silver to pay the cost", (
-        "the outnumbered reading stopped coming first, so the one reason a player can act on "
-        "is hidden behind a general sentence:\n%s" % said)
+    assert said["unnamedSecondBox"] == lines["ordainNotNow"].replace("%s", "Donate Building"), (
+        "the safety net named an action other than the one pressed:\n%s" % said)
+    assert said["unworded"] == lines["ordainNotNow"].replace("%s", "Alms"), (
+        "a cause the page has no wording for was answered with something other than the one "
+        "sentence that is still true:\n%s" % said)
+    refusal = _code(_function(tmpl, "boxRefusal"))
+    for written in ("namedOnOffer", "engineAction ===", "GEO.lines.nothingTo"):
+        assert written not in refusal, (
+            "the page decides a cause for itself again (%s), which is a second list to keep "
+            "in step with the engine's:\n%s" % (written, refusal))
 
 
 # ---------------------------------------------------------------------------------------------

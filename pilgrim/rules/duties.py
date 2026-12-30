@@ -40,6 +40,39 @@ _RESOLUTION_EFFECTS: Mapping[TurnResolutionType, DutyEffect] = {
 }
 
 
+#: WHY A DUTY ACTION IS CLOSED TO A SEAT, BY NAME. The complete vocabulary, beside the three an
+#: ordination step has always had (pilgrim/rules/ordination.py), which it shares.
+#:
+#: NAMED AND NOT WORDED, as a building's refusal reasons are: the sentence a player reads is the
+#: board's. WHETHER an action is open is the offers' answer and is never asked of these -- a
+#: board draws what it is offered. These are the answer to the question the offers cannot
+#: carry, which is WHY NOT, and `duty_action_refusal` in transition.py is what gives it.
+#:
+#: TWO OF THEM ARE THE TILE'S AND THE REST ARE THE SEAT'S. A seat outnumbered where it stands
+#: owes a silver to act there: holding none is one refusal, and holding only what the action
+#: itself needed is another -- "no silver" would be untrue of a seat looking at a silver.
+DUTY_OUTNUMBERED_NO_SILVER = "outnumbered_no_silver"
+DUTY_OUTNUMBERED_LEAVES_TOO_LITTLE = "outnumbered_leaves_too_little"
+DUTY_NOBODY_TO_RELOCATE = "nobody_to_relocate"
+DUTY_NO_BUILDING_TO_DONATE = "no_building_to_donate"
+DUTY_NO_FREE_SLOT = "no_free_slot"
+DUTY_NOTHING_IN_MARKET = "nothing_in_market"
+DUTY_NOT_ENOUGH_STONE = "not_enough_stone"
+DUTY_NOTHING_TO_GIVE = "nothing_to_give"
+DUTY_VALUE_TOO_LOW = "duty_value_too_low"
+DUTY_ACTION_REFUSALS: tuple[str, ...] = (
+    DUTY_OUTNUMBERED_NO_SILVER,
+    DUTY_OUTNUMBERED_LEAVES_TOO_LITTLE,
+    DUTY_NOBODY_TO_RELOCATE,
+    DUTY_NO_BUILDING_TO_DONATE,
+    DUTY_NO_FREE_SLOT,
+    DUTY_NOTHING_IN_MARKET,
+    DUTY_NOT_ENOUGH_STONE,
+    DUTY_NOTHING_TO_GIVE,
+    DUTY_VALUE_TOO_LOW,
+)
+
+
 def duty_strength(player_count: int, opponent_counts: tuple[int, ...]) -> DutyStrength:
     """Compute relative control of a duty against all opponents."""
     highest_opponent = max(opponent_counts, default=0)
