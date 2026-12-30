@@ -194,11 +194,16 @@ def test_the_two_agree_over_a_wider_slice(folder) -> None:
 # AND ONE POSITION AND ELEVEN TURNS MORE WITH `wagon_yard_infirmary_and_bank_on_a_full_board`,
 # which was written for the board on 28 December 2026 and is in `positions/`: ten ordinations --
 # the free hire and the paid one, a wheat or silver -- and a tithe. Nothing in it is left out.
+#
+# AND ONE POSITION AND THREE TURNS MORE WITH `bank_spent_on_a_fee_on_a_full_board`, written for
+# the board on 30 December 2026: an Ordain and a Mission on the Bank's silver, and a tithe. The
+# Infirmary's hire there is a step the board asks for by name and this audit does not, so no
+# step is added and nothing is left out.
 SAVED_POSITIONS = {
     audit.LEFT_OUT_DEARER: 71,
-    "positions": 4642,
+    "positions": 4643,
     "steps offered": 87838,
-    "turns offered": 277147,
+    "turns offered": 277150,
 }
 
 

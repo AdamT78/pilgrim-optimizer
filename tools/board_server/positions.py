@@ -180,6 +180,18 @@ THE_POSITIONS: tuple[Position, ...] = (
         "Infirmary is on the market. Take the Infirmary for no fee with the Wagon Yard, Ordain "
         "twice, and pay the wheat you are short in silver on your own board.",
         file="wagon_yard_infirmary_and_bank_on_a_full_board.json", shows="wagon_yard"),
+    # A BANK'S ONE TRANSACTION, SPENT WHERE THE PLAYER MAY NOT HAVE MEANT TO SPEND IT. The seat
+    # holds no wheat, so the Infirmary's fee can only be met in the Bank's silver -- and a Bank
+    # stands in once a turn. Hired, the Infirmary's extra Ordain has nothing left to pay for
+    # it, or for the first one either. No bad play is prevented on this board; asked for on
+    # 30 December 2026 so the trade could be pressed and judged.
+    Position(
+        "bank_spent_on_a_fee", "A Bank spent on a hire's fee",
+        "The seat to act owns a Bank, holds three silver and no wheat, and an Infirmary is on "
+        "the market for one wheat. Hire the Infirmary and its fee is paid in the Bank's silver "
+        "-- the Bank's one use this turn -- so no Ordain can be paid for afterwards and only "
+        "the Tithe is left. Leave the Infirmary alone and the Bank's silver pays for one Ordain.",
+        file="bank_spent_on_a_fee_on_a_full_board.json", shows="bank"),
     Position(
         "alms_four", "The Alms track at row 4",
         "A disc resting on row 4, the second of the three reward rows. For drawing the track "

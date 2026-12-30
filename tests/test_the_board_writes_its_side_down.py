@@ -111,7 +111,9 @@ def test_a_press_on_the_real_board_reaches_the_file(board):
     for one in sent:
         assert one["decision_id"], "a sent line names no decision: %s" % one
         assert "showing" in one, "a sent line says what went and not what was on screen: %s" % one
-        for half in ("hire", "duty", "slot", "tithe"):
+        # THE DUTY, THE BOX AND THE TITHE. A hire used to be the fourth, while a turn carried
+        # one; it is a step of its own now and is in the game's line, not the board's.
+        for half in ("duty", "slot", "tithe"):
             assert half in one["showing"], (
                 "the board did not say what it was showing for %r: %s" % (half, one["showing"]))
         assert isinstance(one["after"], int), "a sent line is not anchored to the game: %s" % one
