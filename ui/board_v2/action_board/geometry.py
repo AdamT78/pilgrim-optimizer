@@ -1487,7 +1487,6 @@ LINES = {
     # plainly: nothing is asked and the answer is implied. The card has to say that, because
     # the alternative is a price printed beside a press that is not there -- the board asking
     # for a decision it has already made on the player's behalf. 155 groups in the corpus.
-    "hireImplied": "In use this turn \u2014 %s",
     # AND WHAT STANDS IN THAT LINE WHERE THE FEE WAS NOT THE MERCHANT'S RESOURCE. A fee the
     # Bank's silver paid names the Bank after it -- "1 silver to the bank (Bank)" -- and a hire
     # the Wagon Yard took for nothing says so, with the Wagon Yard's name. Both names are the
@@ -1587,7 +1586,6 @@ LINES = {
     # the sows have got; nothing is in flight, so a card covers it and gives it straight back --
     # which matters, because the opening is exactly when a player wants to read the buildings.
     "cardDuringRoundEnd": "%s opens once this round end is answered",
-    "hirePutDown": "%s is not hired: no turn still on offer can pay for it",
     # AND THE SAME FOR A CARD'S OWN ABILITY, pressed and then left behind by the turn.
     "abilityPutDown": "%s is not used: no hire it could take for nothing is still open",
     # AND A HIRE WHOSE FEE WAS ASKED AND NOT ANSWERED before the card's moment went. Nothing was
@@ -1929,21 +1927,15 @@ def art_slots() -> dict:
                         "width": ART_W, "height": ART_H}}
 
 
-# WHICH BUILDINGS CARRY A SOW. Only these two do, and only these two have a hire the board
-# cannot see as a press: the walk is where they would be taken. The board needs the list to
-# refuse a sow carried by one the acting seat has not hired, hiring being explicit here.
+# AND WHICH BUILDINGS ARE PAID WITH ON THE PLAYER'S OWN COUNTERS, which is the Bank. Its holder's
+# corner carries no mark -- silver is pressed where every other payment is -- and the page needs
+# the list to leave that corner empty.
 #
 # SPELLED HERE AND HELD TO THE ENGINE BY A GUARD, which is this file's standing bargain: it runs
 # as a script with nothing but the standard library on the path -- `test_the_hand_check_still_runs
 # _as_a_script` holds it to that -- so it cannot import `pilgrim.rules.buildings` to read
-# ROUTE_BUILDING_IDS. `test_the_route_buildings_are_the_engines_own` reads that tuple out of the
-# engine and fails here if the two ever differ.
-ROUTE_BUILDINGS: tuple[str, str] = ("cloisters", "kogge")
-
-# AND WHICH BUILDINGS ARE PAID WITH ON THE PLAYER'S OWN COUNTERS, which is the Bank. Its holder's
-# corner carries no mark -- silver is pressed where every other payment is -- and the page needs
-# the list to leave that corner empty. Spelled here for the reason above and held to the engine's
-# COUNTER_PAID_BUILDING_IDS by `test_the_buildings_paid_with_on_the_counters_are_the_engines_own`.
+# COUNTER_PAID_BUILDING_IDS. `test_the_buildings_paid_with_on_the_counters_are_the_engines_own`
+# reads that tuple out of the engine and fails here if the two ever differ.
 COUNTER_BUILDINGS: tuple[str, ...] = ("bank",)
 
 
@@ -2090,12 +2082,6 @@ def as_dict() -> dict:
                    for k, lbl, line, done in PHASES],
         "livePhase": LIVE_PHASE,
         "sowPhase": SOW_PHASE,
-        # WHICH BUILDINGS CARRY A SOW, read out of the engine rather than written down here.
-        # Only these two do, and only these two have a hire the board cannot see as a press --
-        # the walk is where they are taken. The board needs the list to refuse a sow carried by
-        # one the seat has not hired, and a list spelled on the page would be a second opinion
-        # about a thing `pilgrim/rules/buildings.py` already names.
-        "routeBuildings": list(ROUTE_BUILDINGS),
         # AND WHICH ARE PAID WITH ON THE COUNTERS, carried the same way and for the same reason.
         "counterBuildings": list(COUNTER_BUILDINGS),
         "lines": dict(LINES),

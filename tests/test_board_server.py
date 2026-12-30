@@ -1646,6 +1646,68 @@ def test_the_three_building_position_offers_the_turn_it_was_written_for():
     assert after.workforce.abbey == seat.workforce.abbey + 2, "two were not ordained"
 
 
+def test_the_bank_spent_on_a_fee_position_is_the_trade_its_note_describes():
+    """Falsified by a position whose note describes a trade the engine no longer makes there.
+
+    THE NOTE NAMES TWO TURNS AND SAYS ONE SHUTS THE OTHER. With no wheat, the Infirmary's fee
+    can only be met in the Bank's silver, and the Bank stands in once a turn: so the hire is
+    one step, paid in silver, and after it no Ordination is offered at all -- while the same
+    seat, leaving the Infirmary alone, ordains once on the Bank's silver. A rules change, or a
+    stock edited for another reason, and the row would go on promising a lesson that is not
+    there.
+
+    THE HIRE IS A STEP OF ITS OWN, asked for the way the board asks: `hires_for_the_turn`.
+
+    Falsify: give the seat a wheat, and the fee is paid in it and the Bank is still to spend;
+    take the Bank away, and there is no hire to make; let the Bank stand in twice.
+    """
+    from pilgrim.io import scenarios
+    from pilgrim.model.actions import BuildingActivationStep, FullTurnAction
+    from pilgrim.rules.transition import apply_action, apply_turn_step, legal_actions, turn_steps
+    from tools.board_server import positions
+
+    one = positions.the("bank_spent_on_a_fee")
+    loaded = scenarios.load_scenario(one.path)
+    state, config = loaded.state, loaded.config
+    seat = state.player_state(state.active_player)
+    assert (seat.resources.wheat, seat.resources.silver) == (0, 3), (
+        "the note says no wheat and three silver and the seat holds %d and %d"
+        % (seat.resources.wheat, seat.resources.silver))
+
+    def ordinations(position):
+        return [turn for turn in legal_actions(position, config)
+                if isinstance(turn, FullTurnAction) and turn.ordination_steps]
+
+    # ---- LEFT ALONE: one Ordain, paid in the Bank's silver.
+    plain = [turn for turn in ordinations(state) if turn.ordination_steps == ("ordain",)]
+    assert len(plain) == 1 and plain[0].bank_payment_silver_amount == 1, (
+        "without the Infirmary the seat is offered %s"
+        % [(turn.ordination_steps, turn.bank_payment_silver_amount) for turn in plain])
+    assert all(len(turn.ordination_steps) == 1 for turn in ordinations(state)), (
+        "a second step is on offer with no Infirmary hired: %s"
+        % sorted({turn.ordination_steps for turn in ordinations(state)}))
+    after = apply_action(state, plain[0], config).state.player_state(state.active_player)
+    assert (after.resources.silver, after.workforce.abbey) == (2, seat.workforce.abbey + 1), (
+        "the plain Ordain leaves %d silver and %d in the Abbey"
+        % (after.resources.silver, after.workforce.abbey))
+
+    # ---- HIRED: one way to pay the fee, and it is the Bank's.
+    hires = [step for step in turn_steps(state, config, hires_for_the_turn=True)
+             if isinstance(step, BuildingActivationStep) and step.building_id == "infirmary"]
+    assert [step.hire_payment for step in hires] == ["silver"], (
+        "the Infirmary's fee can be met in %s" % [step.hire_payment for step in hires])
+    hired = apply_turn_step(state, config, hires[0])
+    held = hired.player_state(hired.active_player)
+    assert (held.resources.wheat, held.resources.silver) == (0, 2), (
+        "the fee left %d wheat and %d silver" % (held.resources.wheat, held.resources.silver))
+    # ---- AND THE BANK IS SPENT. Two silver in hand and nothing to pay an Ordain with.
+    assert ordinations(hired) == [], (
+        "with the Bank spent on the fee the seat is still offered %s"
+        % sorted({turn.ordination_steps for turn in ordinations(hired)}))
+    assert any(isinstance(turn, FullTurnAction) for turn in legal_actions(hired, config)), (
+        "the seat that hired the Infirmary has no turn left to take at all")
+
+
 def test_a_position_that_shows_a_building_has_that_building_already_arrived(call):
     """Falsified by a board whose named building has not been dealt yet.
 

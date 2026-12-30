@@ -1205,9 +1205,13 @@ whether a recording exists.
 A transcript says what the engine was *told*. It has no idea what was pressed, what the board was
 showing when it was pressed, or what the board believed it was sending — and the faults worth
 chasing live exactly there. So the board writes its own line beside the engine's: `pressed`, `sent`
-(with what the board was showing — the hire, the duty, the slot, the tithe, the payments — beside
-the decision it sent), `said` and `noted` for what reached the status and note lines,
-`hire_put_down` for a hire the turn can no longer use, and `draw_fell_over` for a draw that threw.
+(with what the board was showing — the duty, the slot, the tithe — beside the decision it sent),
+`said` and `noted` for what reached the status and note lines, `ability_put_down`,
+`price_put_down` and `sow_put_back` for a press or a walk the turn can no longer use, and
+`draw_fell_over` for a draw that threw. A recording made before 30 December 2026 also says the
+hire and the payments in `sent`, and writes `hire_put_down` for a hire the turn could no longer
+use: a hire was carried by the turn then, and is a step of its own now. The reader still reads
+both.
 
 **The pair on one line is the whole diagnosis.** A decision id alone says what the engine got; what
 the board was showing alone says what you were looking at. Neither catches a board that lit a card

@@ -44,24 +44,25 @@ CORPORA = sorted(glob.glob("scenarios/*.json")) + sorted(glob.glob("scenarios/pl
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
-# EVERY QUESTION THE SHEET PUBLISHES, ALL EIGHTEEN, which is where steps 5 to 7 were going.
+# EVERY QUESTION A TURN ON THIS BOARD STILL ANSWERS, which is fifteen of the sheet's eighteen.
 ASKED_HERE = (
     "walk", "tile", "resolution", "ordination", "tithe", "tax_i", "tax_ii", "allocation", "alms",
-    # AND THE HIRE AND ITS PAYMENT, WHICH ARRIVED TOGETHER IN STEP 6 AND HAD TO. Carrying the
-    # pressed hire alone makes the board WORSE -- a turn that declines a hire and its hired twin
-    # agree on every other answer, so the hire separates them and nothing else does, and the
-    # ambiguous count over the corpus rises from 405 to 409. The payment is what repays it, at 119.
-    "hire", "payment",
     # AND THE BUILDING A BOX NAMES, AND THE ROADS A PLAN LAYS, which arrived in step 7b. The first
     # two are one field and two rows -- a card is named for a donation or for a construction and
     # never for both, because each belongs to a resolution and a turn has one.
     "donated_building", "built",
-    # AND THE FOUR BUILDINGS' OWN ABILITIES, which arrived in step 7c and were the last four
-    # without a control. Three are a yes and nothing more; the Bank is a yes, a count of silver
-    # and which of the turn's hires it covers.
-    "scriptorium", "customs_house", "wagon_yard", "bank",
+    # AND THREE BUILDINGS' OWN ABILITIES. Two are a yes and nothing more; the Bank is a count of
+    # silver pressed on the counters.
+    "scriptorium", "customs_house", "bank",
     "roads",
 )
+
+# AND THE THREE THE SHEET PUBLISHES THAT NO ROW ASKS, because no turn the board holds answers
+# them: the building a turn hires, what pays for it, and the hire a Wagon Yard takes for nothing.
+# A hire is a step of its own, paid when it is pressed -- ruled 28 December 2026 -- so a turn
+# that says any of the three is refused where the offers are read. They had a row each until
+# 30 December 2026, and each row matched every turn there was.
+ANSWERED_AT_THE_DOOR = ("hire", "payment", "wagon_yard")
 
 # AND WHICH OF THEM ARE MATCHED BY EQUALITY, which is what makes the claim below non-circular: a
 # survivor must agree on every one of these, compared here rather than by the matcher under test.
@@ -121,8 +122,7 @@ def _prelude(tmpl: str) -> str:
     """
     return "\n".join([
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, duty: null, slot: null, tithe: null, tax1: null, tax2: [],",
-        "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},",
-        "         hire: null, pay: {}};",
+        "         alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0}};",
         "var WALK = {at: null, leaf: null};",
         "var SOW = {nodes: {}};",
         "var IDS_UNDER = {};",
@@ -150,16 +150,7 @@ def _prelude(tmpl: str) -> str:
         "var BUILDINGS = {rows: []};",
         _function(tmpl, "freesAHire"),
         _function(tmpl, "hiresAsItGoes"),
-        _function(tmpl, "paymentsPressed"),
-        _function(tmpl, "paysAll"),
         _function(tmpl, "namedUnder"),
-        _function(tmpl, "hiresPressed"),
-        _function(tmpl, "carriersPressed"),
-        _function(tmpl, "paysFor"),
-        _function(tmpl, "turnHires"),
-        _function(tmpl, "hiresEvery"),
-        # AND WHICH BUILDINGS CARRY A SOW, read off the engine and not spelled here.
-        "var ROUTE = %s;" % json.dumps(sorted(ROUTE_BUILDING_IDS)),
         _table(tmpl, "ASKS"),
         _function(tmpl, "liveStillOffered"),
         _function(tmpl, "liveValuesOf"),
@@ -191,18 +182,9 @@ def _prelude(tmpl: str) -> str:
           S.used = {};
           if (a.scriptorium) S.used.scriptorium = true;
           if (a.customs_house) S.used.customs_house = true;
-          if (a.wagon_yard && a.wagon_yard[0]) S.used.wagon_yard = true;
           S.bankSilver = (a.bank && a.bank[0]) ? a.bank[2] : 0;
-          // THE HIRE AS THE PRESS, AND NOT AS THE ANSWER. A turn that hires nothing is reached by
-          // pressing nothing, which is the whole of the live-question rule: the row works out for
-          // itself whether that silence can mean "no building" here.
-          S.hire = a.hire;
-          // AND THE BUILDING THAT CARRIES THE SOW, WHICH IS A PRESS ON ITS OWN CARD. A Kogge or a
-          // Cloisters is hired explicitly like every other building, before the sow; the turn
-          // says it in what it pays for, or in the Wagon Yard's answer where no fee was taken.
-          S.carriers = ROUTE.filter(function(id){ return turnHires(one, id); });
-          S.pay = {};
-          for (var k = 0; k < a.payment.length; k++) S.pay[a.payment[k][0]] = a.payment[k][1];
+          // AND NO HIRE IS PRESSED, because none is owed: a turn the board holds hires nothing,
+          // and a hire made before it is a step the position already shows.
           return liveStillOffered().map(function(t){ return t.id; });
         }
         """,
@@ -322,8 +304,14 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
     """Falsified by a row for a question the server does not publish, or the other way about.
 
     THE TABLE IS THE ONE PLACE A QUESTION IS WRITTEN DOWN on the page, so a row naming a question
-    the sheet has never heard of is a control narrowing on nothing. Since step 7c there are none
-    without a row, so the status line's "not on this board yet" has nothing left to say.
+    the sheet has never heard of is a control narrowing on nothing.
+
+    AND A QUESTION WITH NO ROW IS ONE THE DOOR ANSWERS, which is the other half and is driven
+    here: a turn that says anything to one of the three is refused by the page's own
+    `hiresAsItGoes`, each on its own, and a turn that says nothing to all three is let in. A
+    question that had neither a row nor the door would be an answer nothing on the board reads.
+
+    Falsify: drop a clause from the door; give a fourth question no row.
     """
     tmpl = TMPL.read_text(encoding="utf-8")
     rows = _ask(
@@ -343,10 +331,40 @@ def test_the_questions_the_board_can_ask_are_the_rows_it_has(path=None) -> None:
         "the board has a row for a question nothing publishes: %s"
         % sorted(set(rows) - set(QUESTIONS))
     )
-    # AND THERE ARE NONE LEFT. Every question the sheet publishes has a row on this board, which
-    # is what steps 5 to 7 were for; the status line's "not on this board yet" has nothing left to
-    # say about a whole turn.
-    assert sorted(set(QUESTIONS) - set(rows)) == [], sorted(set(QUESTIONS) - set(rows))
+    # AND THE ONES WITHOUT A ROW ARE EXACTLY THE THREE THE DOOR ANSWERS.
+    assert sorted(set(QUESTIONS) - set(rows)) == sorted(ANSWERED_AT_THE_DOOR), (
+        sorted(set(QUESTIONS) - set(rows)))
+    # ---- EACH OF THEM SHUTS THE DOOR ON ITS OWN, said in the engine's own values. One offer
+    # that speaks to each is found in the corpus, and what it says is put alone onto a turn that
+    # is otherwise silent -- so a clause that leaned on another to do its work is seen.
+    silent, spoken = None, {}
+    for path in CORPORA:
+        scenario = load_scenario(path)
+        for one in capture_answers(scenario.state, scenario.config)["offers"]:
+            said = one["answers"]
+            if not _hires_as_it_goes(said):
+                silent = silent or said
+            for q in ANSWERED_AT_THE_DOOR:
+                if q not in spoken and _hires_as_it_goes({q: said[q]}):
+                    spoken[q] = said[q]
+        if silent and len(spoken) == len(ANSWERED_AT_THE_DOOR):
+            break
+    assert silent and sorted(spoken) == sorted(ANSWERED_AT_THE_DOOR), (
+        "the corpus holds no turn that speaks to %s"
+        % sorted(set(ANSWERED_AT_THE_DOOR) - set(spoken)))
+    door = _ask(
+        "\n".join([_function(tmpl, "firstOf"), _function(tmpl, "hiresAsItGoes")]),
+        "(function(){ var silent = %s, spoken = %s, out = {silent: hiresAsItGoes(silent)}, q, one;"
+        " for (q in spoken){ one = JSON.parse(JSON.stringify(silent)); one[q] = spoken[q];"
+        "   out[q] = hiresAsItGoes(one); }"
+        " return out; })()"
+        % (json.dumps(silent, default=list), json.dumps(spoken, default=list)),
+    )
+    assert door["silent"] is False, "the door shut on a turn that hires nothing: %s" % silent
+    for q in ANSWERED_AT_THE_DOOR:
+        assert door[q] is True, (
+            "a turn whose `%s` says %s came through the door, and no row asks it"
+            % (q, spoken[q]))
 
 
 @pytest.mark.corpus_pin
@@ -495,7 +513,7 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
             S = {duty: a.tile, slot: "actionA", tithe: a.tithe, tax1: a.tax_i, tax2: [],
                  named: null, named_roads: 0, used: {}, bankSilver: 0,
                  alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},
-                 steps: a.ordination.slice(), hire: a.hire, pay: {}};
+                 steps: a.ordination.slice()};
             SAID = {resolution: a.resolution,
                     step: a.ordination.length ? a.ordination[0] : null, tithe: a.tithe};
           }
@@ -531,104 +549,6 @@ def test_a_press_in_another_order_reaches_the_same_turn() -> None:
         "an acolyte dragged out and back narrowed the offers: %d against %d"
         % (got["outAndBack"], got["untouched"])
     )
-
-
-def _groups_by_everything_but_the_hire(pattern: str):
-    """Offers grouped by every answer except the hire and what pays for it.
-
-    THE KEY THE RULE ITSELF USES. "Is not hiring still on offer?" is asked of the turns standing
-    under every OTHER answer, so the groups that answer it are the groups under that key -- which
-    is what the page's own `liveValuesOf` measures by leaving one row out of the filter.
-    """
-    out = []
-    for path in sorted(glob.glob(pattern)):
-        scenario = load_scenario(path)
-        offers = capture_answers(scenario.state, scenario.config)["offers"]
-        held: dict = {}
-        for one in offers:
-            key = json.dumps(
-                [one["answers"][q] for q in QUESTIONS if q not in ("hire", "payment")],
-                sort_keys=True,
-            )
-            held.setdefault(key, []).append(one)
-        # EVERY GROUP AND NOT ONLY THE CROWDED ONES. A group holding ONE offer that hires a
-        # building is the sharpest case the rule has: there is no turn there that declines, so a
-        # silence read as "no building" would leave the board with nothing at all.
-        out.extend(held.values())
-    return out
-
-
-@pytest.mark.corpus_pin
-@needs_node
-def test_an_unpressed_hire_answers_only_where_not_hiring_is_still_on_offer() -> None:
-    """Falsified by reading the silence as "no building", which is step 6a's whole risk.
-
-    A HIRE PRESSED IS AN ANSWER AND A HIRE UNPRESSED IS USUALLY NOT ONE. Where the turns still
-    standing disagree about hiring, saying nothing is how a player declines -- and they can,
-    because not hiring is one of the things those turns say. Where every turn standing hires the
-    same building, saying nothing cannot mean "no building": there is no such turn to keep, and a
-    filter that matched on it would empty the board and leave the confirm dark with every question
-    answered. That is the exact fault this plan was opened for.
-
-    MEASURED OVER THE CORPUS, under the key the rule itself uses: 155 groups where every offer
-    hires the same building, and 99 where they disagree -- all 99 of which hold not hiring among
-    their values, which is why the silence is safe in every one of them.
-
-    Falsify: return the sentinel unconditionally, which empties the 155; return null
-    unconditionally, which leaves the 99 unnarrowed and the no-hire turn unreachable.
-    """
-    tmpl = TMPL.read_text(encoding="utf-8")
-    groups = _groups_by_everything_but_the_hire("scenarios/*.json")
-    must_hire = [g for g in groups if all(one["answers"]["hire"] is not None for one in g)
-                 and len({one["answers"]["hire"] for one in g}) == 1]
-    may_decline = [g for g in groups if any(one["answers"]["hire"] is None for one in g)
-                   and len({json.dumps(one["answers"]["hire"]) for one in g}) > 1]
-    # 148/104 to 151/106 when the seven duty-action hires joined the free hire. The three new
-    # must-hire groups are the Infirmary's extra step and two sow routes whose turn exists only
-    # because the building does; the two new declinable ones are free hires with a plain turn
-    # beside them.
-    # AND AGAIN WHEN A PAID BANK HIRE BECAME A COMMITTED STEP. An action used to hire a Bank and
-    # spend its substitution in one breath, so a turn and its silver-paid twin both stood at the
-    # root; the hire is one press earlier now and the twin is behind it. A few came back with
-    # the Bank's end-of-turn window, which lets a seat hire one after its duty action to pay a
-    # fee that is still owed there. Thirty-five must-hire groups went with it, each
-    # being the same hire paid in silver rather than a hire a seat could not decline; the
-    # declinable groups are untouched, which is the half of the rule that matters here.
-    assert (len(must_hire), len(may_decline)) == (116, 104), (
-        "the corpus no longer holds the two cases the rule is written for: %d groups where every "
-        "offer hires the same building and %d where they disagree"
-        % (len(must_hire), len(may_decline))
-    )
-
-    got = _ask(
-        "\n".join([
-            _prelude(tmpl),
-            # NOTHING IS PRESSED AT ALL, which is the state the rule is about. Every row reads
-            # "not answered yet" except the hire, which has to work out what the silence means.
-            """
-            function withNothingPressed(group){
-              LIVE_TURN = group;
-              S.hire = null; S.pay = {};
-              return liveStillOffered().map(function(t){ return t.id; });
-            }
-            """,
-        ]),
-        "{mustHire: %s.map(withNothingPressed), mayDecline: %s.map(withNothingPressed)}"
-        % (json.dumps(must_hire), json.dumps(may_decline)),
-    )
-
-    for group, kept in zip(must_hire, got["mustHire"]):
-        assert len(kept) == len(group), (
-            "a group where every turn hires %s lost %d of its %d turns to a hire nobody pressed, "
-            "so the board would refuse them all"
-            % (group[0]["answers"]["hire"], len(group) - len(kept), len(group))
-        )
-    for group, kept in zip(may_decline, got["mayDecline"]):
-        declining = sorted(one["id"] for one in group if one["answers"]["hire"] is None)
-        assert sorted(kept) == declining, (
-            "pressing nothing in a group that offers both kept %d turns rather than the %d that "
-            "hire nothing" % (len(kept), len(declining))
-        )
 
 
 @pytest.mark.corpus_pin
@@ -915,14 +835,14 @@ def test_every_committed_step_the_engine_offers_has_a_word_on_the_board() -> Non
 def test_a_building_a_turn_names_is_one_it_pays_for_or_one_that_was_freed() -> None:
     """Falsified by an offer that names a hired building and says it nowhere else.
 
-    THE PAGE ASKS WHETHER A TURN HIRES A BUILDING WITHOUT READING `hire`. A route building is
-    never named there -- the Kogge and the Cloisters carry the sow, and the turn says them in
-    what it pays for or in the Wagon Yard's answer -- so `turnHires` reads those two places, and
-    it reads them for the action's building as well. That is only right while every building a
-    turn names is also paid for or freed, which is the engine's to keep and this lane's to watch.
+    WHAT A TURN SAYS ABOUT A HIRE IT SAYS IN THREE PLACES, and the page's door reads all three.
+    A route building is never named in `hire` -- the Kogge and the Cloisters carry the sow, and
+    the turn says them in what it pays for or in the Wagon Yard's answer -- so the door could
+    not have been `hire` alone. And a building that IS named is also paid for or freed, which is
+    the engine's to keep and this lane's to watch.
 
-    AND NO ROUTE BUILDING IS EVER NAMED, which is the other half of why the mark could not ask
-    `hire`: a press on the Kogge's card had nothing there to match.
+    AND NO ROUTE BUILDING IS EVER NAMED, which is why a walk that hires one is known by its
+    payment and by nothing else.
     """
     named = 0
     for path in CORPORA:
@@ -943,3 +863,58 @@ def test_a_building_a_turn_names_is_one_it_pays_for_or_one_that_was_freed() -> N
                 "hire mark would be grey over a turn that hires it: %s"
                 % (path, hired, one["id"]))
     assert named, "no corpus offer names a hired building, so this measured nothing"
+
+
+@pytest.mark.corpus_pin
+def test_a_turn_the_board_holds_walks_only_with_a_building_the_seat_has_in_hand() -> None:
+    """Falsified by a turn that comes through the door hiring what carries its sow.
+
+    THE WALK ASKS NOTHING ABOUT WHAT CARRIES IT. Until 30 December 2026 the page refused a sow
+    carried by a Kogge or a Cloisters the seat had not got, turn by turn and step by step -- a
+    route building is hired on its card before the sow and never during one. That rule came out
+    with the hire a turn carried, because the door had made it one that could not fail: a turn
+    that hires as it walks pays for the building or is freed it, and either shuts the door.
+
+    THIS IS WHAT THE REMOVAL RESTS ON, measured and not argued. Every turn the door lets in that
+    walks a route building's way names the building as one in hand -- the seat's own, or hired
+    by a step earlier this turn -- and every turn that would take one from the market or from
+    another seat is on the other side.
+
+    READ OFF THE TURN'S OWN NAME, which is the one place the engine says where a route building
+    came from. Both counts are pinned so a name spelled another way next month is a failure here
+    and not a guard that quietly stopped looking.
+
+    Falsify: let a turn through the door on its payment alone; drop the Wagon Yard's clause.
+    """
+    import collections
+
+    spelled = re.compile(r"(?:sow_route|secondary)_building:(\w+):(?:secondary_)?from:(\w+)")
+    counted: collections.Counter = collections.Counter()
+    for path in CORPORA:
+        scenario = load_scenario(path)
+        for one in capture_answers(scenario.state, scenario.config)["offers"]:
+            held = not _hires_as_it_goes(one["answers"])
+            sources = spelled.findall(one["id"])
+            for building, source in sources:
+                assert building in ROUTE_BUILDING_IDS, (
+                    "%s walks with %s, which carries no sow" % (one["id"], building))
+                if held:
+                    assert source == "own_active", (
+                        "%s: the board holds a turn that walks with a %s taken from %s as it "
+                        "goes, and nothing on the page refuses it now: %s"
+                        % (path, building, source, one["id"]))
+                counted["held" if held else "refused", source == "own_active"] += 1
+            if held and one["answers"]["walk"]["given_up"] is not None:
+                assert any(building == "cloisters" for building, _ in sources), (
+                    "%s: a turn the board holds leaves a tile out and names no Cloisters: %s"
+                    % (path, one["id"]))
+                counted["held and leaves a tile out"] += 1
+    assert dict(counted) == {
+        ("held", True): 3236,
+        # AND THE ONES ON THE OTHER SIDE, so the door is seen to have something to refuse: a
+        # route building taken from the market or another seat, and one already in hand walked
+        # beside a second that is not.
+        ("refused", False): 2191,
+        ("refused", True): 455,
+        "held and leaves a tile out": 2062,
+    }, dict(counted)

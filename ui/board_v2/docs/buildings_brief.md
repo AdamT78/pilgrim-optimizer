@@ -1601,7 +1601,7 @@ still to be chosen.
 changes; the three even conversions, right by construction and not by a rule; Give Alms under a
 Mill, five offers wide; and piety, which waits on the map.
 
-**7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a and 7b DONE.** The
+**7. A hire is paid when it is pressed. Ruled 28 and 29 December 2026; 7a, 7b and 7c DONE.** The
 designer's words: "you must pay for hire immediately, no delayed payment possible." Twelve
 buildings already are -- the Guild, the Pulpit, the four conversions, the three relocations, and
 the Bank, the Scriptorium and the Customs House are committed steps, sent and paid when taken.
@@ -1705,12 +1705,55 @@ Pressed on the page built from this, on a sandbox copy of the board server:
 | Wagon Yard held, Guild on the market, wheat in hand, no bolt | wheat 3 to 2, and the Wagon Yard unspent |
 | Chapter House and Infirmary before the Allocation tile | both hired, `Allocation (DV 2 + 1 (Infirmary))` |
 
-**STILL IN THE TREE AND NO LONGER REACHED, to come out next (7c).** The machinery of a hire
-carried by the turn -- `takeHireOf`, `S.hire` and `S.carriers`, the fee shown ahead on the
-counters from 5b, the putting down of a hire no turn wants, `someOfferHires`, and the three
-rows of the turn's table that read them -- answers for turns the board no longer loads. Nothing
-calls into it from a press. It is left for a branch of its own because its guards are many and
-each is to be removed or rewritten on purpose, not swept.
+**7c. The hire a turn carried is out of the page. DONE, 30 December 2026. Nothing a player sees
+changes.** After 7b no press reached the machinery of a hire carried by the turn, and it
+answered only for turns the board no longer loads. It is gone:
+
+- **The press that SAID a hire, and its paint.** `takeHireOf`, the `HIRED` record of what a
+  press had painted over, and the carrying, clearing and putting down of it across a step, a
+  Redo turn and a turn's end. What is left of the last is `forgetBuildingPresses`: the bolt
+  pressed for a hire still to come, and the silver moved onto the Bank.
+- **A hire every turn left makes.** `hireIsImplied`, `hireFeeOnOffer`, and the card line `In use
+  this turn -- ...` with them. A card that has been hired is a row the engine describes; before
+  that the line prices it by the bolt or by the one way the seat could pay, as it did.
+- **The fee asked of the turns and kept by the turn.** `hirePaymentAsk`, `payForHire`, and the
+  half of `hirePayAsk` that read them. The counters ask a hire's price when its mark is pressed
+  and the answer sends the step; there is nowhere left to write one down.
+- **The fee shown ahead of being taken (5b).** It was built for a hire paid at the confirm, and
+  is taken out by the text that put it in. The counters are the engine's numbers again, and a
+  hire moves them because it has been paid.
+- **Three rows of the turn's table**, and `turnHires` and the rest that read for them: which
+  building a turn hires, what pays for it, and the hire a Wagon Yard takes for nothing. A turn
+  that says any of the three is refused where the offers are read, so each row matched every
+  turn there was. `tests/test_board_narrowing.py` names the three as answered at the door and
+  drives the door for each on its own.
+- **The walk's question about what carries it**, `sowCarrierHeld`, and geometry's list of the
+  two route buildings with it. It refused a Kogge or a Cloisters hired as the acolytes walked;
+  no such turn is loaded. That it could not fail is measured and pinned, not argued:
+  `test_a_turn_the_board_holds_walks_only_with_a_building_the_seat_has_in_hand`, over both
+  corpora -- 3,236 route buildings walked by turns the board holds, every one already in the
+  seat's hand, and 2,191 that would be taken from the market or another seat, every one
+  refused. The sow's END still asks who holds the Cloisters, and its guards stand.
+- **The `sent` line** the board writes beside each decision no longer says a hire or a
+  payment. `tools/read_recordings.py` is untouched and still reads recordings that do.
+
+**The guards, each on purpose.** Twenty-four came out with what they guarded -- three for the
+fee shown ahead, ten for a hire pressed and carried, four for its price, two for the implied
+hire, four for which turns hire what and what carries a sow, and the narrowing lane's corpus
+pin on what a silence about the hire means. The others that touched it were kept and say what
+is true now: the Cloisters' sow and the lit steps of a Kogge's are driven as one tree and the board a seat with
+the building holds beside the board a seat without it holds; an ability left behind is driven
+through the hires still to come and no longer through turns; the price on the counters is
+driven from the mark's press. One is new, above. Two guards pin spellings that no longer
+exist in the page only as things that must not come back.
+
+**AND A POSITION, ASKED FOR.** `Open a position` -> `A Bank spent on a hire's fee`:
+`positions/bank_spent_on_a_fee_on_a_full_board.json`. The seat owns a Bank and holds three
+silver and no wheat; an Infirmary is on the market for one wheat. Pressed: the card reads
+`Hire: 1 silver to the bank (Bank)`, its mark takes silver 3 to 2, and then `Ordain is not
+something this turn can do` -- the Bank's one use went on the fee, and only the Tithe is left.
+Left alone, the same seat ordains once: `Ordination (DV 1) -- Ordain (1/1) · costs 1 silver
+(Bank)`. `tests/test_board_server.py` holds the position to both halves.
 
 **AND WHAT THIS DOES NOT DO.** The whole turn that hires as it goes is still the engine's, for a
 search and for the recordings; taking it out of `legal_actions` is a change to every corpus
@@ -1736,14 +1779,45 @@ that table and to the guards that quote it.
 **Step 4's line, built:** a hire fee paid in silver read `In use this turn -- 1 wheat to the
 bank` on the card, and reads `In use this turn -- 1 silver to the bank (Bank)`.
 
-**STILL TO SETTLE IN `docs/rules/Buildings.md`.** Its rule text says the Bank is offered against
-ordination's wheat "after any Mill waiver"; the engine and the table lower on the same page say the
-Bank is applied first and the Mill discounts what is still shown. One of the two sentences is
-wrong, and which is a ruling.
+**RULED, AND NOT YET BUILT: THE MILL IS WORKED OUT BEFORE THE BANK.** `docs/rules/Buildings.md`
+says the Bank is offered against ordination's wheat "after any Mill waiver"; the engine and the
+table lower on the same page apply the Bank first. The designer ruled for the sentence on
+30 December 2026 -- see "The Mill is worked out before the Bank" under Outstanding below.
 
 **NOT ON THIS LIST, AND DELIBERATELY.** The Confession Box is a rule and not a gap -- the round end
 pays for it with no substitution in the path, and it is the only hire fee in the game silver cannot
 settle.
+
+### The Mill is worked out before the Bank, and the engine does it the other way
+
+**Ruled 30 December 2026, and recorded as open: nothing is changed yet.** The case put to the
+designer was a seat with a Mill and a Bank, one wheat and four silver, ordaining twice. Read
+strictly, "the Mill is worked out first and leaves nothing to pay, so the Bank has nothing to
+do. But you only hold 1 wheat and the Mill needs you to hold 2, so read strictly you could
+Ordain only once." The ruling: "it should work like this". And to whether silver may be HELD in
+place of wheat, so that a Bank's silver would count towards what the Mill asks a seat to hold:
+"no".
+
+**What the engine does today**, measured with a Mill, a Bank and an Infirmary in hand and four
+silver:
+
+| Wheat held | One step | Two steps | Three steps |
+| --- | --- | --- | --- |
+| 3 | free | free | 1 wheat, or 1 silver |
+| 1 | free | 1 silver | 2 silver |
+| 0 | 1 silver | 2 silver | 3 silver |
+
+A Mill alone ordains once on one wheat and not at all on none. So the Bank is applied first --
+its silver stands in for the wheat a seat is short of -- and the Mill then waives what is
+held. Under the ruling the second row's two steps are not on offer, and the third row is the
+ruling's own question read further: a seat that holds no wheat holds none for the Mill either.
+
+**To be said when it is built, because the ruling was given on one case:** what a seat with a
+Mill, a Bank and NO wheat may do -- a Bank alone ordains once there on one silver, and
+`A Bank spent on a hire's fee` is a position that stands on it; and whether the Bank may buy
+a step beyond the ones the Mill covers. It is an engine change, and it moves the Ordination
+row of the Bank's table in `docs/rules/Buildings.md`, the scenarios written for the
+Bank-before-Mill order, and every corpus figure that counts them.
 
 ### The relocation question has never been played
 
