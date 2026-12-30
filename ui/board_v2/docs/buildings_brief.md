@@ -1829,6 +1829,105 @@ both owned, two acolytes in the City.
 the building marked used, the board the same as the plain sow's. The board no longer sends
 one. Whether the engine should offer it at all is the engine's question.
 
+**9. A closed duty action says why. DONE, 30 December 2026.** Played from `A Bank spent on a
+hire's fee`: a seat stood on Allocation with nobody in its Abbey and nobody on a Special
+Activity. The line said `Allocation is not something this turn can do`, went on saying it
+through the next player's sow, and the Infirmary's hire mark went grey when the tile was
+pressed and lit again when another was. The designer: "almost 0 information value", and "very
+confusing".
+
+Four things were pressed on main and each was wrong:
+
+- **Only two marks ever greyed.** The picture above went charcoal over any action the engine
+  was not offering; the mark under the tile greyed for Ordain and Mission and for nothing else.
+  A donation with no building, alms with nothing to give, a building with no stone and a tile
+  the seat could not afford all kept a lit mark under a grey picture -- and Mission, the other
+  way round, kept a picture in full colour over a grey mark.
+- **The sentence was the absence read back.** Three causes had words, written on the page; the
+  rest were `%s is not something this turn can do`. Ordination's own three sentences reached
+  the line only while one of its two steps was still open.
+- **Nothing put the sentence down.** One path cleared it -- a duty action being taken -- so it
+  stood through every other press, a hire, a commit and the next seat's turn. Where the seat
+  stood was kept the same way: a seat that had sold a wheat at the Brewery was still told it had
+  no silver, over two pictures in colour.
+- **Pressing Allocation chose it.** A duty with one action is chosen by standing on its tile,
+  and that went on being true over an action the engine was not offering. The turn read as past
+  its duty action, which is the moment a hire's mark goes grey.
+
+Now, ruled a point at a time:
+
+1. **A mark is grey wherever its picture is, and from the start of the turn where the cause is
+   what the seat holds.** Nobody to relocate, no building to give, nothing to give, no stone:
+   true wherever the sow ends, so the mark is grey before the sow, as an Ordain out of an empty
+   Village always was. What a tile costs is known once the seat stands on it, and greys then.
+2. **One voice.** The sentence names what is missing and stops -- no action's name in front, no
+   advice behind. `take a Tithe` is not true on Taxation.
+3. **It is said when a grey mark or its grey picture is pressed,** and put down by the next
+   press anywhere and by a new position. Pressing a mark still only looks.
+4. **The safety net stays, and nothing saved reaches it.** `%s is not something this turn can
+   do` is kept for a cause nobody has named yet.
+
+| The engine's name | What the player reads |
+| --- | --- |
+| `nobody_to_relocate` | No Acolyte in your Abbey or on a Special Activity to relocate |
+| `village_empty` | No serf in your Village to ordain |
+| `abbey_empty` | No Acolyte in your Abbey to send on a Mission |
+| `no_wheat` | No wheat to pay for it |
+| `wheat_spent` | No wheat left for another step |
+| `duty_value_spent` | No duty value left for another step |
+| `no_building_to_donate` | No building of your own to donate |
+| `no_free_slot` | No free building slot on your board |
+| `nothing_in_market` | No building in the market to construct |
+| `not_enough_stone` | Not enough stone for any building in the market |
+| `nothing_to_give` | No silver or wheat to give |
+| `outnumbered_no_silver` | Outnumbered here, and no silver to pay the cost |
+| `outnumbered_leaves_too_little` | Outnumbered here, and not enough silver for the cost and the action |
+
+**Two of the thirteen were not put to the designer and are his to reword:**
+`duty_value_spent`, which is the other thing a step under way can run out of, and
+`outnumbered_leaves_too_little`, for a seat that can pay to stand and then has nothing left --
+its one silver was going to be its alms, or the Bank's stand-in for a wheat or a stone. "No
+silver or wheat to give" would be untrue of a seat looking at a silver.
+
+**The engine names and the board words.** `duty_action_refusal` in `transition.py` gives the
+name and decides nothing: WHETHER an action is open is what the enumeration offers, and the
+board draws that. It is asked at no cost for what a seat holds -- `duty_actions` on each seat,
+beside the `ordination` steps that were already there -- and at the tile's cost in
+`standing_after_sow`, where an ordination also carries a row per count of steps taken, saying
+why each further step is closed. On the page `boxClosure` is the one question the mark, the
+picture and the sentence all ask, and `GEO.refusals` is the table the names are worded from.
+
+**What holds the two together**, in `tests/test_duty_action_refusals.py`: over every saved
+position and every sow the board stands in, an action with a name is not on offer and an action
+not on offer has a name -- 2,168 actions and 682 ordination steps, pinned. The second half is
+what keeps the safety net off the board. No saved position has a seat that cannot pay to stand,
+so the two names a tile's cost gives are held on positions built in that file, each against
+the engine's own offers for it.
+
+**With buildings**, pressed on the board. A mark is grey for what the seat holds NOW, and lights
+the moment a building changes that:
+
+| Pressed | What the board did |
+| --- | --- |
+| No wheat, a Bank owned, on Ordination | both steps open from the start: the silver counts |
+| No wheat, a Bank on the market | grey; hired on its card, both steps light |
+| No wheat, a Grain Store: buy 1 wheat | grey, then both steps light |
+| No stone, a Stone Yard: buy 1 stone | Construct Building grey, then lit |
+| Outnumbered with no silver, a Brewery: sell 1 wheat | both actions grey, then lit, and the line is the phase's own again |
+| No wheat, a Mill, hired or owned | stays grey: the Mill waives what a step costs and not the wheat a seat must hold |
+
+**Reported, not changed.**
+
+- `nameLine` still holds `you have no buildings to donate` and `there is nothing you can put
+  up`, for a box chosen with nothing to name. No press reaches either now that a closed box is
+  not chosen; they are left where they were and say the same thing in the older voice.
+- The Mill-before-Bank ruling under Outstanding below is not built, and when it is the names
+  follow it for nothing: the rows ask `ways_to_pay`, as the enumeration does, and the guard
+  above is what would say so if they came apart.
+- The card of a building whose hire moment has passed still shows its price over a grey mark
+  and does not say why. With Allocation no longer chosen by being looked at, the case it was
+  reported from is gone; the card is its own step.
+
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes
 first and the coin after. The wording is five entries in `geometry.py` -- `costItem`,

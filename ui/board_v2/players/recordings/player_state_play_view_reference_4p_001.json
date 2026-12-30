@@ -139,6 +139,11 @@
         "ordain": null,
         "mission": null
       },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market",
+        "give_alms_donate_building": "no_building_to_donate"
+      },
       "alms_position": 0,
       "alms_table_acolytes": 0,
       "score": {
@@ -181,6 +186,11 @@
       "ordination": {
         "ordain": null,
         "mission": null
+      },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market",
+        "give_alms_donate_building": "no_building_to_donate"
       },
       "alms_position": 0,
       "alms_table_acolytes": 0,
@@ -225,6 +235,11 @@
         "ordain": null,
         "mission": null
       },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market",
+        "give_alms_donate_building": "no_building_to_donate"
+      },
       "alms_position": 0,
       "alms_table_acolytes": 0,
       "score": {
@@ -267,6 +282,11 @@
       "ordination": {
         "ordain": null,
         "mission": null
+      },
+      "duty_actions": {
+        "construct_building": "nothing_in_market",
+        "construct_building_and_road_deferred": "nothing_in_market",
+        "give_alms_donate_building": "no_building_to_donate"
       },
       "alms_position": 0,
       "alms_table_acolytes": 0,

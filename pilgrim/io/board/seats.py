@@ -18,12 +18,13 @@ from pilgrim.rules.buildings import (
     available_player_board_slots,
     used_player_board_slots,
 )
+from pilgrim.model.enums import TurnResolutionType
 from pilgrim.rules.duty_enhancements import enhancements_by_source
 from pilgrim.rules.ordination import ORDINATION_STEP_TYPES, ordination_step_refusal
 from pilgrim.rules.round_end import EXCESS_RESOURCE_CAP, _resource_cap_updates
 from pilgrim.rules.scoring import score_all_players
 from pilgrim.rules.special_activities import special_activity_capacity
-from pilgrim.rules.transition import _bank_source_available_this_turn
+from pilgrim.rules.transition import _bank_source_available_this_turn, duty_action_refusal
 
 
 class Engine:
@@ -32,7 +33,7 @@ class Engine:
     __slots__ = ("load", "scores", "activity_ids", "activity_max", "resources",
                  "resource_cap", "resource_cap_updates", "slots_used", "slots_free",
                  "activity_capacity", "boosts_by_source", "ord_steps", "ord_refusal",
-                 "bank", "bank_in_hand")
+                 "bank", "bank_in_hand", "duty_actions", "duty_refusal")
 
     def __init__(self, **named):
         for key, value in named.items():
@@ -57,6 +58,8 @@ def _engine() -> Engine:
         ord_refusal=ordination_step_refusal,
         bank=BUILDING_BANK,
         bank_in_hand=_bank_source_available_this_turn,
+        duty_actions=tuple(TurnResolutionType),
+        duty_refusal=duty_action_refusal,
     )
 
 
@@ -170,6 +173,35 @@ def capture(state, config, eng: Engine) -> dict:
                         stand_in=_silver_that_could_stand_in(state, config, player, eng),
                     )
                     for step in eng.ord_steps
+                },
+                # AND EVERY OTHER DUTY ACTION THE SEAT'S OWN HOLDINGS CLOSE, by the same kind
+                # of name. An Allocation with nobody to relocate, a donation with no building,
+                # a building with no slot to stand in: true wherever the sow ends, so the board
+                # may grey them before it starts -- as it has always greyed the two steps
+                # above -- and say why when one is pressed.
+                #
+                # ASKED AT NO COST, because a cost belongs to a tile and no tile is chosen yet.
+                # What a seat owes for being outnumbered where it stands is the standing
+                # reading's to say, once there is somewhere it stands: see
+                # `standing_after_sow`.
+                #
+                # ONLY THE CLOSED ONES ARE WRITTEN, so an action missing here is open as far as
+                # the seat's holdings go and not unknown.
+                "duty_actions": {
+                    resolution.value: named
+                    for resolution in eng.duty_actions
+                    for named in (
+                        eng.duty_refusal(
+                            state,
+                            config,
+                            player=player,
+                            resolution=resolution,
+                            bank_in_hand=_silver_that_could_stand_in(
+                                state, config, player, eng
+                            ) > 0,
+                        ),
+                    )
+                    if named is not None
                 },
                 "alms_position": int(player_state.alms_position),
                 # HOW MANY OF THE SHARED SPACES THIS SEAT HOLDS. One per season, placed from the

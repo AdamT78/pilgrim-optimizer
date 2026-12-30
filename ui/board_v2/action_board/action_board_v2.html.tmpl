@@ -1735,7 +1735,16 @@ __ORBIT_CSS__
    broken. Written beside .tmark.dim because it IS .tmark.dim's rule: a control that cannot
    answer the question in front of you is a button that is not available. */
 .seal.dim:not(.on){filter:brightness(.4) saturate(.3);cursor:default}
-.seal.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
+/* AND UNDER THE POINTER, ON EVERY TILE. The rule above this one for a mark on a tile you may not
+   act on -- "keeps its rest weight" under the pointer -- is written with the tile in front of
+   it and so outranked a hover rule that named the mark alone: a grey mark on a tile you do not
+   stand on came back to full weight under the pointer. That mattered little while two marks
+   could grey and matters now that any can, because a mark is pressed to ask why it is grey and
+   the pointer is still on it when the sentence appears. Named with the tile here too, so the
+   grey is the last word wherever the mark is. */
+.seal.dim:not(.on):hover,
+.dcell.locked .seal.dim:not(.on):hover,
+.iplate.locked .seal.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
 .tmark.dim:not(.on){filter:brightness(.4) saturate(.3);cursor:default}
 .tmark.dim:not(.on):hover{filter:brightness(.4) saturate(.3)}
 .tmark img{width:100%;height:100%;object-fit:contain;display:block}
@@ -2327,6 +2336,10 @@ function dressSeats(rec){
       // for the lack. Carried as it arrives: the words belong to geometry, the way a building's
       // refusal reasons are worded on the card and named on the wire.
       ordination: row.ordination || {},
+      // AND EVERY OTHER DUTY ACTION THE SEAT'S OWN HOLDINGS CLOSE, by the same kind of name and
+      // carried the same way. Only the closed ones are written, so a missing key is an action
+      // nothing the seat holds stands in the way of.
+      dutyActions: row.duty_actions || {},
       almsTable: row.alms_table_acolytes,
       score: row.score
     };
@@ -3499,16 +3512,6 @@ function phaseLine(){
   // describes the press you just made; an Alms row waiting describes a board you cannot touch
   // until it is answered, so the row goes first and this goes next.
   if (PRESS_REFUSED) return PRESS_REFUSED;
-  // AND A TILE THE SEAT IS STANDING ON BUT CANNOT AFFORD TO ACT ON, which is the one refusal
-  // the board could see and had no words for. Under the press's own refusal, because that
-  // describes the gesture just made and this describes the tile being read.
-  //
-  // THE FRAMED TILE AND NOT THE BOARD AT LARGE: the line follows whichever duty is being looked
-  // at, the way every other duty line on this board does. A tile with none of this seat's
-  // Acolytes on it is NOT this -- it is not a refusal at all, and /standing.json does not
-  // report it, so outnumberedHere is false there and the line below is left alone.
-  var closed = outnumberedLine();
-  if (closed) return closed;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -9195,6 +9198,9 @@ function crossToAction(){
   // function would lose the draw that follows a declined question, which is a real change
   // to the board and nothing to do with the phase.
   if (boardMayMoveThePhase()) S.phase = GEO.livePhase;
+  // AND THE TILE IS ASKED ABOUT THE MOMENT IT IS STOOD ON, so the first press on a grey mark is
+  // answered with the cause and not with the safety net for the beat the reading takes.
+  askStanding();
   sowDraw();
   return true;
 }
@@ -13254,28 +13260,162 @@ function offeredNow(){
 // no action at all; the offers are asked only where the question is live.
 // AND WHY IT MAY NOT, IN THE SAME ONE PLACE.
 //
-// A REFUSED PRESS THAT SAYS NOTHING IS THE FAULT THIS WHOLE AREA KEEPS PRODUCING. Three of the
-// reasons already have words and reached the screen only because the press was allowed through
-// and the LINE explained afterwards -- "you have no buildings to donate" is nameLine's, and it
-// appeared because the slot had been set. Refusing the press without carrying the reason would
-// have traded a false selection for a silent one.
+// A REFUSED PRESS THAT SAYS NOTHING IS THE FAULT THIS WHOLE AREA KEEPS PRODUCING, and one that
+// says "Allocation is not something this turn can do" is the same fault with a sentence on it:
+// the absence read back to the player who has just found it. Read from a game on 30 December
+// 2026, a seat stood on Allocation with nobody to relocate.
 //
-// THE DUTY'S OWN REASON FIRST, then the box's, then the sentence that is true of every refusal
-// and names no cause. `ordainNotNow` is reused rather than reworded: it already says the one
-// thing left to say when nothing more specific is known.
+// THE NAME IS THE ENGINE'S AND THE SENTENCE IS GEOMETRY'S, as a building's refusal reasons are
+// named on the wire and worded on the card. This board can see THAT no turn on offer takes an
+// action; which lack stopped it -- nobody to move, nothing to give, no stone -- is a fact about
+// the game that only the game can state.
+//
+// IT COMES FROM ONE OF TWO PLACES, AND WHICH IS DECIDED BY WHERE THE SEAT STANDS.
+//
+//   WHERE IT STANDS, the tile's own reading, /standing.json. That one knows what the tile
+//   costs: a seat outnumbered there owes a silver to act, so the same seat can be closed on
+//   one tile and open on the next.
+//
+//   ANYWHERE ELSE, AND BEFORE THE SOW, the seat's own holdings, which `dressSeats` carries. An
+//   Allocation with nobody to relocate is closed wherever the sow ends, so its mark is grey
+//   from the start of the turn -- as an Ordain out of an empty Village has always been -- and
+//   a player sees it before choosing where to sow.
+//
+// AND WHETHER IS STILL THE OFFERS' ANSWER, NEVER THE NAME'S. Where the seat stands, a box the
+// engine is offering is open whatever anything else says, and one it is not offering is closed
+// whether or not a name arrived. A name without an absence greys nothing.
+
+//: A CLOSURE THE ENGINE GAVE NO NAME TO. Not a reason, and never sent: the board's own word for
+//: "closed, and I was not told why", which `closedSaid` turns into the one sentence that is
+//: true of every refusal. tests/ walks every saved position to hold that nothing reaches it.
+var UNNAMED = "unnamed";
+
+// WHAT THE SEAT'S OWN HOLDINGS CLOSE, by the engine's name, or null.
+//
+// THE SEAT TO ACT, as `ordStepLack` asks, and for its reason: this is about the turn being
+// taken and not about whichever panel is being looked at.
+function heldRefusal(box){
+  if (box.engineStep) return ordStepLack(box.engineStep);
+  if (!SEATS || !SEATS.seats || !SEATS.seats.length) return null;
+  var row = SEATS.seats[SEATS.actingSeat];
+  return (row && row.dutyActions && row.dutyActions[box.engineAction]) || null;
+}
+
+// WHAT THE TILE SAYS OF THIS ACTION, or null until it has been asked and answered.
+function standingReading(duty, box){
+  var said = STANDING[standingAt()], tile;
+  if (!said) return null;
+  tile = (said.tiles || {})[String(sowPos(duty))];
+  return (tile && tile.resolutions && tile.resolutions[box.engineAction]) || null;
+}
+
+// AND THE ORDINATION'S ROW FOR WHAT HAS BEEN PRESSED SO FAR.
+//
+// ONE ROW PER COUNT OF EACH STEP, because the order they were pressed in changes nothing a count
+// does not say. The step names are the duty's own boxes', read off them and not spelled here.
+function stepRow(duty, reading, steps){
+  var rows = (reading && reading.steps) || [], info = dutyOf(duty) || {}, i, same;
+  function agrees(row){
+    return ["actionA", "actionB"].every(function(slot){
+      var step = info[slot] && info[slot].engineStep;
+      return !step || row[step] === ordHeld(steps, step);
+    });
+  }
+  for (i = 0; i < rows.length; i++){
+    same = agrees(rows[i]);
+    if (same) return rows[i];
+  }
+  return null;
+}
+
+// WHETHER THIS BOX IS CLOSED, AND THE ENGINE'S NAME FOR WHY. null where it is open.
+//
+// THE MARK'S GREY, THE PICTURE'S GREY AND THE SENTENCE ALL ASK THIS, so a box that looks
+// refused, a box that refuses and a box that says why cannot be three different sets -- the
+// rule the ordination work states and this now keeps for every duty.
+//
+// A BOX WITH NOTHING BUILT BEHIND IT IS NEVER CLOSED, and needs no clause to say so: it carries
+// no action for the seat's holdings to close, and `actionIsOffered` already answers yes for it
+// -- a picture with no engine action is a control this board has not finished, not a refusal.
+//
+// A STEP IS ASKED DIFFERENTLY FROM AN ACTION BECAUSE ITS OFFERS ARE READ DIFFERENTLY. An
+// ordination is one action holding several steps, so "is the action offered" is yes while a
+// Mission out of an empty Abbey is still no. Before one is under way the row for nothing
+// pressed answers; once one is, `ordCanTake` does -- adding or changing -- and the row for
+// what has been pressed says what stopped it.
+function boxClosure(duty, slot){
+  var box = (dutyOf(duty) || {})[slot];
+  if (!box) return null;
+  // STANDING, WHICH `takeable` ALREADY MEANS: one of the seat's Acolytes on the tile, in Action
+  // Selection. Outside it nobody is choosing a duty action and no tile has a cost yet.
+  var standing = takeable(duty);
+  var reading = standing ? standingReading(duty, box) : null;
+  var offered = standing && actionIsOffered(offeredNow(), duty, slot);
+  var row, more;
+  if (box.engineStep){
+    more = stepPressOf(duty, slot);
+    if (more && ordQuestion()){
+      if (ordCanTake(more)) return null;
+      row = stepRow(duty, reading, S.steps);
+      return (row && row.next[more]) || UNNAMED;
+    }
+    row = stepRow(duty, reading, []);
+    if (standing && !offered)
+      return (row && row.next[box.engineStep]) || (reading && reading.refusal)
+             || heldRefusal(box) || UNNAMED;
+    return row ? (row.next[box.engineStep] || null) : heldRefusal(box);
+  }
+  if (!standing) return heldRefusal(box);
+  if (offered) return null;
+  return (reading && reading.refusal) || heldRefusal(box) || UNNAMED;
+}
+
+// AND SAYING IT, WHICH IS WHERE THE ENGINE'S NAME BECOMES A SENTENCE.
+//
+// THROUGH THE TABLE AND NOT BY NAME, which is the committed steps' way and here for their
+// reason: the names are the engine's, there are thirteen of them, and a page that spelled each
+// would be a second list to keep in step. What keeps a table honest is held in the engine lane
+// -- every name the engine can send has a sentence, and every sentence has a name it can send.
+//
+// A NAME THIS BOARD HAS NO WORDING FOR FALLS BACK TO WHAT IS TRUE OF EVERY REFUSAL, and so does
+// a closure with no name at all. A served game can name a lack added after this page was built.
+function closedSaid(why, box){
+  return GEO.refusals[why]
+      || GEO.lines.ordainNotNow.replace("%s", (box && box.name) || "That action");
+}
+
 function boxRefusal(duty, slot){
-  var box = (dutyOf(duty) || {})[slot] || {};
-  var said = outnumberedLine();
-  if (said) return said;
-  // THE TWO THE NAME QUESTION ALREADY WORDS, asked of the box rather than of what is chosen,
-  // because nothing is chosen now and that is the point.
-  if (box.engineAction === "give_alms_donate_building"
-      && !Object.keys(namedOnOffer("donated_building")).length)
-    return (box.name || "") + " \u2014 " + GEO.lines.nothingToDonate;
-  if (box.engineAction === "construct_building"
-      && !Object.keys(namedOnOffer("built")).length)
-    return (box.name || "") + " \u2014 " + GEO.lines.nothingToBuild;
-  return GEO.lines.ordainNotNow.replace("%s", box.name || "That action");
+  return closedSaid(boxClosure(duty, slot), (dutyOf(duty) || {})[slot]);
+}
+
+//: WHICH BOX THE SENTENCE ON THE LINE IS ABOUT, or null when there is none.
+//:
+//: KEPT BESIDE THE SENTENCE BECAUSE THE SENTENCE CAN IMPROVE. The tile's reading is fetched at
+//: human speed, so a press that lands before it has arrived is answered from what the board
+//: holds -- and when the reading lands a moment later the same box is asked again, so the line
+//: that said the safety net for a beat says the cause.
+var REFUSED_BOX = null;
+
+function refuseTheBox(duty, slot){
+  REFUSED_BOX = {duty: duty, slot: slot};
+  PRESS_REFUSED = boxRefusal(duty, slot);
+}
+
+// A REFUSAL DESCRIBES THE BOARD AS IT STOOD WHEN THE PRESS LANDED, AND IS PUT DOWN WHEN THAT
+// STOPS BEING NOW: by the next press anywhere, and by a position this board did not have when
+// it was said -- a building used, a turn sent, another seat to act. It used to be put down by
+// one path only, a duty action taken, so "Allocation is not something this turn can do" stood
+// on the line through a hire, a commit and the next player's sow.
+function putTheRefusalDown(){
+  PRESS_REFUSED = "";
+  REFUSED_BOX = null;
+}
+
+function sayTheRefusalAgain(){
+  if (!REFUSED_BOX || !PRESS_REFUSED) return;
+  var why = boxClosure(REFUSED_BOX.duty, REFUSED_BOX.slot);
+  if (why === null){ putTheRefusalDown(); return; }
+  PRESS_REFUSED = closedSaid(why, (dutyOf(REFUSED_BOX.duty) || {})[REFUSED_BOX.slot]);
 }
 
 function boxTakeable(duty, slot){
@@ -13454,6 +13594,17 @@ function readingFor(q){
 function forgetTheReadings(){
   READING = {};
   READING_ASKING = {};
+  // AND WHERE THE SEAT STANDS, WHICH WAS KEPT FOR EVER. A reading is keyed by the sow, and a
+  // sow's name is the same next turn and after every building pressed in this one -- so the
+  // answer for a seat with no silver went on being given to the seat after it had sold a
+  // wheat, and to the next seat to sow that way. Read from a game: "no Silver to pay the
+  // cost", over two pictures in full colour.
+  //
+  // THE COUNT IS WHAT STOPS AN ANSWER ALREADY ON ITS WAY from landing in the new position
+  // under the old one's key; see askStanding.
+  STANDING = {};
+  STANDING_ASKING = {};
+  STANDING_FOR += 1;
 }
 
 // AND ASKING FOR ONE, ONCE, AT A HUMAN-SPEED MOMENT.
@@ -13522,6 +13673,7 @@ function askReadings(){
 // the sow is what it depends on. A walk that moves is a new question; a tile that is framed is not.
 var STANDING = {};
 var STANDING_ASKING = {};
+var STANDING_FOR = 0;
 
 function standingAt(){
   return WALK.leaf !== null ? WALK.leaf : WALK.at;
@@ -13538,46 +13690,22 @@ function askStanding(){
   // sow alone -- see capture_standing -- so which of them is sent cannot change the answer.
   if (!reached.length) return;
   STANDING_ASKING[at] = true;
+  var asked = STANDING_FOR;
   askServer("/standing.json?decision_id=" + encodeURIComponent(reached[0].id)).then(function(said){
+    // AN ANSWER ABOUT A POSITION THE BOARD HAS LEFT IS NOT AN ANSWER ABOUT THIS ONE.
+    if (asked !== STANDING_FOR) return;
     delete STANDING_ASKING[at];
     STANDING[at] = said;
-    render();
-  }, function(){ delete STANDING_ASKING[at]; });
-}
-
-// AND WHETHER THIS TILE IS ONE THE SEAT CANNOT AFFORD TO ACT ON.
-//
-// EVERY RESOLUTION THE TILE CARRIES, OR THE SENTENCE IS NOT TRUE. A tile with one action priced
-// out of reach and another the seat could take is not closed, and saying so over a live picture
-// would be worse than the silence this replaces.
-//
-// FALSE UNTIL THE READING ARRIVES, because a board that has not been told is not a board that
-// has been told no. The line is the generic one for a beat and then becomes this.
-// AND THE SENTENCE, WHICH IS THE ONLY NAME phaseLine LEARNS.
-//
-// ONE FUNCTION AND NOT THREE CLAUSES IN THE LINE. The phase, the framed tile and the reading are
-// one question -- "is the duty being read closed to this seat for want of silver" -- and a line
-// that spelled all three would be a fourth place that has to agree with the other three.
-//
-// THE PHASE IS ASKED HERE because outside Action Selection nobody is choosing a duty action and
-// the board should not be refusing one; see eligible(), which opens with the same sentence.
-function outnumberedLine(){
-  if (!actionPhase()) return null;
-  return outnumberedHere(framedDuty()) ? GEO.lines.dutyOutnumbered : null;
-}
-
-function outnumberedHere(slug){
-  var said = STANDING[standingAt()], tile, names, k, any = false;
-  if (!said || !slug) return false;
-  tile = (said.tiles || {})[String(sowPos(slug))];
-  if (!tile) return false;
-  names = tile.resolutions || {};
-  for (k in names){
-    if (names[k].strength !== "minority") return false;
-    if (names[k].silver_cost <= said.silver) return false;
-    any = true;
-  }
-  return any;
+    // AND ONLY THE LINE CAN HAVE CHANGED. Whether a box is closed never waits for this -- the
+    // offers and the seat's own holdings say that at once -- so all a reading can do when it
+    // lands is name the cause of a refusal already on the line.
+    //
+    // IT USED TO REDRAW THE WHOLE BOARD, which took down whatever card was being read: a
+    // building just hired says "In effect for the rest of this turn" until the next press, and
+    // the reading for the position its fee left lands a beat after it.
+    sayTheRefusalAgain();
+    setStatus();
+  }, function(){ if (asked === STANDING_FOR) delete STANDING_ASKING[at]; });
 }
 
 function taxReading(){
@@ -14516,55 +14644,19 @@ function ordStepLack(step){
   return (row && row.ordination && row.ordination[step]) || null;
 }
 
-// AND SAYING IT, WHICH IS WHERE THE ENGINE'S NAME BECOMES A SENTENCE.
+// AND WHAT A PRESS ON A STEP IS TOLD, or null where the step may be taken.
 //
-// A KEY THIS BOARD HAS NO WORDING FOR FALLS BACK TO WHAT IS TRUE OF EVERY REFUSAL. A served game
-// can name a lack added after this page was built, and "not something this turn can do" is the
-// one sentence that is still honest about it -- the same answer the offers alone could give.
-// BY NAME AND NOT THROUGH A TABLE OF KEYS, because a wording nobody reads by name is a wording
-// the build's own guard cannot find -- and a published sentence that reaches no screen is the
-// fault that guard exists for. Four branches, four names, all of them searchable.
-function ordLackSaid(lack){
-  if (lack === "no_wheat") return GEO.lines.ordainNoWheat;
-  if (lack === "village_empty") return GEO.lines.ordainVillageEmpty;
-  if (lack === "abbey_empty") return GEO.lines.ordainAbbeyEmpty;
-  return GEO.lines.ordainNotNow;
-}
-
+// THE QUESTION THE PRESS, THE GREY AND THE SENTENCE ALL ASK, which is `boxClosure` and is asked
+// there for every duty. This used to answer it for the ordination alone, from the seat's lack
+// before a step was taken and from `ordCanTake` after -- and under way it could only say "not
+// something this turn can do", because the offers say whether and never why. The tile's
+// reading names it now: the duty value is spent, or the wheat is, or the step before emptied
+// the Abbey.
 function ordLackLine(duty, slot){
   var box = (dutyOf(duty) || {})[slot];
   if (!box || !box.engineStep) return null;
-  // ONCE AN ORDINATION IS UNDER WAY THE OFFERS ARE THE ONLY AUTHORITY, and the published lack
-  // is stale: it was measured from the position the turn began in, and the turn has moved.
-  // An ordain puts an Acolyte in the Abbey, which is what a Mission needs, and the engine
-  // offers exactly that turn -- so the lack must not be allowed to refuse it.
-  //
-  // AND WHAT THE OFFERS SAY NO TO HAS NO NAMED REASON. The duty value is spent, or the wheat
-  // for one more went on the step before; the board knows only that no turn still standing
-  // takes another, which is the one sentence it may say.
-  // AND IT ASKS THE QUESTION THE PRESS AND THE GREY ASK, WHICH IT DID NOT.
-  //
-  // REPORTED FROM A GAME AS "could not select mission". A seat with a one-step budget pressed
-  // Ordain and then Mission. The box was not grey -- ordCanTake said true, because the press
-  // CHANGES ITS MIND when it cannot add -- and the press did nothing at all. This line is why:
-  // it asked `ordWantsMore`, which is "can another be ADDED", and refused on no. That is the
-  // narrower question ordCanTake was written to replace, applied to the press and to the grey
-  // and left behind here. So a third opinion overrode both, and said so on a line the player
-  // does not read.
-  //
-  // THE THREE ASK ONE QUESTION NOW. ordCanTake is adding or changing; a box that refuses and a
-  // box that looks refused and a press that is turned away cannot be three different sets.
-  var more = stepPressOf(duty, slot);
-  if (more && ordQuestion()){
-    return ordCanTake(more) ? null
-         : GEO.lines.ordainNotNow.replace("%s", box.name || "That step");
-  }
-  // AND BEFORE ONE IS CHOSEN THE PUBLISHED LACK IS ALL THERE IS, which is the moment it was
-  // published for: a Mission pressed first, out of an Abbey with nobody in it, is refused and
-  // told why.
-  var lack = ordStepLack(box.engineStep);
-  if (!lack) return null;
-  return ordLackSaid(lack).replace("%s", box.name || "That step");
+  var why = boxClosure(duty, slot);
+  return why === null ? null : closedSaid(why, box);
 }
 
 function ordHeld(steps, kind){
@@ -15693,7 +15785,14 @@ function lookAtDuty(slug){
   // ONLY WHERE YOU MAY TAKE IT. A duty with one action chooses it for you, and doing that for a
   // duty you cannot take would put the commit mark up for a choice the board then refuses -- it
   // did, in Beginning of Turn, where eligible() alone answers true for every tile on the board.
-  S.slot = takeable(slug) ? onlySlot(slug) : null;
+  //
+  // AND ONLY WHERE THE ENGINE IS OFFERING IT, which is the half that was missing. Allocation and
+  // Taxation have a single picture, so standing on the tile is choosing it -- and that went on
+  // being true over an Allocation with nobody to relocate. The tile was "chosen" with nothing
+  // behind it, the turn read as past its duty action, and every building hired before one went
+  // grey until another tile was pressed. Read from a game on 30 December 2026.
+  var only = takeable(slug) ? onlySlot(slug) : null;
+  S.slot = (only && boxTakeable(slug, only)) ? only : null;
   putResourcesDown();
   sfxWake(); sfx("select");
   render();
@@ -15861,7 +15960,18 @@ function select(slot){
   // touch screen ever got, since a finger has no hover. The line is the phase's instruction now
   // and will not carry a refusal, so the refusal is silent: no state written, no sound, nothing
   // said. The sentence it used to give belongs on the duty action images, where a tap reaches it.
-  if (!takeable(S.duty)) return;
+  //
+  // UNLESS WHAT THE SEAT HOLDS CLOSES IT WHEREVER IT STANDS, which has a sentence and gets it
+  // -- the line carries a refusal again, since the press on a grey picture learned to. A
+  // picture grey only because nobody of yours is on the tile is still silent; one that would be
+  // grey on any tile answers "why not" before the sow is chosen. Still no state and no sound.
+  if (!takeable(S.duty)){
+    if (S.duty && !slotSpare(slot) && boxClosure(S.duty, slot) !== null){
+      refuseTheBox(S.duty, slot);
+      render();
+    }
+    return;
+  }
   // AND A FRAME WITH NO ACTION BEHIND IT IS NOT AN ACTION. A one-action duty's second frame was
   // hidden and so unreachable; it is lent to a building's words now, so a press on the margin
   // around the card can arrive here -- and it must not name a slot this duty does not have,
@@ -15870,7 +15980,7 @@ function select(slot){
   // AND THE PICTURE REFUSES WHAT ITS OWN CHARCOAL SAYS IT REFUSES. The card and the mark are
   // two routes to one fact and this is the gate they now share; see boxTakeable.
   if (!boxTakeable(S.duty, slot)){
-    PRESS_REFUSED = boxRefusal(S.duty, slot);
+    refuseTheBox(S.duty, slot);
     render();
     return;
   }
@@ -15962,6 +16072,7 @@ function takeTheBox(duty, slot){
   // attempt: a press that was refused is exactly the kind a bug hunt wants to find.
   var refused = ordLackLine(duty, slot);
   if (refused){
+    REFUSED_BOX = {duty: duty, slot: slot};
     PRESS_REFUSED = refused;
     // AND THE NOTE KEEPS IT TOO, because that is what a recording reads: a press that was
     // refused is exactly the kind a bug hunt wants to find afterwards.
@@ -15969,6 +16080,7 @@ function takeTheBox(duty, slot){
     render();
     return;
   }
+  REFUSED_BOX = null;
   PRESS_REFUSED = "";
   // BOTH ASKED BEFORE ANYTHING IS WRITTEN, because both compare the press with the action already
   // chosen -- and `S.duty` and `S.slot` ARE that action until they are overwritten. Asked after,
@@ -16202,13 +16314,20 @@ function pickAction(duty, slot){
   // route step the tile under it would have taken, and pressing an icon on a tile you stand on
   // picked your Acolytes up. The icon sits on a plate under the tile rather than in it; lifting
   // belongs to the box above the line and to nothing else.
-  if (!takeable(duty)) return lookAtDuty(duty);
+  //
+  // AND A MARK GREY FOR WHAT THE SEAT HOLDS SAYS WHY, WHEREVER IT IS PRESSED. The press still
+  // only looks -- nothing is chosen on a tile you do not stand on -- and the line carries the
+  // sentence for the mark that was pressed and not for whichever duty was framed before it.
+  if (!takeable(duty)){
+    if (boxClosure(duty, slot) !== null) refuseTheBox(duty, slot);
+    return lookAtDuty(duty);
+  }
   // AND AN ACTION THE ENGINE IS NOT OFFERING IS NOT CHOSEN EITHER, however firmly this seat is
   // standing on its tile. The picture has been charcoal for this case since the cards learned
   // to ask the offers; the press went on selecting it, lighting the seal over a turn that could
   // never be sent. See boxTakeable, which both of them ask now.
   if (!boxTakeable(duty, slot)){
-    PRESS_REFUSED = boxRefusal(duty, slot);
+    refuseTheBox(duty, slot);
     lookAtDuty(duty);
     return;
   }
@@ -16626,7 +16745,12 @@ function markChosen(){
     var step = ordMarkState(s.dataset.duty, s.dataset.slot);
     if (step.lit !== null) on = step.lit;
     s.classList.toggle("on", on);
-    s.classList.toggle("dim", step.dim);
+    // AND EVERY DUTY ACTION'S MARK GREYS WHERE ITS PICTURE DOES. Only the two ordination steps
+    // did: the picture above went charcoal over an Allocation with nobody to relocate, a
+    // donation with nothing to give and a tile the seat could not afford, and the mark under
+    // the tile stayed lit over all three. One question now -- see boxClosure -- and a tithe
+    // counter, which has no box, is never asked it.
+    s.classList.toggle("dim", step.dim || boxClosure(s.dataset.duty, s.dataset.slot) !== null);
   });
   // AND WHICH RESOURCES MAY BE PRESSED AT ALL, which is a question about the seat and so belongs
   // here rather than in drawGrid. It is the same standing the mist draws, so the two cues cannot
@@ -16737,7 +16861,8 @@ function render(){
     // is offered at all. During a sow the engine offers no action anywhere, and a board that
     // charcoaled both cards the moment acolytes were lifted would be reporting the sow as a
     // refusal.
-    art.classList.toggle("locked", !!S.duty && !!grey && !boxTakeable(S.duty, slot));
+    art.classList.toggle("locked", !!S.duty && !!grey && (!boxTakeable(S.duty, slot)
+                                                            || boxClosure(S.duty, slot) !== null));
     // AND A FRAME WITH NO ACTION OF ITS OWN IS NOT DRAWN AT ALL.
     //
     // Taxation and Allocation have one action each, so the second frame is hidden. It used to be
@@ -17294,6 +17419,20 @@ document.addEventListener("keydown", function(e){
 
 window.addEventListener("resize", fit);
 
+// AND THE NEXT PRESS ANYWHERE PUTS A REFUSAL DOWN.
+//
+// ON THE WAY DOWN, BEFORE WHATEVER WAS PRESSED ANSWERS, so a press that is itself refused says
+// its own sentence over a clean line and a press that does nothing at all still clears it. The
+// refusal used to be put down by one path only -- a duty action being taken -- and stood on
+// the line through every other tile, mark and card pressed after it.
+//
+// THE LINE ALONE IS REDRAWN. A whole render() here would run on every click the board gets.
+document.addEventListener("click", function(){
+  if (!PRESS_REFUSED) return;
+  putTheRefusalDown();
+  setStatus();
+}, true);
+
 // LEAVING THIS GAME FOR ANOTHER. A plain navigation and not a fetch: the setup page is a page,
 // and asking the server to forget this game from here would be a second way to end one -- the
 // game ends when a new one is started, which is the only place that decision is taken.
@@ -17617,6 +17756,9 @@ function takeThePosition(got){
   // from, and a committed step moves the position without changing either key. The four readings
   // this replaced were never cleared and were safe only while their keys happened to differ.
   forgetTheReadings();
+  // AND WHAT THE LAST PRESS WAS TOLD, which was about a board that has just changed. See
+  // putTheRefusalDown.
+  putTheRefusalDown();
   // AND THE ANSWER THE LAST TURN GAVE, which is not part of this one. `S.slot` is the duty
   // action or the Tithe that was pressed; left standing it read as an answer to the turn
   // that has just arrived, so a seat opened its turn being told that something in it was

@@ -74,6 +74,15 @@ from pilgrim.rules.buildings import (
 )
 from pilgrim.rules.dummy import move_dummy_acolytes_end_of_season
 from pilgrim.rules.duties import (
+    DUTY_NO_BUILDING_TO_DONATE,
+    DUTY_NO_FREE_SLOT,
+    DUTY_NOBODY_TO_RELOCATE,
+    DUTY_NOT_ENOUGH_STONE,
+    DUTY_NOTHING_IN_MARKET,
+    DUTY_NOTHING_TO_GIVE,
+    DUTY_OUTNUMBERED_LEAVES_TOO_LITTLE,
+    DUTY_OUTNUMBERED_NO_SILVER,
+    DUTY_VALUE_TOO_LOW,
     action_options_for_duty_category,
     apply_duty_effect,
     apply_produce_resolution,
@@ -91,8 +100,14 @@ from pilgrim.rules.merchant import (
     merchant_position_name,
 )
 from pilgrim.rules.ordination import (
+    ORDINATION_ABBEY_EMPTY,
+    ORDINATION_DUTY_VALUE_SPENT,
     ORDINATION_MISSION,
+    ORDINATION_NO_WHEAT,
     ORDINATION_ORDAIN,
+    ORDINATION_STEP_TYPES,
+    ORDINATION_VILLAGE_EMPTY,
+    ORDINATION_WHEAT_SPENT,
     apply_ordination_step,
     legal_ordination_step_sequences,
 )
@@ -8940,6 +8955,9 @@ def standing_after_sow(
         uses_scriptorium=a_scriptorium_is_in_play(state, config),
         uses_customs_house=a_customs_house_is_in_play(state, config),
     )
+    the_bank_is_in_hand = (
+        _bank_source_available_this_turn(sown.state_after_sow, config) is not None
+    )
     out: dict[int, dict[str, object]] = {}
     for position in config.duty_positions():
         if sown.sowed_vector[position] <= 0:
@@ -8960,7 +8978,28 @@ def standing_after_sow(
                 "strength": reading.strength.value,
                 "duty_value": reading.duty_value,
                 "silver_cost": reading.silver_cost,
+                # AND WHY IT IS CLOSED, WHERE IT IS, which is the half of the question this
+                # reading was written for and answered for one cause only. See
+                # `duty_action_refusal`.
+                "refusal": duty_action_refusal(
+                    sown.state_after_sow,
+                    config,
+                    player=sown.player,
+                    resolution=resolution,
+                    silver_owed=reading.silver_cost,
+                    duty_value=reading.duty_value,
+                    bank_in_hand=the_bank_is_in_hand,
+                ),
             }
+            if resolution is TurnResolutionType.ORDINATION:
+                readings[resolution.value]["steps"] = ordination_further_step_refusals(
+                    sown.state_after_sow,
+                    config,
+                    player=sown.player,
+                    duty_value=reading.duty_value,
+                    silver_owed=reading.silver_cost,
+                    bank_in_hand=the_bank_is_in_hand,
+                )
         if readings:
             out[position] = {
                 "duty_category": category,
@@ -8968,6 +9007,252 @@ def standing_after_sow(
                 "resolutions": readings,
             }
     return out
+
+
+def duty_action_refusal(
+    state: GameState,
+    config: GameConfig,
+    *,
+    player: PlayerId,
+    resolution: TurnResolutionType,
+    silver_owed: int = 0,
+    duty_value: int | None = None,
+    bank_in_hand: bool = False,
+) -> str | None:
+    """Why this seat may not take this duty action, by name, or None where nothing named stops it.
+
+    THE ANSWER TO "WHY NOT", AND NEVER TO "WHETHER". Which duty actions a seat may take is what
+    the enumeration offers, and a board draws that list. What the list cannot carry is the
+    cause of an absence -- nobody to relocate, no building to give, no stone -- and a board left
+    to guess said "Allocation is not something this turn can do", which is the absence read
+    back. So this is asked only of an action that is not offered, and tests/ holds the two to
+    one another across every saved position: an action with a name here is not on offer, and
+    one that is not on offer has a name.
+
+    `silver_owed` IS THE TILE'S COST AND IS NOUGHT BEFORE THERE IS A TILE. A seat outnumbered
+    where it stands owes a silver to act there, so the same seat can be refused on one tile and
+    not on the next. Asked with nought it is a fact about what the seat holds, true wherever
+    its sow ends, which is what a board may grey before the sow.
+
+    AND THE COST IS NAMED WHEN THE COST IS THE CAUSE. A seat with no silver is outnumbered and
+    cannot pay; a seat whose one silver was going to be its alms, or the Bank's stand-in for a
+    wheat, can pay and then has nothing left to act with. Told "nothing to give" while it looks
+    at a silver, it would be told something untrue -- so where the action is open at no cost and
+    closed at this one, the cost is what is named.
+
+    `bank_in_hand` IS TOLD TO IT because only the caller knows whose turn it is asking about:
+    the seat to act has a Bank where the turn has one in hand, and nobody else has a turn. See
+    `_silver_that_could_stand_in` in pilgrim/io/board/seats.py.
+    """
+    if resolution is TurnResolutionType.TITHE:
+        return None
+    player_state = state.player_state(player)
+    if player_state.resources.silver < silver_owed:
+        return DUTY_OUTNUMBERED_NO_SILVER
+    named = _duty_action_refusal_at(
+        state,
+        config,
+        player_state=player_state,
+        resolution=resolution,
+        tile_silver=silver_owed,
+        duty_value=duty_value,
+        bank_in_hand=bank_in_hand,
+    )
+    if named is None or silver_owed <= 0:
+        return named
+    at_no_cost = _duty_action_refusal_at(
+        state,
+        config,
+        player_state=player_state,
+        resolution=resolution,
+        tile_silver=0,
+        duty_value=duty_value,
+        bank_in_hand=bank_in_hand,
+    )
+    return DUTY_OUTNUMBERED_LEAVES_TOO_LITTLE if at_no_cost is None else named
+
+
+def _duty_action_refusal_at(
+    state: GameState,
+    config: GameConfig,
+    *,
+    player_state: PlayerState,
+    resolution: TurnResolutionType,
+    tile_silver: int,
+    duty_value: int | None,
+    bank_in_hand: bool,
+) -> str | None:
+    """The cause, with the tile's silver already known to be payable.
+
+    EACH BRANCH ASKS WHAT THE ENUMERATION ASKS, OF THE SAME HELPERS: the allocation moves, the
+    buildings that may be donated, the market's candidates and `ways_to_pay`. Nothing is
+    restated that one of those already decides.
+    """
+    held = player_state.resources
+    if resolution is TurnResolutionType.ORDINATION:
+        steps = _ordination_step_refusals(
+            player_state, taken=(0, 0), ceiling=1, tile_silver=tile_silver,
+            bank_in_hand=bank_in_hand,
+        )
+        if any(named is None for named in steps.values()):
+            return None
+        return steps[ORDINATION_ORDAIN]
+    if resolution is TurnResolutionType.ALLOCATION:
+        # ONE ACOLYTE ANYWHERE IS A MOVE: out of the Abbey onto a space, or off a space back
+        # into it. So the only way to have none is to have nobody, which is the name.
+        moves = legal_allocation_moves(
+            player_state, capacity=special_activity_capacity(chapter_house_active=False)
+        )
+        return None if moves else DUTY_NOBODY_TO_RELOCATE
+    if resolution is TurnResolutionType.GIVE_ALMS_PAID:
+        # THE SMALLEST GIFT IS ONE, IN EITHER COIN, on top of what the tile takes.
+        one_silver = _can_afford_resolution_costs(player_state, required_silver=tile_silver + 1)
+        one_wheat = _can_afford_resolution_costs(player_state, required_wheat=1)
+        return None if one_silver or one_wheat else DUTY_NOTHING_TO_GIVE
+    if resolution is TurnResolutionType.GIVE_ALMS_DONATE_BUILDING:
+        if not _legal_give_alms_donation_buildings(player_state, config):
+            return DUTY_NO_BUILDING_TO_DONATE
+        return None
+    if resolution in (
+        TurnResolutionType.CONSTRUCT_BUILDING,
+        TurnResolutionType.CONSTRUCT_BUILDING_AND_ROAD_DEFERRED,
+    ):
+        if (
+            resolution is TurnResolutionType.CONSTRUCT_BUILDING_AND_ROAD_DEFERRED
+            and duty_value is not None
+            and duty_value < 2
+        ):
+            return DUTY_VALUE_TOO_LOW
+        if not has_available_player_board_slot(player_state, config):
+            return DUTY_NO_FREE_SLOT
+        candidates = _construct_market_candidate_building_ids(
+            state=state,
+            player_state=player_state,
+            config=config,
+            building_market=state.building_market,
+        )
+        if not candidates:
+            return DUTY_NOTHING_IN_MARKET
+        if not any(
+            ways_to_pay(
+                held,
+                stone=config.buildings.definition_by_id(building_id).stone_cost,
+                tile_silver=tile_silver,
+                bank=bank_in_hand,
+            )
+            for building_id in candidates
+        ):
+            return DUTY_NOT_ENOUGH_STONE
+        return None
+    return None
+
+
+def _ordination_step_refusals(
+    player_state: PlayerState,
+    *,
+    taken: tuple[int, int],
+    ceiling: int,
+    tile_silver: int,
+    bank_in_hand: bool,
+) -> dict[str, str | None]:
+    """Why each step cannot be taken NEXT, after `taken` ordains and missions, or None where it can.
+
+    THE ORDER IS THE ORDER THE CAUSES BITE IN. The tile's silver stops everything. The duty value
+    is a ceiling on the count and stops any step; the wheat stops any step too, and is named
+    before the people for the reason `ordination_step_refusal` gives -- naming an empty Village
+    to a seat that could not pay to ordain out of a full one points at the wrong lack. Only then
+    is the step's own lack asked.
+
+    THE WHEAT IS ASKED OF THE PRICE, WHICH IS WHERE THE ENUMERATION SETTLES IT. `ways_to_pay`
+    weighs the wheat the steps name against the wheat the seat holds, the silver a Bank in hand
+    may put in its place and the silver the tile takes, all at once. A MILL IS NOT ASKED ABOUT,
+    because it cannot change the answer: it waives the spending and not the holding -- see
+    `Price.shown_wheat` -- so a step a seat can pay for with one it can pay for without.
+
+    AND WHAT WENT ON AN EARLIER STEP IS "SPENT", NOT "NONE". A seat that paid its only wheat for
+    an Ordain and presses Mission had wheat, and is told it went.
+
+    AND THE TILE'S SILVER IS NAMED WHERE IT IS THE CAUSE, for the reason `duty_action_refusal`
+    gives: a seat that cannot pay to stand here is outnumbered and not short of wheat, and a
+    seat whose silver was the Bank's stand-in for the wheat had the means until the tile took
+    it.
+    """
+    ordains, missions = taken
+    many = ordains + missions
+    held = player_state.resources
+
+    def payable(silver_owed: int) -> bool:
+        return bool(
+            ways_to_pay(held, wheat=many + 1, tile_silver=silver_owed, bank=bank_in_hand)
+        )
+
+    village = player_state.workforce.village - ordains
+    abbey = player_state.workforce.abbey + ordains - missions
+    out: dict[str, str | None] = {}
+    for step in ORDINATION_STEP_TYPES:
+        if held.silver < tile_silver:
+            out[step] = DUTY_OUTNUMBERED_NO_SILVER
+        elif many + 1 > ceiling:
+            out[step] = ORDINATION_DUTY_VALUE_SPENT
+        elif not payable(tile_silver):
+            if tile_silver > 0 and payable(0):
+                out[step] = DUTY_OUTNUMBERED_LEAVES_TOO_LITTLE
+            else:
+                out[step] = ORDINATION_WHEAT_SPENT if many else ORDINATION_NO_WHEAT
+        elif step == ORDINATION_ORDAIN and village <= 0:
+            out[step] = ORDINATION_VILLAGE_EMPTY
+        elif step == ORDINATION_MISSION and abbey <= 0:
+            out[step] = ORDINATION_ABBEY_EMPTY
+        else:
+            out[step] = None
+    return out
+
+
+def ordination_further_step_refusals(
+    state: GameState,
+    config: GameConfig,
+    *,
+    player: PlayerId,
+    duty_value: int,
+    silver_owed: int,
+    bank_in_hand: bool,
+) -> list[dict[str, object]]:
+    """For every count of steps an ordination here could hold, why each further step is closed.
+
+    AN ORDINATION IS PRESSED A STEP AT A TIME AND THE BOARD GREYS WHAT CANNOT FOLLOW. Whether a
+    step can follow is the offers' answer -- some turn still standing holds one more of it. Why
+    it cannot is not in them: the duty value is used up, or the wheat is, or the step before
+    emptied the Abbey. One row per count of ordains and missions taken, because the order they
+    were pressed in changes nothing a count does not say -- see `ordination_outcome`.
+
+    THE CEILING IS READ OFF THE TURN, as the enumeration reads it: an Infirmary in hand is one
+    more step, whether the seat owns the building or hired it by a step already taken.
+
+    THE FIRST ROW IS THE ONE BEFORE ANYTHING IS TAKEN, so a board standing on the tile reads
+    the tile's own answer there and not the seat's from before the sow.
+    """
+    player_state = state.player_state(player)
+    infirmary = _source_this_turn(
+        state, config, acting_player=player, building_key="infirmary"
+    )
+    ceiling = duty_value + int(infirmary.source_type == "own_active" and infirmary.usable)
+    rows: list[dict[str, object]] = []
+    for ordains in range(ceiling + 1):
+        for missions in range(ceiling + 1 - ordains):
+            rows.append(
+                {
+                    ORDINATION_ORDAIN: ordains,
+                    ORDINATION_MISSION: missions,
+                    "next": _ordination_step_refusals(
+                        player_state,
+                        taken=(ordains, missions),
+                        ceiling=ceiling,
+                        tile_silver=silver_owed,
+                        bank_in_hand=bank_in_hand,
+                    ),
+                }
+            )
+    return rows
 
 
 def _duty_value_reading(

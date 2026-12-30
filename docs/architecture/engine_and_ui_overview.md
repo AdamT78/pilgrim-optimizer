@@ -1802,6 +1802,10 @@ readings a beat apart disagreeing about a refusal on screen.
 
 ### What the line says
 
+**Superseded on 30 December 2026 -- see "Every closed duty action is named" below.** The
+reading this section describes is still what answers; the sentence, the moment it is said and
+the function that said it are not. Kept because the reasoning about the reading stands.
+
 > Outnumbered where your Acolytes stand, and no Silver to pay the cost — take a Tithe
 
 It names the Tithe because that is what the tile still offers. It goes **under the press's own
@@ -1905,6 +1909,72 @@ apart. Two new guards: one for the cache, one for the wordings. Nine mutants, al
 Driven by clicking on the generated page, at a measured blocked position and across ten hunted
 ones: every blocked box pressed, nothing selected anywhere, an ordinary tile still selects and
 advances its line, and the donate wording intact where it was true. Read in the pixels.
+
+### Every closed duty action is named
+
+**30 December 2026.** Read from a game: a seat stood on Allocation with nobody to relocate, and
+the line said `Allocation is not something this turn can do`. That sentence is the absence read
+back to the player who has just found it, and it was what `boxRefusal` said for every cause but
+three -- the three being a list written on the page.
+
+**The seam moved, in the direction every other one has.** Which lack stopped an action is a
+fact about the game, so the engine names it and the board words it, as a building's refusal
+reasons are named on the wire and worded on the card:
+
+- `duty_action_refusal(state, config, player=, resolution=, silver_owed=, duty_value=,
+  bank_in_hand=)` returns a name from `DUTY_ACTION_REFUSALS` in `pilgrim/rules/duties.py`, or
+  one of the three an ordination step has always had, or `None`. It asks what the enumeration
+  asks, of the same helpers -- `legal_allocation_moves`, the donation list, the market's
+  candidates, `ways_to_pay` -- and restates nothing one of those already decides.
+- **It answers WHY and never WHETHER.** Whether an action is open is what `legal_actions`
+  offers. A name is asked for only where an action is absent, and
+  `tests/test_duty_action_refusals.py` holds the two to each other over every saved position:
+  named if and only if not offered. That guard is what would notice the rule being changed in
+  one place and not the other.
+- **Twice, at two costs.** With `silver_owed=0` it is a fact about what the seat holds, true
+  wherever the sow ends: `duty_actions` on each row of the seats payload, only the closed ones
+  written. With the tile's cost it is the tile's answer: `refusal` on each resolution of
+  `standing_after_sow`. A seat that cannot pay the cost is `outnumbered_no_silver` whatever
+  else it lacks; one that can pay and then has too little left for the action is
+  `outnumbered_leaves_too_little` -- found by asking again at no cost.
+- **An ordination carries rows.** `steps` on its reading is one row per count of ordains and
+  missions taken, each saying why either step cannot be the next: `duty_value_spent`,
+  `wheat_spent`, or the people as the steps taken have left them. The first row is the answer
+  before anything is pressed.
+
+**On the page, one question.** `boxClosure(duty, slot)` returns `null` for an open box and the
+engine's name for a closed one. Where the seat stands it is the offers that say closed, and the
+tile's reading that says why; anywhere else, and before the sow, it is what the seat holds. The
+mark under the tile, the picture above it and the sentence on the line all ask it, which is the
+rule the ordination work stated -- a box that looks refused, a box that refuses and a box that
+says why can never be three different sets -- kept for every duty. `closedSaid` words the name
+through `GEO.refusals`; a name with no wording, and a closure with no name (`UNNAMED`), fall
+back to the one sentence that is true of every refusal.
+
+**And three things that were stale are put down.**
+
+- *The refusal.* `PRESS_REFUSED` was cleared by one path, a duty action being taken.
+  `putTheRefusalDown` is called by `takeThePosition` and by a click listener on the document's
+  capture phase, which redraws the line alone.
+- *Where the seat stands.* `STANDING` was the one reading `forgetTheReadings` did not forget. It
+  is emptied there now, and counted (`STANDING_FOR`) so an answer already on its way does not
+  land in the new position under the old one's key.
+- *A choice nobody made.* `lookAtDuty` chose the one action of a one-action duty wherever the
+  seat stood; it asks `boxTakeable` first. A turn that read as past its duty action with
+  nothing chosen is what greyed every hire's mark.
+
+**And the reading redraws the line alone.** `askStanding` called `render()` when its answer
+landed, which takes down whatever card is being read -- and a building just hired says `In
+effect for the rest of this turn` on its card until the next press. That went unseen while the
+reading was fetched once and kept; asked again after every step, it wiped the card a beat
+after each hire. Nothing but the line can change when a reading lands: whether a box is closed
+is the offers' and the holdings' to say at once, and the engine guard holds the one place they
+could differ -- an ordination's first row against what the seat was told before the sow.
+
+**What it cost.** `outnumberedLine`, `outnumberedHere` and `ordLackSaid` are gone, and with them
+five lines of wording. Two guards that pinned `if (!takeable(S.duty)) return;` by its spelling
+were rewritten to hold the branch -- it comes first, costs nothing and ends in a return -- and
+two that drove `outnumberedHere` were replaced by the closure's own.
 
 ## How the board narrows: the seam, before and after
 

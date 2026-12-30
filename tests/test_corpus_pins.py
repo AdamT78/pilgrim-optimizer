@@ -46,6 +46,7 @@ MARKED = {
     "test_board_offer_sheet.py::test_a_question_that_may_be_answered_none_has_none_among_its_live_values",
     "test_board_offer_sheet.py::test_the_groups_that_must_hire_are_named_and_none_of_them_is_a_duty_bonus_building",
     "test_board_payloads.py::test_the_tree_holds_the_turns_that_hire_and_leaves_nothing_out",
+    "test_duty_action_refusals.py::test_a_name_and_the_offers_never_disagree_over_any_saved_position",
     "test_kogge_cloisters_combined_route_modifiers.py::test_only_known_scenarios_move_with_expected_action_deltas",
     "test_modifier_hire_change_audit.py::test_manifest_records_the_reviewed_modifier_hire_scope",
     "test_offered_against_accepted.py::test_the_two_agree_over_the_saved_positions",

@@ -477,16 +477,18 @@ def test_the_bank_switched_off_is_the_same_turns_less_the_ones_it_pays(tmp_path:
             {ORDINATION: 2},
             TAXATION,
             "taxation",
-            {"strength": "majority", "duty_value": 2, "silver_cost": 0},
+            {"strength": "majority", "duty_value": 2, "silver_cost": 0, "refusal": None},
         ),
         # AND TWO SOWN ONTO GIVE ALMS AND ORDINATION, two opposing on Ordination: one against
-        # two is a minority, and counted as two it is parity with nothing to pay.
+        # two is a minority, and counted as two it is parity with nothing to pay. The seat holds
+        # no wheat, so the ordination is closed all the same -- and for THAT, which is a thing
+        # it is short of on any tile, and not for a cost the Scriptorium has just lifted.
         (
             "scriptorium",
             {CONSTRUCT: 2},
             ORDINATION,
             "ordination",
-            {"strength": "parity", "duty_value": 1, "silver_cost": 0},
+            {"strength": "parity", "duty_value": 1, "silver_cost": 0, "refusal": "no_wheat"},
         ),
     ],
 )
@@ -505,6 +507,11 @@ def test_the_standing_reading_counts_a_passive_building_whatever_turn_asks_it(
     counts from the turn's own fields, so a seat holding the building was told it was
     outnumbered with no silver to pay, and the board printed "take a Tithe" over a duty the
     engine was offering. Seen on the board for both buildings, on main, on a plain walk.
+
+    AND THE CAUSE THE READING NAMES IS READ THE SAME WAY, now that it names one. The same counts
+    settle what the tile costs, and the cost is the first thing a closed action is told -- so a
+    reading that forgot the building would tell its owner they were outnumbered again, in the
+    new words.
     """
     scenario = _position(tmp_path, holds=(building,), acolytes=acolytes, opponent={tile: 2})
     # ONLY THE SOWS THAT LEAVE THE SEAT ON THE TILE HAVE ANYTHING TO SAY ABOUT IT. A tile the
@@ -520,6 +527,9 @@ def test_the_standing_reading_counts_a_passive_building_whatever_turn_asks_it(
     )
     assert any(action.selected_duty != tile for action, _read in asked)
     for action, read in asked:
+        # THE ORDINATION'S ROWS ARE ITS OWN GUARD'S, in tests/test_duty_action_refusals.py; what
+        # is held here is everything the tile says of the action as a whole.
+        read = {key: said for key, said in read.items() if key != "steps"}
         assert read == expected, (
             "asked through a %s on tile %d, the %s owner's standing on tile %d reads %s"
             % (action.resolution.value, action.selected_duty, building, tile, read)
