@@ -5317,6 +5317,9 @@ def test_the_line_asks_the_cards_question_and_the_wheel_hands_it_the_press(tmpl)
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         "function lineFor(out, places){ PLACES = places || [];"
         "  MOVE = {building: 'inquisition', by: {}, from: 0, out: out};"
@@ -5848,6 +5851,9 @@ def test_the_line_carries_the_question_when_no_chip_is_lit(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -5941,6 +5947,9 @@ def test_the_line_is_quiet_while_the_setup_panel_is_asking(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         # THE SECOND THING THE LINE GOES QUIET FOR. It is a global and a function on the page, so
@@ -6321,6 +6330,9 @@ def test_a_made_setup_sow_asks_for_the_press_and_the_press_sends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -6487,10 +6499,17 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
     AND THE TURN PLAYER'S QUESTION IS ASKED OF THE SAME PAGE, imported from
     `tools/turn_player/driving.py`: which tile to press to end a sow as the sow it was.
 
+    AND THE FIGURE THE CLOISTERS ADDS IS IN THE HAND FROM THE LIFT. The line counted the seat's
+    own figures and said "N left", so it read "0 left" beside an instruction to put one more
+    down. The extra figure is shown with the others now, apart from them, and the caption counts
+    everything still to be placed; while a figure is being taken back there is no hand and no
+    count at all. Ruled 30 December 2026, with the two sentences beside it.
+
     Falsify: end the holder's sow at the plain end; cross out of it; offer a confirm at either
     question; take the pick-up for the player; follow the recorded step when the last figure
     comes back; send the plain sow where no plain turn is held; redirect a recording played
-    back; end the sow of a seat with no Cloisters only when asked.
+    back; end the sow of a seat with no Cloisters only when asked; count the seat's own figures
+    alone; show an extra figure to a seat with no Cloisters, or at the pick-up; say nought.
     """
     from tools.turn_player import driving
 
@@ -6525,10 +6544,15 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
         "var DUTIES = {}; function dutyOf(slug){ return DUTIES[slug]; }",
         "function sowSlug(pos){ return 't' + pos; }",
         "function sowPos(slug){ return slug === null ? -1 : Number(String(slug).slice(1)); }",
-        "var GEO = %s;" % json.dumps({"sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
-                                      "lines": {}, "players": [{"id": "p1"}, {"id": "p2"}]}),
+        "var GEO = %s;" % json.dumps({
+            "sowPhase": geo.SOW_PHASE, "livePhase": geo.LIVE_PHASE,
+            "lines": {"handToPlace": geo.as_dict()["lines"]["handToPlace"]},
+            "players": [{"id": "p1"}, {"id": "p2"}]}),
         "var SEATS = {actingSeat: 0, seats: [{}, {}]};",
         "var BUILDINGS = {rows: [], round: 1};",
+        # AND THE HAND THE LINE SHOWS, lifted whole. There are figures to draw and no card's
+        # relocation open, which is the board in the middle of an ordinary sow.
+        "var FIGSIZE = {fw: 52, fh: 62}, MOVE = null;",
         'var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0,'
         ' alloc: null, allocNet: {}, alms: {silver: 0, wheat: 0},'
         ' hand: [], lifted: false, duty: null, slot: null,'
@@ -6559,6 +6583,8 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
         _function(tmpl, "sowLine"), "var SOW_ASKS = %s;" % _decl(tmpl, "SOW_ASKS"),
         _function(tmpl, "offersFrom"), _function(tmpl, "crossToAction"),
         _function(tmpl, "sowWithoutTheExtra"), _function(tmpl, "sowStep"),
+        _function(tmpl, "handShowing"), _function(tmpl, "sowExtraToCome"),
+        _function(tmpl, "handOnStatus"),
         "var SOWN = %s;" % _decl(tmpl, "SOWN"),
         "SOW = %s; forgetIdsUnder();" % json.dumps(tree),
     ])
@@ -6578,8 +6604,19 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
                 done: sowDone(), finished: sowFinishedItself(), refusable: sowRefusable(),
                 says: WALK.at === null ? null : sowLine(), toPress: asked()};
       }
+      // WHAT THE LINE SHOWS IN THE HAND AFTER EACH PRESS OF THE SAME SOW: before the lift, the
+      // lift, a figure down, the last of the seat's own down.
+      function theHandAlong(){
+        var seen = [];
+        setWalk({at: ""}); S.hand = []; S.lifted = false; S.phase = GEO.sowPhase; SOWN = [];
+        seen.push(handOnStatus());
+        ["t3", "t0", "t1"].forEach(function(t){ sowStep(t); seen.push(handOnStatus()); });
+        return seen;
+      }
       // ---- A SEAT WITH NO CLOISTERS HOLDS THE PLAIN SOW ALONE, and its sow is over.
-      holding(["plain"]); sowTheFistful();
+      holding(["plain"]);
+      out.handWithout = theHandAlong();
+      sowTheFistful();
       out.without = now();
       out.midSowAsksNothing = (S.hand = [0], asked());
       S.hand = [];
@@ -6589,6 +6626,11 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
       holding(["plain", "skips the City", "gives the extra back"]); sowTheFistful();
       out.onePlace = now();
       // ---- TWO PLACES: the player chooses, and nothing lets them out of choosing.
+      holding(ALL.map(function(t){ return t.id; }));
+      out.handWith = theHandAlong();
+      // AND A RECORDING PLAYED BACK HOLDS NO TURNS AT ALL: every step the tree lights is open.
+      holding(null);
+      out.handPlayedBack = theHandAlong();
       holding(ALL.map(function(t){ return t.id; })); sowTheFistful();
       out.twoPlaces = now();
       out.twoPlacesSaysIt = sowLine() === SOW_ASKS.route_extra;
@@ -6598,6 +6640,7 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
       // ---- THE FIGURE GOES DOWN, AND ONE COMES BACK.
       out.took = sowStep("t2");
       out.pickUp = now();
+      out.handAtThePickUp = handOnStatus();
       out.pickUpSaysIt = sowLine() === SOW_ASKS.omit;
       crossToAction();
       out.pickUpCrossed = {at: WALK.at, leaf: WALK.leaf};
@@ -6629,6 +6672,19 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
       // ---- AND A STEP NO TURN ENDS AT IS NOT A PLACE A SOW ENDS, lit or not.
       holding([]); setWalk({at: "3/0"}); S.hand = []; S.lifted = true;
       out.noTurnEndsHere = {lit: sowLit(sowNode()), done: sowDone()};
+      // ---- AND A STEP THE TREE LIGHTS AND DOES NOT HOLD ADDS NOBODY AND BREAKS NOTHING. A
+      // recording played back lights whatever the tree does; asked alone, and then first of two.
+      holding(null); setWalk({at: "3/0"}); S.hand = [0]; S.lifted = true;
+      SOW.nodes["3/0"].next["7"] = "not in the tree";
+      SOW.nodes["3/0"].lit = [7];
+      out.aStepTheTreeDoesNotHold = handOnStatus();
+      SOW.nodes["3/0"].lit = [7, 1];
+      out.andAnotherThatItDoes = handOnStatus();
+      // ---- AND A WAY ON THAT ENDS IN A DUTY IS A PLAIN SOW'S, with nobody extra at its end.
+      SOW.nodes["3/0/7"] = {decision: "selected_duty", lit: [1], ids: [], next: {}};
+      SOW.nodes["3/0"].next["7"] = "3/0/7";
+      SOW.nodes["3/0"].lit = [7];
+      out.aWayOnThatEndsInADuty = handOnStatus();
       return out;
     })()""" % driving.EXTRA_FIGURE_TO_PRESS)
 
@@ -6654,8 +6710,9 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
         "a figure with two places to go was put down for the player: %s" % two)
     assert two["done"] is False and two["finished"] is False and two["refusable"] is False, (
         "the board offers a way out of putting the extra figure down: %s" % two)
-    assert got["twoPlacesSaysIt"] is True and "Cloisters" in two["says"], (
-        "a figure put down from an empty hand is not said to be the Cloisters': %r" % two["says"])
+    assert got["twoPlacesSaysIt"] is True and two["says"] == (
+            "Cloisters \u2014 place the extra Acolyte"), (
+        "the one figure left to place is not said to be the Cloisters': %r" % two["says"])
     assert "confirm" not in two["says"], two["says"]
     assert two["toPress"] == 2, two
     assert got["twoPlacesCrossed"] == {"at": "3/0/1", "leaf": None}, (
@@ -6667,8 +6724,38 @@ def test_the_cloisters_sows_one_tile_further_and_one_figure_comes_back(tmpl, geo
     assert pick["forced"] == -1, "a figure was picked up for the player: %s" % pick
     assert pick["done"] is False and pick["finished"] is False and pick["refusable"] is False, (
         "the sow may be confirmed, or is over, with a figure too many standing: %s" % pick)
-    assert got["pickUpSaysIt"] is True and pick["says"] == "Pick up one Acolyte from the sown path", (
-        "the pick-up does not say what the designer worded: %r" % pick["says"])
+    assert got["pickUpSaysIt"] is True and pick["says"] == (
+            "Cloisters \u2014 take one Acolyte back from the path"), (
+        "the pick-up does not say what was worded with the designer: %r" % pick["says"])
+    # ---- AND THE HAND, PRESS BY PRESS. Nothing before the lift. Without the building: the
+    # seat's own figures, counted down, and no hand at all once they are placed -- never nought.
+    assert got["handWithout"] == [
+        None,
+        {"held": 2, "extra": 0, "caption": "2 to place"},
+        {"held": 1, "extra": 0, "caption": "1 to place"},
+        None,
+    ], "a sow without a Cloisters shows the wrong hand: %s" % got["handWithout"]
+    # WITH IT: one more from the lift, and the count is of everything still to be put down.
+    assert got["handWith"] == [
+        None,
+        {"held": 2, "extra": 1, "caption": "3 to place"},
+        {"held": 1, "extra": 1, "caption": "2 to place"},
+        {"held": 0, "extra": 1, "caption": "1 to place"},
+    ], "the Cloisters' figure is not in the hand from the lift to its own step: %s" % (
+        got["handWith"],)
+    assert got["handPlayedBack"] == got["handWith"], (
+        "a recording played back, which holds no turns, shows another hand: %s"
+        % got["handPlayedBack"])
+    assert got["aStepTheTreeDoesNotHold"] == {"held": 1, "extra": 0, "caption": "1 to place"}, (
+        got["aStepTheTreeDoesNotHold"])
+    assert got["andAnotherThatItDoes"] == {"held": 1, "extra": 1, "caption": "2 to place"}, (
+        got["andAnotherThatItDoes"])
+    assert got["aWayOnThatEndsInADuty"] == {"held": 1, "extra": 0, "caption": "1 to place"}, (
+        "a sow that ends in its duty, with no figure taken back, is shown a figure more: %s"
+        % got["aWayOnThatEndsInADuty"])
+    assert got["handAtThePickUp"] is None, (
+        "a hand is shown while a figure is being taken back, when nothing is left to place: %s"
+        % got["handAtThePickUp"])
     assert pick["toPress"] == 2, (
         "the turn player is not told which figure ends the sow as the sow it was: %s" % pick)
     assert got["pickUpCrossed"] == {"at": "3/0/1/2", "leaf": None}, (
@@ -6937,6 +7024,9 @@ def test_the_press_sends_the_turn_and_then_ends_it(tmpl, gen):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         _function(tmpl, "advancePhase"),
@@ -9034,6 +9124,9 @@ def test_the_status_line_says_what_to_do_and_the_pointer_cannot_move_it(tmpl):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
         "var ROUND_END = null;",
@@ -16199,14 +16292,18 @@ def test_the_hand_is_drawn_while_somebody_is_in_it_and_never_otherwise(tmpl, geo
         assert restated not in held, (
             "the drawing asks the showing question over again through %s, so the two can "
             "disagree about whether there is a hand at all:\n%s" % (restated, held))
-    # AND AN EMPTY HAND IS STILL A HAND WHILE THE SOW IS ASKING, which `|| !S.hand.length` beside
-    # the call quietly denied: it is one of handShowing's own three tests, copied out and
-    # inverted, and it took the count away at the moment "none left" was the thing to say. The
-    # count is what is left of the hand in that state, so the figures loop may read the length
-    # and the gate may not.
-    assert "if (handShowing()) return {held: S.hand.length" in chooser, (
-        "the sow's gate is not the question alone, so the hand and the question can disagree "
-        "about an empty hand mid-sow:\n%s" % chooser)
+    # AND AN EMPTY HAND IS STILL THE SOW'S QUESTION WHILE THE SOW IS ASKING, which
+    # `|| !S.hand.length` beside the call quietly denied: it is one of handShowing's own three
+    # tests, copied out and inverted. The gate stays the question alone. What is SAID of an
+    # empty hand has changed since: it used to be "0 left", on the grounds that none left was
+    # the thing to say, and with a Cloisters that stood beside an instruction to put one more
+    # down. The figure the Cloisters adds is in the hand now, and a hand with nothing at all to
+    # place is no hand -- which is decided inside the gate, after it has been asked.
+    assert "if (handShowing()){" in chooser and "S.hand.length + extra" in chooser, (
+        "the sow's gate is not the question alone, or the hand no longer counts the figure a "
+        "building adds:\n%s" % chooser)
+    assert "if (!many) return null;" in chooser, (
+        "a hand with nothing to place is drawn, which is a count of nought:\n%s" % chooser)
 
     # AND THE RUNNING ANSWER, over the states that surround a sow.
     out = _node("\n".join([
@@ -16326,8 +16423,26 @@ def test_the_hand_rides_the_status_line_at_one_height_in_the_seats_own_robe(tmpl
     assert "count.textContent = hand.caption" in held, (
         "the drawing names the caption itself, so the two hands cannot say different "
         "things:\n%s" % held)
-    assert '" left"' in _code(_function(tmpl, "handOnStatus")), (
-        "the sow's hand no longer says how many are held")
+    chooser = _code(_function(tmpl, "handOnStatus"))
+    assert "GEO.lines.handToPlace" in chooser and '" left"' not in chooser, (
+        "the sow's caption is typed into the page, or still counts what is left of the seat's "
+        "own figures rather than what is to be placed:\n%s" % chooser)
+    assert geo.as_dict()["lines"]["handToPlace"] == "%s to place"
+    # AND THE FIGURE A BUILDING ADDS IS DRAWN APART, AFTER THE SEAT'S OWN, in the look the board
+    # already has for a figure that counts and is nobody's acolyte.
+    assert held.index('el("span", "handfig", ') < held.index('el("span", "handfig extra", '), (
+        "the figure the Cloisters adds is not drawn, or is drawn before the seat's own:\n%s"
+        % held)
+    assert "k < hand.extra" in held, held
+    css = tmpl[:tmpl.index("</style>")]
+    ghost = re.search(r"\.fig\.ghost\{filter:([^}]*)\}", css).group(1)
+    extra = re.search(r"\.handfig\.extra\{filter:([^}]*)\}", css)
+    assert extra and " ".join(extra.group(1).split()) == " ".join(ghost.split()), (
+        "the extra figure in the hand does not wear the rim the board's own ghost does")
+    for layer in ("> .robe,.%s > .shade{opacity:.42}", "> .over{opacity:.34}",
+                  "svg path{fill-opacity:.42;stroke-opacity:.34}"):
+        assert (".handfig.extra " + layer.replace("%s", "handfig.extra")) in css, (
+            "the extra figure is not taken down the way the ghost is: %s" % layer)
 
 
 @needs_node
@@ -16352,27 +16467,44 @@ def test_the_held_acolyte_rides_the_line_whichever_gesture_lifted_it(tmpl, geo):
     sow's count beside allocation's single figure; type the caption instead of reading it.
     """
     out = _node("\n".join([
-        'var GEO = {lines: {allocInHand: %r}};' % geo.as_dict()["lines"]["allocInHand"],
+        'var GEO = {lines: %s};' % json.dumps({
+            key: geo.as_dict()["lines"][key] for key in ("allocInHand", "handToPlace")}),
         "var S = {steps: [], named: null, named_roads: 0, used: {}, bankSilver: 0, hand: [], alloc: null};",
-        "var SHOWING = false, QUESTION = null;",
+        "var SHOWING = false, QUESTION = null, EXTRA = false;",
         "function handShowing(){ return SHOWING; }",
         "function allocQuestion(){ return QUESTION; }",
+        # WHETHER A BUILDING ADDS A FIGURE TO THIS SOW, which the Cloisters' own guard drives
+        # over a walk; here it is said, because this is about what the line is handed.
+        "function sowExtraToCome(){ return EXTRA; }",
         _function(tmpl, "handOnStatus"),
-        "function ask(showing, held, question, alloc){"
-        "  SHOWING = showing; S.hand = new Array(held).fill('p1');"
+        "function ask(showing, held, question, alloc, extra){"
+        "  SHOWING = showing; S.hand = new Array(held).fill('p1'); EXTRA = !!extra;"
         "  QUESTION = question; S.alloc = alloc; return handOnStatus(); }",
     ]), "({sowTwo: ask(true, 2, null, null), sowNone: ask(true, 0, null, null),"
+        " sowTwoAndOneMore: ask(true, 2, null, null, true),"
+        " sowOnlyTheExtra: ask(true, 0, null, null, true),"
         " neither: ask(false, 0, null, null),"
+        " neitherWithAnExtra: ask(false, 0, null, null, true),"
         " allocHeld: ask(false, 0, {live: []}, {from: 'abbey'}),"
         " allocEmptyHanded: ask(false, 0, {live: []}, null),"
         " allocClosed: ask(false, 0, null, {from: 'abbey'})})")
 
     said = geo.as_dict()["lines"]["allocInHand"]
-    assert out["sowTwo"] == {"held": 2, "caption": "2 left"}, out["sowTwo"]
-    # AND NONE LEFT IS STILL A HAND, which is the state Cloisters puts the board in.
-    assert out["sowNone"] == {"held": 0, "caption": "0 left"}, out["sowNone"]
+    assert out["sowTwo"] == {"held": 2, "extra": 0, "caption": "2 to place"}, out["sowTwo"]
+    # AND NOTHING TO PLACE IS NO HAND. It was "0 left", kept on purpose for the state the
+    # Cloisters puts the board in -- where it stood beside "put one more down". That figure is
+    # in the hand now, so the state that used to say nought says one, and a sow with nothing at
+    # all left to place says nothing.
+    assert out["sowNone"] is None, (
+        "a hand with nothing to place is shown, counting nought: %s" % out["sowNone"])
+    assert out["sowTwoAndOneMore"] == {"held": 2, "extra": 1, "caption": "3 to place"}, (
+        out["sowTwoAndOneMore"])
+    assert out["sowOnlyTheExtra"] == {"held": 0, "extra": 1, "caption": "1 to place"}, (
+        out["sowOnlyTheExtra"])
     assert out["neither"] is None, out["neither"]
-    assert out["allocHeld"] == {"held": 1, "caption": said}, out["allocHeld"]
+    assert out["neitherWithAnExtra"] is None, (
+        "a figure is drawn in a hand the board is not showing: %s" % out["neitherWithAnExtra"])
+    assert out["allocHeld"] == {"held": 1, "extra": 0, "caption": said}, out["allocHeld"]
     assert out["allocEmptyHanded"] is None, (
         "allocation draws a hand with nobody in the air: %s" % out["allocEmptyHanded"])
     assert out["allocClosed"] is None, (
@@ -18233,6 +18365,9 @@ def test_the_line_speaks_for_taxation_even_once_the_turn_is_made(tmpl, geo):
         # AND NOTHING WAS REFUSED, which phaseLine asks about under the Alms question. A
         # harness that lifts the line has to carry whatever the line reads.
         'var PRESS_REFUSED = "";',
+        # AND NO FEE IS BEING ASKED ON THE COUNTERS, which the line reads next and says before
+        # anything else. Its own guard drives the real one over a Bank and the wildcard.
+        "function hirePayLine(){ return null; }",
         _function(tmpl, "phaseLine"),
         _alloc_absent(tmpl),
     ])
@@ -24990,6 +25125,9 @@ def test_the_names_are_the_engine_s_and_the_tithe_frame_is_left_alone():
         "var PLATES = [plate('clerical', 'iplate'), plate('produce', 'iplate'),",
         "              plate('clerical', 'iplate tframe')];",
         "var document = {querySelectorAll: function(){ return PLATES; }};",
+        # AND NO DUTY HERE IS CLOSED TO THE SEAT, which the sweep asks of each plate it names.
+        # The greying has a guard of its own.
+        "function dutyShut(){ return false; }",
         _function(_tmpl_text(), "markDutyNames"),
         "markDutyNames(); markDutyNames();",
     ])
@@ -26019,6 +26157,9 @@ def test_the_switch_moves_every_plate_or_none(tmpl, gen):
         # AND THE LINE THE SWEEP NOW SPEAKS ON when a drawing it was asked for is not there.
         "var SAID = [];",
         "function note(t){ SAID.push(t); }",
+        # AND NO DUTY HERE IS CLOSED TO THE SEAT, which the sweep asks of each plate it names.
+        # The greying has a guard of its own.
+        "function dutyShut(){ return false; }",
         _function(tmpl, "markDutyNames"),
         "markDutyNames(); markDutyNames();",
     ])
@@ -26142,6 +26283,138 @@ def test_a_grey_mark_stays_grey_under_the_pointer_on_every_tile(tmpl):
             "`%s` sets a mark's weight under the pointer and no grey rule after it is as heavy "
             "on that tile, so a grey mark there lights under the pointer: %s"
             % (selector, grey_selectors))
+
+
+@needs_node
+def test_a_dutys_name_greys_where_every_action_it_carries_is_closed(tmpl):
+    """Falsified by a tile named in full gold with nothing open on it, or greyed with something.
+
+    THE NAME STANDS IN FOR THE DUTY'S MARKS while nobody is choosing between them, and the marks
+    grey where their action is closed to the seat. So a tile with nothing open went on being
+    named as brightly as the rest: a player sowing towards "Allocation" learned there was nobody
+    to relocate only once the name had turned back into a grey mark. Asked for on 30 December
+    2026, for the lettered name and the gilded one alike.
+
+    EVERY ACTION, AND ONLY ACTIONS. One open action is a duty the seat can use. A one-action
+    duty's second frame carries no action, and neither does a duty this board has not finished:
+    the first must not keep a name lit and the second must not grey one.
+
+    AND THE TITHE BESIDE IT IS NOT TOUCHED, which is what makes a fully grey name honest: the
+    tile is not closed, its duty is, and the counter that is still on offer still looks it.
+
+    Falsify: grey where one action is open; leave a one-action duty lit over its closed action;
+    grey a duty with nothing built; take the tithe's frame down with the name; grey with another
+    filter than the marks'.
+    """
+    got = _node("\n".join([
+        'var BOXES = {'
+        ' give_alms: {actionA: {engineAction: "give_alms_paid"},'
+        '             actionB: {engineAction: "give_alms_donate_building"}},'
+        ' allocation: {actionA: {engineAction: "allocation"}, actionB: null},'
+        ' taxation: {actionA: {engineAction: "taxation"}, actionB: {name: null}},'
+        ' build_roads: {actionA: {name: "Build Roads"}, actionB: null}};',
+        "function dutyOf(slug){ return BOXES[slug]; }",
+        "var CLOSED = {};",
+        "function boxClosure(duty, slot){ return CLOSED[duty + ':' + slot] || null; }",
+        _function(tmpl, "dutyShut"),
+    ]), """(function(){ var out = {};
+      function all(){ return {alms: dutyShut('give_alms'), allocation: dutyShut('allocation'),
+                              taxation: dutyShut('taxation'), roads: dutyShut('build_roads'),
+                              nowhere: dutyShut('nowhere')}; }
+      out.nothingClosed = all();
+      CLOSED = {'give_alms:actionA': 'nothing_to_give'};
+      out.oneOfTwo = all();
+      CLOSED = {'give_alms:actionA': 'nothing_to_give', 'give_alms:actionB': 'unnamed',
+                'allocation:actionA': 'nobody_to_relocate', 'taxation:actionA': 'unnamed',
+                'build_roads:actionA': 'unnamed'};
+      out.everythingClosed = all();
+      return out; })()""")
+    assert got["nothingClosed"] == {"alms": False, "allocation": False, "taxation": False,
+                                    "roads": False, "nowhere": False}, got["nothingClosed"]
+    assert got["oneOfTwo"]["alms"] is False, (
+        "a duty with an action still open is named in grey: %s" % got["oneOfTwo"])
+    assert got["everythingClosed"] == {"alms": True, "allocation": True, "taxation": True,
+                                       "roads": False, "nowhere": False}, (
+        "a duty with every action closed keeps its name lit, or one with nothing built is "
+        "greyed: %s" % got["everythingClosed"])
+
+    names = _code(_function(tmpl, "markDutyNames"))
+    assert 'plate.classList.toggle("shut", dutyShut(plate.dataset.duty));' in names, (
+        "the name's plate is not marked from the one question:\n%s" % names)
+    assert names.index('if (plate.classList.contains("tframe")) return;') < names.index(
+        'toggle("shut"'), "the tithe's frame is marked shut with the duty beside it"
+    css = re.sub(r"/\*.*?\*/", "", tmpl[:tmpl.index("</style>")], flags=re.S)
+    marks = re.search(r"\.seal\.dim:not\(\.on\)\{filter:([^;}]*)", css).group(1)
+    shut = re.search(r"\.iplate\.shut > \.dutyname,\s*\.iplate\.shut > \.dutydrawn\{filter:([^;}]*)\}",
+                     css)
+    assert shut and shut.group(1) == marks, (
+        "a closed duty's name is not greyed with the marks' own filter, lettered and gilded "
+        "alike: %r against %r" % (shut and shut.group(1), marks))
+
+
+@needs_node
+def test_a_fee_asked_on_the_counters_is_said_on_the_line(tmpl, geo):
+    """Falsified by counters that light for a fee with nothing on the line saying why.
+
+    A HIRE WITH MORE THAN ONE WAY TO PAY FRAMES THE STOCKS IT MAY BE PAID FROM, on the player's
+    own board, and the press on one of them is what sends it. Until 30 December 2026 the line
+    went on with the phase's instruction over them and the card went on quoting the Merchant's
+    price -- with a Bank in hand, that is silver lit beside a price that says wheat.
+
+    THE SENTENCE WAS WORDED WITH THE PLAYER: "Infirmary: 1 wheat, or 1 silver with your Bank --
+    press one to pay". The card, each price, whose doing the silver is, and the gesture.
+
+    AND THE MERCHANT'S WILDCARD ASKS THE SAME QUESTION WITH NO BANK IN IT: any of the three, and
+    silver among them is the Merchant's own offer and not the Bank's.
+
+    Falsify: say nothing; say it to a seat that is only looking; call the wildcard's silver the
+    Bank's; drop a price; put the line above a refusal, or under a card's relocation.
+    """
+    lines = geo.as_dict()["lines"]
+    assert (lines["hirePayAsk"], lines["hirePayOr"], lines["hirePayWith"]) == (
+        "%s: %s \u2014 press one to pay", "%s or %s", "%s, or %s with your %s")
+    got = _node("\n".join([
+        "var GEO = %s;" % json.dumps({"lines": lines, "counterBuildings": ["bank"]}),
+        'var TITHE = {wild: "cornucopia"};',
+        'var BANK_PAYS_IN = {silver: true};',
+        'var CATALOGUE = {bank: {name: "Bank"}}, ACTIVITIES = {};',
+        "var ASK = null, PLAYING = true, CARD = null;",
+        "function hirePayAsk(){ return ASK; }",
+        "function thisColumnIsPlaying(){ return PLAYING; }",
+        "function buildingById(id){ return CARD && CARD.id === id ? CARD : null; }",
+        _function(tmpl, "bankCoin"),
+        _function(tmpl, "feeIsTheBanks"),
+        _function(tmpl, "dvSourceName"),
+        _function(tmpl, "theBanksName"),
+        _function(tmpl, "hirePayLine"),
+    ]), """(function(){ var out = {};
+      CARD = {id: 'infirmary', name: 'Infirmary', hireCost: 1, hireResource: 'wheat'};
+      out.nothingAsked = hirePayLine();
+      ASK = {id: 'infirmary', want: ['wheat', 'silver']};
+      out.withABank = hirePayLine();
+      PLAYING = false; out.onlyLooking = hirePayLine(); PLAYING = true;
+      CARD = {id: 'guild', name: 'Guild', hireCost: 2, hireResource: 'cornucopia'};
+      ASK = {id: 'guild', want: ['stone', 'silver', 'wheat']};
+      out.theWildcard = hirePayLine();
+      ASK = {id: 'guild', want: ['stone', 'wheat']};
+      out.theWildcardTwo = hirePayLine();
+      return out; })()""")
+    assert got["nothingAsked"] is None and got["onlyLooking"] is None, got
+    assert got["withABank"] == (
+        "Infirmary: 1 wheat, or 1 silver with your Bank \u2014 press one to pay"), (
+        "the line is not the sentence that was worded: %r" % got["withABank"])
+    assert got["theWildcard"] == "Guild: 2 stone, 2 silver or 2 wheat \u2014 press one to pay", (
+        "the wildcard's three prices are not said, or its silver is called the Bank's: %r"
+        % got["theWildcard"])
+    assert got["theWildcardTwo"] == "Guild: 2 stone or 2 wheat \u2014 press one to pay", (
+        got["theWildcardTwo"])
+
+    line = _code(_function(tmpl, "phaseLine"))
+    assert line.index("if (PRESS_REFUSED) return PRESS_REFUSED;") < line.index(
+        "var fee = hirePayLine();") < line.index("if (fee) return fee;") < line.index(
+        "if (MOVE) return moveAsk();"), (
+        "a fee being asked is said over a refusal, or under what it is asked before:\n%s"
+        % line[:700])
 
 
 def test_the_sentences_are_the_ones_that_were_ruled(geo):

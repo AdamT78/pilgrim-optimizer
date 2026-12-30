@@ -1472,7 +1472,7 @@ LINES = {
     #
     # It titled the building frame while the frame held the acolytes you had picked up. The frame
     # is gone and the hand rides the status line, beside the sentence the turn is already saying
-    # -- a row of figures and "N left", with the sentence doing the titling. A published line
+    # -- a row of figures and how many are to place, with the sentence doing the titling. A line
     # nothing reads is a string this file would keep translating for a drawing that has no words
     # in it, so it goes rather than being left for somebody to wonder about.
     # THE SOW'S OPENING LINE, IN TWO FORMS. Hiring belongs to the start of a turn now that
@@ -1521,6 +1521,20 @@ LINES = {
     # the Wagon Yard took for nothing says so, with the Wagon Yard's name. Both names are the
     # catalogue's and arrive in the %s.
     "feeBy": "%s (%s)",
+    # AND WHAT THE LINE SAYS WHILE A FEE IS BEING ASKED ON THE COUNTERS. A hire with more than
+    # one way to pay frames the stocks it may be paid from on the player's own board, and until
+    # 30 December 2026 nothing said so: the line went on with the phase's instruction and the
+    # card went on quoting the Merchant's price, over two counters that had quietly lit. The
+    # sentence names the card, each price, and the gesture -- and says WHY silver is on offer
+    # where it is the Bank's doing, because a counter lit for a resource the Merchant did not
+    # name reads as a mistake otherwise. Ruled with the player, in these words:
+    # "Infirmary: 1 wheat, or 1 silver with your Bank -- press one to pay".
+    #
+    # THREE PIECES AND NOT ONE SENTENCE, because the Merchant's wildcard asks the same question
+    # with three prices and no Bank in it, and a seat can have both.
+    "hirePayAsk": "%s: %s \u2014 press one to pay",
+    "hirePayOr": "%s or %s",
+    "hirePayWith": "%s, or %s with your %s",
     "feeFree": "no fee (%s)",
     # AND WHERE TO PRESS, WHERE THAT IS THE ONLY WAY THE SEAT COULD HIRE IT. A card the seat cannot
     # pay for says its price and then says this: the free hire is taken with the Wagon Yard's own
@@ -1794,9 +1808,16 @@ LINES = {
     # between them an acolyte is in the air -- and nothing else on this board says so.
     "allocHolding": "put the Acolyte down",
     # AND WHAT THE FIGURE BESIDE THE LINE IS CALLED, which is the sow's own caption wearing
-    # allocation's words: the sow counts down to none and says "N left", and allocation holds
+    # allocation's words: the sow counts down what is still to be placed, and allocation holds
     # exactly one, so there is nothing to count and only something to name.
     "allocInHand": "in hand",
+    # AND THE SOW'S OWN CAPTION, WHICH COUNTS WHAT IS STILL TO BE PUT DOWN. It read "N left" and
+    # was typed into the page. With a Cloisters in hand the sow goes one tile further than the
+    # hand, so "left" counted the wrong thing at the moment it mattered: "0 left" stood beside
+    # an instruction to put one more down. The figure the Cloisters adds is drawn in the hand
+    # with the others now, and the caption counts them all -- so it is never nought, and a hand
+    # with nothing to place says nothing. Ruled 30 December 2026.
+    "handToPlace": "%s to place",
     # AND WHAT GIVE ALMS ASKS, WHICH IS A CEILING AND NOT A COUNT TO REACH. Allocation and
     # taxation's step II both ask for an exact number of things; a payment may be any size the
     # seat can afford up to the tile's, and stopping short is an answer rather than a half-

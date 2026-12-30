@@ -1781,10 +1781,10 @@ Three things were pressed on main and each was wrong:
 Now:
 
 1. **With the Cloisters in hand the sow goes one tile further.** Put down for the player where
-   there is one place; where there are two the line reads `Cloisters: put one more down where
-   the sow may continue` and the player chooses, like any step. No confirm.
-2. **`Pick up one Acolyte from the sown path`**, with every sown figure lit and the confirm
-   grey. The sow is not over, and no hire's moment has come, until one is picked up.
+   there is one place; where there are two the line reads `Cloisters — place the extra Acolyte`
+   and the player chooses, like any step. No confirm.
+2. **`Cloisters — take one Acolyte back from the path`**, with every sown figure lit and the
+   confirm grey. The sow is not over, and no hire's moment has come, until one is picked up.
 3. **An earlier figure skips its tile. The last one is the plain sow** -- the walk is put down
    where the plain sow ended and the turn sent is the plain one.
 
@@ -1802,6 +1802,11 @@ past only onto a relocation, so the confirm in Sowing is a relocation's and noth
 **The turn player** ended a holder's sow with the confirm; it picks the extra figure back up
 now, asked of the board which tile that is (`tools/turn_player/driving.py`).
 
+**The two sentences were reworded on 30 December 2026**, and the hand beside them redrawn: see
+entry 10 below. They read `Cloisters: put one more down where the sow may continue` and `Pick
+up one Acolyte from the sown path` when this was built, and the table below quotes them as
+they read now.
+
 **Guards.** Three came out with the confirm they guarded -- the declinable skip, the turn
 player's question about a waiting sow, and the Cloisters' sow as it was driven -- and one
 stands where they stood, driving the rule end to end with the turn player's own question:
@@ -1814,13 +1819,13 @@ both owned, two acolytes in the City.
 
 | Pressed | What the board did |
 | --- | --- |
-| Cloisters owned, one acolyte on Construct: lift it | figures on Give Alms and Ordination, `Pick up one Acolyte from the sown path`, confirm grey |
+| Cloisters owned, one acolyte on Construct: lift it | figures on Give Alms and Ordination, `Cloisters — take one Acolyte back from the path`, confirm grey |
 | ...pick up Give Alms | the acolyte stands on Ordination; Ordain twice is on offer |
 | ...pick up Ordination instead | the acolyte stands on Give Alms; `Alms (DV 2) -- spend up to 2 (0/2)` |
 | ...press Confirm, or another tile, at the pick-up | nothing |
 | Cloisters on the market, not hired | the sow ends itself on Give Alms, as it did |
 | ...hired on its card first | wheat 3 to 2 at the press, then as an owner |
-| Kogge and Cloisters owned, one in the City: Build Roads | `Cloisters: put one more down where the sow may continue`, with the City and Construct lit |
+| Kogge and Cloisters owned, one in the City: Build Roads | `Cloisters — place the extra Acolyte`, with the City and Construct lit |
 | ...Construct, then pick up Build Roads | the acolyte stands on Construct; its Tithe is taken and the turn sent |
 | ...the City, then pick up the City | the plain Kogge turn on Build Roads |
 | Both owned, two in the City: Build Roads, Construct | a figure on Give Alms as well; pick up Build Roads and Give Alms takes its alms |
@@ -1927,6 +1932,58 @@ the moment a building changes that:
 - The card of a building whose hire moment has passed still shows its price over a grey mark
   and does not say why. With Allocation no longer chosen by being looked at, the case it was
   reported from is gone; the card is its own step.
+
+**10. Three things the board showed and did not say. DONE, 30 December 2026.** Asked for
+together after a playtest; all three are the board's alone, and the engine is untouched.
+
+**A closed duty's name is grey.** While nobody is choosing between a duty's actions its tile
+shows the duty's name in their place -- lettered, or gilded -- and the name stayed in full
+colour over actions whose marks would be grey. A seat sowed towards `Allocation` and learned
+there was nobody to relocate once the name had turned back into a grey mark. The name is grey
+now wherever EVERY action the duty carries is closed to the seat, by the marks' own question
+(`boxClosure`) and in the marks' own grey; Taxation and Allocation carry one action, so theirs
+is the whole answer. One open action keeps the name lit. **The Tithe beside it is not
+touched** -- the tile is not closed, its duty is -- which is what makes a fully grey name
+honest. `dutyShut` asks; `markDutyNames` marks the plate `shut`.
+
+**A fee asked on the counters is said on the line.** A hire with more than one way to pay
+frames the stocks it may be paid from. The line went on with the phase's instruction over
+them and the card went on quoting the Merchant's price, so with a Bank in hand silver lit
+beside a price that said wheat. Worded with the designer:
+
+> Infirmary: 1 wheat, or 1 silver with your Bank — press one to pay
+
+The Merchant's wildcard asks the same question with no Bank in it and is said in the same
+voice -- `Infirmary: 1 wheat, 1 stone or 1 silver — press one to pay` -- where silver is the
+Merchant's own offer and not the Bank's, wildcard and Bank together included. Said under a
+press's refusal and over everything else; put down with the question. `hirePayLine`, and three
+lines in `geometry.py`: `hirePayAsk`, `hirePayOr`, `hirePayWith`.
+
+**The Cloisters' figure is in the hand.** The count beside the sow read `2 left`, `1 left`,
+`0 left` -- of the seat's own figures -- so with a Cloisters it said `0 left` beside an
+instruction to put one more down, and went on saying it while a figure was taken back. Now:
+
+| The sow | The line | The hand |
+| --- | --- | --- |
+| lifted, two acolytes and a Cloisters | `Put one down where the sow may continue` | two figures and a third drawn apart, `3 to place` |
+| one down | the same | one and the third, `2 to place` |
+| both down, two places for the extra | `Cloisters — place the extra Acolyte` | the third alone, `1 to place` |
+| the extra down | `Cloisters — take one Acolyte back from the path` | no hand and no count |
+
+Where the extra figure has one place it is still put down for the player, so the third row is
+seen only at a fork. The figure drawn apart wears the look the board already has for one that
+counts and is nobody's acolyte (the Scriptorium's). **`N left` became `N to place` for every
+sow**, Cloisters or not, and a hand with nothing to place is not drawn: nought is never said.
+Whether a figure is still to come is asked of the walk -- the sow is asking for a step, and
+some way on through the steps still lit arrives at a figure being taken back -- so a Cloisters
+on the market and not hired adds nobody. `sowExtraToCome`; the caption is `handToPlace` in
+`geometry.py`.
+
+**Pressed** on the built page: Bank owned with the Infirmary and with the Chapel on the
+market; Bank owned and no wheat (one way to pay, so nothing is asked and nothing said); the
+wildcard with and without a Bank; a Merchant on stone with a Bank; a Cloisters owned, hired
+from the market and left on the market; a Kogge and a Cloisters together; the names lettered
+and gilded over a seat with nothing to give and nobody to relocate.
 
 **What the line says -- BUILT AS PROPOSED IN STEP 2, AND STILL YOURS TO REWORD.** Silver is an
 item of its own in the cost clause, named with what spent it; the stock the duty names comes

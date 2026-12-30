@@ -916,6 +916,18 @@ body.measuring #canvaskeys{display:block}
    a named plate; on an unnamed one neither is up and the class says nothing. */
 .iplate.naming:not(.gilded) > .dutyname{opacity:1}
 .iplate.naming.gilded > .dutydrawn{opacity:1}
+/* AND A NAME GREYS WHERE EVERY MARK IT STANDS IN FOR WOULD. The name replaces the duty's action
+   marks while nobody is choosing between them, and the marks grey where their action is closed
+   to the seat -- so a tile with nothing open on it went on being named in full gold, and a
+   player sowing towards "Allocation" learned there was nobody to relocate only once the name
+   had turned back into a grey mark.
+   THE MARKS' OWN FILTER, in the same figures, so the two say the same thing in the same ink.
+   It is a filter and not a second drawing because the gilded name carries its own gold: the
+   same picture taken down is still that picture, which is what a closed thing should be.
+   THE TITHE BESIDE IT IS UNTOUCHED, and that is the rest of the sentence: the tile is not
+   closed, its duty is. See dutyShut. */
+.iplate.shut > .dutyname,
+.iplate.shut > .dutydrawn{filter:brightness(.4) saturate(.3)}
 .iplate.naming > .seal{opacity:0}
 /* AND A NAMED PLATE TAKES THE POINTER, WHICH NOTHING HERE DID BEFORE.
    A PLATE IS NOT INSIDE ITS TILE. It hangs five pixels BELOW the rectangle the acolytes stand
@@ -1418,6 +1430,15 @@ body.measuring #canvaskeys{display:block}
 .handfig > .robe,.handfig > .shade{-webkit-mask-size:100% 100%;mask-size:100% 100%;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 .handfig > .over{width:100%;height:100%}
+/* AND THE ONE A BUILDING ADDS, in `.fig.ghost`'s own figures and for its reason: a figure that
+   counts and is not one of the seat's acolytes. The Cloisters' is put down like the rest and
+   one of them comes back, so the sow ends with as many on the board as were lifted. A copy of
+   that rule rather than the class, because `.fig` is what drawFigures sweeps. */
+.handfig.extra > .robe,.handfig.extra > .shade{opacity:.42}
+.handfig.extra > .over{opacity:.34}
+.handfig.extra svg path{fill-opacity:.42;stroke-opacity:.34}
+.handfig.extra{filter:drop-shadow(0 0 1.4px rgba(250,246,235,.95))
+                      drop-shadow(0 0 3px rgba(250,246,235,.4))}
 /* AND THE IRON THE STACK WORE. Nothing carries `.bcard` any more; the pack is still substituted
    whole so the page keeps one copy of it, and the day a site wants an orbit it is here. */
 __ORBIT_CSS__
@@ -3512,6 +3533,11 @@ function phaseLine(){
   // describes the press you just made; an Alms row waiting describes a board you cannot touch
   // until it is answered, so the row goes first and this goes next.
   if (PRESS_REFUSED) return PRESS_REFUSED;
+  // AND A FEE BEING ASKED ON THE COUNTERS IS THE QUESTION IN FRONT OF THE BOARD, whatever the
+  // phase was saying. Under a refusal, which answers the press just made; over everything else,
+  // because the card that asked is waiting on one of the framed stocks.
+  var fee = hirePayLine();
+  if (fee) return fee;
   // AND A CARD'S OWN RELOCATION ASKS BEFORE ANY OF IT, because it is open now and every line
   // below describes a turn that is not being assembled yet.
   if (MOVE) return moveAsk();
@@ -4794,6 +4820,33 @@ function hirePayAsk(){
     return paying.length > 1 ? {id: b.id, want: paying} : null;
   }
   return null;
+}
+
+// AND WHAT THE LINE SAYS WHILE IT IS ASKED, or null where nothing is.
+//
+// THE COUNTERS LIT AND NOTHING SAID WHY. A hire with more than one way to pay frames the stocks
+// it may be paid from, and the line went on with the phase's instruction over them. With a Bank
+// in hand that is silver lit beside whatever the Merchant named -- a counter framed for a
+// resource the card's own price does not mention.
+//
+// EACH PRICE IS SAID, AND THE BANK'S IS SAID TO BE THE BANK'S. `feeIsTheBanks` is the card
+// line's own test for it, so the line and the card cannot disagree about whose silver it is.
+// The Merchant's wildcard asks the same question with no Bank in it, and is worded by the same
+// pieces.
+function hirePayLine(){
+  var q = hirePayAsk();
+  if (!q || !thisColumnIsPlaying()) return null;
+  var b = buildingById(q.id), plain = [], banked = [], i, said;
+  for (i = 0; i < q.want.length; i++)
+    (feeIsTheBanks(b, q.want[i]) ? banked : plain).push(b.hireCost + " " + q.want[i]);
+  said = plain.length > 1
+    ? GEO.lines.hirePayOr.replace("%s", plain.slice(0, -1).join(", "))
+                         .replace("%s", plain[plain.length - 1])
+    : plain.join("");
+  if (banked.length)
+    said = GEO.lines.hirePayWith.replace("%s", said).replace("%s", banked[0])
+                                .replace("%s", theBanksName());
+  return GEO.lines.hirePayAsk.replace("%s", b.name).replace("%s", said);
 }
 
 // WHETHER THIS STOCK IS ONE THE OPEN CARD WOULD TAKE. The alms box asks `almsWantsMore`; this is
@@ -7136,6 +7189,14 @@ function paintHandOnStatus(){
     var cell = el("span", "handfig", {width: px(fw), height: px(fh)}, figs);
     cell.innerHTML = hoodSvg(seatSwatchKey(S.seat));
   }
+  // AND THE FIGURE A BUILDING ADDS, LAST AND DRAWN APART. Last because it is the last to be put
+  // down; apart because it is not one of the seat's own -- the sow ends with as many on the
+  // board as it lifted. It wears the look the board already has for a figure that counts and is
+  // nobody's acolyte: see `.fig.ghost`, which a Scriptorium's stands in.
+  for (var k = 0; k < hand.extra; k++){
+    var more = el("span", "handfig extra", {width: px(fw), height: px(fh)}, figs);
+    more.innerHTML = hoodSvg(seatSwatchKey(S.seat));
+  }
   var count = el("span", "handcount", null, box);
   count.textContent = hand.caption;
 }
@@ -7159,12 +7220,47 @@ function paintHandOnStatus(){
 //
 // ONE QUESTION, ASKED WHERE IT LIVES. `|| !S.hand.length` once stood in the painter as well,
 // which was a second copy of one of handShowing's own three tests -- and a copy that disagreed
-// with it: an empty hand IS a hand while the sow is still asking, which is the state Cloisters
-// puts the board in. Under that clause the count disappeared at exactly the moment "none left"
-// was the thing worth saying.
+// with it: the sow may still be asking with none of the seat's own figures in the hand, which
+// is the state Cloisters puts the board in. What is shown in that state is decided below, once
+// the question has been asked, and not by a second gate beside the call.
+
+// AND WHETHER THE SOW GOES ONE TILE FURTHER THAN THE HAND, which is the Cloisters.
+//
+// ASKED OF THE WALK AND NOT OF WHO HOLDS WHAT, as the sow's end is: a figure has still to come
+// where the sow is asking for a step, and some way on from here through the steps still lit
+// arrives at a figure being taken back -- the question only a Cloisters walk ends in. A
+// Cloisters on the market and not hired lights none of those steps, so it adds nobody; one in
+// hand that cannot be used on the way chosen stops adding the moment that way is stepped onto.
+//
+// AND NOT WHILE THE FIGURE IS BEING TAKEN BACK, which is why the step is asked for first: by
+// then the extra one is down, and a walk standing on that question has nothing more to place.
+function sowExtraToCome(){
+  function arrives(node){
+    if (!node) return false;
+    if (node.decision === "omit") return true;
+    return node.decision === "route" && sowLit(node).some(function(pos){
+      return arrives(SOW.nodes[node.next[String(pos)]]);
+    });
+  }
+  var here = sowNode();
+  return here.decision === "route" && arrives(here);
+}
+
 function handOnStatus(){
-  if (handShowing()) return {held: S.hand.length, caption: S.hand.length + " left"};
-  if (allocQuestion() && S.alloc) return {held: 1, caption: GEO.lines.allocInHand};
+  // THE FIGURES STILL TO BE PUT DOWN, AND THE CLOISTERS' AMONG THEM. It counted the hand and
+  // said "N left", so with a Cloisters the line read "0 left" beside an instruction to put one
+  // more down -- the count was of the seat's own figures and the question was about another.
+  // The extra figure is shown from the lift now, apart from the seat's own, and the caption
+  // counts everything there is to place. A HAND WITH NOTHING TO PLACE SAYS NOTHING: while a
+  // figure is being taken back there is no hand, and "0" beside that would be a number about
+  // nothing. Ruled 30 December 2026.
+  if (handShowing()){
+    var extra = sowExtraToCome() ? 1 : 0, many = S.hand.length + extra;
+    if (!many) return null;
+    return {held: S.hand.length, extra: extra,
+            caption: GEO.lines.handToPlace.replace("%s", String(many))};
+  }
+  if (allocQuestion() && S.alloc) return {held: 1, extra: 0, caption: GEO.lines.allocInHand};
   return null;
 }
 
@@ -10807,6 +10903,25 @@ function namingThisDuty(slug){
 //
 // THE LABEL IS BUILT ONCE AND KEPT. Both states are on the plate and one of them is faded --
 // a sweep that added and removed the text would have nothing to animate between.
+// WHETHER EVERY ACTION THIS DUTY CARRIES IS CLOSED TO THE SEAT, which is when its name greys.
+//
+// THE MARKS' OWN QUESTION, ASKED OF EACH ACTION AND REQUIRED OF ALL OF THEM. A duty with one
+// action open is a duty the seat can use, and a grey name over it would say otherwise; Taxation
+// and Allocation carry one action, so theirs is the whole answer.
+//
+// AN ACTION, NOT A FRAME. A one-action duty's second frame carries no action, and neither does
+// a duty this board has not finished: there is nothing in either to be closed, so the first
+// cannot keep a name lit and the second cannot grey one.
+function dutyShut(slug){
+  var info = dutyOf(slug) || {}, closed = 0, open = 0;
+  ["actionA", "actionB"].forEach(function(slot){
+    if (!info[slot] || !info[slot].engineAction) return;
+    if (boxClosure(slug, slot) === null) open += 1;
+    else closed += 1;
+  });
+  return closed > 0 && open === 0;
+}
+
 function markDutyNames(){
   var names = {}, i, absent = [];
   for (i = 0; i < GEO.duties.length; i++) names[GEO.duties[i].slug] = GEO.duties[i].name;
@@ -10859,6 +10974,7 @@ function markDutyNames(){
       }
     }
     plate.classList.toggle("naming", namingThisDuty(plate.dataset.duty));
+    plate.classList.toggle("shut", dutyShut(plate.dataset.duty));
     // AND WHICH OF THE TWO NAMES IS SHOWING, which is a question about the whole board rather
     // than about this tile: the switch is one setting and a board writing two of its names one
     // way and six the other would read as six tiles being wrong.
@@ -11453,12 +11569,14 @@ var SOW_ASKS = {
   route: "Put one down where the sow may continue",
   // AND THE CLOISTERS' TWO, WHICH ARE ONE RULE: the sow goes one tile further, and then one of
   // the figures sown comes back. The first is said only where the figure has more than one
-  // place to go -- where it has one, the board puts it down -- and with the hand empty, so it
-  // names the building: nothing else explains putting a figure down that nobody is holding.
-  route_extra: "Cloisters: put one more down where the sow may continue",
-  // THE DESIGNER'S OWN WORDS FOR THE SECOND. No confirm beside it: the last figure sown is the
-  // one to pick up for a turn that skips nothing, and Redo turn is the way back from the rest.
-  omit: "Pick up one Acolyte from the sown path",
+  // place to go -- where it has one, the board puts it down. It names the building because the
+  // figure is the building's: it has stood in the hand since the lift, drawn apart from the
+  // seat's own, and this is the moment it is the only one left. See sowExtraToCome.
+  route_extra: "Cloisters \u2014 place the extra Acolyte",
+  // AND THE SECOND, WITH NOTHING IN THE HAND AND NO COUNT BESIDE IT. No confirm either: the last
+  // figure sown is the one to take back for a turn that skips nothing, and Redo turn is the way
+  // back from the rest. Both reworded on 30 December 2026, when "0 left" stood beside them.
+  omit: "Cloisters \u2014 take one Acolyte back from the path",
   relocation: "One Acolyte may come home \u2014 or confirm to leave them where they are",
   // AND THE SAME TWO QUESTIONS ASKED BY A CARD RATHER THAN BY A WALK. The sow declines on the
   // confirm; a card's question has no confirm to decline on, so the mark that opened it is the
