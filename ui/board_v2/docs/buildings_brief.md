@@ -1051,6 +1051,72 @@ Section 13 keeps the questions this file has argued with, answered and unanswere
 shorter and more boring: **what is built and not right, and what is built and not yet played.** It
 is written to be worked through and emptied.
 
+### Open items, as they stand on 31 December 2026
+
+**THE LIST, IN ONE PLACE.** The sections under it are the record: what was found, what was
+ruled and what was built. This is what is left, and every line was pressed on the board or
+measured in the engine on that day unless it says otherwise.
+
+**Waiting on the designer**
+
+- **The recorded sow's own relocation.** Before a relocation was a step it was a node in a
+  recorded sow, and that path is still in the page, reached only by the `RECORDED SOW` button
+  in the left panel. Remove it, or keep it as a tool -- see "The relocation questions" below.
+- **When a hired Dormitory, Inquisition or Library is paid for.** The fee leaves when the
+  place is pressed and not when the hire mark is, so Cancel in between costs nothing. Every
+  other hire is paid at the press of its mark.
+- **Wording not yet approved.** Two refusals -- "No duty value left for another step" and
+  "Outnumbered here, and not enough silver for the cost and the action" -- the five lines a
+  trade is asked in (entry 11 of the Bank's list), and the end of a served turn: "Confirm End
+  of Turn, or use a building", "..., or hire a building", "..., or use or hire a building".
+- **The tests leave recordings behind.** A run of the suite writes two games of one line each
+  into `recordings/played/`, where they show in the board's list of games to watch.
+
+**Postponed by the designer**
+
+- **The Customs House's darker acolyte is a temporary representation.** It is the ordinary
+  figure with its robe at 66%, and is to be exchanged for a better-looking acolyte of its own.
+- **A card says nothing about a hire moment that has gone, or has not come.** It prints its
+  price over a grey mark. Waits for the building cards to be redesigned.
+- **A building paid for and not used** has no line saying so.
+- **The 24 building pictures and their engravings** -- section 13.
+
+**Built, and not right**
+
+- **The Pulpit's two controls disagree about the first moment.** A held Pulpit's bolt is lit
+  before the sow and works there; a Pulpit on the market cannot be hired until the sow is down,
+  because its one published moment is before the action.
+- **The cards that trade gild a moment early.** The published moments give the Brewery, the
+  Grain Store, Indulgences and the Stone Yard no end of turn, and the engine offers all four
+  there. The board follows the engine, so they can be hired -- but the last-chance light is
+  read off the published list and shows before the action, when it is not the last chance.
+- **Nothing is pressable on a turn the acolyte shortage spends** -- the section below.
+- **Two sentences nothing reaches.** `nothingToDonate` and `nothingToBuild` are still
+  published, for a box that can no longer be chosen with nothing to name.
+
+**The engine and the tools**
+
+- **The Bank at Give Alms under a Mill**, five offers wide, and piety, which waits on the map
+  -- 6c of the Bank's list.
+- **A Cloisters turn that skips nothing** is still offered by the engine. The board does not
+  send it.
+- **`docs/rules/Buildings.md` describes the four trades as part of a whole turn.** Since entry
+  11 the hire is a step and the trade is a step.
+- **The offered-against-accepted audit does not walk a hire taken as a step.** The four trades
+  have a test of their own; the other hires do not.
+- **The turn player hires the Cloisters and the Kogge by walking** -- the section below.
+
+**Waiting on the map**
+
+- Build Roads, which is not wired; the Reliquary, whose effect is deferred; and anything
+  that costs piety.
+
+**AND A NEW SAVED POSITION MOVES THREE COUNTS.** Every file under `positions/` is read by
+`tests/test_duty_action_refusals.py`, by `tests/test_offered_against_accepted.py` (the slow
+lane) and -- where it holds a Scriptorium or a Customs House --
+`tests/test_the_buildings_stand_together.py`. Each pins what it read. The third was missed on
+31 December 2026 and found by CI.
+
 ### No card can act on a turn the acolyte shortage spends
 
 A seat with nobody in the City or on a Duty cannot sow, so the rule spends its turn before the board
@@ -1182,7 +1248,12 @@ leaves. Every other duty leaves exactly what the Scriptorium alone leaves.
 
 The two questions are `carriedHere` and `ghostedHere`, asked by `drawFigures` for each
 column; which tile carries Taxation is read off the boxes by `taxationSlug()`. The darker robe
-is a placeholder -- `.fig.carried`, the robe at 66% -- until the figure has a cut of its own.
+is a placeholder -- `.fig.carried`, the robe at 66%.
+
+**THE DARKER ACOLYTE IS A TEMPORARY REPRESENTATION.** It was chosen on the day as a stand-in,
+and is to be exchanged for a better-looking acolyte: a figure of its own that says "this seat
+holds the majority here" without reading as an acolyte standing in shadow. Nothing else in
+this section waits on it -- which tiles wear it, and when, is settled above.
 
 **A POSITION TO PRESS THE PAIR ON:** `A Scriptorium and a Customs House` in the board's list,
 the seat outnumbered on Taxation and on Produce and level on Give Alms, with a guard on its
@@ -2255,9 +2326,14 @@ moment and the window at the end of a served turn, and the line.
 **A POSITION TO PRESS THEM ON:** `A Dormitory, an Inquisition and a Library` in the board's
 list, with a guard on its note.
 
-**STILL NOT PLAYED:** two cards at once -- with an Inquisition's question open, press a held
-Dormitory's bolt, and the first should put its acolyte back before the second opens -- and the
-Pulpit's bolt, which moves a workforce and asks no tile.
+**AND THE TWO THAT WERE LEFT ARE PLAYED, the same day.** Two cards at once: with an
+Inquisition's question open, a held Dormitory's bolt puts the first acolyte back and opens the
+second question. And the Pulpit's bolt, which asks no tile: pressed, the Abbey gains an
+acolyte and the card reads "Used this turn".
+
+**A HELD BOLT IS SHUT BY THE SOW where its card acts at the start of a turn** -- the
+Dormitory's and the Inquisition's, which stayed lit with the acolytes down. See "The bolt is
+drawn on four cards" above, where the bolts are counted.
 
 **THE OLD WAY IS STILL IN THE PAGE.** Before a relocation was a step it was a node in a
 recorded sow: `relocStep`, `declineReturn`, `WALK.rel`, the `relocation` sentences in
@@ -2295,6 +2371,11 @@ player mines worth more.
 player that mines, which still walks.
 
 ### A free hire the board does not name
+
+**CLOSED, BY THE SENTENCE GOING.** `hire_text` was the wording of the row of step buttons under
+a card, and that row was removed with entry 11 of the Bank's list: nothing in the page or the
+payloads reads it now. A free hire is said on the card it frees -- "Hire: no fee (Wagon
+Yard)" -- once the Wagon Yard's bolt is pressed. What follows is the record.
 
 `hire_text` on a committed step states the hire the POSITION resolves, and a hire the Wagon Yard
 settles has a different price from the one the position would charge. The sentence says "for free

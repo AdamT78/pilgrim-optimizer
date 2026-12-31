@@ -574,8 +574,10 @@ turn, counted across both kinds, so a turn replaces a fee or a cost and not one 
 
 Three kinds of transaction do not offer it, and they are not the same kind of absence.
 
-**The four conversions are in scope, and the engine does not offer them yet.** AGREED 23 DECEMBER
-2026 AND NOT BUILT: what follows is a decision, not a description. "Conversion" is the catalogue's
+**The four conversions are in scope.** BUILT 31 DECEMBER 2026 -- see "A trade is asked on the
+counters" below: a sale's goods may be paid in the Bank's silver, which the engine offers for
+the Brewery alone because it is the one trade the silver does not cancel against. What follows
+is the decision as it was agreed on 23 December 2026, before any of it was built. "Conversion" is the catalogue's
 category and not a rules claim — buying and selling are transactions, so the card covers them.
 
 WHAT IT CHANGES IS ONE BUILDING. Three of the four trade one for one, so silver paid for the goods
@@ -2044,6 +2046,54 @@ in hand `takeStepOf` goes to `openTheTrade` directly.
 `drawStepPresses` and the six functions it used are removed, with their styling and their
 ten lines of wording.
 
+### The cards, played one at a time
+
+**31 December 2026.** Every building was put in a seat's hand and its card pressed through a
+turn on a served board. Five things came of it, all on the page and none in the engine; the
+record of each is in `ui/board_v2/docs/buildings_brief.md`.
+
+**A card's question is answered wherever in the turn it is asked.** The Library asks after the
+turn is resolved, and a tile reached a card's question only through the sow's own click --
+which asks nothing once the sow is walked. Its eight tiles lit and each press was read as a
+look, so the building could not be used at all. `pickDuty` hands an open question (`MOVE`) the
+press first. The Abbey is the ninth answer and the one place off the wheel: it lights in the
+acting seat's column from `S.offers`, and the column is drawn again when a question opens, is
+answered or is put down (`drawTheAbbeysOffer`), because `sowDraw()` draws the wheel alone.
+
+**The end of a served turn is a moment of its own.** A taken turn comes back as a new position
+with nothing lifted and no slot chosen, and `hireMoment()` read exactly those -- so with only
+the end of the turn left to confirm the board answered "before the sow". `LIVE_END`, the
+engine's own end-of-turn offer, says where the turn stands. And there the window IS what the
+engine offers (`windowOpenNow`): before a turn is taken the engine offers every hire the turn
+may still make and the board has to say which moment it is in; once it is taken, what is on
+offer is what may be hired. The published moments name three buildings for the end of a turn
+and the engine offers the four that trade as well -- a disagreement the board no longer sits
+on, and one that is still open on the engine's side. The line there reads `Confirm End of
+Turn, or use a building` (or hire, or either) when something is on offer.
+
+**A held card's bolt asks the card's moments too.** A holder's bolt was lit for as long as the
+engine offered its step, and the engine offers a start-of-turn step until the whole turn is
+sent: it is told nothing of a sow the board is still walking. So a held Dormitory's and a held
+Inquisition's bolt stayed lit with the acolytes down. `closedByTheSow` shuts a held card whose
+last published moment is before the sow once `S.lifted` says the sow has begun; no other held
+card is touched.
+
+**The two passive buildings are drawn by two questions.** `carriedHere` darkens this seat's
+figures on the Taxation tile for as long as a Customs House is in play, and on every duty tile
+once Taxation is the answer. `ghostedHere` stands a Scriptorium's extra acolyte on every duty
+tile the seat occupies that the Customs House is not carrying -- a tile is dark or ghosted and
+never both. That is the engine's own resolution, measured: a Taxation with both buildings
+leaves exactly what the Customs House alone leaves, and every other duty exactly what the
+Scriptorium alone leaves. The darker robe is a temporary figure, to be exchanged for an
+acolyte drawn for the purpose.
+
+**And three smaller ones.** A fee nobody at the table receives goes "to the supply", where
+the card said "to the bank" beside a building called the Bank. The Dormitory's question reads
+"One Acolyte may return to the City from a Duty tile". And the Mill and the Bank at an
+Ordination were ruled again and needed nothing built: the Mill frees a step for each wheat
+held, up to two, and the Bank pays the steps the Mill does not cover, which is `Price` in
+`pilgrim/rules/payment.py` as it stood.
+
 ## How the board narrows: the seam, before and after
 
 The board's whole method is narrowing — filter the engine's offers by what has been answered and
@@ -2479,6 +2529,26 @@ running. Reported as the Dormitory shimmering during a round end: its one window
 turn, and the light means "this is the last moment to take it". It was also offering hires of three
 buildings at a table where nobody had a turn. `BETWEEN` is the state that says so, and a sow in
 progress has always had the same answer for the same reason: there is no moment to name.
+
+**And the same reset hid the end of a turn.** A turn the engine has taken is a served position
+too, so it also answered "before the sow" -- with the turn resolved and only its end to
+confirm. A Library on the market, whose one moment that is, could not be hired on a served
+board. `LIVE_END` is the state that says so. See "The cards, played one at a time".
+
+**A guard that reads the page's text passes on a page that does not work.** The Library's
+question had a guard for every part of it and could not be answered: one guard stubbed the
+wheel's dispatch and said so, and another asserted that the lines lighting the Abbey were in
+the page. Both were true. What a player does is press, so the guard that counts is one that
+runs the page's own functions through the press -- and the check that counts after it is the
+served board, pressed.
+
+**A new saved position moves three counts, and one of them is easy to miss.** Every file under
+`positions/` is read by `tests/test_duty_action_refusals.py`, by the slow lane's
+`tests/test_offered_against_accepted.py`, and -- where the seat holds a Scriptorium or a
+Customs House -- by `tests/test_the_buildings_stand_together.py`. Each pins what it read so
+that a guard which stopped looking fails. Measure the new file on its own and the three moves
+are exactly its own figures; run the whole fast lane before handing a position over, because
+the third was found by CI.
 
 **Two copies of the same arithmetic will disagree.** The hand's row geometry was spelled out once
 in the drawing and once in its guard; a `Math.round` in one of them made five acolytes overflow a
